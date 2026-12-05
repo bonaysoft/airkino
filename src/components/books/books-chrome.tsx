@@ -1,6 +1,7 @@
 import { Bookmark, BookmarkCheck, BookOpen, CircleCheckBig } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { authorPath } from '@/components/books/book-format'
 import { KindHeader } from '@/components/title/films-chrome'
 import { type MediaStatus, useLibrary } from '@/contexts/library'
 import { cn } from '@/lib/utils'
@@ -64,10 +65,13 @@ export function BookPoster({
   author,
   coverUrl,
   sub,
+  authorId,
   kind = 'book',
 }: {
   to: string
   mediaKey: string
+  /** The author's page id; their name links there when it is known. */
+  authorId?: string | null
   /** A web novel is saved as its own kind; it shows the same as a book. */
   kind?: 'book' | 'novel'
   title: string
@@ -80,6 +84,7 @@ export function BookPoster({
   const input = { mediaKey, kind }
   const status = library.getResourceStatus(input)
   const next: MediaStatus = status === 'none' ? 'saved' : 'none'
+  const linked = author && authorId ? { name: author, id: authorId } : null
   return (
     <div className="group/poster relative min-w-0">
       <Link to={to} className="block focus-visible:outline-none">
@@ -87,9 +92,24 @@ export function BookPoster({
           <BookCover url={coverUrl} className="size-full" />
         </div>
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{title}</b>
-        <span className="mt-0.5 block truncate text-[13px] text-ink-3">{author ?? t('unknown')}</span>
-        {sub ? <span className="mt-px block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+        {linked ? null : (
+          <>
+            <span className="mt-0.5 block truncate text-[13px] text-ink-3">{author ?? t('unknown')}</span>
+            {sub ? <span className="mt-px block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+          </>
+        )}
       </Link>
+      {linked ? (
+        <>
+          <Link
+            to={authorPath(linked.id)}
+            className="mt-0.5 block max-w-full truncate text-[13px] text-ink-3 hover:text-ink hover:underline"
+          >
+            {linked.name}
+          </Link>
+          {sub ? <span className="mt-px block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+        </>
+      ) : null}
       <button
         type="button"
         data-theme="dark"

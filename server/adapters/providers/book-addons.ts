@@ -1,6 +1,7 @@
 import {
   type BookAddonsProvider,
   BookProviderError,
+  type DoubanAuthorWorks,
   type DoubanBookEdition,
   type DoubanBookHit,
   type GoogleBooksVolume,
@@ -10,6 +11,7 @@ import {
 const TIMEOUT_MS = 6000
 
 interface DoubanPerson {
+  id?: string | null
   name?: string
 }
 
@@ -31,16 +33,38 @@ interface DoubanSubjectResponse {
   summary?: string | null
 }
 
-interface DoubanListResponse {
-  items?: Array<{
-    id?: string
-    title?: string
-    cover?: string | null
-    rating?: number | null
-    votes?: number | null
-    info?: string | null
-  }>
+interface DoubanListItem {
+  id?: string
+  title?: string
+  cover?: string | null
+  rating?: number | null
+  votes?: number | null
+  info?: string | null
 }
+
+interface DoubanListResponse {
+  items?: DoubanListItem[]
+}
+
+interface DoubanAuthorWorksResponse {
+  id?: string
+  personageId?: string | null
+  name?: string
+  total?: number | null
+  items?: DoubanListItem[]
+}
+
+interface DoubanPersonageResponse {
+  id?: string
+  name?: string
+  latinName?: string | null
+  photo?: string | null
+  bio?: string | null
+  facts?: unknown
+}
+
+/** How many books a page of a Douban author's books holds. */
+const DOUBAN_AUTHOR_PAGE_SIZE = 10
 
 interface GoogleVolumesResponse {
   items?: GoogleVolume[]
@@ -107,6 +131,12 @@ function toDoubanEdition(subject: DoubanSubjectResponse): DoubanBookEdition | nu
     subtitle: text(subject.subtitle),
     originalTitle: text(subject.originalTitle),
     authors: names(subject.authors),
+    authorRefs: (subject.authors ?? []).flatMap((person) => {
+      const name = person.name?.trim()
+      if (!name) return []
+      const id = typeof person.id === 'string' && /^\d+$/.test(person.id) ? `douban-${person.id}` : null
+      return [{ name, id }]
+    }),
     translators: names(subject.translators),
     publisher: text(subject.publisher),
     publishDate: text(subject.publishDate),
@@ -189,7 +219,7 @@ function toGoogleVolume(volume: GoogleVolume): GoogleBooksVolume | null {
 }
 
 const DOUBAN_COVER =
-  /^https:\/\/img\d+\.doubanio\.com\/view\/(?:subject|celebrity)\/[a-z]+\/public\/[\w.-]+\.(?:jpe?g|png|webp)$/
+  /^https:\/\/img\d+\.doubanio\.com\/view\/(?:subject|celebrity|personage)\/[a-z]+\/public\/[\w.-]+\.(?:jpe?g|png|webp)$/
 const COVER_TTL_SECONDS = 30 * 24 * 60 * 60
 
 export const bookAddonsProvider: BookAddonsProvider = {
@@ -246,6 +276,41 @@ export const bookAddonsProvider: BookAddonsProvider = {
       ...hit,
       coverUrl: hit.coverUrl?.replace('/s/public/', '/l/public/') ?? null,
     }))
+  },
+  async doubanAuthorWorks(baseUrl, id, page) {
+    const start = (page - 1) * DOUBAN_AUTHOR_PAGE_SIZE
+    const { status, body } = await readJson<DoubanAuthorWorksResponse>(
+      `${baseUrl}/author/${encodeURIComponent(id)}/books${start > 0 ? `?start=${start}` : ''}`,
+    )
+    if (status === 404) throw new BookProviderError('Author not found on Douban.', 404)
+    const name = text(body?.name)
+    if (!body || !name) throw new BookProviderError(`Douban Book request failed: ${status}`, 502)
+    const items = toDoubanHits(body)
+    const works: DoubanAuthorWorks = {
+      id,
+      personageId: text(body.personageId),
+      name,
+      total: typeof body.total === 'number' && body.total >= 0 ? body.total : start + items.length,
+      pageSize: DOUBAN_AUTHOR_PAGE_SIZE,
+      items,
+    }
+    return works
+  },
+  async doubanPersonage(baseUrl, id) {
+    const { body } = await readJson<DoubanPersonageResponse>(`${baseUrl}/personage/${encodeURIComponent(id)}`)
+    const name = text(body?.name)
+    if (!body || !name) return null
+    const facts = Array.isArray(body.facts) ? (body.facts as unknown[]) : []
+    const born = facts.find((fact): fact is [string, string] => Array.isArray(fact) && fact[0] === '出生日期')?.[1]
+    const year = born?.match(/(1[5-9]\d{2}|20\d{2})/)?.[1]
+    return {
+      id,
+      name,
+      latinName: text(body.latinName),
+      photoUrl: text(body.photo),
+      bio: text(body.bio),
+      birthYear: year ? Number(year) : null,
+    }
   },
   async googleByIsbn(baseUrl, isbn) {
     const wanted = toIsbn13(isbn)

@@ -43,4 +43,29 @@ describe("AirMeta's book ids", () => {
     const none = vi.fn(async () => [])
     expect(await createAirMetaBookIds({ batch: none }).match({ source: 'isbn', id: '1' })).toBeUndefined()
   })
+
+  it('reads which Open Library author a Douban author is [spec: books/author-page]', async () => {
+    const batch = answer(200, {
+      source: 'douban',
+      type: 'author',
+      id: '4561353',
+      openlibrary: { work: null, author: 'OL7044246A' },
+      via: 'wikidata',
+    })
+    const ids = createAirMetaBookIds({ batch })
+    expect(await ids.matchAuthor({ source: 'douban', id: '4561353' })).toBe('OL7044246A')
+    expect(batch).toHaveBeenCalledWith([{ provider: 'ids', path: 'douban/author/4561353' }])
+    expect(
+      await createAirMetaBookIds({ batch: answer(200, { openlibrary: null }) }).matchAuthor({
+        source: 'douban',
+        id: '1',
+      }),
+    ).toBeNull()
+    expect(
+      await createAirMetaBookIds({ batch: answer(404, null) }).matchAuthor({ source: 'douban', id: '1' }),
+    ).toBeNull()
+    expect(
+      await createAirMetaBookIds({ batch: answer(502, null) }).matchAuthor({ source: 'douban', id: '1' }),
+    ).toBeUndefined()
+  })
 })

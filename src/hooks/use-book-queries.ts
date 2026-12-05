@@ -16,6 +16,7 @@ import {
   getLibraryBook,
   listBookAnnotations,
   listLibraryBooks,
+  listLibraryBooksByAuthor,
   saveBookProgress,
   updateBookAnnotation,
 } from '@/lib/api'
@@ -25,6 +26,15 @@ import { queryKeys } from '@/lib/query-keys'
 
 export function useLibraryBooks() {
   return useQuery({ queryKey: queryKeys.books.drive.books, queryFn: listLibraryBooks })
+}
+
+/** The books the drive holds by an author, matched by the author's id. */
+export function useLibraryBooksByAuthor(authorId: string) {
+  return useQuery({
+    queryKey: queryKeys.books.drive.byAuthor(authorId),
+    queryFn: () => listLibraryBooksByAuthor(authorId),
+    enabled: authorId.length > 0,
+  })
 }
 
 /** A held book's files and progress (null when the drive holds none), refreshed while a request brings it. */

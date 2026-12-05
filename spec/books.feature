@@ -134,3 +134,18 @@ Feature: Books
     When a member opens it by its ISBN, or by its Douban id when it has no ISBN
     Then its page shows what Douban Book or Google Books knows of it at /books/<ISBN-13>
     And it can be saved, asked for as an ebook or an audiobook, filed into Books › Library under that ISBN and read with its place kept
+
+  @books/author-page @usecase
+  Scenario: An author has a page with their photo, biography and books
+    Given an author Open Library holds, or a Douban author
+    When a member opens /books/authors/<Open Library author id> or /books/authors/douban-<Douban author id>
+    Then the page shows their photo, life years and a biography from Wikipedia through their Wikidata item, or from their Douban person page (first for a member reading in Chinese)
+    And the drive's books by them come first, then the rest of their works, each to open and get
+    And a Douban author AirMeta maps to an Open Library author opens that author's page in place of the address they were opened at
+
+  @books/author-by-id @usecase
+  Scenario: Authors are told apart by their ids, never by their names
+    Given two authors who share a name
+    When a member opens a book by one of them, clicks the author's name, or reads "More by" on its page
+    Then the author's page and the works listed are that author's alone, read by the author's id
+    And a held book counts as theirs only when its Open Library work is among their works or its Douban page credits their Douban id

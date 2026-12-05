@@ -56,3 +56,47 @@ describe('artist profile', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 })
+
+describe('author profile', () => {
+  it("reads a person's Wikipedia summary and the Douban ids their Wikidata item holds [spec: books/author-page]", async () => {
+    stubFetch((url) => {
+      if (url.endsWith('/wikidata/wiki/Special:EntityData/Q607588.json')) {
+        return Response.json({
+          entities: {
+            Q607588: {
+              sitelinks: { enwiki: { title: 'Liu Cixin' } },
+              claims: {
+                P6441: [
+                  { mainsnak: { datavalue: { value: '4561353' } } },
+                  { mainsnak: { datavalue: { value: '27484095' } } },
+                  { mainsnak: {} },
+                ],
+              },
+            },
+          },
+        })
+      }
+      if (url.endsWith('/wikipedia/page/summary/Liu_Cixin')) {
+        return Response.json({
+          type: 'standard',
+          extract: 'Liu Cixin is a Chinese science fiction writer.',
+          content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Liu_Cixin' } },
+        })
+      }
+      return new Response('not found', { status: 404 })
+    })
+    await expect(artistProfileProvider.person(sources, 'Q607588')).resolves.toEqual({
+      biography: {
+        summary: 'Liu Cixin is a Chinese science fiction writer.',
+        url: 'https://en.wikipedia.org/wiki/Liu_Cixin',
+      },
+      doubanIds: ['4561353', '27484095'],
+    })
+  })
+
+  it('reads nothing while AirMeta does not list Wikidata', async () => {
+    const fetch = stubFetch(() => new Response('', { status: 500 }))
+    await expect(artistProfileProvider.person({}, 'Q607588')).resolves.toEqual({ biography: null, doubanIds: [] })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})

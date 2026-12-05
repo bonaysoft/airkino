@@ -16,6 +16,16 @@ export async function listLibraryBooks(): Promise<LibraryBook[]> {
     .items
 }
 
+/** The books the drive holds by an author, matched by the author's id. */
+export async function listLibraryBooksByAuthor(authorId: string): Promise<LibraryBook[]> {
+  return (
+    await apiRequest<{ items: LibraryBook[] }>(
+      `/api/book-library/books?author=${encodeURIComponent(authorId)}`,
+      'Failed to load the book library.',
+    )
+  ).items
+}
+
 /** A held book's files and your progress; null when the drive holds none of it. */
 export async function getLibraryBook(bookKey: string): Promise<LibraryBookDetails | null> {
   try {

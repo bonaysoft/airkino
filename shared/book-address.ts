@@ -53,3 +53,15 @@ export function isBookMediaKey(mediaKey: string): boolean {
   const address = bookAddress(mediaKey)
   return address !== null && bookKeyFromAddress(address) === mediaKey
 }
+
+const OPEN_LIBRARY_AUTHOR = /^OL[0-9]+A$/
+
+/**
+ * What an author page's id names: an Open Library author (`OL23919A`) or a Douban author
+ * (`douban-<id>`, their book-author id); null for anything else.
+ */
+export function parseBookAuthorId(id: string): { source: 'openlibrary' | 'douban'; id: string } | null {
+  if (OPEN_LIBRARY_AUTHOR.test(id)) return { source: 'openlibrary', id }
+  const douban = id.match(/^douban-(.+)$/)?.[1]
+  return douban !== undefined && DOUBAN_ID.test(douban) ? { source: 'douban', id: douban } : null
+}

@@ -11,6 +11,7 @@ import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules
 import type {
   ArtistFollowScope,
   BookAnnotationColor,
+  BookAuthorRef,
   BookDetails,
   BookDiscoveryInput,
   BookEditionSummary,
@@ -1549,6 +1550,11 @@ export interface BookIdMatch {
 export interface BookIdMap {
   /** The book's match; null where the id names no book, undefined where AirMeta could not answer. */
   match(query: BookIdQuery): Promise<BookIdMatch | null | undefined>
+  /**
+   * The Open Library author (`OL…A`) a Douban author is; null while AirMeta matches them to none,
+   * undefined where AirMeta could not answer.
+   */
+  matchAuthor(query: { source: 'douban'; id: string }): Promise<string | null | undefined>
 }
 
 export interface MetadataReadResult {
@@ -1667,6 +1673,14 @@ export interface ArtistProfileProvider {
     sources: ArtistProfileSources,
     artist: Pick<MusicArtistLookup, 'wikidataId'>,
   ): Promise<Pick<MusicArtistDetails, 'biography'>>
+  /**
+   * A person's Wikidata item: their English Wikipedia summary, and the Douban ids it holds for them
+   * (P6441: book-author and person ids). Never throws.
+   */
+  person(
+    sources: ArtistProfileSources,
+    wikidataId: string,
+  ): Promise<{ biography: MusicArtistDetails['biography']; doubanIds: string[] }>
 }
 
 /** The targets music catalog requests use: MusicBrainz, and Cover Art Archive for covers. */
@@ -1830,6 +1844,10 @@ export interface BookProvider {
   search(source: SourceTarget, query: string, page: number, pageSize: number): Promise<ResourcePage<BookSearchItem>>
   discover(source: SourceTarget, input: BookDiscoveryInput): Promise<ResourcePage<BookSearchItem>>
   details(source: SourceTarget, mediaKey: string): Promise<BookDetails>
+  /** An Open Library author by their id (`OL23919A`); a `BookProviderError` 404 for none. */
+  author(source: SourceTarget, id: string): Promise<OpenLibraryAuthor>
+  /** The works Open Library credits to the author with this id, the most-edited first. */
+  authorWorks(source: SourceTarget, id: string, page: number, pageSize: number): Promise<ResourcePage<BookSearchItem>>
   editions(
     source: SourceTarget,
     mediaKey: string,
@@ -1840,6 +1858,42 @@ export interface BookProvider {
   probe(source: SourceTarget): Promise<void>
 }
 
+/** An Open Library author record. */
+export interface OpenLibraryAuthor {
+  id: string
+  name: string
+  alternateNames: string[]
+  birthYear: number | null
+  deathYear: number | null
+  bio: string | null
+  photoUrl: string | null
+  wikidataId: string | null
+}
+
+/** A Douban author's page of books, as AirMeta's mirror of `book.douban.com/author/<id>/books` gives it. */
+export interface DoubanAuthorWorks {
+  /** The book-author id. */
+  id: string
+  /** Their person page (`personage/<id>`), which has their photo and biography; null when they have none. */
+  personageId: string | null
+  name: string
+  /** How many books Douban lists for them. */
+  total: number
+  /** How many books a page holds. */
+  pageSize: number
+  items: DoubanBookHit[]
+}
+
+/** A Douban person page: the photo and biography of an author. */
+export interface DoubanPersonage {
+  id: string
+  name: string
+  latinName: string | null
+  photoUrl: string | null
+  bio: string | null
+  birthYear: number | null
+}
+
 /** A Douban Book edition, as AirMeta's mirror of its page gives it. */
 export interface DoubanBookEdition {
   id: string
@@ -1847,6 +1901,8 @@ export interface DoubanBookEdition {
   subtitle: string | null
   originalTitle: string | null
   authors: string[]
+  /** The authors with their author page ids (`douban-<book-author id>`), in `authors`' order. */
+  authorRefs: BookAuthorRef[]
   translators: string[]
   publisher: string | null
   publishDate: string | null
@@ -1905,6 +1961,10 @@ export interface BookAddonsProvider {
    * page), or new books (新书速递, one page). Throws a `BookProviderError` when it cannot be read.
    */
   doubanList(baseUrl: string, list: DoubanBookList, start: number): Promise<DoubanBookHit[]>
+  /** A page (from 1) of a Douban author's books; a `BookProviderError` 404 for an author Douban does not have. */
+  doubanAuthorWorks(baseUrl: string, id: string, page: number): Promise<DoubanAuthorWorks>
+  /** A Douban person's photo and biography; null when it cannot be read. */
+  doubanPersonage(baseUrl: string, id: string): Promise<DoubanPersonage | null>
   googleByIsbn(baseUrl: string, isbn: string): Promise<GoogleBooksVolume | null>
   /**
    * A Douban cover image, read with the Referer Douban's image host asks for (it refuses pages of

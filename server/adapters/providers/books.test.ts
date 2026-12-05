@@ -19,6 +19,7 @@ describe('Open Library book provider', () => {
               key: '/works/OL45883W',
               title: "Harry Potter and the Philosopher's Stone",
               author_name: ['J. K. Rowling'],
+              author_key: ['OL23919A'],
               language: ['eng', 'fre'],
               first_publish_year: 1997,
               cover_i: 10521270,
@@ -38,6 +39,7 @@ describe('Open Library book provider', () => {
         mediaKey: 'openlibrary:work:OL45883W',
         title: "Harry Potter and the Philosopher's Stone",
         authors: ['J. K. Rowling'],
+        authorRefs: [{ name: 'J. K. Rowling', id: 'OL23919A' }],
         languages: ['eng', 'fre'],
         firstPublishYear: 1997,
         coverUrl: 'https://covers.openlibrary.org/b/id/10521270-M.jpg',
@@ -250,6 +252,7 @@ describe('Open Library book provider', () => {
     expect(page.results[0]).toMatchObject({
       mediaKey: 'openlibrary:work:OL138052W',
       authors: ['Lewis Carroll'],
+      authorRefs: [{ name: 'Lewis Carroll', id: 'OL22098A' }],
       firstPublishYear: 1865,
       coverUrl: 'https://covers.openlibrary.org/b/id/10527843-M.jpg',
     })
@@ -368,3 +371,62 @@ function stubOpenLibrary(payloads: Record<string, unknown | Response>) {
     }),
   )
 }
+
+describe('Open Library authors', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads an author with their photo, life years and Wikidata item [spec: books/author-page]', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse({
+        key: '/authors/OL31353A',
+        name: 'Ursula K. Le Guin',
+        personal_name: 'Ursula Kroeber Le Guin',
+        alternate_names: ['Ursula LeGuin', 'Ursula K. Le Guin'],
+        birth_date: '21 October 1929',
+        death_date: '22 January 2018',
+        bio: { type: '/type/text', value: 'American author.' },
+        photos: [-1, 6283937],
+        remote_ids: { wikidata: 'Q181659' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    await expect(openLibraryBookProvider.author(openLibrary, 'OL31353A')).resolves.toEqual({
+      id: 'OL31353A',
+      name: 'Ursula K. Le Guin',
+      alternateNames: ['Ursula Kroeber Le Guin', 'Ursula LeGuin'],
+      birthYear: 1929,
+      deathYear: 2018,
+      bio: 'American author.',
+      photoUrl: 'https://covers.openlibrary.org/a/id/6283937-L.jpg',
+      wikidataId: 'Q181659',
+    })
+    expect(fetch.mock.calls[0][0]).toBe('https://openlibrary.org/authors/OL31353A.json')
+  })
+
+  it("reads an author's works by their id, the most-edited first, each crediting its authors by id [spec: books/author-by-id]", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse({
+        numFound: 1,
+        docs: [
+          {
+            key: '/works/OL59798W',
+            title: 'A Wizard of Earthsea',
+            author_name: ['Ursula K. Le Guin', 'Ruth Robbins'],
+            author_key: ['OL31353A', 'OL2A'],
+          },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const page = await openLibraryBookProvider.authorWorks(openLibrary, 'OL31353A', 2, 12)
+    const url = new URL(fetch.mock.calls[0][0])
+    expect(url.pathname).toBe('/search.json')
+    expect(url.searchParams.get('q')).toBe('author_key:OL31353A')
+    expect(url.searchParams.get('sort')).toBe('editions')
+    expect(url.searchParams.get('page')).toBe('2')
+    expect(page.results[0].authorRefs).toEqual([
+      { name: 'Ursula K. Le Guin', id: 'OL31353A' },
+      { name: 'Ruth Robbins', id: 'OL2A' },
+    ])
+  })
+})

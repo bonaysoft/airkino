@@ -66,6 +66,14 @@ export const catalogOperations = [
     'BookEditionPage',
     'catalog',
   ],
+  ['/catalog/book-authors/{id}', 'getBookAuthor', 'Get a book author', 'BookAuthor', 'catalog'],
+  [
+    '/catalog/book-authors/{id}/works',
+    'listBookAuthorWorks',
+    'List the works of a book author, by the author id',
+    'BookPage',
+    'catalog',
+  ],
   [
     '/catalog/book-editions',
     'listBookEditionsByIsbn',

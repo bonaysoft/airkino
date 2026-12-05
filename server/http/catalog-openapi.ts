@@ -29,6 +29,18 @@ export function catalogPathParameter(operationId: string, name: string): object 
           : { type: 'string', pattern: '^[0-9A-Za-z]{1,22}$', description: 'The id on the music service.' }
     return { name, in: 'path', required: true, schema }
   }
+  if (name === 'id' && (operationId === 'getBookAuthor' || operationId === 'listBookAuthorWorks')) {
+    return {
+      name,
+      in: 'path',
+      required: true,
+      schema: {
+        type: 'string',
+        pattern: '^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$',
+        description: 'An Open Library author id, or `douban-<id>` for a Douban author.',
+      },
+    }
+  }
   if (name !== 'mediaKey') return undefined
   if (['getNovel', 'listNovelChapters'].includes(operationId))
     return { name, in: 'path', required: true, schema: { type: 'string', pattern: NOVEL_MEDIA_KEY_PATTERN } }
@@ -120,7 +132,12 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       page,
       pageSize,
     ]
-  if (operationId === 'listBookEditions' || operationId === 'listAlbumEditions') return [page, pageSize]
+  if (
+    operationId === 'listBookEditions' ||
+    operationId === 'listAlbumEditions' ||
+    operationId === 'listBookAuthorWorks'
+  )
+    return [page, pageSize]
   if (operationId === 'getAlbum')
     return [
       query('edition', {
@@ -147,6 +164,7 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
     [
       'getPerson',
       'getBook',
+      'getBookAuthor',
       'getBookEdition',
       'listPersonCredits',
       'listSeriesSeasons',
@@ -370,6 +388,37 @@ export function catalogSchemas() {
     },
     NovelChapterCollection: list('NovelChapter'),
     BookEditionPage: paginated('BookEditionSummary'),
+    BookAuthor: {
+      type: 'object',
+      required: ['id', 'name', 'alternateNames', 'photoUrl', 'birthYear', 'deathYear', 'biography', 'links'],
+      properties: {
+        id: {
+          type: 'string',
+          pattern: '^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$',
+          description: 'The author page id; a Douban author Open Library holds answers with their Open Library id.',
+        },
+        name: string,
+        alternateNames: strings,
+        photoUrl: { type: ['string', 'null'], format: 'uri-reference' },
+        birthYear: { type: ['integer', 'null'] },
+        deathYear: { type: ['integer', 'null'] },
+        biography: {
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              required: ['text', 'source', 'url'],
+              properties: {
+                text: string,
+                source: { type: 'string', enum: ['wikipedia', 'doubanbook', 'openlibrary'] },
+                url: { type: ['string', 'null'], format: 'uri' },
+              },
+            },
+          ],
+        },
+        links,
+      },
+    },
     BookEditionCollection: list('BookEdition'),
     AlbumSummary: musicSummary('release-group'),
     AlbumEditionSummary: musicSummary('release'),

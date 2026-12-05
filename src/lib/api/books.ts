@@ -1,5 +1,5 @@
 import { parseMediaKey } from '@shared/media-key'
-import type { BookDetails, BookDiscoveryInput, BookSearchItem } from '@shared/types'
+import type { BookAuthorDetails, BookDetails, BookDiscoveryInput, BookSearchItem } from '@shared/types'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
 
@@ -42,5 +42,21 @@ export async function getBookDetails(mediaKey: string, language?: string) {
   return apiRequest<BookDetails>(
     `/api/catalog/${key?.resourceType === 'edition' ? 'book-editions' : 'books'}/${encodeURIComponent(mediaKey)}${query({ language })}`,
     'Failed to load book details.',
+  )
+}
+
+/** An author page (`OL23919A` or `douban-<id>`), with the biography in the reader's language when one is known. */
+export async function getBookAuthor(id: string, language?: string) {
+  return apiRequest<BookAuthorDetails>(
+    `/api/catalog/book-authors/${encodeURIComponent(id)}${query({ language })}`,
+    'Failed to load the author.',
+  )
+}
+
+/** A page of an author's works, by their id. */
+export async function listBookAuthorWorks(id: string, input: { page: number; pageSize?: number }) {
+  return apiResourcePage<BookSearchItem>(
+    `/api/catalog/book-authors/${encodeURIComponent(id)}/works${query({ page: input.page, pageSize: input.pageSize })}`,
+    "Failed to load the author's books.",
   )
 }

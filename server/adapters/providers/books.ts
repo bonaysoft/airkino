@@ -1,6 +1,7 @@
-import { type BookProvider, BookProviderError } from '@server/usecases/ports'
+import { type BookProvider, BookProviderError, type OpenLibraryAuthor } from '@server/usecases/ports'
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
 import type {
+  BookAuthorRef,
   BookCover,
   BookDetails,
   BookDiscoveryInput,
@@ -28,7 +29,7 @@ interface OpenLibrarySubjectResponse {
 interface OpenLibrarySubjectWork {
   key?: string
   title?: string
-  authors?: Array<{ name?: string }>
+  authors?: Array<{ name?: string; key?: string }>
   first_publish_year?: number
   cover_id?: number | null
 }
@@ -37,6 +38,7 @@ interface OpenLibrarySearchDoc {
   key?: string
   title?: string
   author_name?: string[]
+  author_key?: string[]
   language?: string[]
   first_publish_year?: number
   cover_i?: number
@@ -77,7 +79,15 @@ interface OpenLibraryEditionsResponse {
 }
 
 interface OpenLibraryAuthorResponse {
+  key?: string
   name?: string
+  personal_name?: string
+  alternate_names?: string[]
+  birth_date?: string
+  death_date?: string
+  bio?: string | { value?: string }
+  photos?: number[]
+  remote_ids?: { wikidata?: string }
 }
 
 type BookMediaKey =
@@ -86,6 +96,19 @@ type BookMediaKey =
 
 const OPEN_LIBRARY_DIRECT_BASE = 'https://openlibrary.org'
 const OPEN_LIBRARY_COVER_BASE = 'https://covers.openlibrary.org/b'
+const OPEN_LIBRARY_AUTHOR_PHOTO_BASE = 'https://covers.openlibrary.org/a'
+const SEARCH_FIELDS = [
+  'key',
+  'title',
+  'author_name',
+  'author_key',
+  'language',
+  'first_publish_year',
+  'cover_i',
+  'isbn',
+  'edition_key',
+  'alternative_title',
+].join(',')
 
 export async function searchBooks(
   query: string,
@@ -96,33 +119,21 @@ export async function searchBooks(
   return searchWorks(base, { q: query }, page, pageSize)
 }
 
-/** Search works by keyword (`q`) or by author name (`author`, the most-edited first). */
+/** Search works by keyword (`q`), by author name (`author`) or by author id (`authorKey`); an author's most-edited first. */
 async function searchWorks(
   base: string,
-  filter: { q: string } | { author: string },
+  filter: { q: string } | { author: string } | { authorKey: string },
   page: number,
   pageSize: number,
 ): Promise<ResourcePage<BookSearchItem>> {
   const url = new URL(`${base}/search.json`)
   if ('q' in filter) url.searchParams.set('q', filter.q)
   else {
-    url.searchParams.set('author', filter.author)
+    if ('author' in filter) url.searchParams.set('author', filter.author)
+    else url.searchParams.set('q', `author_key:${filter.authorKey}`)
     url.searchParams.set('sort', 'editions')
   }
-  url.searchParams.set(
-    'fields',
-    [
-      'key',
-      'title',
-      'author_name',
-      'language',
-      'first_publish_year',
-      'cover_i',
-      'isbn',
-      'edition_key',
-      'alternative_title',
-    ].join(','),
-  )
+  url.searchParams.set('fields', SEARCH_FIELDS)
   url.searchParams.set('limit', String(pageSize))
   url.searchParams.set('page', String(page))
 
@@ -222,7 +233,7 @@ async function toBookDetailsFromEdition(
           notFoundStatus: 502,
         })
       : null,
-    listAuthorNames(base, edition.authors?.map((author) => author.key) ?? []),
+    listAuthors(base, edition.authors?.map((author) => author.key) ?? []),
   ])
   const editions = workId ? await listWorkEditions(base, workId) : [edition]
   const isbnCandidates = uniqueStrings([
@@ -246,7 +257,8 @@ async function toBookDetailsFromEdition(
       ? buildMediaKey({ provider: 'isbn', resourceType: 'book', id: requestedIsbn })
       : buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: editionId }),
     title: edition.title,
-    authors,
+    authors: authors.map((author) => author.name),
+    authorRefs: authors,
     languages: uniqueStrings([...getEditionLanguages(edition), ...editions.flatMap(getEditionLanguages)]),
     firstPublishYear,
     coverUrl: getPrimaryCoverUrl(firstCoverIds(edition, work)),
@@ -267,7 +279,7 @@ async function toBookDetailsFromWork(base: string, work: OpenLibraryWorkResponse
   if (!workId || !work.title) throw new BookProviderError('Open Library work response is missing required fields.', 502)
 
   const [authors, editions] = await Promise.all([
-    listAuthorNames(base, work.authors?.map((author) => author.author?.key) ?? []),
+    listAuthors(base, work.authors?.map((author) => author.author?.key) ?? []),
     listWorkEditions(base, workId),
   ])
   const isbnCandidates = uniqueStrings(editions.flatMap(getEditionIsbns))
@@ -276,7 +288,8 @@ async function toBookDetailsFromWork(base: string, work: OpenLibraryWorkResponse
   return {
     mediaKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId }),
     title: work.title,
-    authors,
+    authors: authors.map((author) => author.name),
+    authorRefs: authors,
     languages: uniqueStrings(editions.flatMap(getEditionLanguages)),
     firstPublishYear: firstYear([work.first_publish_date, ...editions.map((edition) => edition.publish_date)]),
     coverUrl: getPrimaryCoverUrl(firstCoverIds(work, ...editions)),
@@ -318,6 +331,7 @@ function toBookSearchItem(doc: OpenLibrarySearchDoc): BookSearchItem | null {
     mediaKey,
     title: doc.title,
     authors: uniqueStrings(doc.author_name ?? []),
+    authorRefs: searchAuthorRefs(doc),
     languages: uniqueStrings(doc.language ?? []),
     firstPublishYear: typeof doc.first_publish_year === 'number' ? doc.first_publish_year : null,
     coverUrl: typeof doc.cover_i === 'number' ? coverUrl('id', String(doc.cover_i), 'M') : null,
@@ -330,10 +344,15 @@ function toBookSearchItem(doc: OpenLibrarySearchDoc): BookSearchItem | null {
 }
 
 function subjectWorkToSearchDoc(work: OpenLibrarySubjectWork): OpenLibrarySearchDoc {
+  const authors = (work.authors ?? []).filter((author): author is { name: string; key?: string } =>
+    Boolean(author.name),
+  )
   return {
     key: work.key,
     title: work.title,
-    author_name: (work.authors ?? []).map((author) => author.name).filter((name): name is string => Boolean(name)),
+    author_name: authors.map((author) => author.name),
+    // Each author's `/authors/OL…A`, in the same order, so the rail's posters link to them.
+    author_key: authors.map((author) => author.key ?? ''),
     first_publish_year: work.first_publish_year,
     cover_i: typeof work.cover_id === 'number' ? work.cover_id : undefined,
   }
@@ -360,7 +379,8 @@ async function listWorkEditions(base: string, workId: string): Promise<OpenLibra
   return payload.entries ?? []
 }
 
-async function listAuthorNames(base: string, keys: Array<string | undefined>): Promise<string[]> {
+/** A work's authors, each with their Open Library id; two records with one name stay two authors. */
+async function listAuthors(base: string, keys: Array<string | undefined>): Promise<BookAuthorRef[]> {
   const authorIds = uniqueStrings(keys.map((key) => parseOpenLibraryId(key, 'author') ?? ''))
   const authors = await Promise.all(
     authorIds.map((id) =>
@@ -369,7 +389,45 @@ async function listAuthorNames(base: string, keys: Array<string | undefined>): P
       }),
     ),
   )
-  return uniqueStrings(authors.map((author) => author.name ?? ''))
+  return authors.flatMap((author, index) => {
+    const name = author.name?.trim()
+    return name ? [{ name, id: authorIds[index] }] : []
+  })
+}
+
+/** A search hit's authors: Open Library gives their names and ids in the same order. */
+function searchAuthorRefs(doc: OpenLibrarySearchDoc): BookAuthorRef[] {
+  const names = doc.author_name ?? []
+  const keys = doc.author_key ?? []
+  const aligned = names.length === keys.length
+  const seen = new Set<string>()
+  return names.flatMap((raw, index) => {
+    const name = raw.trim()
+    if (!name || seen.has(name)) return []
+    seen.add(name)
+    return [{ name, id: aligned ? parseOpenLibraryId(keys[index], 'author') : null }]
+  })
+}
+
+/** An Open Library author: who they are, their photo, and the Wikidata item that links them elsewhere. */
+async function getAuthor(base: string, id: string): Promise<OpenLibraryAuthor> {
+  const author = await fetchOpenLibraryJson<OpenLibraryAuthorResponse>(`${base}/authors/${id}.json`)
+  const name = author.name?.trim() || author.personal_name?.trim()
+  if (!name) throw new BookProviderError('Open Library author response is missing a name.', 502)
+  const photo = author.photos?.find((value) => Number.isInteger(value) && value > 0)
+  const wikidata = author.remote_ids?.wikidata?.trim()
+  return {
+    id,
+    name,
+    alternateNames: uniqueStrings([author.personal_name, ...(author.alternate_names ?? [])])
+      .filter((value) => value !== name && !value.includes(';'))
+      .slice(0, 8),
+    birthYear: firstYear([author.birth_date]),
+    deathYear: firstYear([author.death_date]),
+    bio: getDescription(author.bio),
+    photoUrl: photo ? `${OPEN_LIBRARY_AUTHOR_PHOTO_BASE}/id/${photo}-L.jpg` : null,
+    wikidataId: wikidata && /^Q\d+$/.test(wikidata) ? wikidata : null,
+  }
 }
 
 async function fetchOpenLibraryJson<T>(input: URL | string, options: { notFoundStatus?: 404 | 502 } = {}): Promise<T> {
@@ -454,7 +512,7 @@ function getTitleAliases(title: string, values: Array<string | null | undefined>
     .slice(0, 8)
 }
 
-function getDescription(value: OpenLibraryWorkResponse['description']): string | null {
+function getDescription(value: string | { value?: string } | undefined): string | null {
   if (typeof value === 'string') return value.trim() || null
   return value?.value?.trim() || null
 }
@@ -491,6 +549,8 @@ export const openLibraryBookProvider: BookProvider = {
   search: (source, query, page, pageSize) => searchBooks(query, page, pageSize, source.baseUrl),
   discover: (source, input) => discoverBooks(input, source.baseUrl),
   details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl),
+  author: (source, id) => getAuthor(source.baseUrl, id),
+  authorWorks: (source, id, page, pageSize) => searchWorks(source.baseUrl, { authorKey: id }, page, pageSize),
   async probe(source) {
     await searchBooks('the', 1, 1, source.baseUrl)
   },
