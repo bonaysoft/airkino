@@ -544,6 +544,26 @@ describe('music index', () => {
     artistPhotos.mockClear()
     expect(await backfillMusicArtwork(deps, NOW)).toEqual({ albums: ARTWORK_BACKFILL_ALBUM_LIMIT, artists: 0 })
     expect(artistPhotos).not.toHaveBeenCalled()
+
+    // A large library view also advances the backfill without waiting for the next indexing job.
+    settings.clear()
+    artworkRows.clear()
+    albumCovers.mockClear()
+    artistPhotos.mockClear()
+    const jobs: (() => Promise<void>)[] = []
+    const viewDeps = { ...deps, defer: (job: () => Promise<void>) => jobs.push(job) }
+    await listLibraryAlbums(viewDeps)
+    await listLibraryArtists(viewDeps)
+    expect(albumCovers.mock.calls.map(([items]) => items.length)).toEqual([24])
+    expect(artistPhotos.mock.calls.map(([items]) => items.length)).toEqual([24])
+    expect(jobs).toHaveLength(2)
+    for (const job of jobs) await job()
+    expect(albumCovers.mock.calls.map(([items]) => items.length)).toEqual([24, total - 24])
+    expect(artistPhotos.mock.calls.map(([items]) => items.length)).toEqual([24, total - 24])
+    await listLibraryAlbums(viewDeps)
+    await listLibraryArtists(viewDeps)
+    expect(albumCovers).toHaveBeenCalledTimes(2)
+    expect(artistPhotos).toHaveBeenCalledTimes(2)
   })
 
   it('skips backfillMusicFiles during cooldown and stops immediately on MetadataBusyError', async () => {

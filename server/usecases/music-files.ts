@@ -21,6 +21,7 @@ import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import { resolveMusicTargets } from './media-sources'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
+import { claimMetadataRead } from './metadata-read-lease'
 import { findAlbumArtwork, findArtistPhotos, MUSIC_ARTWORK_VIEW_LIMIT } from './music-artwork'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'
 import { MetadataBusyError, ResourceNotFoundError } from './resource-errors'
@@ -145,47 +146,54 @@ export async function backfillMusicFiles(deps: Deps, now = Date.now()): Promise<
  * for retry. Bounded per run and yields while AirMeta is cooling down.
  */
 export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promise<{ albums: number; artists: number }> {
-  if (!deps.musicArtworkRepo || !deps.musicArtwork || (await isMetadataCoolingDown(deps, now))) {
+  const repo = deps.musicArtworkRepo
+  if (!repo || !deps.musicArtwork || (await isMetadataCoolingDown(deps, now))) {
     return { albums: 0, artists: 0 }
   }
-  const albums = groupAlbums(await deps.musicLibraryRepo.listTracks())
-  if (albums.length === 0) return { albums: 0, artists: 0 }
+  const release = await claimMetadataRead(deps.dispatchLanesRepo, 'music-library-artwork-backfill')
+  if (!release) return { albums: 0, artists: 0 }
+  try {
+    const albums = groupAlbums(await deps.musicLibraryRepo.listTracks())
+    if (!albums.length) return { albums: 0, artists: 0 }
 
-  const uniqueArtists = new Map<string, { key: string; name: string; mbid: string | null }>()
-  for (const album of albums) {
-    if (!album.artistKey || !album.artist || uniqueArtists.has(album.artistKey)) continue
-    uniqueArtists.set(album.artistKey, {
-      key: album.artistKey,
-      name: album.artist,
-      mbid: parseMusicBrainzArtistKey(album.artistKey),
-    })
+    const uniqueArtists = new Map<string, { key: string; name: string; mbid: string | null }>()
+    for (const album of albums) {
+      if (!album.artistKey || !album.artist || uniqueArtists.has(album.artistKey)) continue
+      uniqueArtists.set(album.artistKey, {
+        key: album.artistKey,
+        name: album.artist,
+        mbid: parseMusicBrainzArtistKey(album.artistKey),
+      })
+    }
+
+    const kept = await repo.find([...albums.map((album) => album.mediaKey), ...uniqueArtists.keys()])
+    const needsCheck = (key: string) => {
+      const record = kept.get(key)
+      return !record || record.expiresAt <= now
+    }
+
+    const pendingAlbums = albums.filter((album) => needsCheck(album.mediaKey)).slice(0, ARTWORK_BACKFILL_ALBUM_LIMIT)
+    if (pendingAlbums.length > 0) {
+      await findAlbumArtwork(
+        deps,
+        pendingAlbums.map((album) => ({ key: album.mediaKey, title: album.title, artist: album.artist })),
+        false,
+        { now },
+      )
+    }
+
+    if (await isMetadataCoolingDown(deps, now)) return { albums: pendingAlbums.length, artists: 0 }
+
+    const pendingArtists = [...uniqueArtists.values()]
+      .filter((artist) => needsCheck(artist.key))
+      .slice(0, ARTWORK_BACKFILL_ARTIST_LIMIT)
+    if (pendingArtists.length > 0) {
+      await findArtistPhotos(deps, pendingArtists, now)
+    }
+    return { albums: pendingAlbums.length, artists: pendingArtists.length }
+  } finally {
+    await release()
   }
-
-  const kept = await deps.musicArtworkRepo.find([...albums.map((album) => album.mediaKey), ...uniqueArtists.keys()])
-  const needsCheck = (key: string) => {
-    const record = kept.get(key)
-    return !record || record.expiresAt <= now
-  }
-
-  const pendingAlbums = albums.filter((album) => needsCheck(album.mediaKey)).slice(0, ARTWORK_BACKFILL_ALBUM_LIMIT)
-  if (pendingAlbums.length > 0) {
-    await findAlbumArtwork(
-      deps,
-      pendingAlbums.map((album) => ({ key: album.mediaKey, title: album.title, artist: album.artist })),
-      false,
-      { now },
-    )
-  }
-
-  if (await isMetadataCoolingDown(deps, now)) return { albums: pendingAlbums.length, artists: 0 }
-
-  const pendingArtists = [...uniqueArtists.values()]
-    .filter((artist) => needsCheck(artist.key))
-    .slice(0, ARTWORK_BACKFILL_ARTIST_LIMIT)
-  if (pendingArtists.length > 0) {
-    await findArtistPhotos(deps, pendingArtists, now)
-  }
-  return { albums: pendingAlbums.length, artists: pendingArtists.length }
 }
 
 async function isMetadataCoolingDown(deps: Deps, now: number): Promise<boolean> {
@@ -246,9 +254,19 @@ function albumRecord(details: MusicAlbumDetails): Omit<MusicLibraryAlbumRecord, 
 
 // ─── Listing ────────────────────────────────────────────────────────────────
 
+function deferLibraryArtworkBackfill(deps: Deps, rows: number) {
+  if (rows <= MUSIC_ARTWORK_VIEW_LIMIT || !deps.musicArtworkRepo) return
+  deps.defer?.(async () => {
+    await backfillMusicArtwork(deps)
+  })
+}
+
 /** Every album the drive holds, newest addition first, with Deezer's cover when it has one. */
 export async function listLibraryAlbums(deps: Deps, now = Date.now()): Promise<LibraryAlbum[]> {
-  return withAlbumCovers(deps, groupAlbums(await deps.musicLibraryRepo.listTracks()), now)
+  const albums = groupAlbums(await deps.musicLibraryRepo.listTracks())
+  const result = await withAlbumCovers(deps, albums, now)
+  deferLibraryArtworkBackfill(deps, albums.length)
+  return result
 }
 
 async function withAlbumCovers(deps: Deps, albums: LibraryAlbum[], now: number): Promise<LibraryAlbum[]> {
@@ -311,6 +329,7 @@ export async function listLibraryArtists(deps: Deps, now = Date.now()): Promise<
     .map((artist) => artist.album)
   const covers =
     needsFallbackCover.length > 0 ? await libraryCovers(deps, needsFallbackCover, now, 0) : new Map<string, string>()
+  deferLibraryArtworkBackfill(deps, listed.length)
   return listed.map(({ album, ...artist }) => {
     const photo = artist.artistKey ? photos.get(artist.artistKey) : undefined
     return { ...artist, coverUrl: photo?.thumbnailUrl ?? covers.get(album.mediaKey) ?? artist.coverUrl }
@@ -324,7 +343,9 @@ export async function listLibraryTracks(
   now = Date.now(),
 ): Promise<LibraryTrack[]> {
   const rows = await deps.musicLibraryRepo.listTracks()
-  const covers = await libraryCovers(deps, groupAlbums(rows), now)
+  const albums = groupAlbums(rows)
+  const covers = await libraryCovers(deps, albums, now)
+  deferLibraryArtworkBackfill(deps, albums.length)
   return rows.map((row) => toTrack(row, links, covers))
 }
 
