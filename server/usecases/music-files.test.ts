@@ -406,6 +406,12 @@ describe('music index', () => {
     expect(albumCovers).not.toHaveBeenCalled()
     expect(artistPhotos).not.toHaveBeenCalled()
 
+    // Expired artwork is still displayed without refreshing it in the foreground.
+    await listLibraryAlbums(deps, NOW + 90 * 86_400_000)
+    await listLibraryArtists(deps, NOW + 90 * 86_400_000)
+    expect(albumCovers).not.toHaveBeenCalled()
+    expect(artistPhotos).not.toHaveBeenCalled()
+
     // Album 2 enters while AirMeta is cooling down: indexing succeeds without resolving artwork yet.
     settings.set('metadata_busy_until', String(NOW + 60_000))
     await indexArchivedMusicFile(deps, archived({ mediaKey: secondKey, objectKey: 'k/01.flac' }), NOW + 2000)

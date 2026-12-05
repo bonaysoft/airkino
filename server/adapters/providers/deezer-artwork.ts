@@ -78,25 +78,47 @@ export function createDeezerArtwork(cloud: Pick<MetadataCloud, 'batch'>): MusicA
   return {
     async albumCovers(albums, options) {
       const results: (MusicArtwork | null | undefined)[] = albums.map(() => undefined)
-      const askable = albums.flatMap((album, index) => (album.artist && album.title ? [index] : []))
-      for (const index of albums.keys()) if (!askable.includes(index)) results[index] = null
-      if (askable.length === 0) return results
+      const requests = albums.flatMap<{ index: number; linked: boolean; read: MetadataRead }>((album, index) => {
+        const linked = /^\d+$/.test(album.deezerAlbumId ?? '')
+        if (linked) return [{ index, linked, read: { provider: 'deezer', path: `album/${album.deezerAlbumId}` } }]
+        if (album.artist && album.title) {
+          return [
+            { index, linked, read: searchRead('album', `artist:${quoted(album.artist)} album:${quoted(album.title)}`) },
+          ]
+        }
+        results[index] = null
+        return []
+      })
+      if (requests.length === 0) return results
 
       const advanced = await cloud.batch(
-        askable.map((index) => {
-          const album = albums[index] as AlbumArtworkQuery
-          return searchRead('album', `artist:${quoted(album.artist ?? '')} album:${quoted(album.title)}`)
-        }),
+        requests.map(({ read }) => read),
         options,
       )
       const retry: number[] = []
-      askable.forEach((index, position) => {
+      requests.forEach(({ index, linked }, position) => {
+        if (linked) {
+          const answer = advanced[position]
+          if (answer?.status === 404) results[index] = null
+          if (answer?.status === 200 && answer.body && !(answer.body as { error?: unknown }).error) {
+            const { cover_xl, cover_big } = answer.body as DeezerAlbum
+            results[index] = realImage(cover_xl)
+              ? { imageUrl: cover_xl, thumbnailUrl: realImage(cover_big) ? cover_big : cover_xl }
+              : null
+          }
+          return
+        }
         const found = items<DeezerAlbum>(advanced[position])
         const match = found ? matchAlbum(albums[index] as AlbumArtworkQuery, found) : null
         if (match) results[index] = match
         else if (found) retry.push(index)
       })
-      if (options?.singleBatch || retry.length === 0) return results
+      if (
+        options?.singleBatch ||
+        retry.length === 0 ||
+        advanced.some((answer) => answer.retryAfterSeconds !== undefined)
+      )
+        return results
 
       const plain = await cloud.batch(
         retry.map((index) => {

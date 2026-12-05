@@ -1625,6 +1625,7 @@ export interface MusicArtwork {
 /** An album looked for on Deezer: the key it is kept under, and its title and artist. */
 export interface AlbumArtworkQuery {
   key: string
+  deezerAlbumId?: string
   title: string
   artist: string | null
 }

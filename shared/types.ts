@@ -255,6 +255,7 @@ export interface MusicAlbumSearchItem {
   disambiguation: string | null
   coverArt: MusicCoverArt
   scoreLabel?: string | null
+  deezerAlbumId?: string
 }
 
 export interface MusicTrackSearchItem {

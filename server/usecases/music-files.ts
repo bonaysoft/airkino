@@ -21,7 +21,7 @@ import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import { resolveMusicTargets } from './media-sources'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
-import { findAlbumArtwork, findArtistPhotos } from './music-artwork'
+import { findAlbumArtwork, findArtistPhotos, MUSIC_ARTWORK_VIEW_LIMIT } from './music-artwork'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'
 import { MetadataBusyError, ResourceNotFoundError } from './resource-errors'
 
@@ -261,12 +261,13 @@ async function libraryCovers(
   deps: Deps,
   albums: Pick<LibraryAlbum, 'mediaKey' | 'title' | 'artist'>[],
   now: number,
+  maxUnknown = MUSIC_ARTWORK_VIEW_LIMIT,
 ): Promise<Map<string, string>> {
   const artwork = await findAlbumArtwork(
     deps,
     albums.map((album) => ({ key: album.mediaKey, title: album.title, artist: album.artist })),
     false,
-    { now },
+    { now, maxUnknown },
   )
   return new Map([...artwork].map(([key, art]) => [key, art.thumbnailUrl]))
 }
@@ -303,12 +304,13 @@ export async function listLibraryArtists(deps: Deps, now = Date.now()): Promise<
         : [],
     ),
     now,
+    MUSIC_ARTWORK_VIEW_LIMIT,
   )
   const needsFallbackCover = listed
     .filter((artist) => !artist.artistKey || !photos.has(artist.artistKey))
     .map((artist) => artist.album)
   const covers =
-    needsFallbackCover.length > 0 ? await libraryCovers(deps, needsFallbackCover, now) : new Map<string, string>()
+    needsFallbackCover.length > 0 ? await libraryCovers(deps, needsFallbackCover, now, 0) : new Map<string, string>()
   return listed.map(({ album, ...artist }) => {
     const photo = artist.artistKey ? photos.get(artist.artistKey) : undefined
     return { ...artist, coverUrl: photo?.thumbnailUrl ?? covers.get(album.mediaKey) ?? artist.coverUrl }
