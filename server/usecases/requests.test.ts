@@ -25,6 +25,7 @@ import {
   withdrawRequest,
 } from './requests'
 import { ResourceNotFoundError } from './resource-errors'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 const alice = { userId: 'alice', isAdmin: false }
 const bob = { userId: 'bob', isAdmin: false }
@@ -239,6 +240,7 @@ function createDeps() {
   }
   const deps = {
     requestsRepo,
+    titleSummariesRepo: memoryTitleSummaries(),
     mediaProvider,
     bookProvider,
     musicProvider,

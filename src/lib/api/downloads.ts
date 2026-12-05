@@ -5,6 +5,8 @@ export async function listDownloadTasks(input: {
   status?: string
   page: number
   pageSize: number
+  include?: 'media'
+  language?: string
 }): Promise<DownloadPage> {
   const result = await apiRequest<{
     items: Array<
@@ -21,10 +23,7 @@ export async function listDownloadTasks(input: {
       }
     >
     pagination: { page: number; pageSize: number; totalItems: number }
-  }>(
-    `/api/downloads${query({ status: input.status, page: input.page, pageSize: input.pageSize })}`,
-    'Failed to load downloads.',
-  )
+  }>(`/api/downloads${query(input)}`, 'Failed to load downloads.')
   return {
     items: result.items.map((item) => {
       const { progress, result, error, ...download } = item

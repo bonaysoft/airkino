@@ -25,6 +25,8 @@ import {
   ResourceNotFoundError,
   ResourceUpstreamError,
 } from '@server/usecases/resource-errors'
+import { listTitleSummaries, summaryValue } from '@server/usecases/title-summaries'
+import { parseTmdbMediaKey } from '@shared/media-key'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -65,18 +67,36 @@ const listSchema = z.object({
     .optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  include: z.literal('media').optional(),
+  language: z.string().trim().min(2).optional(),
 })
 
 export function registerDownloadRoutes(routes: Hono<AppEnv>) {
   routes.get('/downloads', async (c) => {
     const parsed = listSchema.safeParse(c.req.query())
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
-    const result = await listDownloads(c.get('deps'), c.get('principal').userId, parsed.data)
+    const { include, language, ...pagination } = parsed.data
+    const userId = c.get('principal').userId
+    const deps = c.get('deps')
+    const result = await listDownloads(deps, userId, pagination)
+    const titles =
+      include === 'media'
+        ? result.items.flatMap((item) => {
+            const title = parseTmdbMediaKey(item.resourceKey)
+            return title ? [title] : []
+          })
+        : []
+    const summaries = await listTitleSummaries(deps, titles, { userId, language })
     setPageLinks(c, parsed.data, result.total)
     return c.json({
-      items: await Promise.all(result.items.map((item) => representation(c, item))),
+      items: await Promise.all(
+        result.items.map(async (item) => {
+          const media = summaryValue(summaries.get(item.resourceKey))
+          return { ...(await representation(c, item)), ...(media && { media }) }
+        }),
+      ),
       pagination: {
-        ...parsed.data,
+        ...pagination,
         totalItems: result.total,
         totalPages: Math.ceil(result.total / parsed.data.pageSize),
       },

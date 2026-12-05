@@ -96,18 +96,22 @@ export function usePersonCredits(id: number, language: string) {
   })
 }
 
-export function useLibraryTitles(input: { kind: LibraryTitleKind; genre?: string; sort: LibraryTitleSort }) {
+export function useLibraryTitles(
+  input: { kind: LibraryTitleKind; genre?: string; sort: LibraryTitleSort; language: string },
+  enabled: boolean,
+) {
   return useQuery({
     queryKey: queryKeys.library.titles(input),
     queryFn: () => getLibraryTitles(input),
+    enabled,
     placeholderData: keepPreviousData,
   })
 }
 
 /** The drive's newest additions, with the episodes a series gained (Home's Recently added). */
-export function useRecentLibraryTitles(limit = 20) {
+export function useRecentLibraryTitles(language: string, limit = 20) {
   return useQuery({
-    queryKey: queryKeys.library.recentTitles(limit),
-    queryFn: () => getRecentLibraryTitles(limit),
+    queryKey: queryKeys.library.recentTitles(limit, language),
+    queryFn: () => getRecentLibraryTitles(limit, language),
   })
 }

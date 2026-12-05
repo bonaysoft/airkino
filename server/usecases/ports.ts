@@ -44,9 +44,8 @@ import type {
   IndexerMediaKind,
   IndexerSearchItem,
   InterfaceLanguage,
-  LibraryFilterKind,
-  LibraryFilterStatus,
   LibraryKind,
+  LibraryPageInput,
   LiveEvent,
   MediaChartPage,
   MediaDetails,
@@ -1063,7 +1062,7 @@ export interface LibraryRepo {
   listAllActiveCalendarTitles?(): Promise<Array<{ mediaKey: string; kind: MediaKind; tmdbId: number }>>
   listPage(
     userId: string,
-    filter: { kind?: LibraryFilterKind; status?: LibraryFilterStatus },
+    filter: Pick<LibraryPageInput, 'kind' | 'status' | 'onlyInLibrary' | 'orderBy'>,
     page: number,
     pageSize: number,
   ): Promise<{ rows: LibraryRecord[]; total: number }>
@@ -1483,6 +1482,22 @@ export interface SourceTarget {
   originalLanguage?: boolean
 }
 
+export interface TitleSummaryRecord {
+  mediaKey: string
+  language: string
+  isArtworkLocalized: boolean
+  summary: MediaSearchItem
+  readAt: number
+}
+
+export interface TitleSummariesRepo {
+  list(
+    locale: Pick<TitleSummaryRecord, 'language' | 'isArtworkLocalized'>,
+    keys: string[],
+  ): Promise<TitleSummaryRecord[]>
+  save(records: TitleSummaryRecord[]): Promise<void>
+}
+
 export interface CalendarScheduleRecord {
   key: string
   schedule: MediaSchedule
@@ -1717,6 +1732,10 @@ export interface MediaProvider {
   discover(source: SourceTarget, input: Omit<MediaDiscoverInput, 'language'>): Promise<MediaDiscoverPage>
   genres(source: SourceTarget, kind: MediaKind): Promise<MediaGenre[]>
   summary(source: SourceTarget, kind: MediaKind, id: number): Promise<MediaSearchItem>
+  summaries?(
+    source: SourceTarget,
+    titles: readonly TmdbTitleRef[],
+  ): Promise<Array<PromiseSettledResult<MediaSearchItem>>>
   details(source: SourceTarget, kind: MediaKind, id: number, watchRegion: string): Promise<MediaDetails>
   season(source: SourceTarget, id: number, seasonNumber: number): Promise<MediaSeasonDetails>
   personCredits(source: SourceTarget, id: number): Promise<MediaPersonCredits>

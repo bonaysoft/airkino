@@ -610,6 +610,13 @@
       "when": 1796439678212,
       "tag": "20261205030118_member_channels_new_book_event",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1796441408845,
+      "tag": "20261205033008_title_summaries",
+      "breakpoints": true
     }
   ]
 }

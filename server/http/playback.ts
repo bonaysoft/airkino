@@ -33,7 +33,12 @@ const reportSchema = z
   .strict()
 const fileParamsSchema = z.object({ fileId: z.string().uuid() })
 const subtitleParamsSchema = z.object({ subtitleId: z.string().min(1).max(200) })
-const continueWatchingQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(40).default(12) }).strict()
+const continueWatchingQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(40).default(12),
+    language: z.string().trim().min(2).optional(),
+  })
+  .strict()
 const preferencesSchema = z.object({ defaultPlayer: z.enum(PLAYER_KINDS) }).strict()
 
 /** The web player's play state (shared with Jellyfin clients), subtitles and player preference. */
@@ -49,7 +54,8 @@ export function registerPlaybackRoutes(routes: Hono<AppEnv>) {
   }
 
   routes.get('/playback/continue-watching', zValidator('query', continueWatchingQuerySchema), async (c) => {
-    const items = await listContinueWatching(c.get('deps'), viewer(c).userId, c.req.valid('query').limit)
+    const { limit, language } = c.req.valid('query')
+    const items = await listContinueWatching(c.get('deps'), viewer(c).userId, limit, language)
     c.header('Cache-Control', 'private, no-store')
     return c.json(items)
   })

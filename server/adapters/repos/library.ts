@@ -1,8 +1,8 @@
 import type { createDb } from '@server/db/client'
-import { type LibraryItem, library } from '@server/db/schema'
+import { type LibraryItem, library, mediaFiles, storages } from '@server/db/schema'
 import type { LibraryRecord, LibraryRepo } from '@server/usecases/ports'
-import type { LibraryFilterKind, LibraryFilterStatus } from '@shared/types'
-import { and, count, desc, eq, inArray, isNotNull, isNull, or, type SQL } from 'drizzle-orm'
+import type { LibraryPageInput } from '@shared/types'
+import { and, asc, count, desc, eq, exists, inArray, isNotNull, isNull, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -44,14 +44,20 @@ export function createLibraryRepo(db: Db): LibraryRepo {
     },
 
     async listPage(userId, filter, page, pageSize) {
-      const where = libraryWhere(userId, filter.kind, filter.status)
+      const where = libraryWhere(db, userId, filter)
+      const order = filter.orderBy?.endsWith('asc') ? asc : desc
+      const column = filter.orderBy?.startsWith('savedAt')
+        ? library.savedAt
+        : filter.orderBy?.startsWith('watchedAt')
+          ? library.watchedAt
+          : library.updatedAt
       const totalRows = await db.select({ value: count() }).from(library).where(where)
       const total = totalRows[0]?.value ?? 0
       const rows = await db
         .select()
         .from(library)
         .where(where)
-        .orderBy(desc(library.updatedAt))
+        .orderBy(order(column), asc(library.id))
         .limit(pageSize)
         .offset((page - 1) * pageSize)
       return { rows, total }
@@ -80,7 +86,11 @@ export function createLibraryRepo(db: Db): LibraryRepo {
   }
 }
 
-function libraryWhere(userId: string, kind?: LibraryFilterKind, status?: LibraryFilterStatus): SQL {
+function libraryWhere(
+  db: Db,
+  userId: string,
+  { kind, status, onlyInLibrary }: Pick<LibraryPageInput, 'kind' | 'status' | 'onlyInLibrary'>,
+): SQL {
   const filters: SQL[] = [eq(library.userId, userId)]
 
   if (kind === 'movie' || kind === 'tv') {
@@ -91,9 +101,31 @@ function libraryWhere(userId: string, kind?: LibraryFilterKind, status?: Library
 
   if (status === 'watched') {
     filters.push(isNotNull(library.watchedAt))
-  } else if (status === 'unwatched') {
+  } else if (status === 'unwatched' || status === 'saved') {
     filters.push(isNotNull(library.savedAt), isNull(library.watchedAt))
   }
 
+  if (onlyInLibrary) {
+    const files = db
+      .select({ id: mediaFiles.id })
+      .from(mediaFiles)
+      .leftJoin(storages, eq(storages.id, mediaFiles.storageId))
+      .where(
+        and(
+          eq(mediaFiles.tmdbId, library.tmdbId),
+          isNull(mediaFiles.deletedAt),
+          or(
+            and(
+              eq(library.kind, 'movie'),
+              eq(mediaFiles.mediaType, 'movie'),
+              eq(storages.isEnabled, true),
+              isNull(storages.deletedAt),
+            ),
+            and(eq(library.kind, 'tv'), eq(mediaFiles.mediaType, 'series'), isNotNull(mediaFiles.seasonNumber)),
+          ),
+        ),
+      )
+    filters.push(exists(files))
+  }
   return and(...filters) as SQL
 }

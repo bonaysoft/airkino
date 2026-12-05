@@ -20,6 +20,7 @@ import {
   scheduleUpgradeSearch,
   searchRequestReleases,
 } from './request-fulfilment'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 /** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
 const PRO_LICENCE = {
@@ -231,6 +232,7 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
     requestPoliciesRepo: {
       get: vi.fn(async (userId: string) => ({ autoApprove: userId === 'trusted', weeklyQuotas: NO_WEEKLY_QUOTAS })),
     },
+    titleSummariesRepo: memoryTitleSummaries(),
     mediaProvider: {
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
         id,

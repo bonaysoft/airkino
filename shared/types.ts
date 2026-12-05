@@ -2,6 +2,7 @@ export type MediaKind = 'movie' | 'tv'
 export type LibraryKind = MediaKind | 'music' | 'book' | 'novel'
 
 export interface MediaSearchItem {
+  logoUrl?: string | null
   id: number
   kind: MediaKind
   title: string
@@ -686,7 +687,8 @@ export interface LibraryMediaItem extends MediaSearchItem {
 }
 
 export type LibraryFilterKind = LibraryKind | 'all'
-export type LibraryFilterStatus = 'all' | 'unwatched' | 'watched'
+export type LibraryFilterStatus = 'all' | 'saved' | 'unwatched' | 'watched'
+export const LIBRARY_MARK_ORDERS = ['savedAt desc', 'savedAt asc', 'watchedAt desc', 'watchedAt asc'] as const
 
 export interface LibraryStateItem {
   mediaKey: string
@@ -703,6 +705,8 @@ export interface LibraryPageInput {
   language?: string
   kind?: LibraryFilterKind
   status?: LibraryFilterStatus
+  onlyInLibrary?: boolean
+  orderBy?: (typeof LIBRARY_MARK_ORDERS)[number]
 }
 
 export interface LibraryMediaPage {
@@ -1931,6 +1935,7 @@ export interface DownloadTaskPage {
 }
 
 export interface DownloadSummary extends Omit<DownloadTaskSummary, 'sourceUri' | 'downloaderKind'> {
+  media?: MediaSearchItem
   downloaderKind: DownloaderKind | null
   /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
   queueReason?: HostedQueueReason
@@ -2522,6 +2527,7 @@ export interface ContinueWatchingItem {
   /** The film's or the series' title. */
   title: string
   episodeTitle: string | null
+  logoUrl?: string | null
   /** The film's or the series' backdrop. */
   backdropUrl: string | null
   /** The episode's own still, when the catalogue has one. */

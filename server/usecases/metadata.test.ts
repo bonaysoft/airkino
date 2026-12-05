@@ -14,6 +14,7 @@ import {
   updateMetadataPreferences,
 } from './metadata'
 import type { MediaFileRecord, MetadataAddonRecord, SourceTarget } from './ports'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 const cloudTarget = { baseUrl: 'https://metadata.airkino.test/v1/tmdb', language: 'zh-CN' }
 
@@ -128,6 +129,7 @@ function createDeps(
     metadataSettingsRepo,
     metadataAddons,
     mediaProvider,
+    titleSummariesRepo: memoryTitleSummaries(),
     musicProvider,
     bookProvider,
     mediaServerCatalog,

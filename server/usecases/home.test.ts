@@ -2,6 +2,18 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { listContinueWatching, listRecentLibraryTitles } from './home'
 import type { IndexedTitle, InProgressRecord, MediaFileRecord } from './ports'
+import { memoryTitleSummaries } from './testing/title-summaries'
+
+const unavailableMetadata = {
+  mediaSourcesRepo: { findEnabled: async () => null },
+  metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb' },
+  titleSummariesRepo: memoryTitleSummaries(),
+  mediaProvider: {
+    summary: async () => {
+      throw new Error('Metadata unavailable')
+    },
+  },
+}
 
 const TICKS_PER_MINUTE = 60 * 10_000_000
 
@@ -47,7 +59,7 @@ describe('continue watching', () => {
       record({ tmdbId: 550, positionTicks: 95 * TICKS_PER_MINUTE }),
       record({ tmdbId: 27205 }),
     ])
-    const deps = { playStateRepo: { listInProgress } } as unknown as Deps
+    const deps = { ...unavailableMetadata, playStateRepo: { listInProgress } } as unknown as Deps
 
     const { items } = await listContinueWatching(deps, 'user-1', 2)
 
@@ -89,7 +101,10 @@ describe('recently added', () => {
       // Arrived whole.
       episode(126308, 1, 1, 20 * day),
     ])
-    const deps = { mediaFilesRepo: { listTitles: async () => titles, listByTitles } } as unknown as Deps
+    const deps = {
+      ...unavailableMetadata,
+      mediaFilesRepo: { listTitles: async () => titles, listByTitles },
+    } as unknown as Deps
 
     const { items } = await listRecentLibraryTitles(deps, 3)
 

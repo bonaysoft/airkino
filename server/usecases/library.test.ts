@@ -4,6 +4,16 @@ import { deleteLibraryState, listLibrary, saveLibraryState, setWatchedState } fr
 import type { LibraryRecord } from './ports'
 
 describe('library pages', () => {
+  it('returns an empty book page without resolving a metadata source', async () => {
+    await expect(listLibrary(emptyDeps(), 'member', { kind: 'book', page: 1, pageSize: 100 })).resolves.toEqual({
+      items: [],
+      page: 1,
+      pageSize: 100,
+      totalResults: 0,
+      totalPages: 1,
+    })
+  })
+
   it('resolves the TMDB source in the requested language before reading a film page', async () => {
     const findEnabled = vi.fn(async () => null)
     const deps = {

@@ -67,10 +67,10 @@ export function useSetDefaultPlayer() {
 }
 
 /** Films and episodes the member stopped partway through (Home's Continue watching). */
-export function useContinueWatching(limit = 12) {
+export function useContinueWatching(language: string, limit = 12) {
   return useQuery({
-    queryKey: queryKeys.playback.continueWatching(limit),
-    queryFn: () => getContinueWatching(limit),
+    queryKey: queryKeys.playback.continueWatching(limit, language),
+    queryFn: () => getContinueWatching(limit, language),
     refetchOnWindowFocus: true,
   })
 }

@@ -5106,7 +5106,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 60,
+              "maximum": 100,
               "default": 36
             }
           },
@@ -5144,11 +5144,36 @@
               "type": "string",
               "enum": [
                 "all",
+                "saved",
                 "unwatched",
                 "watched"
               ],
               "default": "all"
             }
+          },
+          {
+            "name": "onlyInLibrary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Only titles held by this instance."
+          },
+          {
+            "name": "orderBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "savedAt desc",
+                "savedAt asc",
+                "watchedAt desc",
+                "watchedAt asc"
+              ]
+            },
+            "description": "Sort by the time the mark was made, with library item ID as the tie-breaker."
           }
         ],
         "responses": {
@@ -15000,6 +15025,26 @@
             }
           },
           {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "media"
+              ]
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
+          },
+          {
             "$ref": "#/components/parameters/Page"
           },
           {
@@ -17047,6 +17092,15 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "required": false,
@@ -17160,6 +17214,15 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
           },
           {
             "name": "limit",
@@ -17427,6 +17490,15 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2
+            }
           },
           {
             "name": "limit",
@@ -28871,6 +28943,13 @@
           "originalTitle": {
             "type": "string"
           },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
           "overview": {
             "type": "string"
           },
@@ -30179,6 +30258,10 @@
               "watched"
             ],
             "default": "saved"
+          },
+          "language": {
+            "type": "string",
+            "minLength": 2
           }
         }
       },
@@ -36964,6 +37047,9 @@
           "links"
         ],
         "properties": {
+          "media": {
+            "$ref": "#/components/schemas/ScreenTitleSummary"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -38750,7 +38836,7 @@
             "description": "Animation by its genres."
           },
           "media": {
-            "description": "The built-in catalog's details; null until it has ingested the title.",
+            "description": "The title summary, or null when the instance has no details for this title.",
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ScreenTitleSummary"
@@ -38801,7 +38887,7 @@
             "description": "Animation by its genres."
           },
           "media": {
-            "description": "The built-in catalog's details; null until it has ingested the title.",
+            "description": "The title summary, or null when the instance has no details for this title.",
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ScreenTitleSummary"
@@ -38897,6 +38983,13 @@
               "null"
             ],
             "minimum": 0
+          },
+          "logoUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
           },
           "title": {
             "type": "string",

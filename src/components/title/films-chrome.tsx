@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { ReleaseSearchTasksIndicator } from '@/components/app-shell/release-search-tasks'
-import { Poster } from '@/components/title/poster'
+import { Poster, titlePath } from '@/components/title/poster'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,8 +15,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useMediaDetails } from '@/hooks/use-media-queries'
-import { getTmdbLanguage } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 export type FilmsTab = 'library' | 'discover' | 'saved'
@@ -267,19 +265,16 @@ export function GridPoster({ item, sub }: { item: MediaSearchItem; sub?: string 
   return <Poster item={item} sub={sub} className="w-auto min-w-0" />
 }
 
-/** A poster for a title known only by its TMDB id: its details are read first. */
-export function TitlePosterById({ kind, id, sub }: { kind: MediaKind; id: number; sub?: string }) {
-  const { i18n } = useTranslation()
-  const details = useMediaDetails(kind, id, getTmdbLanguage(i18n.language))
-  if (!details.data) {
-    return (
-      <div aria-busy="true">
-        <Skeleton className="aspect-[2/3] w-full rounded-[10px] bg-glass" />
-        <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
-      </div>
-    )
-  }
-  return <GridPoster item={details.data} sub={sub} />
+/** The drive holds this title while its catalog entry is unavailable. */
+export function MissingTitlePoster({ kind, id, sub }: { kind: MediaKind; id: number; sub?: string }) {
+  const { t } = useTranslation()
+  return (
+    <Link to={titlePath({ kind, id })} className="block">
+      <span className="block aspect-[2/3] rounded-[10px] bg-glass" />
+      <span className="mt-2.5 block text-ink">{t('unknown')}</span>
+      {sub ? <span className="block text-ink-3">{sub}</span> : null}
+    </Link>
+  )
 }
 
 /** A short message where a list is empty, with an optional way forward. */

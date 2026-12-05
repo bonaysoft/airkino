@@ -8,7 +8,7 @@ import type {
   TmdbCollection,
   TmdbTitleRef,
 } from '@server/usecases/ports'
-import { ResourceUpstreamError } from '@server/usecases/resource-errors'
+import { MetadataBusyError, ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
   CalendarRange,
@@ -389,6 +389,41 @@ export async function getPopularMedia(
     .filter((item): item is MediaSearchItem => item !== null)
 }
 
+function summaryPath(source: SourceTarget, kind: MediaKind, id: number): string {
+  const params = new URLSearchParams({
+    language: source.language,
+    append_to_response: 'images',
+    include_image_language: [...new Set([source.language.slice(0, 2), 'en', 'null'])].join(','),
+  })
+  return `${kind}/${id}?${params}`
+}
+
+function toTitleSummary(source: SourceTarget, kind: MediaKind, id: number, payload: TmdbDetailsResponse) {
+  const item = toMediaSearchItem({ ...payload, media_type: kind })
+  if (!item || item.id !== id) throw new ResourceUpstreamError('TMDB summary has invalid title data.')
+  const localizedArtwork = source.localizedArtwork !== false
+  return {
+    ...item,
+    title: source.originalLanguage ? item.originalTitle : item.title,
+    genres: (payload.genres ?? []).flatMap(({ name }) => (name ? [name] : [])),
+    posterUrl: localizedArtwork ? item.posterUrl : (pickUnlocalizedPoster(payload) ?? item.posterUrl),
+    logoUrl: pickLogo(
+      payload.images?.logos ?? [],
+      logoLanguages(source.language, payload.original_language, localizedArtwork),
+    ),
+  }
+}
+
+async function getCardSummary(
+  source: SourceTarget,
+  kind: MediaKind,
+  id: number,
+): Promise<MediaSearchItem> {
+  const target = { ...source, ...toTarget(source) }
+  const response = await fetchTmdb(target, new URL(`${target.baseUrl}/${summaryPath(target, kind, id)}`))
+  return toTitleSummary(target, kind, id, (await response.json()) as TmdbDetailsResponse)
+}
+
 export async function getMediaSummary(
   source: TmdbClientTarget,
   kind: MediaKind,
@@ -396,15 +431,38 @@ export async function getMediaSummary(
   language: string,
 ): Promise<MediaSearchItem> {
   const target = toTarget(source)
-  const endpoint = kind === 'movie' ? 'movie' : 'tv'
-  const url = new URL(`${target.baseUrl}/${endpoint}/${id}`)
+  const url = new URL(`${target.baseUrl}/${kind}/${id}`)
   url.searchParams.set('language', language)
-
   const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
   const payload = (await response.json()) as TmdbDetailsResponse
   const item = toMediaSearchItem({ ...payload, media_type: kind }, genres)
-  if (!item) throw new Error('TMDB summary response is missing required media fields.')
+  if (!item) throw new ResourceUpstreamError('TMDB summary has invalid title data.')
   return item
+}
+
+async function getMediaSummariesBatch(
+  cloud: MetadataCloud,
+  source: SourceTarget,
+  titles: readonly TmdbTitleRef[],
+): Promise<Array<PromiseSettledResult<MediaSearchItem>>> {
+  const answers = await cloud.batch(
+    titles.map(({ kind, tmdbId }) => ({
+      provider: 'tmdb',
+      path: summaryPath(source, kind, tmdbId),
+    })),
+  )
+  return titles.map(({ kind, tmdbId }, index) => {
+    const answer = answers[index]
+    try {
+      if (answer?.status === 429) throw new MetadataBusyError(60)
+      if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
+        throw new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`)
+      }
+      return { status: 'fulfilled', value: toTitleSummary(source, kind, tmdbId, answer.body as TmdbDetailsResponse) }
+    } catch (reason) {
+      return { status: 'rejected', reason }
+    }
+  })
 }
 
 export async function discoverMedia(source: TmdbClientTarget, input: MediaDiscoverInput): Promise<MediaDiscoverPage> {
@@ -1595,6 +1653,16 @@ export function createTmdbMediaProvider(metadataCloud?: MetadataCloud): MediaPro
     discover: (source, input) => tmdbMediaProvider.discover(withReads(source), input),
     genres: (source, kind) => tmdbMediaProvider.genres(withReads(source), kind),
     summary: (source, kind, id) => tmdbMediaProvider.summary(withReads(source), kind, id),
+    summaries(source, titles) {
+      if (
+        metadataCloud &&
+        !source.auth?.apiKey &&
+        normalizeBaseUrl(source.baseUrl) === normalizeBaseUrl(metadataCloud.baseUrl('tmdb') ?? '')
+      ) {
+        return getMediaSummariesBatch(metadataCloud, source, titles)
+      }
+      return Promise.allSettled(titles.map(({ kind, tmdbId }) => getCardSummary(source, kind, tmdbId)))
+    },
     details: (source, kind, id, watchRegion) => tmdbMediaProvider.details(withReads(source), kind, id, watchRegion),
     collection: (source, id) => tmdbMediaProvider.collection(withReads(source), id),
     personCredits: (source, id) => tmdbMediaProvider.personCredits(withReads(source), id),

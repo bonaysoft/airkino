@@ -15,6 +15,7 @@ import {
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
 import type { ImportListEntry, ImportListRecord, ImportRefResolution, LibraryRecord, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 const env = {} as Env
 
@@ -103,6 +104,7 @@ function importDeps(
     mediaSourcesRepo: {
       findEnabled: async () => ({ credentials: { apiKey: 'key' }, options: {} }),
     },
+    titleSummariesRepo: memoryTitleSummaries(),
     mediaProvider: {
       summary: async (_source: unknown, _kind: string, id: number) => ({
         title: `Title ${id}`,
