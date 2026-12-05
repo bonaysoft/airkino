@@ -237,12 +237,6 @@ describe('music provider', () => {
             { name: 'art rock', count: 3 },
             { name: 'alternative rock', count: 9 },
           ],
-          relations: [
-            { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
-            { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
-            { type: 'wikidata', url: { resource: 'https://www.wikidata.org/wiki/Q44190' } },
-            { type: 'official homepage', url: { resource: 'https://www.radiohead.com/' } },
-          ],
         })
       }
       expect(url.searchParams.get('artist')).toBe(artistMbid)
@@ -278,10 +272,8 @@ describe('music provider', () => {
       beginYear: '1991',
       endYear: null,
       genres: ['alternative rock', 'art rock'],
-      deezerIds: ['399'],
-      wikidataId: 'Q44190',
     })
-    expect(String(fetch.mock.calls[0][0])).toContain('inc=genres%2Burl-rels')
+    expect(new URL(fetch.mock.calls[0][0]).searchParams.get('inc')).toBe('genres')
     expect(artist.albums.map((album) => [album.title, album.releaseYear])).toEqual([
       ['In Rainbows', '2007'],
       ['OK Computer', '1997'],

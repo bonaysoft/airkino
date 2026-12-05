@@ -1626,12 +1626,7 @@ export interface ListenBrainzChartProvider {
   }): Promise<ResourcePage<MusicChartItem>>
 }
 
-/** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */
-export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroundUrl' | 'biography'> & {
-  /** Deezer artist ids from MusicBrainz's links; an artist can have several. */
-  deezerIds: string[]
-  wikidataId: string | null
-}
+export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroundUrl' | 'biography'>
 
 export interface MusicDetailProvider {
   album(mbid: string): Promise<MusicAlbumDetails & { degraded: boolean }>

@@ -220,7 +220,7 @@ function createDeps() {
     ),
   }
   const musicProvider = {
-    artist: vi.fn(async (mediaKey: string) => ({ mediaKey, name: 'Radiohead', deezerIds: [], albums: [] })),
+    artist: vi.fn(async (mediaKey: string) => ({ mediaKey, name: 'Radiohead', albums: [] })),
     recording: vi.fn(async (mediaKey: string) => ({
       mediaKey,
       title: 'Paranoid Android',

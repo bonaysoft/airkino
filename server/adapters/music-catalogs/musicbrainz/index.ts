@@ -55,7 +55,6 @@ interface MusicBrainzArtist {
   disambiguation?: string
   'life-span'?: { begin?: string | null; end?: string | null }
   genres?: MusicBrainzGenre[]
-  relations?: Array<{ type?: string; url?: { resource?: string } }>
 }
 
 interface MusicBrainzReleaseGroupBrowse {
@@ -265,7 +264,7 @@ export async function getMusicArtist(
   if (!mbid) throw new MusicProviderError('Unsupported music artist key.', 400, 'INVALID_MUSIC_MEDIA_KEY')
   const lookup = new URL(`${targets.musicbrainz.baseUrl}/artist/${mbid}`)
   lookup.searchParams.set('fmt', 'json')
-  lookup.searchParams.set('inc', 'genres+url-rels')
+  lookup.searchParams.set('inc', 'genres')
   const [artist, albums] = await Promise.all([
     fetchMusicBrainzJson(lookup, metadataOrigin) as Promise<MusicBrainzArtist>,
     includeAlbums ? browseArtistAlbums(targets, mbid, metadataOrigin) : [],
@@ -288,7 +287,6 @@ export async function getMusicArtist(
     endYear: artist['life-span']?.end?.slice(0, 4) ?? null,
     genres: genreNames(artist.genres),
     albums,
-    ...linkedIds(artist.relations ?? []),
   }
 }
 
@@ -309,16 +307,6 @@ async function browseArtistAlbums(targets: MusicSourceTargets, mbid: string, met
       return item ? [item] : []
     })
     .sort((a, b) => (b.firstReleaseDate ?? '').localeCompare(a.firstReleaseDate ?? ''))
-}
-
-/** The Deezer and Wikidata ids MusicBrainz links the artist to. */
-function linkedIds(relations: NonNullable<MusicBrainzArtist['relations']>) {
-  const resources = relations.map((relation) => relation.url?.resource ?? '')
-  const deezerIds = resources.flatMap((url) => /^https?:\/\/(?:www\.)?deezer\.com\/artist\/(\d+)$/.exec(url)?.[1] ?? [])
-  const wikidataId = resources
-    .map((url) => /^https?:\/\/www\.wikidata\.org\/wiki\/(Q\d+)$/.exec(url)?.[1])
-    .find(Boolean)
-  return { deezerIds: [...new Set(deezerIds)], wikidataId: wikidataId ?? null }
 }
 
 /** The release's own covers, as far as its lookup says the Cover Art Archive has them. */

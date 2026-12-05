@@ -14,7 +14,9 @@ test('opens a cold Discover chart with its titles and artwork [spec: music/chart
   const server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json')
     if (request.url === '/v1/providers') {
-      response.end(JSON.stringify({ providers: [{ id: 'deezer', name: 'Deezer', basePath: '/v1/deezer' }] }))
+      response.end(
+        JSON.stringify({ providers: [{ id: 'musicbrainz', name: 'MusicBrainz', basePath: '/v1/musicbrainz' }] }),
+      )
       return
     }
     if (request.url?.startsWith('/v1/charts/deezer/artists?')) {

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { getMusicArtistPage } from './music-artist'
+import { MusicProviderError } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 const requested = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const canonical = 'a74b1b7f-71a5-4011-9441-d0b5e4122712'
@@ -61,6 +63,22 @@ describe('composed artist page', () => {
       similarArtists: [{ mbid: null }],
     })
     expect(similar).toHaveBeenCalledWith(canonical)
+  })
+
+  it('keeps the artist page when similar artists fail and propagates AirMeta cooldowns', async () => {
+    const { deps, similar, discography } = fixture(['musicbrainz'])
+    const key = `musicbrainz:artist:${requested}`
+    similar.mockRejectedValueOnce(new MusicProviderError('Similar artists unavailable', 502, 'MUSIC_DETAIL_FAILED'))
+    await expect(getMusicArtistPage(deps, key)).resolves.toMatchObject({
+      name: 'Radiohead',
+      biography: expect.any(Object),
+      similarArtists: [],
+    })
+    expect(discography).toHaveBeenCalledWith(canonical)
+
+    const busy = new MetadataBusyError(30)
+    similar.mockRejectedValueOnce(busy)
+    await expect(getMusicArtistPage(deps, key)).rejects.toBe(busy)
   })
 
   it('respects custom MusicBrainz configuration and rejects malformed IDs', async () => {

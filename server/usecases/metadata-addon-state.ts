@@ -117,6 +117,10 @@ export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddo
   return served
 }
 
+export async function isAirMetaAvailable({ metadataCloud }: AddonDeps): Promise<boolean> {
+  return (await servedByAirMeta({ metadataCloud })).has('airmeta')
+}
+
 export function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {
   return ADDON_ACCESS[id] === 'key' && !served
 }
