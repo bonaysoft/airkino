@@ -5,11 +5,21 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { type APIRequestContext, expect } from '@playwright/test'
 
 /** The seeder's rate: several times the video's, well short of the whole file before a seek. */
 export const SEED_BYTES_PER_SECOND = 768 * 1024
 
 export { signIn } from './auth'
+
+export async function addKnabenIndexer(api: APIRequestContext, endpoint: string): Promise<string> {
+  const response = await api.post('/api/indexers', {
+    data: { kind: 'knaben', endpoint, enabled: true, credentials: {}, options: {} },
+  })
+  expect(response.status()).toBe(201)
+  const { id } = (await response.json()) as { id: string }
+  return id
+}
 
 /** Starts the real node built from downloader/, joining with the join token on its first start. */
 export function startAgent(workDir: string, joinToken: string, log: string[]): ChildProcess {

@@ -353,6 +353,9 @@ describe('requests', () => {
     expect(within(grid).getByRole('link', { name: 'Iron Man' })).toHaveTextContent('Waiting for a release')
     expect(within(within(grid).getByRole('link', { name: 'Iron Man' })).queryByRole('progressbar')).toBeNull()
     const tabs = screen.getByRole('group', { name: 'Request groups' })
+    const header = screen.getByRole('heading', { level: 1, name: 'Requests' }).closest('header')
+    expect(header).toBeInTheDocument()
+    expect(header).not.toContainElement(tabs)
     await waitFor(() => expect(within(tabs).getByRole('button', { name: /On the way/ })).toHaveTextContent('2'))
 
     // List view: Play now opens the player on the download; Cancel asks first, then stops it.

@@ -65,8 +65,9 @@ test('an administrator keeps the instance music source next to the indexers, and
 }) => {
   await signIn(page)
   await page.goto('/admin/indexers?tab=sources')
-  await expect(page.getByText(/One paid account signed in here fetches songs for every member/)).toBeVisible()
   await expect(page.getByText('No music sources yet')).toBeVisible()
+  await expect(page.getByText(/Add a music service's paid account and the songs/)).toHaveCount(0)
+  await expect(page.getByText(/One paid account signed in here fetches songs/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Add music source' }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: /Netease Cloud Music/ }).click()
@@ -111,8 +112,9 @@ test('an administrator keeps the instance music source next to the indexers, and
   expect((await language('zh-CN')).ok()).toBe(true)
   await page.evaluate(() => window.localStorage.setItem('airkino.language', 'zh-CN'))
   await page.reload()
-  await expect(page.getByText(/一个付费账号会为本实例的所有成员获取歌曲/)).toBeVisible()
   await expect(page.getByText('Household VIP')).toBeVisible()
+  await expect(page.getByText(/一个付费账号会为本实例的所有成员获取歌曲/)).toHaveCount(0)
+  await expect(page.getByText(/添加一个音乐服务的付费账号后/)).toHaveCount(0)
   await shot(page, 'sources-list-zh')
   expect((await language('en-US')).ok()).toBe(true)
   await page.evaluate(() => window.localStorage.setItem('airkino.language', 'en-US'))
@@ -130,7 +132,6 @@ test('an administrator keeps the instance music source next to the indexers, and
   ).toBe(403)
   await member.goto('/admin/indexers?tab=sources')
   await expect(member.getByText('Household VIP')).toHaveCount(0)
-  await expect(member.getByText(/One paid account signed in here/)).toHaveCount(0)
   await member.context().close()
 
   // Remove the source.

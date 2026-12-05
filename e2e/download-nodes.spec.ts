@@ -6,7 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { ensurePro } from './support/pro'
-import { makeVideo, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
+import {
+  addKnabenIndexer,
+  makeVideo,
+  type Seeder,
+  signIn,
+  startAgent,
+  startSeeder,
+  type Video,
+} from './support/stream-fixtures'
 
 // The real chain: the Airkino Worker with local D1, and the real node built
 // from downloader/, started with the join token the admin page shows. Stood in
@@ -29,15 +37,12 @@ test('an administrator adds a downloader, a node joins with its join token and a
   const outside = await startOutsideServices(video, seeder)
   let node: ChildProcess | null = null
   const nodeLog: string[] = []
+  let indexerId: string | undefined
   try {
     await signIn(page)
     await ensurePro(page)
     const api = page.request
-    const knaben = await api.patch('/api/indexers/builtin-knaben', {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      data: { endpoint: `${outside.origin}/knaben`, enabled: true },
-    })
-    expect(knaben.status()).toBe(200)
+    indexerId = await addKnabenIndexer(api, `${outside.origin}/knaben`)
     const storage = await api.post('/api/storages', {
       data: {
         name: 'Node E2E S3',
@@ -118,6 +123,7 @@ test('an administrator adds a downloader, a node joins with its join token and a
     seeder.process.kill('SIGKILL')
     await outside.close()
     rmSync(workDir, { recursive: true, force: true })
+    if (indexerId) await page.request.delete(`/api/indexers/${indexerId}`)
   }
 })
 
@@ -131,15 +137,12 @@ test('a user pauses a download on a node, which keeps what it downloaded, and re
   const outside = await startOutsideServices(video, seeder)
   let node: ChildProcess | null = null
   const nodeLog: string[] = []
+  let indexerId: string | undefined
   try {
     await signIn(page)
     await ensurePro(page)
     const api = page.request
-    const knaben = await api.patch('/api/indexers/builtin-knaben', {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      data: { endpoint: `${outside.origin}/knaben`, enabled: true },
-    })
-    expect(knaben.status()).toBe(200)
+    indexerId = await addKnabenIndexer(api, `${outside.origin}/knaben`)
     const storage = await api.post('/api/storages', {
       data: {
         name: 'Pause E2E S3',
@@ -212,6 +215,7 @@ test('a user pauses a download on a node, which keeps what it downloaded, and re
     seeder.process.kill('SIGKILL')
     await outside.close()
     rmSync(workDir, { recursive: true, force: true })
+    if (indexerId) await page.request.delete(`/api/indexers/${indexerId}`)
   }
 })
 

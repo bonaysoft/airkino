@@ -4,8 +4,8 @@ import relativeTime from 'dayjs/plugin/relativeTime'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
+import { TopbarActions } from '@/components/app-shell/topbar-actions'
 import { dateLocale } from '@/components/requests/request-status'
 import { cn } from '@/lib/utils'
 
@@ -21,13 +21,13 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 export function AdminBar({ title, tabs }: { title: string; tabs?: AdminTab[] }) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:gap-7 sm:px-8">
-      <h1 className="shrink-0 font-bold text-[22px] text-ink tracking-[-0.01em]">{title}</h1>
+      <h1 className="min-w-0 truncate font-bold text-[22px] text-ink tracking-[-0.01em]">{title}</h1>
       {tabs ? <AdminTabs label={title} tabs={tabs} /> : null}
       <span className="flex-1 max-md:hidden" />
       <GlobalSearchTrigger className={cn('h-10 min-w-0 flex-1 md:hidden', tabs && 'max-sm:hidden')} />
       <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
       {tabs ? <span className="flex-1 sm:hidden" /> : null}
-      <ActivityIndicator />
+      <TopbarActions />
     </header>
   )
 }
@@ -41,14 +41,17 @@ export interface AdminTab {
 /** The page's tabs beside its title (common.css `.lead .tabs`). */
 function AdminTabs({ label, tabs }: { label: string; tabs: AdminTab[] }) {
   return (
-    <nav aria-label={label} className="flex h-full shrink-0 items-stretch gap-1 sm:ml-4">
+    <nav
+      aria-label={label}
+      className="airkino-x-scroll flex h-full min-w-0 items-stretch gap-1 overflow-x-auto sm:ml-4"
+    >
       {tabs.map((tab) => (
         <Link
           key={tab.to}
           to={tab.to}
           aria-current={tab.current ? 'page' : undefined}
           className={cn(
-            '-mb-px flex items-center border-transparent border-b-2 px-2 font-semibold text-[15px] text-ink-3 transition-colors hover:text-ink sm:px-3',
+            'flex shrink-0 items-center whitespace-nowrap border-transparent border-b-2 px-2 font-semibold text-[15px] text-ink-3 transition-colors hover:text-ink sm:px-3',
             tab.current && 'border-ink text-ink',
           )}
         >

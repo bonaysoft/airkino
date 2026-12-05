@@ -941,7 +941,6 @@ export interface IndexerChecksRepo {
 }
 
 export interface IndexersRepo {
-  ensureBuiltinKnaben?(): Promise<void>
   list(): Promise<IndexerRecord[]>
   get(id: string): Promise<IndexerRecord | null>
   listEnabled(): Promise<IndexerRecord[]>

@@ -3,7 +3,7 @@ import { Inbox, LayoutGrid, List, Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { PageHeader, SegmentedControl, ToolbarSpacer } from '@/components/app-shell/page-header'
+import { AdminBar } from '@/components/admin/admin-ui'
 import {
   CancelRequestButton,
   PlayRequestLink,
@@ -14,6 +14,7 @@ import {
 } from '@/components/requests/request-actions'
 import { useRequestComposer } from '@/components/requests/request-composer'
 import { followLine, isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
+import { FilterBar, Segments } from '@/components/title/films-chrome'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
@@ -71,56 +72,55 @@ export function RequestsPage() {
 
   return (
     <>
-      <PageHeader
-        title={t('navMyRequests')}
-        toolbar={
-          <>
-            <SegmentedControl
-              label={t('requestsTabs')}
-              value={tab}
-              options={myRequestTabs.map((value) => ({
-                value,
-                label: t(`requestsTab_${value}`),
-                count: counts[value],
-              }))}
-              onValueChange={(value) => update({ tab: value })}
-            />
-            <ToolbarSpacer />
-            <button
-              type="button"
-              onClick={openRequestPicker}
-              className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-[10px] bg-glass px-3 font-medium text-[14px] text-ink hover:bg-glass-hover"
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              {t('newRequest')}
-            </button>
-            <fieldset
-              aria-label={t('requestsView')}
-              className="inline-flex shrink-0 rounded-[10px] border-0 bg-glass p-[3px]"
-            >
-              {(['grid', 'list'] as const).map((value) => {
-                const Icon = value === 'grid' ? LayoutGrid : List
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={view === value}
-                    aria-label={t(value === 'grid' ? 'requestsViewPosters' : 'requestsViewList')}
-                    onClick={() => update({ view: value })}
-                    className={cn(
-                      'grid h-8 w-9 place-items-center rounded-lg text-ink-3 transition-colors',
-                      view === value && 'bg-glass-hover text-ink',
-                    )}
-                  >
-                    <Icon className="size-4" aria-hidden="true" />
-                  </button>
-                )
-              })}
-            </fieldset>
-          </>
-        }
-      />
-      <main className="mx-auto w-full min-w-0 max-w-[1680px] px-4 pt-4 pb-14 sm:px-6 lg:px-8">
+      <AdminBar title={t('navMediaRequests')} />
+      <FilterBar>
+        <div className="airkino-x-scroll max-w-full overflow-x-auto [&_button]:whitespace-nowrap">
+          <Segments
+            label={t('requestsTabs')}
+            value={tab}
+            options={myRequestTabs.map((value) => ({
+              value,
+              label: t(`requestsTab_${value}`),
+              count: counts[value],
+            }))}
+            onChange={(value) => update({ tab: value })}
+          />
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={openRequestPicker}
+            className="inline-flex h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] bg-brand px-3.5 font-semibold text-[14px] text-brand-ink transition-opacity hover:opacity-90"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {t('newRequest')}
+          </button>
+          <fieldset
+            aria-label={t('requestsView')}
+            className="inline-flex shrink-0 rounded-[10px] border-0 bg-glass p-[3px]"
+          >
+            {(['grid', 'list'] as const).map((value) => {
+              const Icon = value === 'grid' ? LayoutGrid : List
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={view === value}
+                  aria-label={t(value === 'grid' ? 'requestsViewPosters' : 'requestsViewList')}
+                  onClick={() => update({ view: value })}
+                  className={cn(
+                    'grid h-8 w-9 place-items-center rounded-lg text-ink-3 transition-colors',
+                    view === value && 'bg-glass-hover text-ink',
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                </button>
+              )
+            })}
+          </fieldset>
+        </div>
+      </FilterBar>
+      <main className="w-full min-w-0 px-4 pt-4 pb-14 sm:px-[56px]">
         {requests.error ? (
           <p role="alert" className="text-danger text-sm">
             {requests.error instanceof Error ? requests.error.message : t('requestsLoadFailed')}

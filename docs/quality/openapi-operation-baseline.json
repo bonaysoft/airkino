@@ -33672,7 +33672,10 @@
               "prowlarr",
               "knaben",
               "jackett",
-              "torznab"
+              "torznab",
+              "yts",
+              "torrentscsv",
+              "subsplease"
             ]
           },
           "endpoint": {
@@ -33683,7 +33686,9 @@
             "type": "boolean"
           },
           "builtIn": {
-            "type": "boolean"
+            "type": "boolean",
+            "deprecated": true,
+            "description": "Always false. Kept for compatibility."
           },
           "healthStatus": {
             "type": "string",
@@ -36025,7 +36030,10 @@
               "prowlarr",
               "knaben",
               "jackett",
-              "torznab"
+              "torznab",
+              "yts",
+              "torrentscsv",
+              "subsplease"
             ]
           },
           "endpoint": {
@@ -36083,7 +36091,10 @@
               "prowlarr",
               "knaben",
               "jackett",
-              "torznab"
+              "torznab",
+              "yts",
+              "torrentscsv",
+              "subsplease"
             ]
           },
           "endpoint": {

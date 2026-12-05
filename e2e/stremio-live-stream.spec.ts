@@ -6,7 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { ensurePro } from './support/pro'
-import { makeVideo, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
+import {
+  addKnabenIndexer,
+  makeVideo,
+  type Seeder,
+  signIn,
+  startAgent,
+  startSeeder,
+  type Video,
+} from './support/stream-fixtures'
 
 // The real chain as Stremio drives it: the addon's manifest and stream list,
 // then the "stream while downloading" link played in a browser <video>, through
@@ -32,15 +40,12 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
   const outside = await startOutsideServices(video, seeder)
   let agent: ChildProcess | null = null
   const agentLog: string[] = []
+  let indexerId: string | undefined
   try {
     await signIn(page)
     await ensurePro(page)
     const api = page.request
-    const knaben = await api.patch('/api/indexers/builtin-knaben', {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      data: { endpoint: `${outside.origin}/knaben`, enabled: true },
-    })
-    expect(knaben.status()).toBe(200)
+    indexerId = await addKnabenIndexer(api, `${outside.origin}/knaben`)
     const storage = await api.post('/api/storages', {
       data: {
         name: 'Stremio E2E S3',
@@ -152,6 +157,7 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
     seeder.process.kill('SIGKILL')
     await outside.close()
     rmSync(workDir, { recursive: true, force: true })
+    if (indexerId) await page.request.delete(`/api/indexers/${indexerId}`)
   }
 })
 

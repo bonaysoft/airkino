@@ -3130,7 +3130,7 @@ function schemas() {
         kind: { type: 'string', enum: [...INDEXER_KINDS] },
         endpoint: { type: 'string', format: 'uri' },
         enabled: { type: 'boolean' },
-        builtIn: { type: 'boolean' },
+        builtIn: { type: 'boolean', deprecated: true, description: 'Always false. Kept for compatibility.' },
         healthStatus: { type: 'string', enum: ['unknown', 'online', 'offline'] },
         healthMessage: nullableString,
         healthCheckedAt: nullableDateTime,

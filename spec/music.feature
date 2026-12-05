@@ -134,7 +134,6 @@ Feature: Music
     Given an administrator on the music sources next to the indexers
     When they add NetEase Cloud Music and sign in to its paid account
     Then the source is listed with its account, its health, its priority and whether it is on
-    And the page says that one account serves every member and that the service's terms limit sharing it
     And a member who is not an administrator cannot see or change music sources
 
   @music/song-from-source @usecase

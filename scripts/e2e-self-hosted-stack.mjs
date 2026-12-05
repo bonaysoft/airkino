@@ -206,21 +206,16 @@ async function main() {
   const cookieHeader = await setUpAdministrator(appOrigin)
   log('Created and signed in as the e2e administrator.')
 
-  // 6. Point built-in Knaben indexer to our local Knaben test source.
-  const indexersRes = await apiJson(appOrigin, cookieHeader, 'GET', '/api/indexers')
-  assert(indexersRes.status === 200, `GET /api/indexers failed: ${indexersRes.status}`)
-  const builtinKnaben = indexersRes.body.items.find((item) => item.id === 'builtin-knaben')
-  assert(builtinKnaben, 'Expected built-in Knaben indexer to exist by default')
-  const patchKnaben = await apiJson(
-    appOrigin,
-    cookieHeader,
-    'PATCH',
-    '/api/indexers/builtin-knaben',
-    { endpoint: `${sourceBaseUrl}/knaben`, enabled: true },
-    { 'Content-Type': 'application/merge-patch+json' },
-  )
-  assert(patchKnaben.status === 200, `PATCH /api/indexers/builtin-knaben failed: ${patchKnaben.status}`)
-  log('Pointed built-in Knaben indexer to local Knaben test source.')
+  // 6. Add the local Knaben test source.
+  const knaben = await apiJson(appOrigin, cookieHeader, 'POST', '/api/indexers', {
+    kind: 'knaben',
+    endpoint: `${sourceBaseUrl}/knaben`,
+    enabled: true,
+    credentials: {},
+    options: {},
+  })
+  assert(knaben.status === 201, `POST /api/indexers failed: ${knaben.status}`)
+  log('Added the local Knaben test source.')
 
   // 7. Create MinIO S3 storage and probe health.
   const createStorageRes = await apiJson(appOrigin, cookieHeader, 'POST', '/api/storages', {

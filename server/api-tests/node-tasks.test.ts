@@ -91,8 +91,19 @@ describe('Admin › Downloads (node tasks)', () => {
     const mum = await signIn('妈妈', 'user')
     const nas = await createDownloader(admin, 'NAS')
     const office = await createDownloader(admin, 'Office')
-    // Listing indexers creates the built-in Knaben indexer the release came from.
-    expect((await api('/api/indexers', admin)).status).toBe(200)
+    const indexer = await api('/api/indexers', admin, {
+      method: 'POST',
+      body: JSON.stringify({
+        description: 'Knaben',
+        kind: 'knaben',
+        endpoint: 'https://knaben.test/v1',
+        enabled: true,
+        credentials: {},
+        options: {},
+      }),
+    })
+    expect(indexer.status).toBe(201)
+    const { id: indexerId } = (await indexer.json()) as { id: string }
 
     const running = await insertDownload({
       userId: admin.userId,
@@ -134,12 +145,13 @@ describe('Admin › Downloads (node tasks)', () => {
     await env.DB.prepare(
       `INSERT INTO requests (id, requested_by_user_id, media_key, status, download_id, release_title, release_indexer,
          release_grade, display_json, created_at, updated_at)
-       VALUES (?, ?, 'tmdb:movie:792307', 'completed', ?, 'Poor.Things', 'builtin-knaben', '4K REMUX', ?, ?, ?)`,
+       VALUES (?, ?, 'tmdb:movie:792307', 'completed', ?, 'Poor.Things', ?, '4K REMUX', ?, ?, ?)`,
     )
       .bind(
         crypto.randomUUID(),
         mum.userId,
         done,
+        indexerId,
         JSON.stringify({ title: '可怜的东西', year: '2023', imageUrl: 'https://image.test/poor.jpg' }),
         Date.now(),
         Date.now(),
@@ -159,7 +171,7 @@ describe('Admin › Downloads (node tasks)', () => {
         title: '可怜的东西',
         imageUrl: 'https://image.test/poor.jpg',
         grade: '4K REMUX',
-        indexer: 'Built-in Knaben public torrent search',
+        indexer: 'Knaben',
       },
     })
     expect(byId.get(failed)?.error).toBe('No peers for <magnet>')

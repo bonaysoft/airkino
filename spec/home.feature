@@ -1,7 +1,7 @@
 Feature: Home
   Home is where a member picks up what they were watching and sees what the drive gained:
   the stage, Continue watching, My requests on the way, Recently added, Top rated (the smart
-  collection) and Trending from TMDB. Rows with nothing in them are left out.
+  collection), Trending from TMDB, popular albums and trending books. Rows with nothing in them are left out.
 
   @home/continue-stage @web
   Scenario: With a place saved, the stage is the title played last and the time left in it
@@ -50,3 +50,10 @@ Feature: Home
     Given the system keeps the Top rated smart collection
     When a member opens Home
     Then Top rated lists that collection's titles in its order, with a link to every collection
+
+  @home/discovery-rows @web
+  Scenario: Popular albums and trending books follow trending films and series
+    Given the Deezer top albums and Open Library weekly trending books charts contain entries
+    When a member opens Home
+    Then popular albums appear below Trending, followed by trending books
+    And each card links to its title and each row links to its chart in Discover

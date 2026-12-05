@@ -1,9 +1,12 @@
 import { applyD1Migrations, env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { BUILTIN_KNABEN_INDEXER_ID, DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
+import { DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
+const LEGACY_KNABEN_ID = 'builtin-knaben'
+const INDEXER_UPGRADE_SUFFIX = '_add_public_indexers.sql'
 const KNABEN_OPT_IN_MIGRATION = '20261201051910_keep_builtin_knaben_on_existing_instances.sql'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -41,26 +44,14 @@ async function setupAdmin(): Promise<string> {
   return await sessionCookie(token)
 }
 
-describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
-  it('starts with no enabled indexer and serves searches through Knaben once an administrator enables it [spec: admin/builtin-knaben-opt-in]', async () => {
+describe('Knaben indexer and TMDB dual-mode configuration', () => {
+  it('starts with no indexers and uses Knaben once an administrator adds it [spec: admin/knaben-opt-in]', async () => {
     const cookie = await setupAdmin()
     const customEndpoint = 'https://knaben.mirror.test/v1'
 
-    // 1. A new instance lists the built-in Knaben adapter, disabled.
     const listed = await request('/api/indexers', { cookie })
     expect(listed.status).toBe(200)
-    const { items } = (await listed.json()) as {
-      items: Array<{ id: string; kind: string; endpoint: string; enabled: boolean; builtIn: boolean }>
-    }
-    expect(items).toEqual([
-      expect.objectContaining({
-        id: BUILTIN_KNABEN_INDEXER_ID,
-        kind: 'knaben',
-        endpoint: DEFAULT_KNABEN_ENDPOINT,
-        enabled: false,
-        builtIn: true,
-      }),
-    ])
+    expect(await listed.json()).toEqual({ items: [] })
 
     // 2. Searching reaches no upstream and reports that no indexer is enabled.
     const untouched = vi.fn(async () => Response.json({ hits: [] }))
@@ -70,19 +61,16 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(await notConfigured.json()).toMatchObject({ code: 'INDEXER_NOT_CONFIGURED' })
     expect(untouched).not.toHaveBeenCalled()
 
-    // 3. The administrator enables Knaben and points it at a custom base URL.
-    const enabled = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, {
-      method: 'PATCH',
+    expect(await (await request('/api/indexers', { cookie })).json()).toEqual({ items: [] })
+
+    const created = await request('/api/indexers', {
+      method: 'POST',
       cookie,
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      body: JSON.stringify({ enabled: true, endpoint: customEndpoint }),
+      body: JSON.stringify({ kind: 'knaben', endpoint: customEndpoint, enabled: true, credentials: {}, options: {} }),
     })
-    expect(enabled.status).toBe(200)
-    expect(await enabled.json()).toMatchObject({
-      id: BUILTIN_KNABEN_INDEXER_ID,
-      enabled: true,
-      endpoint: customEndpoint,
-    })
+    expect(created.status).toBe(201)
+    const knaben = (await created.json()) as { id: string }
+    expect(knaben).toMatchObject({ kind: 'knaben', enabled: true, endpoint: customEndpoint, builtIn: false })
 
     // 4. Searches are now served by Knaben at that address.
     const knabenFetch = vi.fn(async (input: string | URL) => {
@@ -109,11 +97,8 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     })
     expect(knabenFetch).toHaveBeenCalledTimes(1)
 
-    // 5. Built-in Knaben cannot be deleted, only disabled.
-    const deleteAttempt = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, { method: 'DELETE', cookie })
-    expect(deleteAttempt.status).toBe(409)
-
-    // 6. Alongside Prowlarr, a rate-limited Knaben degrades gracefully without blocking Prowlarr.
+    // Pro permits a second indexer to handle searches when Knaben rate-limits.
+    await seedProLicense()
     const createdProwlarr = await request('/api/indexers', {
       method: 'POST',
       cookie,
@@ -152,21 +137,14 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({
       event: 'indexer.search.failed',
-      indexerId: BUILTIN_KNABEN_INDEXER_ID,
+      indexerId: knaben.id,
       indexerKind: 'knaben',
       degraded: true,
     })
     warn.mockRestore()
 
-    // 7. Disabling Knaben leaves Prowlarr serving searches on its own.
-    const disabled = await request(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, {
-      method: 'PATCH',
-      cookie,
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      body: JSON.stringify({ enabled: false }),
-    })
-    expect(disabled.status).toBe(200)
-    expect(await disabled.json()).toMatchObject({ id: BUILTIN_KNABEN_INDEXER_ID, enabled: false })
+    const deleted = await request(`/api/indexers/${knaben.id}`, { method: 'DELETE', cookie })
+    expect(deleted.status).toBe(204)
     const prowlarrOnlyFetch = vi.fn(async (input: string | URL) => {
       expect(input.toString()).toContain('https://prowlarr.test/api/v1/search')
       return Response.json([])
@@ -176,7 +154,7 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
     expect(prowlarrOnlyFetch).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps Knaben searching on an instance that already had users before the opt-in migration [spec: admin/builtin-knaben-opt-in]', async () => {
+  it('keeps configured legacy indexers and removes the untouched disabled placeholder [spec: admin/knaben-opt-in]', async () => {
     const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
     const migrations = env.TEST_MIGRATIONS
     const optIn = migrations.findIndex((migration) => migration.name === KNABEN_OPT_IN_MIGRATION)
@@ -192,19 +170,153 @@ describe('built-in Knaben indexer and TMDB dual-mode configuration', () => {
 
     const row = await db
       .prepare('SELECT kind, endpoint, enabled FROM indexers WHERE id = ?')
-      .bind(BUILTIN_KNABEN_INDEXER_ID)
+      .bind(LEGACY_KNABEN_ID)
       .first()
     expect(row).toEqual({ kind: 'knaben', endpoint: DEFAULT_KNABEN_ENDPOINT, enabled: 1 })
 
-    // A row the administrator already configured is left exactly as it was.
+    const retire = migrations.find((migration) => migration.name.endsWith(INDEXER_UPGRADE_SUFFIX))
+    if (!retire) throw new Error('Missing Knaben retirement migration')
+    const applyRetirement = () => db.batch(retire.queries.map((query) => db.prepare(query)))
+
     await db
-      .prepare(`UPDATE indexers SET enabled = 0, endpoint = 'https://knaben.mirror.test/v1' WHERE id = ?`)
-      .bind(BUILTIN_KNABEN_INDEXER_ID)
+      .prepare("UPDATE indexers SET enabled = 0, endpoint = 'https://knaben.mirror.test/v1' WHERE id = ?")
+      .bind(LEGACY_KNABEN_ID)
       .run()
-    await db.batch(migrations[optIn].queries.map((query) => db.prepare(query)))
+    await applyRetirement()
     expect(
-      await db.prepare('SELECT endpoint, enabled FROM indexers WHERE id = ?').bind(BUILTIN_KNABEN_INDEXER_ID).first(),
+      await db.prepare('SELECT endpoint, enabled FROM indexers WHERE id = ?').bind(LEGACY_KNABEN_ID).first(),
     ).toEqual({ endpoint: 'https://knaben.mirror.test/v1', enabled: 0 })
+
+    await db
+      .prepare("UPDATE indexers SET endpoint = ?, description = 'Built-in Knaben public torrent search' WHERE id = ?")
+      .bind(DEFAULT_KNABEN_ENDPOINT, LEGACY_KNABEN_ID)
+      .run()
+    await applyRetirement()
+    expect(await db.prepare('SELECT id FROM indexers WHERE id = ?').bind(LEGACY_KNABEN_ID).first()).toBeNull()
+  })
+
+  it('returns downloadable search results and health for the three public sources [spec: indexing/public-sources]', async () => {
+    const cookie = await setupAdmin()
+    await seedProLicense()
+    const hash = {
+      yts: 'a'.repeat(40),
+      torrentscsv: 'b'.repeat(40),
+      subsplease: 'c'.repeat(40),
+    }
+    const calls: URL[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input)
+        calls.push(url)
+        if (url.hostname === 'yts.test') {
+          return Response.json({
+            status: 'ok',
+            data: {
+              movies: [
+                {
+                  title: 'A Film',
+                  year: 2025,
+                  imdb_code: 'tt1234567',
+                  torrents: [{ hash: hash.yts, quality: '1080p', type: 'web', seeds: 12, size_bytes: 800000 }],
+                },
+              ],
+            },
+          })
+        }
+        if (url.hostname === 'csv.test') {
+          return Response.json({
+            torrents: [{ name: 'A Film 2025', infohash: hash.torrentscsv, seeders: 3, size_bytes: 900000 }],
+          })
+        }
+        return Response.json({
+          'An Anime - 01': {
+            release_date: 'Wed, 23 Sep 2026 21:23:36 +0000',
+            downloads: [{ res: '1080', magnet: `magnet:?xt=urn:btih:${hash.subsplease}&xl=700000` }],
+          },
+        })
+      }),
+    )
+
+    const configured = [
+      ['yts', 'https://yts.test', '/api/v2/list_movies.json', 'query_term'],
+      ['torrentscsv', 'https://csv.test', '/service/search', 'q'],
+      ['subsplease', 'https://subs.test', '/api/', 's'],
+    ] as const
+    for (const [kind, endpoint] of configured) {
+      const added = await request('/api/indexers', {
+        method: 'POST',
+        cookie,
+        body: JSON.stringify({ kind, endpoint, enabled: true, credentials: {}, options: {} }),
+      })
+      expect(added.status).toBe(201)
+      const item = (await added.json()) as { id: string; kind: string }
+      expect(item.kind).toBe(kind)
+      const health = await request(`/api/indexers/${item.id}/health`, { cookie })
+      expect(await health.json()).toMatchObject({ status: 'online' })
+    }
+    calls.length = 0
+
+    const result = await request('/api/torrents?q=query&view=full', { cookie })
+    expect(result.status).toBe(200)
+    const { items } = (await result.json()) as { items: Array<{ id: string; indexer: string }> }
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ indexer: 'YTS', sourceType: 'magnet', imdbId: 1234567, seeders: 12 }),
+        expect.objectContaining({ indexer: 'TorrentsCSV', sourceType: 'magnet', size: 900000 }),
+        expect.objectContaining({ indexer: 'SubsPlease', sourceType: 'magnet', size: 700000, seeders: null }),
+      ]),
+    )
+    for (const [, endpoint, path, queryParam] of configured) {
+      const url = calls.find((call) => call.origin === endpoint)
+      expect(url?.pathname).toBe(path)
+      expect(url?.searchParams.get(queryParam)).toBe('query')
+    }
+    expect(items).toHaveLength(3)
+    for (const item of items) {
+      const release = await request(`/api/torrents/${item.id}`, { cookie })
+      expect(await release.json()).toMatchObject({ resourceRef: expect.any(String) })
+    }
+  })
+
+  it('preserves indexer preferences and checks across the database upgrade [spec: indexing/expand-indexer-types]', async () => {
+    const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
+    const migrations = env.TEST_MIGRATIONS
+    const expand = migrations.findIndex((migration) => migration.name.endsWith(INDEXER_UPGRADE_SUFFIX))
+    expect(expand).toBeGreaterThan(0)
+    await applyD1Migrations(db, migrations.slice(0, expand))
+    await db.batch([
+      db.prepare(
+        `INSERT INTO indexers (id, kind, endpoint, created_at, updated_at)
+         VALUES ('existing-indexer', 'torznab', 'https://indexer.test', '2026-01-01', '2026-01-01')`,
+      ),
+      db.prepare(
+        `INSERT INTO indexer_preferences (indexer_id, priority, media_kinds_json)
+         VALUES ('existing-indexer', 4, '["music"]')`,
+      ),
+      db.prepare(
+        `INSERT INTO indexer_checks (id, indexer_id, kind, checked_at, ok, latency_ms)
+         VALUES ('existing-check', 'existing-indexer', 'probe', 1, 1, 42)`,
+      ),
+    ])
+
+    await applyD1Migrations(db, migrations.slice(expand))
+    const preserved = await db
+      .prepare(
+        `SELECT i.kind, i.endpoint, p.priority, p.media_kinds_json, c.latency_ms
+         FROM indexers i
+         JOIN indexer_preferences p ON p.indexer_id = i.id
+         JOIN indexer_checks c ON c.indexer_id = i.id
+         WHERE i.id = 'existing-indexer'`,
+      )
+      .first()
+    expect(preserved).toEqual({
+      kind: 'torznab',
+      endpoint: 'https://indexer.test',
+      priority: 4,
+      media_kinds_json: '["music"]',
+      latency_ms: 42,
+    })
   })
 
   it('exposes TMDB managed/custom dual mode via /api/config and connects custom mode directly to TMDB [spec: admin/tmdb-dual-mode]', async () => {

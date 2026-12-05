@@ -18,9 +18,8 @@ import type { ComponentProps, ReactNode } from 'react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
-import { ReleaseSearchTasksIndicator } from '@/components/app-shell/release-search-tasks'
+import { TopbarActions } from '@/components/app-shell/topbar-actions'
 import { AddToPlaylistDialog } from '@/components/collections/playlist-dialogs'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { ExternalRatings } from '@/components/title/external-ratings'
@@ -112,7 +111,8 @@ export function MovieTitlePage() {
 
   if (!valid || (!media && !details.isLoading)) {
     return (
-      <div className="grid min-h-[60vh] place-items-center px-4 text-ink-2">
+      <div className="relative grid min-h-[60vh] place-items-center px-4 pt-16 text-ink-2">
+        <TopBar />
         {valid && details.error instanceof Error ? details.error.message : t('mediaNotFound')}
       </div>
     )
@@ -149,8 +149,8 @@ export function TopBar() {
       </button>
       <span className="flex-1" />
       <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
-      <ActivityIndicator />
-      <ReleaseSearchTasksIndicator />
+      <GlobalSearchTrigger compact className="md:hidden" />
+      <TopbarActions />
     </header>
   )
 }

@@ -45,34 +45,39 @@ import { RulesTab } from '@/routes/indexing-rules'
 
 dayjs.extend(relativeTime)
 
+type IndexerFormKind = Exclude<IndexerKind, 'jackett'>
+
 type IndexerFormState = {
-  kind: IndexerKind
+  kind: IndexerFormKind
   description: string
   endpoint: string
   apiKey: string
   enabled: boolean
-  builtIn: boolean
   priority: number
   mediaKinds: IndexerMediaKind[]
 }
 
 const initialForm: IndexerFormState = {
-  kind: 'prowlarr',
+  kind: 'knaben',
   description: '',
-  endpoint: 'http://127.0.0.1:9696',
+  endpoint: DEFAULT_KNABEN_ENDPOINT,
   apiKey: '',
   enabled: true,
-  builtIn: false,
   priority: 1,
   mediaKinds: [...INDEXER_MEDIA_KINDS],
 }
 
-const DEFAULT_ENDPOINTS: Record<IndexerKind, string> = {
-  prowlarr: 'http://127.0.0.1:9696',
+const DEFAULT_ENDPOINTS: Record<IndexerFormKind, string> = {
   knaben: DEFAULT_KNABEN_ENDPOINT,
-  jackett: 'http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/',
-  torznab: 'https://indexer.example/api',
+  yts: 'https://movies-api.accel.li',
+  torrentscsv: 'https://torrents-csv.com',
+  subsplease: 'https://subsplease.org',
+  prowlarr: 'http://127.0.0.1:9696',
+  torznab: 'http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/',
 }
+
+const API_KEY_KINDS: readonly IndexerFormKind[] = ['prowlarr', 'torznab']
+const VIDEO_ONLY_KINDS: readonly IndexerFormKind[] = ['yts', 'subsplease']
 
 /** Probes run every 30 minutes, so a day of history is 48 ticks (admin-indexers.html). */
 const HISTORY_TICKS = 48
@@ -123,7 +128,7 @@ export function IndexersPage() {
                 onClick={() => openCreate(true)}
               >
                 <Plus className="size-4" aria-hidden="true" />
-                {t('addIndexerKinds')}
+                {t('addIndexer')}
               </button>
             ) : tab === 'sources' ? (
               <button
@@ -339,17 +344,15 @@ function IndexersTab({
                 onChange={setEditForm}
                 onSubmit={handleUpdate}
               />
-              {!editForm.builtIn ? (
-                <div className="px-4 pb-4">
-                  <Separator className="mb-4" />
-                  <ConfirmDeleteButton
-                    label={t('deleteIndexer')}
-                    title={t('deleteConfirmTitle')}
-                    description={t('deleteIndexerConfirmDescription')}
-                    onConfirm={handleDeleteSelected}
-                  />
-                </div>
-              ) : null}
+              <div className="px-4 pb-4">
+                <Separator className="mb-4" />
+                <ConfirmDeleteButton
+                  label={t('deleteIndexer')}
+                  title={t('deleteConfirmTitle')}
+                  description={t('deleteIndexerConfirmDescription')}
+                  onConfirm={handleDeleteSelected}
+                />
+              </div>
             </>
           )}
         </SheetContent>
@@ -393,13 +396,19 @@ function IndexerForm({
   submitLabel: string
 }) {
   const { t } = useTranslation()
-  const kinds: IndexerKind[] = ['prowlarr', 'jackett', 'torznab', 'knaben']
+  const kinds = Object.keys(DEFAULT_ENDPOINTS) as IndexerFormKind[]
+  const videoOnly = VIDEO_ONLY_KINDS.includes(form.kind)
   const kindItems = kinds.map((value) => ({ label: formatIndexerKind(value), value }))
 
   function handleKindChange(kind: string | null) {
-    const nextKind = kinds.find((value) => value === kind) ?? 'prowlarr'
-    const isDefault = Object.values(DEFAULT_ENDPOINTS).includes(form.endpoint)
-    onChange({ ...form, kind: nextKind, endpoint: isDefault ? DEFAULT_ENDPOINTS[nextKind] : form.endpoint })
+    const nextKind = kinds.find((value) => value === kind) ?? initialForm.kind
+    const isDefault = !form.endpoint.trim() || Object.values(DEFAULT_ENDPOINTS).includes(form.endpoint)
+    const mediaKinds: IndexerMediaKind[] = VIDEO_ONLY_KINDS.includes(nextKind)
+      ? ['video']
+      : videoOnly
+        ? [...INDEXER_MEDIA_KINDS]
+        : form.mediaKinds
+    onChange({ ...form, kind: nextKind, endpoint: isDefault ? DEFAULT_ENDPOINTS[nextKind] : form.endpoint, mediaKinds })
   }
 
   function toggleKind(kind: IndexerMediaKind, on: boolean) {
@@ -432,6 +441,7 @@ function IndexerForm({
 
       <Field label={t('indexerEndpoint')}>
         <Input
+          aria-label={t('indexerEndpoint')}
           value={form.endpoint}
           onChange={(event) => onChange({ ...form, endpoint: event.target.value })}
           placeholder={DEFAULT_ENDPOINTS[form.kind]}
@@ -439,9 +449,10 @@ function IndexerForm({
         />
       </Field>
 
-      {form.kind !== 'knaben' ? (
+      {API_KEY_KINDS.includes(form.kind) ? (
         <Field label={t('apiKey')}>
           <Input
+            aria-label={t('apiKey')}
             type="password"
             value={form.apiKey}
             onChange={(event) => onChange({ ...form, apiKey: event.target.value })}
@@ -481,6 +492,7 @@ function IndexerForm({
               <input
                 type="checkbox"
                 checked={form.mediaKinds.includes(kind)}
+                disabled={videoOnly}
                 onChange={(event) => toggleKind(kind, event.target.checked)}
               />
               {t(`indexerKind_${kind}`)}
@@ -534,14 +546,7 @@ function IndexerRow({
           <Icon className="size-[18px]" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <b className="flex items-center gap-1.5 font-semibold text-[15px] text-ink">
-            {formatIndexerKind(item.kind)}
-            {item.builtIn ? (
-              <span className="inline-flex h-[22px] items-center rounded-[5px] bg-glass-hover px-1.5 font-medium text-[11.5px] text-ink-2">
-                {t('builtIn')}
-              </span>
-            ) : null}
-          </b>
+          <b className="flex items-center gap-1.5 font-semibold text-[15px] text-ink">{formatIndexerKind(item.kind)}</b>
           <small className="block truncate text-[13px] text-ink-3">
             {[item.description, hostOf(item.endpoint)].filter(Boolean).join(' · ')}
           </small>
@@ -719,7 +724,7 @@ function toIndexerInput(form: IndexerFormState): IndexerInput {
     description: form.description.trim() || undefined,
     kind: form.kind,
     endpoint: form.endpoint.trim(),
-    credentials: form.kind === 'knaben' ? {} : { apiKey: form.apiKey },
+    credentials: API_KEY_KINDS.includes(form.kind) ? { apiKey: form.apiKey } : {},
     options: {},
     enabled: form.enabled,
     priority: form.priority,
@@ -730,11 +735,10 @@ function toIndexerInput(form: IndexerFormState): IndexerInput {
 function fromSummary(item: IndexerSummary): IndexerFormState {
   return {
     ...initialForm,
-    kind: item.kind,
+    kind: item.kind === 'jackett' ? 'torznab' : item.kind,
     description: item.description || '',
     endpoint: item.endpoint,
     enabled: item.enabled,
-    builtIn: item.builtIn,
     priority: item.priority,
     mediaKinds: item.mediaKinds,
   }
@@ -742,17 +746,19 @@ function fromSummary(item: IndexerSummary): IndexerFormState {
 
 function fromDetails(item: IndexerDetails): IndexerFormState {
   return {
-    kind: item.kind,
-    description: item.description || '',
-    endpoint: item.endpoint,
+    ...fromSummary(item),
     apiKey: item.credentials.apiKey || '',
-    enabled: item.enabled,
-    builtIn: item.builtIn,
-    priority: item.priority,
-    mediaKinds: item.mediaKinds,
   }
 }
 
 function formatIndexerKind(kind: IndexerKind): string {
-  return { prowlarr: 'Prowlarr', knaben: 'Knaben', jackett: 'Jackett', torznab: 'Torznab' }[kind]
+  return {
+    prowlarr: 'Prowlarr',
+    knaben: 'Knaben',
+    jackett: 'Torznab',
+    torznab: 'Torznab',
+    yts: 'YTS',
+    torrentscsv: 'TorrentsCSV',
+    subsplease: 'SubsPlease',
+  }[kind]
 }

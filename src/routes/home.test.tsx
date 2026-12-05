@@ -1,8 +1,10 @@
 import type {
+  BookSearchItem,
   CollectionDetails,
   ContinueWatching,
   ContinueWatchingItem,
   MediaSearchItem,
+  MusicChartItem,
   RecentLibraryTitle,
   RecentLibraryTitles,
   RequestSummary,
@@ -102,6 +104,8 @@ function serveHome(options: {
   recent?: RecentLibraryTitle[]
   topRated?: MediaSearchItem[]
   trending?: MediaSearchItem[]
+  albums?: MusicChartItem[]
+  books?: BookSearchItem[]
   requests?: RequestSummary[]
 }) {
   server.use(
@@ -126,12 +130,11 @@ function serveHome(options: {
           } satisfies CollectionDetails)
         : HttpResponse.json({ title: 'Collection not found.' }, { status: 404 }),
     ),
-    http.get('/api/charts/screen-trending/entries', () => {
-      const items = (options.trending ?? []).map((item, index) => ({ rank: index + 1, item }))
-      return HttpResponse.json({
-        items,
-        pagination: { page: 1, pageSize: 20, totalItems: items.length, totalPages: 1 },
-      })
+    http.get('/api/charts/screen-trending/entries', () => chartEntries(options.trending ?? [], 20)),
+    http.get('/api/charts/albums-top/entries', () => chartEntries(options.albums ?? [], 20)),
+    http.get('/api/charts/books-trending/entries', ({ request }) => {
+      expect(new URL(request.url).searchParams.get('period')).toBe('week')
+      return chartEntries(options.books ?? [], 24)
     }),
     http.get('/api/requests', () => {
       const items = options.requests ?? []
@@ -154,13 +157,78 @@ function serveHome(options: {
   )
 }
 
+function chartEntries<T>(entries: T[], pageSize: number) {
+  return HttpResponse.json({
+    items: entries.map((item, index) => ({ rank: index + 1, item })),
+    pagination: { page: 1, pageSize, totalItems: entries.length, totalPages: 1 },
+  })
+}
+
 describe('Home', () => {
+  it('shows the album and book charts below trending films, with links to title pages and charts [spec: home/discovery-rows]', async () => {
+    server.use(http.get('/api/library/music/favorites', () => new HttpResponse(null, { status: 404 })))
+    serveHome({
+      trending: [media(693134, 'Dune: Part Two')],
+      albums: [
+        {
+          mediaKey: 'deezer:album:127296',
+          pageKey: 'deezer:album:127296',
+          provider: 'deezer',
+          resourceType: 'album',
+          title: 'Discovery',
+          artist: 'Daft Punk',
+          albumTitle: null,
+          releaseType: 'album',
+          releaseDate: null,
+          explicit: false,
+          imageUrl: null,
+          thumbnailUrl: null,
+          standing: null,
+        },
+      ],
+      books: [
+        {
+          mediaKey: 'openlibrary:work:OL232824W',
+          title: 'The Hobbit',
+          authors: ['J. R. R. Tolkien'],
+          languages: ['eng'],
+          firstPublishYear: 1937,
+          coverUrl: null,
+          isbnCandidates: [],
+          editionKeys: [],
+          aliases: [],
+        },
+      ],
+    })
+    renderApp('/', { role: 'user' })
+
+    const films = await screen.findByRole('region', { name: 'Trending' })
+    const albums = await screen.findByRole('region', { name: 'Popular albums' })
+    const books = await screen.findByRole('region', { name: 'Trending books this week' })
+    expect(films.nextElementSibling).toBe(albums)
+    expect(albums.nextElementSibling).toBe(books)
+    expect(within(albums).getByRole('link', { name: 'Discovery' })).toHaveAttribute(
+      'href',
+      '/music/albums/deezer-127296',
+    )
+    expect(within(books).getByRole('link', { name: /The Hobbit/ })).toHaveAttribute('href', '/books/OL232824W')
+    expect(within(albums).getByRole('link', { name: 'Discover' })).toHaveAttribute(
+      'href',
+      '/music/discover?kind=albums&chart=top',
+    )
+    expect(within(books).getByRole('link', { name: 'Discover' })).toHaveAttribute(
+      'href',
+      '/books/discover?chart=trending',
+    )
+  })
+
   it('puts the title played last on the stage, with the episode and the time left [spec: home/continue-stage]', async () => {
     serveHome({ continueWatching: [severanceEpisode, duneFilm] })
     renderApp('/', { role: 'user' })
 
     const stage = await screen.findByRole('region', { name: 'Severance' })
     expect(within(stage).getByRole('heading', { level: 1 })).toHaveTextContent('Severance')
+    expect(within(stage).getByRole('button', { name: 'Search tasks' })).toBeInTheDocument()
     expect(within(stage).getByText('Season 1 · Episode 3')).toBeInTheDocument()
     expect(within(stage).getByText('In Perpetuity')).toBeInTheDocument()
     expect(within(stage).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '57')

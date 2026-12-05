@@ -1,13 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { type Indexer, indexerPreferences, indexers } from '@server/db/schema'
 import type { ConnectorHealthPatch, IndexerRecord, IndexersRepo } from '@server/usecases/ports'
-import {
-  BUILTIN_KNABEN_INDEXER_ID,
-  DEFAULT_KNABEN_ENDPOINT,
-  INDEXER_MEDIA_KINDS,
-  type IndexerInput,
-  type IndexerMediaKind,
-} from '@shared/types'
+import { INDEXER_MEDIA_KINDS, type IndexerInput, type IndexerMediaKind } from '@shared/types'
 import { and, eq, isNull, lt, or } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
@@ -32,28 +26,6 @@ export function createIndexersRepo(db: Db): IndexersRepo {
   }
 
   return {
-    async ensureBuiltinKnaben() {
-      const now = new Date().toISOString()
-      await db
-        .insert(indexers)
-        .values({
-          id: BUILTIN_KNABEN_INDEXER_ID,
-          description: 'Built-in Knaben public torrent search',
-          kind: 'knaben',
-          endpoint: DEFAULT_KNABEN_ENDPOINT,
-          credentialsJson: '{}',
-          optionsJson: '{}',
-          // Opt-in: an administrator enables it in System > Indexers.
-          enabled: false,
-          healthStatus: 'unknown',
-          healthMessage: null,
-          healthCheckedAt: null,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .onConflictDoNothing({ target: indexers.id })
-    },
-
     async list() {
       return sorted((await selectIndexers()).map(({ indexer, preferences }) => toRecord(indexer, preferences)))
     },

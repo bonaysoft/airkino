@@ -1281,9 +1281,8 @@ export interface TorrentFull extends Torrent {
   tvdbId: number | null
 }
 
-export const INDEXER_KINDS = ['prowlarr', 'knaben', 'jackett', 'torznab'] as const
+export const INDEXER_KINDS = ['prowlarr', 'knaben', 'jackett', 'torznab', 'yts', 'torrentscsv', 'subsplease'] as const
 export type IndexerKind = (typeof INDEXER_KINDS)[number]
-export const BUILTIN_KNABEN_INDEXER_ID = 'builtin-knaben'
 export const DEFAULT_KNABEN_ENDPOINT = 'https://api.knaben.org/v1'
 
 /** What an indexer is searched for when a request is fulfilled. */
@@ -1296,6 +1295,7 @@ export interface IndexerSummary {
   kind: IndexerKind
   endpoint: string
   enabled: boolean
+  /** @deprecated All indexers are user-configured. Always false. */
   builtIn: boolean
   /** Lower is searched first. */
   priority: number

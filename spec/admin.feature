@@ -28,12 +28,12 @@ Feature: Admin connectors
     Then all of those storages and downloaders still exist and can be used
     And exactly one storage is the default, the earliest of the former defaults
 
-  @admin/builtin-knaben-opt-in @api
-  Scenario: The built-in Knaben indexer is off until an administrator turns it on
+  @admin/knaben-opt-in @api
+  Scenario: Knaben is available after an administrator adds it
     Given a freshly installed instance
     When an administrator searches for releases
-    Then no indexer is enabled and they are pointed to System > Indexers to add one
-    And after they enable Knaben, optionally changing its address, searches are served by Knaben and degrade gracefully when the upstream fails or rate-limits
+    Then the indexer list is empty and they are pointed to Admin > Indexing to add one
+    And after they add Knaben, searches use its configured address and degrade gracefully when the upstream fails or rate-limits
 
   @admin/tmdb-dual-mode @api
   Scenario: TMDB media source supports managed and custom API key modes with runtime config

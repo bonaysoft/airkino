@@ -351,6 +351,30 @@ describe('MediaSourcesPage', () => {
     expect(screen.queryByRole('heading', { name: 'Extra sources' })).not.toBeInTheDocument()
   })
 
+  it('uses a dark backing for the transparent Fanart title logo', async () => {
+    const imageUrl = 'https://images.example.test/title-logo.png'
+    useSourcesApi({
+      samples: (provider) =>
+        provider === 'fanart' ? { ...sampleFor(provider), imageUrl, imageShape: 'logo' } : sampleFor(provider),
+    })
+    server.use(
+      http.get('/api/library/music/favorites', () => new HttpResponse(null, { status: 404 })),
+      http.get('/api/metadata/addons', () =>
+        HttpResponse.json({
+          items: addons.map((addon) => (addon.id === 'fanart' ? { ...addon, enabled: true, keyHint: 'test' } : addon)),
+        }),
+      ),
+    )
+    renderApp('/admin/media-sources')
+
+    const fanart = await screen.findByRole('article', { name: 'fanart.tv' })
+    expect(await within(fanart).findByText('Title logo')).toBeVisible()
+    const logo = within(fanart).getByRole('presentation')
+    expect(logo).toHaveAttribute('src', imageUrl)
+    expect(logo).toHaveAttribute('data-theme', 'dark')
+    expect(logo).toHaveClass('bg-ground-raise')
+  })
+
   it('lists every outside source, the ones without credentials always on, and one AirMeta does not serve as unavailable', async () => {
     useSourcesApi()
     renderApp('/admin/media-sources')

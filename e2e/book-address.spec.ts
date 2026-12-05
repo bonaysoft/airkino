@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 import { ensurePro } from './support/pro'
-import { type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
+import { addKnabenIndexer, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
 // Books have one clean address. 三体 is an Open Library work: every list links it at
 // /books/OL17267881W, and its ISBN and Douban addresses move there. 王兴's 身体与命运 is a book Open
@@ -92,15 +92,12 @@ test('books have one clean address, and a book Open Library does not know is got
   let agent: ChildProcess | null = null
   const created: { storageId?: string; downloaderId?: string } = {}
   const agentLog: string[] = []
+  let indexerId: string | undefined
   try {
     await signIn(page)
     await ensurePro(page)
     const api = page.request
-    const knaben = await api.patch('/api/indexers/builtin-knaben', {
-      headers: { 'Content-Type': 'application/merge-patch+json' },
-      data: { endpoint: `${outside.origin}/knaben`, enabled: true },
-    })
-    expect(knaben.status()).toBe(200)
+    indexerId = await addKnabenIndexer(api, `${outside.origin}/knaben`)
     const storage = await api.post('/api/storages', {
       data: {
         name: 'Books E2E S3',
@@ -256,6 +253,7 @@ test('books have one clean address, and a book Open Library does not know is got
     seeder.process.kill('SIGKILL')
     await outside.close()
     rmSync(workDir, { recursive: true, force: true })
+    if (indexerId) await page.request.delete(`/api/indexers/${indexerId}`)
   }
 })
 
