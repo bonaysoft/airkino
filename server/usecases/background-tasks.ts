@@ -13,6 +13,7 @@ type TaskDefinition<Step extends string> = {
   canRunManually: boolean
   frequent?: readonly Step[]
   maintenance?: readonly Step[]
+  directSchedule?: boolean
   maintenanceRunKey?: string
 }
 
@@ -38,11 +39,12 @@ const tasks = {
     canRunManually: true,
     frequent: ['check-followed-novels'],
   },
-  // Each chart follows its own cadence (daily charts daily, new releases weekly); a pass refreshes a bounded batch.
+  // The Worker checks for due charts directly, so an idle pass does not claim a task.
   'refresh-music-charts': {
     area: 'discovery',
     canRunManually: true,
     frequent: ['refresh-music-charts'],
+    directSchedule: true,
   },
   'deliver-notifications': {
     area: 'system',
@@ -242,6 +244,7 @@ export async function runCronTasks(
     }
   }
   for (const [taskId, task] of definitions) {
+    if (task.directSchedule) continue
     const maintenanceKey = task.maintenanceRunKey ?? taskId
     const previousRunId = cadence === 'frequent' && !task.frequent ? deferred.get(maintenanceKey) : undefined
     const mode = previousRunId ? 'maintenance' : cadence

@@ -5183,6 +5183,18 @@
             }
           },
           {
+            "name": "snapshot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "kept"
+              ],
+              "description": "For Deezer, Apple Music, and Spotify charts, read a kept snapshot without queuing a refresh."
+            }
+          },
+          {
             "name": "language",
             "in": "query",
             "required": false,

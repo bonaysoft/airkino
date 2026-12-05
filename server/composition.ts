@@ -161,6 +161,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
   const secretSealer = createSecretSealer(() => storageCredentialsSecret(env))
+  const dispatchLanesRepo = createDispatchLanesRepo(db)
   return {
     backgroundTasksRepo: createBackgroundTasksRepo(db),
     backgroundTaskQueue: {
@@ -222,7 +223,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
-    dispatchLanesRepo: createDispatchLanesRepo(db),
+    dispatchLanesRepo,
     downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
     instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
     instanceSettingsRepo,
@@ -285,6 +286,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       metadataCloud,
       musicArtwork,
       musicArtworkRepo,
+      dispatchLanesRepo,
       metadataSettingsRepo,
       metadataAddons,
       instanceSettingsRepo,

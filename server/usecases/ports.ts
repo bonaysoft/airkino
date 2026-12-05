@@ -1580,7 +1580,7 @@ export interface MusicIdMap {
    * Each item's match, in order: null where the service has no such item, undefined where AirMeta
    * could not answer for it. Throws when AirMeta cannot be reached.
    */
-  match(queries: MusicIdQuery[]): Promise<(MusicIdMatch | null | undefined)[]>
+  match(queries: MusicIdQuery[], options?: MetadataReadOptions): Promise<(MusicIdMatch | null | undefined)[]>
 }
 
 /** A book by its ISBN-13 or its Douban id, the ids AirMeta maps to Open Library. */
@@ -1764,13 +1764,9 @@ export interface MusicChartSnapshotRecord extends MusicChartSnapshotKey {
 
 /** Kept snapshots of resolved music charts in D1, so views read locally without asking AirMeta. */
 export interface MusicChartSnapshotsRepo {
+  enqueue(key: MusicChartSnapshotKey, id: string, now: number): Promise<void>
   get(key: MusicChartSnapshotKey): Promise<MusicChartSnapshotRecord | null>
-  listDue(
-    now: number,
-    limit: number,
-    readSince: number,
-    core: readonly MusicChartSnapshotKey[],
-  ): Promise<MusicChartSnapshotRecord[]>
+  listDue(now: number, limit: number, readSince: number, laneKey: string): Promise<MusicChartSnapshotKey[]>
   markRead(key: MusicChartSnapshotKey, now: number): Promise<void>
   save(input: {
     id: string

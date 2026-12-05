@@ -73,3 +73,12 @@ export type MusicChartCountry = (typeof MUSIC_CHART_COUNTRIES)[number]
 export const SPOTIFY_CHART_COUNTRIES: readonly MusicChartCountry[] = MUSIC_CHART_COUNTRIES.filter(
   (country) => country !== 'cn',
 )
+
+/** The genres each view shows a rail of. */
+export const MUSIC_DISCOVER_RAIL_GENRES: Record<'all' | 'albums' | 'songs' | 'artists', readonly MusicChartGenreKey[]> =
+  {
+    all: ['pop', 'hip-hop', 'rock', 'rnb'],
+    albums: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'asian', 'jazz', 'classical'],
+    songs: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'dance'],
+    artists: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'asian'],
+  }

@@ -88,7 +88,7 @@ export function useBookAuthorWorks(id: string | null, pageSize = 24) {
 /** One page after another of a Deezer music chart. */
 export function useMusicChart(
   chartId: MusicChartId,
-  input: { genre?: number; country?: string; pageSize: number },
+  input: { genre?: number; country?: string; pageSize: number; snapshot?: 'kept' },
   options?: { enabled?: boolean },
 ) {
   return useInfiniteQuery({

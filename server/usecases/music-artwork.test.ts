@@ -403,7 +403,7 @@ describe('kept music artwork [spec: music/artwork-kept]', () => {
       } as never,
       metadataSettingsRepo: { listAddons: async () => [] } as never,
       metadataAddons: { fanartArtist } as never,
-      instanceSettingsRepo: { extendMetadataCooldown } as unknown as InstanceSettingsRepo,
+      instanceSettingsRepo: { getMany: async () => ({}), extendMetadataCooldown } as unknown as InstanceSettingsRepo,
     }
     const artists = [
       { key: 'musicbrainz:artist:deezer', name: 'Deezer Artist', mbid: 'deezer' },
@@ -454,4 +454,40 @@ describe('kept music artwork [spec: music/artwork-kept]', () => {
     expect(artist.albums[0]?.coverArt.frontUrl).toBe('caa')
     expect(albumCovers).not.toHaveBeenCalled()
   })
+})
+
+it('serves kept artwork without starting a second cold lookup while the lane is held', async () => {
+  const { deps, albumCovers } = depsWith()
+  const { repo } = memoryArtworkRepo([])
+  const dispatchLanesRepo = {
+    acquire: vi.fn(async (key: string, leaseOwner: string, updatedAt: string, leaseExpiresAt: string) => ({
+      acquired: false,
+      lane: { key, leaseOwner, updatedAt, leaseExpiresAt, nextAllowedAt: null },
+    })),
+    release: vi.fn(),
+  }
+  expect(await findAlbumArtwork({ ...deps, musicArtworkRepo: repo, dispatchLanesRepo }, [query])).toEqual(new Map())
+  expect(albumCovers).not.toHaveBeenCalled()
+})
+
+it('rechecks the store under the lease and returns artwork saved by the prior holder', async () => {
+  const { deps, albumCovers } = depsWith()
+  const { repo } = memoryArtworkRepo([])
+  const release = vi.fn()
+  const dispatchLanesRepo = {
+    acquire: vi.fn(async (key: string, leaseOwner: string, updatedAt: string, leaseExpiresAt: string) => {
+      const now = Date.now()
+      await repo.save(
+        [{ subjectKey: query.key, status: 'found', ...ART, checkedAt: now, expiresAt: now + ARTWORK_FOUND_TTL_MS }],
+        now,
+      )
+      return { acquired: true, lane: { key, leaseOwner, updatedAt, leaseExpiresAt, nextAllowedAt: null } }
+    }),
+    release,
+  }
+  expect(await findAlbumArtwork({ ...deps, musicArtworkRepo: repo, dispatchLanesRepo }, [query])).toEqual(
+    new Map([[query.key, ART]]),
+  )
+  expect(release).toHaveBeenCalledTimes(1)
+  expect(albumCovers).not.toHaveBeenCalled()
 })

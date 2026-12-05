@@ -18,6 +18,7 @@ import { type ConnectorSyncMessage, processConnectorSyncJob } from '@server/usec
 import { type DownloadReconciliationMessage, processDownloadReconciliation } from '@server/usecases/downloads'
 import { type ImportListSyncMessage, syncImportList } from '@server/usecases/import-lists'
 import { metadataCooldownGate, metadataCooldownUntil, noteMetadataBusy } from '@server/usecases/metadata-cooldown'
+import { refreshMusicChartSnapshots } from '@server/usecases/music-charts'
 import { deliverNotification, type NotificationDeliveryMessage } from '@server/usecases/notifications'
 import { fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, type StorageScanMessage } from '@server/usecases/storage-scans'
@@ -58,12 +59,16 @@ export default {
       resolveBackgroundEnv(rawEnv).then((env) => {
         if (!env) return
         const deps = createDeps(env)
-        return runCronTasks(
-          deps.backgroundTasksRepo,
-          backgroundTaskAction(env),
-          metadataCooldownGate(deps),
-          controller.cron === FREQUENT_CRON ? 'frequent' : 'maintenance',
-        )
+        const frequent = controller.cron === FREQUENT_CRON
+        return Promise.all([
+          runCronTasks(
+            deps.backgroundTasksRepo,
+            backgroundTaskAction(env),
+            metadataCooldownGate(deps),
+            frequent ? 'frequent' : 'maintenance',
+          ),
+          frequent ? refreshMusicChartSnapshots(deps) : undefined,
+        ])
       }),
     )
   },

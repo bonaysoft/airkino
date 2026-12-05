@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
-import { type MusicChartSnapshotRow, musicChartSnapshots } from '@server/db/schema'
+import { dispatchLanes, type MusicChartSnapshotRow, musicChartSnapshots } from '@server/db/schema'
 import type { MusicChartSnapshotRecord, MusicChartSnapshotsRepo } from '@server/usecases/ports'
-import { and, asc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, isNull, lt, lte, notExists, or, sql } from 'drizzle-orm'
 
 const live = isNull(musicChartSnapshots.deletedAt)
 
@@ -31,24 +31,55 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
       return row ? toRecord(row) : null
     },
 
-    async listDue(now, limit, readSince, core) {
+    async listDue(now, limit, readSince, laneKey) {
       if (limit <= 0) return []
-      const keepWarm = core.map(({ chartId, scope }) =>
-        and(eq(musicChartSnapshots.chartId, chartId), eq(musicChartSnapshots.scope, scope)),
-      )
-      const rows = await db
-        .select()
+      const at = new Date(now).toISOString()
+      const blocked = db
+        .select({ key: dispatchLanes.key })
+        .from(dispatchLanes)
+        .where(
+          and(
+            eq(dispatchLanes.key, laneKey),
+            or(gt(dispatchLanes.leaseExpiresAt, at), gt(dispatchLanes.nextAllowedAt, at)),
+          ),
+        )
+      return db
+        .select({ chartId: musicChartSnapshots.chartId, scope: musicChartSnapshots.scope })
         .from(musicChartSnapshots)
         .where(
           and(
             lte(musicChartSnapshots.nextRefreshAt, now),
             live,
-            or(gte(musicChartSnapshots.lastReadAt, readSince), ...keepWarm),
+            gte(musicChartSnapshots.lastReadAt, readSince),
+            notExists(blocked),
           ),
         )
-        .orderBy(asc(musicChartSnapshots.nextRefreshAt))
+        .orderBy(
+          asc(sql`case when ${musicChartSnapshots.refreshedAt} is null then 0 else 1 end`),
+          asc(musicChartSnapshots.nextRefreshAt),
+        )
         .limit(limit)
-      return rows.map(toRecord)
+    },
+
+    async enqueue({ chartId, scope }, id, now) {
+      await db
+        .insert(musicChartSnapshots)
+        .values({
+          id,
+          chartId,
+          scope,
+          entriesJson: [],
+          totalResults: 0,
+          nextRefreshAt: now,
+          lastReadAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [musicChartSnapshots.chartId, musicChartSnapshots.scope],
+          targetWhere: live,
+          set: { lastReadAt: sql`max(coalesce(${musicChartSnapshots.lastReadAt}, 0), ${now})` },
+        })
     },
 
     async markRead({ chartId, scope }, now) {

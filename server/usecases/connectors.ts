@@ -20,6 +20,7 @@ import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
+import { claimMetadataRead } from './metadata-read-lease'
 import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
 import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
 import {
@@ -593,10 +594,21 @@ async function importLibraryEntries(
       }
       budget -= 1
       if (!resolution) unseen -= 1
-      const match = await matchImportedEntry(deps, entry, tmdb)
-      const mediaKey = match ? buildTmdbMediaKey(match.kind, match.id) : null
-      const saved = await deps.importRefCache.put([{ ref, mediaKey }], new Date().toISOString())
-      resolution = saved.get(ref)
+      const release = await claimMetadataRead(deps.dispatchLanesRepo, `import-match:${ref}`)
+      if (!release) {
+        pending = true
+        continue
+      }
+      try {
+        resolution = (await deps.importRefCache.get([ref])).get(ref)
+        if (!resolution || (resolution.mediaKey === null && resolution.resolvedAt <= retryBefore)) {
+          const match = await matchImportedEntry(deps, entry, tmdb)
+          const mediaKey = match ? buildTmdbMediaKey(match.kind, match.id) : null
+          resolution = (await deps.importRefCache.put([{ ref, mediaKey }], new Date().toISOString())).get(ref)
+        }
+      } finally {
+        await release()
+      }
       if (!resolution) throw new Error(`Import resolution for ${ref} was not saved.`)
       resolutions.set(ref, resolution)
     }

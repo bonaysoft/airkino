@@ -25,7 +25,7 @@ function toMatch(body: IdsAnswer | null): MusicIdMatch | undefined {
  */
 export function createAirMetaMusicIds(cloud: Pick<MetadataCloud, 'batch'>): MusicIdMap {
   return {
-    async match(queries: MusicIdQuery[]) {
+    async match(queries: MusicIdQuery[], options) {
       if (queries.length === 0) return []
       const results = await cloud.batch(
         queries.map((query) => {
@@ -38,6 +38,7 @@ export function createAirMetaMusicIds(cloud: Pick<MetadataCloud, 'batch'>): Musi
             path: `${query.source}/${query.type}/${encodeURIComponent(query.id)}${search}`,
           }
         }),
+        options,
       )
       return results.map((result) => {
         if (result.status === 404) return null

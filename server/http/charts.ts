@@ -27,6 +27,7 @@ const entriesQuery = z
       .refine((id) => id === 0 || MUSIC_CHART_GENRE_IDS.includes(id), 'Unknown genre')
       .optional(),
     country: z.enum(MUSIC_CHART_COUNTRIES).optional(),
+    snapshot: z.literal('kept').optional(),
     page: z.coerce.number().int().positive().default(1),
     pageSize: z.coerce.number().int().min(1).max(60).default(20),
   })
@@ -42,6 +43,9 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     const chart = chartDefinitions.find(({ id }) => id === c.req.param('chartId'))
     if (!chart) return problem(c, 404, 'not-found', 'Chart not found')
     const input = c.req.valid('query')
+    if (input.snapshot && !['deezer', 'applemusic', 'kworb'].includes(chart.source)) {
+      return problem(c, 422, 'validation-error', 'This chart does not support kept snapshots')
+    }
     const period = input.period ?? ('defaultPeriod' in chart ? chart.defaultPeriod : undefined)
     if (period && !(chart.periods as readonly string[]).includes(period)) {
       return problem(c, 422, 'validation-error', 'The requested period is not supported by this chart')
@@ -94,18 +98,20 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
         }
         result = await readSpotifyChart(deps, {
           country: input.country as string,
+          snapshot: input.snapshot,
           page: input.page,
           pageSize: input.pageSize,
         })
       } else if (chart.source === 'applemusic') {
         result = await readCountryMusicChart(deps, {
           country: input.country as string,
+          snapshot: input.snapshot,
           kind: chart.id === 'songs-country' ? 'songs' : 'albums',
           page: input.page,
           pageSize: input.pageSize,
         })
       } else if (chart.source === 'deezer') {
-        const paging = { page: input.page, pageSize: input.pageSize }
+        const paging = { page: input.page, pageSize: input.pageSize, snapshot: input.snapshot }
         result =
           chart.id === 'albums-new'
             ? await readNewMusicReleases(deps, paging)

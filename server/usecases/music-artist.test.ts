@@ -255,7 +255,7 @@ describe('artist page', () => {
       musicArtistProfilesRepo,
       metadataAddons: { fanartArtist },
       artistProfile: { profile: async () => ({ biography: null }) },
-      instanceSettingsRepo: { extendMetadataCooldown } as unknown as InstanceSettingsRepo,
+      instanceSettingsRepo: { getMany: async () => ({}), extendMetadataCooldown } as unknown as InstanceSettingsRepo,
     } as unknown as Deps
 
     const first = await getMusicArtistPage(deps, lookup.mediaKey, NOW)
@@ -285,4 +285,17 @@ describe('artist page', () => {
       expiresAt: NOW + ARTIST_PROFILE_MISSING_RETRY_MS,
     })
   })
+})
+
+it('skips profile enrichment while another request holds the profile lane', async () => {
+  const { deps, asked } = depsWith(['musicbrainz', 'wikidata', 'wikipedia'])
+  deps.dispatchLanesRepo = {
+    acquire: vi.fn(async (key: string, leaseOwner: string, updatedAt: string, leaseExpiresAt: string) => ({
+      acquired: false,
+      lane: { key, leaseOwner, updatedAt, leaseExpiresAt, nextAllowedAt: null },
+    })),
+    release: vi.fn(),
+  }
+  await expect(getMusicArtistPage(deps, lookup.mediaKey)).resolves.toMatchObject({ name: 'Radiohead', biography: null })
+  expect(asked).toEqual([])
 })
