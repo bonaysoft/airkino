@@ -1,11 +1,4 @@
-import type {
-  LibraryAlbum,
-  LibraryAlbumDetails,
-  LibraryArtist,
-  LibraryTrack,
-  MusicAlbumSearchItem,
-  MusicArtistDetails,
-} from '@shared/types'
+import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicArtistDetails } from '@shared/types'
 import { ApiError, apiRequest } from './client'
 
 /** Music → Library: the albums the drive holds, newest first. */
@@ -38,7 +31,7 @@ export async function getLibraryAlbum(albumKey: string): Promise<LibraryAlbumDet
 
 /** A MusicBrainz artist with their albums. */
 export async function getMusicArtist(artistKey: string): Promise<MusicArtistDetails> {
-  return apiRequest<MusicArtistDetails & { albums: MusicAlbumSearchItem[] }>(
+  return apiRequest<MusicArtistDetails>(
     `/api/catalog/artists/${encodeURIComponent(artistKey)}`,
     'Failed to load the artist.',
   )

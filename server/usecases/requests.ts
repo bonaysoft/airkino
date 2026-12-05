@@ -411,7 +411,7 @@ async function describeItem(
   const targets = await resolveMusicTargets(deps)
   const target = musicRequestTarget(mediaKey)
   if (target === 'artist') {
-    const artist = await deps.musicProvider.artist(targets, mediaKey, { resolveCovers: false })
+    const artist = await deps.musicProvider.artist(targets, mediaKey, { includeAlbums: false })
     const photos = await findArtistPhotos(deps, [
       { key: artist.mediaKey, name: artist.name, deezerIds: artist.deezerIds, mbid: artist.mbid },
     ]).catch(() => null)

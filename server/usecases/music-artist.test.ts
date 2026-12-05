@@ -35,7 +35,6 @@ function depsWith(
   } = {},
 ) {
   const asked: unknown[] = []
-  const photosAsked: unknown[] = []
   const deps = {
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataSettingsRepo: { listAddons: async () => [], getPreferences: async () => null },
@@ -45,15 +44,11 @@ function depsWith(
       batch: async () => [],
     },
     musicProvider: { artist: async () => lookup },
-    musicArtwork: {
-      artistPhotos: async (artists: unknown[]) => {
-        photosAsked.push(...artists)
-        return [
-          options.deezer === undefined
-            ? { imageUrl: 'https://cdn/radiohead.jpg', thumbnailUrl: 'https://cdn/radiohead-500.jpg' }
-            : options.deezer,
-        ]
-      },
+    artistAlbums: listed && {
+      read: vi.fn(async () => ({
+        photoUrl: options.deezer === undefined ? 'https://cdn/radiohead.jpg' : (options.deezer?.imageUrl ?? null),
+        albums: [],
+      })),
     },
     metadataAddons: {
       fanartArtist: async () => options.fanart ?? { backgroundUrl: null, photoUrl: null },
@@ -65,12 +60,12 @@ function depsWith(
       },
     },
   }
-  return { deps: deps as never as Deps, asked, photosAsked }
+  return { deps: deps as never as Deps, asked }
 }
 
 describe('artist page', () => {
   it('shows the Deezer photo, the fanart.tv background and the biography from the sources AirMeta lists [spec: music/artist-profile]', async () => {
-    const { deps, asked, photosAsked } = depsWith(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], {
+    const { deps, asked } = depsWith(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], {
       fanart: { backgroundUrl: 'https://fanart/radiohead-wide.jpg', photoUrl: null },
     })
     const page = await getMusicArtistPage(deps, lookup.mediaKey)
@@ -82,7 +77,6 @@ describe('artist page', () => {
     })
     expect(page).not.toHaveProperty('deezerIds')
     expect(page).not.toHaveProperty('wikidataId')
-    expect(photosAsked).toEqual([{ key: lookup.mediaKey, name: 'Radiohead', deezerIds: ['399'] }])
     expect(asked).toEqual([
       {
         sources: { wikidata: 'https://airmeta.test/v1/wikidata', wikipedia: 'https://airmeta.test/v1/wikipedia' },
@@ -141,7 +135,7 @@ describe('artist page', () => {
     expect(asked).toMatchObject([{ sources: {} }])
   })
 
-  it('keeps resolved artist photo and profile so a repeat view makes 0 artwork/profile reads [spec: music/artwork-kept]', async () => {
+  it('reuses the stored profile and fetches the photo with the discography [spec: music/artwork-kept]', async () => {
     const NOW = Date.UTC(2026, 11, 5, 12)
     const artworks = new Map<string, MusicArtworkRecord>()
     const profiles = new Map<string, MusicArtistProfileRecord>()
@@ -163,7 +157,7 @@ describe('artist page', () => {
         profiles.set(record.artistKey, record)
       },
     }
-    const artistPhotos = vi.fn(async () => [{ imageUrl: 'https://cdn/rh.jpg', thumbnailUrl: 'https://cdn/rh-500.jpg' }])
+    const readAlbums = vi.fn(async () => ({ photoUrl: 'https://cdn/rh.jpg', albums: [] }))
     const fanartArtist = vi.fn(async () => ({
       backgroundUrl: 'https://fanart/rh-bg.jpg',
       photoUrl: 'https://fanart/rh-thumb.jpg',
@@ -180,7 +174,7 @@ describe('artist page', () => {
         batch: async () => [],
       },
       musicProvider: { artist: async () => lookup },
-      musicArtwork: { albumCovers: vi.fn(), artistPhotos },
+      artistAlbums: { read: readAlbums },
       musicArtworkRepo,
       musicArtistProfilesRepo,
       metadataAddons: { fanartArtist },
@@ -193,7 +187,7 @@ describe('artist page', () => {
       backgroundUrl: 'https://fanart/rh-bg.jpg',
       biography: { summary: 'English rock band.', url: 'https://en.wikipedia.org/wiki/Radiohead' },
     })
-    expect(artistPhotos).toHaveBeenCalledTimes(1)
+    expect(readAlbums).toHaveBeenCalledExactlyOnceWith(lookup.mbid)
     expect(fanartArtist).toHaveBeenCalledTimes(1)
     expect(profileRead).toHaveBeenCalledTimes(1)
     expect(profiles.get(lookup.mediaKey)).toMatchObject({
@@ -201,13 +195,13 @@ describe('artist page', () => {
       expiresAt: NOW + ARTIST_PROFILE_FOUND_TTL_MS,
     })
 
-    // Second view within freshness window: 0 Deezer photo, 0 fanart, 0 Wikidata/Wikipedia reads.
-    artistPhotos.mockClear()
+    // The composed lookup runs once per view. The profile stays fresh.
+    readAlbums.mockClear()
     fanartArtist.mockClear()
     profileRead.mockClear()
     const second = await getMusicArtistPage(deps, lookup.mediaKey, NOW + 60_000)
     expect(second).toEqual(first)
-    expect(artistPhotos).not.toHaveBeenCalled()
+    expect(readAlbums).toHaveBeenCalledExactlyOnceWith(lookup.mbid)
     expect(fanartArtist).not.toHaveBeenCalled()
     expect(profileRead).not.toHaveBeenCalled()
   })
@@ -250,7 +244,6 @@ describe('artist page', () => {
         batch: async () => [],
       },
       musicProvider: { artist: async () => lookup },
-      musicArtwork: { albumCovers: vi.fn(), artistPhotos: async () => [null] },
       musicArtworkRepo,
       musicArtistProfilesRepo,
       metadataAddons: { fanartArtist },
@@ -258,6 +251,14 @@ describe('artist page', () => {
       instanceSettingsRepo: { getMany: async () => ({}), extendMetadataCooldown } as unknown as InstanceSettingsRepo,
     } as unknown as Deps
 
+    artworks.set(lookup.mediaKey, {
+      subjectKey: lookup.mediaKey,
+      status: 'missing',
+      imageUrl: null,
+      thumbnailUrl: null,
+      checkedAt: NOW,
+      expiresAt: NOW + 1000,
+    })
     const first = await getMusicArtistPage(deps, lookup.mediaKey, NOW)
     expect(first.photoUrl).toBe('https://fanart/fallback.jpg')
     expect(artworks.get(lookup.mediaKey)).toMatchObject({

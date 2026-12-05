@@ -479,6 +479,7 @@ function MoreByArtist({ artistKey, artist, current }: { artistKey: string; artis
                 .filter(Boolean)
                 .join(' · ')}
               coverUrl={album.coverArt.frontThumbnailUrl}
+              fallbackCoverUrl={album.fallbackImageUrl}
               className="w-[150px] flex-none snap-start sm:w-[180px]"
             />
           ))}
@@ -585,6 +586,7 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
               title={album.title}
               subtitle={[album.releaseYear, album.primaryType === 'EP' ? 'EP' : null].filter(Boolean).join(' · ')}
               coverUrl={album.coverArt.frontThumbnailUrl}
+              fallbackCoverUrl={album.fallbackImageUrl}
               liked={saved.has(album.mediaKey)}
               onLike={() => saved.toggle(album.mediaKey)}
             />

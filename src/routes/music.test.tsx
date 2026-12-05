@@ -225,7 +225,11 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
         albums: [
           catalogAlbum(KID_A, 'Kid A', []),
           { ...catalogAlbum(OK, 'OK Computer', []), releaseYear: '1997' },
-          { ...catalogAlbum(BLUE, 'The Bends', []), releaseYear: '1995' },
+          {
+            ...catalogAlbum(BLUE, 'The Bends', []),
+            releaseYear: '1995',
+            fallbackImageUrl: 'https://coverartarchive.org/release-group/the-bends/front-250',
+          },
         ],
         links: {},
       }),
@@ -422,6 +426,10 @@ describe('Music', () => {
     const more = screen.getByRole('region', { name: 'More albums' })
     expect(within(more).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
     expect(within(more).queryByRole('link', { name: 'OK Computer' })).toBeNull()
+    // An album Deezer has no cover for shows the Cover Art Archive one AirMeta suggests.
+    expect(
+      more.querySelector('img[src="https://coverartarchive.org/release-group/the-bends/front-250"]'),
+    ).not.toBeNull()
     expect(screen.getByText(/an English rock band formed in Abingdon/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Wikipedia/ })).toHaveAttribute(
       'href',

@@ -223,7 +223,7 @@ describe('pictures in music search', () => {
 describe('kept music artwork and artist profiles in D1 [spec: music/artwork-kept]', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('persists resolved covers, photos and artist profiles in D1 so repeat library and artist views make 0 artwork/profile reads', async () => {
+  it('persists resolved covers, photos and artist profiles in D1 so repeat views make no individual artwork or profile reads', async () => {
     const db = createDb(env)
     const artworkRepo = createMusicArtworkRepo(db)
     const profilesRepo = createMusicArtistProfilesRepo(db)
@@ -348,15 +348,21 @@ describe('kept music artwork and artist profiles in D1 [spec: music/artwork-kept
           ],
         })
       }
-      if (url.pathname === '/v1/musicbrainz/release-group') {
+      if (url.pathname === `/v1/artists/${artistMbid}/albums`) {
         return Response.json({
-          'release-groups': [
+          artist: { mbid: artistMbid, name: 'Radiohead', imageUrl: 'https://cdn/rh-1000.jpg', deezerId: '399' },
+          items: [
             {
-              id: albumMbid,
+              releaseGroup: albumMbid,
               title: 'OK Computer',
-              'primary-type': 'Album',
-              'first-release-date': '1997-05-21',
-              'artist-credit': [{ name: 'Radiohead', artist: { id: artistMbid, name: 'Radiohead' } }],
+              artist: 'Radiohead',
+              primaryType: 'album',
+              firstReleaseDate: '1997-05-21',
+              imageUrl: 'https://cdn/ok-1000.jpg',
+              thumbnailUrl: 'https://cdn/ok-500.jpg',
+              fallbackImageUrl: null,
+              coverSource: 'deezer',
+              deezer: { albumId: '123' },
             },
           ],
         })
@@ -448,7 +454,7 @@ describe('kept music artwork and artist profiles in D1 [spec: music/artwork-kept
     expect(artistPage1.albums[0]?.coverArt.frontThumbnailUrl).toBe('https://cdn/ok-500.jpg')
     expect(artworkAndProfileReads.length).toBeGreaterThan(0)
 
-    // Repeat views of library albums, library artists, and the artist page make 0 cover/photo/profile reads!
+    // Repeat views use kept library artwork and the artist profile alongside the composed discography.
     artworkAndProfileReads.length = 0
     const albums2 = (await (await api('/api/music-library/albums')).json()) as { items: { coverUrl: string }[] }
     const artists2 = (await (await api('/api/music-library/artists')).json()) as { items: { coverUrl: string }[] }

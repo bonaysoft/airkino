@@ -211,8 +211,7 @@ export async function fulfilAlbumFromSources(
  */
 export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, now: number): Promise<string[]> {
   const targets = await resolveMusicTargets(deps)
-  // Skip eager cover lookups for every discography album; resolve only for new requests below.
-  const artist = await deps.musicProvider.artist(targets, request.mediaKey, { resolveCovers: false })
+  const artist = await deps.musicProvider.artist(targets, request.mediaKey)
   const since = new Date(request.createdAt).toISOString().slice(0, 10)
   const wanted = artist.albums.filter(
     (album) => request.followScope === 'all' || Boolean(album.firstReleaseDate && album.firstReleaseDate >= since),
