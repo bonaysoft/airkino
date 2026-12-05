@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readD1Migrations } from '@cloudflare/vitest-pool-workers'
+import { getPlatformProxy } from 'wrangler'
 
 const appPort = await availablePort()
 // Where specs serve what stands in for outside services (indexer, storage, TMDB).
@@ -29,6 +31,7 @@ try {
       .join('\n')}\n`,
     { flag: 'wx', mode: 0o600 },
   )
+  await prepareDatabase()
   const exitCode = await run('pnpm', ['exec', 'playwright', 'test', ...process.argv.slice(2)], {
     ...process.env,
     E2E_APP_PORT: String(appPort),
@@ -42,6 +45,38 @@ try {
 } finally {
   rmSync(devVarsPath, { force: true })
   rmSync(persistPath, { recursive: true, force: true })
+}
+
+// The production migrations, applied in one workerd instance where `wrangler d1 migrations
+// apply` starts one per file (about 30s on a CI runner). They are recorded in d1_migrations
+// as wrangler records them, at the path vite dev reads (E2E_PERSIST/v3).
+async function prepareDatabase() {
+  const migrations = await readD1Migrations(join(process.cwd(), 'migrations'))
+  const proxy = await getPlatformProxy({
+    configPath: 'wrangler.toml',
+    persist: { path: join(persistPath, 'v3') },
+    envFiles: [],
+    remoteBindings: false,
+  })
+  try {
+    const db = proxy.env.DB
+    await db
+      .prepare(
+        'CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)',
+      )
+      .run()
+    for (const migration of migrations) {
+      await db.batch([
+        ...migration.queries.map((query) => db.prepare(query)),
+        db.prepare('INSERT INTO d1_migrations (name) VALUES (?)').bind(migration.name),
+      ])
+    }
+    await db
+      .prepare("INSERT INTO instance_settings (key, value, updated_at) VALUES ('music_auto_tagging', 'true', 0)")
+      .run()
+  } finally {
+    await proxy.dispose()
+  }
 }
 
 function availablePort() {

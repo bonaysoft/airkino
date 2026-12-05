@@ -26,7 +26,7 @@
     "test:watch": "vitest",
     "e2e": "node scripts/run-e2e.mjs",
     "e2e:ci": "mkdir -p reports && PLAYWRIGHT_JSON_OUTPUT_NAME=reports/playwright.json node scripts/run-e2e.mjs --reporter=line,json && tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json",
-    "e2e:server": "wrangler d1 migrations apply airkino --local --persist-to \"$E2E_PERSIST\" && wrangler d1 execute airkino --local --persist-to \"$E2E_PERSIST\" --command \"INSERT INTO instance_settings (key, value, updated_at) VALUES ('music_auto_tagging', 'true', 0)\" && vite dev --port \"$E2E_APP_PORT\"",
+    "e2e:server": "vite dev --port \"$E2E_APP_PORT\"",
     "lint": "biome check .",
     "lint:arch": "depcruise server/ shared/ src/ --config .dependency-cruiser.cjs",
     "openapi:lint": "tsx scripts/lint-openapi.ts",
