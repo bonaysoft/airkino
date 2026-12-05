@@ -2,16 +2,21 @@ import type { BookSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import { AUTHOR_CHECK_MS, followFormats, fulfilFollowedAuthor } from './author-follows'
 import type { Deps } from './deps'
-import type { DoubanBookHit, RequestRecord } from './ports'
+import type { RequestRecord } from './ports'
 
-vi.mock('./media-sources', () => ({ resolveSourceTarget: async () => ({ baseUrl: 'https://openlibrary.test' }) }))
-vi.mock('./books', async (original) => ({
-  ...(await original<typeof import('./books')>()),
-  bookAddonBases: async (deps: { bookAddons?: unknown }) => ({
-    douban: deps.bookAddons ? 'https://douban.test' : null,
-    google: null,
-  }),
+vi.mock('./metadata-addon-state', () => ({
+  addonSources: async (deps: { douban: boolean }) => (deps.douban ? { doubanbook: 'https://douban.test' } : null),
 }))
+type DoubanBookHit = {
+  id: string
+  title: string
+  authors: string[]
+  year: number
+  coverUrl: null
+  rating: null
+  votes: null
+}
+
 const notify = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('./notifications', () => ({ notify }))
 
@@ -91,13 +96,15 @@ function fixture(
       },
     ),
   }
-  const authorWorks = vi.fn(async (_source: unknown, _id: string, page: number, pageSize: number) => ({
-    results: state.works.slice((page - 1) * pageSize, page * pageSize),
-    page,
-    totalPages: Math.max(1, Math.ceil(state.works.length / pageSize)),
-    totalResults: state.works.length,
-  }))
-  const doubanAuthorWorks = vi.fn(async (_base: string, id: string, page: number) => ({
+  const authorWorks = vi.fn(
+    async (_source: unknown, _id: string, page: number, pageSize: number, _sort: string | null) => ({
+      results: state.works.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      totalPages: Math.max(1, Math.ceil(state.works.length / pageSize)),
+      totalResults: state.works.length,
+    }),
+  )
+  const doubanAuthorWorks = vi.fn(async (_base: string, id: string, page: number, _sort: string | null) => ({
     id,
     personageId: null,
     name: '刘慈欣',
@@ -107,8 +114,39 @@ function fixture(
   }))
   const deps = {
     requestsRepo,
-    bookProvider: { authorWorks },
-    bookAddons: options.douban === null ? undefined : { doubanAuthorWorks },
+    douban: options.douban !== null,
+    composedBooks: {
+      async read(_kind: string, path: string, params: URLSearchParams) {
+        const id = decodeURIComponent(path.split('/')[1])
+        const page = Number(params.get('page'))
+        const pageSize = Number(params.get('pageSize'))
+        const sort = params.get('sort')
+        if (id.startsWith('douban:')) {
+          const result = await doubanAuthorWorks('https://douban.test', id.slice(7), page, sort)
+          return {
+            items: result.items.map((item) => ({
+              work: null,
+              title: item.title,
+              doubanIds: [item.id],
+              firstPublishYear: item.year,
+              isbns13: [],
+            })),
+            pagination: { page, pageSize: 10, total: result.total, totalPages: Math.ceil(result.total / 10) },
+          }
+        }
+        const result = await authorWorks(null, id, page, pageSize, sort)
+        return {
+          items: result.results.map((item) => ({
+            work: item.mediaKey.split(':').at(-1),
+            title: item.title,
+            firstPublishYear: item.firstPublishYear,
+            coverUrl: item.coverUrl,
+            isbns13: [],
+          })),
+          pagination: { page, pageSize, total: result.totalResults, totalPages: result.totalPages },
+        }
+      },
+    },
     bookLibraryRepo: {
       listFiles: vi.fn(async () =>
         (options.held ?? []).map((row) => ({ format: row.format, book: { bookKey: row.bookKey } })),
@@ -125,7 +163,7 @@ describe('followed authors [spec: books/author-follow]', () => {
 
     // The first check, on the day of the follow, only records what is already out.
     expect(await fulfilFollowedAuthor(f.deps, follow(), FOLLOWED)).toEqual([])
-    expect(f.authorWorks).toHaveBeenCalledWith(expect.anything(), 'OL31353A', 1, 100, 'newest')
+    expect(f.authorWorks).toHaveBeenCalledWith(null, 'OL31353A', 1, 50, 'newest')
     expect(f.requestsRepo.setFollowKnown).toHaveBeenCalledWith('follow-1', ['openlibrary:work:OL3W'], FOLLOWED)
     expect(f.requestsRepo.create).not.toHaveBeenCalled()
     expect(f.requestsRepo.setFulfilment).toHaveBeenLastCalledWith(

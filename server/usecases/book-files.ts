@@ -18,8 +18,10 @@ import type {
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
+import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
+import { claimMetadataRead } from './metadata-read-lease'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookProgressRecord } from './ports'
-import { readingBookCard, refreshReadingCards, warmReadingCards } from './reading-cards'
+import { listHeldReadingCards, readingBookCard } from './reading-cards'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 /** How many unindexed book uploads one backfill run indexes. */
@@ -75,41 +77,51 @@ export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now 
     downloadId: file.downloadId,
     createdAt: now,
   })
-  warmReadingCards(deps, [{ kind: 'book', mediaKey: file.mediaKey }], true)
   return true
 }
 
 /** Indexes book uploads that have no book index entry yet, such as those Open Library failed for. */
 export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
-  await deps.bookIdentitiesRepo?.deleteUnheld(Date.now())
-  let indexed = 0
-  let failed = 0
-  const indexedKeys = new Set<string>()
-  for (const file of await deps.bookLibraryRepo.listUnindexedArchivedFiles(BACKFILL_LIMIT)) {
-    try {
-      if (await indexArchivedBookFile(deps, file)) {
-        indexed += 1
-        indexedKeys.add(file.mediaKey)
+  const counts = { indexed: 0, failed: 0 }
+  if (await metadataCooldownUntil(deps, Date.now())) return counts
+  const release = await claimMetadataRead(deps.dispatchLanesRepo, 'backfill-book-files')
+  if (!release) return counts
+  try {
+    const files = await deps.bookLibraryRepo.listUnindexedArchivedFiles(BACKFILL_LIMIT)
+    const previous = await deps.readingCardsRepo?.list(files.map(({ mediaKey }) => mediaKey))
+    const retryAt = new Map(previous?.map((record) => [record.mediaKey, record.retryAt]))
+    for (const file of files) {
+      const now = Date.now()
+      if (await metadataCooldownUntil(deps, now)) break
+      if ((retryAt.get(file.mediaKey) ?? 0) > now) continue
+      try {
+        if (await indexArchivedBookFile(deps, file)) counts.indexed += 1
+      } catch (error) {
+        counts.failed += 1
+        const busy = await noteMetadataBusy(deps, error, now)
+        const next = now + 3_600_000
+        retryAt.set(file.mediaKey, next)
+        const kept = previous?.find(({ mediaKey }) => mediaKey === file.mediaKey)
+        await deps.readingCardsRepo?.save({
+          mediaKey: file.mediaKey,
+          card: kept?.card ?? null,
+          updatedAt: kept?.updatedAt ?? now,
+          retryAt: next,
+        })
+        console.warn(
+          JSON.stringify({
+            event: 'book_file.backfill.failed',
+            downloadId: file.downloadId,
+            errorClass: error instanceof Error ? error.name : 'UnknownError',
+          }),
+        )
+        if (busy) break
       }
-    } catch (error) {
-      failed += 1
-      console.warn(
-        JSON.stringify({
-          event: 'book_file.backfill.failed',
-          downloadId: file.downloadId,
-          errorClass: error instanceof Error ? error.name : 'UnknownError',
-        }),
-      )
     }
+    return counts
+  } finally {
+    await release()
   }
-  if (!deps.defer) {
-    await refreshReadingCards(
-      deps,
-      [...indexedKeys].map((mediaKey) => ({ kind: 'book', mediaKey })),
-      true,
-    )
-  }
-  return { indexed, failed }
 }
 
 /** The indexed book a media key names; a book already indexed is read from the index, not Open Library. */
@@ -117,6 +129,7 @@ async function indexedBook(deps: Deps, mediaKey: string, now = Date.now()): Prom
   const known = await deps.bookLibraryRepo.findBook(mediaKey)
   if (known) return known
   const details = await getBook(deps, mediaKey)
+  if (details.degraded) throw new Error('Incomplete AirMeta book record')
   const book = await deps.bookLibraryRepo.upsertBook(bookRecord(mediaKey, details), now)
   await deps.readingCardsRepo?.save({ mediaKey, card: readingBookCard(details), updatedAt: now, retryAt: 0 })
   return book
@@ -144,7 +157,17 @@ export async function listLibraryBooks(deps: Deps, userId: string): Promise<Libr
     deps.bookLibraryRepo.listFiles(),
     deps.bookLibraryRepo.listProgress(userId),
   ])
-  return groupBooks(rows, progress)
+  const books = groupBooks(rows, progress)
+  const records = await listHeldReadingCards(
+    deps,
+    books.map(({ mediaKey }) => mediaKey),
+  )
+  return books.map((book) => {
+    const card = records.get(book.mediaKey)?.card
+    if (card?.kind !== 'book') return book
+    const { title, authors, firstPublishYear, coverUrl, authorRefs, authorIds } = card
+    return { ...book, title, authors, firstPublishYear, coverUrl, authorRefs, authorIds }
+  })
 }
 
 /** A book the drive holds, with its files in reading and listening order; null when it holds none of it. */

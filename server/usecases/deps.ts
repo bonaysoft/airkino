@@ -9,14 +9,12 @@ import type {
   ArtistProfileProvider,
   BackgroundTaskQueue,
   BackgroundTasksRepo,
-  BookAddonsProvider,
   BookAnnotationsRepo,
-  BookIdentitiesRepo,
-  BookIdMap,
   BookLibraryRepo,
   BookProvider,
   CalendarSchedulesRepo,
   CollectionsRepo,
+  ComposedBooks,
   ConnectorLoginAttemptsRepo,
   ConnectorSyncJobsRepo,
   ConnectorSyncQueue,
@@ -114,7 +112,6 @@ export interface Deps {
   nodeProofVerifier: NodeProofVerifier
   proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
-  bookIdentitiesRepo?: BookIdentitiesRepo
   readingCardsRepo?: ReadingCardsRepo
   titleSummariesRepo: TitleSummariesRepo
   defer?: (work: () => Promise<void>) => void
@@ -192,8 +189,9 @@ export interface Deps {
   requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
   mediaProvider: MediaProvider
   bookProvider: BookProvider
+  composedBooks?: ComposedBooks
+  doubanCover?(url: string): Promise<Response | null>
   /** Douban Book and Google Books, which add to what Open Library knows of a book. */
-  bookAddons?: BookAddonsProvider
   musicProvider: MusicProvider
   artistProfile: ArtistProfileProvider
   /** Kept artist profile extras (background, fallback photo, biography) per MusicBrainz artist. */
@@ -213,7 +211,6 @@ export interface Deps {
   /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
   musicIds?: MusicIdMap
   /** AirMeta's map of ISBNs and Douban books to Open Library works. */
-  bookIds?: BookIdMap
   airTimes: AirTimeProvider
   /** Web novels from 起点 and 晋江, read through AirMeta. */
   novelProvider: NovelProvider

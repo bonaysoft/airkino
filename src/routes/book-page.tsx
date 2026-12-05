@@ -31,7 +31,6 @@ import {
   audiobookParts,
   useAudiobookFileChapters,
   useLibraryBook,
-  useLibraryBooks,
   usePlayAudiobook,
 } from '@/hooks/use-book-queries'
 import { isRequestDownloadActive, requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
@@ -70,7 +69,7 @@ export function BookPage() {
     requests.data?.items.find(
       (item) => item.mediaKey === key && (item.bookFormat ?? 'ebook') === format && item.stage !== 'rejected',
     ) ?? null
-  const library = useLibraryBook(key, Boolean(request))
+  const library = useLibraryBook(details.isPlaceholderData ? null : (book?.mediaKey ?? null), Boolean(request))
   const held = library.data ?? null
   const files = held?.files.filter((file) => file.format === format) ?? []
 
@@ -611,9 +610,7 @@ function lastChapterBefore(chapters: ReturnType<typeof audiobookChapters>, part:
 /** The author's other works, read by the author's id so that another author with the same name is not mixed in. */
 function MoreByAuthor({ author, authorId, current }: { author: string; authorId: string; current: string }) {
   const { t } = useTranslation()
-  const works = useBookAuthorWorks(authorId, 12)
-  const library = useLibraryBooks()
-  const held = new Set((library.data ?? []).map((book) => book.mediaKey))
+  const works = useBookAuthorWorks(authorId, 12, true)
   const items = (works.data?.pages[0]?.results ?? []).filter((item) => item.mediaKey !== current)
   if (items.length === 0) return null
   return (
@@ -630,15 +627,9 @@ function MoreByAuthor({ author, authorId, current }: { author: string; authorId:
             to={bookPath(item.mediaKey)}
             mediaKey={item.mediaKey}
             title={item.title}
-            author={item.authors[0] ?? null}
+            author={item.authors[0] ?? author}
             coverUrl={item.coverUrl}
-            sub={
-              held.has(item.mediaKey)
-                ? t('bookInLibrary')
-                : item.firstPublishYear
-                  ? String(item.firstPublishYear)
-                  : null
-            }
+            sub={item.held ? t('bookInLibrary') : item.firstPublishYear ? String(item.firstPublishYear) : null}
           />
         ))}
       </div>

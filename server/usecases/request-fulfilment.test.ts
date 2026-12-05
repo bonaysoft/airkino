@@ -1,4 +1,5 @@
 import type { Env } from '@server/env'
+import { bookWork } from '@server/test-support/composed-books'
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
 import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -254,14 +255,7 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
     musicProvider: {
       details: vi.fn(async () => ({ title: 'Blue', artist: 'Joni Mitchell', releaseYear: '1971', coverArt: {} })),
     },
-    bookProvider: {
-      details: vi.fn(async () => ({
-        title: 'Dune',
-        authors: ['Frank Herbert'],
-        firstPublishYear: 1965,
-        coverUrl: null,
-      })),
-    },
+    composedBooks: { read: async () => bookWork() },
     mediaFilesRepo: { listByTitles: vi.fn(async () => [] as Array<{ episodeNumber: number | null }>) },
     downloadsRepo: { listByIdempotencyPrefix: vi.fn(async () => downloads) },
     ...PRO_LICENCE,

@@ -54,9 +54,12 @@ export async function getBookAuthor(id: string, language?: string) {
 }
 
 /** A page of an author's works, by their id. */
-export async function listBookAuthorWorks(id: string, input: { page: number; pageSize?: number }) {
+export async function listBookAuthorWorks(
+  id: string,
+  input: { page: number; pageSize?: number; includeHeld?: boolean },
+) {
   return apiResourcePage<BookSearchItem>(
-    `/api/catalog/book-authors/${encodeURIComponent(id)}/works${query({ page: input.page, pageSize: input.pageSize })}`,
+    `/api/catalog/book-authors/${encodeURIComponent(id)}/works${query({ page: input.page, pageSize: input.pageSize, includeHeld: input.includeHeld ? 'true' : undefined })}`,
     "Failed to load the author's books.",
   )
 }

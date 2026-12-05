@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { bookWork } from '@server/test-support/composed-books'
 import { backfillBookFiles } from '@server/usecases/book-files'
 import type { BookAnnotation, BookProgress, LibraryBook, LibraryBookDetails, RequestSummary } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -55,55 +56,42 @@ async function signIn(label: string, role: 'admin' | 'user') {
 }
 
 /** A multipart S3 endpoint and Open Library, the upstreams indexing a book touches. */
-function stubUpstreams() {
+function stubUpstreams(bookStatus?: number) {
   const openLibraryRequests: string[] = []
   const originalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
     if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
-    if (url.pathname === '/v1/batch') {
-      // AirMeta's id map: Open Library does not hold 身体与命运.
-      const { requests } = (await request.json()) as { requests: Array<{ path: string }> }
-      return Response.json({
-        responses: requests.map(({ path }) =>
-          path === '/v1/ids/isbn/work/9787309188189'
-            ? { status: 200, body: { openlibrary: null, isbn13: ['9787309188189'], title: null, author: null } }
-            : { status: 404, body: null },
-        ),
-      })
-    }
-    if (url.hostname === 'www.googleapis.com' && url.searchParams.get('q') === 'isbn:9787309188189') {
-      return Response.json({
-        items: [
-          {
-            id: 'body-and-fate',
-            volumeInfo: {
-              title: '身体与命运',
-              authors: ['王兴'],
-              publishedDate: '2025-03',
-              industryIdentifiers: [{ type: 'ISBN_13', identifier: '9787309188189' }],
-            },
-          },
-        ],
-      })
-    }
-    if (url.hostname.includes('openlibrary')) {
-      openLibraryRequests.push(url.pathname)
-      if (url.pathname === '/works/OL17267881W.json') {
-        return Response.json({
-          key: '/works/OL17267881W',
-          title: 'The Three-Body Problem',
-          authors: [{ author: { key: '/authors/OL7313085A' } }],
-          covers: [8314135],
-          first_publish_date: '2008',
-          subjects: ['Science fiction', 'Fiction', 'nyt:hardcover=2014'],
-        })
+    if (url.pathname.startsWith('/v1/books/works/')) {
+      if (bookStatus) return new Response(null, { status: bookStatus, headers: { 'Retry-After': '30' } })
+      const id = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
+      if (id === 'isbn:9787309188189') {
+        return Response.json(
+          bookWork({
+            work: null,
+            requestedId: id,
+            title: '身体与命运',
+            authors: [{ id: null, name: '王兴' }],
+            firstPublishYear: 2025,
+          }),
+        )
       }
-      if (url.pathname === '/works/OL17267881W/editions.json') return Response.json({ entries: [], size: 0 })
-      if (url.pathname === '/authors/OL7313085A.json') return Response.json({ name: 'Liu Cixin' })
+      if (id === 'OL17267881W') {
+        return Response.json(
+          bookWork({
+            work: id,
+            requestedId: id,
+            title: 'The Three-Body Problem',
+            authors: [{ id: 'OL7313085A', name: 'Liu Cixin' }],
+            firstPublishYear: 2008,
+            subjects: ['Science fiction', 'Fiction'],
+          }),
+        )
+      }
       return new Response('not found', { status: 404 })
     }
+    if (url.hostname.includes('openlibrary')) openLibraryRequests.push(url.pathname)
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
     if (request.method === 'POST' && url.searchParams.has('uploads')) {
       return new Response(
@@ -247,35 +235,13 @@ function saveProgress(cookie: string, format: string, body: Record<string, unkno
 }
 
 describe('book library', { timeout: 30_000 }, () => {
-  it('soft-deletes the identity when the drive loses the last copy', async () => {
-    stubUpstreams()
-    const { admin, storage, ws } = await configureInstance()
-    try {
-      await env.DB.batch([
-        env.DB.prepare(
-          "INSERT INTO book_library_books (id, book_key, title, created_at, updated_at) VALUES ('held', ?, 'Held book', 1, 1)",
-        ).bind(LACKING_KEY),
-        env.DB.prepare(
-          "INSERT INTO book_library_files (id, book_id, format, file_format, title, storage_id, object_key, file_name, size_bytes, created_at) VALUES ('held-file', 'held', 'ebook', 'epub', 'Held book', ?, 'held.epub', 'held.epub', 1, 1)",
-        ).bind(storage.id),
-        env.DB.prepare(
-          'INSERT INTO book_identities (media_key, retry_at, created_at, updated_at) VALUES (?, 0, 1, 1)',
-        ).bind(LACKING_KEY),
-      ])
-      const deps = createDeps(testEnv)
-      await backfillBookFiles(deps)
-      expect(await deps.bookIdentitiesRepo?.list([LACKING_KEY])).toHaveLength(1)
-      expect((await apiFetch(`/api/storages/${storage.id}`, { method: 'DELETE', cookie: admin.cookie })).status).toBe(
-        204,
-      )
-      expect(await deps.bookIdentitiesRepo?.list([LACKING_KEY])).toEqual([])
-      const row = await env.DB.prepare('SELECT deleted_at FROM book_identities WHERE media_key = ?')
-        .bind(LACKING_KEY)
-        .first()
-      expect(row?.deleted_at).toEqual(expect.any(Number))
-    } finally {
-      ws.close()
-    }
+  it('reports AirMeta throttling as metadata-busy', async () => {
+    stubUpstreams(429)
+    const reader = await signIn('book-busy', 'user')
+    const response = await apiFetch(`/api/catalog/books/${encodeURIComponent(BOOK_KEY)}`, { cookie: reader.cookie })
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('30')
+    expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
   })
 
   it('holds a book as an ebook and an audiobook, each with its own progress [spec: books/two-formats]', async () => {

@@ -4,7 +4,7 @@ import type { Deps } from './deps'
 import { deleteLibraryState, listLibraryStates, saveLibraryState } from './library'
 import { getNovel } from './novels'
 import type { LibraryRecord, ReadingCardRecord } from './ports'
-import { fillSavedReadingCard } from './reading-cards'
+import { fillSavedReadingCard, refreshReadingCards } from './reading-cards'
 import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./books', () => ({ getBook: vi.fn() }))
@@ -107,6 +107,34 @@ describe('saved reading cards', () => {
     vi.mocked(getNovel).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
     expect(await fillSavedReadingCard(deps, await save(novel))).toMatchObject({ kind: 'novel', title: '1' })
     expect(jobs).toHaveLength(0)
+  })
+
+  it('retains the last complete held card when AirMeta returns a degraded record', async () => {
+    const { deps, cards } = fixture()
+    const mediaKey = 'isbn:book:9780140328721'
+    const card = {
+      kind: 'book',
+      title: 'Complete',
+      coverUrl: null,
+      authors: ['Author'],
+      firstPublishYear: 1986,
+    } as const
+    const previous: ReadingCardRecord = {
+      mediaKey,
+      card: { ...card, authors: [...card.authors] },
+      retryAt: 0,
+      updatedAt: 1,
+    }
+    cards.set(mediaKey, previous)
+    const read = vi
+      .mocked(getBook)
+      .mockReset()
+      .mockResolvedValue({ title: 'Partial', degraded: true } as Awaited<ReturnType<typeof getBook>>)
+    await refreshReadingCards(deps, [{ mediaKey, kind: 'book' }], true)
+    expect(cards.get(mediaKey)).toEqual({ ...previous, retryAt: expect.any(Number) })
+    expect(cards.get(mediaKey)?.retryAt).toBeGreaterThan(Date.now())
+    await refreshReadingCards(deps, [{ mediaKey, kind: 'book' }], true)
+    expect(read).toHaveBeenCalledTimes(1)
   })
 
   it('keeps failures and pauses legacy backfill while AirMeta is cooling down', async () => {

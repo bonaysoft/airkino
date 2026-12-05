@@ -8,6 +8,7 @@ import {
   bookProgress,
   downloads,
   downloadUploads,
+  readingCards,
   storages,
 } from '@server/db/schema'
 import type { ArchivedFile } from '@server/domain/media-file'
@@ -18,7 +19,7 @@ import type {
   BookLibraryRepo,
   BookProgressRecord,
 } from '@server/usecases/ports'
-import { and, asc, desc, eq, isNull, like, or, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, like, lte, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -87,6 +88,7 @@ export function createBookLibraryRepo(db: Db): BookLibraryRepo {
             isNull(bookLibraryFiles.deletedAt),
           ),
         )
+        .leftJoin(readingCards, and(eq(readingCards.mediaKey, downloads.resourceKey), isNull(readingCards.deletedAt)))
         .where(
           and(
             eq(downloadUploads.status, 'completed'),
@@ -97,6 +99,7 @@ export function createBookLibraryRepo(db: Db): BookLibraryRepo {
               like(downloads.resourceKey, 'isbn:book:%'),
               like(downloads.resourceKey, 'doubanbook:book:%'),
             ),
+            or(isNull(readingCards.mediaKey), lte(readingCards.retryAt, Date.now())),
             isNull(bookLibraryFiles.id),
           ),
         )

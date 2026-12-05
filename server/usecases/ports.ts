@@ -12,12 +12,9 @@ import type {
   ArtistFollowScope,
   AuthorFollowFormat,
   BookAnnotationColor,
-  BookAuthorRef,
   BookDetails,
-  BookDiscoveryInput,
   BookEditionSummary,
   BookFormat,
-  BookSearchItem,
   CalendarRange,
   ConnectorAuthChallenge,
   ConnectorAuthMode,
@@ -1582,31 +1579,6 @@ export interface MusicIdMap {
   match(queries: MusicIdQuery[], options?: MetadataReadOptions): Promise<(MusicIdMatch | null | undefined)[]>
 }
 
-/** A book by its ISBN-13 or its Douban id, the ids AirMeta maps to Open Library. */
-export interface BookIdQuery {
-  source: 'isbn' | 'douban'
-  id: string
-}
-
-/** What AirMeta knows of a book: its Open Library work (null while Open Library does not hold it) and ISBN-13s. */
-export interface BookIdMatch {
-  openLibraryWork: string | null
-  isbn13: string[]
-  title: string | null
-  author: string | null
-}
-
-/** AirMeta's map of ISBNs and Douban books to Open Library works. */
-export interface BookIdMap {
-  /** The book's match; null where the id names no book, undefined where AirMeta could not answer. */
-  match(query: BookIdQuery): Promise<BookIdMatch | null | undefined>
-  /**
-   * The Open Library author (`OL…A`) a Douban author is; null while AirMeta matches them to none,
-   * undefined where AirMeta could not answer.
-   */
-  matchAuthor(query: { source: 'douban'; id: string }): Promise<string | null | undefined>
-}
-
 export interface MetadataReadResult {
   status: number
   body: unknown
@@ -1964,146 +1936,71 @@ export class BookProviderError extends Error {
   }
 }
 
+/** Legacy Open Library edition addresses and the configured source's connectivity probe. */
 export interface BookProvider {
-  search(source: SourceTarget, query: string, page: number, pageSize: number): Promise<ResourcePage<BookSearchItem>>
-  discover(source: SourceTarget, input: BookDiscoveryInput): Promise<ResourcePage<BookSearchItem>>
   details(source: SourceTarget, mediaKey: string): Promise<BookDetails>
-  /** An Open Library author by their id (`OL23919A`); a `BookProviderError` 404 for none. */
-  author(source: SourceTarget, id: string): Promise<OpenLibraryAuthor>
-  /** The works Open Library credits to the author with this id, the most-edited first, or the newest first. */
-  authorWorks(
-    source: SourceTarget,
-    id: string,
-    page: number,
-    pageSize: number,
-    order?: 'editions' | 'newest',
-  ): Promise<ResourcePage<BookSearchItem>>
   editions(
     source: SourceTarget,
     mediaKey: string,
     page: number,
     pageSize: number,
   ): Promise<ResourcePage<BookEditionSummary>>
-  /** Throws when Open Library is unreachable through this target. */
   probe(source: SourceTarget): Promise<void>
 }
 
-/** An Open Library author record. */
-export interface OpenLibraryAuthor {
-  id: string
-  name: string
-  alternateNames: string[]
-  birthYear: number | null
-  deathYear: number | null
-  bio: string | null
-  photoUrl: string | null
-  wikidataId: string | null
-}
-
-/** A Douban author's page of books, as AirMeta's mirror of `book.douban.com/author/<id>/books` gives it. */
-export interface DoubanAuthorWorks {
-  /** The book-author id. */
-  id: string
-  /** Their person page (`personage/<id>`), which has their photo and biography; null when they have none. */
-  personageId: string | null
-  name: string
-  /** How many books Douban lists for them. */
-  total: number
-  /** How many books a page holds. */
-  pageSize: number
-  items: DoubanBookHit[]
-}
-
-/** A Douban person page: the photo and biography of an author. */
-export interface DoubanPersonage {
-  id: string
-  name: string
-  latinName: string | null
-  photoUrl: string | null
-  bio: string | null
-  birthYear: number | null
-}
-
-/** A Douban Book edition, as AirMeta's mirror of its page gives it. */
-export interface DoubanBookEdition {
-  id: string
-  title: string
-  subtitle: string | null
-  originalTitle: string | null
-  authors: string[]
-  /** The authors with their author page ids (`douban-<book-author id>`), in `authors`' order. */
-  authorRefs: BookAuthorRef[]
-  translators: string[]
-  publisher: string | null
-  publishDate: string | null
-  pages: number | null
-  isbn: string | null
-  series: string | null
-  /** Out of 10; null while too few readers rated it. */
-  rating: number | null
-  votes: number | null
-  coverUrl: string | null
-  summary: string | null
-}
-
-/** One book a Douban search finds. */
-/** The Douban book lists Discover shows: the Top 250 and new books (新书速递). */
 export type DoubanBookList = 'top250' | 'latest'
 
-export interface DoubanBookHit {
-  id: string
+export interface BookListItem {
+  work: string | null
+  doubanId?: string | null
+  doubanIds?: string[]
   title: string
-  authors: string[]
-  year: number | null
+  localizedTitle: string | null
+  authors?: { id: string | null; name: string | null; doubanId?: string | null }[]
+  languages?: string[]
+  firstPublishYear: number | null
   coverUrl: string | null
-  rating: number | null
-  votes: number | null
+  isbns13: string[]
+  isbnCount?: number
 }
 
-/** A Google Books volume. */
-export interface GoogleBooksVolume {
-  id: string
-  title: string
-  authors: string[]
-  publisher: string | null
-  publishedDate: string | null
-  description: string | null
-  pageCount: number | null
-  /** Out of 5. */
-  averageRating: number | null
-  ratingsCount: number | null
-  isbns: string[]
-  language: string | null
-  coverUrl: string | null
+export interface ComposedBookResponses {
+  page: {
+    items: BookListItem[]
+    pagination: { page: number; pageSize: number; total: number | null; totalPages: number | null }
+  }
+  work: BookListItem & {
+    requestedId: string
+    degraded: boolean
+    originalTitle: string | null
+    description: string | null
+    subjects: string[]
+    thumbnailUrl: string | null
+    pages: number | null
+    publisher: string | null
+    series: string | null
+    translators: string[]
+    rating: { value: number; count: number; source: 'doubanbook' | 'googlebooks' } | null
+    editions: { key: string; title: string; year: number | null; isbn13: string | null; language: string | null }[]
+  }
+  author: {
+    id: string
+    name: string
+    alternateNames: string[]
+    photoUrl: string | null
+    birthYear: number | null
+    deathYear: number | null
+    biography: { summary: string; url: string } | null
+  }
 }
 
-/**
- * Reads Douban Book (only through AirMeta) and Google Books. Lookups by ISBN and searches never
- * throw: a book either source cannot answer for comes back null or empty. Reading a Douban book by
- * its own id throws a `BookProviderError`, since a page shows that book alone.
- */
-export interface BookAddonsProvider {
-  doubanByIsbn(baseUrl: string, isbn: string): Promise<DoubanBookEdition | null>
-  doubanBook(baseUrl: string, id: string): Promise<DoubanBookEdition>
-  doubanSearch(baseUrl: string, query: string, options?: MetadataReadOptions): Promise<DoubanBookHit[]>
-  /**
-   * A Douban book list AirMeta keeps warm, in its order: the Top 250 from `start` (twenty-five a
-   * page), or new books (新书速递, one page). Throws a `BookProviderError` when it cannot be read.
-   */
-  doubanList(baseUrl: string, list: DoubanBookList, start: number): Promise<DoubanBookHit[]>
-  /**
-   * A page (from 1) of a Douban author's books, Douban's order or the newest first; a
-   * `BookProviderError` 404 for an author Douban does not have.
-   */
-  doubanAuthorWorks(baseUrl: string, id: string, page: number, order?: 'newest'): Promise<DoubanAuthorWorks>
-  /** A Douban person's photo and biography; null when it cannot be read. */
-  doubanPersonage(baseUrl: string, id: string): Promise<DoubanPersonage | null>
-  googleByIsbn(baseUrl: string, isbn: string): Promise<GoogleBooksVolume | null>
-  /**
-   * A Douban cover image, read with the Referer Douban's image host asks for (it refuses pages of
-   * other sites); null for a URL that is not a Douban cover or that cannot be read.
-   */
-  doubanCover(url: string): Promise<Response | null>
+export interface ComposedBooks {
+  read<K extends keyof ComposedBookResponses>(
+    kind: K,
+    path: string,
+    params: URLSearchParams,
+    options?: MetadataReadOptions,
+  ): Promise<ComposedBookResponses[K]>
 }
 
 export class MusicProviderError extends Error {
@@ -3779,18 +3676,5 @@ export interface ReadingCardsRepo {
   list(keys: string[]): Promise<ReadingCardRecord[]>
   save(record: ReadingCardRecord, savedOnly?: boolean): Promise<void>
   deleteUnsaved(mediaKey: string, now: number): Promise<void>
-}
-
-export interface BookIdentityRecord {
-  mediaKey: string
-  workKey: string | null
-  doubanAuthorIds: string[] | null
-  retryAt: number
-  updatedAt: number
-}
-
-export interface BookIdentitiesRepo {
-  list(keys: string[]): Promise<BookIdentityRecord[]>
-  save(record: BookIdentityRecord): Promise<void>
-  deleteUnheld(now: number): Promise<void>
+  deleteUnheldBooks(now: number): Promise<void>
 }

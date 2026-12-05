@@ -13,7 +13,7 @@ import {
   type MetadataSample,
   type MetadataSampleProvider,
 } from '@shared/types'
-import { doubanCoverPath } from './books'
+import { getBook } from './books'
 import { warmCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
 import { catalogArchivedFile } from './media-server'
@@ -245,7 +245,7 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       }
     }
     case 'openlibrary': {
-      const book = await deps.bookProvider.details(await resolveSourceTarget(deps, 'openlibrary'), SAMPLE_BOOK_KEY)
+      const book = await getBook(deps, SAMPLE_BOOK_KEY)
       return {
         title: book.title,
         subtitle: book.authors.join(', ') || null,
@@ -322,22 +322,12 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       if (!first) throw new Error('TVmaze has no air times for the sample series.')
       return plainSample(SAMPLE_SERIES.title, first.slice(0, 10), null, 'poster')
     }
-    case 'doubanbook': {
-      const sources = await keylessSample(deps, 'doubanbook')
-      if (!deps.bookAddons) throw new Error('Douban Book cannot be read here.')
-      const book = await deps.bookAddons.doubanBook(sources.doubanbook as string, SAMPLE_DOUBAN_BOOK_ID)
-      return plainSample(
-        book.title,
-        book.rating ? `${book.rating.toFixed(1)} · ${book.authors.join(', ')}` : null,
-        doubanCoverPath(book.coverUrl),
-        'poster',
-      )
-    }
+    case 'doubanbook':
     case 'googlebooks': {
-      const sources = await keylessSample(deps, 'googlebooks')
-      const volume = await deps.bookAddons?.googleByIsbn(sources.googlebooks as string, SAMPLE_BOOK_ISBN)
-      if (!volume) throw new Error('Google Books has no volume for the sample ISBN.')
-      return plainSample(volume.title, volume.authors.join(', ') || null, volume.coverUrl, 'poster')
+      const key =
+        provider === 'doubanbook' ? `doubanbook:book:${SAMPLE_DOUBAN_BOOK_ID}` : `isbn:book:${SAMPLE_BOOK_ISBN}`
+      const book = await getBook(deps, key, language, true)
+      return plainSample(book.title, book.authors.join(', ') || null, book.coverUrl, 'poster')
     }
     case 'anizip': {
       const sources = await keylessSample(deps, 'anizip')

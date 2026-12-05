@@ -6,19 +6,19 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { bookAuthorIdFromKey, parseBookAuthorId } from '@shared/book-address'
 import type { BookFormat, BookSearchItem } from '@shared/types'
-import { bookAddonBases, doubanSearchItem } from './books'
+import { listBookAuthorWorks } from './book-authors'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
+import { addonSources } from './metadata-addon-state'
 import { notify } from './notifications'
 import type { RequestRecord } from './ports'
 
 /** How often a followed author is checked for new works. */
 export const AUTHOR_CHECK_MS = 24 * 60 * 60 * 1000
 /** Open Library works read per page, newest first. */
-const OPEN_LIBRARY_PAGE = 100
+const OPEN_LIBRARY_PAGE = 50
 /** Douban gives ten books a page. */
 const DOUBAN_PAGES = { new: 2, all: 5 } as const
-const OPEN_LIBRARY_PAGES = { new: 1, all: 2 } as const
+const OPEN_LIBRARY_PAGES = { new: 2, all: 4 } as const
 
 /**
  * Checks a followed author. A work counts as new when it was first published in the year of the
@@ -140,21 +140,13 @@ async function readWorks(deps: Deps, authorId: string, scope: 'new' | 'all'): Pr
   const author = parseBookAuthorId(authorId)
   if (!author) return null
   const works: BookSearchItem[] = []
-  if (author.source === 'openlibrary') {
-    const source = await resolveSourceTarget(deps, 'openlibrary')
-    for (let page = 1; page <= OPEN_LIBRARY_PAGES[scope]; page += 1) {
-      const result = await deps.bookProvider.authorWorks(source, author.id, page, OPEN_LIBRARY_PAGE, 'newest')
-      works.push(...result.results)
-      if (page >= result.totalPages) break
-    }
-    return works
-  }
-  const douban = deps.bookAddons ? (await bookAddonBases(deps)).douban : null
-  if (!douban || !deps.bookAddons) return null
-  for (let page = 1; page <= DOUBAN_PAGES[scope]; page += 1) {
-    const result = await deps.bookAddons.doubanAuthorWorks(douban, author.id, page, 'newest')
-    works.push(...result.items.map(doubanSearchItem))
-    if (page * result.pageSize >= result.total) break
+  const douban = author.source === 'douban'
+  if (douban && !(await addonSources(deps, 'doubanbook'))?.doubanbook) return null
+  const pages = douban ? DOUBAN_PAGES[scope] : OPEN_LIBRARY_PAGES[scope]
+  for (let page = 1; page <= pages; page += 1) {
+    const result = await listBookAuthorWorks(deps, authorId, page, douban ? 10 : OPEN_LIBRARY_PAGE, 'newest')
+    works.push(...result.results)
+    if (page >= result.totalPages) break
   }
   return works
 }
