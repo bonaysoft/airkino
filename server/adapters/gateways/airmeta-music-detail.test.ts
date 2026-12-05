@@ -137,9 +137,9 @@ describe('AirMeta music detail', () => {
   })
 
   it.each([
-    null,
-    { ...detail, requestedId: canonical },
-  ])('rejects an invalid body for the requested entity', async (body) => {
+    ['a null body', null],
+    ['a response for a different requested ID', { ...detail, requestedId: canonical }],
+  ])('rejects %s', async (_case, body) => {
     await expect(fixture(body).provider.album(id)).rejects.toMatchObject({ status: 502 })
   })
 })
