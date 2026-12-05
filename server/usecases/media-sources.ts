@@ -13,7 +13,7 @@ import {
   type TmdbRuntimeConfig,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { enabledAddonTarget } from './metadata-addon-state'
+import { novelCatalogueAccess } from './novels'
 import {
   type MediaSourceRecord,
   type MetadataProviderId,
@@ -205,7 +205,7 @@ export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig>
     runtimeConfigFor(deps, 'tmdb'),
     runtimeConfigFor(deps, 'musicbrainz'),
     runtimeConfigFor(deps, 'openlibrary'),
-    enabledAddonTarget(deps, 'daosearch'),
+    novelCatalogueAccess(deps),
   ])
   const { language: _musicLanguage, ...music } = musicbrainz
   const { language: _bookLanguage, ...books } = openlibrary

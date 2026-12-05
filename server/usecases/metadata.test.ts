@@ -156,50 +156,6 @@ const details = (overrides: Partial<MediaDetails> = {}): MediaDetails =>
   }) as MediaDetails
 
 describe('metadata add-ons', () => {
-  it('probes DaoSearch through the configured catalogue and keeps its source link', async () => {
-    const { deps } = createDeps()
-    const source = 'https://daosearch.io/qidian/book/1010868264/lord-of-mysteries'
-    await expect(readMetadataSample(deps, 'daosearch')).resolves.toMatchObject({ ok: false })
-    const proxy = {
-      ...deps,
-      metadataCloud: { ...deps.metadataCloud!, providers: async () => ['daosearch' as const] },
-      novelCatalogue: {
-        chart: async () => [],
-        novel: async () => ({
-          mediaKey: 'qidian:novel:1010868264',
-          platform: 'qidian' as const,
-          id: '1010868264',
-          title: 'Lord of Mysteries',
-          author: '',
-          coverUrl: null,
-          attributionUrl: source,
-          synopsis: '',
-          tags: [],
-          status: 'finished' as const,
-          words: null,
-          url: 'https://www.qidian.com/book/1010868264/',
-          chapterCount: null,
-          updatedAt: null,
-          latestChapter: null,
-        }),
-        genres: async () => [],
-        browse: async () => ({ items: [], page: 1, totalPages: 0 }),
-        search: async () => [],
-      },
-    }
-    expect((await listMetadataAddons(proxy)).find((addon) => addon.id === 'daosearch')).toMatchObject({
-      enabled: false,
-      servedByAirMeta: true,
-      requiresKey: false,
-    })
-    await updateMetadataAddon(proxy, 'daosearch', { enabled: true })
-    await expect(readMetadataSample(proxy, 'daosearch', 'en-US')).resolves.toMatchObject({
-      ok: true,
-      title: 'Lord of Mysteries',
-      attributionUrl: source,
-    })
-  })
-
   it('lists every add-on with a masked key, and refuses to turn a keyed one on without a key', async () => {
     const { deps } = createDeps([
       { id: 'omdb', enabled: true, apiKey: 'secret-abcd', updatedAt: '2026-12-01T00:00:00.000Z' },
@@ -240,9 +196,6 @@ describe('metadata add-ons', () => {
       },
       { id: 'tvmaze', ...unserved },
       { id: 'anizip', ...unserved },
-      { id: 'qidian', ...unserved },
-      { id: 'jjwxc', ...unserved },
-      { id: 'daosearch', enabled: false, ...keyed, ...off },
       { id: 'doubanbook', ...unserved, switchable: true },
     ])
     await expect(updateMetadataAddon(deps, 'airmeta', { enabled: false })).rejects.toThrow(
@@ -280,9 +233,6 @@ describe('metadata add-ons', () => {
       { id: 'bangumi', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'tvmaze', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'anizip', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'qidian', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'jjwxc', enabled: false, requiresKey: false, servedByAirMeta: false },
-      { id: 'daosearch', enabled: false, requiresKey: true, servedByAirMeta: false },
       { id: 'doubanbook', enabled: false, requiresKey: false, servedByAirMeta: false },
     ])
     await updateMetadataAddon(deps, 'omdb', { enabled: false })
@@ -595,10 +545,7 @@ describe('readMetadataSample', () => {
   })
 
   it('reads a sample from each keyless outside source, and says when AirMeta does not serve one', async () => {
-    const { deps: base } = createDeps([], {}, [...MEDIA_PROVIDERS, 'tvmaze', 'anizip', 'qidian', 'jjwxc'])
-    const chapters = vi.fn(async (_baseUrl: string, platform: string) => [
-      { title: platform === 'qidian' ? '第一章 绯红' : '第一章', volume: platform === 'qidian' ? '小丑' : null },
-    ])
+    const { deps: base } = createDeps([], {}, [...MEDIA_PROVIDERS, 'tvmaze', 'anizip'])
     const chart = vi.fn(async (_input: unknown) => ({
       results: [{ title: 'Ruby', artist: 'Jennie', thumbnailUrl: 'https://caa/ruby.jpg' }],
     }))
@@ -607,7 +554,6 @@ describe('readMetadataSample', () => {
       musicCharts: { chart },
       airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
       animeEpisodes: { airing: async () => ({ date: '2023-09-29' }) },
-      novelProvider: { chapters },
     } as never as Deps
     await expect(readMetadataSample(deps, 'airmeta')).resolves.toMatchObject({
       ok: true,
@@ -622,17 +568,6 @@ describe('readMetadataSample', () => {
     })
     await expect(readMetadataSample(deps, 'tvmaze')).resolves.toMatchObject({ ok: true, subtitle: '2022-02-18' })
     await expect(readMetadataSample(deps, 'anizip')).resolves.toMatchObject({ ok: true, subtitle: '2023-09-29' })
-    await expect(readMetadataSample(deps, 'qidian')).resolves.toMatchObject({
-      ok: true,
-      title: '第一章 绯红',
-      subtitle: '小丑',
-    })
-    await expect(readMetadataSample(deps, 'jjwxc')).resolves.toMatchObject({ ok: true, title: '第一章' })
-    expect(chapters.mock.calls.map((call) => call.slice(0, 2))).toEqual([
-      ['https://metadata.airkino.test/v1/qidian', 'qidian'],
-      ['https://metadata.airkino.test/v1/jjwxc', 'jjwxc'],
-    ])
-
     const { deps: unserved } = createDeps()
     await expect(readMetadataSample(unserved, 'airmeta')).resolves.toMatchObject({
       ok: false,
@@ -641,10 +576,6 @@ describe('readMetadataSample', () => {
     await expect(readMetadataSample(unserved, 'tvmaze')).resolves.toMatchObject({
       ok: false,
       message: 'AirMeta does not serve TVmaze now.',
-    })
-    await expect(readMetadataSample(unserved, 'qidian')).resolves.toMatchObject({
-      ok: false,
-      message: 'AirMeta does not serve Qidian now.',
     })
   })
 

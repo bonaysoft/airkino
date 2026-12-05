@@ -31,10 +31,10 @@ import { createMusicBrainzMusicProvider } from './adapters/music-catalogs/musicb
 import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
 import { createAniZipEpisodes } from './adapters/providers/anizip'
 import { createOpenLibraryBookProvider } from './adapters/providers/books'
-import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createMetadataAddonsProvider } from './adapters/providers/metadata-addons'
+import { createNovelCatalogue } from './adapters/providers/novel-catalogue'
 import { createAirMetaNovelChapterLists, createAirMetaNovels } from './adapters/providers/novels'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTmdbMediaProvider } from './adapters/providers/tmdb'
@@ -153,7 +153,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   })
   const metadataAddons = createMetadataAddonsProvider(metadata)
   const charts = createAirMetaMusicCharts(metadata.origin, metadata.fetch)
-  const metadataSettingsRepo = createMetadataSettingsRepo(db, env.connectorCredentialsSecret)
+  const metadataSettingsRepo = createMetadataSettingsRepo(db)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined

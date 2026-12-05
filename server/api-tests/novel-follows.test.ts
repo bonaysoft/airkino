@@ -11,10 +11,7 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 beforeEach(seedProLicense)
 beforeEach(resetMetadataCloudListings)
-afterEach(async () => {
-  vi.unstubAllGlobals()
-  await env.DB.prepare("DELETE FROM metadata_addons WHERE id = 'daosearch'").run()
-})
+afterEach(() => vi.unstubAllGlobals())
 
 const ORIGIN = 'https://airkino.test'
 const HOUR = 60 * 60 * 1000
@@ -49,20 +46,6 @@ async function signIn(name: string, role: 'user' | 'admin' = 'user'): Promise<Se
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** An administrator turns DaoSearch on with their own key, which Novels needs. */
-async function turnOnDaoSearch() {
-  const admin = await signIn('Admin', 'admin')
-  const saved = await app.fetch(
-    new Request(`${ORIGIN}/api/metadata/addons/daosearch`, {
-      method: 'PATCH',
-      headers: { cookie: admin.cookie, 'content-type': 'application/merge-patch+json' },
-      body: JSON.stringify({ enabled: true, apiKey: 'dao-test-5678' }),
-    }),
-    testEnv,
-  )
-  expect(saved.status).toBe(200)
-}
-
 async function bindChannel(session: Session, topic: string) {
   const bound = await api('/api/me/notification-channel', session, {
     method: 'PUT',
@@ -95,7 +78,6 @@ describe('Following a novel', () => {
     const id = String(1_000_000 + Math.floor(Math.random() * 1_000_000))
     const key = `qidian:novel:${id}`
     const airmeta = fakeSources(id)
-    await turnOnDaoSearch()
     const alice = await signIn('Alice')
     const bob = await signIn('Bob')
     await bindChannel(alice, `alice-${id}`)
@@ -117,6 +99,7 @@ describe('Following a novel', () => {
 
     // An hour on, three chapters have appeared: each follower is told once.
     await checkFollowedNovels(deps, ORIGIN, start + HOUR + MINUTE)
+    expect(airmeta.reads).toEqual([`/v1/batch`, `/v1/novels/qidian/${id}/chapters`, `/v1/novels/qidian/${id}`])
     const told = {
       event: 'new-chapter',
       payload: { title: '诡秘之主', count: 3, chapter: '第5章', link: `${ORIGIN}/novels/qidian-${id}` },
@@ -148,7 +131,6 @@ describe('Following a novel', () => {
     const id = String(2_000_000 + Math.floor(Math.random() * 1_000_000))
     const key = `qidian:novel:${id}`
     const airmeta = fakeSources(id)
-    await turnOnDaoSearch()
     const carol = await signIn('Carol')
     await bindChannel(carol, `carol-${id}`)
     const start = Date.now()
@@ -156,7 +138,7 @@ describe('Following a novel', () => {
 
     const deps = createDeps(testEnv)
     airmeta.state.chapters = 3
-    airmeta.state.status = 'completed'
+    airmeta.state.status = 'finished'
     await checkFollowedNovels(deps, ORIGIN, start + HOUR + MINUTE)
     expect(await deliveries(carol.userId)).toEqual([
       {

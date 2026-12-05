@@ -1,7 +1,7 @@
 Feature: Novels
   Novels sits beside Books. A web novel (小说) is a serial that its author updates by chapter on the
-  platform where it first appeared, 起点 or 晋江 (ADR 0018). DaoSearch supplies discovery, search,
-  and details. AirMeta supplies the chapter lists from their original platforms, where they are read.
+  platform where it first appeared, 起点 or 晋江 (ADR 0018). AirMeta supplies the catalogue,
+  details and chapter lists. Readers open chapters on their original platforms.
 
   @novels/one-address @domain
   Scenario: A novel has one address on its origin platform
@@ -23,51 +23,45 @@ Feature: Novels
     And the member can save the novel to Novels → Saved
 
   @novels/search @usecase
-  Scenario: Searching uses only DaoSearch
-    Given an administrator has enabled DaoSearch
+  Scenario: Searching uses the AirMeta novel catalogue
+    Given AirMeta advertises its novel catalogue
     When a member searches for a title
-    Then the matches come from DaoSearch
+    Then the matches come from AirMeta
     And an empty result or an error never causes a search on the original platforms
 
   @novels/discover-charts @web
   Scenario: Discover opens ranked novels from their platforms
-    Given DaoSearch serves 起点 and 晋江 charts
+    Given AirMeta serves 起点 and 晋江 charts
     When a member opens Novels → Discover
     Then the available charts show novels in their platform order
     And the member can open a full chart or a novel from its cover
 
   @novels/discover-filters @web
   Scenario: Discover filters novels by platform and tag
-    Given 起点 and 晋江 charts contain novels with tags and DaoSearch is available
+    Given 起点 and 晋江 charts contain novels with tags and AirMeta serves them
     When a member selects a platform and tag in Novels → Discover
     Then only matching novels and their charts are shown
     And opening a full chart keeps the selected filters
 
-  @novels/daosearch-catalogue @web
-  Scenario: Discover browses the full novel catalogue by genre
-    Given DaoSearch offers novels and genres for 起点
+  @novels/airmeta-catalogue @web
+  Scenario: Discover browses the novel catalogue by genre
+    Given AirMeta offers novels and genres for 起点
     When a member chooses 起点, switches to the catalogue and chooses a genre in Discover
     Then the page lists novels from that genre in the catalogue
-    And it shows the DaoSearch source beside each novel
+    And it shows the publishing platform beside each novel
     And the next page keeps the filters and opens the page announced in its link
 
-  @novels/daosearch-access @usecase
-  Scenario: An administrator chooses the source of the novel catalogue
-    Given AirMeta lists DaoSearch as a mirrored provider
-    And DaoSearch is off by default
-    When the administrator turns it on without a key
-    Then a member can browse through the AirMeta DaoSearch mirror
-    When the administrator saves their DaoSearch API key
-    Then the catalogue connects directly to DaoSearch with the administrator's key
-    And removing it returns the catalogue to proxy access
-    And when AirMeta no longer lists DaoSearch, the saved switch stays on and members cannot open the catalogue
-    And original platforms only supply chapter lists
+  @novels/airmeta-access @usecase
+  Scenario: AirMeta is the only source of novel metadata
+    Given AirMeta advertises its novel catalogue
+    Then a member can browse without configuring a provider or API key
+    And when AirMeta does not advertise the catalogue, the catalogue is unavailable
 
   @novels/visibility @web
-  Scenario: The novel entry is only visible when DaoSearch is enabled
-    Given DaoSearch is off by default
+  Scenario: The novel entry is visible when AirMeta advertises its catalogue
+    Given AirMeta does not advertise its novel catalogue
     Then the sidebar and search palette omit the novel entry
-    When the administrator enables DaoSearch
+    When AirMeta advertises its novel catalogue
     Then the sidebar and search palette show the novel entry
 
   @novels/search-palette @web
@@ -78,15 +72,15 @@ Feature: Novels
 
   @novels/follow-new-chapters @usecase
   Scenario: Following a serializing novel tells of its new chapters, once per check
-    Given DaoSearch is on, and a member follows a serializing novel, and the check has seen its newest chapter
+    Given AirMeta serves the novel catalogue, and a member follows a serializing novel, and the check has seen its newest chapter
     When the check runs again within the hour
     Then the novel is not read again
     When the check runs an hour later and three chapters have appeared
-    Then its chapter directory is read with the other due novels' in one AirMeta batch, and its status from DaoSearch
+    Then its chapter directory is read with the other due novels' in one AirMeta batch, and its status from AirMeta
     And the novel's followers are told once, naming the newest chapter and that three are new, with a link to the novel's page
     And each follow counts three new chapters until its member opens the novel
     And a check that finds no new chapter tells nobody
-    And while DaoSearch is off, the check reads nothing
+    And while the AirMeta novel catalogue is unavailable, the check reads nothing
 
   @novels/follow-ends-when-finished @usecase
   Scenario: A novel turning finished is told once and ends its follows
@@ -103,4 +97,4 @@ Feature: Novels
     Then each followed novel shows its new chapters, and one whose follow ended shows that it is finished
     And stopping a follow there removes it from the list
     And a novel page offers Follow while the novel is serializing, and Following once followed
-    And while DaoSearch is off, neither Follow nor the Following view shows
+    And while the AirMeta novel catalogue is unavailable, neither Follow nor the Following view shows

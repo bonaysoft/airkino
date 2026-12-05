@@ -46,40 +46,41 @@ async function signIn(role: 'admin' | 'user'): Promise<string> {
 }
 
 describe('Admin › Metadata', () => {
-  it('encrypts the DaoSearch key and reads the catalogue with it from the server', async () => {
+  it('uses AirMeta for novels without per-platform sources or a local key', async () => {
     const cookie = await signIn('admin')
-    const apiKey = 'dao-test-5678'
-    const saved = await request('/api/metadata/addons/daosearch', {
-      method: 'PATCH',
-      cookie,
-      body: JSON.stringify({ enabled: true, apiKey }),
-    })
-    expect(saved.status).toBe(200)
-    expect(await saved.json()).toMatchObject({ keyHint: '5678', enabled: true })
-    const stored = await env.DB.prepare("SELECT api_key FROM metadata_addons WHERE id = 'daosearch'").first<string>(
-      'api_key',
-    )
-    expect(stored).toMatch(/^v1\./)
-    expect(stored).not.toContain(apiKey)
-    const outgoing = vi.fn(async (url, options) => {
-      if (String(url) === 'https://daosearch.io/api/v1/qidian/genres') {
-        expect(new Headers(options?.headers).get('Authorization')).toBe(`Bearer ${apiKey}`)
-        return Response.json({ data: [{ zh: '玄幻', en: 'Fantasy' }] })
+    const member = await signIn('user')
+    let servesCatalogue = true
+    const outgoing = vi.fn<typeof fetch>(async (url, options) => {
+      if (String(url) === `${cloudEnv.AIRMETA_ORIGIN}/v1/providers`) {
+        const ids = servesCatalogue ? ['novels', 'qidian', 'jjwxc', 'daosearch'] : ['qidian', 'jjwxc', 'daosearch']
+        return Response.json({ providers: ids.map((id) => ({ id })) })
       }
-      return Response.json({ providers: [] })
+      expect(String(url)).toBe(`${cloudEnv.AIRMETA_ORIGIN}/v1/novels/qidian/genres`)
+      expect(new Headers(options?.headers).get('Authorization')).toBeNull()
+      return Response.json({ items: [{ zh: '玄幻', en: 'Fantasy' }] })
     })
     vi.stubGlobal('fetch', outgoing)
-    const member = await signIn('user')
+
+    const listed = await request('/api/metadata/addons', { cookie })
+    const { items } = (await listed.json()) as { items: { id: string }[] }
+    expect(items).toContainEqual(expect.objectContaining({ id: 'airmeta', available: true, takesKey: false }))
+    for (const id of ['daosearch', 'qidian', 'jjwxc']) {
+      expect(items.map((item) => item.id)).not.toContain(id)
+      const refused = await request(`/api/metadata/addons/${id}`, {
+        method: 'PATCH',
+        cookie,
+        body: JSON.stringify({ enabled: true }),
+      })
+      expect(refused.status).toBe(422)
+    }
     expect(await (await request('/api/config', { cookie: member })).json()).toMatchObject({ novelsEnabled: true })
     const genres = await request('/api/catalog/novel-genres?platform=qidian', { cookie: member })
     expect(genres.status).toBe(200)
     expect(await genres.json()).toEqual({ available: true, items: [{ zh: '玄幻', en: 'Fantasy' }] })
     expect((await request('/api/catalog/novel-genres?platform=qidian')).status).toBe(401)
-    await request('/api/metadata/addons/daosearch', {
-      method: 'PATCH',
-      cookie,
-      body: JSON.stringify({ enabled: false, apiKey: '' }),
-    })
+
+    servesCatalogue = false
+    resetMetadataCloudListings()
     expect(await (await request('/api/catalog/novel-genres?platform=qidian', { cookie: member })).json()).toEqual({
       available: false,
       items: [],
@@ -87,7 +88,6 @@ describe('Admin › Metadata', () => {
     expect(await (await request('/api/config', { cookie: member })).json()).toMatchObject({ novelsEnabled: false })
     expect((await request('/api/catalog/novel-charts/qidian-monthly-tickets', { cookie: member })).status).toBe(503)
     expect((await request('/api/catalog/novels?q=test', { cookie: member })).status).toBe(503)
-    await env.DB.prepare("DELETE FROM metadata_addons WHERE id = 'daosearch'").run()
   })
 
   it('keeps the extra sources and preferences, and only administrators reach them', async () => {
@@ -125,9 +125,6 @@ describe('Admin › Metadata', () => {
         // AirMeta cannot be reached here: the sources it alone serves are listed but cannot be turned on.
         { id: 'tvmaze', ...unserved },
         { id: 'anizip', ...unserved },
-        { id: 'qidian', ...unserved },
-        { id: 'jjwxc', ...unserved },
-        { id: 'daosearch', enabled: false, ...keyed, ...off },
         { id: 'doubanbook', ...unserved, switchable: true },
       ],
     })

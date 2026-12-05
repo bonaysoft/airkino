@@ -1448,10 +1448,8 @@ export type MetadataProviderId =
   | 'tvmaze'
   | 'anizip'
   | 'bangumi'
-  | 'qidian'
-  | 'jjwxc'
+  | 'novels'
   | 'doubanbook'
-  | 'daosearch'
 
 /**
  * Where to send one provider's API requests. The base URL is either the provider's own API
@@ -1738,16 +1736,11 @@ export interface NovelProvider {
 }
 
 export interface NovelCatalogueProvider {
-  chart(platform: NovelPlatform, board: string, target: AddonTarget, language?: string): Promise<NovelSearchItem[]>
-  genres(platform: NovelPlatform, target: AddonTarget): Promise<Array<{ zh: string; en: string | null }>>
-  browse(input: NovelCatalogueInput, target: AddonTarget, language?: string): Promise<NovelCataloguePage>
-  search(
-    query: string,
-    target: AddonTarget,
-    language?: string,
-    options?: MetadataReadOptions,
-  ): Promise<NovelSearchItem[]>
-  novel(platform: NovelPlatform, id: string, target: AddonTarget, language?: string): Promise<NovelDetails>
+  chart(platform: NovelPlatform, board: string, baseUrl: string, language?: string): Promise<NovelSearchItem[]>
+  genres(platform: NovelPlatform, baseUrl: string): Promise<Array<{ zh: string; en: string | null }>>
+  browse(input: NovelCatalogueInput, baseUrl: string, language?: string): Promise<NovelCataloguePage>
+  search(query: string, baseUrl: string, language?: string, options?: MetadataReadOptions): Promise<NovelSearchItem[]>
+  novel(platform: NovelPlatform, id: string, baseUrl: string, language?: string): Promise<NovelDetails>
 }
 
 /**

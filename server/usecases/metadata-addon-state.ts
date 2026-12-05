@@ -17,10 +17,8 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   tvmaze: 'tvmaze',
   anizip: 'anizip',
   bangumi: 'bangumi',
-  qidian: 'qidian',
-  jjwxc: 'jjwxc',
+  novels: 'airmeta',
   doubanbook: 'doubanbook',
-  daosearch: 'daosearch',
 }
 
 /**
@@ -38,9 +36,6 @@ const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   bangumi: 'public',
   tvmaze: 'airmeta',
   anizip: 'airmeta',
-  qidian: 'airmeta',
-  jjwxc: 'airmeta',
-  daosearch: 'key',
   doubanbook: 'airmeta',
 }
 
@@ -52,14 +47,11 @@ export const ADDON_NAMES: Record<MetadataAddonId, string> = {
   bangumi: 'Bangumi',
   tvmaze: 'TVmaze',
   anizip: 'ani.zip',
-  qidian: 'Qidian',
-  jjwxc: 'JJWXC',
-  daosearch: 'DaoSearch',
   doubanbook: 'Douban Book',
 }
 
 /** Add-ons that change the catalogue or its presentation wait for explicit opt-in. */
-const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi', 'daosearch'])
+const OFF_UNTIL_TURNED_ON: ReadonlySet<MetadataAddonId> = new Set(['bangumi'])
 
 /**
  * The add-ons that need no credentials but keep a switch because they change what titles show:
@@ -77,15 +69,14 @@ export function isSwitchable(id: MetadataAddonId): boolean {
 
 const BANGUMI_DIRECT_API_BASE = 'https://api.bgm.tv'
 
-export type KeyedAddonId = 'omdb' | 'fanart' | 'mdblist' | 'daosearch'
-export const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist', 'daosearch']
+export type KeyedAddonId = 'omdb' | 'fanart' | 'mdblist'
+export const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist']
 
 /** Each keyed add-on's own API, read with the administrator's key. */
 const DIRECT_ADDON_BASE: Record<KeyedAddonId, string> = {
   omdb: 'https://www.omdbapi.com',
   fanart: 'https://webservice.fanart.tv/v3',
   mdblist: 'https://api.mdblist.com',
-  daosearch: 'https://daosearch.io/api/v1',
 }
 
 /** What reading the add-ons' state needs. */
@@ -117,6 +108,11 @@ export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddo
 
 export async function isAirMetaAvailable({ metadataCloud }: AddonDeps): Promise<boolean> {
   return (await servedByAirMeta({ metadataCloud })).has('airmeta')
+}
+
+export async function airMetaNovelSource({ metadataCloud }: AddonDeps, options?: MetadataReadOptions) {
+  if (!(await metadataCloud?.providers(options))?.includes('novels')) return undefined
+  return metadataCloud?.baseUrl('novels')
 }
 
 export function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {

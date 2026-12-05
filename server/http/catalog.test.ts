@@ -300,12 +300,12 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
     },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['musicbrainz', 'qidian', 'jjwxc', 'daosearch'],
+      providers: async () => ['musicbrainz', 'novels'],
       batch: async () => [],
     },
     novelCatalogue,
     metadataSettingsRepo: {
-      listAddons: async () => [{ id: 'daosearch', enabled: true, apiKey: null }],
+      listAddons: async () => [],
       getPreferences: async () => ({ language: null, localizedArtwork: true }),
       getMemberLanguage: async () => null,
     },
@@ -384,7 +384,7 @@ describe('catalog resources and parent relationships', () => {
     expect(await search.json()).toEqual({ items: [{ ...novelItem, links: { self, chapters: `${self}/chapters` } }] })
     expect(deps.novelCatalogue.search).toHaveBeenCalledWith(
       '诡秘',
-      { baseUrl: 'https://airmeta.test/v1/daosearch', apiKey: null },
+      'https://airmeta.test/v1/novels',
       undefined,
       undefined,
     )
@@ -427,14 +427,14 @@ describe('catalog resources and parent relationships', () => {
     expect(deps.novelCatalogue.chart).toHaveBeenCalledWith(
       'qidian',
       'yuepiao',
-      { baseUrl: 'https://airmeta.test/v1/daosearch', apiKey: null },
+      'https://airmeta.test/v1/novels',
       undefined,
     )
     expect((await request('/api/catalog/novel-charts/unknown')).status).toBe(422)
     expect(deps.novelCatalogue.chart).toHaveBeenCalledTimes(1)
   })
 
-  it('returns a retry interval when the DaoSearch mirror is throttled', async () => {
+  it('returns a retry interval when the AirMeta catalogue is throttled', async () => {
     const { request } = fixture({
       genres: async () => {
         throw new MetadataBusyError(15)
@@ -443,17 +443,6 @@ describe('catalog resources and parent relationships', () => {
     const response = await request('/api/catalog/novel-genres?platform=qidian')
     expect(response.status).toBe(429)
     expect(response.headers.get('Retry-After')).toBe('15')
-  })
-
-  it('returns the upstream retry interval when direct DaoSearch is throttled', async () => {
-    const { request } = fixture({
-      genres: async () => {
-        throw new NovelProviderError('Throttled', 429, 25)
-      },
-    })
-    const response = await request('/api/catalog/novel-genres?platform=qidian')
-    expect(response.status).toBe(429)
-    expect(response.headers.get('Retry-After')).toBe('25')
   })
 
   it('passes the requested page to the novel catalogue beyond page 50', async () => {
@@ -469,11 +458,7 @@ describe('catalog resources and parent relationships', () => {
     const result = await request('/api/catalog/novel-catalogue?platform=qidian&page=51')
     expect(result.status).toBe(200)
     expect(await result.json()).toEqual({ items: [], page: 51, totalPages: 51 })
-    expect(browse).toHaveBeenCalledWith(
-      { platform: 'qidian', page: 51 },
-      { baseUrl: 'https://airmeta.test/v1/daosearch', apiKey: null },
-      undefined,
-    )
+    expect(browse).toHaveBeenCalledWith({ platform: 'qidian', page: 51 }, 'https://airmeta.test/v1/novels', undefined)
   })
 
   it('keeps mixed search results as projections pointing to canonical resources', async () => {

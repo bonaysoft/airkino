@@ -46,7 +46,7 @@ const chapters = [
   chapter('736925757', '第八部 愚者', '新番外发布'),
 ]
 
-/** Novels shows only while DaoSearch is on. */
+/** Novels shows when AirMeta offers its catalogue. */
 function enableNovels(enabled = true) {
   const source = { connection: 'proxy', configured: true, proxyAvailable: true }
   server.use(
@@ -265,8 +265,8 @@ describe('Novels', () => {
     expect(screen.queryByText('诡秘之主')).not.toBeInTheDocument()
   })
 
-  it('browses a source catalogue by genre and credits DaoSearch [spec: novels/daosearch-catalogue]', async () => {
-    const credit = 'https://daosearch.io/qidian/book/1010868264/lord-of-mysteries'
+  it('browses the AirMeta catalogue by genre and shows the platform [spec: novels/airmeta-catalogue]', async () => {
+    const credit = 'https://catalogue.example.test/books/1010868264'
     const catalogueRequests: URLSearchParams[] = []
     server.use(
       http.get('/api/catalog/novel-genres', () =>
@@ -285,7 +285,8 @@ describe('Novels', () => {
     )
     const { router } = renderApp('/novels/discover?platform=qidian&page=50')
     fireEvent.click(await screen.findByRole('button', { name: 'Catalogue' }))
-    expect(await screen.findByRole('link', { name: 'DaoSearch' })).toHaveAttribute('href', credit)
+    expect(await screen.findByRole('link', { name: 'catalogue.example.test' })).toHaveAttribute('href', credit)
+    expect(screen.getByText('Qidian · Completed')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Next page' }))
     await waitFor(() => expect(catalogueRequests.at(-1)?.get('page')).toBe('51'))
     expect(new URLSearchParams(router.state.location.search).get('page')).toBe('51')
@@ -430,7 +431,7 @@ describe('Novels', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows no follow and no Following view while DaoSearch is off', async () => {
+  it('shows no follow and no Following view while the AirMeta catalogue is unavailable', async () => {
     enableNovels(false)
     serveNovel([KEY])
     server.use(http.get('/api/catalog/novels/:mediaKey', () => HttpResponse.json({ ...novel, status: 'serializing' })))
