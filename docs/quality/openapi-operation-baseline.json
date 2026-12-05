@@ -14461,10 +14461,11 @@
             "schema": {
               "$schema": "https://json-schema.org/draft/2020-12/schema",
               "default": "all",
-              "description": "The catalog to search. The music scope searches albums.",
+              "description": "The catalog to search. Music searches albums. Pick searches media, albums, songs and books without library availability.",
               "type": "string",
               "enum": [
                 "all",
+                "pick",
                 "media",
                 "people",
                 "music",
@@ -14489,7 +14490,7 @@
         ],
         "responses": {
           "200": {
-            "description": "One newline-delimited JSON object per selected group, in completion order. Each line has items and a first-page count, or a failure marker for that group. The all scope shows up to four rows per group.",
+            "description": "One newline-delimited JSON object per selected group, in completion order. Each line has items and a first-page count, or a failure marker for that group. Both all and pick return each selected group’s first page.",
             "content": {
               "application/x-ndjson": {
                 "schema": {
@@ -25624,7 +25625,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Number of matches in the first page, including any hidden in the preview."
+                    "description": "Number of matches in this group’s first page."
                   }
                 },
                 "required": [
@@ -25695,7 +25696,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Number of matches in the first page, including any hidden in the preview."
+                    "description": "Number of matches in this group’s first page."
                   }
                 },
                 "required": [
@@ -25934,7 +25935,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Number of matches in the first page, including any hidden in the preview."
+                    "description": "Number of matches in this group’s first page."
                   }
                 },
                 "required": [
@@ -26018,7 +26019,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Number of matches in the first page, including any hidden in the preview."
+                    "description": "Number of matches in this group’s first page."
                   }
                 },
                 "required": [
@@ -26133,7 +26134,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Number of matches in the first page, including any hidden in the preview."
+                    "description": "Number of matches in this group’s first page."
                   }
                 },
                 "required": [
@@ -26256,7 +26257,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Number of matches in the first page, including any hidden in the preview."
+                    "description": "Number of matches in this group’s first page."
                   }
                 },
                 "required": [
@@ -26367,7 +26368,7 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991,
-                    "description": "Number of matches in the first page, including any hidden in the preview."
+                    "description": "Number of matches in this group’s first page."
                   }
                 },
                 "required": [

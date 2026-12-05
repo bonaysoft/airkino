@@ -26,7 +26,7 @@ describe('AirMeta DaoSearch catalogue', () => {
     const provider = createNovelCatalogue({ fetch })
     await expect(provider.managed()).resolves.toBe(true)
     await expect(provider.genres('qidian', null)).resolves.toEqual([{ zh: '玄幻', en: 'Fantasy' }])
-    expect(fetch).toHaveBeenLastCalledWith(expect.any(String))
+    expect(fetch).toHaveBeenLastCalledWith('https://airmeta.internal/genres?platform=qidian', { signal: undefined })
   })
 
   it('keeps the custom key away from AirMeta and localizes both response shapes', async () => {
@@ -82,9 +82,13 @@ describe('AirMeta DaoSearch catalogue', () => {
     })
     expect(managed).not.toHaveBeenCalled()
     await expect(provider.chart('qidian', 'yuepiao', null, 'en-US')).resolves.toMatchObject([card])
-    expect(managed).toHaveBeenLastCalledWith('https://airmeta.internal/charts/qidian/yuepiao')
+    expect(managed).toHaveBeenLastCalledWith('https://airmeta.internal/charts/qidian/yuepiao', { signal: undefined })
     await expect(provider.browse(input, null, 'en-US')).resolves.toMatchObject({ items: [card] })
-    await expect(provider.search('诡秘之主', null, 'zh-CN')).resolves.toMatchObject([{ ...card, title: '诡秘之主' }])
+    const { signal } = new AbortController()
+    await expect(provider.search('诡秘之主', null, 'zh-CN', { signal })).resolves.toMatchObject([
+      { ...card, title: '诡秘之主' },
+    ])
+    expect(managed).toHaveBeenLastCalledWith(expect.stringContaining('/search?'), { signal })
     await expect(provider.novel('qidian', book.id, null, 'en-US')).resolves.toMatchObject(card)
   })
 
@@ -96,7 +100,9 @@ describe('AirMeta DaoSearch catalogue', () => {
       .mockResolvedValueOnce(Response.json({ items: [{ ...book, attributionUrl: 'https://elsewhere.test/book' }] }))
     const provider = createNovelCatalogue({ fetch })
     await expect(provider.managed()).resolves.toBe(false)
-    await expect(provider.search('test', null)).rejects.toMatchObject({ status: 429 })
+    const onBusy = vi.fn()
+    await expect(provider.search('test', null, undefined, { onBusy })).rejects.toMatchObject({ status: 429 })
+    expect(onBusy).toHaveBeenCalledExactlyOnceWith(60)
     await expect(provider.search('test', null)).rejects.toMatchObject({ status: 502 })
   })
 

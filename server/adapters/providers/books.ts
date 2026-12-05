@@ -117,8 +117,9 @@ export async function searchBooks(
   pageSize = 20,
   base = OPEN_LIBRARY_DIRECT_BASE,
   metadataOrigin?: string,
+  signal?: AbortSignal,
 ): Promise<ResourcePage<BookSearchItem>> {
-  return searchWorks(base, { q: query }, page, pageSize, metadataOrigin)
+  return searchWorks(base, { q: query }, page, pageSize, metadataOrigin, signal)
 }
 
 /** Search works by keyword (`q`), by author name (`author`) or by author id (`authorKey`); an author's most-edited first. */
@@ -128,6 +129,7 @@ async function searchWorks(
   page: number,
   pageSize: number,
   metadataOrigin?: string,
+  signal?: AbortSignal,
 ): Promise<ResourcePage<BookSearchItem>> {
   const url = new URL(`${base}/search.json`)
   if ('q' in filter) url.searchParams.set('q', filter.q)
@@ -141,7 +143,7 @@ async function searchWorks(
   url.searchParams.set('limit', String(pageSize))
   url.searchParams.set('page', String(page))
 
-  const payload = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, { notFoundStatus: 502, metadataOrigin })
+  const payload = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, { notFoundStatus: 502, metadataOrigin, signal })
   if (payload.docs !== undefined && !Array.isArray(payload.docs)) {
     throw new BookProviderError('Open Library search response has invalid docs.', 502)
   }
@@ -460,11 +462,11 @@ async function getAuthor(base: string, id: string, metadataOrigin?: string): Pro
 
 async function fetchOpenLibraryJson<T>(
   input: URL | string,
-  options: { notFoundStatus?: 404 | 502; metadataOrigin?: string } = {},
+  options: { notFoundStatus?: 404 | 502; metadataOrigin?: string; signal?: AbortSignal } = {},
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch(input, { headers: { Accept: 'application/json' } })
+    response = await fetch(input, { headers: { Accept: 'application/json' }, signal: options.signal })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Network request failed.'
     throw new BookProviderError(`Open Library request failed: ${message}`, 502)
@@ -579,7 +581,7 @@ function uniqueStrings(values: Array<string | null | undefined>): string[] {
 
 export function createOpenLibraryBookProvider(metadataOrigin?: string): BookProvider {
   return {
-    search: (source, query, page, pageSize) => searchBooks(query, page, pageSize, source.baseUrl, metadataOrigin),
+    search: (source, query, page, pageSize) => searchBooks(query, page, pageSize, source.baseUrl, metadataOrigin, source.signal),
     discover: (source, input) => discoverBooks(input, source.baseUrl, metadataOrigin),
     details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl, metadataOrigin),
     author: (source, id) => getAuthor(source.baseUrl, id, metadataOrigin),

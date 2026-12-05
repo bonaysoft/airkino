@@ -1471,6 +1471,7 @@ export type MetadataProviderId =
  */
 export interface SourceTarget {
   baseUrl: string
+  signal?: AbortSignal
   /** The provider's own credentials, present only when the admin brought them. */
   auth?: { apiKey: string }
   language: string
@@ -1520,18 +1521,24 @@ export interface CalendarSchedulesRepo {
   listLanguages?(): Promise<string[]>
 }
 
+export interface MetadataReadOptions {
+  signal?: AbortSignal
+  /** Collect a busy response in the caller instead of recording this read on its own. */
+  onBusy?: (retryAfterSeconds: number) => void
+}
+
 /** AirMeta, the metadata mirror the official mode reads. */
 export interface MetadataCloud {
   /** The base URL the cloud mirrors this provider's API at, or undefined when it does not. */
   baseUrl(provider: MetadataProviderId): string | undefined
   /** The providers the cloud says it mirrors; empty when it cannot be reached. */
-  providers(): Promise<MetadataProviderId[]>
+  providers(options?: MetadataReadOptions): Promise<MetadataProviderId[]>
   /**
    * Reads many mirrored paths in one request (AirMeta's `POST /v1/batch`), one answer per read in
    * order. Never throws: a read the cloud refuses or cannot answer comes back with that status
    * (429 when the client's budget is spent, 502 when the cloud cannot be reached), the rest intact.
    */
-  batch(reads: MetadataRead[]): Promise<MetadataReadResult[]>
+  batch(reads: MetadataRead[], options?: MetadataReadOptions): Promise<MetadataReadResult[]>
 }
 
 /** AirMeta's own services besides the providers it mirrors: `ids` maps music services' ids to MusicBrainz. */
@@ -1628,10 +1635,13 @@ export interface MusicArtworkProvider {
    */
   albumCovers(
     albums: AlbumArtworkQuery[],
-    options?: { singleBatch: boolean },
+    options?: MetadataReadOptions & { singleBatch?: boolean },
   ): Promise<(MusicArtwork | null | undefined)[]>
   /** Each artist's photo, in order, likewise: null where Deezer has no photo of an artist of that name. */
-  artistPhotos(artists: ArtistArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
+  artistPhotos(
+    artists: ArtistArtworkQuery[],
+    options?: MetadataReadOptions,
+  ): Promise<(MusicArtwork | null | undefined)[]>
 }
 
 /**
@@ -1796,11 +1806,16 @@ export interface NovelProvider {
 }
 
 export interface NovelCatalogueProvider {
-  managed(): Promise<boolean>
+  managed(options?: MetadataReadOptions): Promise<boolean>
   chart(platform: NovelPlatform, board: string, key: string | null, language?: string): Promise<NovelSearchItem[]>
   genres(platform: NovelPlatform, key: string | null): Promise<Array<{ zh: string; en: string | null }>>
   browse(input: NovelCatalogueInput, key: string | null, language?: string): Promise<NovelCataloguePage>
-  search(query: string, key: string | null, language?: string): Promise<NovelSearchItem[]>
+  search(
+    query: string,
+    key: string | null,
+    language?: string,
+    options?: MetadataReadOptions,
+  ): Promise<NovelSearchItem[]>
   novel(platform: NovelPlatform, id: string, key: string | null, language?: string): Promise<NovelDetails>
 }
 
@@ -2006,7 +2021,7 @@ export interface GoogleBooksVolume {
 export interface BookAddonsProvider {
   doubanByIsbn(baseUrl: string, isbn: string): Promise<DoubanBookEdition | null>
   doubanBook(baseUrl: string, id: string): Promise<DoubanBookEdition>
-  doubanSearch(baseUrl: string, query: string): Promise<DoubanBookHit[]>
+  doubanSearch(baseUrl: string, query: string, options?: MetadataReadOptions): Promise<DoubanBookHit[]>
   /**
    * A Douban book list AirMeta keeps warm, in its order: the Top 250 from `start` (twenty-five a
    * page), or new books (新书速递, one page). Throws a `BookProviderError` when it cannot be read.
@@ -2054,6 +2069,7 @@ export interface MusicProvider {
     source: MusicSourceTargets,
     input: MusicSearchInput,
     artworkLimit?: number,
+    options?: MetadataReadOptions,
   ): Promise<ResourcePage<MusicAlbumSearchItem>>
   discover(source: MusicSourceTargets, input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
@@ -2079,9 +2095,19 @@ export interface MusicProvider {
   /** Throws when MusicBrainz is unreachable through this target. */
   probe(target: SourceTarget): Promise<void>
   /** Artists MusicBrainz finds by name, most relevant first. */
-  searchArtists(source: MusicSourceTargets, query: string, artworkLimit?: number): Promise<MusicArtistSearchItem[]>
+  searchArtists(
+    source: MusicSourceTargets,
+    query: string,
+    artworkLimit?: number,
+    options?: MetadataReadOptions,
+  ): Promise<MusicArtistSearchItem[]>
   /** Songs MusicBrainz finds for a search such as "title artist", most relevant first. */
-  searchSongs(source: MusicSourceTargets, query: string, artworkLimit?: number): Promise<MusicSongSearchItem[]>
+  searchSongs(
+    source: MusicSourceTargets,
+    query: string,
+    artworkLimit?: number,
+    options?: MetadataReadOptions,
+  ): Promise<MusicSongSearchItem[]>
 }
 
 export interface ImportedLibraryEntry {

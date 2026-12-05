@@ -1,4 +1,10 @@
-import type { MetadataCloud, MetadataProviderId, MetadataRead, MetadataReadResult } from '@server/usecases/ports'
+import type {
+  MetadataCloud,
+  MetadataProviderId,
+  MetadataRead,
+  MetadataReadOptions,
+  MetadataReadResult,
+} from '@server/usecases/ports'
 import { MetadataBusyError } from '@server/usecases/resource-errors'
 
 /** AirMeta, the public metadata mirror every Airkino instance reads in the official mode. */
@@ -91,16 +97,17 @@ export function createMetadataCloud(
   let listingRead: Promise<MetadataProviderId[]> | null = null
   return {
     baseUrl: (provider) => `${origin}/v1/${provider}`,
-    providers() {
-      listingRead ??= listProviders(origin, fetchImpl, now, cacheListing, onBusy).finally(() => {
+    providers(options) {
+      listingRead ??= listProviders(origin, fetchImpl, now, cacheListing, options, onBusy).finally(() => {
         listingRead = null
       })
       return listingRead
     },
-    batch: async (reads) => {
-      const results = await readBatches(origin, fetchImpl, reads)
+    batch: async (reads, options) => {
+      const results = await readBatches(origin, fetchImpl, reads, options?.signal)
       const busySeconds = results.reduce((max, result) => Math.max(max, result.retryAfterSeconds ?? 0), 0)
-      if (busySeconds > 0) await reportBusy(onBusy, busySeconds)
+      options?.signal?.throwIfAborted()
+      if (busySeconds > 0) await reportBusy(options?.onBusy ?? onBusy, busySeconds)
       return results
     },
   }
@@ -123,13 +130,14 @@ async function readBatches(
   origin: string,
   fetchImpl: typeof fetch,
   reads: MetadataRead[],
+  signal?: AbortSignal,
 ): Promise<MetadataReadResult[]> {
   const chunks: MetadataRead[][] = []
   for (let start = 0; start < reads.length; start += BATCH_LIMIT) chunks.push(reads.slice(start, start + BATCH_LIMIT))
   const answers = await Promise.all(
     chunks.map((chunk) =>
-      readBatch(origin, fetchImpl, chunk).catch((error: unknown) => {
-        console.warn(`AirMeta batch failed: ${String(error)}`)
+      readBatch(origin, fetchImpl, chunk, signal).catch((error: unknown) => {
+        if (!signal?.aborted) console.warn(`AirMeta batch failed: ${String(error)}`)
         if (error instanceof BatchRefused) {
           return chunk.map(
             (): MetadataReadResult => ({
@@ -159,12 +167,15 @@ async function readBatch(
   origin: string,
   fetchImpl: typeof fetch,
   reads: MetadataRead[],
+  signal?: AbortSignal,
 ): Promise<MetadataReadResult[]> {
   const response = await fetchImpl(`${origin}/v1/batch`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ requests: reads.map((read) => ({ path: `/v1/${read.provider}/${read.path}` })) }),
-    signal: AbortSignal.timeout(BATCH_TIMEOUT_MS),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(BATCH_TIMEOUT_MS)])
+      : AbortSignal.timeout(BATCH_TIMEOUT_MS),
   })
   const fromAirMeta = !response.url || new URL(response.url).origin === origin
   if (!response.ok) {
@@ -189,6 +200,7 @@ async function listProviders(
   fetchImpl: typeof fetch,
   now: () => number,
   cache: boolean,
+  options: MetadataReadOptions | undefined,
   onBusy: MetadataBusyListener | undefined,
 ): Promise<MetadataProviderId[]> {
   // Uncached, every read asks AirMeta again: for a stand-in that comes and goes between tests.
@@ -196,18 +208,23 @@ async function listProviders(
   if (cached && cached.expiresAt > now()) return cached.providers
   let providers: MetadataProviderId[] | null = null
   try {
-    const response = await fetchImpl(`${origin}/v1/providers`, { headers: { Accept: 'application/json' } })
+    const response = await fetchImpl(`${origin}/v1/providers`, {
+      headers: { Accept: 'application/json' },
+      signal: options?.signal,
+    })
     if (response.ok) providers = parseProviders(await response.json())
     else {
       const busy = !response.url || new URL(response.url).origin === origin ? metadataBusyError(response) : null
       await response.body?.cancel()
+      options?.signal?.throwIfAborted()
       if (busy) {
-        await reportBusy(onBusy, busy.retryAfterSeconds)
+        await reportBusy(options?.onBusy ?? onBusy, busy.retryAfterSeconds)
         if (cached) cached.expiresAt = now() + busy.retryAfterSeconds * 1000
         return cached?.providers ?? []
       }
     }
   } catch (error) {
+    options?.signal?.throwIfAborted()
     console.warn(`AirMeta providers could not be read: ${String(error)}`)
   }
   if (cache)

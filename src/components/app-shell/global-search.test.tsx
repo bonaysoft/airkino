@@ -132,18 +132,29 @@ describe('global search palette', () => {
     let endStream: () => void = () => undefined
     server.use(
       http.get('/api/search', ({ request }) => {
+        const params = new URL(request.url).searchParams
         requested.push(new URL(request.url).search)
+        if (params.get('scope') !== 'all') return new HttpResponse(null, { status: 500 })
         const encoder = new TextEncoder()
         const body = new ReadableStream({
           start(controller) {
             sendLine = (line) => {
               const data = encoder.encode(`${JSON.stringify(line)}\n`)
-              // Network chunks need not end on line or character boundaries.
-              controller.enqueue(data.slice(0, data.length - 3))
-              controller.enqueue(data.slice(data.length - 3))
+              // Split inside the UTF-8 encoding of 沙 when it is present.
+              const head = data.indexOf(0xe6)
+              const split = head === -1 ? data.length - 3 : head + 1
+              controller.enqueue(data.slice(0, split))
+              controller.enqueue(data.slice(split))
             }
             endStream = () => controller.close()
-            sendLine({ group: 'media', items: [{ ...movie(1, 'Dune'), held: false }], count: 1 })
+            sendLine({
+              group: 'media',
+              items: ['Dune 沙丘', 'Dune 2', 'Dune 3', 'Dune 4', 'Dune 5'].map((title, i) => ({
+                ...movie(i + 1, title),
+                held: false,
+              })),
+              count: 5,
+            })
           },
         })
         return new HttpResponse(body, { headers: { 'Content-Type': SEARCH_STREAM_TYPE } })
@@ -154,14 +165,20 @@ describe('global search palette', () => {
     fireEvent.change(searchInput(), { target: { value: 'du' } })
     fireEvent.change(searchInput(), { target: { value: 'dune' } })
     const list = screen.getByRole('listbox')
-    expect(await within(list).findByText('Dune')).toBeVisible()
-    expect(within(list).getByText('Not in library')).toBeVisible()
+    expect(await within(list).findByText('Dune 沙丘')).toBeVisible()
+    expect(within(list).getAllByText('Not in library')[0]).toBeVisible()
     expect(screen.getByRole('button', { name: /^People$/ })).toBeVisible()
     expect(within(list).queryByText('Denis Villeneuve')).toBeNull()
 
+    expect(within(list).queryByText('Dune 5')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'View all 5' }))
+    expect(await within(list).findByText('Dune 5')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /^All/ }))
+    expect(within(list).queryByText('Dune 5')).toBeNull()
+
     sendLine({ group: 'books', failed: true })
     await waitFor(() => expect(groupTitles(list)).toEqual(['Film & TV', 'Books']))
-    expect(within(list).getByText('Dune')).toBeVisible()
+    expect(within(list).getByText('Dune 沙丘')).toBeVisible()
     const failed = within(list).getByText("Couldn't load")
     expect(failed.closest('[cmdk-group]')).toHaveTextContent('Books')
 
@@ -172,6 +189,13 @@ describe('global search palette', () => {
     endStream()
     expect(await within(list).findByText('Denis Villeneuve')).toBeVisible()
     expect(within(list).getAllByText("Couldn't load")).toHaveLength(1)
+    for (const label of [/^People/, /^Music/, /^Artists/, /^Songs/, /^Books/, /^Novels/, /^Film & TV/, /^All/]) {
+      const tab = screen.getByRole('button', { name: label })
+      fireEvent.click(tab)
+      expect(tab).toHaveAttribute('aria-pressed', 'true')
+      if (label.source === '^People') expect(within(list).getByText('Denis Villeneuve')).toBeVisible()
+      if (label.source === '^Books') expect(within(list).getByText("Couldn't load")).toBeVisible()
+    }
     expect(requested).toEqual(['?q=dune&scope=all&language=en-US'])
   })
 

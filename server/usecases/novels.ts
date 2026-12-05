@@ -2,15 +2,15 @@ import { type NovelChartId, parseNovelMediaKey } from '@shared/novels'
 import type { NovelCatalogueInput, NovelChapter, NovelDetails, NovelPlatform, NovelSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import { addonRecords, addonSources } from './metadata-addon-state'
-import { NovelProviderError } from './ports'
+import { type MetadataReadOptions, NovelProviderError } from './ports'
 
-export async function novelCatalogueAccess(deps: Deps) {
+export async function novelCatalogueAccess(deps: Deps, options?: MetadataReadOptions) {
   const catalogue = deps.novelCatalogue
   if (!catalogue) return null
   const record = (await addonRecords(deps)).get('daosearch')
   if (!record?.enabled) return null
   if (record?.apiKey) return { catalogue, key: record.apiKey }
-  return (await catalogue.managed()) ? { catalogue, key: null } : null
+  return (await catalogue.managed(options)) ? { catalogue, key: null } : null
 }
 
 export async function listNovelGenres(deps: Deps, platform: NovelPlatform) {
@@ -34,8 +34,8 @@ const chartSources: Record<NovelChartId, { platform: NovelPlatform; name: string
   'jjwxc-all-time': { platform: 'jjwxc', name: 'totalscore' },
 }
 
-async function requiredCatalogue(deps: Deps) {
-  const access = await novelCatalogueAccess(deps)
+async function requiredCatalogue(deps: Deps, options?: MetadataReadOptions) {
+  const access = await novelCatalogueAccess(deps, options)
   if (!access) throw new NovelProviderError('DaoSearch is unavailable.', 503)
   return access
 }
@@ -72,7 +72,12 @@ export async function listNovelChapters(deps: Deps, mediaKey: string): Promise<N
   return deps.novelProvider.chapters(baseUrl, platform, id)
 }
 
-export async function searchNovels(deps: Deps, query: string, language?: string): Promise<NovelSearchItem[]> {
-  const { catalogue, key } = await requiredCatalogue(deps)
-  return catalogue.search(query, key, language)
+export async function searchNovels(
+  deps: Deps,
+  query: string,
+  language?: string,
+  options?: MetadataReadOptions,
+): Promise<NovelSearchItem[]> {
+  const { catalogue, key } = await requiredCatalogue(deps, options)
+  return catalogue.search(query, key, language, options)
 }

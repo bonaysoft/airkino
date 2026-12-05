@@ -341,7 +341,7 @@ describe('catalog resources and parent relationships', () => {
     expect(search.status).toBe(200)
     const self = `https://airkino.test/api/catalog/novels/${encodeURIComponent('qidian:novel:1010868264')}`
     expect(await search.json()).toEqual({ items: [{ ...novelItem, links: { self, chapters: `${self}/chapters` } }] })
-    expect(deps.novelCatalogue.search).toHaveBeenCalledWith('诡秘', null, undefined)
+    expect(deps.novelCatalogue.search).toHaveBeenCalledWith('诡秘', null, undefined, undefined)
     expect((await request('/api/catalog/novels')).status).toBe(422)
 
     const novel = await request('/api/catalog/novels/qidian:novel:1010868264')

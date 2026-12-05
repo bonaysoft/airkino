@@ -1,4 +1,4 @@
-import { SEARCH_GROUPS, SEARCH_PREVIEW_LIMIT, type SearchGroup, type SearchScope } from '@shared/global-search'
+import { SEARCH_PREVIEW_LIMIT, type SearchGroup, searchGroupsFor } from '@shared/global-search'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { novelPath } from '@shared/novels'
 import type {
@@ -42,11 +42,7 @@ import { departmentLabel } from '@/lib/people'
 import { readRecentSearches, rememberRecentSearch } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
 
-/**
- * A chooser picks catalog items to request, so it leaves people and artists (to follow, on their
- * page) out, and novels, which are read on their platform.
- */
-const PICK_GROUPS: SearchGroup[] = ['media', 'music', 'songs', 'books']
+type PaletteScope = 'all' | SearchGroup
 const QUERY_DELAY_MS = 250
 
 interface ResultRow {
@@ -113,17 +109,19 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const inputRef = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState('')
   const [selected, setSelected] = useState('')
-  const [scope, setScope] = useState<SearchScope>('all')
+  const [scope, setScope] = useState<PaletteScope>('all')
   const novelsEnabled = useAppRuntimeConfig().data?.novelsEnabled === true
-  const groups = pick ? PICK_GROUPS : SEARCH_GROUPS.filter((group) => group !== 'novels' || novelsEnabled)
-  const scopes: SearchScope[] = ['all', ...groups]
+  const searchScope = pick ? 'pick' : 'all'
+  const groups = searchGroupsFor(searchScope).filter((group) => group !== 'novels' || novelsEnabled)
+  const scopes: PaletteScope[] = ['all', ...groups]
   const [recent, setRecent] = useState(readRecentSearches)
   const create = useCreateRequest()
   const typed = value.trim()
   const query = useDelayedValue(typed, QUERY_DELAY_MS)
   // Results show only once they answer what is typed, so Enter never opens a stale row.
   const settled = query === typed
-  const results = useGlobalSearch(settled ? query : '', getTmdbLanguage(i18n.language), scope)
+  const results = useGlobalSearch(settled ? query : '', getTmdbLanguage(i18n.language), searchScope)
+  const shownRows = <T,>(items: T[]) => (scope === 'all' ? items.slice(0, SEARCH_PREVIEW_LIMIT) : items)
   const pages = pick ? [] : visibleNavigationGroups(isAdmin, novelsEnabled).flatMap((group) => group.items)
   const actionLabel = pick ? t('requestPickerSelect') : t('searchHintOpen')
 
@@ -163,7 +161,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     setSelected('')
   }
 
-  function changeScope(next: SearchScope) {
+  function changeScope(next: PaletteScope) {
     setScope(next)
     setSelected('')
     inputRef.current?.focus()
@@ -178,22 +176,19 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
 
   const rows: Record<SearchGroup, ResultRow[]> = settled
     ? {
-        media: results.media.items.map((item) => mediaRow(item, t, navigate, pick ? undefined : item.held)),
-        people: pick ? [] : results.people.items.map((item) => personRow(item, t, navigate)),
-        music: results.music.items.map((item) => musicRow(item, t, navigate)),
-        artists: pick ? [] : results.artists.items.map((item) => artistRow(item, t, navigate)),
-        songs: results.songs.items.map((item) => songRow(item, navigate)),
-        books: results.books.items.map((item) => bookRow(item, t, navigate)),
-        novels: pick ? [] : results.novels.items.map((item) => novelRow(item, t, navigate)),
+        media: shownRows(results.media.items).map((item) => mediaRow(item, t, navigate, item.held)),
+        people: shownRows(results.people.items).map((item) => personRow(item, t, navigate)),
+        music: shownRows(results.music.items).map((item) => musicRow(item, t, navigate)),
+        artists: shownRows(results.artists.items).map((item) => artistRow(item, t, navigate)),
+        songs: shownRows(results.songs.items).map((item) => songRow(item, navigate)),
+        books: shownRows(results.books.items).map((item) => bookRow(item, t, navigate)),
+        novels: shownRows(results.novels.items).map((item) => novelRow(item, t, navigate)),
       }
     : { media: [], people: [], music: [], artists: [], songs: [], books: [], novels: [] }
-  const count = (option: SearchScope) => {
+  const count = (option: PaletteScope) => {
     if (option !== 'all') return results[option].count
-    if (scope === 'all' && groups.every((group) => !results[group].pending)) {
+    if (groups.every((group) => !results[group].pending)) {
       return groups.reduce((total, group) => total + (results[group].count ?? 0), 0)
-    }
-    if (scope !== 'all' && groups.every((group) => results[group].overviewCount !== undefined)) {
-      return groups.reduce((total, group) => total + (results[group].overviewCount ?? 0), 0)
     }
   }
   const matchedPages =
@@ -221,7 +216,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     books: t('books'),
     novels: t('novels'),
   }
-  const scopeLabels: Record<SearchScope, string> = { all: t('all'), ...groupLabels }
+  const scopeLabels: Record<PaletteScope, string> = { all: t('all'), ...groupLabels }
 
   return (
     <Command

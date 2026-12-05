@@ -9,6 +9,7 @@ import {
   type DoubanBookHit,
   type GoogleBooksVolume,
 } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 describe('book reads', () => {
   it('go through the Open Library source the admin chose', async () => {
@@ -208,6 +209,20 @@ describe('a book with what Douban Book and Google Books know of its editions', (
     expect(bookAddons.doubanByIsbn).not.toHaveBeenCalled()
     expect(bookAddons.googleByIsbn).not.toHaveBeenCalled()
     expect(bookAddons.doubanSearch).not.toHaveBeenCalled()
+  })
+
+  it('reports a busy Open Library read even when Douban finds a match', async () => {
+    const { deps, bookAddons, bookProvider } = bookDeps()
+    bookProvider.search.mockRejectedValueOnce(new MetadataBusyError(90))
+    bookAddons.doubanSearch.mockResolvedValueOnce([
+      { id: '2567698', title: '三体', authors: ['刘慈欣'], year: 2008, coverUrl: null, rating: null, votes: null },
+    ])
+
+    const onBusy = vi.fn()
+    await expect(searchBooks(deps, '三体', 1, 20, { onBusy })).resolves.toMatchObject({
+      results: [{ mediaKey: 'doubanbook:book:2567698' }],
+    })
+    expect(onBusy).toHaveBeenCalledExactlyOnceWith(90)
   })
 
   it('does not read Douban Book while AirMeta does not serve it, and reads Google Books directly', async () => {

@@ -204,7 +204,7 @@ export async function searchMusicAlbums(
   url.searchParams.set('offset', String((page - 1) * pageSize))
   url.searchParams.set('query', buildReleaseGroupSearchQuery(input))
 
-  const payload = (await fetchMusicBrainzJson(url, metadataOrigin)) as MusicBrainzSearchResponse
+  const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as MusicBrainzSearchResponse
   // Covers load in the browser straight from the Cover Art Archive; asking it which exist first
   // takes seconds an album, as it answers from archive.org.
   const results = (payload['release-groups'] ?? [])
@@ -529,11 +529,11 @@ function detailsFromRelease(
  * has cached at once, so a read through it goes straight out; when AirMeta is too busy it answers
  * 503 with when to come back, and the read is tried again then.
  */
-async function fetchMusicBrainzJson(url: URL, metadataOrigin?: string): Promise<unknown> {
+async function fetchMusicBrainzJson(url: URL, metadataOrigin?: string, signal?: AbortSignal): Promise<unknown> {
   if (url.hostname === MUSICBRAINZ_HOST)
-    return enqueueMusicBrainzRequest(async () => readMusicBrainz(await sendMusicBrainz(url)))
+    return enqueueMusicBrainzRequest(async () => readMusicBrainz(await sendMusicBrainz(url, signal)), signal)
   for (let attempt = 0; ; attempt += 1) {
-    const response = await sendMusicBrainz(url)
+    const response = await sendMusicBrainz(url, signal)
     const wait = retryAfterMs(response)
     if (response.status !== 503 || attempt >= MIRROR_BUSY_RETRIES || wait === null) {
       await throwIfMetadataBusy(response, url, metadataOrigin)
@@ -552,9 +552,11 @@ function retryAfterMs(response: Response): number | null {
   return ms <= MIRROR_MAX_RETRY_MS ? ms : null
 }
 
-async function sendMusicBrainz(url: URL): Promise<Response> {
+async function sendMusicBrainz(url: URL, signal?: AbortSignal): Promise<Response> {
+  signal?.throwIfAborted()
   try {
     return await fetch(url, {
+      signal,
       headers: {
         Accept: 'application/json',
         'User-Agent': MUSICBRAINZ_USER_AGENT,
@@ -620,11 +622,12 @@ async function fetchListenBrainzJson(url: URL, metadataOrigin?: string): Promise
   }
 }
 
-async function enqueueMusicBrainzRequest<T>(request: () => Promise<T>): Promise<T> {
+async function enqueueMusicBrainzRequest<T>(request: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   const run = musicBrainzQueue.then(async () => {
     const now = Date.now()
     const delay = Math.max(0, nextMusicBrainzRequestAt - now)
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay))
+    signal?.throwIfAborted()
     nextMusicBrainzRequestAt = Date.now() + MUSICBRAINZ_REQUEST_INTERVAL_MS
     return request()
   })
@@ -1029,7 +1032,7 @@ export const musicBrainzMusicProvider = {
       'query',
       `artist:"${escapeMusicBrainzQuery(query)}" OR alias:"${escapeMusicBrainzQuery(query)}"`,
     )
-    const payload = (await fetchMusicBrainzJson(url, metadataOrigin)) as { artists?: MusicBrainzArtist[] }
+    const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as { artists?: MusicBrainzArtist[] }
     return (payload.artists ?? []).flatMap((artist) =>
       artist.id && artist.name
         ? [
@@ -1050,7 +1053,7 @@ export const musicBrainzMusicProvider = {
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('limit', String(CATALOG_SEARCH_LIMIT))
     url.searchParams.set('query', escapeMusicBrainzQuery(query))
-    const payload = (await fetchMusicBrainzJson(url, metadataOrigin)) as {
+    const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as {
       recordings?: MusicBrainzRecordingSearchItem[]
     }
     return (payload.recordings ?? []).flatMap((recording) => {

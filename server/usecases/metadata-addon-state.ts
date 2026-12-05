@@ -1,6 +1,6 @@
 import { METADATA_ADDON_IDS, type MediaSourceKind, type MetadataAddon, type MetadataAddonId } from '@shared/types'
 import type { Deps } from './deps'
-import type { AddonTarget, BangumiTarget, MetadataAddonRecord, MetadataProviderId } from './ports'
+import type { AddonTarget, BangumiTarget, MetadataAddonRecord, MetadataProviderId, MetadataReadOptions } from './ports'
 
 /**
  * Where on Admin › Metadata › Sources each provider Airkino reads is shown and set up: a primary
@@ -229,12 +229,15 @@ export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi' |
 export async function addonSources(
   deps: AddonDeps,
   id: KeylessAddonId,
-  options: { evenIfOff?: boolean } = {},
+  options: MetadataReadOptions & { evenIfOff?: boolean } = {},
 ): Promise<Partial<Record<MetadataProviderId, string>> | null> {
-  const [airmeta, records] = await Promise.all([
-    servedByAirMeta(deps).then((served) => served.has(id)),
+  const [listed, records] = await Promise.all([
+    deps.metadataCloud
+      ?.providers(options)
+      .then((providers) => addonProviders(id).every((provider) => providers.includes(provider))),
     isSwitchable(id) && !options.evenIfOff ? addonRecords(deps) : null,
   ])
+  const airmeta = listed === true
   if (records ? !isOn(id, records.get(id), airmeta) : !isAvailable(id, airmeta)) return null
   const sources: Partial<Record<MetadataProviderId, string>> = {}
   for (const provider of addonProviders(id)) {

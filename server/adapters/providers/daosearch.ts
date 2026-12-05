@@ -1,4 +1,5 @@
-import { type NovelCatalogueProvider, NovelProviderError } from '@server/usecases/ports'
+import { metadataBusyError } from '@server/adapters/gateways/metadata-cloud'
+import { type MetadataReadOptions, type NovelCatalogueProvider, NovelProviderError } from '@server/usecases/ports'
 import { novelMediaKey, novelPlatformUrl } from '@shared/novels'
 import { NOVEL_PLATFORMS, type NovelSearchItem } from '@shared/types'
 import { z } from 'zod'
@@ -98,11 +99,17 @@ function toItem(novel: PartnerNovel, language?: string): NovelSearchItem {
   }
 }
 
-async function decode<T>(pending: Promise<Response> | undefined, schema: z.ZodType<T>): Promise<T> {
+async function decode<T>(
+  pending: Promise<Response> | undefined,
+  schema: z.ZodType<T>,
+  onBusy?: MetadataReadOptions['onBusy'],
+): Promise<T> {
   const response = await pending?.catch(() => null)
   if (!response) throw new NovelProviderError('The novel catalogue could not be reached.', 502)
   if (!response.ok) {
     await response.body?.cancel()
+    const busy = metadataBusyError(response)
+    if (busy) onBusy?.(busy.retryAfterSeconds)
     throw new NovelProviderError('The novel catalogue could not answer.', response.status)
   }
   const result = schema.safeParse(await response.json().catch(() => null))
@@ -112,17 +119,22 @@ async function decode<T>(pending: Promise<Response> | undefined, schema: z.ZodTy
 
 /** Use the private AirMeta binding for managed requests and never forward an instance's key to it. */
 export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl = fetch): NovelCatalogueProvider {
-  function managed<T>(path: string, schema: z.ZodType<T>) {
-    return decode(binding?.fetch(`https://airmeta.internal${path}`), schema)
+  function managed<T>(path: string, schema: z.ZodType<T>, options?: MetadataReadOptions) {
+    return decode(
+      binding?.fetch(`https://airmeta.internal${path}`, { signal: options?.signal }),
+      schema,
+      options?.onBusy,
+    )
   }
 
-  function personal<T>(path: string, key: string, schema: z.ZodType<T>) {
+  function personal<T>(path: string, key: string, schema: z.ZodType<T>, signal?: AbortSignal) {
     const address = `${DAOSEARCH_ORIGIN}/api/v1${path}`
+    const timeout = AbortSignal.timeout(6000)
     const options: RequestInit = {
       headers: { Authorization: `Bearer ${key}`, 'User-Agent': 'Airkino/1.0', Accept: 'application/json' },
       cache: 'no-store',
       redirect: 'manual',
-      signal: AbortSignal.timeout(6000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     }
     const response = fetchImpl(address, options).then(async (result) => {
       if (result.status !== 301 || !path.startsWith('/books/')) return result
@@ -145,10 +157,11 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
   }
 
   return {
-    async managed() {
+    async managed(options) {
       return (
         Boolean(binding) &&
-        ((await managed('/availability', z.object({ managed: z.boolean() })).catch(() => null))?.managed ?? false)
+        ((await managed('/availability', z.object({ managed: z.boolean() }), options).catch(() => null))?.managed ??
+          false)
       )
     },
     async genres(platform, key) {
@@ -197,7 +210,7 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
       const result = await managed(`/novels?${params}`, page)
       return { ...result, items: result.items.map((novel) => toItem(novel, language)) }
     },
-    async search(query, key, language) {
+    async search(query, key, language, options) {
       const items = key
         ? (
             await Promise.all(
@@ -207,12 +220,13 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
                     `/search?${new URLSearchParams({ q: query, source })}`,
                     key,
                     z.object({ data: upstreamList }),
+                    options?.signal,
                   )
                 ).data.filter((novel) => novel.platform === source),
               ),
             )
           ).flat()
-        : (await managed(`/search?${new URLSearchParams({ q: query })}`, list)).items
+        : (await managed(`/search?${new URLSearchParams({ q: query })}`, list, options)).items
       return items.map((novel) => toItem(novel, language))
     },
     async novel(platform, id, key, language) {

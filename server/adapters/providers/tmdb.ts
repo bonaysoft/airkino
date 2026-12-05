@@ -249,7 +249,7 @@ const DEFAULT_WATCH_REGION = 'US'
 const GENRE_READS = Symbol('genreReads')
 type GenreReads = Map<string, Promise<MediaGenre[]>>
 
-type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth'> & {
+type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth' | 'signal'> & {
   [GENRE_READS]?: GenreReads
   metadataOrigin?: string
 }
@@ -259,6 +259,7 @@ function toTarget(input: TmdbClientTarget): TmdbClientTarget {
     baseUrl: normalizeBaseUrl(input.baseUrl || TMDB_API_BASE),
     auth: input.auth,
     metadataOrigin: input.metadataOrigin,
+    signal: input.signal,
     [GENRE_READS]: input[GENRE_READS],
   }
 }
@@ -1193,7 +1194,7 @@ async function readScheduledEpisodes(
 async function fetchTmdb(target: TmdbClientTarget, url: URL): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey))
+    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey, target.signal))
   } catch (cause) {
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
@@ -1208,17 +1209,15 @@ async function fetchTmdb(target: TmdbClientTarget, url: URL): Promise<Response> 
   return response
 }
 
-function tmdbRequestOptions(apiKey?: string) {
+function tmdbRequestOptions(apiKey?: string, signal?: AbortSignal) {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   }
   if (apiKey) {
     headers.Authorization = `Bearer ${apiKey}`
   }
-  return {
-    headers,
-    signal: AbortSignal.timeout(10_000),
-  }
+  const timeout = AbortSignal.timeout(10_000)
+  return { headers, signal: signal ? AbortSignal.any([signal, timeout]) : timeout }
 }
 
 function toMediaSearchItem(item: TmdbSearchResult, genreMap = new Map<number, string>()): MediaSearchItem | null {

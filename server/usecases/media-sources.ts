@@ -17,6 +17,7 @@ import { addonSources } from './metadata-addon-state'
 import {
   type MediaSourceRecord,
   type MetadataProviderId,
+  type MetadataReadOptions,
   type MusicSourceTargets,
   type SourceTarget,
   StaleWriteError,
@@ -130,6 +131,7 @@ export async function resolveSourceTarget(
   deps: Deps,
   provider: SourceProviderId,
   reader?: ReaderLanguage,
+  options?: MetadataReadOptions,
 ): Promise<SourceTarget> {
   const kind = sourceKindOf(provider)
   const { userId, language: interfaceLanguage } = typeof reader === 'string' ? { language: reader } : (reader ?? {})
@@ -148,10 +150,11 @@ export async function resolveSourceTarget(
     DEFAULT_METADATA_LANGUAGE
   const original = wanted === 'original'
   const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
-  const mode = record ? resolveMediaSourceMode(record) : await defaultMode(deps, kind)
+  const mode = record ? resolveMediaSourceMode(record) : await defaultMode(deps, kind, options)
   const target = targetFor(deps, kind, provider, mode, record?.credentials ?? {}, language)
   if (preferences && !preferences.localizedArtwork) target.localizedArtwork = false
   if (original) target.originalLanguage = true
+  if (options?.signal) target.signal = options.signal
   return target
 }
 
@@ -168,21 +171,21 @@ async function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences 
  * The MusicBrainz, Cover Art Archive and ListenBrainz targets music catalog requests use; no
  * ListenBrainz target while the administrator has it off.
  */
-export async function resolveMusicTargets(deps: Deps): Promise<MusicSourceTargets> {
+export async function resolveMusicTargets(deps: Deps, options?: MetadataReadOptions): Promise<MusicSourceTargets> {
   const [musicbrainz, coverArt, listenbrainz] = await Promise.all([
-    resolveSourceTarget(deps, 'musicbrainz'),
-    resolveSourceTarget(deps, 'coverartarchive'),
-    addonSources(deps, 'listenbrainz'),
+    resolveSourceTarget(deps, 'musicbrainz', undefined, options),
+    resolveSourceTarget(deps, 'coverartarchive', undefined, options),
+    addonSources(deps, 'listenbrainz', options),
   ])
   return { musicbrainz, coverArt, listenBrainzBaseUrl: listenbrainz?.listenbrainz ?? null }
 }
 
-async function defaultMode(deps: Deps, kind: MediaSourceKind): Promise<MediaSourceMode> {
+async function defaultMode(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<MediaSourceMode> {
   if (NEEDS_CREDENTIALS[kind]) {
     if (SOURCE_PROVIDERS[kind].every((provider) => deps.metadataCloud?.baseUrl(provider))) return 'managed'
     throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} media source is not configured.`)
   }
-  return (await isManagedAvailable(deps, kind)) ? 'managed' : 'custom'
+  return (await isManagedAvailable(deps, kind, options)) ? 'managed' : 'custom'
 }
 
 function targetFor(
@@ -209,10 +212,10 @@ function targetFor(
 }
 
 /** AirMeta mirrors every provider this source kind governs. */
-async function isManagedAvailable(deps: Deps, kind: MediaSourceKind): Promise<boolean> {
+async function isManagedAvailable(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<boolean> {
   const cloud = deps.metadataCloud
   if (!cloud) return false
-  const listed = new Set(await cloud.providers())
+  const listed = new Set(await cloud.providers(options))
   return SOURCE_PROVIDERS[kind].every((provider) => listed.has(provider) && cloud.baseUrl(provider))
 }
 
