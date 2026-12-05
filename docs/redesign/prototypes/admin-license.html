@@ -5,7 +5,7 @@
 const Q=new URLSearchParams(location.search),pro=Q.get('pro')==='1'
 shell('a-license',{solid:true,lead:'<div class="lead"><h1>授权</h1></div>'})
 const ck=ico('check')
-const use=[['存储',1,1,'Google Drive'],['下载节点',1,1,'家里的 NAS'],['成员',5,5,'saltbo、妈妈、小林、阿杰、爸爸'],['索引器',1,1,'Prowlarr（内置 Knaben 不算）'],['通知渠道',1,1,'Telegram'],['同步的片单',1,1,'Letterboxd · 2020 年代最佳']]
+const use=[['存储',1,1,'Google Drive'],['下载节点',1,1,'家里的 NAS'],['成员',5,5,'saltbo、妈妈、小林、阿杰、爸爸'],['索引器',1,1,'Prowlarr'],['通知渠道',1,1,'Telegram'],['同步的片单',1,1,'Letterboxd · 2020 年代最佳']]
 const usage=use.map(([k,u,m,d])=>{const full=!pro&&u>=m;return `<div class="ur${full?' full':''}"><span>${k}</span><div class="q"><i style="width:${pro?Math.min(u*6,100):u/m*100}%"></i></div><b>${u} / ${pro?'不限':m}</b><small>${d}</small></div>`}).join('')
 const core=['请求和自动获取','边下边播','网页播放器','Jellyfin 客户端','Stremio','豆瓣、网易云、Trakt 导入','自动找字幕','影视、音乐、书']
 document.getElementById('pg').innerHTML=pro?`

@@ -202,7 +202,6 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
   const deps = {
     requestsRepo,
     indexersRepo: {
-      ensureBuiltinKnaben: vi.fn(),
       listEnabled: vi.fn(async () => indexers.filter((row) => row.enabled)),
       list: vi.fn(async () => indexers),
       setHealth: vi.fn(async () => null),

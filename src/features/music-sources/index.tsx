@@ -2,7 +2,7 @@ import type { MusicSourceSummary } from '@shared/types'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import { Info, LoaderCircle, Music2, RefreshCw } from 'lucide-react'
+import { LoaderCircle, Music2, RefreshCw } from 'lucide-react'
 import { type ComponentType, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -10,7 +10,7 @@ import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { dateLocale } from '@/components/requests/request-status'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -76,10 +76,6 @@ export function MusicSourcesTab({ addOpen, setAddOpen }: { addOpen: boolean; set
 
   return (
     <main className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-col gap-3.5 px-4 pt-4 pb-14 sm:px-6 lg:px-8">
-      <p className="flex items-start gap-2.5 rounded-[14px] bg-glass px-4 py-3 text-[13.5px] text-ink-2">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span>{t('musicSourcesSharingNote')}</span>
-      </p>
       <AddMusicSourceDialog
         open={addOpen || signInPlatform !== null}
         platform={signInPlatform}
@@ -108,7 +104,6 @@ export function MusicSourcesTab({ addOpen, setAddOpen }: { addOpen: boolean; set
               <Music2 />
             </EmptyMedia>
             <EmptyTitle>{t('noMusicSources')}</EmptyTitle>
-            <EmptyDescription>{t('noMusicSourcesDescription')}</EmptyDescription>
           </EmptyHeader>
           <Button type="button" onClick={() => setAddOpen(true)}>
             {t('addMusicSource')}

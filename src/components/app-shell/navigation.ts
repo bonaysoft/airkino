@@ -76,9 +76,9 @@ export const navigationGroups: NavigationGroup[] = [
     labelKey: 'navGroupMine',
     adminOnly: false,
     items: [
-      { labelKey: 'navPlaylists', icon: ListMusic, to: '/playlists' },
+      { labelKey: 'navMediaRequests', icon: Clock3, to: '/requests' },
       { labelKey: 'navCalendar', icon: CalendarDays, to: '/calendar' },
-      { labelKey: 'navMyRequests', icon: Clock3, to: '/requests' },
+      { labelKey: 'navPlaylists', icon: ListMusic, to: '/playlists' },
     ],
   },
   {

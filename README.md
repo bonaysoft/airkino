@@ -16,11 +16,11 @@
 
 ## What is Airkino?
 
-Airkino (*air* + *kino*, a cinema in the cloud) is a self-hosted private cinema for you and your circle. Where the traditional stack assumes a NAS or an always-on server with local disks, Airkino only needs a large cloud drive: it unifies **discovery**, **release search**, and **acquisition**, and plays straight from your storage. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents with the built-in Knaben indexer once an administrator enables it (or your own Prowlarr instance), and dispatch downloads to a pure-outbound **Airkino downloader** (`downloader/`), self-hosted or hosted, that uploads directly to your storage.
+Airkino (*air* + *kino*, a cinema in the cloud) is a self-hosted private cinema for you and your circle. Where the traditional stack assumes a NAS or an always-on server with local disks, Airkino only needs a large cloud drive: it unifies **discovery**, **release search**, and **acquisition**, and plays straight from your storage. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents through an indexer an administrator configures, and dispatch downloads to a pure-outbound **Airkino downloader** (`downloader/`), self-hosted or hosted, that uploads directly to your storage.
 
 The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Archived media plays straight from your storage; only a file still downloading passes through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) while someone watches it ([ADR 0004](docs/adr/0004-airkino-downloader-streaming-and-opt-in-indexers.md)).
 
-- **Opt-in torrent search**: no indexer is enabled on a new instance; an administrator can turn on the built-in Knaben adapter (with a custom base URL) and degrade gracefully on upstream failures, or add Prowlarr for private or custom trackers.
+- **Opt-in torrent search**. Under Admin › Indexing, an administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr, or Torznab. The form prefills public source addresses and offers Jackett's aggregate address for Torznab.
 - **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airkino lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-airkino-decides-storage-layout.md)).
 - **Play while downloading**: a running torrent download plays in the browser and can be seeked anywhere; the agent fetches the pieces the player waits for first. Once archived, playback redirects to a short-lived link from the storage.
 - **Built-in Stremio addon**: each user installs their own addon link from Settings. A film or episode in the media index plays straight from the storage; one that is not is searched on the enabled indexers and streamed while it downloads, then archived and indexed like any download. A user can have two such streams downloading at once (Admin › Instance changes it), and resetting the link revokes the old one.
@@ -125,7 +125,7 @@ Account settings, password-reset mail, and upgrading an instance from external O
 | Backend | Hono API on Cloudflare Workers + Durable Objects (`DownloaderHub`), serving the SPA as static assets |
 | Identity | Own accounts on Better Auth (email and password, passkeys) |
 | Data | Cloudflare D1 (SQLite) via Drizzle ORM |
-| Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Built-in Knaben & Prowlarr indexers |
+| Discovery & Search | TMDB (`managed` / `custom`), Open Library, ListenBrainz · Douban and Netease Cloud Music connectors · Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr, and Torznab indexers |
 | Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |
 | Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
 

@@ -4,7 +4,7 @@ Feature: Editions and hosted-download usage
 
   @editions/community-limit @usecase
   Scenario: Community refuses one more item past a limit, and what exists keeps working
-    Given a Community instance that has one storage, one own download node, five members, one indexer besides Knaben and one notification channel
+    Given a Community instance that has one storage, one own download node, five members, one indexer and one notification channel
     When an administrator adds another of any of them
     Then the action is refused as needing Pro
     And the existing storage, node, members, indexer and channel keep working and can still be changed

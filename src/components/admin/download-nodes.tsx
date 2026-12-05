@@ -717,7 +717,7 @@ async function unjoinedPending(): Promise<string | null> {
 function CommandBlock({ command, className }: { command: string; className?: string }) {
   const { t } = useTranslation()
   return (
-    <div className={cn('relative rounded-xl border border-line bg-shade p-4 pr-24', className)}>
+    <div className={cn('relative rounded-xl border border-line bg-ground p-4 pr-24', className)}>
       <pre className="overflow-x-auto">
         <code className="font-medium font-mono text-[13px] text-ink leading-[1.8]">{command}</code>
       </pre>

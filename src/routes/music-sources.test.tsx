@@ -82,13 +82,13 @@ function serveSources(initial: MusicSourceSummary[]) {
 }
 
 describe('Music sources [spec: music/sources-admin]', () => {
-  it('signs NetEase in as the instance music source, next to the indexers, with the sharing note', async () => {
+  it('signs NetEase in as the instance music source next to the indexers', async () => {
     const served = serveSources([])
     renderApp('/admin/indexers?tab=sources')
 
-    expect(await screen.findByText(/One paid account signed in here fetches songs for every member/)).toBeVisible()
-    expect(screen.getByText(/terms usually limit sharing an account/)).toBeVisible()
     expect(await screen.findByText('No music sources yet')).toBeVisible()
+    expect(screen.queryByText(/One paid account signed in here/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Add a music service's paid account/)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Add music source' })[0] as HTMLElement)
     const dialog = await screen.findByRole('dialog')

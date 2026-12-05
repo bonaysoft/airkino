@@ -1,6 +1,5 @@
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
 import {
-  BUILTIN_KNABEN_INDEXER_ID,
   DEFAULT_KNABEN_ENDPOINT,
   type IndexerActivity,
   type IndexerSearchItem,
@@ -13,13 +12,15 @@ import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
-const builtinKnaben: IndexerSummary = {
-  id: BUILTIN_KNABEN_INDEXER_ID,
-  description: 'Built-in Knaben public torrent search',
+const knabenId = 'knaben-1'
+
+const knabenFixture: IndexerSummary = {
+  id: knabenId,
+  description: 'Knaben public torrent search',
   kind: 'knaben',
   endpoint: DEFAULT_KNABEN_ENDPOINT,
   enabled: true,
-  builtIn: true,
+  builtIn: false,
   healthStatus: 'online',
   healthMessage: null,
   healthCheckedAt: null,
@@ -30,12 +31,11 @@ const builtinKnaben: IndexerSummary = {
 }
 
 const prowlarr: IndexerSummary = {
-  ...builtinKnaben,
+  ...knabenFixture,
   id: 'prowlarr-1',
   description: 'Private trackers',
   kind: 'prowlarr',
   endpoint: 'http://nas.local:9696',
-  builtIn: false,
   healthStatus: 'offline',
   priority: 2,
   mediaKinds: ['video'],
@@ -46,7 +46,7 @@ function activity(): IndexerActivity[] {
   const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString()
   return [
     {
-      indexerId: BUILTIN_KNABEN_INDEXER_ID,
+      indexerId: knabenId,
       checks: [
         { checkedAt: at(70), ok: true, latencyMs: 300, message: null },
         { checkedAt: at(10), ok: true, latencyMs: 340, message: null },
@@ -102,7 +102,7 @@ function serveIndexing(options: { neverGet?: NeverGetEntry[] } = {}) {
   const saved: FulfilmentRules[] = []
   const neverGet = [...(options.neverGet ?? [])]
   server.use(
-    http.get('/api/indexers', () => HttpResponse.json({ items: [builtinKnaben, prowlarr] })),
+    http.get('/api/indexers', () => HttpResponse.json({ items: [knabenFixture, prowlarr] })),
     http.get('/api/indexer-activity', () => HttpResponse.json({ items: activity() })),
     http.get('/api/fulfilment-rules', () => HttpResponse.json(rules)),
     http.put('/api/fulfilment-rules', async ({ request }) => {
@@ -164,12 +164,90 @@ function serveIndexing(options: { neverGet?: NeverGetEntry[] } = {}) {
 }
 
 describe('Indexing', () => {
+  it.each([
+    ['Knaben', 'knaben', DEFAULT_KNABEN_ENDPOINT],
+    ['YTS', 'yts', 'https://movies-api.accel.li'],
+    ['TorrentsCSV', 'torrentscsv', 'https://torrents-csv.com'],
+    ['SubsPlease', 'subsplease', 'https://subsplease.org'],
+    ['Torznab', 'torznab', 'http://127.0.0.1:9117/api/v2.0/indexers/all/results/torznab/'],
+  ] as const)('prefills the %s address and waits for submit [spec: indexing/knaben-form]', async (name, kind, endpoint) => {
+    serveIndexing()
+    let items: IndexerSummary[] = []
+    let submitted: unknown
+    server.use(
+      http.get('/api/edition', () => HttpResponse.json({ edition: 'community', usage: [] })),
+      http.get('/api/library/music/favorites', () => new HttpResponse(null, { status: 404 })),
+      http.get('/api/indexers', () => HttpResponse.json({ items })),
+      http.post('/api/indexers', async ({ request }) => {
+        submitted = await request.json()
+        items = [{ ...knabenFixture, kind, endpoint }]
+        return HttpResponse.json(knabenFixture, { status: 201 })
+      }),
+    )
+    renderApp('/admin/indexers')
+
+    expect(await screen.findByText('No indexers yet')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add indexer' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add indexer' })
+    fireEvent.click(within(dialog).getByRole('combobox'))
+    const option = await screen.findByRole('option', { name })
+    if (kind === 'torznab') {
+      expect(screen.getAllByRole('option').map((entry) => entry.textContent?.trim())).toEqual([
+        'Knaben',
+        'YTS',
+        'TorrentsCSV',
+        'SubsPlease',
+        'Prowlarr',
+        'Torznab',
+      ])
+    }
+    fireEvent.pointerDown(option, { pointerType: 'mouse', button: 0 })
+    fireEvent.click(option, { detail: 1 })
+    await waitFor(() => expect(within(dialog).getByLabelText('Endpoint')).toHaveValue(endpoint))
+    const credentials = kind === 'torznab' ? { apiKey: 'test-key' } : {}
+    if (credentials.apiKey) {
+      fireEvent.change(within(dialog).getByLabelText('API Key'), { target: { value: credentials.apiKey } })
+    }
+    expect(submitted).toBeUndefined()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add indexer' }))
+
+    const indexer = await screen.findByRole('region', { name })
+    expect(within(indexer).queryByText('Built-in')).toBeNull()
+    expect(submitted).toMatchObject({ kind, endpoint, enabled: true, credentials })
+    if (kind === 'yts' || kind === 'subsplease') expect(submitted).toMatchObject({ mediaKinds: ['video'] })
+  })
+
+  it('keeps the address and API key when editing a Jackett indexer as Torznab [spec: indexing/torznab-form]', async () => {
+    serveIndexing()
+    const endpoint = 'https://jackett.test/api/v2.0/indexers/tag:movies/results/torznab/'
+    const existing: IndexerSummary = { ...knabenFixture, id: 'jackett-1', kind: 'jackett', endpoint }
+    const credentials = { apiKey: 'existing-key' }
+    let submitted: unknown
+    server.use(
+      http.get('/api/indexers', () => HttpResponse.json({ items: [existing] })),
+      http.get('/api/indexers/jackett-1', () => HttpResponse.json({ ...existing, credentials, options: {} })),
+      http.patch('/api/indexers/jackett-1', async ({ request }) => {
+        submitted = await request.json()
+        return HttpResponse.json({ ...existing, kind: 'torznab' })
+      }),
+    )
+    renderApp('/admin/indexers')
+
+    const indexer = await screen.findByRole('region', { name: 'Torznab' })
+    fireEvent.click(within(indexer).getByRole('button', { name: /edit.*Torznab/i }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit indexer' })
+    expect(await within(dialog).findByDisplayValue('Torznab')).toBeDisabled()
+    expect(within(dialog).getByLabelText('Endpoint')).toHaveValue(endpoint)
+    expect(within(dialog).getByLabelText('API Key')).toHaveValue(credentials.apiKey)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(submitted).toMatchObject({ kind: 'torznab', endpoint, credentials }))
+  })
+
   it('shows each indexer with its health history, priority, use and weekly stats [spec: indexing/indexer-health]', async () => {
     serveIndexing()
     renderApp('/admin/indexers')
 
     const knaben = await screen.findByRole('region', { name: 'Knaben' })
-    expect(within(knaben).getByText('Built-in')).toBeInTheDocument()
     expect(await within(knaben).findByText('Healthy · 320 ms average')).toBeInTheDocument()
     expect(within(knaben).getByRole('img', { name: 'Last 24 hours: 2 healthy, 0 failed' })).toBeInTheDocument()
     expect(within(knaben).getByText('26')).toBeInTheDocument()
@@ -190,16 +268,17 @@ describe('Indexing', () => {
     serveIndexing()
     let patchedEnabled: boolean | undefined
     server.use(
-      http.patch(`/api/indexers/${BUILTIN_KNABEN_INDEXER_ID}`, async ({ request }) => {
+      http.patch(`/api/indexers/${knabenId}`, async ({ request }) => {
         const body = (await request.json()) as { enabled?: boolean }
         patchedEnabled = body.enabled
-        return HttpResponse.json({ ...builtinKnaben, enabled: Boolean(body.enabled) })
+        return HttpResponse.json({ ...knabenFixture, enabled: Boolean(body.enabled) })
       }),
     )
     renderApp('/admin/indexers')
     const knaben = await screen.findByRole('region', { name: 'Knaben' })
     fireEvent.click(within(knaben).getByRole('switch'))
     await waitFor(() => expect(patchedEnabled).toBe(false))
+    await waitFor(() => expect(within(knaben).getByRole('switch')).not.toBeChecked())
   })
 
   it('opens the create flow from the header primary action [spec: navigation/admin-actions]', async () => {
@@ -208,10 +287,12 @@ describe('Indexing', () => {
 
     const header = (await screen.findByRole('heading', { level: 1, name: 'Indexing' })).closest('header')
     if (!header) throw new Error('Expected the indexing page header.')
-    fireEvent.click(within(header).getByRole('button', { name: 'Add Prowlarr / Jackett / Torznab' }))
+    fireEvent.click(within(header).getByRole('button', { name: 'Add indexer' }))
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('heading', { name: 'Add indexer' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox')).toHaveTextContent('Knaben')
+    expect(within(dialog).getByLabelText('Endpoint')).toHaveValue(DEFAULT_KNABEN_ENDPOINT)
     expect(within(dialog).getByText('Priority')).toBeInTheDocument()
     expect(within(dialog).getByText('Used for')).toBeInTheDocument()
   })
@@ -224,7 +305,7 @@ describe('Indexing', () => {
     const header = screen.getByRole('heading', { level: 1, name: 'Indexing' }).closest('header')
     if (!header) throw new Error('Expected the indexing page header.')
 
-    const addButtons = screen.getAllByRole('button', { name: 'Add Prowlarr / Jackett / Torznab' })
+    const addButtons = screen.getAllByRole('button', { name: 'Add indexer' })
     expect(addButtons).toHaveLength(1)
     expect(header).toContainElement(addButtons[0])
     expect(screen.queryByRole('heading', { level: 3, name: /Indexers/ })).toBeNull()

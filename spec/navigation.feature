@@ -5,9 +5,9 @@ Feature: Navigation
   Scenario: The rail lists content first and shows the Admin group only to administrators
     Given an authenticated administrator and an authenticated regular user
     When each of them opens the app on desktop and on a phone
-    Then both see the content items without a group label (Home, Films & Series, Music, Books, Novels) and the Mine group (Playlists, Calendar, My requests)
+    Then both see the content items without a group label (Home, Films & Series, Music, Books, Novels) and the Mine group (Requests, Calendar, Playlists)
     And only the administrator sees the Admin group (Overview, Request approvals, Storages, Downloads, Indexing, Metadata, Users, Notifications, License)
-    And the item for the open page is highlighted, telling My requests and Request approvals apart
+    And the item for the open page is highlighted, telling Requests and Request approvals apart
 
   @navigation/media-rails @web
   Scenario: A rail of posters scrolls sideways without a scrollbar, and arrows page it
@@ -23,6 +23,13 @@ Feature: Navigation
     When they open a page
     Then the top bar shows no activity indicator
     And once a download runs, the indicator says how many are downloading and opens the activity panel, which links to My requests
+
+  @navigation/search-tasks @web
+  Scenario: Search tasks are accessible from each signed-in browsing top bar
+    Given a member has no search tasks
+    When they visit the home, library, detail, and management views
+    Then each top bar shows a single Search tasks button
+    And the button opens a panel with the empty state
 
   @navigation/library-tabs @web
   Scenario: Saved collections live under each media kind

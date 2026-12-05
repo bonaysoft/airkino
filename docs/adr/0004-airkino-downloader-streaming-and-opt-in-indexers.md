@@ -18,10 +18,10 @@ The tool must not steer users to any third-party torrent site by default.
 2. **The agent's engine is `anacrolix/torrent` for BitTorrent plus a resumable HTTP engine.** `aria2c` is gone. The engine can raise piece priority for a file byte range, which streaming uses. Seeding is the agent operator's choice (`AIRKINO_SEED_RATIO`, `AIRKINO_SEED_TIME`) and is off by default.
 3. **Streaming goes through the Worker, from a fixed R2 buffer.** The Worker binds one R2 bucket (`STREAM_BUFFER`). The agent writes verified pieces there, `DownloaderHub` relays which pieces a waiting player needs, and the Worker answers `Range` requests from R2. A task's pieces are deleted as soon as it is archived, canceled or fails. A one-day lifecycle rule catches orphans. Once a file is archived, playback is a 302 to a short-lived direct link from the target storage, so long-term playback still does not pass through the Worker. The exception is Google Drive, which has no credential-free signed link: its files are proxied by the Worker with the storage's credentials, passing `Range` through, and the access token never leaves the Worker. The same rule applies to Jellyfin playback.
 4. **Archived media is indexed instance-wide** (`media_files`) with TMDB ID, IMDb ID, season, episode, storage and object key, so Jellyfin and Stremio can serve it without scanning or scraping.
-5. **Indexers are opt-in.** On a new instance the built-in Knaben indexer exists but is disabled. An administrator enables it, and can change its address, under System > Indexers. Instances that already had users keep Knaben as they had it.
+5. **Indexers are opt-in.** An administrator adds an indexer under Admin › Indexing. Knaben has a preset address in the form. Upgrades keep enabled and customized Knaben configurations as ordinary indexers and remove the unused, automatically added placeholder.
 
 ## Consequences
 
 - Only bytes of files still downloading cross the Worker, and only while someone is watching them. Archived playback stays direct-to-storage, except for Google Drive, whose playback is proxied.
 - Operators who relied on qBittorrent, Transmission, aria2 or ZPan as downloaders must run the Airkino agent instead. The historical downloads made through them were deleted. The production data from before that migration is kept as a backup outside the repository.
-- A fresh instance cannot search until an administrator enables an indexer.
+- Release search becomes available once an administrator adds and enables an indexer.

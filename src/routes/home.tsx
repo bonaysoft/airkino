@@ -3,9 +3,13 @@ import { Info, Play } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { PageHeader } from '@/components/app-shell/page-header'
+import { TopbarActions } from '@/components/app-shell/topbar-actions'
+import { bookPath } from '@/components/books/book-format'
+import { BookPoster } from '@/components/books/books-chrome'
+import { AlbumCard } from '@/components/music/music-chrome'
+import { chartItemPath } from '@/components/music/music-format'
 import { PlayRequestLink } from '@/components/requests/request-actions'
 import { isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
 import { ScrollRow } from '@/components/scroll-row'
@@ -17,6 +21,7 @@ import { useCollection } from '@/hooks/use-collection-queries'
 import { useRecentLibraryTitles, useTrendingMedia } from '@/hooks/use-media-queries'
 import { useContinueWatching } from '@/hooks/use-playback-queries'
 import { requestProgress, useRequests } from '@/hooks/use-request-queries'
+import { useBookSearch, useMusicChart } from '@/hooks/use-resource-queries'
 import { getTmdbLanguage } from '@/i18n'
 import {
   continueWatchingLine,
@@ -31,11 +36,11 @@ import {
 import { cn } from '@/lib/utils'
 
 const ACTIVE_REQUESTS = { group: 'active' } as const
+const DISCOVERY_CARD_CLASS = 'w-[148px] flex-none snap-start sm:w-[168px]'
 
 /**
  * Home (home.html): the stage is what to watch next, then Continue watching, My requests on the
- * way, Recently added, Top rated from the library and Trending from TMDB. Rows with nothing in
- * them are left out.
+ * way, Recently added, Top rated from the library and discovery charts. Empty rows are left out.
  */
 export function HomePage() {
   const { i18n, t } = useTranslation()
@@ -47,12 +52,16 @@ export function HomePage() {
   // Top rated is the smart collection the system keeps (airfin-core's smart collections).
   const topRatedCollection = useCollection({ id: TOP_RATED_COLLECTION }, getTmdbLanguage(i18n.language))
   const trending = useTrendingMedia(getTmdbLanguage(i18n.language))
+  const albumChart = useMusicChart('albums-top', { pageSize: 20 })
+  const bookChart = useBookSearch('', { mode: 'trending', period: 'weekly', pageSize: 24 })
 
   const resumable = continueWatching.data?.items ?? []
   const recentItems = recent.data?.items ?? []
   const requestItems = requests.data?.pages[0]?.items ?? []
   const requestTotal = requests.data?.pages[0]?.total ?? 0
   const topRated = (topRatedCollection.data?.parts ?? []).slice(0, 20).map((part) => part.media)
+  const albums = albumChart.data?.pages[0]?.results ?? []
+  const books = bookChart.data?.pages[0]?.results ?? []
   const stageLoading = continueWatching.isPending || (resumable.length === 0 && recent.isPending)
   const stage = resumable[0] ? (
     <ContinueStage item={resumable[0]} />
@@ -119,6 +128,45 @@ export function HomePage() {
         >
           {trending.data.map((item) => (
             <RowPoster key={`${item.kind}:${item.id}`} item={item} />
+          ))}
+        </HomeRow>
+      ) : null}
+
+      {albums.length > 0 ? (
+        <HomeRow
+          title={t('homePopularAlbums')}
+          note={t('homePopularAlbumsNote')}
+          action={<RowLink to="/music/discover?kind=albums&chart=top">{t('homeTrendingLink')}</RowLink>}
+        >
+          {albums.map((album) => (
+            <li key={album.mediaKey} className={DISCOVERY_CARD_CLASS}>
+              <AlbumCard
+                to={chartItemPath(album)}
+                title={album.title}
+                subtitle={album.artist}
+                coverUrl={album.thumbnailUrl}
+              />
+            </li>
+          ))}
+        </HomeRow>
+      ) : null}
+
+      {books.length > 0 ? (
+        <HomeRow
+          title={t('homeTrendingBooks')}
+          note={t('homeTrendingBooksNote')}
+          action={<RowLink to="/books/discover?chart=trending">{t('homeTrendingLink')}</RowLink>}
+        >
+          {books.map((book) => (
+            <li key={book.mediaKey} className={DISCOVERY_CARD_CLASS}>
+              <BookPoster
+                to={bookPath(book.mediaKey)}
+                mediaKey={book.mediaKey}
+                title={book.title}
+                author={book.authors[0] ?? null}
+                coverUrl={book.coverUrl}
+              />
+            </li>
           ))}
         </HomeRow>
       ) : null}
@@ -246,10 +294,7 @@ function Stage({
         aria-hidden="true"
         className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--ground)_90%,transparent),color-mix(in_srgb,var(--ground)_45%,transparent)_40%,transparent_70%),linear-gradient(0deg,var(--ground),transparent_45%)]"
       />
-      <header className="absolute inset-x-0 top-0 z-20 flex h-16 items-center justify-end gap-3 px-4 sm:px-8">
-        <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
-        <ActivityIndicator />
-      </header>
+      <StageHeader />
       <div className="w-full max-w-[620px]">
         <h1 className="mb-[18px]">
           {logoUrl ? (
@@ -275,9 +320,20 @@ function stageImage(url: string): string {
   return url.replace(/\/t\/p\/w\d+\//, '/t/p/original/')
 }
 
+function StageHeader() {
+  return (
+    <header className="absolute inset-x-0 top-0 z-20 flex h-16 items-center justify-end gap-3 px-4 sm:px-8">
+      <GlobalSearchTrigger className="hidden w-[320px] md:inline-flex" />
+      <GlobalSearchTrigger compact className="md:hidden" />
+      <TopbarActions />
+    </header>
+  )
+}
+
 function StageSkeleton() {
   return (
-    <div className="flex h-[64vh] min-h-[460px] items-end px-4 pb-7 sm:h-[72vh] sm:min-h-[520px] sm:px-[56px] sm:pb-12">
+    <div className="relative flex h-[64vh] min-h-[460px] items-end px-4 pb-7 sm:h-[72vh] sm:min-h-[520px] sm:px-[56px] sm:pb-12">
+      <StageHeader />
       <div className="w-full max-w-[420px]" aria-busy="true">
         <Skeleton className="h-24 w-3/4 bg-glass" />
         <Skeleton className="mt-5 h-[52px] w-56 rounded-xl bg-glass" />

@@ -73,7 +73,8 @@ export function SeriesTitlePage() {
 
   if (!valid || (!media && !details.isLoading)) {
     return (
-      <div className="grid min-h-[60vh] place-items-center px-4 text-ink-2">
+      <div className="relative grid min-h-[60vh] place-items-center px-4 pt-16 text-ink-2">
+        <TopBar />
         {valid && details.error instanceof Error ? details.error.message : t('mediaNotFound')}
       </div>
     )

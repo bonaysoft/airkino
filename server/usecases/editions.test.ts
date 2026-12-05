@@ -1,5 +1,5 @@
 import type { HostedRefusal } from '@shared/types'
-import { BUILTIN_KNABEN_INDEXER_ID, HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { createDownloader } from './downloaders'
@@ -51,7 +51,7 @@ function setup(
     { id: 'hosted', kind: HOSTED_DOWNLOADER_KIND, description: 'Hosted download', node: null },
   ]
   const indexers = [
-    { id: BUILTIN_KNABEN_INDEXER_ID, kind: 'knaben', description: null },
+    { id: 'builtin-knaben', kind: 'knaben', description: null },
     { id: 'prowlarr', kind: 'prowlarr', description: 'Prowlarr', config: { credentials: {}, options: {} } },
   ]
   const members = ['saltbo', 'mum', 'lin', 'jie', 'dad'].map((name) => ({ id: name, name, email: `${name}@x.test` }))
@@ -150,19 +150,19 @@ describe('Community limits [spec: editions/community-limit]', () => {
     expect(fakes.notificationsRepo.saveChannel).not.toHaveBeenCalled()
   })
 
-  it('does not count the hosted downloader or the built-in Knaben, and synced lists start empty', async () => {
+  it('counts all configured indexers, excludes the hosted downloader and starts with no synced lists', async () => {
     const { deps } = setup()
     const summary = await getEditionSummary(deps, NOW)
     expect(Object.fromEntries(summary.usage.map((item) => [item.limit, [item.used, item.max]]))).toEqual({
       storages: [1, 1],
       downloadNodes: [1, 1],
       members: [5, 5],
-      indexers: [1, 1],
+      indexers: [2, 1],
       notificationChannels: [1, 1],
       listLinks: [0, 1],
     })
     expect(summary.usage.find((item) => item.limit === 'downloadNodes')?.names).toEqual(['nas'])
-    expect(summary.usage.find((item) => item.limit === 'indexers')?.names).toEqual(['Prowlarr'])
+    expect(summary.usage.find((item) => item.limit === 'indexers')?.names).toEqual(['knaben', 'Prowlarr'])
     await expect(assertWithinLimit(deps, 'listLinks')).resolves.toBeUndefined()
   })
 

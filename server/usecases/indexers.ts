@@ -1,14 +1,13 @@
 import { patchStringMap } from '@server/domain/connection-patch'
-import {
-  BUILTIN_KNABEN_INDEXER_ID,
-  type ConnectionPatch,
-  type IndexerActivity,
-  type IndexerDetails,
-  type IndexerHealth,
-  type IndexerInput,
-  type IndexerMediaKind,
-  type IndexerSearchItem,
-  type IndexerSummary,
+import type {
+  ConnectionPatch,
+  IndexerActivity,
+  IndexerDetails,
+  IndexerHealth,
+  IndexerInput,
+  IndexerMediaKind,
+  IndexerSearchItem,
+  IndexerSummary,
 } from '@shared/types'
 import type { Deps } from './deps'
 import { assertWithinLimit } from './editions'
@@ -19,22 +18,18 @@ import {
   type IndexerSearchInput,
   StaleWriteError,
 } from './ports'
-import { ResourceConflictError } from './resource-errors'
 
 export async function listIndexers(deps: Deps): Promise<IndexerSummary[]> {
-  await deps.indexersRepo.ensureBuiltinKnaben?.()
   const records = await deps.indexersRepo.list()
   return records.map(toSummary)
 }
 
 export async function getIndexer(deps: Deps, id: string): Promise<IndexerDetails | null> {
-  if (id === BUILTIN_KNABEN_INDEXER_ID) await deps.indexersRepo.ensureBuiltinKnaben?.()
   const record = await deps.indexersRepo.get(id)
   return record ? toDetails(record) : null
 }
 
 export async function getIndexerHealth(deps: Deps, id: string): Promise<IndexerHealth | null> {
-  if (id === BUILTIN_KNABEN_INDEXER_ID) await deps.indexersRepo.ensureBuiltinKnaben?.()
   const record = await deps.indexersRepo.get(id)
   return record
     ? { status: record.healthStatus, message: record.healthMessage, checkedAt: record.healthCheckedAt }
@@ -51,12 +46,11 @@ export async function updateIndexer(
   id: string,
   input: ConnectionPatch<IndexerInput>,
 ): Promise<IndexerSummary | null> {
-  if (id === BUILTIN_KNABEN_INDEXER_ID) await deps.indexersRepo.ensureBuiltinKnaben?.()
   const current = await deps.indexersRepo.get(id)
   if (!current) return null
   const merged: IndexerInput = {
     description: input.description === null ? undefined : (input.description ?? current.description ?? undefined),
-    kind: current.id === BUILTIN_KNABEN_INDEXER_ID ? current.kind : (input.kind ?? current.kind),
+    kind: input.kind ?? current.kind,
     endpoint: input.endpoint ?? current.config.endpoint,
     credentials: patchStringMap(current.config.credentials, input.credentials),
     options: patchStringMap(current.config.options, input.options),
@@ -70,9 +64,6 @@ export async function updateIndexer(
 }
 
 export async function deleteIndexer(deps: Deps, id: string): Promise<boolean> {
-  if (id === BUILTIN_KNABEN_INDEXER_ID) {
-    throw new ResourceConflictError('The built-in Knaben indexer cannot be deleted; disable it instead.')
-  }
   const current = await deps.indexersRepo.get(id)
   if (!current) return false
   const deleted = await deps.indexersRepo.delete(id, current.updatedAt)
@@ -81,7 +72,6 @@ export async function deleteIndexer(deps: Deps, id: string): Promise<boolean> {
 }
 
 export async function searchIndexers(deps: Deps, input: IndexerSearchInput): Promise<IndexerSearchItem[]> {
-  await deps.indexersRepo.ensureBuiltinKnaben?.()
   const rows = await deps.indexersRepo.listEnabled()
   if (rows.length === 0) throw new IndexerNotConfiguredError()
 
@@ -125,7 +115,6 @@ async function searchEnabledIndexers(
 }
 
 export async function checkIndexerHealth(deps: Deps, id: string): Promise<IndexerHealth | null> {
-  if (id === BUILTIN_KNABEN_INDEXER_ID) await deps.indexersRepo.ensureBuiltinKnaben?.()
   const indexer = await deps.indexersRepo.get(id)
   if (!indexer) return null
 
@@ -148,7 +137,7 @@ function toSummary(record: IndexerRecord): IndexerSummary {
     kind: record.kind,
     endpoint: record.config.endpoint,
     enabled: record.enabled,
-    builtIn: record.id === BUILTIN_KNABEN_INDEXER_ID,
+    builtIn: false,
     healthStatus: record.healthStatus,
     healthMessage: record.healthMessage,
     healthCheckedAt: record.healthCheckedAt,
@@ -174,7 +163,6 @@ const WEEK_MS = 7 * 24 * 3_600_000
 
 /** Probes every enabled indexer and records the outcome (the scheduled health check). */
 export async function probeEnabledIndexers(deps: Deps, now = Date.now()): Promise<void> {
-  await deps.indexersRepo.ensureBuiltinKnaben?.()
   const rows = await deps.indexersRepo.listEnabled()
   await Promise.all(
     rows.map(async (indexer) => {
@@ -187,7 +175,6 @@ export async function probeEnabledIndexers(deps: Deps, now = Date.now()): Promis
 
 /** Every indexer's probes of the last day and its fulfilment searches of the last week. */
 export async function listIndexerActivity(deps: Deps, now: number): Promise<IndexerActivity[]> {
-  await deps.indexersRepo.ensureBuiltinKnaben?.()
   const [indexers, checks, found] = await Promise.all([
     deps.indexersRepo.list(),
     deps.indexerChecksRepo?.listSince(now - WEEK_MS) ?? Promise.resolve([]),
@@ -242,7 +229,6 @@ export async function searchIndexersInPriority<T>(
   inputs: IndexerSearchInput[],
   choose: (releases: IndexerSearchItem[]) => T | null,
 ): Promise<FulfilmentSearchOutcome<T>> {
-  await deps.indexersRepo.ensureBuiltinKnaben?.()
   const rows = (await deps.indexersRepo.listEnabled()).filter((row) => row.mediaKinds.includes(mediaKind))
   if (rows.length === 0) throw new IndexerNotConfiguredError()
   const releases: IndexerSearchItem[] = []

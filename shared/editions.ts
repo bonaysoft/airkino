@@ -23,7 +23,7 @@ export const EDITION_LIMITS = [
 ] as const
 export type EditionLimit = (typeof EDITION_LIMITS)[number]
 
-/** Community's limits; Pro has none. Members include the administrator; indexers exclude the built-in Knaben. */
+/** Community's limits; Pro has none. Members include the administrator. */
 export const COMMUNITY_LIMITS: Record<EditionLimit, number> = {
   storages: 1,
   downloadNodes: 1,

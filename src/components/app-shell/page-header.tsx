@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
-import { ReleaseSearchTasksButton } from '@/components/app-shell/release-search-tasks'
+import { TopbarActions } from '@/components/app-shell/topbar-actions'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -21,8 +20,7 @@ export function PageHeader({ title, meta, toolbar }: { title: string; meta?: Rea
           {meta}
           <span className="flex-1" />
           <GlobalSearchTrigger className="hidden w-[300px] md:inline-flex" />
-          <ActivityIndicator />
-          <ReleaseSearchTasksButton />
+          <TopbarActions />
         </div>
         <GlobalSearchTrigger className="mb-3 h-11 w-full min-w-0 md:hidden" />
         {toolbar ? (
