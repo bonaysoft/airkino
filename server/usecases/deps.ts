@@ -53,7 +53,9 @@ import type {
   MetadataAddonsProvider,
   MetadataCloud,
   MetadataSettingsRepo,
+  MusicArtistProfilesRepo,
   MusicArtworkProvider,
+  MusicArtworkRepo,
   MusicChartProvider,
   MusicCollectionsRepo,
   MusicCountryChartProvider,
@@ -188,8 +190,12 @@ export interface Deps {
   bookAddons?: BookAddonsProvider
   musicProvider: MusicProvider
   artistProfile: ArtistProfileProvider
+  /** Kept artist profile extras (background, fallback photo, biography) per MusicBrainz artist. */
+  musicArtistProfilesRepo?: MusicArtistProfilesRepo
   /** Deezer's album covers and artist photos, read through AirMeta. */
   musicArtwork?: MusicArtworkProvider
+  /** Kept album covers and artist photos, keyed by subject key. */
+  musicArtworkRepo?: MusicArtworkRepo
   /** Deezer's music charts, read through AirMeta. */
   musicCharts?: MusicChartProvider
   /** Apple Music's country charts, read through AirMeta. */

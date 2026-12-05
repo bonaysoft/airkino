@@ -939,7 +939,8 @@ export const musicBrainzMusicProvider = {
   discover: (targets, input, metadataOrigin?: string) => discoverMusicAlbums(targets, input, metadataOrigin),
   details: (targets, mediaKey, metadataOrigin?: string) => getMusicAlbumDetails(targets, mediaKey, metadataOrigin),
   album: (targets, mediaKey, metadataOrigin?: string) => getMusicAlbum(targets, mediaKey, metadataOrigin),
-  artist: (targets, mediaKey, metadataOrigin?: string) => getMusicArtist(targets, mediaKey, metadataOrigin),
+  artist: (targets, mediaKey, _options?: { resolveCovers?: boolean }, metadataOrigin?: string) =>
+    getMusicArtist(targets, mediaKey, metadataOrigin),
   async editions(targets, mediaKey, page, pageSize, metadataOrigin?: string) {
     const key = parseMusicBrainzMediaKey(mediaKey)
     if (key?.resourceType !== 'release-group')
@@ -1114,7 +1115,7 @@ export function createMusicBrainzMusicProvider(metadataOrigin?: string): MusicPr
     discover: (targets, input) => provider.discover(targets, input, metadataOrigin),
     details: (targets, key) => provider.details(targets, key, metadataOrigin),
     album: (targets, key) => provider.album(targets, key, metadataOrigin),
-    artist: (targets, key) => provider.artist(targets, key, metadataOrigin),
+    artist: (targets, key, options) => provider.artist(targets, key, options, metadataOrigin),
     editions: (targets, key, page, pageSize) => provider.editions(targets, key, page, pageSize, metadataOrigin),
     recording: (targets, key) => provider.recording(targets, key, metadataOrigin),
     findRecordings: (targets, input) => provider.findRecordings(targets, input, metadataOrigin),
