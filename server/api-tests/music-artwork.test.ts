@@ -26,26 +26,48 @@ const deezer = (data: unknown[]): MetadataReadResult => ({ status: 200, body: { 
 
 describe('official music artwork', () => {
   it("keeps Deezer's matches in D1 and reads no covers on the second page view [spec: music/official-artwork]", async () => {
-    const { deps, batch } = airMeta((read) =>
-      read.path.includes('Album+0%22')
-        ? deezer([
-            { title: 'Album 0', artist: { name: 'Radiohead' }, cover_xl: ART.imageUrl, cover_big: ART.thumbnailUrl },
-          ])
-        : deezer([{ title: 'Something else', artist: { name: 'Radiohead' }, cover_xl: 'https://cdn/x.jpg' }]),
-    )
-    const albums = Array.from({ length: 30 }, (_, index) => ({
+    const requests: string[][] = []
+    const cloud = createMetadataCloud('https://airmeta.test', async (_url, init) => {
+      const { requests: reads } = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
+      const queries = reads.map(({ path }) => new URL(path, 'https://airmeta.test').searchParams.get('q') ?? '')
+      requests.push(queries)
+      return Response.json({
+        responses: queries.map((query) => {
+          const number = Number(query.match(/Album (\d+)/)?.[1])
+          return deezer(
+            number % 2 === 0
+              ? [
+                  {
+                    title: `Album ${number}`,
+                    artist: { name: 'Radiohead' },
+                    cover_xl: ART.imageUrl,
+                    cover_big: ART.thumbnailUrl,
+                  },
+                ]
+              : [],
+          )
+        }),
+      })
+    })
+    const albums = Array.from({ length: 60 }, (_, index) => ({
       key: `musicbrainz:release-group:artwork-${index}`,
       title: `Album ${index}`,
       artist: 'Radiohead',
     }))
-    const artworkDeps = { ...deps, musicArtworkRepo: createMusicArtworkRepo(createDb(env)) }
+    const artworkDeps = {
+      metadataCloud: { ...cloud, providers: async () => ['deezer'] } as never,
+      musicArtwork: createDeezerArtwork(cloud),
+      musicArtworkRepo: createMusicArtworkRepo(createDb(env)),
+    }
     const first = await findAlbumArtwork(artworkDeps, albums)
-    expect(first).toEqual(new Map([[albums[0]?.key, ART]]))
-    // The advanced search, then a plain one for the 29 it did not match.
-    expect(batch.mock.calls.map(([reads]) => reads.length)).toEqual([30, 29])
+    expect(first).toEqual(new Map(albums.filter((_, index) => index % 2 === 0).map(({ key }) => [key, ART])))
+    expect(requests.map((queries) => queries.length)).toEqual([50, 10, 30])
+    expect(requests.slice(0, 2).flat()).toEqual(albums.map(({ title }) => `artist:"Radiohead" album:"${title}"`))
+    expect(requests[2]).toEqual(albums.filter((_, index) => index % 2 === 1).map(({ title }) => `Radiohead ${title}`))
 
+    requests.length = 0
     await expect(findAlbumArtwork(artworkDeps, albums)).resolves.toEqual(first)
-    expect(batch.mock.calls.map(([reads]) => reads.length)).toEqual([30, 29])
+    expect(requests).toEqual([])
   })
 
   it("gives every album of a 60-album library Deezer's cover when Deezer has it [spec: music/official-artwork]", async () => {
