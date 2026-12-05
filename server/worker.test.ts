@@ -1,8 +1,8 @@
 import type { Env } from '@server/env'
-import worker from '@server/worker'
 import { syncImportList } from '@server/usecases/import-lists'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/usecases/metadata-cooldown'
 import { MetadataBusyError } from '@server/usecases/resource-errors'
+import worker from '@server/worker'
 import { describe, expect, it, vi } from 'vitest'
 
 // The environment is used as given, without the D1-backed resolution.
