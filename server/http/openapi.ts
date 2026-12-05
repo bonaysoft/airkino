@@ -5699,6 +5699,7 @@ function schemas() {
         'requester',
         'follow',
         'followScope',
+        'followFormat',
         'fulfilmentMessage',
         'fulfilmentDetail',
         'nextSearchAt',
@@ -5736,7 +5737,13 @@ function schemas() {
         followScope: {
           type: ['string', 'null'],
           enum: ['new', 'all', null],
-          description: 'A followed artist: their albums from the day of the follow (`new`), or every one (`all`).',
+          description:
+            'A followed artist or author: their albums or books from the day of the follow (`new`), or every one (`all`).',
+        },
+        followFormat: {
+          type: ['string', 'null'],
+          enum: ['ebook', 'audiobook', 'both', null],
+          description: 'A followed author: the formats each of their books is got in.',
         },
         fulfilmentMessage: { type: ['string', 'null'], enum: [...FULFILMENT_MESSAGES, null] },
         fulfilmentDetail: {
@@ -5791,12 +5798,19 @@ function schemas() {
         },
         follow: {
           type: 'boolean',
-          description: 'A series season only: fetch its episodes as they air. An artist is always followed.',
+          description:
+            'A series season only: fetch its episodes as they air. An artist or an author (`openlibrary:author:*`, `doubanbook:author:*`) is always followed.',
         },
         followScope: {
           type: 'string',
           enum: ['new', 'all'],
-          description: 'An artist only: get their albums released from now on (the default), or every one.',
+          description:
+            'An artist or an author only: get their albums or books released from now on (the default), or every one.',
+        },
+        followFormat: {
+          type: 'string',
+          enum: ['ebook', 'audiobook', 'both'],
+          description: 'An author only: the formats each of their books is got in. An ebook when left out.',
         },
         bookFormat: {
           type: 'string',
@@ -6150,9 +6164,9 @@ function requestCollectionPath() {
           name: 'group',
           in: 'query',
           required: false,
-          schema: { type: 'string', enum: ['active', 'attention', 'following'] },
+          schema: { type: 'string', enum: ['active', 'attention', 'following', 'authors'] },
           description:
-            'active: pending or approved; attention: approved but waiting for a release or failed; following: followed seasons.',
+            'active: pending or approved; attention: approved but waiting for a release or failed; following: followed seasons; authors: live follows of book authors.',
         },
         {
           name: 'requestedByUserId',

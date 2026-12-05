@@ -2,6 +2,7 @@ import type { Env } from '@server/env'
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
 import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fulfilFollowedAuthor } from './author-follows'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { listIndexerActivity, probeEnabledIndexers } from './indexers'
@@ -36,6 +37,7 @@ vi.mock('./download-streams', async (original) => ({
   startStreamingDownload: vi.fn(),
 }))
 
+vi.mock('./author-follows', () => ({ fulfilFollowedAuthor: vi.fn(async () => [] as string[]) }))
 vi.mock('./music-fulfilment', () => ({
   fillingSongBySong: vi.fn(async () => false),
   fulfilAlbumFromSources: vi.fn(async () => ({ kind: 'waiting', message: 'no-release' })),
@@ -112,6 +114,8 @@ function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
     display: { title: 'The Zone of Interest', year: '2023', imageUrl: null },
     follow: false,
     followScope: null,
+    followFormat: null,
+    followKnown: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
@@ -708,5 +712,26 @@ describe('music requests filled by sources [spec: music/album-from-source]', () 
       expect.any(Number),
     )
     expect(fulfilAlbumFromSources).not.toHaveBeenCalled()
+  })
+
+  it('checks an approved author follow for new books, and leaves a completed one alone [spec: books/author-follow]', async () => {
+    vi.mocked(fulfilFollowedAuthor).mockClear()
+    const { deps, rows } = createDeps({ releases: {} })
+    rows.set(
+      'request-1',
+      requestRecord({
+        mediaKey: 'openlibrary:author:OL31353A',
+        follow: true,
+        followScope: 'new',
+        followFormat: 'ebook',
+      }),
+    )
+    expect(await fulfilRequest(deps, env, 'request-1', NOW)).toEqual({ kind: 'skipped' })
+    expect(fulfilFollowedAuthor).toHaveBeenCalledWith(deps, expect.objectContaining({ id: 'request-1' }), NOW)
+
+    vi.mocked(fulfilFollowedAuthor).mockClear()
+    rows.set('request-2', requestRecord({ id: 'request-2', mediaKey: 'doubanbook:author:1', status: 'completed' }))
+    expect(await fulfilRequest(deps, env, 'request-2', NOW)).toEqual({ kind: 'skipped' })
+    expect(fulfilFollowedAuthor).not.toHaveBeenCalled()
   })
 })

@@ -88,6 +88,8 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     downloadOwnerId: null,
     follow: false,
     followScope: null,
+    followFormat: null,
+    followKnown: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,

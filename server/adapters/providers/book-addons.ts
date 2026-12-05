@@ -277,10 +277,15 @@ export const bookAddonsProvider: BookAddonsProvider = {
       coverUrl: hit.coverUrl?.replace('/s/public/', '/l/public/') ?? null,
     }))
   },
-  async doubanAuthorWorks(baseUrl, id, page) {
+  async doubanAuthorWorks(baseUrl, id, page, order) {
     const start = (page - 1) * DOUBAN_AUTHOR_PAGE_SIZE
+    const query = new URLSearchParams()
+    // AirMeta's mirror passes Douban's `sortby=time`: the newest book first.
+    if (order === 'newest') query.set('sortby', 'time')
+    if (start > 0) query.set('start', String(start))
+    const search = query.toString()
     const { status, body } = await readJson<DoubanAuthorWorksResponse>(
-      `${baseUrl}/author/${encodeURIComponent(id)}/books${start > 0 ? `?start=${start}` : ''}`,
+      `${baseUrl}/author/${encodeURIComponent(id)}/books${search ? `?${search}` : ''}`,
     )
     if (status === 404) throw new BookProviderError('Author not found on Douban.', 404)
     const name = text(body?.name)

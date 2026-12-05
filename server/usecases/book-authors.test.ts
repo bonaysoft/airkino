@@ -1,7 +1,8 @@
 import type { BookSearchItem, LibraryBook } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { getBookAuthor, listBookAuthorWorks, listHeldBooksByAuthor } from './book-authors'
+import { getBookAuthor, listBookAuthorWorks } from './book-authors'
 import type { Deps } from './deps'
+import { listHeldBooksByAuthor } from './held-books-by-author'
 import {
   BookProviderError,
   type DoubanAuthorWorks,

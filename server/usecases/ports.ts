@@ -10,6 +10,7 @@ import type { BackgroundTaskRun } from '@shared/background-tasks'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
   ArtistFollowScope,
+  AuthorFollowFormat,
   BookAnnotationColor,
   BookAuthorRef,
   BookDetails,
@@ -238,8 +239,12 @@ export interface RequestRecord {
   display: RequestDisplay
   /** A followed season fetches newly aired episodes; a followed artist gets their albums. */
   follow: boolean
-  /** A followed artist: which of their albums it gets. */
+  /** A followed artist or author: which of their albums or books it gets. */
   followScope: ArtistFollowScope | null
+  /** A followed author: the formats each of their books is got in. */
+  followFormat: AuthorFollowFormat | null
+  /** A followed author: the works already out at its first check that `new` never requests; null before it. */
+  followKnown: string[] | null
   fulfilment: RequestFulfilmentState | null
   fulfilmentMessage: string | null
   /** With `no-release`: what the last search found and why the rules turned it down. */
@@ -264,6 +269,7 @@ export interface NewRequestRecord {
   status?: 'pending' | 'approved'
   follow?: boolean
   followScope?: ArtistFollowScope | null
+  followFormat?: AuthorFollowFormat | null
 }
 
 export { REQUEST_LIST_GROUPS } from '@shared/types'
@@ -313,6 +319,8 @@ export interface RequestsRepo {
   /** Records the outcome of an automatic search. */
   setFulfilment(id: string, patch: RequestFulfilmentPatch, now: number): Promise<void>
   setFollow(id: string, follow: boolean, now: number): Promise<RequestRecord | null>
+  /** A followed author: records the works already out at its first check. */
+  setFollowKnown(id: string, mediaKeys: readonly string[], now: number): Promise<void>
   /** Live approved or completed requests whose next search is due, oldest first. */
   listDue(now: number, limit: number): Promise<RequestRecord[]>
   /** Requests fulfilled since `since`, counted by the indexer their release came from. */
@@ -1848,8 +1856,14 @@ export interface BookProvider {
   details(source: SourceTarget, mediaKey: string): Promise<BookDetails>
   /** An Open Library author by their id (`OL23919A`); a `BookProviderError` 404 for none. */
   author(source: SourceTarget, id: string): Promise<OpenLibraryAuthor>
-  /** The works Open Library credits to the author with this id, the most-edited first. */
-  authorWorks(source: SourceTarget, id: string, page: number, pageSize: number): Promise<ResourcePage<BookSearchItem>>
+  /** The works Open Library credits to the author with this id, the most-edited first, or the newest first. */
+  authorWorks(
+    source: SourceTarget,
+    id: string,
+    page: number,
+    pageSize: number,
+    order?: 'editions' | 'newest',
+  ): Promise<ResourcePage<BookSearchItem>>
   editions(
     source: SourceTarget,
     mediaKey: string,
@@ -1963,8 +1977,11 @@ export interface BookAddonsProvider {
    * page), or new books (新书速递, one page). Throws a `BookProviderError` when it cannot be read.
    */
   doubanList(baseUrl: string, list: DoubanBookList, start: number): Promise<DoubanBookHit[]>
-  /** A page (from 1) of a Douban author's books; a `BookProviderError` 404 for an author Douban does not have. */
-  doubanAuthorWorks(baseUrl: string, id: string, page: number): Promise<DoubanAuthorWorks>
+  /**
+   * A page (from 1) of a Douban author's books, Douban's order or the newest first; a
+   * `BookProviderError` 404 for an author Douban does not have.
+   */
+  doubanAuthorWorks(baseUrl: string, id: string, page: number, order?: 'newest'): Promise<DoubanAuthorWorks>
   /** A Douban person's photo and biography; null when it cannot be read. */
   doubanPersonage(baseUrl: string, id: string): Promise<DoubanPersonage | null>
   googleByIsbn(baseUrl: string, isbn: string): Promise<GoogleBooksVolume | null>

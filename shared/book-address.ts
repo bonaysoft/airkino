@@ -65,3 +65,23 @@ export function parseBookAuthorId(id: string): { source: 'openlibrary' | 'douban
   const douban = id.match(/^douban-(.+)$/)?.[1]
   return douban !== undefined && DOUBAN_ID.test(douban) ? { source: 'douban', id: douban } : null
 }
+
+/**
+ * The media key of an author a member follows: `openlibrary:author:OL23919A` for an Open Library
+ * author, `doubanbook:author:<id>` for a Douban one; null for an id that is not an author's.
+ */
+export function bookAuthorKey(id: string): string | null {
+  const author = parseBookAuthorId(id)
+  if (!author) return null
+  return author.source === 'openlibrary'
+    ? buildMediaKey({ provider: 'openlibrary', resourceType: 'author', id: author.id })
+    : buildMediaKey({ provider: 'doubanbook', resourceType: 'author', id: author.id })
+}
+
+/** The author page id (`OL23919A`, `douban-<id>`) an author's media key names; null for any other key. */
+export function bookAuthorIdFromKey(mediaKey: string): string | null {
+  const parts = parseMediaKey(mediaKey)
+  if (parts?.resourceType !== 'author') return null
+  const id = parts.provider === 'openlibrary' ? parts.id : parts.provider === 'doubanbook' ? `douban-${parts.id}` : null
+  return id && bookAuthorKey(id) === mediaKey ? id : null
+}

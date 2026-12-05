@@ -49,6 +49,8 @@ function request(mediaKey: string, overrides: Partial<RequestRecord> = {}): Requ
     display: { title: 'x', year: null, imageUrl: null },
     follow: false,
     followScope: null,
+    followFormat: null,
+    followKnown: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,

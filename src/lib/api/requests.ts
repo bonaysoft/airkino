@@ -1,5 +1,6 @@
 import type {
   ArtistFollowScope,
+  AuthorFollowFormat,
   BookFormat,
   OwnRequestPolicy,
   RequestListGroup,
@@ -31,13 +32,14 @@ export async function listRequests(input: {
   }
 }
 
-/** Requests a film, a season of a series, a book, an album, a song or an artist (follow); titles are stored in `language`. */
+/** Requests a film, a season of a series, a book, an album, a song, or an artist or author (follow); titles are stored in `language`. */
 export function createRequest(
   input: {
     mediaKey: string
     seasonNumber?: number
     follow?: boolean
     followScope?: ArtistFollowScope
+    followFormat?: AuthorFollowFormat
     bookFormat?: BookFormat
   },
   language: string,

@@ -57,6 +57,8 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         ...input,
         bookFormat: input.bookFormat ?? null,
         followScope: input.followScope ?? null,
+        followFormat: input.followFormat ?? null,
+        followKnown: null,
         requesterName: input.requestedByUserId,
         status: input.status ?? 'pending',
         rejectionReason: null,
@@ -113,6 +115,10 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       if (!row) return null
       Object.assign(row, { follow, updatedAt: now })
       return strip(row)
+    },
+    async setFollowKnown(id, mediaKeys, now) {
+      const row = live(id)
+      if (row) Object.assign(row, { followKnown: [...mediaKeys], updatedAt: now })
     },
     async listDue(now) {
       return [...rows.values()]
@@ -380,7 +386,34 @@ describe('requests', () => {
         mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
         followScope: 'all',
       }),
-    ).rejects.toThrow('Only an artist takes a follow scope.')
+    ).rejects.toThrow('Only an artist or an author takes a follow scope.')
+  })
+
+  it('follows an author as a book request, for new books as ebooks unless asked otherwise [spec: books/author-follow]', async () => {
+    const { deps } = createDeps()
+    const shown = { title: 'Ursula K. Le Guin', year: null, imageUrl: null }
+    const author = await createRequest(deps, alice, { mediaKey: 'openlibrary:author:OL31353A' }, 'en', shown)
+    expect(requestKind(author.mediaKey)).toBe('book')
+    expect(author).toMatchObject({ follow: true, followScope: 'new', followFormat: 'ebook', bookFormat: null })
+    await expect(
+      createRequest(
+        deps,
+        bob,
+        { mediaKey: 'doubanbook:author:4561353', followScope: 'all', followFormat: 'both' },
+        'zh',
+        shown,
+      ),
+    ).resolves.toMatchObject({ followScope: 'all', followFormat: 'both' })
+    // A format of a book is not a follow's format, and only an author takes one.
+    await expect(
+      createRequest(deps, bob, { mediaKey: 'openlibrary:author:OL1A', bookFormat: 'audiobook' }, 'en', shown),
+    ).rejects.toThrow('Only a book takes a format.')
+    await expect(
+      createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W', followFormat: 'both' }, 'en', shown),
+    ).rejects.toThrow('Only an author takes a follow format.')
+    // Stopping the follow withdraws the author request.
+    expect(await setRequestFollow(deps, alice, author.id, false)).toMatchObject({ follow: false })
+    await expect(getRequest(deps, alice, author.id)).rejects.toThrow()
   })
 
   it("shows an artist request with the artist's Deezer photo, else fanart.tv's [spec: music/artist-photo-deezer-first]", async () => {

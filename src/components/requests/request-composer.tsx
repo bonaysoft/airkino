@@ -1,4 +1,4 @@
-import type { ArtistFollowScope, BookFormat, RequestKind } from '@shared/types'
+import type { ArtistFollowScope, AuthorFollowFormat, BookFormat, RequestKind } from '@shared/types'
 import { Inbox, LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
@@ -20,9 +20,11 @@ export interface RequestTarget {
   seasonNumber?: number
   /** A book: the format to get (an ebook when left out). */
   bookFormat?: BookFormat
-  /** An artist: follow them, from the follow day on (`new`) or with every album too (`all`). */
+  /** An artist or an author: follow them, from the follow day on (`new`) or with everything earlier too (`all`). */
   follow?: boolean
   followScope?: ArtistFollowScope
+  /** An author: the formats each of their books is got in. */
+  followFormat?: AuthorFollowFormat
 }
 
 interface RequestComposerValue {
@@ -57,6 +59,7 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
           bookFormat: target.bookFormat,
           follow: target.follow,
           followScope: target.followScope,
+          followFormat: target.followFormat,
         },
         {
           onSuccess: () => {

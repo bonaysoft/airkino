@@ -123,7 +123,7 @@ export async function searchBooks(
 /** Search works by keyword (`q`), by author name (`author`) or by author id (`authorKey`); an author's most-edited first. */
 async function searchWorks(
   base: string,
-  filter: { q: string } | { author: string } | { authorKey: string },
+  filter: { q: string } | { author: string } | { authorKey: string; order?: 'editions' | 'newest' },
   page: number,
   pageSize: number,
 ): Promise<ResourcePage<BookSearchItem>> {
@@ -132,7 +132,8 @@ async function searchWorks(
   else {
     if ('author' in filter) url.searchParams.set('author', filter.author)
     else url.searchParams.set('q', `author_key:${filter.authorKey}`)
-    url.searchParams.set('sort', 'editions')
+    // `new` puts the latest first publish date first.
+    url.searchParams.set('sort', 'order' in filter && filter.order === 'newest' ? 'new' : 'editions')
   }
   url.searchParams.set('fields', SEARCH_FIELDS)
   url.searchParams.set('limit', String(pageSize))
@@ -552,7 +553,8 @@ export const openLibraryBookProvider: BookProvider = {
   discover: (source, input) => discoverBooks(input, source.baseUrl),
   details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl),
   author: (source, id) => getAuthor(source.baseUrl, id),
-  authorWorks: (source, id, page, pageSize) => searchWorks(source.baseUrl, { authorKey: id }, page, pageSize),
+  authorWorks: (source, id, page, pageSize, order) =>
+    searchWorks(source.baseUrl, { authorKey: id, order }, page, pageSize),
   async probe(source) {
     await searchBooks('the', 1, 1, source.baseUrl)
   },

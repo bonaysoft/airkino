@@ -596,6 +596,20 @@
       "when": 1796429197646,
       "tag": "20261205000637_storage_capacity_bytes",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "6",
+      "when": 1796439676855,
+      "tag": "20261205030116_author_follows",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "6",
+      "when": 1796439678212,
+      "tag": "20261205030118_member_channels_new_book_event",
+      "breakpoints": true
     }
   ]
 }

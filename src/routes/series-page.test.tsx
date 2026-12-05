@@ -566,6 +566,7 @@ function requestSummary(seasonNumber: number): RequestSummary {
     mediaKey: KEY,
     bookFormat: null,
     followScope: null,
+    followFormat: null,
     kind: 'tv',
     seasonNumber,
     title: 'Severance',

@@ -47,6 +47,7 @@ describe('notification messages', () => {
       'new-episode',
       'new-chapter',
       'novel-finished',
+      'new-book',
       'fulfilment-failed',
       'download-failed',
       'health',
@@ -63,6 +64,21 @@ describe('notification messages', () => {
     expect(renderNotification('request-completed', film, 'en').text).toBe('Dune is in the library and ready to watch.')
     expect(renderNotification('request-pending', { ...film, requester: 'Alice' }, 'zh').text).toBe(
       'Alice请求了《Dune》，等你审批。',
+    )
+  })
+
+  it("names a followed author's new book and the format it is being got in [spec: books/author-follow]", () => {
+    const book = { title: '三体', author: '刘慈欣' }
+    expect(renderNotification('new-book', { ...book, format: 'ebook' }, 'zh')).toEqual({
+      title: '关注的作者有新书',
+      text: '刘慈欣出了新书《三体》，已开始获取电子书。',
+    })
+    expect(renderNotification('new-book', { title: 'Tales', author: 'Le Guin', format: 'audiobook' }, 'en')).toEqual({
+      title: 'New book',
+      text: 'Le Guin has a new book, Tales. Its audiobook is being got.',
+    })
+    expect(renderNotification('new-book', { title: 'X' }, 'en').text).toBe(
+      'An author you follow has a new book, X. Its ebook is being got.',
     )
   })
 

@@ -428,5 +428,10 @@ describe('Open Library authors', () => {
       { name: 'Ursula K. Le Guin', id: 'OL31353A' },
       { name: 'Ruth Robbins', id: 'OL2A' },
     ])
+
+    // A followed author's works are read with the latest first publish date first.
+    fetch.mockResolvedValueOnce(jsonResponse({ numFound: 0, docs: [] }))
+    await openLibraryBookProvider.authorWorks(openLibrary, 'OL31353A', 1, 100, 'newest')
+    expect(new URL(fetch.mock.calls[1][0]).searchParams.get('sort')).toBe('new')
   })
 })

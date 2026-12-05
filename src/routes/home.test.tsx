@@ -76,6 +76,7 @@ const request: RequestSummary = {
   seasonNumber: null,
   bookFormat: null,
   followScope: null,
+  followFormat: null,
   title: 'Oppenheimer',
   year: '2023',
   imageUrl: null,
