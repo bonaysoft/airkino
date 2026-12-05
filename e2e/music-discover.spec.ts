@@ -4,7 +4,13 @@ import { signIn } from './support/auth'
 
 test('opens a cold Discover chart with its titles and artwork [spec: music/charts-from-snapshot]', async ({ page }) => {
   const upstream: string[] = []
-  const cover = 'https://covers.e2e.test/radiohead.jpg'
+  const cover = 'https://covers.e2e.test/radiohead.svg'
+  await page.route(cover, (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>',
+    }),
+  )
   const server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json')
     if (request.url === '/v1/providers') {
