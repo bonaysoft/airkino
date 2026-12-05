@@ -14,6 +14,7 @@ import {
   updateMetadataPreferences,
 } from './metadata'
 import type { MediaFileRecord, MetadataAddonRecord, SourceTarget } from './ports'
+import { MetadataBusyError } from './resource-errors'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const cloudTarget = { baseUrl: 'https://metadata.airkino.test/v1/tmdb', language: 'zh-CN' }
@@ -880,6 +881,30 @@ describe('enrichMediaExtras', () => {
       logoUrl: 'https://tmdb/ja.png',
     })
     expect(metadataAddons.fanartLogo).not.toHaveBeenCalled()
+  })
+
+  it('records AirMeta backoff for fanart logos and skips reads until it expires', async () => {
+    const { deps, metadataAddons } = createDeps([], {}, [...MEDIA_PROVIDERS, 'fanart'])
+    let busyUntil = 0
+    const instanceSettingsRepo = {
+      getMany: vi.fn(async () => ({ metadata_busy_until: String(busyUntil) })),
+      extendMetadataCooldown: vi.fn(async (until: number) => {
+        busyUntil = until
+      }),
+    }
+    const runtime = { ...deps, instanceSettingsRepo } as Deps
+    metadataAddons.fanartLogo.mockRejectedValueOnce(new MetadataBusyError(60))
+
+    await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
+    expect(instanceSettingsRepo.extendMetadataCooldown).toHaveBeenCalledWith(busyUntil, busyUntil - 60_000)
+    await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
+    expect(metadataAddons.fanartLogo).toHaveBeenCalledTimes(1)
+
+    busyUntil = Date.now()
+    await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({
+      logoUrl: 'https://assets.fanart.tv/logo.png',
+    })
+    expect(metadataAddons.fanartLogo).toHaveBeenCalledTimes(2)
   })
 
   it('adds each score once, OMDb first, and MDBList for the sources OMDb does not have', async () => {

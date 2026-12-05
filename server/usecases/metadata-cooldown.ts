@@ -5,7 +5,7 @@ type CooldownDeps = Pick<Deps, 'instanceSettingsRepo'>
 
 /**
  * Remembers instance-wide that AirMeta is busy for `retryAfterSeconds`, so background work that
- * reads it waits until then. Foreground requests are never held back by it.
+ * reads it waits until then. Foreground requests can skip optional enrichment during the cooldown.
  */
 export async function holdMetadataCooldown(deps: CooldownDeps, retryAfterSeconds: number, now: number) {
   const until = now + retryAfterSeconds * 1000

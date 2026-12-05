@@ -32,6 +32,7 @@ import {
   servedByAirMeta,
   toAddon,
 } from './metadata-addon-state'
+import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { readKeptChartSnapshot } from './music-charts'
 import { novelCatalogueAccess } from './novels'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
@@ -472,7 +473,7 @@ export async function enrichMediaExtras(
   }
 }
 
-function fanartLogo(deps: Deps, target: AddonTarget, facts: EnrichmentFacts, source: SourceTarget) {
+async function fanartLogo(deps: Deps, target: AddonTarget, facts: EnrichmentFacts, source: SourceTarget) {
   const title =
     facts.kind === 'movie'
       ? ({ kind: 'movie', tmdbId: facts.id } as const)
@@ -480,7 +481,14 @@ function fanartLogo(deps: Deps, target: AddonTarget, facts: EnrichmentFacts, sou
         ? ({ kind: 'tv', tvdbId: facts.ids.tvdb } as const)
         : null
   if (!title) return null
-  return deps.metadataAddons.fanartLogo(target, title, artworkLanguage(source)).catch(() => null)
+  const tracksCooldown = !target.apiKey && Boolean(deps.instanceSettingsRepo)
+  try {
+    if (tracksCooldown && (await metadataCooldownUntil(deps, Date.now())) !== null) return null
+    return await deps.metadataAddons.fanartLogo(target, title, artworkLanguage(source))
+  } catch (error) {
+    if (tracksCooldown) await noteMetadataBusy(deps, error, Date.now()).catch(() => false)
+    return null
+  }
 }
 
 /** TMDB's Animation genre, by the names it gives it in the languages Airkino reads. */
