@@ -1,6 +1,6 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { CalendarRange, MediaKind, MediaSearchItem } from '@shared/types'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'
 import { calendarScheduleKey, warmCalendarSchedules, warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
@@ -11,6 +11,12 @@ import { memoryTitleSummaries } from './testing/title-summaries'
 const december = { from: '2026-12-01', to: '2026-12-31' }
 
 describe('calendar entries', () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T12:00:00Z'))
+  })
+
+  afterEach(() => vi.restoreAllMocks())
+
   it('reads each film and series in the library once, with the active source and range', async () => {
     const { deps, calls } = depsWith(
       [
@@ -32,7 +38,7 @@ describe('calendar entries', () => {
     expect(entries.map((entry) => entry.id)).toEqual(['tmdb:movie:2:theatrical', 'tmdb:tv:1:s1e1'])
     expect(calls).toEqual([
       { userId: 'user-1' },
-      { language: 'en-US', kind: 'tv', id: 1, range: { from: '2026-10-01', to: '2026-12-31' } },
+      { language: 'en-US', kind: 'tv', id: 1, range: { from: '2026-10-01', to: '2027-03-31' } },
       { language: 'en-US', kind: 'movie', id: 2, range: december },
     ])
   })
@@ -210,6 +216,41 @@ describe('calendar entries', () => {
     await expect(listCalendarEntries(deps, 'user-1', december)).rejects.toThrow('missing tmdb_id')
   })
 
+  it('does not refresh a distant schedule or read TVmaze after only seven hours', async () => {
+    const { deps, calls } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
+      'tv:1': schedule({
+        title: 'Later',
+        episodes: [episode('2026-12-20', 1, 1)],
+        externalIds: { tvdb: 1, imdb: null },
+      }),
+    })
+    const airTimes = vi.fn(async () => new Map<string, string>())
+    const withTvmaze = {
+      ...deps,
+      metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tvmaze', providers: async () => ['tmdb', 'tvmaze'] },
+      airTimes: { airTimes },
+    } as unknown as Deps
+    const jobs: Array<() => Promise<void>> = []
+    const start = Date.now()
+    await listCalendarEntries(withTvmaze, 'user-1', december, (job) => jobs.push(job), start)
+    await listCalendarEntries(withTvmaze, 'user-1', december, (job) => jobs.push(job), start + 7 * 3_600_000)
+    for (const job of jobs) await job()
+    expect(airTimes).not.toHaveBeenCalled()
+    expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(1)
+
+    jobs.length = 0
+    await listCalendarEntries(withTvmaze, 'user-1', december, (job) => jobs.push(job), start + 24 * 3_600_000)
+    expect(jobs).toHaveLength(1)
+    await jobs[0]()
+    expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(2)
+    expect(airTimes).not.toHaveBeenCalled()
+
+    jobs.length = 0
+    await listCalendarEntries(withTvmaze, 'user-1', december, (job) => jobs.push(job), start + 13 * 86_400_000)
+    await jobs[0]()
+    expect(airTimes).toHaveBeenCalledTimes(1)
+  })
+
   it('reuses cached TVmaze air times across calendar reads without calling TVmaze again [spec: calendar/air-time-cached]', async () => {
     const ids = { tvdb: 81189, imdb: 'tt0903747' }
     const { deps } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
@@ -244,7 +285,7 @@ describe('calendar entries', () => {
     expect(airTimeCalls).toBe(1)
   })
 
-  it('reuses adjacent quarter caches for a week that crosses a quarter boundary', async () => {
+  it('reads TMDB once across current and next quarter views', async () => {
     const { deps, calls } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
       'tv:1': schedule({
         title: 'Show',
@@ -255,11 +296,11 @@ describe('calendar entries', () => {
     await listCalendarEntries(deps, 'user-1', december)
     await listCalendarEntries(deps, 'user-1', { from: '2027-01-01', to: '2027-01-31' })
     const providerCallsBefore = calls.filter((call) => 'kind' in (call as object)).length
-    expect(providerCallsBefore).toBe(2)
+    expect(providerCallsBefore).toBe(1)
 
     const crossQuarterWeek = await listCalendarEntries(deps, 'user-1', { from: '2026-12-28', to: '2027-01-03' })
     expect(crossQuarterWeek.map((entry) => entry.id)).toEqual(['tmdb:tv:1:s1e1', 'tmdb:tv:1:s1e2'])
-    expect(calls.filter((call) => 'kind' in (call as object)).length).toBe(2)
+    expect(calls.filter((call) => 'kind' in (call as object)).length).toBe(1)
   })
 
   it('backfills air times once for legacy cached schedules and warms a single title', async () => {

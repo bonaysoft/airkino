@@ -8,7 +8,8 @@ import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import type { CalendarScheduleRecord, SourceTarget } from './ports'
 import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
 
-const FRESH_MS = 6 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const NEAR_AIR_DATE_FRESH_MS = DAY_MS / 4
 const BASE_BACKOFF_MS = 60 * 60 * 1000
 const MAX_BACKOFF_MS = 24 * 60 * 60 * 1000
 // Bounded synchronous batch used only on first use when D1 holds no schedule for the period.
@@ -35,6 +36,8 @@ export interface ScheduleTitle {
 interface ScheduleRead extends ScheduleTitle {
   key: string
   period: CalendarRange | null
+  fetchRange?: CalendarRange
+  requiredThrough?: string
 }
 
 type StoredScheduleRecord = CalendarScheduleRecord & { schedule: MediaSchedule }
@@ -55,8 +58,8 @@ export async function readCalendarSchedules(
   now = Date.now(),
 ): Promise<Map<string, MediaSchedule>> {
   const periods = seriesPeriods(range)
-  const requests = buildScheduleReads(source, titles, periods)
   const today = isoDate(now)
+  const requests = buildScheduleReads(source, titles, periods, today)
   const cached = await listCachedSchedules(deps, requests)
   const byKey = new Map(cached.map((record) => [record.key, record]))
   const hasAnyRecord = byKey.size > 0
@@ -67,9 +70,11 @@ export async function readCalendarSchedules(
     return Boolean(record && record.schedule === null && record.retryAt <= now && !isEndedPeriod(period, today))
   })
   const stale = requests
-    .filter(({ key, period }) => {
-      const record = byKey.get(key)
-      return Boolean(record?.schedule && record.retryAt <= now && !isEndedPeriod(period, today) && isStale(record, now))
+    .filter((read) => {
+      const record = byKey.get(read.key)
+      return Boolean(
+        record?.schedule && record.retryAt <= now && !isEndedPeriod(read.period, today) && isStale(record, read, now),
+      )
     })
     .sort((a, b) => (byKey.get(a.key)?.updatedAt ?? now) - (byKey.get(b.key)?.updatedAt ?? now))
 
@@ -98,7 +103,7 @@ export async function readCalendarSchedules(
       if (kind !== 'tv' || syncKeys.has(key) || isEndedPeriod(period, today)) return []
       const record = byKey.get(key)
       if (!record?.schedule || record.retryAt > now || record.schedule.airTimes !== undefined) return []
-      if (!record.schedule.externalIds || record.schedule.episodes.length === 0) return []
+      if (!hasUpcomingAirTimes(record.schedule, now)) return []
       return [record as StoredScheduleRecord]
     })
     .slice(0, MAX_AIR_TIME_SERIES)
@@ -113,9 +118,9 @@ export async function readCalendarSchedules(
       if ((await metadataCooldownUntil(deps, now)) !== null) return
       const latest = await listCachedSchedules(deps, backgroundReads)
       const current = new Map(latest.map((record) => [record.key, record]))
-      const due = backgroundReads.filter(({ key, period }) => {
-        const record = current.get(key)
-        return !record || (!isEndedPeriod(period, today) && record.retryAt <= now && isStale(record, now))
+      const due = backgroundReads.filter((read) => {
+        const record = current.get(read.key)
+        return !record || (!isEndedPeriod(read.period, today) && record.retryAt <= now && isStale(record, read, now))
       })
       await fetchAndSaveSchedules(deps, source, due, range, now, current)
       if (needsAirTimes.length > 0 && (await metadataCooldownUntil(deps, now)) === null) {
@@ -180,7 +185,7 @@ export async function warmCalendarSchedules(
     const today = isoDate(now)
     const current = quarterContaining(today)
     const next = nextQuarter(current)
-    const requests = buildScheduleReads(source, titles, [current, next])
+    const requests = buildScheduleReads(source, titles, [current, next], today)
     const cached = await listCachedSchedules(deps, requests)
     const byKey = new Map(cached.map((record) => [record.key, record]))
     const missing = requests.filter(({ key }) => !byKey.has(key))
@@ -189,10 +194,10 @@ export async function warmCalendarSchedules(
       return Boolean(record && record.schedule === null && record.retryAt <= now && !isEndedPeriod(period, today))
     })
     const stale = requests
-      .filter(({ key, period }) => {
-        const record = byKey.get(key)
+      .filter((read) => {
+        const record = byKey.get(read.key)
         return Boolean(
-          record?.schedule && record.retryAt <= now && !isEndedPeriod(period, today) && isStale(record, now),
+          record?.schedule && record.retryAt <= now && !isEndedPeriod(read.period, today) && isStale(record, read, now),
         )
       })
       .sort((a, b) => (byKey.get(a.key)?.updatedAt ?? now) - (byKey.get(b.key)?.updatedAt ?? now))
@@ -229,14 +234,14 @@ export async function warmCalendarTitle(
     owner = await acquireCalendarRefreshLease(deps, now)
     if (!owner) return
     const current = quarterContaining(isoDate(now))
-    const reads = buildScheduleReads(source, [title], [current])
+    const reads = buildScheduleReads(source, [title], [current], isoDate(now))
     const cached = await listCachedSchedules(deps, reads)
     const byKey = new Map(cached.map((record) => [record.key, record]))
-    const due = reads.filter(({ key }) => {
-      const record = byKey.get(key)
+    const due = reads.filter((read) => {
+      const record = byKey.get(read.key)
       if (!record) return true
       if (record.retryAt > now) return false
-      return !record.schedule || isStale(record, now)
+      return !record.schedule || isStale(record, read, now)
     })
     if (due.length === 0) return
     await fetchAndSaveSchedules(deps, source, due, current, now, byKey)
@@ -310,30 +315,37 @@ async function fetchAndSaveSchedules(
   failures: Array<{ mediaKey: string; reason: unknown }>
 }> {
   if (reads.length === 0) return { records: [], failures: [] }
+  const byTitle = new Map<string, { kind: MediaKind; id: number; range: CalendarRange }>()
+  for (const read of reads) {
+    const range = read.fetchRange ?? read.period ?? fallbackRange
+    const existing = byTitle.get(read.mediaKey)
+    if (existing) {
+      if (range.from < existing.range.from) existing.range.from = range.from
+      if (range.to > existing.range.to) existing.range.to = range.to
+    } else {
+      byTitle.set(read.mediaKey, { kind: read.kind, id: read.tmdbId, range: { ...range } })
+    }
+  }
+  const queries = [...byTitle.values()]
   let settled: Array<PromiseSettledResult<MediaSchedule>>
   try {
     settled = deps.mediaProvider.schedules
-      ? await deps.mediaProvider.schedules(
-          source,
-          reads.map(({ kind, tmdbId, period }) => ({ kind, id: tmdbId, range: period ?? fallbackRange })),
-        )
+      ? await deps.mediaProvider.schedules(source, queries)
       : await Promise.allSettled(
-          reads.map(({ kind, tmdbId, period }) =>
-            deps.mediaProvider.schedule(source, kind, tmdbId, period ?? fallbackRange),
-          ),
+          queries.map(({ kind, id, range }) => deps.mediaProvider.schedule(source, kind, id, range)),
         )
   } catch (reason) {
-    settled = reads.map((): PromiseRejectedResult => ({ status: 'rejected', reason }))
+    settled = queries.map((): PromiseRejectedResult => ({ status: 'rejected', reason }))
   }
+  const byTitleResult = new Map([...byTitle.keys()].map((key, index) => [key, settled[index]]))
 
   const succeeded: StoredScheduleRecord[] = []
   const failedRecords: CalendarScheduleRecord[] = []
   const failures: Array<{ mediaKey: string; reason: unknown }> = []
   let busy: MetadataBusyError | undefined
 
-  for (let index = 0; index < settled.length; index += 1) {
-    const result = settled[index]
-    const read = reads[index]
+  for (const read of reads) {
+    const result = byTitleResult.get(read.mediaKey) as PromiseSettledResult<MediaSchedule>
     if (result.status === 'rejected') {
       const reason = result.reason as unknown
       failures.push({ mediaKey: read.mediaKey, reason })
@@ -348,11 +360,12 @@ async function fetchAndSaveSchedules(
       continue
     }
     const mediaSchedule = result.value
-    const period = read.period
+    const period = read.fetchRange ?? read.period
     const schedule =
       read.kind === 'tv' && period
         ? {
             ...mediaSchedule,
+            coveredThrough: period.to,
             episodes: mediaSchedule.episodes.filter(
               (episode) => episode.date >= period.from && episode.date <= period.to,
             ),
@@ -395,9 +408,7 @@ async function attachAirTimes(
   limit = MAX_AIR_TIME_SERIES,
   now = Date.now(),
 ): Promise<{ records: StoredScheduleRecord[]; changed: StoredScheduleRecord[] }> {
-  const candidates = records
-    .filter((record) => record.schedule.episodes.length > 0 && Boolean(record.schedule.externalIds))
-    .slice(0, limit)
+  const candidates = records.filter((record) => hasUpcomingAirTimes(record.schedule, now)).slice(0, limit)
   if (candidates.length === 0 || !deps.airTimes) return { records, changed: [] }
 
   const baseUrl = (await addonSources(deps, 'tvmaze'))?.tvmaze
@@ -434,26 +445,34 @@ async function attachAirTimes(
   }
 }
 
-function buildScheduleReads(source: SourceTarget, titles: ScheduleTitle[], periods: CalendarRange[]): ScheduleRead[] {
-  const reads: ScheduleRead[] = []
-  for (const title of titles) {
-    if (title.kind === 'movie') {
-      reads.push({
-        ...title,
-        period: null,
-        key: calendarScheduleKey(source.baseUrl, title.mediaKey, null),
-      })
-      continue
-    }
-    for (const period of periods) {
-      reads.push({
-        ...title,
-        period,
-        key: calendarScheduleKey(source.baseUrl, title.mediaKey, period),
-      })
-    }
+function buildScheduleReads(
+  source: SourceTarget,
+  titles: ScheduleTitle[],
+  periods: CalendarRange[],
+  today: string,
+): ScheduleRead[] {
+  const current = quarterContaining(today)
+  const next = nextQuarter(current)
+  const requestedNext = periods.some(({ from }) => from === next.from)
+  const ranges = new Map<string, Pick<ScheduleRead, 'period' | 'fetchRange' | 'requiredThrough'>>()
+  for (const period of periods) {
+    const active = period.from === current.from || period.from === next.from
+    const cachePeriod = active ? current : period
+    ranges.set(cachePeriod.from, {
+      period: cachePeriod,
+      ...(active ? { fetchRange: { from: current.from, to: next.to } } : {}),
+      ...(active && requestedNext ? { requiredThrough: next.to } : {}),
+    })
   }
-  return reads
+  return titles.flatMap((title) =>
+    title.kind === 'movie'
+      ? [{ ...title, period: null, key: calendarScheduleKey(source.baseUrl, title.mediaKey, null) }]
+      : [...ranges.values()].map((range) => ({
+          ...title,
+          ...range,
+          key: calendarScheduleKey(source.baseUrl, title.mediaKey, range.period),
+        })),
+  )
 }
 
 function mergeSchedulesByTitle(
@@ -515,9 +534,23 @@ function isEndedPeriod(period: CalendarRange | null, today: string): boolean {
   return period !== null && period.to < today
 }
 
-function isStale(record: CalendarScheduleRecord, now: number): boolean {
+function isStale(record: CalendarScheduleRecord, read: ScheduleRead, now: number): boolean {
   if (!record.schedule) return record.retryAt <= now
-  return !record.schedule.ended && record.updatedAt <= now - FRESH_MS
+  if (read.requiredThrough && (record.schedule.coveredThrough ?? read.period?.to ?? '') < read.requiredThrough)
+    return true
+  if (record.schedule.ended) return false
+  const today = isoDate(now)
+  const near = isoDate(now + 2 * DAY_MS)
+  const airsSoon = [...record.schedule.episodes, ...record.schedule.releases].some(
+    ({ date }) => date >= today && date <= near,
+  )
+  return record.updatedAt <= now - (airsSoon ? NEAR_AIR_DATE_FRESH_MS : DAY_MS)
+}
+
+function hasUpcomingAirTimes(schedule: MediaSchedule, now: number): boolean {
+  const today = isoDate(now)
+  const nextWeek = isoDate(now + 7 * DAY_MS)
+  return Boolean(schedule.externalIds && schedule.episodes.some(({ date }) => date >= today && date <= nextWeek))
 }
 
 function isoDate(now: number): string {

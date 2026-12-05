@@ -122,10 +122,29 @@ describe('persistent title summaries', () => {
     expect(summaries).toHaveBeenCalledTimes(4)
   })
 
+  it('keeps a two-day-old card without scheduling an AirMeta read', async () => {
+    const { deps, jobs, summaries } = fixture()
+    await deps.titleSummariesRepo.save([
+      {
+        mediaKey: key,
+        language: 'en-US',
+        isArtworkLocalized: true,
+        summary: film(ref, 'kept'),
+        readAt: Date.now() - 2 * 24 * 60 * 60 * 1000,
+        retryAt: 0,
+      },
+    ])
+
+    const kept = await listTitleSummaries(deps, [ref], 'en-US')
+    expect(summaryValue(kept.get(key))?.title).toBe('kept 42')
+    for (const job of jobs) await job()
+    expect(summaries).not.toHaveBeenCalled()
+  })
+
   it('serves stale cards immediately and refreshes at most 50 once the cooldown ends', async () => {
     const { deps, jobs, summaries, getMany } = fixture()
     const titles = Array.from({ length: 55 }, (_, index): TmdbTitleRef => ({ kind: 'movie', tmdbId: index + 1 }))
-    const old = Date.now() - 2 * 24 * 60 * 60 * 1000
+    const old = Date.now() - 8 * 24 * 60 * 60 * 1000
     await deps.titleSummariesRepo.save(
       titles.map((title) => ({
         mediaKey: `tmdb:movie:${title.tmdbId}`,

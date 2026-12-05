@@ -226,7 +226,7 @@ describe('library calendar', () => {
 
     const previousMonth = '/api/library/calendar-entries?from=2026-11-01&to=2026-11-30'
     await env.DB.prepare("UPDATE calendar_schedule_snapshots SET updated_at = ? WHERE json_extract(key, '$[1]') = ?")
-      .bind(Date.now() - 7 * 60 * 60 * 1000, 'tmdb:movie:1001')
+      .bind(Date.now() - 25 * 60 * 60 * 1000, 'tmdb:movie:1001')
       .run()
     let releaseSchedule!: (response: Response) => void
     const nextSchedule = new Promise<Response>((resolve) => {
@@ -258,6 +258,7 @@ describe('library calendar', () => {
   })
 
   it('gives an episode the time TVmaze says it airs, read through AirMeta [spec: calendar/air-time]', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-05T10:00:00Z'))
     const airmeta = 'https://airmeta-calendar.airkino.test'
     const cookie = await signIn('calendar-dave', 'admin')
     const source = await request('/api/media-sources', {
@@ -326,7 +327,7 @@ describe('library calendar', () => {
     const userId = 'calendar-one-refresh'
     const cookie = await signIn(userId, 'user')
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-05T10:00:00Z'))
-    const staleAt = Date.now() - 7 * 60 * 60 * 1000
+    const staleAt = Date.now() - 25 * 60 * 60 * 1000
     const q4 = { from: '2026-10-01', to: '2026-12-31' }
     await env.DB.batch([
       env.DB.prepare(

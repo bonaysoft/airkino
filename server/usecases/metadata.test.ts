@@ -467,8 +467,9 @@ describe('metadata preferences', () => {
     } as never as Deps
 
     await refreshLibraryMetadata(withCalendar, 'secret', new Date('2026-12-04T00:00:00.000Z'))
-    // 1 movie + 1 followed series across current and next quarter = 3 language-independent schedule records.
-    expect(saved).toHaveLength(3)
+    // One record for the movie and one for the series, covering both active quarters.
+    expect(saved).toHaveLength(2)
+    expect(withCalendar.mediaProvider.schedule).toHaveBeenCalledTimes(2)
   })
 
   it('asks for a refresh of everything older than now', async () => {

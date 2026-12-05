@@ -24,6 +24,8 @@ export interface MediaSchedule {
   airTimes?: Record<string, string>
   /** True when the series has ended or the film's releases are in the past; refreshed less often. */
   ended?: boolean
+  /** Last date included in a combined active-season read. */
+  coveredThrough?: string
 }
 
 export interface ScheduledTitle {
