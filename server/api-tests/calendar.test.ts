@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -258,7 +259,7 @@ describe('library calendar', () => {
   })
 
   it('gives an episode the time TVmaze says it airs, read through AirMeta [spec: calendar/air-time]', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-05T10:00:00Z'))
+    vi.useFakeTimers({ now: new Date('2026-12-05T10:00:00Z'), toFake: ['Date'] })
     const airmeta = 'https://airmeta-calendar.airkino.test'
     const cookie = await signIn('calendar-dave', 'admin')
     const source = await request('/api/media-sources', {

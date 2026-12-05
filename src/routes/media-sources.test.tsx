@@ -353,9 +353,9 @@ describe('MediaSourcesPage', () => {
     renderApp('/admin/media-sources')
 
     const airmeta = await screen.findByRole('article', { name: 'AirMeta' })
+    expect(await within(airmeta).findByRole('button', { name: 'How AirMeta is read: Via AirMeta' })).toBeDisabled()
     expect(within(airmeta).queryByRole('switch')).toBeNull()
     expect(within(airmeta).getByText(/Spotify charts via kworb/)).toBeInTheDocument()
-    expect(within(airmeta).getByRole('button', { name: 'How AirMeta is read: Via AirMeta' })).toBeDisabled()
 
     const anizip = screen.getByRole('article', { name: 'ani.zip' })
     expect(within(anizip).getByText('Not served by AirMeta now')).toBeInTheDocument()
