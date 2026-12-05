@@ -425,6 +425,7 @@ const resources = {
       navAdminBackgroundTasks: '后台任务',
       backgroundTasksLoadFailed: '暂时无法加载后台任务。',
       backgroundTaskSchedule: '下次运行',
+      backgroundTaskInterval_2: '每 2 分钟',
       backgroundTaskInterval_30: '每 30 分钟',
       backgroundTaskInterval_360: '每 6 小时',
       backgroundTaskRunNow: '立即运行',
@@ -1435,6 +1436,7 @@ const resources = {
       musicPeriod: '时间',
       musicSearchResults: '“{{query}}” 的搜索结果',
       musicDiscoverFailed: '没能读取音乐目录。',
+      musicChartPreparing: '正在准备排行榜…',
       musicDiscoverNoMatch: '没有符合这些条件的音乐。',
       musicFromSource: '来自 {{source}}',
       musicChartGenre: {
@@ -3099,6 +3101,7 @@ const resources = {
       navAdminBackgroundTasks: 'Background tasks',
       backgroundTasksLoadFailed: 'Could not load background tasks.',
       backgroundTaskSchedule: 'Next run',
+      backgroundTaskInterval_2: 'Every 2 min',
       backgroundTaskInterval_30: 'Every 30 min',
       backgroundTaskInterval_360: 'Every 6 hr',
       backgroundTaskRunNow: 'Run now',
@@ -4150,6 +4153,7 @@ const resources = {
       musicPeriod: 'Period',
       musicSearchResults: 'Results for “{{query}}”',
       musicDiscoverFailed: "The music catalogue couldn't be read.",
+      musicChartPreparing: 'Preparing chart…',
       musicDiscoverNoMatch: 'No music matches these filters.',
       musicFromSource: 'From {{source}}',
       musicChartGenre: {

@@ -86,6 +86,7 @@ export interface BookDiscoveryInput {
 }
 
 export interface ResourcePage<T> {
+  pending?: boolean
   results: T[]
   page: number
   totalPages: number

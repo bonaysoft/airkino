@@ -60,8 +60,9 @@ export interface ApiPage<T> {
 }
 
 export async function apiResourcePage<T>(path: string, message: string) {
-  const response = await apiRequest<ApiPage<T>>(path, message)
+  const response = await apiRequest<ApiPage<T> & { pending?: boolean }>(path, message)
   return {
+    ...(response.pending === true ? { pending: true } : {}),
     results: response.items,
     page: response.pagination.page,
     totalPages:

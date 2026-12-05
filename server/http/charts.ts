@@ -143,6 +143,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
       return c.json({ items, pagination: { page: input.page, pageSize: input.pageSize } })
     return c.json({
       items,
+      ...(result.pending ? { pending: true } : {}),
       pagination: {
         page: result.page,
         pageSize: input.pageSize,

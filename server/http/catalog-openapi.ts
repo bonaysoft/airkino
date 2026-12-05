@@ -759,7 +759,13 @@ export function catalogSchemas() {
         },
       },
     },
-    ChartEntryPage: paginated('ChartEntry'),
+    ChartEntryPage: {
+      ...paginated('ChartEntry'),
+      properties: {
+        ...paginated('ChartEntry').properties,
+        pending: { type: 'boolean', description: 'The chart is queued for preparation.' },
+      },
+    },
     MusicChartItem: {
       type: 'object',
       description:

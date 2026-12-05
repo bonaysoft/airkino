@@ -46,9 +46,35 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
             or(gte(musicChartSnapshots.lastReadAt, readSince), ...keepWarm),
           ),
         )
-        .orderBy(asc(musicChartSnapshots.nextRefreshAt))
+        .orderBy(
+          asc(
+            sql`case when ${musicChartSnapshots.refreshedAt} is null and ${musicChartSnapshots.lastReadAt} is not null then 0 else 1 end`,
+          ),
+          asc(musicChartSnapshots.nextRefreshAt),
+        )
         .limit(limit)
       return rows.map(toRecord)
+    },
+
+    async enqueue({ chartId, scope }, id, now) {
+      await db
+        .insert(musicChartSnapshots)
+        .values({
+          id,
+          chartId,
+          scope,
+          entriesJson: [],
+          totalResults: 0,
+          nextRefreshAt: now,
+          lastReadAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [musicChartSnapshots.chartId, musicChartSnapshots.scope],
+          targetWhere: live,
+          set: { lastReadAt: sql`max(coalesce(${musicChartSnapshots.lastReadAt}, 0), ${now})` },
+        })
     },
 
     async markRead({ chartId, scope }, now) {

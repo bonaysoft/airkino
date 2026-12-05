@@ -1,7 +1,7 @@
 import {
   MUSIC_CHART_COUNTRIES,
   MUSIC_CHART_GENRES,
-  type MusicChartGenreKey,
+  MUSIC_DISCOVER_RAIL_GENRES,
   SPOTIFY_CHART_COUNTRIES,
 } from '@shared/music-charts'
 import { sameMusicName } from '@shared/music-names'
@@ -37,13 +37,6 @@ const TOP_CHARTS: Record<ChartKind, MusicChartId> = {
   artists: 'artists-top',
 }
 const GENRE_KEYS = MUSIC_CHART_GENRES.map((genre) => genre.key)
-/** The genres each view shows a rail of. */
-const RAIL_GENRES: Record<DiscoverKind, MusicChartGenreKey[]> = {
-  all: ['pop', 'hip-hop', 'rock', 'rnb'],
-  albums: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'asian', 'jazz', 'classical'],
-  songs: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'dance'],
-  artists: ['pop', 'hip-hop', 'rock', 'rnb', 'electro', 'asian'],
-}
 const RAIL_SIZE = 20
 const GRID_SIZE = 50
 const CARD_WIDTH = 'w-[168px] flex-none snap-start'
@@ -220,7 +213,7 @@ function chartsFor(kind: DiscoverKind, t: TFunction, local: Chart | null): Chart
     kind: 'albums',
   }
   const of = kind === 'all' ? 'albums' : kind
-  const genres = RAIL_GENRES[kind].map(
+  const genres = MUSIC_DISCOVER_RAIL_GENRES[kind].map(
     (key): Chart => ({
       key: `genre-${key}`,
       title: t(`musicChartGenre.${key}`),
@@ -316,8 +309,9 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
     { enabled: visible },
   )
   const items = query.data?.pages[0]?.results ?? []
+  const pending = query.data?.pages[0]?.pending
   if (visible && query.error && chart.fallback) return <ChartRail chart={chart.fallback} eager />
-  if (visible && !query.isPending && items.length === 0) return null
+  if (visible && !query.isPending && !pending && items.length === 0) return null
   const loading = !visible || query.isPending
   return (
     <div ref={containerRef}>
@@ -329,17 +323,23 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
           </Link>
         }
       >
-        {loading
-          ? Array.from({ length: 8 }, (_, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-              <div key={index} className="w-[168px] flex-none">
-                <Skeleton
-                  className={`aspect-square w-full bg-glass ${chart.kind === 'artists' ? 'rounded-full' : 'rounded-[10px]'}`}
-                />
-                <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
-              </div>
-            ))
-          : items.map((item) => <ChartCard key={item.mediaKey} item={item} marks={marks} className={CARD_WIDTH} />)}
+        {pending ? (
+          <p role="status" className="py-6 text-sm text-ink-3">
+            {t('musicChartPreparing')}
+          </p>
+        ) : loading ? (
+          Array.from({ length: 8 }, (_, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
+            <div key={index} className="w-[168px] flex-none">
+              <Skeleton
+                className={`aspect-square w-full bg-glass ${chart.kind === 'artists' ? 'rounded-full' : 'rounded-[10px]'}`}
+              />
+              <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
+            </div>
+          ))
+        ) : (
+          items.map((item) => <ChartCard key={item.mediaKey} item={item} marks={marks} className={CARD_WIDTH} />)
+        )}
       </Rail>
     </div>
   )
@@ -382,6 +382,7 @@ function ChartGrid({
   if (query.isPending) return <AlbumGridSkeleton count={18} />
   if (query.error && fallback) return <ChartGrid chartId={fallback} kind={kind} genre={genre} country={country} />
   if (query.error) return <EmptyList>{t('musicDiscoverFailed')}</EmptyList>
+  if (items.length === 0 && query.data?.pages[0]?.pending) return <EmptyList>{t('musicChartPreparing')}</EmptyList>
   if (items.length === 0) return <EmptyList>{t('musicDiscoverNoMatch')}</EmptyList>
   return (
     <>
@@ -391,7 +392,13 @@ function ChartGrid({
         ))}
       </AlbumGrid>
       <div ref={sentinel} className="flex min-h-10 items-center justify-center pb-10 text-[13px] text-ink-3">
-        {isFetchingNextPage ? t('loadingMore') : hasNextPage ? null : t('noMoreMedia')}
+        {query.data?.pages.at(-1)?.pending
+          ? t('musicChartPreparing')
+          : isFetchingNextPage
+            ? t('loadingMore')
+            : hasNextPage
+              ? null
+              : t('noMoreMedia')}
       </div>
     </>
   )

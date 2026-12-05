@@ -95,7 +95,7 @@ it('continues sibling steps and later tasks after a scheduled failure', async ()
   const repo = repository()
   const execute = vi.fn().mockRejectedValueOnce(new TypeError('upstream failed')).mockResolvedValue(undefined)
   await runCronTasks(repo, execute, idle, 'frequent')
-  expect(execute).toHaveBeenCalledTimes(11)
+  expect(execute).toHaveBeenCalledTimes(10)
   expect(execute).toHaveBeenNthCalledWith(1, 'probe-indexers', 'frequent', expect.any(Object))
   expect(execute).toHaveBeenNthCalledWith(2, 'check-instance-health', 'frequent', expect.any(Object))
   expect(repo.finish).toHaveBeenNthCalledWith(
@@ -236,7 +236,8 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     })
 
     await holdMetadataCooldown(settings, 60, now)
-    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
+    for (const cadence of ['frequent', 'maintenance', 'musicCharts'] as const)
+      await runCronTasks(repository(), execute, gate, cadence)
     for (const taskId of ['refresh-library-metadata', 'sync-external-libraries', 'match-music']) {
       const repo = repository()
       await runManualTask(repo, execute, gate, { type: 'background_task', taskId, runId: 'run' }, trace())
@@ -251,7 +252,8 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     expect(execute).toHaveBeenCalledWith('recover-connector-syncs', 'manual', expect.any(Object))
 
     now += 60_000
-    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
+    for (const cadence of ['frequent', 'maintenance', 'musicCharts'] as const)
+      await runCronTasks(repository(), execute, gate, cadence)
     expect(new Set(airMetaReads)).toEqual(new Set(METADATA_STEPS))
   })
 

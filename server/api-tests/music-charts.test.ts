@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { holdMetadataCooldown } from '@server/usecases/metadata-cooldown'
 import { refreshMusicChartSnapshots } from '@server/usecases/music-charts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -34,7 +35,7 @@ async function signIn(role: 'admin' | 'user'): Promise<string> {
   return sessionCookie(token)
 }
 
-function stubAirMeta(reads: string[]) {
+function stubAirMeta(reads: string[], beforeBatch?: (paths: string[]) => Promise<void>) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -53,6 +54,7 @@ function stubAirMeta(reads: string[]) {
       }
       if (url.pathname === '/v1/batch') {
         const body = JSON.parse(String(init?.body ?? '{}')) as { requests: { path: string }[] }
+        await beforeBatch?.(body.requests.map(({ path }) => path))
         const responses = body.requests.map(({ path }) => {
           if (path.startsWith('/v1/deezer/chart/0/albums')) {
             return {
@@ -294,4 +296,67 @@ describe('music charts served from kept snapshots [spec: music/charts-from-snaps
     })
     expect(airMetaReads).toEqual([])
   })
+})
+
+it('serves concurrent cold requests as pending with zero additional AirMeta reads', async () => {
+  const member = await signIn('user')
+  const deps = createDeps(testEnv())
+  const reads: string[] = []
+  let markStarted!: () => void
+  let releaseBatch!: () => void
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
+  const release = new Promise<void>((resolve) => {
+    releaseBatch = resolve
+  })
+  let blocked = false
+  stubAirMeta(reads, async (paths) => {
+    if (blocked || !paths.some((path) => path.startsWith('/v1/ids/'))) return
+    blocked = true
+    markStarted()
+    await release
+  })
+  const path = '/api/charts/albums-top/entries?genre=152&pageSize=20'
+  const first = request(path, member)
+  await started
+  try {
+    const readsBefore = reads.length
+    const others = await Promise.all(
+      [0, 0, 106, 116, 152].map((genre) =>
+        request(`/api/charts/albums-top/entries?genre=${genre}&pageSize=20`, member),
+      ),
+    )
+    for (const response of others) {
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ items: [], pending: true })
+    }
+    expect(reads).toHaveLength(readsBefore)
+    expect(await deps.musicChartSnapshotsRepo?.get({ chartId: 'albums-top', scope: '106' })).toMatchObject({
+      refreshedAt: null,
+    })
+  } finally {
+    releaseBatch()
+    await first
+  }
+})
+
+it('saves and serves a paid build when cooldown starts during its last upstream read', async () => {
+  const member = await signIn('user')
+  const deps = createDeps(testEnv())
+  const reads: string[] = []
+  stubAirMeta(reads, async (paths) => {
+    if (paths.some((path) => path.startsWith('/v1/ids/'))) await holdMetadataCooldown(deps, 60, Date.now())
+  })
+  const path = '/api/charts/albums-top/entries?genre=152&pageSize=20'
+  const first = await request(path, member)
+  expect(first.status).toBe(200)
+  expect(await first.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }] })
+  reads.length = 0
+  const kept = await request(path, member)
+  expect(await kept.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }] })
+  const cooling = await request('/api/charts/songs-top/entries?genre=113', member)
+  expect(cooling.status).toBe(200)
+  expect(await cooling.json()).toMatchObject({ items: [], pending: true })
+  expect(reads).toEqual([])
 })

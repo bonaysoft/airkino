@@ -1764,6 +1764,7 @@ export interface MusicChartSnapshotRecord extends MusicChartSnapshotKey {
 
 /** Kept snapshots of resolved music charts in D1, so views read locally without asking AirMeta. */
 export interface MusicChartSnapshotsRepo {
+  enqueue(key: MusicChartSnapshotKey, id: string, now: number): Promise<void>
   get(key: MusicChartSnapshotKey): Promise<MusicChartSnapshotRecord | null>
   listDue(
     now: number,

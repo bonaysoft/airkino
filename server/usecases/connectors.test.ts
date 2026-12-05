@@ -305,6 +305,22 @@ describe('syncConnector', () => {
     expect(inserted).toEqual([])
   })
 
+  it('leaves a shared Douban subject pending while another sync owns its match lease', async () => {
+    const { deps, search } = createSyncDeps(
+      [{ sourceId: 'd1', status: 'wish', title: 'Film', aliases: [], year: '2020', markedAt: null }],
+      { Film: [mediaItem(22, 'Film')] },
+    )
+    deps.dispatchLanesRepo = {
+      acquire: vi.fn(async (key: string, leaseOwner: string, updatedAt: string, leaseExpiresAt: string) => ({
+        acquired: false,
+        lane: { key, leaseOwner, updatedAt, leaseExpiresAt, nextAllowedAt: null },
+      })),
+      release: vi.fn(),
+    }
+    await expect(syncConnector(deps, env, 'user-1', 'connector-1')).resolves.toMatchObject({ imported: 0 })
+    expect(search).not.toHaveBeenCalled()
+  })
+
   it('uses the match another sync saved while this one was searching', async () => {
     const { deps, search, inserted } = createSyncDeps(
       [{ sourceId: 'd1', status: 'wish', title: 'Film', aliases: [], year: '2020', markedAt: null }],

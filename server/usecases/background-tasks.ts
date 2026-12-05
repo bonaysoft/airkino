@@ -7,12 +7,15 @@ export const FREQUENT_CRON = '*/30 * * * *'
 // Longer than a Cloudflare Cron or Queue invocation. A killed worker cannot hold the task forever.
 const ACTIVE_TIMEOUT_MS = 30 * 60_000
 
-type Cadence = 'frequent' | 'maintenance'
+export const MUSIC_CHART_CRON = '*/2 * * * *'
+
+type Cadence = 'frequent' | 'maintenance' | 'musicCharts'
 type TaskDefinition<Step extends string> = {
   area: BackgroundTaskArea
   canRunManually: boolean
   frequent?: readonly Step[]
   maintenance?: readonly Step[]
+  musicCharts?: readonly Step[]
   maintenanceRunKey?: string
 }
 
@@ -42,7 +45,7 @@ const tasks = {
   'refresh-music-charts': {
     area: 'discovery',
     canRunManually: true,
-    frequent: ['refresh-music-charts'],
+    musicCharts: ['refresh-music-charts'],
   },
   'deliver-notifications': {
     area: 'system',
@@ -134,11 +137,15 @@ export type BackgroundTaskMode = Cadence | 'manual'
 type TaskAction = (step: BackgroundTaskStep, mode: BackgroundTaskMode, trace: TraceContext) => Promise<unknown>
 
 const definitions = new Map<string, TaskDefinition<BackgroundTaskStep>>(Object.entries(tasks))
-const cadences = ['frequent', 'maintenance'] as const
-const intervals: Record<Cadence, number> = { frequent: 30, maintenance: 360 }
+const cadences = ['frequent', 'maintenance', 'musicCharts'] as const
+const intervals: Record<Cadence, number> = { frequent: 30, maintenance: 360, musicCharts: 2 }
 // Runs queued by the previous release can still arrive with an individual step as their ID.
 const legacySteps = new Set<string>(
-  Array.from(definitions.values()).flatMap((task) => [...(task.frequent ?? []), ...(task.maintenance ?? [])]),
+  Array.from(definitions.values()).flatMap((task) => [
+    ...(task.frequent ?? []),
+    ...(task.maintenance ?? []),
+    ...(task.musicCharts ?? []),
+  ]),
 )
 
 function isLegacyStep(id: string): id is BackgroundTaskStep {

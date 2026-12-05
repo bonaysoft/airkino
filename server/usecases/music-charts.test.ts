@@ -1,7 +1,9 @@
+import { MUSIC_CHART_GENRES, MUSIC_DISCOVER_RAIL_GENRES, SPOTIFY_CHART_COUNTRIES } from '@shared/music-charts'
 import type { MusicChartItem, ResourcePage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import { holdMetadataCooldown } from './metadata-cooldown'
 import {
+  CORE_MUSIC_CHART_SNAPSHOTS,
   MUSIC_CHART_FRESHNESS_MS,
   MUSIC_CHART_SNAPSHOT_SIZE,
   readCountryMusicChart,
@@ -321,6 +323,24 @@ function inMemorySnapshots(): MusicChartSnapshotsRepo & { store: Map<string, Mus
         )
         .sort((a, b) => a.nextRefreshAt - b.nextRefreshAt)
         .slice(0, limit)
+    },
+    async enqueue({ chartId, scope }, id, now) {
+      const key = k(chartId, scope)
+      const existing = store.get(key)
+      if (existing) existing.lastReadAt = now
+      else
+        store.set(key, {
+          id,
+          chartId,
+          scope,
+          entries: [],
+          totalResults: 0,
+          refreshedAt: null,
+          nextRefreshAt: now,
+          lastReadAt: now,
+          lastErrorAt: null,
+          consecutiveFailures: 0,
+        })
     },
     async markRead({ chartId, scope }, now) {
       const row = store.get(k(chartId, scope))
@@ -776,7 +796,7 @@ describe('music chart snapshots and background refresh', () => {
     expect(failedRow?.consecutiveFailures).toBe(1)
     expect(failedRow?.nextRefreshAt).toBe(clock + 60 * 60 * 1000)
 
-    // A batch can report busy while still returning partial results. Keep the last complete snapshot.
+    // Keep a completed build before yielding to the cooldown.
     const busyInBatch = vi.fn(async () => {
       await holdMetadataCooldown({ instanceSettingsRepo: settings }, 120, clock)
       return pageOf([entry('deezer', 'album', 'deezer:album:5')])
@@ -792,9 +812,9 @@ describe('music chart snapshots and background refresh', () => {
         ],
       },
     )
-    expect(afterBatchBusy).toEqual({ refreshed: 0, failed: 0, acquired: true, coolingDown: true })
+    expect(afterBatchBusy).toEqual({ refreshed: 1, failed: 0, acquired: true, coolingDown: true })
     expect(busyInBatch).toHaveBeenCalledTimes(1)
-    expect(repo.store.has('albums-top:5')).toBe(false)
+    expect(repo.store.has('albums-top:5')).toBe(true)
     expect(repo.store.has('albums-top:6')).toBe(false)
   })
 
@@ -824,4 +844,34 @@ describe('music chart snapshots and background refresh', () => {
     }
     await expect(readSpotifyChart(depsWithBusyCovers, { country: 'jp', page: 1, pageSize: 20 })).rejects.toBe(busy)
   })
+})
+
+it('warms the global and genre rails from every Discover tab', () => {
+  expect(CORE_MUSIC_CHART_SNAPSHOTS).toContainEqual({ chartId: 'albums-new', scope: '' })
+  expect(CORE_MUSIC_CHART_SNAPSHOTS).toContainEqual({ chartId: 'songs-country', scope: 'cn' })
+  for (const scope of SPOTIFY_CHART_COUNTRIES) {
+    expect(CORE_MUSIC_CHART_SNAPSHOTS).toContainEqual({ chartId: 'songs-spotify', scope })
+  }
+  for (const kind of ['albums', 'songs', 'artists'] as const) {
+    const chartId = `${kind}-top`
+    expect(CORE_MUSIC_CHART_SNAPSHOTS).toContainEqual({ chartId, scope: '0' })
+    for (const genre of MUSIC_CHART_GENRES.filter(({ key }) => MUSIC_DISCOVER_RAIL_GENRES[kind].includes(key))) {
+      expect(CORE_MUSIC_CHART_SNAPSHOTS).toContainEqual({ chartId, scope: String(genre.id) })
+    }
+  }
+})
+
+it('spends one cold fifty-entry chart per refresh when the next would exceed sixty reads', async () => {
+  const { deps, chart } = depsWith(['deezer'])
+  const result = await refreshMusicChartSnapshots(
+    { ...deps, musicChartSnapshotsRepo: inMemorySnapshots() },
+    {
+      core: [
+        { chartId: 'albums-top', scope: '0' },
+        { chartId: 'songs-top', scope: '0' },
+      ],
+    },
+  )
+  expect(result.refreshed).toBe(1)
+  expect(chart).toHaveBeenCalledTimes(1)
 })

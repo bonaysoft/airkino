@@ -91,7 +91,7 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     { path: 'songs-country/entries?country=us', provider: 'applemusic', nested: false, retryAfter: '35' },
     { path: 'songs-top/entries', provider: 'deezer', nested: true, retryAfter: '60' },
     { path: 'songs-spotify/entries?country=us', provider: 'kworb', nested: false, retryAfter: '35' },
-  ])('returns metadata-busy when AirMeta refuses a $provider chart read', async ({
+  ])('returns a pending chart when AirMeta refuses a $provider chart read', async ({
     path,
     provider,
     nested,
@@ -110,9 +110,8 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     vi.stubGlobal('fetch', fetch)
 
     const response = await request(`/api/charts/${path}`, cookie)
-    expect(response.status).toBe(503)
-    expect(response.headers.get('Retry-After')).toBe(retryAfter)
-    expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ items: [], pending: true })
   })
 
   it('tells the member metadata is busy, with when to try again, after asking AirMeta once', async () => {

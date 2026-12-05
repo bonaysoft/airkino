@@ -9,6 +9,7 @@ import { continueTrace } from '@server/observability/trace'
 import {
   type BackgroundTaskMessage,
   FREQUENT_CRON,
+  MUSIC_CHART_CRON,
   runCronTasks,
   runManualTask,
 } from '@server/usecases/background-tasks'
@@ -62,7 +63,11 @@ export default {
           deps.backgroundTasksRepo,
           backgroundTaskAction(env),
           metadataCooldownGate(deps),
-          controller.cron === FREQUENT_CRON ? 'frequent' : 'maintenance',
+          controller.cron === MUSIC_CHART_CRON
+            ? 'musicCharts'
+            : controller.cron === FREQUENT_CRON
+              ? 'frequent'
+              : 'maintenance',
         )
       }),
     )
