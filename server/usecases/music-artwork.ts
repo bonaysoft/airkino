@@ -271,7 +271,7 @@ export function missingRecord(subjectKey: string, now: number): MusicArtworkReco
 }
 
 function metadataReadOptions(options?: ArtworkReadOptions): MetadataReadOptions | undefined {
-  return options?.signal ? { signal: options.signal } : undefined
+  return options?.signal || options?.onBusy ? { signal: options.signal, onBusy: options.onBusy } : undefined
 }
 
 /** A cover with Deezer's art in front, the Cover Art Archive's kept for the back. */
