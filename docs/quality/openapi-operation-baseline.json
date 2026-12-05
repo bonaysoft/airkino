@@ -3399,6 +3399,20 @@
               "minLength": 1,
               "pattern": "^musicbrainz:release-group:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
             }
+          },
+          {
+            "name": "edition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "embed",
+                "link"
+              ],
+              "default": "embed",
+              "description": "link leaves the preferred edition out (preferredEdition is null and aliases are empty) and links to it as links.preferredEdition, so the album is read in one MusicBrainz request."
+            }
           }
         ],
         "responses": {
