@@ -220,6 +220,42 @@ describe('Open Library book provider', () => {
     })
   })
 
+  it('reads covers and authors from a subject listing, which names them cover_id and authors', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse({
+        work_count: 2,
+        works: [
+          {
+            key: '/works/OL138052W',
+            title: "Alice's Adventures in Wonderland",
+            cover_id: 10527843,
+            authors: [{ key: '/authors/OL22098A', name: 'Lewis Carroll' }, {}],
+            first_publish_year: 1865,
+          },
+          { key: '/works/OL1W', title: 'No cover', cover_id: null },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    const page = await discoverBooks({
+      mode: 'subject',
+      subject: 'science_fiction',
+      page: 1,
+      pageSize: 20,
+      period: 'daily',
+    })
+
+    expect(String(fetch.mock.calls[0][0])).toContain('/subjects/science_fiction.json')
+    expect(page.results[0]).toMatchObject({
+      mediaKey: 'openlibrary:work:OL138052W',
+      authors: ['Lewis Carroll'],
+      firstPublishYear: 1865,
+      coverUrl: 'https://covers.openlibrary.org/b/id/10527843-M.jpg',
+    })
+    expect(page.results[1]).toMatchObject({ authors: [], coverUrl: null, firstPublishYear: null })
+  })
+
   it('rejects incomplete pagination instead of publishing invented book totals', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ docs: [] })))
     await expect(searchBooks('book')).rejects.toMatchObject({ status: 502 })
