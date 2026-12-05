@@ -97,18 +97,18 @@ test('books have one clean address, and a book Open Library does not know is got
       })
       .toBe('online')
 
-    // An earlier spec may have left the Worker's cloud listing cached without Open Library; it
-    // expires within a minute, after which books are read from this spec's mirror.
+    // An earlier spec may have left the Worker's cloud listing cached without Open Library, and
+    // meanwhile books are read from openlibrary.org itself, where this work is titled 三体. The
+    // listing expires within a minute; wait until the work is read from this spec's mirror.
     await expect
       .poll(
-        async () =>
-          (await api.get(`/api/catalog/books/${encodeURIComponent(`openlibrary:work:${THREE_BODY}`)}`)).status(),
-        {
-          timeout: 90_000,
-          intervals: [3_000],
+        async () => {
+          const response = await api.get(`/api/catalog/books/${encodeURIComponent(`openlibrary:work:${THREE_BODY}`)}`)
+          return response.ok() ? ((await response.json()) as { title?: string }).title : response.status()
         },
+        { timeout: 90_000, intervals: [3_000] },
       )
-      .toBe(200)
+      .toBe('The Three-Body Problem')
 
     // 三体's ISBN and Douban addresses move to its Open Library work, in place.
     for (const address of [THREE_BODY_ISBN, 'douban-2567698']) {
