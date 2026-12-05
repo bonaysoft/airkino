@@ -6,8 +6,8 @@ import {
   type ZpanTokens,
 } from '@server/usecases/ports'
 
-/** What Airkino asks a ZPan user to approve: reading and writing files in one workspace, kept while offline. */
-export const ZPAN_OAUTH_SCOPE = 'offline_access objects:read objects:create'
+/** What Airkino asks a ZPan user to approve: reading and writing files and checking quota in one workspace, kept while offline. */
+export const ZPAN_OAUTH_SCOPE = 'offline_access objects:read objects:create quota:read'
 
 interface ZpanAuthorizationServer {
   authorizationEndpoint: string

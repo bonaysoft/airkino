@@ -27,6 +27,27 @@ describe('ZPan storage gateway', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('reads the workspace quota from GET /api/quotas/me, returning null when there is no limit [spec: storages/zpan-quota]', async () => {
+    let quotaResponse = Response.json({ quota: 5_000, used: 2_100 })
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      expect(url).toBe('https://zpan.example.test/api/quotas/me')
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer zpan-access-token')
+      return quotaResponse
+    })
+    const gateway = createZpanStorageGateway(fetchMock as typeof fetch)
+
+    expect(await gateway.readQuota?.(baseConfig)).toEqual({ totalBytes: 5_000, usedBytes: 2_100 })
+    quotaResponse = Response.json({ quota: 10 })
+    expect(await gateway.readQuota?.(baseConfig)).toEqual({ totalBytes: 10, usedBytes: 0 })
+    quotaResponse = Response.json({ quota: 0, used: 2_100 })
+    expect(await gateway.readQuota?.(baseConfig)).toBeNull()
+    quotaResponse = Response.json({ invalid: true })
+    await expect(gateway.readQuota?.(baseConfig)).rejects.toThrow('ZPan quota response is invalid.')
+    quotaResponse = new Response('denied', { status: 403 })
+    await expect(gateway.readQuota?.(baseConfig)).rejects.toThrow('ZPan quota failed (HTTP 403)')
+  })
+
   it('creates multipart upload session, re-presigns parts, completes, and aborts', async () => {
     const listedFolders: string[] = []
     const createdFolders: string[] = []
