@@ -198,20 +198,20 @@ export function CapacityLegend({ usage, sizes = false }: { usage?: StorageUsage;
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
 
-/** The decimal (10³) unit a size reads in, the way drives state their quota. */
+/** The binary (1024) unit a size reads in, matching how drives (ZPan, Google Drive, OneDrive) state their quota. */
 function sizeUnit(bytes: number): number {
   let unit = 0
-  while (unit < SIZE_UNITS.length - 1 && bytes >= 1000 ** (unit + 1)) unit += 1
+  while (unit < SIZE_UNITS.length - 1 && bytes >= 1024 ** (unit + 1)) unit += 1
   return unit
 }
 
 function sizeAmount(bytes: number, unit: number): string {
-  const value = bytes / 1000 ** unit
+  const value = bytes / 1024 ** unit
   const digits = unit === 0 || value >= 100 ? 0 : value >= 1 ? 1 : 2
   return Number(value.toFixed(digits)).toLocaleString('en-US', { maximumFractionDigits: digits })
 }
 
-/** A size in decimal units: `2.1 TB`, `150 GB`, `0 B`. */
+/** A size in binary units displayed with conventional labels: `2.1 TB`, `600 GB`, `0 B`. */
 export function formatSize(bytes: number): string {
   const unit = sizeUnit(Math.max(0, bytes))
   return `${sizeAmount(Math.max(0, bytes), unit)} ${SIZE_UNITS[unit]}`
