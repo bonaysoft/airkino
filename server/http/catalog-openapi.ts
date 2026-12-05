@@ -155,7 +155,13 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('country', { type: 'string', enum: [...MUSIC_CHART_COUNTRIES] }),
       language,
       page,
-      pageSize,
+      query('pageSize', {
+        type: 'integer',
+        minimum: 1,
+        maximum: 60,
+        default: 20,
+        description: 'Music charts support at most 50 entries per page.',
+      }),
     ]
   if (['getMovie', 'getSeries', 'listMovieWatchLinks', 'listSeriesWatchLinks'].includes(operationId)) {
     return [language, query('watchRegion', { type: 'string', pattern: '^[A-Z]{2}$', default: 'US' })]
@@ -791,15 +797,18 @@ export function catalogSchemas() {
         pageKey: {
           type: 'string',
           description:
-            'The MusicBrainz key of what the entry is (a song’s recording, an album’s release group, an artist), or its source’s key while AirMeta has not matched it.',
+            'The MusicBrainz key of what the entry is (a song’s recording, an album’s release group, an artist), or its source’s key while AirMeta has not matched it. Unmatched ListenBrainz albums link to their MusicBrainz release.',
           pattern:
-            '^(musicbrainz:(recording|release-group|artist):[0-9a-f-]{36}|(deezer|applemusic):(album|track|artist):\\d+|spotify:track:[A-Za-z0-9]{22})$',
+            '^(musicbrainz:(recording|release|release-group|artist):[0-9a-f-]{36}|(deezer|applemusic):(album|track|artist):\\d+|spotify:track:[A-Za-z0-9]{22})$',
         },
         title: string,
         artist: { type: ['string', 'null'] },
         albumTitle: { type: ['string', 'null'] },
         releaseType: { type: ['string', 'null'], enum: ['album', 'ep', 'single', null] },
         releaseDate: { type: ['string', 'null'], format: 'date' },
+        rank: { type: 'integer', minimum: 1 },
+        releaseMbid: { type: ['string', 'null'], format: 'uuid' },
+        listenCount: { type: ['integer', 'null'], minimum: 0 },
         explicit: { type: 'boolean' },
         imageUrl: { type: ['string', 'null'], format: 'uri' },
         thumbnailUrl: { type: ['string', 'null'], format: 'uri' },

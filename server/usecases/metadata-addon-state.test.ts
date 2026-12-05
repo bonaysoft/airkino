@@ -95,8 +95,11 @@ describe('add-on state', () => {
     await expect(addonSources(depsWith(null, [record('googlebooks', false)]), 'googlebooks')).resolves.toBeNull()
   })
 
-  it('requires AirMeta for ListenBrainz charts', async () => {
+  it('requires AirMeta for ListenBrainz charts [spec: music/charts-through-airmeta]', async () => {
     await expect(addonSources(depsWith(null), 'listenbrainz')).resolves.toBeNull()
+    await expect(addonSources(depsWith(['listenbrainz']), 'listenbrainz')).resolves.toEqual({
+      listenbrainz: 'https://airmeta.test/v1/listenbrainz',
+    })
   })
 
   it('reads a source without a switch even while the stored settings cannot be read', async () => {
