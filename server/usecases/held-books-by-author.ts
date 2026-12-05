@@ -40,14 +40,16 @@ export async function listHeldBooksByAuthor(deps: Deps, userId: string, id: stri
   })
   const repo = deps.bookIdentitiesRepo
   const kept = new Map(((await repo?.list(otherKeys)) ?? []).map((record) => [record.mediaKey, record]))
-  const due = otherKeys.filter((key) => {
-    const record = kept.get(key)
-    return !record || (record.retryAt > 0 && record.retryAt <= Date.now())
-  })
+  const douban = identity.doubanIds.size > 0 && otherKeys.length > 0 ? await doubanBase(deps) : null
+  const needsDouban = (match: BookIdentityRecord) =>
+    Boolean(douban && deps.bookAddons && match.doubanAuthorIds === null && !workKeys.has(match.workKey ?? ''))
+  const isDue = (record: BookIdentityRecord | undefined, now: number) =>
+    !record || (record.retryAt > 0 ? record.retryAt <= now : needsDouban(record))
+  const due = otherKeys.filter((key) => isDue(kept.get(key), Date.now()))
   if (due.length && (await metadataCooldownUntil(deps, Date.now())) === null) {
-    await keepBookIdentities(deps, due.slice(0, 8), kept)
+    await keepBookIdentities(deps, due.slice(0, 8), kept, douban, needsDouban, isDue)
     if (due.length > 8) {
-      deps.defer?.(() => keepBookIdentities(deps, due.slice(8, 16), new Map()))
+      deps.defer?.(() => keepBookIdentities(deps, due.slice(8, 16), new Map(), douban, needsDouban, isDue))
     }
   }
   return candidates.filter(({ mediaKey }) => {
@@ -60,19 +62,25 @@ export async function listHeldBooksByAuthor(deps: Deps, userId: string, id: stri
   })
 }
 
-async function keepBookIdentities(deps: Deps, keys: string[], kept: Map<string, BookIdentityRecord>) {
+async function keepBookIdentities(
+  deps: Deps,
+  keys: string[],
+  kept: Map<string, BookIdentityRecord>,
+  douban: string | null,
+  needsDouban: (record: BookIdentityRecord) => boolean,
+  isDue: (record: BookIdentityRecord | undefined, now: number) => boolean,
+) {
   const repo = deps.bookIdentitiesRepo
   if ((await metadataCooldownUntil(deps, Date.now())) !== null) return
   const release = await claimMetadataRead(deps.dispatchLanesRepo, 'book-identities')
   if (!release) return
   try {
     for (const record of (await repo?.list(keys)) ?? []) kept.set(record.mediaKey, record)
-    const douban = await doubanBase(deps)
     for (const mediaKey of keys) {
       const now = Date.now()
       if ((await metadataCooldownUntil(deps, now)) !== null) break
       const previous = kept.get(mediaKey)
-      if (previous && (previous.retryAt === 0 || previous.retryAt > now)) continue
+      if (!isDue(previous, now)) continue
       const key = parseMediaKey(mediaKey)
       if (!key) continue
       const isbn = key.provider === 'isbn'
@@ -84,13 +92,13 @@ async function keepBookIdentities(deps: Deps, keys: string[], kept: Map<string, 
         updatedAt: now,
       }
       try {
-        if (isbn && !record.workKey) {
+        if (isbn && !record.workKey && (!previous || previous.retryAt > 0)) {
           const match = await deps.bookIds?.match({ source: 'isbn', id: key.id })
           if (match?.openLibraryWork) {
             record.workKey = buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: match.openLibraryWork })
           } else if (match === undefined && deps.bookIds) record.retryAt = now + 3_600_000
         }
-        if (douban && deps.bookAddons && record.doubanAuthorIds === null) {
+        if (douban && deps.bookAddons && needsDouban(record)) {
           const book = isbn
             ? await deps.bookAddons.doubanByIsbn(douban, key.id)
             : await deps.bookAddons.doubanBook(douban, key.id)

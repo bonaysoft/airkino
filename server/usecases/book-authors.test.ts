@@ -302,7 +302,7 @@ describe('authors told apart by id [spec: books/author-by-id]', () => {
     const books = await listHeldBooksByAuthor(withLibrary(deps, library), 'user-1', 'OL7044246A')
     expect(books.map((book) => book.mediaKey)).toEqual(['isbn:book:9787536692930', 'isbn:book:9787229100605'])
     expect(deps.bookIds?.match).toHaveBeenCalledTimes(3)
-    expect(deps.bookAddons?.doubanByIsbn).toHaveBeenCalledTimes(3)
+    expect(deps.bookAddons?.doubanByIsbn).toHaveBeenCalledTimes(2)
     vi.mocked(deps.bookIds!.match).mockClear()
     vi.mocked(deps.bookAddons!.doubanByIsbn).mockClear()
     expect(await listHeldBooksByAuthor(withLibrary(deps, library), 'user-1', 'OL7044246A')).toEqual(books)
