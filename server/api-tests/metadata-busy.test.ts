@@ -88,19 +88,21 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
   })
 
   it.each([
-    { path: 'songs-country/entries?country=us', provider: 'applemusic', nested: false, retryAfter: '35' },
-    { path: 'songs-top/entries', provider: 'deezer', nested: true, retryAfter: '60' },
-    { path: 'songs-spotify/entries?country=us', provider: 'kworb', nested: false, retryAfter: '35' },
-  ])('backs off when AirMeta refuses a $provider chart read', async ({ path, provider, nested, retryAfter }) => {
+    { path: 'songs-country/entries?country=us', provider: 'applemusic' },
+    { path: 'songs-top/entries', provider: 'deezer' },
+    { path: 'songs-spotify/entries?country=us', provider: 'kworb' },
+  ])('backs off when AirMeta refuses a $provider chart read', async ({ path, provider }) => {
     const cookie = await signInMember()
     const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = new URL(input.toString())
       if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: provider }] })
-      expect(url.pathname).toBe('/v1/batch')
-      expect(init?.body).toContain(`/v1/${provider}/`)
-      return nested
-        ? Response.json({ responses: [{ status: 429, body: null }] })
-        : new Response(null, { status: 429, headers: { 'Retry-After': retryAfter } })
+      if (provider === 'kworb') {
+        expect(url.pathname).toBe('/v1/batch')
+        expect(init?.body).toContain('/v1/kworb/')
+      } else {
+        expect(url.pathname).toBe(`/v1/charts/${provider}/tracks`)
+      }
+      return new Response(null, { status: 429, headers: { 'Retry-After': '35' } })
     })
     vi.stubGlobal('fetch', fetch)
 

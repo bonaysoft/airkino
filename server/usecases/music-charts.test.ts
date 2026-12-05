@@ -64,12 +64,6 @@ describe('music charts [spec: music/charts-from-deezer]', () => {
     expect(chart).toHaveBeenCalledWith(query)
   })
 
-  it('reads nothing when AirMeta does not serve Deezer', async () => {
-    const { deps, chart } = depsWith(['musicbrainz'])
-    await expect(buildDeezerChart(deps, query)).rejects.toMatchObject({ status: 503, code: 'DEEZER_UNAVAILABLE' })
-    expect(chart).not.toHaveBeenCalled()
-  })
-
   it('reports an unreachable AirMeta as a provider failure', async () => {
     const { deps } = depsWith(
       ['deezer'],
@@ -93,15 +87,6 @@ describe('country music charts [spec: music/charts-by-country]', () => {
     const { deps, chart } = countryDeps(['applemusic'])
     await expect(buildCountryChart(deps, country)).resolves.toEqual(PAGE)
     expect(chart).toHaveBeenCalledWith(country)
-  })
-
-  it('reads nothing when AirMeta does not serve Apple Music', async () => {
-    const { deps, chart } = countryDeps(['deezer'])
-    await expect(buildCountryChart(deps, country)).rejects.toMatchObject({
-      status: 503,
-      code: 'APPLE_MUSIC_UNAVAILABLE',
-    })
-    expect(chart).not.toHaveBeenCalled()
   })
 
   it('reports an unreachable AirMeta as a provider failure', async () => {
@@ -181,67 +166,6 @@ const pageOf = (results: MusicChartItem[]) => ({ results, page: 1, totalPages: 1
 describe('chart entries by their MusicBrainz ids [spec: music/chart-links-by-id]', () => {
   const matched = { musicbrainz: MBID, title: null, artist: null }
 
-  it('keys each entry by the MusicBrainz id AirMeta matched it to, read in one batch, else by its source id', async () => {
-    const items = [
-      entry('deezer', 'track', 'deezer:track:3135556'),
-      entry('deezer', 'album', 'deezer:album:302127'),
-      entry('deezer', 'artist', 'deezer:artist:27'),
-      entry('deezer', 'track', 'deezer:track:9'),
-      entry('deezer', 'album', 'deezer:album:10'),
-    ]
-    const match = vi.fn(async () => [matched, matched, matched, { musicbrainz: null, title: null, artist: null }, null])
-    const deps = {
-      ...depsWith(
-        ['deezer'],
-        vi.fn(async () => pageOf(items)),
-      ).deps,
-      musicIds: { match },
-    }
-    const page = await buildDeezerChart(deps, query)
-    expect(match).toHaveBeenCalledTimes(1)
-    expect(match).toHaveBeenCalledWith(
-      [
-        { source: 'deezer', type: 'track', id: '3135556', title: 'deezer:track:3135556 title', artist: 'Daft Punk' },
-        { source: 'deezer', type: 'album', id: '302127', title: 'deezer:album:302127 title', artist: 'Daft Punk' },
-        { source: 'deezer', type: 'artist', id: '27', title: 'deezer:artist:27 title' },
-        { source: 'deezer', type: 'track', id: '9', title: 'deezer:track:9 title', artist: 'Daft Punk' },
-        { source: 'deezer', type: 'album', id: '10', title: 'deezer:album:10 title', artist: 'Daft Punk' },
-      ],
-      { onBusy: expect.any(Function) },
-    )
-    expect(page.results.map((item) => item.pageKey)).toEqual([
-      `musicbrainz:recording:${MBID.recording}`,
-      `musicbrainz:release-group:${MBID.releaseGroup}`,
-      `musicbrainz:artist:${MBID.artist}`,
-      'deezer:track:9',
-      'deezer:album:10',
-    ])
-    const releases = await buildChartSnapshot(deps, { chartId: 'albums-new', scope: ':1:20' })
-    expect(releases.results).toEqual([])
-  })
-
-  it("keys Apple Music's entries likewise, and shows the chart while AirMeta cannot match", async () => {
-    const items = [entry('applemusic', 'album', 'applemusic:album:1')]
-    const chart = vi.fn(async () => pageOf(items))
-    const base = depsWith(['applemusic']).deps
-    const matchedDeps = { ...base, musicCountryCharts: { chart }, musicIds: { match: vi.fn(async () => [matched]) } }
-    const country = { country: 'us', kind: 'albums', page: 1, pageSize: 20 } as const
-    expect((await buildCountryChart(matchedDeps, country)).results[0]?.pageKey).toBe(
-      `musicbrainz:release-group:${MBID.releaseGroup}`,
-    )
-    const failing = {
-      ...matchedDeps,
-      musicIds: {
-        match: vi.fn(async () => {
-          throw new Error('AirMeta down')
-        }),
-      },
-    }
-    expect((await buildCountryChart(failing, country)).results[0]?.pageKey).toBe('applemusic:album:1')
-    const without = { ...base, musicCountryCharts: { chart } }
-    expect((await buildCountryChart(without, country)).results[0]?.pageKey).toBe('applemusic:album:1')
-  })
-
   it("matches a Spotify chart's songs by Spotify id and hands the cover step each song's album", async () => {
     const songs = [
       entry('kworb', 'track', 'spotify:track:4GvJskA0Jn4NorP2YWxuaf'),
@@ -271,57 +195,6 @@ describe('chart entries by their MusicBrainz ids [spec: music/chart-links-by-id]
     // A cover step that fails leaves the songs without covers rather than the chart unread.
     covers.mockRejectedValueOnce(new Error('AirMeta down'))
     expect((await buildSpotifyChart(deps, { country: 'jp', page: 1, pageSize: 20 })).results).toHaveLength(2)
-  })
-
-  it('asks nothing for an entry whose key names no source AirMeta maps', async () => {
-    const match = vi.fn(async () => [])
-    const items = [entry('deezer', 'track', 'other:track:1')]
-    const deps = {
-      ...depsWith(
-        ['deezer'],
-        vi.fn(async () => pageOf(items)),
-      ).deps,
-      musicIds: { match },
-    }
-    expect((await buildDeezerChart(deps, query)).results[0]?.pageKey).toBe('other:track:1')
-    expect(match).not.toHaveBeenCalled()
-  })
-})
-
-describe('artist photos on a chart [spec: music/artist-photo-deezer-first]', () => {
-  it("keeps Deezer's photo, and shows fanart.tv's only for a matched artist Deezer has none of", async () => {
-    const withPhoto = { ...entry('deezer', 'artist', 'deezer:artist:1'), thumbnailUrl: 'https://cdn/1.jpg' }
-    const items = [
-      withPhoto,
-      entry('deezer', 'artist', 'deezer:artist:2'),
-      entry('deezer', 'artist', 'deezer:artist:3'),
-    ]
-    const other = { ...MBID, artist: '9fff2f8a-21e6-47de-a2b8-7f449929d43f' }
-    const match = vi.fn(async () => [
-      { musicbrainz: MBID, title: null, artist: null },
-      { musicbrainz: other, title: null, artist: null },
-      null,
-    ])
-    const fanartArtist = vi.fn(async (_target: unknown, mbid: string) => ({
-      backgroundUrl: null,
-      photoUrl: `https://fanart/${mbid}.jpg`,
-    }))
-    const deps = {
-      ...depsWith(
-        ['deezer', 'fanart'],
-        vi.fn(async () => pageOf(items)),
-      ).deps,
-      musicIds: { match },
-      metadataSettingsRepo: { listAddons: async () => [] } as never,
-      metadataAddons: { fanartArtist } as never,
-    }
-    const page = await buildDeezerChart(deps, { ...query, kind: 'artists' })
-    expect(page.results.map((item) => item.thumbnailUrl)).toEqual([
-      'https://cdn/1.jpg',
-      `https://fanart/${other.artist}.jpg`,
-      null,
-    ])
-    expect(fanartArtist).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -482,6 +355,29 @@ describe('music chart snapshots and background refresh', () => {
     expect(chart).toHaveBeenCalledWith({ ...query, pageSize: MUSIC_CHART_SNAPSHOT_SIZE })
     expect(await readMusicChart(options, { ...query, pageSize: 50 })).toMatchObject({ results: [item] })
     expect(chart).toHaveBeenCalledOnce()
+  })
+
+  it('rechecks missing MBIDs after an hour and then resumes the chart cadence', async () => {
+    const item = entry('deezer', 'album', 'deezer:album:1')
+    const resolved = { ...item, pageKey: `musicbrainz:release-group:${MBID.releaseGroup}` }
+    const { options, repo, chart } = fixture(vi.fn(async () => pageOf([item])))
+    await readMusicChart(options, query)
+    const snapshot = await repo.get(key)
+    const due = (snapshot?.refreshedAt ?? 0) + 3_600_000
+    expect(snapshot?.nextRefreshAt).toBe(due)
+    expect(await refreshMusicChartSnapshots(options, { now: () => due - 1 })).toMatchObject({ refreshed: 0 })
+    chart.mockResolvedValueOnce(pageOf([resolved]))
+    expect(await refreshMusicChartSnapshots(options, { now: () => due })).toMatchObject({ refreshed: 1 })
+    expect(await repo.get(key)).toMatchObject({ entries: [resolved], nextRefreshAt: due + 86_400_000 })
+    expect(chart).toHaveBeenCalledTimes(2)
+  })
+
+  it('expires a cold chart build lease after one minute', async () => {
+    const { options, acquire } = fixture()
+    await readMusicChart(options, query)
+    const [[lane, , start, expires]] = acquire.mock.calls
+    expect(lane).toBe('chart-list:albums-top:0')
+    expect(Date.parse(expires) - Date.parse(start)).toBe(60_000)
   })
 
   it('keeps the completed build when cooldown starts during the last read', async () => {

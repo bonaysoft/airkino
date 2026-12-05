@@ -11,18 +11,23 @@ test('opens a cold Discover chart with its titles and artwork [spec: music/chart
       response.end(JSON.stringify({ providers: [{ id: 'deezer', name: 'Deezer', basePath: '/v1/deezer' }] }))
       return
     }
-    if (request.url === '/v1/batch') {
-      const chunks: Buffer[] = []
-      for await (const chunk of request) chunks.push(chunk)
-      const { requests } = JSON.parse(Buffer.concat(chunks).toString()) as { requests: { path: string }[] }
-      upstream.push(...requests.map(({ path }) => path))
+    if (request.url?.startsWith('/v1/charts/deezer/artists?')) {
+      upstream.push(request.url)
       response.end(
         JSON.stringify({
-          responses: requests.map(({ path }) =>
-            path.startsWith('/v1/deezer/chart/0/artists')
-              ? { status: 200, body: { data: [{ id: 399, name: 'Radiohead', type: 'artist', picture_big: cover }] } }
-              : { status: 429, body: null },
-          ),
+          items: [
+            {
+              rank: 1,
+              id: '399',
+              title: null,
+              artist: 'Radiohead',
+              source: 'deezer',
+              type: 'artist',
+              imageUrl: cover,
+              musicbrainz: null,
+            },
+          ],
+          pagination: { page: 1, pageSize: 50, total: 1, totalPages: 1 },
         }),
       )
       return

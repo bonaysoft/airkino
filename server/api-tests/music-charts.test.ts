@@ -52,79 +52,57 @@ function stubAirMeta(reads: string[], beforeBatch?: (paths: string[]) => Promise
           ],
         })
       }
+      if (url.pathname.startsWith('/v1/charts/')) {
+        const override = await beforeBatch?.([url.pathname + url.search])
+        if (override) return override
+        const source = url.pathname.split('/')[3]
+        const row = (id: string, title: string, artist: string, imageUrl: string, mbid?: string) => ({
+          source,
+          type: 'album',
+          id,
+          title,
+          artist,
+          imageUrl,
+          musicbrainz: mbid ? { recording: null, releaseGroup: mbid, artist: null } : null,
+        })
+        const items =
+          url.pathname === '/v1/charts/applemusic/albums' && url.searchParams.get('country') === 'us'
+            ? [
+                row(
+                  '1440857781',
+                  'GNX',
+                  'Kendrick Lamar',
+                  'https://mzstatic.test/gnx/100x100bb.jpg',
+                  RELEASE_GROUP_MBID,
+                ),
+                row('1440857782', 'Other', 'Kendrick Lamar', 'https://mzstatic.test/other/100x100bb.jpg'),
+              ]
+            : url.pathname !== '/v1/charts/deezer/albums'
+              ? null
+              : url.searchParams.get('genre') === '152'
+                ? [
+                    row('9001', 'OK Computer', 'Radiohead', 'https://cdn.deezer.test/ok-500.jpg', RELEASE_GROUP_MBID),
+                    row('9002', 'Kid A', 'Radiohead', 'https://cdn.deezer.test/kid-a-500.jpg'),
+                  ]
+                : [
+                    row(
+                      '302127',
+                      'Discovery',
+                      'Daft Punk',
+                      'https://cdn.deezer.test/discovery-500.jpg',
+                      RELEASE_GROUP_MBID,
+                    ),
+                    row('302128', 'Homework', 'Daft Punk', 'https://cdn.deezer.test/homework-500.jpg'),
+                  ]
+        if (!items) return new Response(null, { status: 404 })
+        return Response.json({
+          items: items.map((item, index) => ({ ...item, rank: index + 1 })),
+          pagination: { page: 1, pageSize: 50, total: items.length, totalPages: 1 },
+        })
+      }
       if (url.pathname === '/v1/batch') {
         const body = JSON.parse(String(init?.body ?? '{}')) as { requests: { path: string }[] }
-        const override = await beforeBatch?.(body.requests.map(({ path }) => path))
-        if (override) return override
         const responses = body.requests.map(({ path }) => {
-          if (path.startsWith('/v1/deezer/chart/0/albums')) {
-            return {
-              status: 200,
-              body: {
-                total: 2,
-                data: [
-                  {
-                    id: 302127,
-                    type: 'album',
-                    title: 'Discovery',
-                    record_type: 'album',
-                    release_date: '2001-03-07',
-                    cover_big: 'https://cdn.deezer.test/discovery-500.jpg',
-                    cover_xl: 'https://cdn.deezer.test/discovery-1000.jpg',
-                    artist: { id: 27, name: 'Daft Punk' },
-                  },
-                  {
-                    id: 302128,
-                    type: 'album',
-                    title: 'Homework',
-                    record_type: 'album',
-                    release_date: '1997-01-20',
-                    cover_big: 'https://cdn.deezer.test/homework-500.jpg',
-                    cover_xl: 'https://cdn.deezer.test/homework-1000.jpg',
-                    artist: { id: 27, name: 'Daft Punk' },
-                  },
-                ],
-              },
-            }
-          }
-          if (path.startsWith('/v1/deezer/chart/152/albums')) {
-            return {
-              status: 200,
-              body: {
-                total: 1,
-                data: [
-                  {
-                    id: 9001,
-                    type: 'album',
-                    title: 'OK Computer',
-                    record_type: 'album',
-                    release_date: '1997-05-21',
-                    cover_big: 'https://cdn.deezer.test/ok-500.jpg',
-                    cover_xl: 'https://cdn.deezer.test/ok-1000.jpg',
-                    artist: { id: 399, name: 'Radiohead' },
-                  },
-                ],
-              },
-            }
-          }
-          if (path.startsWith('/v1/applemusic/us/music/most-played/100/albums.json')) {
-            return {
-              status: 200,
-              body: {
-                feed: {
-                  results: [
-                    {
-                      id: '1440857781',
-                      name: 'GNX',
-                      artistName: 'Kendrick Lamar',
-                      releaseDate: '2024-11-22',
-                      artworkUrl100: 'https://mzstatic.test/gnx/100x100bb.jpg',
-                    },
-                  ],
-                },
-              },
-            }
-          }
           if (path.startsWith('/v1/kworb/spotify/country/jp_daily.html')) {
             return {
               status: 200,
@@ -146,9 +124,6 @@ function stubAirMeta(reads: string[], beforeBatch?: (paths: string[]) => Promise
                 ],
               },
             }
-          }
-          if (path.startsWith('/v1/ids/deezer/album/302127')) {
-            return { status: 200, body: { musicbrainz: { releaseGroup: RELEASE_GROUP_MBID } } }
           }
           if (path.startsWith('/v1/ids/spotify/track/4GvJskA0Jn4NorP2YWxuaf')) {
             return {
@@ -281,7 +256,7 @@ it('shares the list build across identical cold requests while another chart can
   })
   let chartReads = 0
   stubAirMeta(reads, async (paths) => {
-    if (!paths.some((path) => path.startsWith('/v1/deezer/chart/152/albums'))) return
+    if (!paths.some((path) => path.startsWith('/v1/charts/deezer/albums?genre=152'))) return
     chartReads += 1
     markStarted()
     await release
@@ -299,7 +274,7 @@ it('shares the list build across identical cold requests while another chart can
   }
   for (const response of await Promise.all([first, ...sameChart])) {
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }] })
+    expect(await response.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }, expect.any(Object)] })
   }
   expect(chartReads).toBe(1)
 })
@@ -309,70 +284,47 @@ it('saves and serves a paid list when another request starts the cooldown', asyn
   const deps = createDeps(testEnv())
   const reads: string[] = []
   stubAirMeta(reads, async (paths) => {
-    if (paths.some((path) => path.startsWith('/v1/deezer/chart/152/albums')))
+    if (paths.some((path) => path.startsWith('/v1/charts/deezer/albums?genre=152')))
       await holdMetadataCooldown(deps, 60, Date.now())
     return undefined
   })
   const path = '/api/charts/albums-top/entries?genre=152&pageSize=20'
   const first = await request(path, member)
   expect(first.status).toBe(200)
-  expect(await first.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }] })
+  expect(await first.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }, expect.any(Object)] })
   reads.length = 0
   const kept = await request(path, member)
-  expect(await kept.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }] })
+  expect(await kept.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }, expect.any(Object)] })
   expect((await request('/api/charts/songs-top/entries?genre=113', member)).status).toBe(502)
   expect(reads).toEqual([])
 })
 
 it.each([
-  false,
-  true,
-])('serves every row and its chart artwork when ID matching receives 429 (nested=%s)', async (nested) => {
+  ['/api/charts/albums-top/entries?genre=152', '/v1/charts/deezer/albums', 'deezer:album:9002'],
+  ['/api/charts/albums-country/entries?country=us', '/v1/charts/applemusic/albums', 'applemusic:album:1440857782'],
+])('builds %s with one AirMeta read and uses stored MusicBrainz IDs', async (path, upstream, fallback) => {
   const member = await signIn('user')
   const reads: string[] = []
-  let idBatches = 0
-  stubAirMeta(reads, async (paths) => {
-    if (!paths.some((path) => path.startsWith('/v1/ids/'))) return
-    idBatches += 1
-    return nested
-      ? Response.json({ responses: paths.map(() => ({ status: 429, body: null })) })
-      : new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
-  })
-  const path = '/api/charts/albums-top/entries'
-  const expected = {
-    items: [
-      {
-        item: {
-          title: 'Discovery',
-          pageKey: 'deezer:album:302127',
-          thumbnailUrl: 'https://cdn.deezer.test/discovery-500.jpg',
-        },
-      },
-      {
-        item: {
-          title: 'Homework',
-          pageKey: 'deezer:album:302128',
-          thumbnailUrl: 'https://cdn.deezer.test/homework-500.jpg',
-        },
-      },
-    ],
-  }
+  stubAirMeta(reads)
   const first = await request(path, member)
   expect(first.status).toBe(200)
-  expect(await first.json()).toMatchObject(expected)
-  expect(reads.filter((path) => path === '/v1/batch')).toHaveLength(1)
-  expect(idBatches).toBe(0)
+  expect(await first.json()).toMatchObject({
+    items: [{ item: { pageKey: `musicbrainz:release-group:${RELEASE_GROUP_MBID}` } }, { item: { pageKey: fallback } }],
+    pagination: { totalItems: 2, totalPages: 1 },
+  })
+  expect(reads).toEqual([upstream])
+})
 
-  await env.DB.prepare("UPDATE music_chart_snapshots SET next_refresh_at = 0 WHERE chart_id = 'albums-top'").run()
-  const ctx = createExecutionContext()
-  const stale = await request(path, member, ctx)
-  expect(stale.status).toBe(200)
-  expect(await stale.json()).toMatchObject(expected)
-  await waitOnExecutionContext(ctx)
-  expect(idBatches).toBe(1)
-  const saved = await request(path, member)
-  expect(await saved.json()).toMatchObject(expected)
-  expect(await env.DB.prepare("SELECT 1 FROM instance_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
+it('starts the AirMeta cooldown when the chart request receives 429', async () => {
+  const member = await signIn('user')
+  const reads: string[] = []
+  stubAirMeta(reads, async () => new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
+  expect((await request('/api/charts/albums-top/entries', member)).status).toBe(502)
+  expect(
+    await env.DB.prepare("SELECT 1 FROM instance_settings WHERE key = 'metadata_busy_until'").first(),
+  ).not.toBeNull()
+  expect((await request('/api/charts/songs-top/entries', member)).status).toBe(502)
+  expect(reads).toEqual(['/v1/charts/deezer/albums'])
 })
 
 it('keeps Home passive and the idle scheduled chart pass to one D1 query', async () => {

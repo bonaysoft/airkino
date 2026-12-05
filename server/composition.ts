@@ -2,6 +2,7 @@ import { createMembersRepo } from '@server/adapters/repos/members'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
 import { createAirMetaBookIds } from './adapters/gateways/airmeta-book-ids'
+import { createAirMetaMusicCharts } from './adapters/gateways/airmeta-music-charts'
 import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
 import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
@@ -24,13 +25,11 @@ import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
 import { createMusicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
-import { createAppleMusicCharts } from './adapters/providers/apple-music-charts'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { bookAddonsProvider } from './adapters/providers/book-addons'
 import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
-import { createDeezerCharts } from './adapters/providers/deezer-charts'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createKworbCharts } from './adapters/providers/kworb-charts'
@@ -153,6 +152,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     onBusy: (seconds) => holdMetadataCooldown({ instanceSettingsRepo }, seconds, Date.now()),
   })
   const metadataAddons = createMetadataAddonsProvider(config.metadataOrigin)
+  const charts = createAirMetaMusicCharts(config.metadataOrigin)
   const musicArtwork = createDeezerArtwork(metadataCloud)
   const musicArtworkRepo = createMusicArtworkRepo(db)
   const musicArtistProfilesRepo = createMusicArtistProfilesRepo(db)
@@ -295,8 +295,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicArtistProfilesRepo,
     musicArtwork,
     musicArtworkRepo,
-    musicCharts: createDeezerCharts(metadataCloud),
-    musicCountryCharts: createAppleMusicCharts(metadataCloud),
+    musicCharts: charts.deezer,
+    musicCountryCharts: charts.appleMusic,
     spotifyCharts: createKworbCharts(metadataCloud),
     musicChartSnapshotsRepo: createMusicChartSnapshotsRepo(db),
     musicIds: createAirMetaMusicIds(metadataCloud),

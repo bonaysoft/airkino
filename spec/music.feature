@@ -81,7 +81,7 @@ Feature: Music
   @music/artist-photo-deezer-first @usecase
   Scenario: An artist's photo is Deezer's everywhere, and fanart.tv's only when Deezer has none
     Given an artist Deezer and fanart.tv both have a photo of
-    When the artist is shown on a Discover chart, their page, a search, the Library or a request
+    When the artist is shown on their page, a search, the Library or a request
     Then each shows the same Deezer photo
     And fanart.tv's most liked photo shows only for an artist Deezer has no photo of, or only its placeholder, while fanart.tv is on
     And fanart.tv still gives the artist page its wide photo across the top
@@ -215,18 +215,17 @@ Feature: Music
 
   @music/charts-from-deezer @usecase
   Scenario: Music charts come from Deezer through AirMeta
-    Given AirMeta lists Deezer
+    Given AirMeta serves Deezer's charts
     When a member opens a music chart
     Then the albums, songs or artists of that genre are read from Deezer through AirMeta, with Deezer's own covers and photos
     And the top artists are Deezer's artist chart
 
   @music/genre-artists-from-songs @usecase
-  Scenario: A genre's artists are the artists of that genre's song chart
-    Given AirMeta lists Deezer, whose artist chart is the same for every genre
+  Scenario: Discover shows the Deezer artist chart for the selected genre
+    Given AirMeta serves Deezer's artist charts
     When a member looks at the artists of a genre on Music Discover
-    Then they are the main artists of the genre's top 100 songs, each once, ranked by their best position
-    And each shows the photo Deezer gives with the song, and links to their page as any chart entry does
-    And when AirMeta does not list Deezer, no chart is read from it
+    Then they see the artists in chart order with the photos Deezer supplies
+    And each artist links to their MusicBrainz page when matched, or their Deezer page
 
   @music/charts-by-country @usecase
   Scenario: A country's music chart comes from Apple Music through AirMeta
@@ -234,7 +233,6 @@ Feature: Music
     When a member picks a country on Music Discover
     Then the most played albums or songs in that country are read from Apple Music through AirMeta, with Apple's own artwork
     And Apple Music is listed on Admin › Metadata › Sources, always on while AirMeta serves it
-    And when AirMeta does not list Apple Music, no country chart is read from it
 
   @music/charts-spotify-by-country @usecase
   Scenario: A country's song chart is Spotify's daily chart from kworb.net, with how songs move

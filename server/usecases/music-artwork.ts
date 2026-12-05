@@ -47,7 +47,7 @@ export interface ArtworkReadOptions extends MetadataReadOptions {
 }
 
 /** At most this many artists on one page are looked for on fanart.tv, one read each. */
-export const MAX_FANART_PHOTOS = 10
+const MAX_FANART_PHOTOS = 10
 
 /** The Deezer covers of these albums, by key, reading kept answers first and batching unknown ones. */
 export function findAlbumArtwork(
@@ -167,15 +167,6 @@ export async function findArtistPhotos(
   } finally {
     await release()
   }
-}
-
-/** fanart.tv's photo of each artist, by key, while fanart.tv is on; what it cannot answer is left out. */
-export async function findFanartArtistPhotos(
-  deps: MusicArtworkDeps,
-  artists: { key: string; mbid: string }[],
-  now = Date.now(),
-): Promise<Map<string, MusicArtwork>> {
-  return (await lookupFanartArtistPhotos(deps, artists, now)).found
 }
 
 async function lookupFanartArtistPhotos(

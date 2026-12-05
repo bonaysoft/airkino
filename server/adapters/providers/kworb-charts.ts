@@ -10,7 +10,7 @@ import { MusicProviderError } from '@server/usecases/ports'
 import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { musicSearchTitle, sameMusicName } from '@shared/music-names'
 import type { MusicChartItem } from '@shared/types'
-import { artworkAt } from './apple-music-charts'
+import { artworkAt } from '../gateways/airmeta-music-charts'
 
 /** One song on a kworb.net Spotify chart, as AirMeta serves the page. */
 interface KworbEntry {
