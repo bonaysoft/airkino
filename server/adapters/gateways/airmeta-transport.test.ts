@@ -48,3 +48,33 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: airmeta-ra
   await fresh.fetch(`${origin}/v1/providers`)
   expect(send.mock.lastCall?.[1]).toBeUndefined()
 })
+
+it('keeps the instance ID on AirMeta redirects and drops malformed credentials', async () => {
+  const send = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: '/v1/douban/subject/2' } }))
+    .mockResolvedValueOnce(Response.json({ id: 2 }))
+  try {
+    const transport = createAirMetaTransport(origin, async () => ({ instanceId, metadataCredential: 'invalid' }))
+    await expect(transport.fetch(`${origin}/v1/douban/isbn/123`)).resolves.toMatchObject({ status: 200 })
+    expect(send.mock.calls.map(([input]) => String(input))).toEqual([
+      `${origin}/v1/douban/isbn/123`,
+      `${origin}/v1/douban/subject/2`,
+    ])
+    for (const [, init] of send.mock.calls) {
+      const headers = new Headers(init?.headers)
+      expect(headers.get('X-Airkino-Instance-Id')).toBe(instanceId)
+      expect(headers.get('Authorization')).toBeNull()
+    }
+  } finally {
+    send.mockRestore()
+  }
+})
+
+it('stops an AirMeta redirect loop', async () => {
+  const url = `${origin}/v1/redirect-loop`
+  const send = vi.fn<typeof fetch>(async () => Response.redirect(url))
+  const transport = createAirMetaTransport(origin, async () => ({ instanceId }), send)
+  await expect(transport.fetch(url)).rejects.toThrow('Too many AirMeta redirects.')
+  expect(send).toHaveBeenCalledTimes(21)
+})
