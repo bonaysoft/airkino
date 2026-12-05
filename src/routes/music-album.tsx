@@ -586,6 +586,7 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
               title={album.title}
               subtitle={[album.releaseYear, album.primaryType === 'EP' ? 'EP' : null].filter(Boolean).join(' · ')}
               coverUrl={album.coverArt.frontThumbnailUrl}
+              fallbackCoverUrl={album.fallbackImageUrl}
               liked={saved.has(album.mediaKey)}
               onLike={() => saved.toggle(album.mediaKey)}
             />
