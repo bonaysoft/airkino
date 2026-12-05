@@ -2,16 +2,18 @@ import type {
   MediaDetails,
   MediaDiscoverInput,
   MediaDiscoverPage,
+  MediaExtras,
   MediaGenre,
   MediaKind,
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
+  MediaSeasonSummary,
   PersonSearchItem,
 } from '@shared/types'
 import type { Deps } from './deps'
 import { type ReaderLanguage, resolveSourceTarget } from './media-sources'
-import { enrichMediaDetails } from './metadata'
+import { enrichMediaExtras } from './metadata'
 import type { SourceTarget } from './ports'
 
 export async function searchMedia(deps: Deps, query: string, language?: ReaderLanguage): Promise<MediaSearchItem[]> {
@@ -57,26 +59,39 @@ export async function getMediaDetails(
 ): Promise<MediaDetails> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)
   const details = await deps.mediaProvider.details(source, kind, id, watchRegion)
-  const shown = source.originalLanguage ? await inOriginalLanguage(deps, source, details, watchRegion) : details
-  return enrichMediaDetails(deps, shown, source)
+  return source.originalLanguage ? { ...details, title: details.originalTitle || details.title } : details
 }
 
-/**
- * A title read again in its own original language, so its name and overview are the original
- * ones; an English original, or a language TMDB cannot answer in, keeps the first read.
- */
-async function inOriginalLanguage(
+export async function getMediaExtras(
   deps: Deps,
-  source: SourceTarget,
-  details: MediaDetails,
-  watchRegion: string,
-): Promise<MediaDetails> {
-  const original = details.language?.toLowerCase()
-  if (!original || source.language.toLowerCase().startsWith(original)) return details
-  const reread = await deps.mediaProvider
-    .details({ ...source, language: original }, details.kind, details.id, watchRegion)
-    .catch(() => null)
-  return { ...(reread ?? details), title: details.originalTitle }
+  kind: MediaKind,
+  id: number,
+  language?: ReaderLanguage,
+): Promise<MediaExtras> {
+  const source = await resolveSourceTarget(deps, 'tmdb', language)
+  const tmdbExtras = await deps.mediaProvider.titleExtras(source, kind, id)
+  const enriched = await enrichMediaExtras(deps, tmdbExtras.facts, tmdbExtras.logoUrl, source)
+  const collection =
+    tmdbExtras.collection && source.originalLanguage
+      ? { ...tmdbExtras.collection, parts: inDisplayLanguage(source, tmdbExtras.collection.parts) }
+      : tmdbExtras.collection
+  const directorFilms = inDisplayLanguage(source, tmdbExtras.directorFilms)
+  return {
+    collection,
+    directorFilms,
+    externalRatings: enriched.externalRatings,
+    ...(enriched.logoUrl ? { logoUrl: enriched.logoUrl } : {}),
+    ...(enriched.title ? { title: enriched.title } : {}),
+  }
+}
+
+export async function listSeriesSeasons(
+  deps: Deps,
+  id: number,
+  language?: ReaderLanguage,
+): Promise<MediaSeasonSummary[]> {
+  const source = await resolveSourceTarget(deps, 'tmdb', language)
+  return deps.mediaProvider.seasons(source, id)
 }
 
 /** List items show their original titles when the display language is each title's own. */

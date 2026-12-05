@@ -1153,8 +1153,10 @@ function sessionPathParameter(operationId: string, name: string) {
       'listMovieWatchLinks',
       'listSeriesWatchLinks',
       'getMovie',
+      'getMovieExtras',
       'getSeriesSeason',
       'getSeries',
+      'getSeriesExtras',
     ].includes(operationId)
   ) {
     return pathParameter(name, { type: 'integer', minimum: 1 })
@@ -1700,6 +1702,11 @@ function schemas() {
         placeOfBirth: nullableString,
         knownForDepartment: nullableString,
         portraitUrl: { type: ['string', 'null'], format: 'uri' },
+        credits: {
+          type: 'array',
+          description: 'Included when include=credits is requested.',
+          items: { $ref: '#/components/schemas/PersonCredit' },
+        },
       },
     },
     MediaWatchLink: {

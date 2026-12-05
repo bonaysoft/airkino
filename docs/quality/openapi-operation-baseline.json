@@ -819,6 +819,100 @@
         }
       }
     },
+    "/catalog/movies/{id}/extras": {
+      "get": {
+        "operationId": "getMovieExtras",
+        "summary": "Get extra movie details such as collection, director films, external ratings and fallback artwork",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenTitleExtras"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/catalog/movies/{id}/watch-links": {
       "get": {
         "operationId": "listMovieWatchLinks",
@@ -1154,6 +1248,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Series"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/catalog/series/{id}/extras": {
+      "get": {
+        "operationId": "getSeriesExtras",
+        "summary": "Get extra series details such as external ratings and fallback artwork",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenTitleExtras"
                 }
               }
             }
@@ -1938,6 +2126,18 @@
               "type": "string",
               "minLength": 2,
               "maxLength": 35
+            }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "credits"
+              ],
+              "description": "Embed cast and directing credits in the profile response so the person page reads TMDB once."
             }
           }
         ],
@@ -26791,6 +26991,75 @@
           }
         ]
       },
+      "ScreenTitleExtras": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "collection",
+          "directorFilms",
+          "externalRatings"
+        ],
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaCollection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "directorFilms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScreenTitleSummary"
+            }
+          },
+          "externalRatings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "value",
+                "url"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "imdb",
+                    "rottenTomatoes",
+                    "metacritic",
+                    "bangumi"
+                  ]
+                },
+                "value": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "logoUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Logo resolved from original-language TMDB images or fanart.tv when core had no preferred logo."
+          },
+          "title": {
+            "type": "string",
+            "description": "Localized title override (such as Bangumi’s Chinese title for an anime without a Chinese TMDB title)."
+          }
+        }
+      },
       "MoviePage": {
         "type": "object",
         "required": [
@@ -29088,6 +29357,13 @@
               "null"
             ],
             "format": "uri"
+          },
+          "credits": {
+            "type": "array",
+            "description": "Included when include=credits is requested.",
+            "items": {
+              "$ref": "#/components/schemas/PersonCredit"
+            }
           }
         }
       },

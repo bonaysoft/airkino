@@ -48,9 +48,11 @@ import type {
   LibraryPageInput,
   LiveEvent,
   MediaChartPage,
+  MediaCollection,
   MediaDetails,
   MediaDiscoverInput,
   MediaDiscoverPage,
+  MediaExternalIds,
   MediaExternalRating,
   MediaFileMediaType,
   MediaFileQuality,
@@ -59,6 +61,7 @@ import type {
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
+  MediaSeasonSummary,
   MediaSourceInput,
   MediaSourceKind,
   MemberNotificationEvent,
@@ -1758,6 +1761,10 @@ export interface MediaProvider {
     titles: readonly TmdbTitleRef[],
   ): Promise<Array<PromiseSettledResult<MediaSearchItem>>>
   details(source: SourceTarget, kind: MediaKind, id: number, watchRegion: string): Promise<MediaDetails>
+  /** Slower per-title reads: collection, director's films, and original-language TMDB logo fallback. */
+  titleExtras(source: SourceTarget, kind: MediaKind, id: number): Promise<TmdbTitleExtras>
+  /** Season summaries of a series from one TMDB details read without enrichment. */
+  seasons(source: SourceTarget, id: number): Promise<MediaSeasonSummary[]>
   season(source: SourceTarget, id: number, seasonNumber: number): Promise<MediaSeasonDetails>
   personCredits(source: SourceTarget, id: number): Promise<MediaPersonCredits>
   /** People whose name matches, most popular first. */
@@ -1783,6 +1790,31 @@ export interface MediaProvider {
   list(source: SourceTarget, id: string): Promise<{ name: string; items: TmdbTitleRef[] } | null>
   /** Throws when the source is unreachable or its credentials are invalid. */
   probe(target: SourceTarget): Promise<void>
+}
+
+/** Lightweight facts from a title's core TMDB read, kept for its follow-up extras request. */
+export interface MediaDetailsCoreFacts {
+  kind: MediaKind
+  id: number
+  title: string
+  originalTitle: string
+  language: string | null
+  originalLanguageCode: string | null
+  genres: string[]
+  ids: MediaExternalIds
+  collectionId: number | null
+  directorId: number | null
+  logoUrl: string | null
+  hasPreferredLogo: boolean
+}
+
+/** TMDB-side extras for a title page, returned with the core facts add-ons need. */
+export interface TmdbTitleExtras {
+  facts: MediaDetailsCoreFacts
+  collection: MediaCollection | null
+  directorFilms: MediaSearchItem[]
+  /** Original-language TMDB logo fallback when core lacked a preferred logo; null otherwise. */
+  logoUrl: string | null
 }
 
 /** A TMDB film series (Dune), as TMDB describes it. */

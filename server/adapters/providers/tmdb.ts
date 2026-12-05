@@ -2,10 +2,12 @@ import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type { MediaSchedule } from '@server/domain/calendar'
 import type {
   ImdbTitle,
+  MediaDetailsCoreFacts,
   MediaProvider,
   MetadataCloud,
   SourceTarget,
   TmdbCollection,
+  TmdbTitleExtras,
   TmdbTitleRef,
 } from '@server/usecases/ports'
 import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/usecases/resource-errors'
@@ -66,7 +68,7 @@ interface TmdbDetailsResponse extends TmdbSearchResult {
   runtime?: number | null
   episode_run_time?: number[]
   original_language?: string
-  production_countries?: Array<{ name?: string }>
+  production_countries?: Array<{ iso_3166_1?: string; name?: string }>
   origin_country?: string[]
   created_by?: Array<{ name?: string }>
   credits?: {
@@ -79,10 +81,14 @@ interface TmdbDetailsResponse extends TmdbSearchResult {
   }
   translations?: {
     translations?: Array<{
+      iso_3166_1?: string
       iso_639_1?: string
       data?: {
         title?: string
         name?: string
+        overview?: string
+        tagline?: string
+        homepage?: string
       }
     }>
   }
@@ -544,8 +550,43 @@ async function readMediaGenres(target: TmdbClientTarget, kind: MediaKind, langua
     .map((genre) => ({ id: genre.id, name: genre.name }))
 }
 
+// Short-lived core facts kept in isolate memory so a title page's follow-up /extras request
+// reuses them without reading TMDB's title details a second time.
+const TITLE_CORE_TTL_MS = 5 * 60 * 1000
+const TITLE_CORE_MAX_ENTRIES = 200
+interface TitleCoreEntry {
+  facts: MediaDetailsCoreFacts
+  expiresAt: number
+}
+const titleCoreMemo = new Map<string, TitleCoreEntry>()
+
+/** Forgets remembered title core facts; for tests. */
+export function resetTmdbTitleCoreMemo() {
+  titleCoreMemo.clear()
+}
+
+function titleCoreKey(
+  target: TmdbClientTarget,
+  kind: MediaKind,
+  id: number,
+  language: string,
+  localizedArtwork: boolean,
+  originalLanguage: boolean,
+): string {
+  return `${target.baseUrl}|${kind}|${id}|${language}|${localizedArtwork ? '1' : '0'}|${originalLanguage ? '1' : '0'}`
+}
+
+function rememberTitleCore(key: string, facts: MediaDetailsCoreFacts, now: () => number = Date.now) {
+  if (titleCoreMemo.has(key)) titleCoreMemo.delete(key)
+  else if (titleCoreMemo.size >= TITLE_CORE_MAX_ENTRIES) {
+    const oldest = titleCoreMemo.keys().next().value
+    if (oldest !== undefined) titleCoreMemo.delete(oldest)
+  }
+  titleCoreMemo.set(key, { facts, expiresAt: now() + TITLE_CORE_TTL_MS })
+}
+
 export async function getMediaDetails(
-  source: TmdbClientTarget & Pick<SourceTarget, 'localizedArtwork'>,
+  source: TmdbClientTarget & Pick<SourceTarget, 'localizedArtwork' | 'originalLanguage'>,
   kind: MediaKind,
   id: number,
   language: string,
@@ -572,36 +613,105 @@ export async function getMediaDetails(
   )
   url.searchParams.set('include_image_language', `${language.slice(0, 2)},en,null`)
 
-  // The genre list is read only once the title was: a busy AirMeta is asked once per title.
+  // The genre list is read only once the title was, and only when recommendations/similar need it.
   const response = await fetchTmdb(target, url)
-  const [payload, genres] = await Promise.all([
-    response
-      .json()
-      .then((body) =>
-        withOriginalLanguageLogos(target, endpoint, id, body as TmdbDetailsResponse, language, source.localizedArtwork),
-      ),
-    listGenreMap(target, kind, language),
-  ])
-  const details = toMediaDetails(kind, payload, genres, watchRegion, undefined, language, source.localizedArtwork)
-  if (kind !== 'movie') return details
+  const payload = (await response.json()) as TmdbDetailsResponse
+  const needsGenres = Boolean(payload.recommendations?.results?.length || payload.similar?.results?.length)
+  const genres = needsGenres ? await listGenreMap(target, kind, language) : new Map<number, string>()
+  const originalLanguage = Boolean(source.originalLanguage)
+  const localizedArtwork = originalLanguage ? false : source.localizedArtwork !== false
+  const details = toMediaDetails(
+    kind,
+    payload,
+    genres,
+    watchRegion,
+    undefined,
+    language,
+    localizedArtwork,
+    originalLanguage,
+  )
+  rememberTitleCore(
+    titleCoreKey(target, kind, id, language, localizedArtwork, originalLanguage),
+    coreFactsOf(kind, payload, details, language, localizedArtwork),
+  )
+  return details
+}
 
-  // A title page also shows the film's collection and the director's other films. Both are
-  // extras: when TMDB (or the metadata mirror) cannot answer, the page simply omits the row.
-  const collectionId = payload.belongs_to_collection?.id
-  const [collection, directorFilms] = await Promise.all([
-    collectionId ? getMovieCollection(target, collectionId, language, genres).catch(() => null) : null,
-    details.directorId
-      ? getDirectedFilms(target, details.directorId, id, language, genres).catch(() => [])
+/**
+ * Slower per-title reads served separately after core: collection, director's other films, and
+ * original-language logo fallback. Reuses core facts remembered in isolate memory when present,
+ * falling back to one lightweight TMDB read on a cold isolate or direct /extras call.
+ */
+export async function getTitleExtras(
+  source: TmdbClientTarget & Pick<SourceTarget, 'localizedArtwork' | 'originalLanguage'>,
+  kind: MediaKind,
+  id: number,
+  language: string,
+  now: () => number = Date.now,
+): Promise<TmdbTitleExtras> {
+  const target = toTarget(source)
+  const endpoint = kind === 'movie' ? 'movie' : 'tv'
+  const originalLanguage = Boolean(source.originalLanguage)
+  const localizedArtwork = originalLanguage ? false : source.localizedArtwork !== false
+  const key = titleCoreKey(target, kind, id, language, localizedArtwork, originalLanguage)
+  const cached = titleCoreMemo.get(key)
+  const facts =
+    cached && cached.expiresAt > now()
+      ? cached.facts
+      : await readTitleCoreFacts(target, kind, id, language, localizedArtwork, originalLanguage, key, now)
+
+  const [collection, directorFilms, logoUrl] = await Promise.all([
+    kind === 'movie' && facts.collectionId
+      ? getMovieCollection(target, facts.collectionId, language).catch(() => null)
+      : null,
+    kind === 'movie' && facts.directorId
+      ? getDirectedFilms(target, facts.directorId, id, language).catch(() => [])
       : ([] as MediaSearchItem[]),
+    fetchOriginalLanguageLogo(target, endpoint, id, facts, language, localizedArtwork),
   ])
-  return { ...details, collection, directorFilms }
+  return { facts, collection, directorFilms, logoUrl }
+}
+
+async function readTitleCoreFacts(
+  target: TmdbClientTarget,
+  kind: MediaKind,
+  id: number,
+  language: string,
+  localizedArtwork: boolean,
+  originalLanguage: boolean,
+  key: string,
+  now: () => number,
+): Promise<MediaDetailsCoreFacts> {
+  const endpoint = kind === 'movie' ? 'movie' : 'tv'
+  const url = new URL(`${target.baseUrl}/${endpoint}/${id}`)
+  url.searchParams.set('language', language)
+  url.searchParams.set(
+    'append_to_response',
+    ['credits', 'external_ids', 'images', ...(originalLanguage ? ['translations'] : [])].join(','),
+  )
+  url.searchParams.set('include_image_language', `${language.slice(0, 2)},en,null`)
+  const response = await fetchTmdb(target, url)
+  const payload = (await response.json()) as TmdbDetailsResponse
+  const details = toMediaDetails(
+    kind,
+    payload,
+    new Map(),
+    DEFAULT_WATCH_REGION,
+    undefined,
+    language,
+    localizedArtwork,
+    originalLanguage,
+  )
+  const facts = coreFactsOf(kind, payload, details, language, localizedArtwork)
+  rememberTitleCore(key, facts, now)
+  return facts
 }
 
 async function getMovieCollection(
   target: TmdbClientTarget,
   id: number,
   language: string,
-  genres: Map<number, string>,
+  genres?: Map<number, string>,
 ): Promise<MediaCollection | null> {
   const collection = await getCollection(target, id, language, genres)
   if (!collection || collection.parts.length < 2) return null
@@ -659,14 +769,15 @@ async function getDirectedFilms(
   personId: number,
   excludeId: number,
   language: string,
-  genres: Map<number, string>,
 ): Promise<MediaSearchItem[]> {
   const url = new URL(`${target.baseUrl}/person/${personId}/movie_credits`)
   url.searchParams.set('language', language)
   const payload = (await (await fetchTmdb(target, url)).json()) as TmdbMovieCreditsResponse
+  const directed = (payload.crew ?? []).filter((credit) => credit.job === 'Director')
+  if (directed.length === 0) return []
+  const genres = await listGenreMap(target, 'movie', language)
   const seen = new Set<number>([excludeId])
-  return (payload.crew ?? [])
-    .filter((credit) => credit.job === 'Director')
+  return directed
     .sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
     .map((credit) => toMediaSearchItem({ ...credit, media_type: 'movie' }, genres))
     .filter((item): item is MediaSearchItem => {
@@ -767,6 +878,23 @@ export async function findByImdbId(source: TmdbClientTarget, imdbId: string): Pr
   return null
 }
 
+export async function getSeriesSeasons(
+  source: TmdbClientTarget,
+  id: number,
+  language: string,
+): Promise<MediaSeasonSummary[]> {
+  const target = toTarget(source)
+  const url = new URL(`${target.baseUrl}/tv/${id}`)
+  url.searchParams.set('language', language)
+
+  const response = await fetchTmdb(target, url)
+  const payload = (await response.json()) as TmdbDetailsResponse
+  if (!payload.id) {
+    throw new ResourceUpstreamError('TMDB series response is missing required fields.')
+  }
+  return toSeasonSummaries(payload.seasons ?? [])
+}
+
 export async function getSeasonDetails(
   source: TmdbClientTarget,
   seriesId: number,
@@ -792,26 +920,30 @@ export async function getPersonCredits(
   url.searchParams.set('language', language)
   url.searchParams.set('append_to_response', 'combined_credits')
 
-  const [response, movieGenres, tvGenres] = await Promise.all([
-    fetchTmdb(target, url),
-    listGenreMap(target, 'movie', language),
-    listGenreMap(target, 'tv', language),
-  ])
+  // Read the person first so a busy AirMeta is asked once, then only the genre lists their credits use.
+  const response = await fetchTmdb(target, url)
   const payload = (await response.json()) as TmdbPersonResponse
 
   if (!payload.id || !payload.name) {
     throw new Error('TMDB person response is missing required fields.')
   }
 
+  const cast = payload.combined_credits?.cast ?? []
+  const directed = (payload.combined_credits?.crew ?? []).filter((item) => item.job === PERSON_DIRECTOR_JOB)
+  const all = [...cast, ...directed]
+  const [movieGenres, tvGenres] = await Promise.all([
+    all.some((item) => item.media_type === 'movie')
+      ? listGenreMap(target, 'movie', language)
+      : Promise.resolve(new Map<number, string>()),
+    all.some((item) => item.media_type === 'tv')
+      ? listGenreMap(target, 'tv', language)
+      : Promise.resolve(new Map<number, string>()),
+  ])
+
   const genresOf = (item: TmdbSearchResult) => (item.media_type === 'movie' ? movieGenres : tvGenres)
   const credits = [
-    ...personCreditsOf(payload.combined_credits?.cast ?? [], 'cast', (item) => item.character, genresOf),
-    ...personCreditsOf(
-      (payload.combined_credits?.crew ?? []).filter((item) => item.job === PERSON_DIRECTOR_JOB),
-      'crew',
-      (item) => item.job,
-      genresOf,
-    ),
+    ...personCreditsOf(cast, 'cast', (item) => item.character, genresOf),
+    ...personCreditsOf(directed, 'crew', (item) => item.job, genresOf),
   ]
 
   return {
@@ -1264,6 +1396,7 @@ function toMediaDetails(
   watchClickouts = new Map<string, string>(),
   language = 'en-US',
   localizedArtwork = true,
+  originalLanguage = false,
 ): MediaDetails {
   const searchItem = toMediaSearchItem(
     {
@@ -1282,16 +1415,24 @@ function toMediaDetails(
   const runtimeMinutes = kind === 'movie' ? item.runtime : item.episode_run_time?.[0]
 
   const posterUrl = localizedArtwork ? searchItem.posterUrl : (pickUnlocalizedPoster(item) ?? searchItem.posterUrl)
+  const needsOriginalTranslation = Boolean(
+    originalLanguage &&
+      item.original_language &&
+      !language.toLowerCase().startsWith(item.original_language.toLowerCase()),
+  )
+  const originalTranslation = needsOriginalTranslation ? originalTranslationOf(item) : undefined
 
   return {
     ...searchItem,
+    title: originalLanguage ? searchItem.originalTitle : searchItem.title,
+    overview: originalTranslation?.data?.overview?.trim() || searchItem.overview,
     posterUrl,
     aliases: getAliasTitles(item, searchItem),
     englishTitle: getEnglishTitle(kind, item, searchItem),
     genres: (item.genres ?? []).map((genre) => genre.name).filter((name): name is string => Boolean(name)),
-    tagline: item.tagline?.trim() || null,
+    tagline: (originalTranslation?.data?.tagline ?? item.tagline)?.trim() || null,
     status: item.status ?? null,
-    homepage: item.homepage?.trim() || null,
+    homepage: (originalTranslation?.data?.homepage ?? item.homepage)?.trim() || null,
     runtime: typeof runtimeMinutes === 'number' && runtimeMinutes > 0 ? formatRuntime(runtimeMinutes) : null,
     language: item.original_language?.toUpperCase() ?? null,
     country: item.production_countries?.[0]?.name ?? item.origin_country?.[0] ?? null,
@@ -1315,6 +1456,50 @@ function toMediaDetails(
       imdb: item.external_ids?.imdb_id ?? null,
       tvdb: item.external_ids?.tvdb_id ? String(item.external_ids.tvdb_id) : null,
     },
+  }
+}
+
+function originalTranslationOf(item: TmdbDetailsResponse) {
+  const original = item.original_language?.toLowerCase()
+  if (!original) return undefined
+  const matches = (item.translations?.translations ?? []).filter(
+    (candidate) => candidate.iso_639_1?.toLowerCase() === original,
+  )
+  if (matches.length === 0) return undefined
+  const country = (item.origin_country?.[0] ?? item.production_countries?.[0]?.iso_3166_1)?.toUpperCase()
+  return (
+    (country
+      ? matches.find((candidate) => candidate.iso_3166_1?.toUpperCase() === country && candidate.data?.overview?.trim())
+      : undefined) ??
+    matches.find((candidate) => candidate.data?.overview?.trim()) ??
+    (country ? matches.find((candidate) => candidate.iso_3166_1?.toUpperCase() === country) : undefined) ??
+    matches[0]
+  )
+}
+
+function coreFactsOf(
+  kind: MediaKind,
+  payload: TmdbDetailsResponse,
+  details: MediaDetails,
+  language: string,
+  localizedArtwork: boolean,
+): MediaDetailsCoreFacts {
+  const original = payload.original_language ?? null
+  const languages = logoLanguages(language, original ?? undefined, localizedArtwork)
+  const hasPreferredLogo = bestLogo(payload.images?.logos ?? [], languages)?.iso_639_1 === languages[0]
+  return {
+    kind,
+    id: details.id,
+    title: details.title,
+    originalTitle: details.originalTitle,
+    language: details.language,
+    originalLanguageCode: original,
+    genres: details.genres,
+    ids: details.ids,
+    collectionId: kind === 'movie' ? (payload.belongs_to_collection?.id ?? null) : null,
+    directorId: details.directorId,
+    logoUrl: details.logoUrl,
+    hasPreferredLogo,
   }
 }
 
@@ -1592,30 +1777,29 @@ function pickLogo(logos: TmdbImage[], languages: string[]): string | null {
 
 /**
  * The details request reads logos in the display language, English and none. When none of them is
- * in the display language and the title was made in another language, its original-language logos
- * are read too, so a Japanese film shown in Chinese falls back to its Japanese logo, not an English one.
+ * in the preferred language and the title was made in another language, extras reads its
+ * original-language logos so a Japanese film shown in Chinese falls back to its Japanese logo, not
+ * an English one.
  */
-async function withOriginalLanguageLogos(
+async function fetchOriginalLanguageLogo(
   target: TmdbClientTarget,
   endpoint: 'movie' | 'tv',
   id: number,
-  payload: TmdbDetailsResponse,
+  facts: MediaDetailsCoreFacts,
   language: string,
-  localizedArtwork = true,
-): Promise<TmdbDetailsResponse> {
-  const original = payload.original_language
-  const logos = payload.images?.logos ?? []
-  const languages = logoLanguages(language, original, localizedArtwork)
+  localizedArtwork: boolean,
+): Promise<string | null> {
+  const original = facts.originalLanguageCode
   const fetched = new Set([language.slice(0, 2), 'en'])
-  if (!original || fetched.has(original)) return payload
-  if (bestLogo(logos, languages)?.iso_639_1 === languages[0]) return payload
+  if (!original || fetched.has(original) || facts.hasPreferredLogo) return null
   const url = new URL(`${target.baseUrl}/${endpoint}/${id}/images`)
   url.searchParams.set('include_image_language', original)
   const extra = await fetchTmdb(target, url)
     .then(async (response) => ((await response.json()) as { logos?: TmdbImage[] }).logos ?? [])
     .catch(() => [] as TmdbImage[])
-  if (!extra.length) return payload
-  return { ...payload, images: { ...payload.images, logos: [...logos, ...extra] } }
+  const matching = extra.filter((logo) => logo.iso_639_1 === original)
+  if (!matching.length) return null
+  return pickLogo(matching, logoLanguages(language, original, localizedArtwork))
 }
 
 function getCreatorNames(item: TmdbDetailsResponse): string[] {
@@ -1680,6 +1864,8 @@ export function createTmdbMediaProvider(metadataCloud?: MetadataCloud, metadataO
       return Promise.allSettled(titles.map(({ kind, tmdbId }) => getCardSummary(withReads(source), kind, tmdbId)))
     },
     details: (source, kind, id, watchRegion) => tmdbMediaProvider.details(withReads(source), kind, id, watchRegion),
+    titleExtras: (source, kind, id) => tmdbMediaProvider.titleExtras(withReads(source), kind, id),
+    seasons: (source, id) => tmdbMediaProvider.seasons(withReads(source), id),
     collection: (source, id) => tmdbMediaProvider.collection(withReads(source), id),
     personCredits: (source, id) => tmdbMediaProvider.personCredits(withReads(source), id),
     schedules(source, reads) {
@@ -1709,6 +1895,8 @@ export const tmdbMediaProvider: MediaProvider = {
   genres: (source, kind) => listMediaGenres(source, kind, source.language),
   summary: (source, kind, id) => getMediaSummary(source, kind, id, source.language),
   details: (source, kind, id, watchRegion) => getMediaDetails(source, kind, id, source.language, watchRegion),
+  titleExtras: (source, kind, id) => getTitleExtras(source, kind, id, source.language),
+  seasons: (source, id) => getSeriesSeasons(source, id, source.language),
   season: (source, id, seasonNumber) => getSeasonDetails(source, id, seasonNumber, source.language),
   personCredits: (source, id) => getPersonCredits(source, id, source.language),
   searchPeople: (source, query) => searchPeople(source, query, source.language),

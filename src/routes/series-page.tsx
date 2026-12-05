@@ -20,7 +20,7 @@ import { getPrimaryTrailer, VideoPlayerDialog } from '@/components/title/trailer
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
-import { useMediaDetails, useSeasonDetails } from '@/hooks/use-media-queries'
+import { useMediaDetails, useMediaExtras, useSeasonDetails } from '@/hooks/use-media-queries'
 import { useSeriesPlayback } from '@/hooks/use-playback-queries'
 import { useCreateRequest, useSetRequestFollow } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -49,6 +49,7 @@ import {
   Credits,
   formatRuntime,
   MoreMenu,
+  mergeMediaExtras,
   primaryClassName,
   QualityBadge,
   quietClassName,
@@ -67,9 +68,12 @@ export function SeriesTitlePage() {
   const { i18n, t } = useTranslation()
   const tmdbId = Number(id)
   const valid = Number.isInteger(tmdbId) && tmdbId > 0
-  const details = useMediaDetails('tv', tmdbId, getTmdbLanguage(i18n.language))
+  const language = getTmdbLanguage(i18n.language)
+  const details = useMediaDetails('tv', tmdbId, language)
+  const readyForExtras = Boolean(details.data && details.data.id === tmdbId && !details.isPlaceholderData)
+  const extras = useMediaExtras('tv', tmdbId, language, { enabled: readyForExtras })
   const availability = useTitleAvailability(valid ? buildTmdbMediaKey('tv', tmdbId) : null)
-  const media = details.data ?? null
+  const media = details.data ? mergeMediaExtras(details.data, readyForExtras ? extras.data : undefined) : null
 
   if (!valid || (!media && !details.isLoading)) {
     return (

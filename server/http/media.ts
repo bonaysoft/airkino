@@ -2,10 +2,12 @@ import { zValidator } from '@hono/zod-validator'
 import {
   discoverMedia,
   getMediaDetails,
+  getMediaExtras,
   getPersonCredits,
   getSeasonDetails,
   getWatchClickouts,
   listMediaGenres,
+  listSeriesSeasons,
   searchPeople,
 } from '@server/usecases/media'
 import { resolveSourceTarget } from '@server/usecases/media-sources'
@@ -74,6 +76,10 @@ const personParamsSchema = z.object({
   id: z.coerce.number().int().positive(),
 })
 
+const personQuerySchema = languageQuerySchema.extend({
+  include: z.enum(['credits']).optional(),
+})
+
 export function registerMediaRoutes(routes: Hono<AppEnv>) {
   for (const [collection, kind] of [
     ['movies', 'movie'],
@@ -129,15 +135,24 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
   routes.get(
     '/people/:id',
     zValidator('param', personParamsSchema),
-    zValidator('query', languageQuerySchema),
+    zValidator('query', personQuerySchema),
     async (c) => {
-      const { person } = await getPersonCredits(
-        c.get('deps'),
-        c.req.valid('param').id,
-        readerOf(c, c.req.valid('query').language),
-      )
+      const { language, include } = c.req.valid('query')
+      const { person, credits } = await getPersonCredits(c.get('deps'), c.req.valid('param').id, readerOf(c, language))
       const self = catalogHref(c, `/people/${person.id}`)
-      return c.json({ ...person, links: { self, credits: `${self}/credits` } })
+      return c.json({
+        ...person,
+        ...(include === 'credits'
+          ? {
+              credits: credits.map((credit) => ({
+                kind: credit.kind,
+                role: credit.role,
+                media: catalogItem(c, credit.media),
+              })),
+            }
+          : {}),
+        links: { self, credits: `${self}/credits` },
+      })
     },
   )
 
@@ -180,6 +195,17 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
   )
 
   routes.get(
+    '/movies/:id/extras',
+    zValidator('param', mediaIdParamsSchema),
+    zValidator('query', languageQuerySchema),
+    async (c) => {
+      const { id } = c.req.valid('param')
+      const { language } = c.req.valid('query')
+      return c.json(await getMediaExtras(c.get('deps'), 'movie', id, readerOf(c, language)))
+    },
+  )
+
+  routes.get(
     '/movies/:id',
     zValidator('param', mediaIdParamsSchema),
     zValidator('query', mediaDetailQuerySchema),
@@ -210,9 +236,9 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
     zValidator('query', languageQuerySchema),
     async (c) => {
       const id = c.req.valid('param').id
-      const series = await getMediaDetails(c.get('deps'), 'tv', id, 'US', readerOf(c, c.req.valid('query').language))
+      const seasons = await listSeriesSeasons(c.get('deps'), id, readerOf(c, c.req.valid('query').language))
       return c.json({
-        items: series.seasons.map((season) => ({
+        items: seasons.map((season) => ({
           ...season,
           links: { self: catalogHref(c, `/series/${id}/seasons/${season.seasonNumber}`) },
         })),
@@ -252,6 +278,17 @@ export function registerMediaRoutes(routes: Hono<AppEnv>) {
           season: catalogHref(c, `/series/${id}/seasons/${seasonNumber}`),
         },
       })
+    },
+  )
+
+  routes.get(
+    '/series/:id/extras',
+    zValidator('param', mediaIdParamsSchema),
+    zValidator('query', languageQuerySchema),
+    async (c) => {
+      const { id } = c.req.valid('param')
+      const { language } = c.req.valid('query')
+      return c.json(await getMediaExtras(c.get('deps'), 'tv', id, readerOf(c, language)))
     },
   )
 

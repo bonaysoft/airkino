@@ -112,4 +112,7 @@ async function stubTitle(page: Page) {
     ids: { tmdb: String(TITLE_ID), imdb: null, tvdb: null },
   }
   await page.route(new RegExp(`/api/catalog/movies/${TITLE_ID}(?:\\?.*)?$`), (route) => route.fulfill({ json: title }))
+  await page.route(new RegExp(`/api/catalog/movies/${TITLE_ID}/extras(?:\\?.*)?$`), (route) =>
+    route.fulfill({ json: { collection: null, directorFilms: [], externalRatings: [] } }),
+  )
 }

@@ -13,3 +13,8 @@ Feature: People
     Given a person page
     When the user turns on "Only in my library"
     Then only the titles the library holds are listed
+
+  @people/one-read @api
+  Scenario: A person's page is read once
+    When a member opens a person
+    Then their details and credits come from one read of the metadata service

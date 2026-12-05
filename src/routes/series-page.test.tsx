@@ -1,6 +1,7 @@
 import type {
   MediaDetails,
   MediaEpisode,
+  MediaExtras,
   MediaFileTech,
   MediaSeasonDetails,
   MediaSeasonSummary,
@@ -384,6 +385,34 @@ describe('series page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/You have used this week’s 1 season requests/)
     expect(toastError).not.toHaveBeenCalled()
   })
+
+  it('shows series core details while extras are pending, then merges ratings and fallback logo as they arrive', async () => {
+    let resolveExtras!: (value: MediaExtras) => void
+    const pendingExtras = new Promise<MediaExtras>((resolve) => {
+      resolveExtras = resolve
+    })
+    serveSeries(series(), noAvailability(KEY), { episodes: [], upNext: null }, () => pendingExtras)
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Severance' })).toBeInTheDocument()
+    expect(screen.getByText('Mark leads a team of office workers.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Get it' })).toBeInTheDocument()
+    expect(screen.queryByText('8.7/10')).toBeNull()
+
+    resolveExtras({
+      collection: null,
+      directorFilms: [],
+      externalRatings: [{ source: 'imdb', value: '8.7/10', url: 'https://www.imdb.com/title/tt11280740/' }],
+      logoUrl: 'https://assets.fanart.tv/severance.png',
+    })
+
+    expect(await screen.findByText('8.7/10')).toBeInTheDocument()
+    expect(within(screen.getByRole('heading', { level: 1 })).getByRole('img', { name: 'Severance' })).toHaveAttribute(
+      'src',
+      'https://assets.fanart.tv/severance.png',
+    )
+  })
 })
 
 function quotaProblem() {
@@ -402,9 +431,19 @@ function serveSeries(
   media: MediaDetails,
   availability: TitleAvailability | (() => TitleAvailability),
   playback: SeriesPlayback = { episodes: [], upNext: null },
+  extras?: () => Promise<MediaExtras>,
 ) {
+  const core: MediaDetails = { ...media, collection: null, directorFilms: [], externalRatings: undefined }
+  const defaultExtras: MediaExtras = {
+    collection: media.collection,
+    directorFilms: media.directorFilms,
+    externalRatings: media.externalRatings ?? [],
+  }
   server.use(
-    http.get(`/api/catalog/series/${media.id}`, () => HttpResponse.json(media)),
+    http.get(`/api/catalog/series/${media.id}`, () => HttpResponse.json(core)),
+    http.get(`/api/catalog/series/${media.id}/extras`, async () =>
+      HttpResponse.json(extras ? await extras() : defaultExtras),
+    ),
     http.get(`/api/playback/series/${media.id}`, () => HttpResponse.json(playback)),
     http.get('/api/playback/series/:tmdbId/seasons/:season/episodes/:episode', () =>
       HttpResponse.json({

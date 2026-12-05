@@ -146,6 +146,26 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
       searchPage: vi.fn(async () => ({ results: [movie], page: 1, totalResults: 1, totalPages: 1 })),
       discover: vi.fn(async () => ({ results: [movie], page: 1, totalResults: 1, totalPages: 1 })),
       details: vi.fn(async () => ({ ...movie, seasons: [season] }) as unknown as MediaDetails),
+      titleExtras: vi.fn(async () => ({
+        facts: {
+          kind: 'movie' as const,
+          id: 550,
+          title: 'Fixture',
+          originalTitle: 'Fixture',
+          language: 'EN',
+          originalLanguageCode: 'en',
+          genres: ['Drama'],
+          ids: { tmdb: '550', imdb: null, tvdb: null },
+          collectionId: null,
+          directorId: null,
+          logoUrl: null,
+          hasPreferredLogo: false,
+        },
+        collection: null,
+        directorFilms: [movie],
+        logoUrl: null,
+      })),
+      seasons: vi.fn(async () => [season]),
       season: vi.fn(async () => season),
       chartPage: vi.fn(async () => ({ results: [movie], ranks: [22], page: 2, totalResults: 50, totalPages: 3 })),
       personCredits: vi.fn(async () => ({
@@ -428,13 +448,28 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/api/catalog/series/55/seasons/0/episodes/2')).status).toBe(404)
   })
 
-  it('separates person profiles from cast relationships', async () => {
-    const { request } = fixture()
-    expect(await (await request('/api/catalog/people/7')).json()).toMatchObject({
+  it('separates person profiles from cast relationships, and embeds credits on include=credits', async () => {
+    const { request, deps } = fixture()
+    const profile = await (await request('/api/catalog/people/7')).json()
+    expect(profile).toMatchObject({
       id: 7,
       name: 'Person',
       links: { credits: 'https://airkino.test/api/catalog/people/7/credits' },
     })
+    expect(profile).not.toHaveProperty('credits')
+
+    deps.mediaProvider.personCredits.mockClear()
+    const embedded = await (await request('/api/catalog/people/7?include=credits')).json()
+    expect(embedded).toMatchObject({
+      id: 7,
+      name: 'Person',
+      credits: [
+        { kind: 'cast', role: 'Hero', media: { id: 550 } },
+        { kind: 'crew', role: 'Director', media: { id: 550 } },
+      ],
+    })
+    expect(deps.mediaProvider.personCredits).toHaveBeenCalledTimes(1)
+
     const credits = await (await request('/api/catalog/people/7/credits')).json()
     expect(credits).toMatchObject({
       items: [
@@ -443,6 +478,20 @@ describe('catalog resources and parent relationships', () => {
       ],
     })
     expect(credits).not.toHaveProperty('person')
+  })
+
+  it('serves movie and series extras from dedicated endpoints', async () => {
+    const { request } = fixture()
+    expect(await (await request('/api/catalog/movies/550/extras')).json()).toEqual({
+      collection: null,
+      directorFilms: [movie],
+      externalRatings: [],
+    })
+    expect(await (await request('/api/catalog/series/55/extras')).json()).toEqual({
+      collection: null,
+      directorFilms: [movie],
+      externalRatings: [],
+    })
   })
 
   it('finds people by name, each linking to their profile', async () => {

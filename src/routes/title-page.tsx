@@ -1,5 +1,5 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaDetails, MediaVersion, PlaybackState, TitleAvailability } from '@shared/types'
+import type { MediaDetails, MediaExtras, MediaVersion, PlaybackState, TitleAvailability } from '@shared/types'
 import {
   ArrowLeft,
   ChevronDown,
@@ -43,7 +43,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
 import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import { useTitleAvailability } from '@/hooks/use-availability-queries'
-import { useMediaDetails } from '@/hooks/use-media-queries'
+import { useMediaDetails, useMediaExtras } from '@/hooks/use-media-queries'
 import { usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { desktopContext } from '@/lib/jellyfin-desktop'
@@ -80,6 +80,19 @@ export function stageImage(url: string): string {
   return url.replace(/\/t\/p\/w\d+\//, '/t/p/w1280/')
 }
 
+/** Merges slower title extras onto the core details once they arrive. */
+export function mergeMediaExtras(media: MediaDetails, extras: MediaExtras | undefined): MediaDetails {
+  if (!extras) return media
+  return {
+    ...media,
+    collection: extras.collection ?? media.collection,
+    directorFilms: extras.directorFilms.length > 0 ? extras.directorFilms : media.directorFilms,
+    externalRatings: extras.externalRatings.length > 0 ? extras.externalRatings : media.externalRatings,
+    logoUrl: extras.logoUrl ?? media.logoUrl,
+    title: extras.title ?? media.title,
+  }
+}
+
 /**
  * A film's title page (docs/redesign/prototypes/title.html): the backdrop fills the stage, the
  * logo art names the film, and one primary action follows where the film stands.
@@ -89,9 +102,12 @@ export function MovieTitlePage() {
   const { i18n, t } = useTranslation()
   const tmdbId = Number(id)
   const valid = Number.isInteger(tmdbId) && tmdbId > 0
-  const details = useMediaDetails('movie', tmdbId, getTmdbLanguage(i18n.language))
+  const language = getTmdbLanguage(i18n.language)
+  const details = useMediaDetails('movie', tmdbId, language)
+  const readyForExtras = Boolean(details.data && details.data.id === tmdbId && !details.isPlaceholderData)
+  const extras = useMediaExtras('movie', tmdbId, language, { enabled: readyForExtras })
   const availability = useTitleAvailability(valid ? buildTmdbMediaKey('movie', tmdbId) : null)
-  const media = details.data ?? null
+  const media = details.data ? mergeMediaExtras(details.data, readyForExtras ? extras.data : undefined) : null
 
   if (!valid || (!media && !details.isLoading)) {
     return (

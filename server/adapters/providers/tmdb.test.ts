@@ -1,10 +1,17 @@
 import { MetadataBusyError, ResourceUpstreamError } from '@server/usecases/resource-errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTmdbMediaProvider, listMediaGenres, resetTmdbGenreLists, tmdbMediaProvider } from './tmdb'
+import {
+  createTmdbMediaProvider,
+  listMediaGenres,
+  resetTmdbGenreLists,
+  resetTmdbTitleCoreMemo,
+  tmdbMediaProvider,
+} from './tmdb'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   resetTmdbGenreLists()
+  resetTmdbTitleCoreMemo()
 })
 
 describe('TMDB genre lists', () => {
@@ -433,16 +440,31 @@ describe('TMDB request boundaries', () => {
     expect(details.directorId).toBe(137427)
     expect(details.logoUrl).toMatch(/\/w500\/zh\.png$/)
     expect(details.posterUrl).toMatch(/poster-zh\.jpg$/)
+    // Core leaves collection and director films for the extras request.
+    expect(details.collection).toBeNull()
+    expect(details.directorFilms).toEqual([])
+    expect(fetch.mock.calls.some(([input]) => input.toString().includes('/collection/'))).toBe(false)
+    expect(fetch.mock.calls.some(([input]) => input.toString().includes('/movie_credits'))).toBe(false)
+
+    // Extras reads collection and director films using the remembered core facts (no second movie read).
+    const movieReadsBeforeExtras = fetch.mock.calls.filter(([input]) =>
+      input.toString().includes('/movie/693134'),
+    ).length
+    const extras = await tmdbMediaProvider.titleExtras(source, 'movie', 693134)
+    expect(fetch.mock.calls.filter(([input]) => input.toString().includes('/movie/693134')).length).toBe(
+      movieReadsBeforeExtras,
+    )
+    expect(extras.collection?.name).toBe('Dune Collection')
+    expect(extras.collection?.parts.map((part) => part.id)).toEqual([438631, 693134, 1170608])
+    expect(extras.directorFilms.map((film) => film.id)).toEqual([335984, 329865])
 
     // Without localized art, the original-language (here English) logo and poster win.
     const original = await tmdbMediaProvider.details({ ...source, localizedArtwork: false }, 'movie', 693134, 'US')
     expect(original.logoUrl).toMatch(/\/w500\/en\.png$/)
     expect(original.posterUrl).toMatch(/\/w342\/poster-en\.jpg$/)
-    expect(details.collection?.name).toBe('Dune Collection')
-    expect(details.collection?.parts.map((part) => part.id)).toEqual([438631, 693134, 1170608])
-    expect(details.directorFilms.map((film) => film.id)).toEqual([335984, 329865])
 
-    // The extras are optional: when they cannot be read, the details still arrive without them.
+    // The extras are optional: when they cannot be read, the extras still arrive with empty rows.
+    resetTmdbTitleCoreMemo()
     fetch.mockImplementation(async (input: string | URL) => {
       const url = input.toString()
       if (url.includes('/collection/') || url.includes('/movie_credits')) return new Response(null, { status: 404 })
@@ -460,9 +482,81 @@ describe('TMDB request boundaries', () => {
       directorFilms: [],
       logoUrl: null,
     })
+    await expect(tmdbMediaProvider.titleExtras(source, 'movie', 693134)).resolves.toMatchObject({
+      collection: null,
+      directorFilms: [],
+      logoUrl: null,
+    })
   })
 
-  it('falls back to the original-language logo when none is in the display language [spec: home/hero-logo-language]', async () => {
+  it('derives original-language title, overview, tagline and homepage from translations in one read', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        id: 129,
+        title: 'Spirited Away',
+        original_title: '千と千尋の神隠し',
+        overview: 'English overview',
+        tagline: 'English tagline',
+        homepage: 'https://english.example.test',
+        release_date: '2001-07-20',
+        original_language: 'ja',
+        production_countries: [{ iso_3166_1: 'JP', name: 'Japan' }],
+        translations: {
+          translations: [
+            {
+              iso_3166_1: 'JP',
+              iso_639_1: 'ja',
+              data: {
+                title: '千と千尋の神隠し',
+                overview: '日本語のあらすじ',
+                tagline: 'トンネルのむこうは、不思議の町でした。',
+                homepage: 'https://ghibli.example.test',
+              },
+            },
+          ],
+        },
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const source = {
+      baseUrl: 'https://api.themoviedb.org/3',
+      auth: { apiKey: 'tmdb-key' },
+      language: 'en-US',
+      originalLanguage: true,
+    }
+
+    const details = await tmdbMediaProvider.details(source, 'movie', 129, 'US')
+    expect(details).toMatchObject({
+      title: '千と千尋の神隠し',
+      overview: '日本語のあらすじ',
+      tagline: 'トンネルのむこうは、不思議の町でした。',
+      homepage: 'https://ghibli.example.test',
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists series seasons from a single TMDB read without append_to_response or genres', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        id: 95396,
+        seasons: [
+          { id: 2, season_number: 2, name: 'Season 2', episode_count: 10 },
+          { id: 1, season_number: 1, name: 'Season 1', episode_count: 9 },
+        ],
+      }),
+    )
+    vi.stubGlobal('fetch', fetch)
+    const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'en-US' }
+
+    const seasons = await tmdbMediaProvider.seasons(source, 95396)
+    expect(seasons.map((season) => season.seasonNumber)).toEqual([1, 2])
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const url = new URL(String((fetch.mock.calls[0] as unknown[])[0]))
+    expect(url.pathname).toBe('/3/tv/95396')
+    expect(url.searchParams.has('append_to_response')).toBe(false)
+  })
+
+  it('falls back to the original-language logo in extras when none is in the display language [spec: home/hero-logo-language]', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
       if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })
@@ -481,10 +575,22 @@ describe('TMDB request boundaries', () => {
     vi.stubGlobal('fetch', fetch)
     const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
 
+    // Core renders immediately with TMDB's English logo and does not call /images.
     const details = await tmdbMediaProvider.details(source, 'tv', 209867, 'US')
-    expect(details.logoUrl).toMatch(/\/w500\/ja\.png$/)
+    expect(details.logoUrl).toMatch(/\/w500\/en\.png$/)
+    expect(fetch.mock.calls.some(([input]) => input.toString().includes('/images'))).toBe(false)
 
-    // A logo in the display language needs no second request.
+    // Extras fetches the original-language logo fallback without re-reading /tv/209867.
+    const extras = await tmdbMediaProvider.titleExtras(source, 'tv', 209867)
+    expect(extras.logoUrl).toMatch(/\/w500\/ja\.png$/)
+
+    // A cold isolate (empty memo) still resolves extras in a self-contained call.
+    resetTmdbTitleCoreMemo()
+    const coldExtras = await tmdbMediaProvider.titleExtras(source, 'tv', 209867)
+    expect(coldExtras.logoUrl).toMatch(/\/w500\/ja\.png$/)
+
+    // A logo in the display language needs no /images request.
+    resetTmdbTitleCoreMemo()
     fetch.mockClear()
     fetch.mockImplementation(async (input: string | URL) => {
       const url = new URL(input.toString())
@@ -497,9 +603,11 @@ describe('TMDB request boundaries', () => {
       })
     })
     expect((await tmdbMediaProvider.details(source, 'tv', 209867, 'US')).logoUrl).toMatch(/\/w500\/zh\.png$/)
+    expect((await tmdbMediaProvider.titleExtras(source, 'tv', 209867)).logoUrl).toBeNull()
     expect(fetch.mock.calls.some(([input]) => input.toString().includes('/images'))).toBe(false)
 
-    // When the extra request fails, the English logo stays.
+    // When the extra /images request fails, core's English logo stays.
+    resetTmdbTitleCoreMemo()
     fetch.mockImplementation(async (input: string | URL) => {
       const url = new URL(input.toString())
       if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })
@@ -512,6 +620,7 @@ describe('TMDB request boundaries', () => {
       })
     })
     expect((await tmdbMediaProvider.details(source, 'tv', 209867, 'US')).logoUrl).toMatch(/\/w500\/en\.png$/)
+    expect((await tmdbMediaProvider.titleExtras(source, 'tv', 209867)).logoUrl).toBeNull()
   })
 
   it('supports managed baseUrl across catalog, chart, discovery, summary, season, and person endpoints', async () => {

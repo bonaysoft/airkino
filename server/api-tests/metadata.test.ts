@@ -314,6 +314,8 @@ describe('Admin › Metadata', () => {
     const plain = await (await request('/api/catalog/movies/693134', { cookie })).json()
     expect(plain).toMatchObject({ logoUrl: null })
     expect(plain).not.toHaveProperty('externalRatings')
+    const plainExtras = await (await request('/api/catalog/movies/693134/extras', { cookie })).json()
+    expect(plainExtras).toEqual({ collection: null, directorFilms: [], externalRatings: [] })
 
     for (const [id, apiKey] of [
       ['omdb', 'omdb-key'],
@@ -327,7 +329,10 @@ describe('Admin › Metadata', () => {
       })
       expect(saved.status).toBe(200)
     }
-    const enriched = await (await request('/api/catalog/movies/693134', { cookie })).json()
+    const coreAfter = await (await request('/api/catalog/movies/693134', { cookie })).json()
+    expect(coreAfter).toMatchObject({ logoUrl: null })
+    expect(coreAfter).not.toHaveProperty('externalRatings')
+    const enriched = await (await request('/api/catalog/movies/693134/extras', { cookie })).json()
     expect(enriched).toMatchObject({
       logoUrl: 'https://assets.fanart.tv/dune.png',
       externalRatings: [

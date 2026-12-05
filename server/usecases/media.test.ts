@@ -3,9 +3,11 @@ import type { Deps } from './deps'
 import {
   discoverMedia,
   getMediaDetails,
+  getMediaExtras,
   getPopularMedia,
   getTrendingMedia,
   listMediaGenres,
+  listSeriesSeasons,
   searchMedia,
 } from './media'
 
@@ -50,15 +52,35 @@ describe('display language preference', () => {
       trending: vi.fn(async () => [item]),
       popular: vi.fn(async () => [item]),
       discover: vi.fn(async () => ({ results: [item], page: 1, totalPages: 1, totalResults: 1 })),
-      details: vi.fn(async (source: { language: string }) => ({
+      details: vi.fn(async (source: { language: string; originalLanguage?: boolean }) => ({
         ...item,
-        title: source.language === 'ja' ? '千と千尋の神隠し' : 'Spirited Away',
-        overview: source.language === 'ja' ? '日本語のあらすじ' : 'English overview',
+        title: source.originalLanguage ? '千と千尋の神隠し' : 'Spirited Away',
+        overview: source.originalLanguage ? '日本語のあらすじ' : 'English overview',
         language: 'JA',
         genres: [],
         logoUrl: null,
         ids: { tmdb: '1', imdb: null, tvdb: null },
       })),
+      titleExtras: vi.fn(async () => ({
+        facts: {
+          kind: 'movie' as const,
+          id: 1,
+          title: 'Spirited Away',
+          originalTitle: '千と千尋の神隠し',
+          language: 'JA',
+          originalLanguageCode: 'ja',
+          genres: [],
+          ids: { tmdb: '1', imdb: null, tvdb: null },
+          collectionId: null,
+          directorId: null,
+          logoUrl: null,
+          hasPreferredLogo: false,
+        },
+        collection: { id: 10, name: 'Ghibli', parts: [item] },
+        directorFilms: [item],
+        logoUrl: null,
+      })),
+      seasons: vi.fn(async () => [{ id: 10, seasonNumber: 1, title: 'Season 1' }]),
     }
     const deps = {
       mediaSourcesRepo: { findEnabled: async () => null },
@@ -85,7 +107,7 @@ describe('display language preference', () => {
     })
   })
 
-  it('shows each title in its original language', async () => {
+  it('shows each title in its original language in one details read', async () => {
     const { deps, mediaProvider } = withPreferences('original')
     await expect(searchMedia(deps, 'x', 'zh-CN')).resolves.toMatchObject([{ title: '千と千尋の神隠し' }])
     await expect(getTrendingMedia(deps)).resolves.toMatchObject([{ title: '千と千尋の神隠し' }])
@@ -97,34 +119,23 @@ describe('display language preference', () => {
       title: '千と千尋の神隠し',
       overview: '日本語のあらすじ',
     })
+    expect(mediaProvider.details).toHaveBeenCalledTimes(1)
     expect(mediaProvider.details).toHaveBeenLastCalledWith(
-      expect.objectContaining({ language: 'ja', originalLanguage: true }),
+      expect.objectContaining({ language: 'en-US', originalLanguage: true }),
       'movie',
       1,
       'US',
     )
-    // When the reread fails, the first read stays, under its original title.
-    mediaProvider.details.mockImplementationOnce(mediaProvider.details.getMockImplementation() as never)
-    mediaProvider.details.mockRejectedValueOnce(new Error('no ja'))
-    await expect(getMediaDetails(deps, 'movie', 1, 'US')).resolves.toMatchObject({
-      title: '千と千尋の神隠し',
-      overview: 'English overview',
+    // Extras also display collection parts and director films in their original titles.
+    await expect(getMediaExtras(deps, 'movie', 1)).resolves.toMatchObject({
+      collection: { name: 'Ghibli', parts: [{ title: '千と千尋の神隠し' }] },
+      directorFilms: [{ title: '千と千尋の神隠し' }],
+      externalRatings: [],
     })
-  })
-
-  it('keeps the first read for a title whose original language is the fallback one', async () => {
-    const { deps, mediaProvider } = withPreferences('original')
-    mediaProvider.details.mockImplementation((async () => ({
-      id: 2,
-      kind: 'movie',
-      title: 'Dune',
-      originalTitle: 'Dune',
-      language: 'EN',
-      genres: [],
-      logoUrl: null,
-      ids: { tmdb: '2', imdb: null, tvdb: null },
-    })) as never)
-    await getMediaDetails(deps, 'movie', 2, 'US')
-    expect(mediaProvider.details).toHaveBeenCalledTimes(1)
+    // Seasons list reads only the seasons endpoint, never details.
+    mediaProvider.details.mockClear()
+    await expect(listSeriesSeasons(deps, 99)).resolves.toMatchObject([{ seasonNumber: 1 }])
+    expect(mediaProvider.seasons).toHaveBeenCalledTimes(1)
+    expect(mediaProvider.details).not.toHaveBeenCalled()
   })
 })
