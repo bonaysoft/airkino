@@ -44,7 +44,7 @@ export function createMockZpanOAuth(origin: string) {
       const url = new URL(authorizationUrl)
       expect(`${url.origin}${url.pathname}`).toBe(`${origin}/api/auth/oauth2/authorize`)
       expect(url.searchParams.get('code_challenge_method')).toBe('S256')
-      expect(url.searchParams.get('scope')).toBe('offline_access objects:read objects:create')
+      expect(url.searchParams.get('scope')).toBe('offline_access objects:read objects:create quota:read')
       const code = `zpan-code-${codes.size + 1}`
       codes.set(code, {
         clientId: url.searchParams.get('client_id') ?? '',

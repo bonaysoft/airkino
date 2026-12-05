@@ -34,6 +34,12 @@ export function createZpanStorageGateway(
       await clientFor(config).probeStorage()
     },
 
+    async readQuota(config) {
+      const { quota, used } = await clientFor(config).getMyQuota()
+      if (!(quota > 0)) return null
+      return { totalBytes: quota, usedBytes: Math.max(0, used) }
+    },
+
     async createMultipartUpload(config, input) {
       const client = clientFor(config)
       const key = trimPath(input.objectKey)

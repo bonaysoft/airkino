@@ -5632,8 +5632,7 @@ function schemas() {
               storageId: { type: 'string' },
               totalBytes: {
                 type: ['integer', 'null'],
-                description:
-                  'The drive quota; null for a storage that reports none (S3, ZPan) or could not be reached.',
+                description: 'The drive quota; null for a storage that reports none (S3) or could not be reached.',
               },
               usedBytes: { type: ['integer', 'null'] },
               byKind: {

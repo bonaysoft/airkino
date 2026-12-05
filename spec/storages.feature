@@ -16,6 +16,13 @@ Feature: Storage management
     And each refresh saves the refresh token ZPan rotated in
     And the agent can request presigned ZPan upload grants, upload directly, and complete both multipart and instant uploads
 
+  @storages/zpan-quota @usecase
+  Scenario: Reporting a ZPan storage's total and used capacity
+    Given a ZPan storage authorized with quota read access
+    When Airkino reads its storage usage
+    Then the workspace's total and used bytes are reported from ZPan's quota
+    And a workspace with no positive quota limit reports no total capacity
+
   @storages/google-drive-resumable-upload @api
   Scenario: Configuring Google Drive storage, probing health, and completing resumable upload
     Given an authenticated administrator with an online agent downloader

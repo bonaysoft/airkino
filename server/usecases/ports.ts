@@ -2284,7 +2284,7 @@ export interface StorageGateway {
    * the key differs from the upload's objectKey.
    */
   locateUpload(config: StorageConfig, objectKey: string): Promise<string | null>
-  /** The drive's quota in bytes. Absent for a storage that has none to report (S3, ZPan). */
+  /** The drive's quota in bytes. Absent for a storage that has none to report (S3). */
   readQuota?(config: StorageConfig): Promise<{ totalBytes: number; usedBytes: number } | null>
 }
 

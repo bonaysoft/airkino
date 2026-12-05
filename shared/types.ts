@@ -2399,7 +2399,7 @@ export interface StorageScanFileCandidate {
 /** How much of a storage each kind of content takes, and the drive's quota when it reports one. */
 export interface StorageUsage {
   storageId: string
-  /** Null when the storage does not report a quota (S3, ZPan) or could not be reached. */
+  /** Null when the storage does not report a quota (S3) or could not be reached. */
   totalBytes: number | null
   usedBytes: number | null
   byKind: { movie: number; series: number; unidentified: number }

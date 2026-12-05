@@ -58,6 +58,11 @@ export interface ZpanPresignObjectPartsResult {
   parts: ZpanUploadPartGrant[]
 }
 
+export interface ZpanQuota {
+  quota: number
+  used: number
+}
+
 /** Where the client gets the OAuth access token it sends as a Bearer token. */
 export interface ZpanAccessTokens {
   accessToken(): Promise<string>
@@ -82,6 +87,12 @@ export class ZpanClient {
 
   async probeStorage(): Promise<void> {
     await this.objectRequest('GET', '/api/objects?pageSize=1', undefined, 'ZPan storage probe failed')
+  }
+
+  /** The workspace's effective storage quota and bytes used. */
+  async getMyQuota(): Promise<ZpanQuota> {
+    const payload = await this.objectRequest('GET', '/api/quotas/me', undefined, 'ZPan quota failed')
+    return expectQuota(payload)
   }
 
   /** One page of the live entries in a folder, or only the one named `name`. */
@@ -213,6 +224,14 @@ export class ZpanClient {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
+}
+
+function expectQuota(value: unknown): ZpanQuota {
+  if (!isRecord(value) || typeof value.quota !== 'number' || !Number.isFinite(value.quota)) {
+    throw new Error('ZPan quota response is invalid.')
+  }
+  const used = typeof value.used === 'number' && Number.isFinite(value.used) ? value.used : 0
+  return { quota: value.quota, used }
 }
 
 function expectObjectPage(value: unknown): ZpanObjectPage {
