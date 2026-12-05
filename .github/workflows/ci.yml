@@ -79,6 +79,14 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Coverage shares this job's setup: as a job of its own it took a runner
+      # (and its queue slot) for under a minute of work.
+      - name: Coverage report
+        run: pnpm test:coverage
+
+      - name: Changed architecture coverage threshold
+        run: pnpm test:coverage:task
+
   # The vitest suite runs in shards; each uploads a blob report, and the
   # inventory job merges them into the one report the quality inventory reads.
   test:
@@ -141,30 +149,6 @@ jobs:
           pnpm exec vitest run --merge-reports=reports/blobs --reporter=json --outputFile=reports/vitest.json
           pnpm exec tsx scripts/verify-quality-inventory.ts --vitest-report=reports/vitest.json
 
-  coverage:
-    runs-on: ubuntu-latest
-    env:
-      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Coverage report
-        run: pnpm test:coverage
-
-      - name: Changed architecture coverage threshold
-        run: pnpm test:coverage:task
-
   downloader:
     runs-on: ubuntu-latest
     defaults:
@@ -198,16 +182,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - group: stremio
-            only: stremio-live-stream
           - group: streaming
-            only: stream-while-downloading,z-download-live
+            only: stremio-live-stream,stream-while-downloading,z-download-live
           - group: library
             only: download-nodes,music-album
           - group: books
-            only: book-reader
+            only: book-reader,search-mobile
           - group: rest
-            exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album,book-reader
+            exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album,book-reader,search-mobile
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       E2E_ONLY: ${{ matrix.only }}
@@ -278,7 +260,7 @@ jobs:
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, test, inventory, coverage, downloader, e2e]
+    needs: [static, test, inventory, downloader, e2e]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

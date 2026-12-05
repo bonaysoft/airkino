@@ -5,7 +5,7 @@ const baseURL = `http://localhost:${appPort}`
 const persistPath = required('E2E_PERSIST')
 
 // E2E runs against the real stack: vite dev serves the SPA + the Worker against
-// an isolated local D1 (E2E_PERSIST); a fresh store has no account until a spec creates the administrator.
+// an isolated local D1 (E2E_PERSIST, migrated by scripts/run-e2e.mjs); a fresh store has no account until a spec creates the administrator.
 // CI runs the suite as parallel groups: E2E_ONLY names the spec files of a
 // group, E2E_EXCLUDE the ones the catch-all group leaves to the others.
 const only = specList('E2E_ONLY')
