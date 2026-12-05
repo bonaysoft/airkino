@@ -88,19 +88,6 @@ export function requestLine(request: RequestSummary, t: Translate, language: str
   }
 }
 
-/** The status line of a followed season: its next episode, or that it has not aired yet. */
-export function followLine(request: RequestSummary, t: Translate, language: string): string {
-  if (request.stage === 'downloading') return requestLine(request, t, language)
-  if (request.followScope && request.kind === 'book') {
-    return t(request.followScope === 'all' ? 'requestLineFollowingBooksAll' : 'requestLineFollowingBooksNew')
-  }
-  if (request.followScope)
-    return t(request.followScope === 'all' ? 'requestLineFollowingAll' : 'requestLineFollowingNew')
-  if (request.nextAirDate) return t('requestLineNextEpisode', { day: shortDay(request.nextAirDate, language, t) })
-  if (request.fulfilmentMessage === 'not-aired') return t('requestLineNotAired')
-  return t('requestLineFollowing')
-}
-
 /** Why automatic fulfilment could not start, for administrators. */
 export function fulfilmentReason(request: RequestSummary, t: Translate): string {
   if (request.download?.status === 'failed') return t('fulfilmentDownloadFailed')

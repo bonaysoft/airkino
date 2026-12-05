@@ -64,8 +64,8 @@
       "description": "Playing on the web: the caller's place in a film or episode (the built-in Jellyfin server's play state, shared with Jellyfin clients), subtitles stored next to a video, and the default player."
     },
     {
-      "name": "novel-follows",
-      "description": "The caller's follows of web novels: the follow check tells them of new chapters and ends the follow when the novel is finished. Nothing is got."
+      "name": "subscriptions",
+      "description": "The caller's follows of artists, authors, series and web novels (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under never-get, approval and the weekly quota; a web novel is only told of. Ending a follow withdraws its requests that have not started downloading."
     },
     {
       "name": "app-passwords",
@@ -19694,6 +19694,7 @@
                 "new-chapter",
                 "novel-finished",
                 "new-book",
+                "new-works",
                 "fulfilment-failed",
                 "download-failed",
                 "health",
@@ -20150,24 +20151,38 @@
         }
       }
     },
-    "/novel-follows": {
+    "/subscriptions": {
       "get": {
         "tags": [
-          "novel-follows"
+          "subscriptions"
         ],
         "security": [
           {
             "accountSession": []
           }
         ],
-        "operationId": "listNovelFollows",
-        "summary": "List the novels you follow, those still followed first, with their new chapters",
+        "operationId": "listSubscriptions",
+        "summary": "List what you follow, live follows first, with their new works",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "author",
+                "series",
+                "novel"
+              ]
+            }
           }
         ],
         "responses": {
@@ -20184,7 +20199,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NovelFollowCollection"
+                  "$ref": "#/components/schemas/SubscriptionCollection"
                 }
               }
             }
@@ -20225,18 +20240,18 @@
         }
       }
     },
-    "/novel-follows/{mediaKey}": {
+    "/subscriptions/{subjectKey}": {
       "put": {
         "tags": [
-          "novel-follows"
+          "subscriptions"
         ],
         "security": [
           {
             "accountSession": []
           }
         ],
-        "operationId": "followNovel",
-        "summary": "Follow a serializing novel to be told of its new chapters; a finished one is a conflict",
+        "operationId": "replaceSubscription",
+        "summary": "Follow an artist, an author, a series or a web novel, or change how it is followed",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -20245,15 +20260,27 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "name": "mediaKey",
+            "name": "subjectKey",
             "in": "path",
             "required": true,
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
             "schema": {
               "type": "string",
-              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+              "minLength": 1,
+              "maxLength": 300
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionInput"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful response",
@@ -20268,7 +20295,101 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NovelFollow"
+                  "$ref": "#/components/schemas/Subscription"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "subscriptions"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "updateSubscription",
+        "summary": "Change a follow's mode, scope or formats",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "subjectKey",
+            "in": "path",
+            "required": true,
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Subscription"
                 }
               }
             }
@@ -20310,15 +20431,15 @@
       },
       "delete": {
         "tags": [
-          "novel-follows"
+          "subscriptions"
         ],
         "security": [
           {
             "accountSession": []
           }
         ],
-        "operationId": "unfollowNovel",
-        "summary": "Stop following a novel, or remove one whose follow ended",
+        "operationId": "deleteSubscription",
+        "summary": "Stop following; the requests the follow made that have not started downloading are withdrawn",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -20327,12 +20448,14 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "name": "mediaKey",
+            "name": "subjectKey",
             "in": "path",
             "required": true,
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
             "schema": {
               "type": "string",
-              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+              "minLength": 1,
+              "maxLength": 300
             }
           }
         ],
@@ -20384,18 +20507,18 @@
         }
       }
     },
-    "/novel-follows/{mediaKey}/seen": {
+    "/subscriptions/{subjectKey}/seen": {
       "post": {
         "tags": [
-          "novel-follows"
+          "subscriptions"
         ],
         "security": [
           {
             "accountSession": []
           }
         ],
-        "operationId": "markNovelSeen",
-        "summary": "Clear a followed novel's new chapters once you have opened it",
+        "operationId": "markSubscriptionSeen",
+        "summary": "Clear a follow's new works once you have looked at them",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -20404,18 +20527,20 @@
             "$ref": "#/components/parameters/Tracestate"
           },
           {
-            "name": "mediaKey",
+            "name": "subjectKey",
             "in": "path",
             "required": true,
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
             "schema": {
               "type": "string",
-              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
+              "minLength": 1,
+              "maxLength": 300
             }
           }
         ],
         "responses": {
           "204": {
-            "description": "Its new chapters are no longer new",
+            "description": "Its new works are no longer new",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -21696,9 +21821,7 @@
               "type": "string",
               "enum": [
                 "active",
-                "attention",
-                "following",
-                "authors"
+                "attention"
               ]
             },
             "description": "active: pending or approved; attention: approved but waiting for a release or failed; following: followed seasons; authors: live follows of book authors."
@@ -22413,100 +22536,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OwnRequestPolicy"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/requests/{requestId}/follow": {
-      "put": {
-        "operationId": "replaceRequestFollow",
-        "summary": "Follow or stop following a season's new episodes",
-        "tags": [
-          "requests"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "requestId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RequestFollowInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Request"
                 }
               }
             }
@@ -35544,9 +35573,10 @@
             }
           },
           "follow": {
+            "description": "With author: the caller's follow of the author.",
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Request"
+                "$ref": "#/components/schemas/Subscription"
               },
               {
                 "type": "null"
@@ -35821,6 +35851,7 @@
         "additionalProperties": false,
         "required": [
           "request",
+          "follow",
           "tracks",
           "heldAlbum",
           "artistAlbums",
@@ -35832,6 +35863,17 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/Request"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "follow": {
+            "description": "An artist: the caller's follow of the artist.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Subscription"
               },
               {
                 "type": "null"
@@ -39212,6 +39254,7 @@
                     "new-chapter",
                     "novel-finished",
                     "new-book",
+                    "new-works",
                     "fulfilment-failed",
                     "download-failed",
                     "health",
@@ -39271,6 +39314,7 @@
                 "new-chapter",
                 "novel-finished",
                 "new-book",
+                "new-works",
                 "download-failed"
               ]
             }
@@ -39320,6 +39364,7 @@
                 "new-chapter",
                 "novel-finished",
                 "new-book",
+                "new-works",
                 "download-failed"
               ]
             }
@@ -39958,8 +40003,7 @@
           "id",
           "status",
           "seasonNumber",
-          "rejectionReason",
-          "follow"
+          "rejectionReason"
         ],
         "properties": {
           "id": {
@@ -39986,10 +40030,6 @@
               "string",
               "null"
             ]
-          },
-          "follow": {
-            "type": "boolean",
-            "description": "A series season: whether the member follows it. Every season request fetches new episodes as they air."
           }
         }
       },
@@ -40365,54 +40405,95 @@
           }
         }
       },
-      "NovelFollow": {
+      "Subscription": {
         "type": "object",
         "additionalProperties": false,
-        "description": "A web novel the caller follows for its new chapters.",
+        "description": "An artist, an author, a series or a web novel the caller follows for its new works.",
         "required": [
-          "mediaKey",
-          "platform",
           "id",
+          "subject",
+          "subjectKey",
+          "mode",
+          "scope",
+          "bookFormats",
           "title",
-          "author",
-          "coverUrl",
-          "newChapters",
+          "subtitle",
+          "imageUrl",
+          "newCount",
           "endedAt",
-          "followedAt"
+          "createdAt"
         ],
         "properties": {
-          "mediaKey": {
-            "type": "string",
-            "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
-          },
-          "platform": {
-            "type": "string",
-            "enum": [
-              "qidian",
-              "jjwxc"
-            ]
-          },
           "id": {
             "type": "string",
-            "description": "The platform's own id for the novel."
+            "format": "uuid"
+          },
+          "subject": {
+            "type": "string",
+            "enum": [
+              "artist",
+              "author",
+              "series",
+              "novel"
+            ]
+          },
+          "subjectKey": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "notify",
+              "auto"
+            ],
+            "description": "`notify` tells the caller of new works; `auto` requests them as the caller."
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "new",
+              "all",
+              null
+            ],
+            "description": "An automatic artist or author follow: the works out from the day of the follow (`new`), or every one (`all`)."
+          },
+          "bookFormats": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "ebook",
+              "audiobook",
+              "both",
+              null
+            ],
+            "description": "An author follow: the formats each book is got in."
           },
           "title": {
             "type": "string"
           },
-          "author": {
-            "type": "string"
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A web novel's author."
           },
-          "coverUrl": {
+          "imageUrl": {
             "type": [
               "string",
               "null"
             ],
             "format": "uri"
           },
-          "newChapters": {
+          "newCount": {
             "type": "integer",
             "minimum": 0,
-            "description": "Chapters that appeared since the caller last opened the novel."
+            "description": "New works (a web novel's chapters) since the caller last looked."
           },
           "endedAt": {
             "type": [
@@ -40420,15 +40501,15 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the novel turned finished, which ended the follow; null while it is followed."
+            "description": "When the subject ended (a web novel turned finished), which ended the follow."
           },
-          "followedAt": {
+          "createdAt": {
             "type": "string",
             "format": "date-time"
           }
         }
       },
-      "NovelFollowCollection": {
+      "SubscriptionCollection": {
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -40438,8 +40519,37 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NovelFollow"
+              "$ref": "#/components/schemas/Subscription"
             }
+          }
+        }
+      },
+      "SubscriptionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Unset fields keep their value, or take the default on a new follow (`notify`, `new`, `ebook`).",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "notify",
+              "auto"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "new",
+              "all"
+            ]
+          },
+          "bookFormats": {
+            "type": "string",
+            "enum": [
+              "ebook",
+              "audiobook",
+              "both"
+            ]
           }
         }
       },
@@ -41703,9 +41813,7 @@
           "stage",
           "rejectionReason",
           "requester",
-          "follow",
-          "followScope",
-          "followFormat",
+          "subscriptionId",
           "fulfilmentMessage",
           "fulfilmentDetail",
           "nextSearchAt",
@@ -41808,34 +41916,13 @@
               }
             }
           },
-          "follow": {
-            "type": "boolean",
-            "description": "A followed season gets its episodes; a followed artist gets their albums."
-          },
-          "followScope": {
+          "subscriptionId": {
             "type": [
               "string",
               "null"
             ],
-            "enum": [
-              "new",
-              "all",
-              null
-            ],
-            "description": "A followed artist or author: their albums or books from the day of the follow (`new`), or every one (`all`)."
-          },
-          "followFormat": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "ebook",
-              "audiobook",
-              "both",
-              null
-            ],
-            "description": "A followed author: the formats each of their books is got in."
+            "format": "uuid",
+            "description": "The follow that requested it, when one did; ending the follow withdraws it while it is not downloading."
           },
           "fulfilmentMessage": {
             "type": [
@@ -42032,27 +42119,6 @@
             "maximum": 1000,
             "description": "Required for a series and not allowed otherwise."
           },
-          "follow": {
-            "type": "boolean",
-            "description": "A series season only: fetch its episodes as they air. An artist or an author (`openlibrary:author:*`, `doubanbook:author:*`) is always followed."
-          },
-          "followScope": {
-            "type": "string",
-            "enum": [
-              "new",
-              "all"
-            ],
-            "description": "An artist or an author only: get their albums or books released from now on (the default), or every one."
-          },
-          "followFormat": {
-            "type": "string",
-            "enum": [
-              "ebook",
-              "audiobook",
-              "both"
-            ],
-            "description": "An author only: the formats each of their books is got in. An ebook when left out."
-          },
           "bookFormat": {
             "type": "string",
             "enum": [
@@ -42121,18 +42187,6 @@
             ],
             "format": "date-time",
             "description": "When the next request frees up while none remain; null otherwise or for a quota of 0."
-          }
-        }
-      },
-      "RequestFollowInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "follow"
-        ],
-        "properties": {
-          "follow": {
-            "type": "boolean"
           }
         }
       },

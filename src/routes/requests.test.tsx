@@ -37,7 +37,6 @@ function serveRequests(initial: RequestSummary[]) {
           (!requestedBy || item.requester.id === requestedBy) &&
           (!status || item.status === status) &&
           (group !== 'active' || item.status === 'pending' || item.status === 'approved') &&
-          (group !== 'following' || (item.follow && item.status !== 'rejected')) &&
           (group !== 'attention' || ['waiting', 'failed'].includes(stageOf(item))),
       )
       return HttpResponse.json({
@@ -125,8 +124,7 @@ function requestFixture(overrides: Partial<RequestSummary>): RequestSummary {
     kind: 'movie',
     seasonNumber: null,
     bookFormat: null,
-    followScope: null,
-    followFormat: null,
+    subscriptionId: null,
     title: 'A film',
     year: '2026',
     imageUrl: null,
@@ -135,7 +133,6 @@ function requestFixture(overrides: Partial<RequestSummary>): RequestSummary {
     rejectionReason: null,
     requester: { id: 'user-1', name: 'Test User' },
     download: null,
-    follow: false,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
     nextSearchAt: null,
@@ -330,16 +327,6 @@ describe('requests', () => {
         mediaKey: 'tmdb:movie:1726',
       }),
       requestFixture({ id: 'request-done', title: 'Arrival', status: 'completed' }),
-      requestFixture({
-        id: 'request-follow',
-        title: 'Severance',
-        kind: 'tv',
-        mediaKey: 'tmdb:tv:95396',
-        seasonNumber: 3,
-        status: 'completed',
-        follow: true,
-        nextAirDate: '2026-12-11',
-      }),
       requestFixture({ id: 'request-no', title: 'Big Film', status: 'rejected', rejectionReason: 'Too large' }),
     ])
     api.as('user')
@@ -383,11 +370,7 @@ describe('requests', () => {
     fireEvent.click(within(tabs).getByRole('button', { name: /Recently added/ }))
     const added = await screen.findByRole('list', { name: 'Recently added' })
     expect(within(added).getByRole('listitem', { name: 'Arrival' })).toHaveTextContent('Added today')
-    fireEvent.click(within(tabs).getByRole('button', { name: /Following/ }))
-    const following = await screen.findByRole('list', { name: 'Following' })
-    const followed = within(following).getByRole('listitem', { name: 'Severance' })
-    expect(followed).toHaveTextContent('Next episode Dec 11')
-    expect(within(followed).getByRole('button', { name: 'Stop following' })).toBeInTheDocument()
+    expect(within(tabs).queryByRole('button', { name: /Following/ })).toBeNull()
     fireEvent.click(within(tabs).getByRole('button', { name: /Not approved/ }))
     expect(await screen.findByRole('list', { name: 'Not approved' })).toHaveTextContent('Administrator: Too large')
   })

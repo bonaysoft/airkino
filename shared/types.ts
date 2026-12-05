@@ -2086,7 +2086,7 @@ export const REQUEST_STATUSES = ['pending', 'approved', 'completed', 'rejected']
 
 /** Groups of requests the lists filter by, besides their status. */
 /** `authors`: the live follows of book authors. */
-export const REQUEST_LIST_GROUPS = ['active', 'attention', 'following', 'authors'] as const
+export const REQUEST_LIST_GROUPS = ['active', 'attention'] as const
 export type RequestListGroup = (typeof REQUEST_LIST_GROUPS)[number]
 
 /** A release found for a request, judged by the fulfilment rules (administrators). */
@@ -2117,12 +2117,50 @@ export interface NeverGetEntry {
 
 /** Why an approved request has no download yet: no release passes the rules, or one could not start. */
 export const REQUEST_FULFILMENT_STATES = ['waiting', 'failed'] as const
-/** Which albums following an artist gets: those released from the day of the follow, or every one. */
-export const ARTIST_FOLLOW_SCOPES = ['new', 'all'] as const
-export type ArtistFollowScope = (typeof ARTIST_FOLLOW_SCOPES)[number]
-/** Which formats following an author gets each of their books in. */
+/**
+ * What a member can follow for new works (ADR 0022): an artist's albums, an author's books, a
+ * series' seasons or a web novel's chapters.
+ */
+export const SUBSCRIPTION_SUBJECTS = ['artist', 'author', 'series', 'novel'] as const
+export type SubscriptionSubject = (typeof SUBSCRIPTION_SUBJECTS)[number]
+/** A follow tells the member of new works (`notify`), or requests them as the member (`auto`). */
+export const SUBSCRIPTION_MODES = ['notify', 'auto'] as const
+export type SubscriptionMode = (typeof SUBSCRIPTION_MODES)[number]
+/** Which works an automatic artist or author follow requests: those out from the day of the follow, or every one. */
+export const SUBSCRIPTION_SCOPES = ['new', 'all'] as const
+export type SubscriptionScope = (typeof SUBSCRIPTION_SCOPES)[number]
+/** Which formats an author follow gets each of their books in. */
 export const AUTHOR_FOLLOW_FORMATS = ['ebook', 'audiobook', 'both'] as const
 export type AuthorFollowFormat = (typeof AUTHOR_FOLLOW_FORMATS)[number]
+
+/** A member's follow of an artist, an author, a series or a web novel. */
+export interface Subscription {
+  id: string
+  subject: SubscriptionSubject
+  /** The followed artist's, author's, series' or novel's media key. */
+  subjectKey: string
+  mode: SubscriptionMode
+  /** An automatic artist or author follow: which works it requests. */
+  scope: SubscriptionScope | null
+  /** An author follow: the formats each book is got in. */
+  bookFormats: AuthorFollowFormat | null
+  title: string
+  /** A novel's author. */
+  subtitle: string | null
+  imageUrl: string | null
+  /** New works (a novel's chapters) since the member last looked. */
+  newCount: number
+  /** When the subject ended (a novel turned finished), which ended the follow; null while it is followed. */
+  endedAt: string | null
+  createdAt: string
+}
+
+/** Following, or changing a follow. Unset fields keep their value, or take the default on a new follow. */
+export interface SubscriptionInput {
+  mode?: SubscriptionMode
+  scope?: SubscriptionScope
+  bookFormats?: AuthorFollowFormat
+}
 export type RequestFulfilmentState = (typeof REQUEST_FULFILMENT_STATES)[number]
 
 /** Why automatic fulfilment has not started a download, as a code the web translates. */
@@ -2196,15 +2234,8 @@ export interface RequestSummary {
   rejectionReason: string | null
   requester: { id: string; name: string }
   download: RequestDownload | null
-  /** A followed season fetches its episodes as they air; a followed artist gets their albums. */
-  follow: boolean
-  /**
-   * A followed artist or author: their albums or books from the day of the follow (`new`), or
-   * every one (`all`).
-   */
-  followScope: ArtistFollowScope | null
-  /** A followed author: the formats each of their books is got in. */
-  followFormat: AuthorFollowFormat | null
+  /** The follow that requested it, when one did. */
+  subscriptionId: string | null
   /** Why automatic fulfilment has not started a download yet. */
   fulfilmentMessage: FulfilmentMessage | null
   /**
@@ -2340,8 +2371,6 @@ export interface AvailabilityRequest {
   status: RequestStatus
   seasonNumber: number | null
   rejectionReason: string | null
-  /** A series season: whether it fetches new episodes as they air. */
-  follow: boolean
 }
 
 /** A film's or series' availability, as a poster or title page shows it. */
@@ -3061,6 +3090,7 @@ export const NOTIFICATION_EVENTS = [
   'new-chapter',
   'novel-finished',
   'new-book',
+  'new-works',
   'fulfilment-failed',
   'download-failed',
   'health',
@@ -3070,7 +3100,7 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number]
 
 /**
  * The events that can go to the member they concern, on the channel they bound: the one who made
- * the request, each member following the novel, or the member following the author.
+ * the request, each member following the novel, or the member following the author, artist or series.
  */
 export const MEMBER_NOTIFICATION_EVENTS = [
   'request-completed',
@@ -3079,6 +3109,7 @@ export const MEMBER_NOTIFICATION_EVENTS = [
   'new-chapter',
   'novel-finished',
   'new-book',
+  'new-works',
   'download-failed',
 ] as const satisfies readonly NotificationEvent[]
 export type MemberNotificationEvent = (typeof MEMBER_NOTIFICATION_EVENTS)[number]
@@ -3260,6 +3291,8 @@ export type LiveEvent =
 
 export interface MusicPageState {
   request: RequestSummary | null
+  /** An artist page: the member's follow of the artist (ADR 0022). */
+  follow: Subscription | null
   tracks: LibraryTrack[]
   heldAlbum: LibraryAlbum | null
   artistAlbums: LibraryAlbum[]

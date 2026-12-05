@@ -163,7 +163,7 @@ function ApprovalRow({
       <td className="px-[18px] py-3 align-middle">
         <b className="font-semibold text-ink">{request.title}</b>
         {scope ? <span className="ml-1.5 text-ink-3">{scope}</span> : null}
-        {request.follow ? <span className="ml-1.5 text-ink-3">· {t('requestFollowing')}</span> : null}
+        {request.subscriptionId ? <span className="ml-1.5 text-ink-3">· {t('requestFollowing')}</span> : null}
         <div className="mt-[3px] text-[12px] text-ink-3">
           {dayjs(request.createdAt).locale(dateLocale(i18n.language)).fromNow()}
         </div>

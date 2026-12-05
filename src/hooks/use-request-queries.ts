@@ -12,7 +12,6 @@ import {
   listRequests,
   rejectRequest,
   searchRequestNow,
-  setRequestFollow,
   withdrawRequest,
 } from '@/lib/api'
 import { isLiveConnected } from '@/lib/live'
@@ -28,14 +27,13 @@ export interface RequestFilter {
   group?: RequestListGroup
 }
 
-/** My requests' tabs (requests.html): on the way, recently added, following, not approved. */
-export const myRequestTabs = ['active', 'completed', 'following', 'rejected'] as const
+/** My requests' tabs (requests.html): on the way, recently added, not approved. */
+export const myRequestTabs = ['active', 'completed', 'rejected'] as const
 export type MyRequestTab = (typeof myRequestTabs)[number]
 
 export const myRequestTabFilters: Record<MyRequestTab, RequestFilter> = {
   active: { group: 'active' },
   completed: { status: 'completed' },
-  following: { group: 'following' },
   rejected: { status: 'rejected' },
 }
 
@@ -168,12 +166,9 @@ export function useCreateRequest() {
 /** One request per season, made in order; each season's outcome is reported. */
 export function useCreateSeasonRequests() {
   const { i18n } = useTranslation()
-  return useRequestMutation((input: { mediaKey: string; seasons: Array<{ seasonNumber: number; follow: boolean }> }) =>
+  return useRequestMutation((input: { mediaKey: string; seasons: Array<{ seasonNumber: number }> }) =>
     settleInOrder(input.seasons, (season) =>
-      createRequest(
-        { mediaKey: input.mediaKey, seasonNumber: season.seasonNumber, follow: season.follow || undefined },
-        getTmdbLanguage(i18n.language),
-      ),
+      createRequest({ mediaKey: input.mediaKey, seasonNumber: season.seasonNumber }, getTmdbLanguage(i18n.language)),
     ),
   )
 }
@@ -210,10 +205,6 @@ export function useCancelRequest() {
 
 export function useSearchRequestNow() {
   return useRequestMutation((id: string) => searchRequestNow(id))
-}
-
-export function useSetRequestFollow() {
-  return useRequestMutation((input: { id: string; follow: boolean }) => setRequestFollow(input.id, input.follow))
 }
 
 export function useApproveRequest() {

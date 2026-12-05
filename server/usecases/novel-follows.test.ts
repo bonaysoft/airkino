@@ -1,17 +1,17 @@
 import { NOVEL_CHECK_INTERVAL_MS } from '@server/domain/novel-follows'
+import { memorySubscriptions } from '@server/test-support/memory-subscriptions'
 import type { NovelChapter, NovelDetails, NovelPlatform } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
+import { checkFollowedNovels } from './novel-follows'
+import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import {
-  checkFollowedNovels,
-  followNovel,
-  listNovelFollows,
-  markNovelSeen,
-  toNovelFollow,
-  unfollowNovel,
-} from './novel-follows'
-import type { NovelFollowRecord, NovelFollowsRepo, NovelWatchRecord } from './ports'
-import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
+  followSubject,
+  listSubscriptions,
+  markSubscriptionSeen,
+  SubscriptionInvalidError,
+  unfollowSubject,
+} from './subscriptions'
 
 const notify = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('./notifications', () => ({ notify }))
@@ -48,68 +48,8 @@ const chapters = (count: number): NovelChapter[] =>
     url: '',
   }))
 
-/** The repository's rules, kept in memory. */
-function memoryRepo() {
-  const follows: NovelFollowRecord[] = []
-  const watches = new Map<string, NovelWatchRecord>()
-  const live = (key: string) => follows.filter((item) => item.mediaKey === key && item.endedAt === null)
-  const repo: NovelFollowsRepo = {
-    async listForUser(userId) {
-      return follows.filter((item) => item.userId === userId)
-    },
-    async get(userId, mediaKey) {
-      return follows.find((item) => item.userId === userId && item.mediaKey === mediaKey) ?? null
-    },
-    async follow(record) {
-      const found = follows.find((item) => item.userId === record.userId && item.mediaKey === record.mediaKey)
-      if (!found) {
-        follows.push({ ...record })
-        return { ...record }
-      }
-      Object.assign(found, { title: record.title, newChapters: found.endedAt ? 0 : found.newChapters, endedAt: null })
-      return { ...found }
-    },
-    async unfollow(userId, mediaKey) {
-      const at = follows.findIndex((item) => item.userId === userId && item.mediaKey === mediaKey)
-      if (at < 0) return false
-      follows.splice(at, 1)
-      return true
-    },
-    async markSeen(userId, mediaKey) {
-      const found = follows.find((item) => item.userId === userId && item.mediaKey === mediaKey)
-      if (found) found.newChapters = 0
-      return Boolean(found)
-    },
-    async listFollowers(mediaKey) {
-      return live(mediaKey).map((item) => item.userId)
-    },
-    async getWatch(mediaKey) {
-      return watches.get(mediaKey) ?? null
-    },
-    async startWatch(record) {
-      if (!watches.has(record.mediaKey)) watches.set(record.mediaKey, { ...record })
-    },
-    async listDueWatches(before, limit) {
-      return [...watches.values()].filter((watch) => watch.checkedAt <= before).slice(0, limit)
-    },
-    async recordCheck(watch, added, novel) {
-      watches.set(watch.mediaKey, { ...watch })
-      for (const item of live(watch.mediaKey))
-        Object.assign(item, novel ?? {}, { newChapters: item.newChapters + added })
-    },
-    async endFollows(mediaKey, added, now) {
-      for (const item of live(mediaKey)) Object.assign(item, { endedAt: now, newChapters: item.newChapters + added })
-      watches.delete(mediaKey)
-    },
-    async dropWatchIfUnfollowed(mediaKey) {
-      if (live(mediaKey).length === 0) watches.delete(mediaKey)
-    },
-  }
-  return { repo, follows, watches }
-}
-
 function setup() {
-  const store = memoryRepo()
+  const store = memorySubscriptions()
   const source = {
     details: new Map<string, NovelDetails>(),
     chapters: new Map<string, NovelChapter[]>(),
@@ -147,10 +87,14 @@ function setup() {
     novelProvider,
     novelCatalogue,
     novelChapterLists,
-    novelFollowsRepo: store.repo,
+    subscriptionsRepo: store.repo,
+    requestsRepo: { withdrawForSubscription: vi.fn(async () => []) },
   } as never as Deps
   return { deps, source, providers, novelChapterLists, novelCatalogue, ...store }
 }
+
+const followNovel = (deps: Deps, userId: string, mediaKey: string, now = Date.now()) =>
+  followSubject(deps, userId, mediaKey, {}, undefined, now)
 
 beforeEach(() => notify.mockClear())
 
@@ -160,15 +104,18 @@ describe('following a novel', () => {
     source.chapters.set('qidian:novel:1', chapters(4))
     const follow = await followNovel(deps, 'alice', 'qidian:novel:1', T0)
     expect(follow).toEqual({
-      mediaKey: 'qidian:novel:1',
-      platform: 'qidian',
-      id: '1',
+      id: expect.any(String),
+      subject: 'novel',
+      subjectKey: 'qidian:novel:1',
+      mode: 'notify',
+      scope: null,
+      bookFormats: null,
       title: '书1',
-      author: '作者',
-      coverUrl: null,
-      newChapters: 0,
+      subtitle: '作者',
+      imageUrl: null,
+      newCount: 0,
       endedAt: null,
-      followedAt: new Date(T0).toISOString(),
+      createdAt: new Date(T0).toISOString(),
     })
     expect(watches.get('qidian:novel:1')).toEqual({
       mediaKey: 'qidian:novel:1',
@@ -181,27 +128,29 @@ describe('following a novel', () => {
     source.chapters.set('qidian:novel:1', chapters(6))
     await followNovel(deps, 'bob', 'qidian:novel:1', T0 + 1)
     expect(watches.get('qidian:novel:1')?.chapterCount).toBe(4)
-    expect((await listNovelFollows(deps, 'bob')).map((item) => item.mediaKey)).toEqual(['qidian:novel:1'])
+    expect((await listSubscriptions(deps, 'bob', 'novel')).map((item) => item.subjectKey)).toEqual(['qidian:novel:1'])
   })
 
   it('refuses a finished novel, and a follow or a novel that is not there [spec: novels/follow-ends-when-finished]', async () => {
     const { deps, source } = setup()
     source.details.set('qidian:novel:2', details('qidian', '2', { status: 'finished' }))
     await expect(followNovel(deps, 'alice', 'qidian:novel:2')).rejects.toBeInstanceOf(ResourceConflictError)
-    await expect(unfollowNovel(deps, 'alice', 'qidian:novel:2')).rejects.toBeInstanceOf(ResourceNotFoundError)
-    await expect(markNovelSeen(deps, 'alice', 'qidian:novel:2')).rejects.toBeInstanceOf(ResourceNotFoundError)
-    const bare = { ...deps, novelFollowsRepo: undefined } as Deps
-    await expect(listNovelFollows(bare, 'alice')).rejects.toBeInstanceOf(ResourceUnavailableError)
-    expect(() => toNovelFollow({ mediaKey: 'tmdb:movie:1' } as NovelFollowRecord)).toThrow('Not a novel')
+    await expect(unfollowSubject(deps, 'alice', 'qidian:novel:2')).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await expect(markSubscriptionSeen(deps, 'alice', 'qidian:novel:2')).rejects.toBeInstanceOf(ResourceNotFoundError)
+    // A web novel is only ever told of: its text is not got.
+    await expect(followSubject(deps, 'alice', 'qidian:novel:1', { mode: 'auto' })).rejects.toBeInstanceOf(
+      SubscriptionInvalidError,
+    )
+    await expect(followSubject(deps, 'alice', 'tmdb:movie:1', {})).rejects.toBeInstanceOf(SubscriptionInvalidError)
   })
 
   it('stops reading a novel once nobody follows it', async () => {
     const { deps, watches } = setup()
     await followNovel(deps, 'alice', 'jjwxc:novel:3', T0)
     await followNovel(deps, 'bob', 'jjwxc:novel:3', T0)
-    await unfollowNovel(deps, 'alice', 'jjwxc:novel:3')
+    await unfollowSubject(deps, 'alice', 'jjwxc:novel:3')
     expect(watches.has('jjwxc:novel:3')).toBe(true)
-    await unfollowNovel(deps, 'bob', 'jjwxc:novel:3')
+    await unfollowSubject(deps, 'bob', 'jjwxc:novel:3')
     expect(watches.has('jjwxc:novel:3')).toBe(false)
   })
 })
@@ -230,7 +179,7 @@ describe('the follow check', () => {
       },
       T0 + HOUR,
     )
-    expect(follows.map((item) => [item.userId, item.title, item.newChapters])).toEqual([
+    expect(follows.map((item) => [item.userId, item.display.title, item.newCount])).toEqual([
       ['alice', '新书名', 3],
       ['bob', '新书名', 3],
     ])
@@ -246,8 +195,8 @@ describe('the follow check', () => {
       T0 + 3 * HOUR,
     )
 
-    await markNovelSeen(deps, 'alice', 'qidian:novel:1')
-    expect(follows.find((item) => item.userId === 'alice')?.newChapters).toBe(0)
+    await markSubscriptionSeen(deps, 'alice', 'qidian:novel:1')
+    expect(follows.find((item) => item.userId === 'alice')?.newCount).toBe(0)
   })
 
   it('tells once that the novel is finished and ends its follows [spec: novels/follow-ends-when-finished]', async () => {
@@ -270,7 +219,7 @@ describe('the follow check', () => {
     await checkFollowedNovels(deps, 'https://airkino.test', T0 + 5 * HOUR)
     expect(novelChapterLists.read).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledTimes(1)
-    expect((await listNovelFollows(deps, 'alice'))[0]?.endedAt).toBe(new Date(T0 + HOUR).toISOString())
+    expect((await listSubscriptions(deps, 'alice', 'novel'))[0]?.endedAt).toBe(new Date(T0 + HOUR).toISOString())
   })
 
   it('waits an hour on novels AirMeta could not read on either platform', async () => {
@@ -286,7 +235,7 @@ describe('the follow check', () => {
     ])
     expect(watches.get('qidian:novel:1')?.checkedAt).toBe(T0 + HOUR)
     expect(watches.get('jjwxc:novel:2')?.checkedAt).toBe(T0 + HOUR)
-    expect(follows[0]?.title).toBe('书1')
+    expect(follows[0]?.display.title).toBe('书1')
     expect(notify).not.toHaveBeenCalled()
   })
 

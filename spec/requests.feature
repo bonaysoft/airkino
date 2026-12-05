@@ -33,6 +33,15 @@ Feature: Requests
     Then the earliest request stays open and the others are withdrawn
     And each withdrawn requester has the work marked on their own list
 
+  @requests/follows-become-subscriptions @usecase
+  Scenario: Follows from before become subscriptions
+    Given members followed artists and authors by requesting them, followed seasons of series, and followed web novels
+    When the instance is upgraded
+    Then each artist or author follow becomes an automatic follow with its scope, formats and known works, and its follow request is withdrawn
+    And each followed season becomes an automatic follow of its series, knowing the seasons up to it
+    And each followed novel becomes a follow that tells, keeping its new chapters and whether it ended
+    And the album and book requests the old follows made are adopted by the follow at its first check
+
   @requests/visibility @web
   Scenario: Users see their own requests and administrators see all
     Given requests from several users
@@ -88,7 +97,7 @@ Feature: Requests
 
   @requests/my-requests @web
   Scenario: My requests groups requests by where they stand
-    Given a member with requests on the way, recently added, followed and not approved
+    Given a member with requests on the way, recently added and not approved
     When they open My requests in the poster view and the list view
     Then each tab lists its requests with one status line
     And a downloading request shows its progress, Play now and Cancel
@@ -109,7 +118,7 @@ Feature: Requests
 
   @requests/season-airs @usecase
   Scenario: A season request fetches episodes as they air and completes when the season ends
-    Given a season request, followed or not, with aired episodes that are not in the library
+    Given a season request with aired episodes that are not in the library
     When it is searched
     Then a download starts for each missing aired episode the rules accept
     And the next air date is kept for My requests
@@ -133,7 +142,7 @@ Feature: Requests
     When they choose Request
     Then a dialog lists the aired seasons, all chosen except those already in the library or asked for
     And its button names how many seasons and episodes it gets
-    And an airing series offers Follow, on by default, which the newest chosen season carries; an ended series does not
+    And an airing series offers Follow, on by default, which follows the series for its new seasons; an ended series does not
     And the dialog says whether the request starts at once or waits for an administrator's approval
     And once confirmed, one request per season is made, and the series page and My requests show it at once
 

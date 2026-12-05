@@ -3,11 +3,10 @@ import { bookWork } from '@server/test-support/composed-books'
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
 import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fulfilFollowedAuthor } from './author-follows'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { listIndexerActivity, probeEnabledIndexers } from './indexers'
-import { fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
+import { fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import { IndexerNotConfiguredError, type IndexerRecord, type RequestRecord } from './ports'
 import {
   fulfilDueRequests,
@@ -39,11 +38,9 @@ vi.mock('./download-streams', async (original) => ({
   startStreamingDownload: vi.fn(),
 }))
 
-vi.mock('./author-follows', () => ({ fulfilFollowedAuthor: vi.fn(async () => [] as string[]) }))
 vi.mock('./music-fulfilment', () => ({
   fillingSongBySong: vi.fn(async () => false),
   fulfilAlbumFromSources: vi.fn(async () => ({ kind: 'waiting', message: 'no-release' })),
-  fulfilFollowedArtist: vi.fn(async () => [] as string[]),
   fulfilSongRequest: vi.fn(async () => ({ kind: 'started', downloadIds: ['song-download'] })),
 }))
 
@@ -114,10 +111,7 @@ function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
     download: null,
     downloadOwnerId: null,
     display: { title: 'The Zone of Interest', year: '2023', imageUrl: null },
-    follow: false,
-    followScope: null,
-    followFormat: null,
-    followKnown: null,
+    subscriptionId: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
@@ -154,7 +148,6 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
         mediaKey: input.mediaKey,
         seasonNumber: input.seasonNumber,
         status: input.status ?? 'pending',
-        follow: input.follow ?? false,
         display: input.display,
       })
       rows.set(record.id, record)
@@ -432,14 +425,14 @@ describe('automatic fulfilment', () => {
     ])
   })
 
-  it('fetches a season episode by episode as they air, followed or not [spec: requests/season-airs]', async () => {
+  it('fetches a season episode by episode as they air [spec: requests/season-airs]', async () => {
     const { deps, rows, searches } = createDeps({
       releases: {
         'Severance S03E01': [release('Severance.S03E01.1080p.WEB-DL.H.264')],
         'Severance S03E02': [release('Severance.S03E02.1080p.WEB-DL.H.264')],
       },
     })
-    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3, follow: false }))
+    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }] as never)
 
     const outcome = await fulfilRequest(deps, env, 'request-1')
@@ -483,7 +476,7 @@ describe('automatic fulfilment', () => {
 
   it('a season request stays open while the season airs and completes once it has ended and is held [spec: requests/season-airs]', async () => {
     const { deps, rows, searches } = createDeps()
-    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3, follow: false }))
+    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }, { episodeNumber: 2 }] as never)
 
     // Every aired episode is held, but episode 3 airs next week: the request stays open.
@@ -712,50 +705,5 @@ describe('music requests filled by sources [spec: music/album-from-source]', () 
     const { deps, rows } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
     rows.set('request-1', requestRecord({ mediaKey: ALBUM }))
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['song-1'] })
-  })
-
-  it('leaves the albums a followed artist brings to the next scheduled runs', async () => {
-    vi.mocked(fulfilFollowedArtist).mockResolvedValueOnce(['album-request'])
-    vi.mocked(fulfilAlbumFromSources).mockClear()
-    const { deps, rows } = createDeps({ releases: {} })
-    rows.set(
-      'request-1',
-      requestRecord({
-        mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711',
-        follow: true,
-        followScope: 'new',
-      }),
-    )
-    rows.set('album-request', requestRecord({ id: 'album-request', mediaKey: ALBUM }))
-
-    await fulfilRequest(deps, env, 'request-1')
-
-    expect(fulfilFollowedArtist).toHaveBeenCalledWith(
-      deps,
-      expect.objectContaining({ id: 'request-1' }),
-      expect.any(Number),
-    )
-    expect(fulfilAlbumFromSources).not.toHaveBeenCalled()
-  })
-
-  it('checks an approved author follow for new books, and leaves a completed one alone [spec: books/author-follow]', async () => {
-    vi.mocked(fulfilFollowedAuthor).mockClear()
-    const { deps, rows } = createDeps({ releases: {} })
-    rows.set(
-      'request-1',
-      requestRecord({
-        mediaKey: 'openlibrary:author:OL31353A',
-        follow: true,
-        followScope: 'new',
-        followFormat: 'ebook',
-      }),
-    )
-    expect(await fulfilRequest(deps, env, 'request-1', NOW)).toEqual({ kind: 'skipped' })
-    expect(fulfilFollowedAuthor).toHaveBeenCalledWith(deps, expect.objectContaining({ id: 'request-1' }), NOW)
-
-    vi.mocked(fulfilFollowedAuthor).mockClear()
-    rows.set('request-2', requestRecord({ id: 'request-2', mediaKey: 'doubanbook:author:1', status: 'completed' }))
-    expect(await fulfilRequest(deps, env, 'request-2', NOW)).toEqual({ kind: 'skipped' })
-    expect(fulfilFollowedAuthor).not.toHaveBeenCalled()
   })
 })

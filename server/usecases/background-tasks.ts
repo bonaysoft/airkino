@@ -32,11 +32,12 @@ const tasks = {
     canRunManually: true,
     frequent: ['search-subtitles'],
   },
-  // Each followed novel is read at most hourly; a frequent pass reads only those due (ADR 0018).
-  'check-followed-novels': {
+  // Followed artists, authors and series are read daily and each followed novel at most hourly; a
+  // frequent pass reads only those due (ADR 0018, ADR 0022).
+  'check-subscriptions': {
     area: 'discovery',
     canRunManually: true,
-    frequent: ['check-followed-novels'],
+    frequent: ['check-subscriptions'],
   },
   'deliver-notifications': {
     area: 'system',
@@ -103,7 +104,7 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'fulfil-requests',
   'rebuild-collections',
   'match-music',
-  'check-followed-novels',
+  'check-subscriptions',
   'sync-connectors',
   'sync-import-lists',
   'backfill-media-files',

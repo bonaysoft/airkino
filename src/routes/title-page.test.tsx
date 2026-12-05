@@ -277,7 +277,7 @@ describe('title page', () => {
       serveTitle(details(), {
         ...noAvailability(`tmdb:movie:${DUNE}`),
         state: 'requested',
-        requests: [{ id: 'r-1', status, seasonNumber: null, rejectionReason: null, follow: false }],
+        requests: [{ id: 'r-1', status, seasonNumber: null, rejectionReason: null }],
       })
       const view = renderApp(`/movies/${DUNE}`, { role: 'user' })
       expect(await screen.findByText(label)).toBeInTheDocument()

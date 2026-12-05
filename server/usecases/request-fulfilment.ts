@@ -6,7 +6,6 @@
 
 import { readEpisode } from '@server/domain/media-file'
 import type { Env } from '@server/env'
-import { bookAuthorIdFromKey } from '@shared/book-address'
 import {
   DEFAULT_FULFILMENT_RULES,
   type FulfilmentRules,
@@ -22,14 +21,13 @@ import {
 } from '@shared/fulfilment-rules'
 import { buildTmdbMediaKey, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
-import { fulfilFollowedAuthor } from './author-follows'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { assertProFeature, isPro } from './editions'
 import { type FulfilmentSearchOutcome, searchIndexersInPriority } from './indexers'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
-import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
+import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import { notifyRequest, notifyRequestCompleted } from './notifications'
 import { IndexerNotConfiguredError, IndexerSearchError, type IndexerSearchInput, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError, requestKind } from './requests'
@@ -198,8 +196,6 @@ export interface RulesPreview {
 export async function previewCandidates(deps: Deps, kind: IndexerMediaKind): Promise<RulesPreview> {
   const recent = await deps.requestsRepo.list({ page: 1, pageSize: 50 })
   const sample = recent.items.find((item) => {
-    // An author follow is not a book a release can be found for.
-    if (bookAuthorIdFromKey(item.mediaKey)) return false
     const itemKind = requestKind(item.mediaKey)
     return kind === 'video' ? itemKind === 'movie' : itemKind === kind
   })
@@ -247,19 +243,7 @@ export async function fulfilRequest(
     if (request.status === 'approved' && request.seasonNumber !== null && requestKind(request.mediaKey) === 'tv') {
       return await fulfilSeason(deps, env, request, rules, now)
     }
-    if (bookAuthorIdFromKey(request.mediaKey)) {
-      if (request.status !== 'approved') return { kind: 'skipped' }
-      // The book requests it makes are searched by the next scheduled runs, not here.
-      await fulfilFollowedAuthor(deps, request, now)
-      return { kind: 'skipped' }
-    }
     const music = musicRequestTarget(request.mediaKey)
-    if (music === 'artist') {
-      if (request.status !== 'approved') return { kind: 'skipped' }
-      // The album requests it makes are searched by the next scheduled runs, not here.
-      await fulfilFollowedArtist(deps, request, now)
-      return { kind: 'skipped' }
-    }
     if (music && request.status === 'completed') return { kind: 'skipped' }
     if (request.status === 'completed') {
       // Upgrades run only on Pro, even when they were turned on before the licence ended.

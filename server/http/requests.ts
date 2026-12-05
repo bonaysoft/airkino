@@ -32,18 +32,11 @@ import {
   rejectRequest,
   requestKind,
   requestStage,
-  setRequestFollow,
   withdrawRequest,
 } from '@server/usecases/requests'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
-import {
-  ARTIST_FOLLOW_SCOPES,
-  AUTHOR_FOLLOW_FORMATS,
-  BOOK_FORMATS,
-  REQUEST_STATUSES,
-  type RequestQuotaProblem,
-} from '@shared/types'
+import { BOOK_FORMATS, REQUEST_STATUSES, type RequestQuotaProblem } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -64,13 +57,9 @@ const createSchema = z
   .object({
     mediaKey: z.string().trim().min(1).max(300),
     seasonNumber: z.number().int().min(0).max(1000).optional(),
-    follow: z.boolean().optional(),
-    followScope: z.enum(ARTIST_FOLLOW_SCOPES).optional(),
-    followFormat: z.enum(AUTHOR_FOLLOW_FORMATS).optional(),
     bookFormat: z.enum(BOOK_FORMATS).optional(),
   })
   .strict()
-const followSchema = z.object({ follow: z.boolean() }).strict()
 const fulfilmentSchema = z
   .object({
     title: z.string().trim().min(1).max(500),
@@ -195,23 +184,6 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
     }
   })
 
-  routes.put(
-    '/requests/:requestId/follow',
-    zValidator('param', requestParamsSchema),
-    zValidator('json', followSchema),
-    async (c) => {
-      try {
-        const deps = c.get('deps')
-        const id = c.req.valid('param').requestId
-        const item = await setRequestFollow(deps, actor(c), id, c.req.valid('json').follow)
-        if (item.follow && item.status !== 'pending') await scheduleFulfilment(deps, c.env, id)
-        return c.json(requestRepresentation(c, (await deps.requestsRepo.get(id)) ?? item, true))
-      } catch (error) {
-        return requestError(c, error)
-      }
-    },
-  )
-
   // The releases an administrator can pick from, judged by the fulfilment rules.
   routes.get('/requests/:requestId/releases', zValidator('param', requestParamsSchema), async (c) => {
     try {
@@ -291,9 +263,7 @@ export function requestRepresentation(c: Context<AppEnv>, item: RequestRecord, i
     rejectionReason: item.rejectionReason,
     requester: { id: item.requestedByUserId, name: item.requesterName },
     ...(includeDownload ? { download: item.download } : {}),
-    follow: item.follow,
-    followScope: item.followScope,
-    followFormat: item.followFormat,
+    subscriptionId: item.subscriptionId,
     fulfilmentMessage: item.fulfilmentMessage,
     fulfilmentDetail: item.fulfilmentDetail,
     nextSearchAt: item.nextSearchAt === null ? null : new Date(item.nextSearchAt).toISOString(),

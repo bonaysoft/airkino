@@ -70,7 +70,6 @@ import type {
   NotifierGateway,
   NovelCatalogueProvider,
   NovelChapterListsReader,
-  NovelFollowsRepo,
   NovelProvider,
   PlayerPreferencesRepo,
   PlaylistsRepo,
@@ -90,6 +89,7 @@ import type {
   StoredFileProxy,
   StreamBuffer,
   StremioTokensRepo,
+  SubscriptionsRepo,
   SubtitleProvider,
   SubtitleSettingsRepo,
   SubtitlesRepo,
@@ -208,8 +208,8 @@ export interface Deps {
   novelCatalogue?: NovelCatalogueProvider
   /** Many followed novels' chapter directories at once, through AirMeta's batch endpoint. */
   novelChapterLists?: NovelChapterListsReader
-  /** Members' follows of web novels, and what the follow check last saw of each. */
-  novelFollowsRepo?: NovelFollowsRepo
+  /** Members' follows of artists, authors, series and web novels, and what the check last saw of each novel. */
+  subscriptionsRepo: SubscriptionsRepo
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }
   /** What film connectors and followed lists brought in, to tell new titles from known ones. */

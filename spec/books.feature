@@ -151,17 +151,18 @@ Feature: Books
     And a held book counts as theirs only when its Open Library work is among their works or its Douban page credits their Douban id
 
   @books/author-follow @usecase
-  Scenario: Following an author gets their new books
-    Given a member follows an author from their page, picking an ebook (the default), an audiobook or both
+  Scenario: Following an author tells of their new books, or requests them
+    Given a member follows an author, to be told of new books or to have them requested in an ebook (the default), an audiobook or both
     When the follow is checked, once a day, reading the author's works newest first (Open Library's, or Douban's for a Douban author)
-    Then each work first published in the year of the follow or later that was not out at the follow's first check becomes an approved book request of the member in each chosen format
-    And the member is told of each new book the follow requested
+    Then each work first published in the year of the follow or later that was not out at the follow's first check is new
+    And a follow that tells counts the new books and tells the member of them in one message
+    And an automatic follow requests each new book as the member in each chosen format, under approval and the weekly quota, and tells the member of each new book it requested
     And with every book asked for, their earlier works are requested as well
-    And a work the member already requested in a format, or the library holds in it, is not requested in that format again
+    And a work the member asked for before in a format, or the library holds in it, is not requested in that format again
 
   @books/followed-authors @web
   Scenario: Books › Saved lists the authors a member follows
     Given a member follows authors
     When they open Books › Saved › Authors
     Then each followed author is listed with their photo and what the follow gets, and opens their page
-    And Unfollow withdraws the follow, as Following does on the author's page
+    And Unfollow ends the follow, as Following does on the author's page, and withdraws its requests that have not started downloading

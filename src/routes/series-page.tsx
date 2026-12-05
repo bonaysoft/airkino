@@ -22,7 +22,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails, useMediaExtras, useSeasonDetails } from '@/hooks/use-media-queries'
 import { useSeriesPlayback } from '@/hooks/use-playback-queries'
-import { useCreateRequest, useSetRequestFollow } from '@/hooks/use-request-queries'
+import { useCreateRequest } from '@/hooks/use-request-queries'
+import { useFollow, useSubscriptions, useUnfollow } from '@/hooks/use-subscription-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { timeLeft } from '@/lib/players'
 import {
@@ -30,7 +31,6 @@ import {
   episodePlayback,
   episodeStatus,
   firstHeldSeason,
-  followedRequests,
   hasAired,
   isAiring,
   latestAiredSeason,
@@ -338,7 +338,7 @@ function FollowButton({
 }) {
   const { t } = useTranslation()
   const { follow, pending } = followSeries
-  const following = followedRequests(availability).length > 0
+  const following = useSeriesFollowing(availability?.mediaKey ?? null)
   return (
     <ActionSibling
       label={t('follow')}
@@ -357,10 +357,20 @@ function FollowButton({
   )
 }
 
-/** Following a series; a refusal for the weekly quota is kept for the control to show beside it. */
+/** Whether the member follows the series (ADR 0022). */
+function useSeriesFollowing(mediaKey: string | null): boolean {
+  const follows = useSubscriptions('series', mediaKey !== null)
+  return Boolean(follows.data?.some((follow) => follow.subjectKey === mediaKey && follow.endedAt === null))
+}
+
+/**
+ * Following a series: its later seasons are requested as they air, and its newest aired season is
+ * requested now when nobody has. A refusal for the weekly quota is kept for the control to show beside it.
+ */
 function useFollowSeries(media: MediaDetails, availability: TitleAvailability | undefined) {
   const { t, i18n } = useTranslation()
-  const setFollow = useSetRequestFollow()
+  const followSubject = useFollow()
+  const unfollow = useUnfollow()
   const create = useCreateRequest()
   const mediaKey = buildTmdbMediaKey('tv', media.id)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -369,18 +379,16 @@ function useFollowSeries(media: MediaDetails, availability: TitleAvailability | 
     setRefusal(null)
     try {
       if (!on) {
-        for (const request of followedRequests(availability))
-          await setFollow.mutateAsync({ id: request.id, follow: false })
+        await unfollow.mutateAsync(mediaKey)
         toast.success(t('requestUnfollowed', { title: media.title }))
         return
       }
+      await followSubject.mutateAsync({ subjectKey: mediaKey, mode: 'auto' })
       const latest = latestAiredSeason(media.seasons, localToday())
-      if (latest === null) return
-      const existing = availability?.requests.find(
+      const requested = availability?.requests.some(
         (request) => request.seasonNumber === latest && request.status !== 'rejected',
       )
-      if (existing) await setFollow.mutateAsync({ id: existing.id, follow: true })
-      else await create.mutateAsync({ mediaKey, seasonNumber: latest, follow: true })
+      if (latest !== null && !requested) await create.mutateAsync({ mediaKey, seasonNumber: latest })
       toast.success(t('seriesFollowed', { title: media.title }))
     } catch (error) {
       const quota = quotaRefusal(error, t, i18n.language)
@@ -389,7 +397,7 @@ function useFollowSeries(media: MediaDetails, availability: TitleAvailability | 
     }
   }
 
-  return { follow, pending: setFollow.isPending || create.isPending, refusal }
+  return { follow, pending: followSubject.isPending || unfollow.isPending || create.isPending, refusal }
 }
 
 function FollowSeasonButton({
@@ -516,7 +524,7 @@ function SeasonEpisodes({
   const details = useSeasonDetails(media.id, season.seasonNumber, getTmdbLanguage(i18n.language))
   const seasonAvailability = useSeasonAvailability(media.id, season.seasonNumber)
   const playback = useSeriesPlayback(media.id)
-  const following = followedRequests(availability).length > 0
+  const following = useSeriesFollowing(buildTmdbMediaKey('tv', media.id))
 
   if (!hasAired(season.airDate, today) && !seasonAvailability.data?.episodes.length) {
     return (

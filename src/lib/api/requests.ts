@@ -1,6 +1,4 @@
 import type {
-  ArtistFollowScope,
-  AuthorFollowFormat,
   BookFormat,
   OwnRequestPolicy,
   RequestListGroup,
@@ -32,14 +30,11 @@ export async function listRequests(input: {
   }
 }
 
-/** Requests a film, a season of a series, a book, an album, a song, or an artist or author (follow); titles are stored in `language`. */
+/** Requests a film, a season of a series, a book, an album or a song; titles are stored in `language`. */
 export function createRequest(
   input: {
     mediaKey: string
     seasonNumber?: number
-    follow?: boolean
-    followScope?: ArtistFollowScope
-    followFormat?: AuthorFollowFormat
     bookFormat?: BookFormat
   },
   language: string,
@@ -90,13 +85,6 @@ export function searchRequestNow(id: string) {
     'Failed to search for the request.',
     { method: 'POST' },
   )
-}
-
-export function setRequestFollow(id: string, follow: boolean) {
-  return apiRequest<RequestSummary>(`/api/requests/${encodeURIComponent(id)}/follow`, 'Failed to change following.', {
-    method: 'PUT',
-    body: JSON.stringify({ follow }),
-  })
 }
 
 /** Every release the indexers find for a request, judged by the rules (administrators). */

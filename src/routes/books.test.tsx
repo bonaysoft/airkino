@@ -5,6 +5,7 @@ import type {
   LibraryBook,
   LibraryBookDetails,
   LibraryBookFile,
+  Subscription,
 } from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
@@ -449,9 +450,9 @@ describe('books', () => {
       http.get('/api/requests', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 30, totalItems: 0 } }),
       ),
-      http.post('/api/requests', async ({ request }) => {
-        asked.push((await request.json()) as Record<string, unknown>)
-        return HttpResponse.json({ id: 'r1' }, { status: 201 })
+      http.put('/api/subscriptions/:key', async ({ request, params }) => {
+        asked.push({ followed: decodeURIComponent(String(params.key)), ...((await request.json()) as object) })
+        return HttpResponse.json({ id: 's1' })
       }),
     )
     renderApp('/books/authors/OL31353A', { role: 'user' })
@@ -464,58 +465,58 @@ describe('books', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'All books' }))
     await waitFor(() =>
       expect(asked).toEqual([
-        { mediaKey: 'openlibrary:author:OL31353A', follow: true, followScope: 'all', followFormat: 'both' },
+        { followed: 'openlibrary:author:OL31353A', mode: 'auto', scope: 'all', bookFormats: 'both' },
       ]),
     )
   })
 
   it('lists the followed authors in Books › Saved, and unfollows one [spec: books/followed-authors]', async () => {
-    const withdrawn: string[] = []
-    const groups: Array<string | null> = []
-    const follow = (id: string, mediaKey: string, title: string, extra: Record<string, unknown>) => ({
-      id,
-      mediaKey,
-      kind: 'book',
+    const unfollowed: string[] = []
+    const subjects: Array<string | null> = []
+    const follow = (subjectKey: string, title: string, extra: Partial<Subscription>): Subscription => ({
+      id: `s-${subjectKey}`,
+      subject: 'author',
+      subjectKey,
+      mode: 'auto',
+      scope: 'new',
+      bookFormats: 'ebook',
       title,
-      year: null,
+      subtitle: null,
       imageUrl: null,
-      status: 'approved',
-      stage: 'searching',
-      follow: true,
-      followScope: 'new',
-      followFormat: 'ebook',
+      newCount: 0,
+      endedAt: null,
+      createdAt: '2026-12-04T00:00:00Z',
       ...extra,
     })
     server.use(
-      http.get('/api/requests', ({ request }) => {
-        groups.push(new URL(request.url).searchParams.get('group'))
+      http.get('/api/subscriptions', ({ request }) => {
+        subjects.push(new URL(request.url).searchParams.get('subject'))
         return HttpResponse.json({
           items: [
-            follow('r-le-guin', 'openlibrary:author:OL31353A', 'Ursula K. Le Guin', { followFormat: 'both' }),
-            follow('r-liu', 'doubanbook:author:4561353', '刘慈欣', { followScope: 'all', status: 'pending' }),
+            follow('openlibrary:author:OL31353A', 'Ursula K. Le Guin', { bookFormats: 'both' }),
+            follow('doubanbook:author:4561353', '刘慈欣', { scope: 'all' }),
           ],
-          pagination: { page: 1, pageSize: 30, totalItems: 2 },
         })
       }),
-      http.delete('/api/requests/:id', ({ params }) => {
-        withdrawn.push(String(params.id))
+      http.delete('/api/subscriptions/:key', ({ params }) => {
+        unfollowed.push(decodeURIComponent(String(params.key)))
         return new HttpResponse(null, { status: 204 })
       }),
     )
     renderApp('/books/saved?view=authors', { role: 'user' })
     const list = await screen.findByRole('region', { name: 'Authors' })
-    expect(groups).toContain('authors')
+    expect(subjects).toContain('author')
     expect(within(list).getByRole('link', { name: 'Ursula K. Le Guin' })).toHaveAttribute(
       'href',
       '/books/authors/OL31353A',
     )
     expect(within(list).getByRole('link', { name: '刘慈欣' })).toHaveAttribute('href', '/books/authors/douban-4561353')
     expect(within(list).getByText('New books · Ebook and audiobook')).toBeInTheDocument()
-    expect(within(list).getByText('Waiting for approval')).toBeInTheDocument()
+    expect(within(list).getByText('All books · Ebook')).toBeInTheDocument()
     expect(screen.getByText('2 authors')).toBeInTheDocument()
 
     fireEvent.click(within(list).getAllByRole('button', { name: 'Unfollow' })[0] as HTMLElement)
-    await waitFor(() => expect(withdrawn).toEqual(['r-le-guin']))
+    await waitFor(() => expect(unfollowed).toEqual(['openlibrary:author:OL31353A']))
   })
 
   it('reads the ebook in the browser from where the member stopped, and keeps the new place [spec: books/read-in-browser]', async () => {
@@ -914,7 +915,7 @@ describe('books', () => {
 it('renders a saved book from the list response with zero details requests', async () => {
   const book = catalogBook()
   const drive = vi.fn(() => HttpResponse.json({ items: [] }))
-  const follows = vi.fn(() => HttpResponse.json({ items: [], pagination: { totalItems: 0 } }))
+  const follows = vi.fn(() => HttpResponse.json({ items: [] }))
   const detail = vi.fn(() => HttpResponse.json(book))
   const list = vi.fn(() =>
     HttpResponse.json({
@@ -942,11 +943,8 @@ it('renders a saved book from the list response with zero details requests', asy
     http.get('/api/library/states', list),
     http.get('/api/catalog/books/:key', detail),
     http.get('/api/book-library/books', drive),
-    http.get('/api/requests', ({ request }) =>
-      new URL(request.url).searchParams.get('group') === 'authors'
-        ? follows()
-        : HttpResponse.json({ items: [], pagination: { totalItems: 0 } }),
-    ),
+    http.get('/api/subscriptions', follows),
+    http.get('/api/requests', () => HttpResponse.json({ items: [], pagination: { totalItems: 0 } })),
   )
   renderApp('/books/saved')
   expect(await screen.findByRole('link', { name: book.title })).toHaveAttribute('href', path)

@@ -77,11 +77,6 @@ export function openSeasonRequest(
   )
 }
 
-/** The member's season requests that fetch new episodes as they air. */
-export function followedRequests(availability: TitleAvailability | undefined): AvailabilityRequest[] {
-  return availability?.requests.filter((request) => request.follow && request.status !== 'rejected') ?? []
-}
-
 /**
  * What an episode row offers on its right (series.html): play it, play it while it downloads,
  * or say where it stands.

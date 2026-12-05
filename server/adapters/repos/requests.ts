@@ -3,7 +3,7 @@ import { downloads, type RequestRow, requests, user } from '@server/db/schema'
 import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
 import { isBookMediaKey } from '@shared/book-address'
 import type { RejectionReason } from '@shared/fulfilment-rules'
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 const MEDIA_KEY_CHUNK = 90
@@ -44,9 +44,7 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           seasonNumber: input.seasonNumber,
           bookFormat: input.bookFormat ?? null,
           status: input.status ?? 'pending',
-          follow: input.follow ?? false,
-          followScope: input.followScope ?? null,
-          followFormat: input.followFormat ?? null,
+          subscriptionId: input.subscriptionId ?? null,
           displayJson: JSON.stringify(input.display),
           createdAt: input.createdAt,
           updatedAt: input.createdAt,
@@ -86,13 +84,6 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       if (input.requestedByUserId) filters.push(eq(requests.requestedByUserId, input.requestedByUserId))
       if (input.status) filters.push(eq(requests.status, input.status))
       if (input.group === 'active') filters.push(inArray(requests.status, ['pending', 'approved']))
-      if (input.group === 'following') filters.push(eq(requests.follow, true), ne(requests.status, 'rejected'))
-      if (input.group === 'authors') {
-        filters.push(
-          inArray(requests.status, ['pending', 'approved']),
-          or(like(requests.mediaKey, 'openlibrary:author:%'), like(requests.mediaKey, 'doubanbook:author:%')) as SQL,
-        )
-      }
       if (input.group === 'attention') {
         filters.push(
           eq(requests.status, 'approved'),
@@ -168,20 +159,43 @@ export function createRequestsRepo(db: Db): RequestsRepo {
         .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
     },
 
-    async setFollow(id, follow, now) {
+    async withdrawForSubscription(subscriptionId, now) {
       const rows = await db
         .update(requests)
-        .set({ follow, updatedAt: now })
-        .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(requests.subscriptionId, subscriptionId),
+            isNull(requests.deletedAt),
+            or(
+              eq(requests.status, 'pending'),
+              and(
+                eq(requests.status, 'approved'),
+                or(
+                  isNull(requests.downloadId),
+                  sql`(SELECT ${downloads.status} FROM ${downloads} WHERE ${downloads.id} = ${requests.downloadId}) IN ('completed', 'failed', 'canceled')`,
+                ),
+              ),
+            ),
+          ),
+        )
         .returning({ id: requests.id })
-      return rows[0] ? get(rows[0].id) : null
+      return rows.map((row) => row.id)
     },
 
-    async setFollowKnown(id, mediaKeys, now) {
-      await db
-        .update(requests)
-        .set({ followKnownJson: JSON.stringify(mediaKeys), updatedAt: now })
-        .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
+    async adoptForSubscription(subscriptionId, requestIds, now) {
+      for (let start = 0; start < requestIds.length; start += MEDIA_KEY_CHUNK) {
+        await db
+          .update(requests)
+          .set({ subscriptionId, updatedAt: now })
+          .where(
+            and(
+              inArray(requests.id, requestIds.slice(start, start + MEDIA_KEY_CHUNK)),
+              isNull(requests.subscriptionId),
+              isNull(requests.deletedAt),
+            ),
+          )
+      }
     },
 
     async listDue(now, limit) {
@@ -260,7 +274,6 @@ export function createRequestsRepo(db: Db): RequestsRepo {
           and(
             inArray(requests.mediaKey, keys.slice(start, start + MEDIA_KEY_CHUNK)),
             isNull(requests.deletedAt),
-            isNull(requests.followScope),
             or(inArray(requests.status, ['pending', 'approved']), eq(requests.requestedByUserId, viewerUserId)),
           ),
         )
@@ -329,10 +342,7 @@ function toRecord(row: {
         : null,
     downloadOwnerId: download?.id ? download.userId : null,
     display: JSON.parse(request.displayJson) as RequestDisplay,
-    follow: request.follow,
-    followScope: request.followScope,
-    followFormat: request.followFormat,
-    followKnown: request.followKnownJson ? (JSON.parse(request.followKnownJson) as string[]) : null,
+    subscriptionId: request.subscriptionId,
     fulfilment: request.fulfilment,
     fulfilmentMessage: request.fulfilmentMessage,
     fulfilmentDetail:

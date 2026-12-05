@@ -48,6 +48,7 @@ describe('notification messages', () => {
       'new-chapter',
       'novel-finished',
       'new-book',
+      'new-works',
       'fulfilment-failed',
       'download-failed',
       'health',
@@ -79,6 +80,22 @@ describe('notification messages', () => {
     })
     expect(renderNotification('new-book', { title: 'X' }, 'en').text).toBe(
       'An author you follow has a new book, X. Its ebook is being got.',
+    )
+  })
+
+  it('names the new works a follow found, or the season that began airing [spec: notifications/new-works]', () => {
+    expect(
+      renderNotification('new-works', { title: 'Radiohead', followed: 'artist', count: 2, works: ['A', 'B'] }, 'zh'),
+    ).toEqual({ title: '关注的艺人有新作', text: 'Radiohead有 2 部新作：《A》、《B》。' })
+    expect(
+      renderNotification('new-works', { title: 'Le Guin', followed: 'author', count: 1, works: ['Tales'] }, 'en'),
+    ).toEqual({ title: 'New books', text: 'Le Guin has 1 new work: Tales.' })
+    expect(renderNotification('new-works', { title: '三体', followed: 'series', seasonNumber: 2 }, 'zh')).toEqual({
+      title: '追的剧有新一季',
+      text: '《三体》第 2 季开播了。',
+    })
+    expect(renderNotification('new-works', { title: 'Dune', followed: 'series', seasonNumber: 3 }, 'en').text).toBe(
+      'Dune season 3 has started airing.',
     )
   })
 

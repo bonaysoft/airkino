@@ -86,10 +86,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     downloadId: null,
     download: null,
     downloadOwnerId: null,
-    follow: false,
-    followScope: null,
-    followFormat: null,
-    followKnown: null,
+    subscriptionId: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
@@ -222,9 +219,7 @@ describe('title availability', () => {
         links: null,
       },
     ])
-    expect(items[3]?.requests).toEqual([
-      { id: 'mine', status: 'pending', seasonNumber: null, rejectionReason: null, follow: false },
-    ])
+    expect(items[3]?.requests).toEqual([{ id: 'mine', status: 'pending', seasonNumber: null, rejectionReason: null }])
   })
 
   it("lets the member play someone else's download only when it fulfils their request [spec: availability/play-requested-download]", async () => {

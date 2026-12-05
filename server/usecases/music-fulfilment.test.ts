@@ -4,7 +4,7 @@ import type { Env } from '@server/env'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { startSourceSongDownload } from './music-downloads'
-import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
+import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import {
   type ImportedMusicTrack,
   MusicProviderError,
@@ -47,10 +47,7 @@ function request(mediaKey: string, overrides: Partial<RequestRecord> = {}): Requ
     download: null,
     downloadOwnerId: null,
     display: { title: 'x', year: null, imageUrl: null },
-    follow: false,
-    followScope: null,
-    followFormat: null,
-    followKnown: null,
+    subscriptionId: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
@@ -420,53 +417,5 @@ describe('albums no indexer has [spec: music/album-from-source]', () => {
     const f = await fixture({ held: [REC, REC2] })
     await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), NOW, 1)
     expect(f.requestsRepo.transition).toHaveBeenCalledWith('request-1', 'approved', { status: 'completed' }, NOW)
-  })
-})
-
-describe('followed artists [spec: music/artist-follow]', () => {
-  it('requests the albums released from the day of the follow, approved, and checks again a day later', async () => {
-    const f = await fixture()
-    const made = await fulfilFollowedArtist(
-      f.deps,
-      request(`musicbrainz:artist:${ARTIST}`, { follow: true, followScope: 'new' }),
-      NOW,
-    )
-
-    expect(made).toHaveLength(1)
-    // It is searched by the next scheduled run.
-    expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
-      made[0],
-      expect.objectContaining({ nextSearchAt: NOW }),
-      NOW,
-    )
-    expect(f.requestsRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        requestedByUserId: 'member-1',
-        mediaKey: 'musicbrainz:release-group:new',
-        status: 'approved',
-      }),
-    )
-    expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
-      'request-1',
-      expect.objectContaining({ nextSearchAt: NOW + 24 * 60 * 60 * 1000 }),
-      NOW,
-    )
-  })
-
-  it('requests every album with the scope `all`, but not one already requested or withdrawn [spec: music/followed-artist-quiet]', async () => {
-    const f = await fixture()
-    f.requestsRepo.listForRequester.mockResolvedValue([request('musicbrainz:release-group:new')])
-    await fulfilFollowedArtist(
-      f.deps,
-      request(`musicbrainz:artist:${ARTIST}`, { follow: true, followScope: 'all' }),
-      NOW,
-    )
-    expect(f.requestsRepo.listForRequester).toHaveBeenCalledWith('member-1', expect.any(Array), {
-      includeWithdrawn: true,
-    })
-    expect(f.requestsRepo.create).toHaveBeenCalledTimes(1)
-    expect(f.requestsRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({ mediaKey: 'musicbrainz:release-group:old' }),
-    )
   })
 })

@@ -1,4 +1,4 @@
-import type { NovelChapter, NovelDetails, NovelFollow } from '@shared/types'
+import type { NovelChapter, NovelDetails, NovelFollow, Subscription } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -75,10 +75,29 @@ it.each([
   expect(readCatalogue).not.toHaveBeenCalled()
 })
 
+const key = (param: unknown) => decodeURIComponent(String(param))
+
+function asSubscription(follow: NovelFollow): Subscription {
+  return {
+    id: `s-${follow.mediaKey}`,
+    subject: 'novel',
+    subjectKey: follow.mediaKey,
+    mode: 'notify',
+    scope: null,
+    bookFormats: null,
+    title: follow.title,
+    subtitle: follow.author,
+    imageUrl: follow.coverUrl,
+    newCount: follow.newChapters,
+    endedAt: follow.endedAt,
+    createdAt: follow.followedAt,
+  }
+}
+
 function serveNovel(saved: string[] = []) {
   const puts: string[] = []
   server.use(
-    http.get('/api/novel-follows', () => HttpResponse.json({ items: [] })),
+    http.get('/api/subscriptions', () => HttpResponse.json({ items: [] })),
     http.get('/api/catalog/novels/:mediaKey', ({ params }) =>
       params.mediaKey === KEY
         ? HttpResponse.json(novel)
@@ -202,7 +221,7 @@ describe('Novels', () => {
     serveNovel([KEY])
     const detail = vi.fn(() => HttpResponse.json(novel))
     const follows = vi.fn(() => HttpResponse.json({ items: [] }))
-    server.use(http.get('/api/catalog/novels/:mediaKey', detail), http.get('/api/novel-follows', follows))
+    server.use(http.get('/api/catalog/novels/:mediaKey', detail), http.get('/api/subscriptions', follows))
     renderApp('/novels/saved')
     expect(await screen.findByRole('heading', { level: 1, name: 'Novels' })).toBeInTheDocument()
     expect(await screen.findByText('诡秘之主')).toBeInTheDocument()
@@ -339,19 +358,19 @@ describe('Novels', () => {
     })
     server.use(
       http.get('/api/catalog/novels/:mediaKey', () => HttpResponse.json({ ...novel, status: 'serializing' })),
-      http.get('/api/novel-follows', () => HttpResponse.json({ items: follows })),
-      http.put('/api/novel-follows/:mediaKey', ({ params }) => {
-        calls.push(`PUT ${params.mediaKey}`)
+      http.get('/api/subscriptions', () => HttpResponse.json({ items: follows.map(asSubscription) })),
+      http.put('/api/subscriptions/:mediaKey', ({ params }) => {
+        calls.push(`PUT ${key(params.mediaKey)}`)
         follows.push(record(2))
-        return HttpResponse.json(record(2))
+        return HttpResponse.json(asSubscription(record(2)))
       }),
-      http.post('/api/novel-follows/:mediaKey/seen', ({ params }) => {
-        calls.push(`SEEN ${params.mediaKey}`)
+      http.post('/api/subscriptions/:mediaKey/seen', ({ params }) => {
+        calls.push(`SEEN ${key(params.mediaKey)}`)
         follows[0] = record(0)
         return new HttpResponse(null, { status: 204 })
       }),
-      http.delete('/api/novel-follows/:mediaKey', ({ params }) => {
-        calls.push(`DELETE ${params.mediaKey}`)
+      http.delete('/api/subscriptions/:mediaKey', ({ params }) => {
+        calls.push(`DELETE ${key(params.mediaKey)}`)
         follows.length = 0
         return new HttpResponse(null, { status: 204 })
       }),
@@ -397,10 +416,10 @@ describe('Novels', () => {
     ]
     const deleted: string[] = []
     server.use(
-      http.get('/api/novel-follows', () => HttpResponse.json({ items: follows })),
-      http.delete('/api/novel-follows/:mediaKey', ({ params }) => {
-        deleted.push(String(params.mediaKey))
-        follows = follows.filter((item) => item.mediaKey !== params.mediaKey)
+      http.get('/api/subscriptions', () => HttpResponse.json({ items: follows.map(asSubscription) })),
+      http.delete('/api/subscriptions/:mediaKey', ({ params }) => {
+        deleted.push(key(params.mediaKey))
+        follows = follows.filter((item) => item.mediaKey !== key(params.mediaKey))
         return new HttpResponse(null, { status: 204 })
       }),
     )

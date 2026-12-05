@@ -59,6 +59,13 @@ Feature: Notifications
     And it is shown masked as "••••" with its last four characters, and saving it left empty keeps it
     And a webhook's signing secret can be shown on request to set up the receiver
 
+  @notifications/new-works @usecase
+  Scenario: A follow that tells sends one message for the new works a check finds
+    Given a member following an artist, an author or a series to be told of new works
+    When a check finds new works
+    Then the member gets one "new works" message naming them, on the channels that take it
+    And member channels saved before the event existed take it
+
   @notifications/new-episodes-hourly @usecase
   Scenario: New episodes of one series within an hour arrive as one message
     Given a member following a season

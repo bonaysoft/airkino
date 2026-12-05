@@ -1,4 +1,4 @@
-import type { LibraryTrack, MusicAlbumDetails, MusicPageState, RequestSummary } from '@shared/types'
+import type { LibraryTrack, MusicAlbumDetails, MusicPageState, RequestSummary, Subscription } from '@shared/types'
 import {
   Check,
   Clock3,
@@ -41,8 +41,9 @@ import {
   useMusicPageState,
   useSavedAlbums,
 } from '@/hooks/use-music-queries'
-import { isRequestDownloadActive, requestProgress, useWithdrawRequest } from '@/hooks/use-request-queries'
+import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-queries'
 import { type AlbumTracksState, useMusicAlbumPage } from '@/hooks/use-resource-queries'
+import { useFollow, useUnfollow } from '@/hooks/use-subscription-queries'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 import { usePlayAlbum } from './music'
@@ -582,7 +583,7 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
             <FollowArtist
               artistKey={key}
               name={artist.name}
-              following={state?.request ?? null}
+              following={state?.follow ?? null}
               stateReady={state !== null}
             />
           </div>
@@ -649,22 +650,23 @@ function FollowArtist({
 }: {
   artistKey: string
   name: string
-  following: RequestSummary | null
+  following: Subscription | null
   stateReady: boolean
 }) {
   const { t } = useTranslation()
-  const { requestItem, pending } = useRequestComposer()
-  const withdraw = useWithdrawRequest()
+  const follow = useFollow()
+  const unfollow = useUnfollow()
+  const pending = follow.isPending
 
   if (following) {
     return (
       <button
         type="button"
         aria-pressed="true"
-        disabled={withdraw.isPending}
-        title={following.followScope === 'all' ? t('musicFollowScopeAll') : t('musicFollowScopeNew')}
+        disabled={unfollow.isPending}
+        title={following.scope === 'all' ? t('musicFollowScopeAll') : t('musicFollowScopeNew')}
         onClick={() =>
-          withdraw.mutate(following.id, {
+          unfollow.mutate(following.subjectKey, {
             onSuccess: () => toast.success(t('musicUnfollowed', { name })),
             onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
           })
@@ -692,7 +694,16 @@ function FollowArtist({
           <DropdownMenuItem
             key={followScope}
             className="rounded-lg px-2.5 py-2 text-[14px]"
-            onClick={() => requestItem({ mediaKey: artistKey, kind: 'music', title: name, follow: true, followScope })}
+            onClick={() =>
+              // Following an artist gets their albums, as it did before follows could only tell.
+              follow.mutate(
+                { subjectKey: artistKey, mode: 'auto', scope: followScope },
+                {
+                  onSuccess: () => toast.success(t('musicFollowed', { name })),
+                  onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
+                },
+              )
+            }
           >
             {followScope === 'new' ? t('musicFollowScopeNew') : t('musicFollowScopeAll')}
           </DropdownMenuItem>

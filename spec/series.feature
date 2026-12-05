@@ -18,12 +18,19 @@ Feature: Series page
     And an approved episode still waiting shows Queued, and an episode not aired yet shows when it airs
 
   @series/follow @web
-  Scenario: A member follows new episodes of an airing series
+  Scenario: A member follows an airing series for its new seasons
     Given an airing series the member does not follow
     When they turn Follow on
-    Then the newest aired season is requested with following on, or their request for it starts following
+    Then the series is followed, and its newest aired season is requested unless it already is
     And turning it off stops following
     And a series that has ended offers no Follow
+
+  @series/follow-new-seasons @usecase
+  Scenario: A followed series' new season is requested or told of
+    Given a member follows a series whose aired seasons the follow knows
+    When a later season begins airing and the follow is checked
+    Then an automatic follow requests that season as the member
+    And a follow that tells counts it as new and tells the member once
 
   @series/watch-progress @api
   Scenario: The series page knows what a member watched and where they stopped

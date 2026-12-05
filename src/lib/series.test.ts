@@ -12,7 +12,6 @@ import {
   episodeStatus,
   firstHeldSeason,
   firstPlayableEpisode,
-  followedRequests,
   hasAired,
   isAiring,
   latestAiredSeason,
@@ -80,20 +79,18 @@ describe('series helpers', () => {
     ).toEqual({ kind: 'some', total: 3, held: 3 })
   })
 
-  it('finds open and followed requests', () => {
+  it('finds open requests', () => {
     const availability = title({
       requests: [
-        { id: 'r-1', status: 'approved', seasonNumber: 1, rejectionReason: null, follow: true },
-        { id: 'r-2', status: 'rejected', seasonNumber: 2, rejectionReason: 'no', follow: true },
-        { id: 'r-3', status: 'completed', seasonNumber: 3, rejectionReason: null, follow: false },
+        { id: 'r-1', status: 'approved', seasonNumber: 1, rejectionReason: null },
+        { id: 'r-2', status: 'rejected', seasonNumber: 2, rejectionReason: 'no' },
+        { id: 'r-3', status: 'completed', seasonNumber: 3, rejectionReason: null },
       ],
     })
     expect(openSeasonRequest(availability, 1)?.id).toBe('r-1')
     expect(openSeasonRequest(availability, 2)).toBeNull()
     expect(openSeasonRequest(availability, 3)).toBeNull()
     expect(openSeasonRequest(undefined, 1)).toBeNull()
-    expect(followedRequests(availability).map((request) => request.id)).toEqual(['r-1'])
-    expect(followedRequests(undefined)).toEqual([])
   })
 
   it('gives every episode its own state [spec: series/episode-states]', () => {
@@ -116,7 +113,7 @@ describe('series helpers', () => {
       ],
       downloads: [download('dl-1', 0.4)],
       otherEpisodes: 'requested',
-      request: { id: 'r-1', status: 'approved', seasonNumber: 1, rejectionReason: null, follow: false },
+      request: { id: 'r-1', status: 'approved', seasonNumber: 1, rejectionReason: null },
     })
     expect(episodeStatus(episode(1), data, today, undefined, plays)).toEqual({
       kind: 'play',

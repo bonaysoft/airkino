@@ -2,6 +2,7 @@ import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/med
 import type { MusicPageState } from '@shared/types'
 import type { Deps } from './deps'
 import { getLibraryAlbum, listLibraryAlbums, listLibraryTracks, type MusicLibraryLinks } from './music-files'
+import { toSubscription } from './subscriptions'
 
 export async function readMusicPageState(
   deps: Deps,
@@ -15,9 +16,10 @@ export async function readMusicPageState(
   const song = parseMusicBrainzMediaKey(mediaKey)?.resourceType === 'recording'
   const album = !artist && !song
   const keys = [mediaKey, ...(requestedKey ? [requestedKey] : [])]
-  const [requests, held, recordings, artistAlbums, savedAlbums, favorites] = await Promise.all([
-    // An artist's follow is the member's own; an album's or a song's request is the library's (ADR 0022).
-    artist ? deps.requestsRepo.listForRequester(userId, keys) : deps.requestsRepo.listForItems(userId, keys),
+  const [requests, follow, held, recordings, artistAlbums, savedAlbums, favorites] = await Promise.all([
+    // An artist is followed by the member; an album's or a song's request is the library's (ADR 0022).
+    artist ? [] : deps.requestsRepo.listForItems(userId, keys),
+    artist ? deps.subscriptionsRepo.get(userId, mediaKey) : null,
     album ? getLibraryAlbum(deps, mediaKey, links) : null,
     song ? listLibraryTracks(deps, links, mediaKey) : [],
     artist || artistKey ? listLibraryAlbums(deps) : [],
@@ -29,6 +31,7 @@ export async function readMusicPageState(
     : []
   return {
     request: requests.find((request) => request.status !== 'rejected') ?? null,
+    follow: follow ? toSubscription(follow) : null,
     tracks: held?.tracks ?? recordings,
     heldAlbum: held?.album ?? null,
     artistAlbums: artistAlbums.filter((item) => item.artistKey === (artist ? mediaKey : artistKey)),

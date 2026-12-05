@@ -143,10 +143,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     download: null,
     downloadOwnerId: null,
     display: { title: 'Dune', year: '2021', imageUrl: null },
-    follow: false,
-    followScope: null,
-    followFormat: null,
-    followKnown: null,
+    subscriptionId: null,
     fulfilment: null,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
@@ -328,6 +325,7 @@ describe('Admin › Notifications', () => {
       'new-chapter': ['requester'],
       'novel-finished': ['requester'],
       'new-book': ['requester'],
+      'new-works': ['requester'],
       'fulfilment-failed': [channel.id],
       'download-failed': [channel.id],
       health: [channel.id],
@@ -439,6 +437,7 @@ describe('Settings › Notifications', () => {
         'new-chapter',
         'novel-finished',
         'new-book',
+        'new-works',
         'download-failed',
       ],
     })
@@ -565,7 +564,7 @@ describe('sending notifications', () => {
   })
 
   it('gathers new episodes of a season for an hour into one message [spec: notifications/new-episodes-hourly]', async () => {
-    const followed = request({ follow: true, seasonNumber: 1, mediaKey: 'tmdb:tv:9', status: 'completed' })
+    const followed = request({ seasonNumber: 1, mediaKey: 'tmdb:tv:9', status: 'completed' })
     const { deps, sent, enqueued, repo } = setup({ queue: true, requests: [followed] })
     await bindAlice(deps)
     const now = Date.now()

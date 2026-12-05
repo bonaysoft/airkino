@@ -6,6 +6,7 @@ import type {
   MusicCollectionSummary,
   MusicLibraryTrack,
   RequestSummary,
+  Subscription,
 } from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
@@ -680,6 +681,10 @@ describe('Music', () => {
         asked.push(await request.json())
         return HttpResponse.json({ id: 'r1' }, { status: 201 })
       }),
+      http.put('/api/subscriptions/:key', async ({ request, params }) => {
+        asked.push({ followed: decodeURIComponent(String(params.key)), ...((await request.json()) as object) })
+        return HttpResponse.json({ id: 's1' })
+      }),
     )
     const { router } = renderApp('/music', { role: 'user' })
 
@@ -708,33 +713,32 @@ describe('Music', () => {
     await waitFor(() => expect(follow).toBeEnabled())
     fireEvent.click(follow)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'All albums' }))
-    await waitFor(() => expect(asked.at(-1)).toEqual({ mediaKey: RADIOHEAD, follow: true, followScope: 'all' }))
+    await waitFor(() => expect(asked.at(-1)).toEqual({ followed: RADIOHEAD, mode: 'auto', scope: 'all' }))
   })
 
   it('shows an artist the member follows and lets them stop [spec: music/search-artists-songs]', async () => {
     serveLibrary()
     const withdrawn: string[] = []
-    const following: Partial<RequestSummary> = {
-      id: 'r-follow',
-      mediaKey: RADIOHEAD,
-      kind: 'music',
-      stage: 'searching',
-      status: 'approved',
-      followScope: 'new',
+    const following: Partial<Subscription> = {
+      id: 's-follow',
+      subject: 'artist',
+      subjectKey: RADIOHEAD,
+      mode: 'auto',
+      scope: 'new',
     }
     server.use(
       http.get('/api/music-library/page-state/:key', () =>
-        HttpResponse.json({ request: following, artistAlbums: [], savedAlbums: [] }),
+        HttpResponse.json({ request: null, follow: following, artistAlbums: [], savedAlbums: [] }),
       ),
-      http.delete('/api/requests/:id', ({ params }) => {
-        withdrawn.push(String(params.id))
+      http.delete('/api/subscriptions/:key', ({ params }) => {
+        withdrawn.push(decodeURIComponent(String(params.key)))
         return new HttpResponse(null, { status: 204 })
       }),
     )
     renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Following' }))
-    await waitFor(() => expect(withdrawn).toEqual(['r-follow']))
+    await waitFor(() => expect(withdrawn).toEqual([RADIOHEAD]))
   })
 
   it('redirects to Discover when the music library is empty [spec: music/empty-library-discover]', async () => {

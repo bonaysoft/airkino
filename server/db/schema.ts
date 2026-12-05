@@ -2,7 +2,6 @@ import type { MediaSchedule } from '@server/domain/calendar'
 import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
 import type { ReadingCard } from '@shared/types'
 import {
-  ARTIST_FOLLOW_SCOPES,
   AUTHOR_FOLLOW_FORMATS,
   BOOK_ANNOTATION_COLORS,
   BOOK_FORMATS,
@@ -32,6 +31,9 @@ import {
   STORAGE_SCAN_COLLECTION_TYPES,
   STORAGE_SCAN_FILE_STATUSES,
   STORAGE_SCAN_STATUSES,
+  SUBSCRIPTION_MODES,
+  SUBSCRIPTION_SCOPES,
+  SUBSCRIPTION_SUBJECTS,
 } from '@shared/types'
 import { sql } from 'drizzle-orm'
 import {
@@ -1124,15 +1126,8 @@ export const requests = sqliteTable(
     status: text('status', { enum: REQUEST_STATUSES }).notNull(),
     rejectionReason: text('rejection_reason'),
     downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
-    // A followed season: no longer read, since every season request fetches episodes as they air (ADR 0022).
-    follow: integer('follow', { mode: 'boolean' }).notNull().default(false),
-    // A followed artist or author: `new` gets what comes out from the day of the follow, `all` every one.
-    followScope: text('follow_scope', { enum: ARTIST_FOLLOW_SCOPES }),
-    // A followed author: the formats each of their books is got in (`ebook`, `audiobook`, `both`).
-    followFormat: text('follow_format', { enum: AUTHOR_FOLLOW_FORMATS }),
-    // A followed author: the works (JSON array of book media keys) of the follow's year or later
-    // already out at its first check, which `new` never requests.
-    followKnownJson: text('follow_known_json'),
+    // The follow that requested it (ADR 0022); ending the follow withdraws it while it is not downloading.
+    subscriptionId: text('subscription_id').references(() => subscriptions.id, { onDelete: 'set null' }),
     // Automatic fulfilment of an approved request: `waiting` when no release passes the rules,
     // `failed` when one was chosen but its download could not start. Both are searched again.
     fulfilment: text('fulfilment', { enum: REQUEST_FULFILMENT_STATES }),
@@ -1143,7 +1138,7 @@ export const requests = sqliteTable(
     fulfilmentRejectionsJson: text('fulfilment_rejections_json'),
     lastSearchedAt: integer('last_searched_at'),
     nextSearchAt: integer('next_search_at'),
-    // A followed season: the air date (YYYY-MM-DD) of its next episode, when TMDB knows it.
+    // A season request: the air date (YYYY-MM-DD) of its next episode, when TMDB knows it.
     nextAirDate: text('next_air_date'),
     // The release that fulfils the request: its name, the indexer it came from and its grade.
     releaseTitle: text('release_title'),
@@ -1161,7 +1156,7 @@ export const requests = sqliteTable(
     uniqueIndex('requests_item_open_idx')
       .on(table.mediaKey)
       .where(
-        sql`${table.seasonNumber} IS NULL AND ${table.bookFormat} IS NULL AND ${table.followScope} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
+        sql`${table.seasonNumber} IS NULL AND ${table.bookFormat} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
       ),
     // Enforces one open (pending or approved) request per format of a book, whoever made it.
     uniqueIndex('requests_book_format_open_idx')
@@ -1175,12 +1170,8 @@ export const requests = sqliteTable(
       .where(
         sql`${table.seasonNumber} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
       ),
-    // Enforces one open follow of an artist or author per member, until follows become subscriptions.
-    uniqueIndex('requests_requester_follow_open_idx')
-      .on(table.requestedByUserId, table.mediaKey)
-      .where(
-        sql`${table.followScope} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
-      ),
+    // Serves withdrawing a follow's requests when it ends.
+    index('requests_subscription_idx').on(table.subscriptionId).where(sql`${table.subscriptionId} IS NOT NULL`),
     // Serves requestsRepo.list for one requester, newest first.
     index('requests_requester_created_live_idx')
       .on(table.requestedByUserId, table.createdAt)
@@ -1832,31 +1823,51 @@ export const backgroundTasks = sqliteTable(
 )
 
 /**
- * A member following a web novel for its new chapters (ADR 0018). Nothing is got: the check tells
- * them when chapters appear. `newChapters` counts those since they last opened the novel; a novel
- * that turns finished ends its follows (`endedAt`), which stay listed until the member removes them.
+ * A member following an artist, an author, a series or a web novel for its new works (ADR 0022).
+ * `notify` tells them and counts the works in `newCount`; `auto` requests each one as the member.
+ * A novel is only ever `notify`. A novel that turns finished ends its follows (`endedAt`), which
+ * stay listed until the member removes them.
  */
-export const novelFollows = sqliteTable(
-  'novel_follows',
+export const subscriptions = sqliteTable(
+  'subscriptions',
   {
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    mediaKey: text('media_key').notNull(),
-    title: text('title').notNull(),
-    author: text('author').notNull().default(''),
-    coverUrl: text('cover_url'),
-    newChapters: integer('new_chapters').notNull().default(0),
-    endedAt: integer('ended_at'),
+    subjectType: text('subject_type', { enum: SUBSCRIPTION_SUBJECTS }).notNull(),
+    subjectKey: text('subject_key').notNull(),
+    mode: text('mode', { enum: SUBSCRIPTION_MODES }).notNull(),
+    // An automatic artist or author follow: the works out from the day of the follow (`new`), or every one.
+    scope: text('scope', { enum: SUBSCRIPTION_SCOPES }),
+    // An author follow: the formats each book is got in.
+    bookFormats: text('book_formats', { enum: AUTHOR_FOLLOW_FORMATS }),
+    // The works (JSON array of media keys; a series' season numbers) the follow has already
+    // handled, told of or requested, so no check repeats them. Null before the first check.
+    knownJson: text('known_json'),
+    // New works (a novel's chapters) since the member last looked.
+    newCount: integer('new_count').notNull().default(0),
+    // How the subject is shown ({ title, subtitle, imageUrl }), taken when it was followed.
+    displayJson: text('display_json').notNull(),
+    // When the check reads the subject next; null for a novel, which novel_watches times.
+    nextCheckAt: integer('next_check_at'),
+    checkedAt: integer('checked_at'),
     createdAt: integer('created_at').notNull(),
+    endedAt: integer('ended_at'),
   },
   (table) => [
-    uniqueIndex('novel_follows_user_novel_idx').on(table.userId, table.mediaKey),
-    // Serves the check's lookup of a novel's live followers.
-    index('novel_follows_novel_live_idx').on(table.mediaKey).where(sql`${table.endedAt} IS NULL`),
+    // One follow per member and subject.
+    uniqueIndex('subscriptions_user_subject_idx').on(table.userId, table.subjectType, table.subjectKey),
+    // Serves the check's lookup of a subject's live followers.
+    index('subscriptions_subject_live_idx').on(table.subjectKey).where(sql`${table.endedAt} IS NULL`),
+    // Serves the check's due follows, oldest first.
+    index('subscriptions_next_check_idx')
+      .on(table.nextCheckAt)
+      .where(sql`${table.nextCheckAt} IS NOT NULL AND ${table.endedAt} IS NULL`),
+    check('subscriptions_mode_check', sql`${table.mode} IN ('notify', 'auto')`),
   ],
 )
+export type SubscriptionRow = typeof subscriptions.$inferSelect
 
 /**
  * What the follow check last saw of a followed novel, shared by all its followers: its newest
@@ -1873,7 +1884,6 @@ export const novelWatches = sqliteTable(
   },
   (table) => [index('novel_watches_checked_idx').on(table.checkedAt)],
 )
-export type NovelFollowRow = typeof novelFollows.$inferSelect
 export type NovelWatchRow = typeof novelWatches.$inferSelect
 
 export const readingCards = sqliteTable('reading_cards', {

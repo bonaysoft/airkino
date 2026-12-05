@@ -1,78 +1,30 @@
+// A followed web novel (ADR 0018, ADR 0022): a `notify` subscription told of new chapters, never
+// got. novel_watches keeps what the check last saw of each followed novel, shared by its followers.
+
 import { countNewChapters, NOVEL_CHECK_INTERVAL_MS } from '@server/domain/novel-follows'
-import { generateUuidV7 } from '@server/domain/uuidv7'
 import { novelPath, parseNovelMediaKey } from '@shared/novels'
-import type { NovelChapter, NovelDetails, NovelFollow } from '@shared/types'
+import type { NovelChapter, NovelDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { notify } from './notifications'
 import { getNovel, listNovelChapters, novelCatalogueAccess } from './novels'
-import type { NovelFollowRecord, NovelFollowsRepo, NovelWatchRecord } from './ports'
-import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
+import type { NovelWatchRecord, SubscriptionsRepo } from './ports'
+import { ResourceConflictError } from './resource-errors'
 
 /** How many followed novels one check reads; the rest wait for the next. */
 const CHECK_LIMIT = 100
 
-function requireRepo(deps: Deps): NovelFollowsRepo {
-  if (!deps.novelFollowsRepo) throw new ResourceUnavailableError('Following novels is not configured.')
-  return deps.novelFollowsRepo
-}
-
-export function toNovelFollow(record: NovelFollowRecord): NovelFollow {
-  const novel = parseNovelMediaKey(record.mediaKey)
-  if (!novel) throw new Error(`Not a novel: ${record.mediaKey}`)
-  return {
-    mediaKey: record.mediaKey,
-    platform: novel.platform,
-    id: novel.id,
-    title: record.title,
-    author: record.author,
-    coverUrl: record.coverUrl,
-    newChapters: record.newChapters,
-    endedAt: record.endedAt === null ? null : new Date(record.endedAt).toISOString(),
-    followedAt: new Date(record.createdAt).toISOString(),
-  }
-}
-
-export async function listNovelFollows(deps: Deps, userId: string): Promise<NovelFollow[]> {
-  return (await requireRepo(deps).listForUser(userId)).map(toNovelFollow)
-}
-
 /**
- * Follows a serializing novel. The first follow of a novel records its newest chapter now, so
- * only chapters that appear later are news. A finished novel has nothing more to follow.
+ * Before a novel is followed: a finished novel has nothing more to follow, and the first follow
+ * of a novel records its newest chapter now, so only chapters that appear later are news.
  */
-export async function followNovel(deps: Deps, userId: string, mediaKey: string, now = Date.now()) {
-  const repo = requireRepo(deps)
+export async function startNovelWatch(deps: Deps, mediaKey: string, now: number): Promise<NovelDetails> {
   const novel = await getNovel(deps, mediaKey)
   if (novel.status === 'finished') throw new ResourceConflictError('A finished novel has no new chapters to follow.')
-  if (!(await repo.getWatch(mediaKey))) {
+  if (!(await deps.subscriptionsRepo.getWatch(mediaKey))) {
     const chapters = await listNovelChapters(deps, mediaKey)
-    await repo.startWatch(watchOf(mediaKey, chapters, now))
+    await deps.subscriptionsRepo.startWatch(watchOf(mediaKey, chapters, now))
   }
-  const record = await repo.follow({
-    id: generateUuidV7(now),
-    userId,
-    mediaKey,
-    title: novel.title,
-    author: novel.author,
-    coverUrl: novel.coverUrl,
-    newChapters: 0,
-    endedAt: null,
-    createdAt: now,
-  })
-  return toNovelFollow(record)
-}
-
-export async function unfollowNovel(deps: Deps, userId: string, mediaKey: string): Promise<void> {
-  const repo = requireRepo(deps)
-  if (!(await repo.unfollow(userId, mediaKey))) throw new ResourceNotFoundError('The novel is not followed.')
-  await repo.dropWatchIfUnfollowed(mediaKey)
-}
-
-/** The member opened the novel: its new chapters are no longer new to them. */
-export async function markNovelSeen(deps: Deps, userId: string, mediaKey: string): Promise<void> {
-  if (!(await requireRepo(deps).markSeen(userId, mediaKey))) {
-    throw new ResourceNotFoundError('The novel is not followed.')
-  }
+  return novel
 }
 
 function watchOf(mediaKey: string, chapters: NovelChapter[], now: number): NovelWatchRecord {
@@ -92,8 +44,8 @@ function watchOf(mediaKey: string, chapters: NovelChapter[], now: number): Novel
  * An unavailable catalogue pauses the check until the next run.
  */
 export async function checkFollowedNovels(deps: Deps, origin: string | undefined, now = Date.now()) {
-  const repo = deps.novelFollowsRepo
-  if (!repo || !deps.novelChapterLists) return
+  const repo = deps.subscriptionsRepo
+  if (!deps.novelChapterLists) return
   const access = await novelCatalogueAccess(deps)
   if (!access) return
   const due = await repo.listDueWatches(now - NOVEL_CHECK_INTERVAL_MS, CHECK_LIMIT)
@@ -114,7 +66,7 @@ export async function checkFollowedNovels(deps: Deps, origin: string | undefined
 
 async function checkNovel(
   deps: Deps,
-  repo: NovelFollowsRepo,
+  repo: SubscriptionsRepo,
   watch: NovelWatchRecord,
   update: { novel: NovelDetails; chapters: NovelChapter[] } | null,
   origin: string | undefined,
@@ -126,7 +78,7 @@ async function checkNovel(
     return
   }
   if (!update) {
-    await repo.recordCheck({ ...watch, checkedAt: now }, 0, null)
+    await repo.recordNovelCheck({ ...watch, checkedAt: now }, 0, null)
     return
   }
   const { novel, chapters } = update
@@ -139,10 +91,10 @@ async function checkNovel(
     link: origin ? new URL(novelPath(watch.mediaKey), origin).toString() : null,
   }
   if (novel.status === 'finished') {
-    await repo.endFollows(watch.mediaKey, added, now)
+    await repo.endNovelFollows(watch.mediaKey, added, now)
     await notify(deps, { event: 'novel-finished', memberIds: followers, payload }, now)
     return
   }
-  await repo.recordCheck(next, added, { title: novel.title, author: novel.author, coverUrl: novel.coverUrl })
+  await repo.recordNovelCheck(next, added, { title: novel.title, author: novel.author, coverUrl: novel.coverUrl })
   if (added > 0) await notify(deps, { event: 'new-chapter', memberIds: followers, payload }, now)
 }

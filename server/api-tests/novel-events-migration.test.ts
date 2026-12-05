@@ -62,10 +62,16 @@ it('turns the novel events on for member channels saved before they existed, so 
     'new-episode',
     'new-chapter',
     'novel-finished',
-    // A later migration turns on new-book the same way.
+    // Later migrations turn on new-book and new-works the same way.
     'new-book',
+    'new-works',
   ])
-  expect(JSON.parse((await events('channel-early')) ?? 'null')).toEqual(['new-chapter', 'novel-finished', 'new-book'])
+  expect(JSON.parse((await events('channel-early')) ?? 'null')).toEqual([
+    'new-chapter',
+    'novel-finished',
+    'new-book',
+    'new-works',
+  ])
   expect(await events('channel-admin')).toBeNull()
 
   // The member follows a novel without touching Settings, and is told of its new chapters.
@@ -84,7 +90,7 @@ it('turns the novel events on for member channels saved before they existed, so 
     return sessionCookie(token)
   }
   const followed = await app.fetch(
-    new Request(`${ORIGIN}/api/novel-follows/${key}`, { method: 'PUT', headers: { cookie: await session('member') } }),
+    new Request(`${ORIGIN}/api/subscriptions/${key}`, { method: 'PUT', headers: { cookie: await session('member') } }),
     migratedEnv,
   )
   expect(followed.status).toBe(200)

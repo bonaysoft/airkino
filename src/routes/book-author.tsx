@@ -4,16 +4,16 @@ import {
   type AuthorFollowFormat,
   type BookAuthorBiography,
   type LibraryBook,
-  type RequestSummary,
+  type Subscription,
 } from '@shared/types'
 import { Check, UserPlus, UserRound } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
+import { toast } from 'sonner'
 import { authorPath, bookPath, lastFormat, leadAuthor } from '@/components/books/book-format'
 import { BookPoster } from '@/components/books/books-chrome'
 import { followLine, useUnfollowAuthor } from '@/components/books/follow-author'
-import { useRequestComposer } from '@/components/requests/request-composer'
 import { EmptyList, PosterGrid, PosterGridSkeleton } from '@/components/title/films-chrome'
 import {
   DropdownMenu,
@@ -29,6 +29,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryBooksByAuthor } from '@/hooks/use-book-queries'
 import { useBookAuthor, useBookAuthorWorks } from '@/hooks/use-resource-queries'
+import { useFollow } from '@/hooks/use-subscription-queries'
 import { cn } from '@/lib/utils'
 import { primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 
@@ -175,11 +176,12 @@ function FollowAuthor({
 }: {
   authorId: string
   name: string
-  following: RequestSummary | null
+  following: Subscription | null
   loading: boolean
 }) {
   const { t } = useTranslation()
-  const { requestItem, pending } = useRequestComposer()
+  const follow = useFollow()
+  const pending = follow.isPending
   const { unfollow, pending: unfollowing } = useUnfollowAuthor()
   const [format, setFormat] = useState<AuthorFollowFormat>('ebook')
   const mediaKey = bookAuthorKey(authorId)
@@ -230,14 +232,14 @@ function FollowAuthor({
               key={followScope}
               className="rounded-lg px-2.5 py-2 text-[14px]"
               onClick={() =>
-                requestItem({
-                  mediaKey,
-                  kind: 'book',
-                  title: name,
-                  follow: true,
-                  followScope,
-                  followFormat: format,
-                })
+                // Following an author gets their books, as it did before follows could only tell.
+                follow.mutate(
+                  { subjectKey: mediaKey, mode: 'auto', scope: followScope, bookFormats: format },
+                  {
+                    onSuccess: () => toast.success(t('bookAuthorFollowed', { name })),
+                    onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
+                  },
+                )
               }
             >
               {followScope === 'new' ? t('bookFollowScopeNew') : t('bookFollowScopeAll')}

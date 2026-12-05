@@ -45,7 +45,7 @@ it('authorizes, deduplicates, and records manual task runs [spec: admin/backgrou
   expect((await api(`${path}/unknown/runs`, admin, 'POST')).status).toBe(404)
   const tasks = await readTasks()
   expect(tasks).toHaveLength(13)
-  expect(tasks.find(({ id }) => id === 'check-followed-novels')).toMatchObject({
+  expect(tasks.find(({ id }) => id === 'check-subscriptions')).toMatchObject({
     canRunManually: true,
     area: 'discovery',
   })

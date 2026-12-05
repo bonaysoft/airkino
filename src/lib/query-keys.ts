@@ -104,6 +104,7 @@ export const queryKeys = {
     routes: ['notifications', 'routes'] as const,
     mine: ['notifications', 'mine'] as const,
   },
+  subscriptions: (subject: string) => ['subscriptions', subject] as const,
   novels: {
     chart: (id: string, language: string) => ['novels', 'chart', id, language] as const,
     search: (query: string, language?: string) => ['novels', 'search', query, language] as const,

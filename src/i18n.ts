@@ -467,9 +467,10 @@ const resources = {
           name: '更新影片合集',
           description: '更新电影系列和智能合集，让新入库的影片出现在对应合集里。',
         },
-        'check-followed-novels': {
-          name: '检查追更小说',
-          description: '每小时最多读一次追更小说的目录，有新章节或完本时通知追更的人。',
+        'check-subscriptions': {
+          name: '检查关注和追更',
+          description:
+            '每天读一次关注的艺人、作者和追更的剧集，有新作时通知关注的人或替他们请求；每小时最多读一次追更小说的目录。',
         },
         'match-music': {
           name: '匹配歌单歌曲',
@@ -1620,6 +1621,7 @@ const resources = {
       bookAuthorFollowing: '已关注',
       bookAuthorUnfollow: '取消关注',
       bookAuthorUnfollowed: '已取消关注 {{name}}',
+      bookAuthorFollowed: '已关注 {{name}}',
       bookFollowFormat: '获取格式',
       bookFollowFormat_ebook: '电子书',
       bookFollowFormat_audiobook: '有声书',
@@ -1715,6 +1717,7 @@ const resources = {
       musicFollowScopeNew: '新发行的专辑',
       musicFollowScopeAll: '全部专辑',
       musicUnfollowed: '已取消关注 {{name}}',
+      musicFollowed: '已关注 {{name}}',
       musicGetSong: '获取 {{title}}',
       musicSong: '歌曲',
       musicSongOnAlbum: '收录于 {{album}}',
@@ -3133,10 +3136,10 @@ const resources = {
           name: 'Update film collections',
           description: 'Updates film series and smart collections so newly added titles appear in the right places.',
         },
-        'check-followed-novels': {
-          name: 'Check followed novels',
+        'check-subscriptions': {
+          name: 'Check follows',
           description:
-            "Reads each followed novel's chapters at most once an hour, and tells its followers of new chapters or that it is finished.",
+            "Reads each followed artist, author and series once a day and tells its followers of new works or requests them, and reads each followed novel's chapters at most once an hour.",
         },
         'match-music': {
           name: 'Match playlist songs',
@@ -4336,6 +4339,7 @@ const resources = {
       bookAuthorFollowing: 'Following',
       bookAuthorUnfollow: 'Unfollow',
       bookAuthorUnfollowed: 'Stopped following {{name}}',
+      bookAuthorFollowed: 'Following {{name}}',
       bookFollowFormat: 'Get them as',
       bookFollowFormat_ebook: 'Ebook',
       bookFollowFormat_audiobook: 'Audiobook',
@@ -4435,6 +4439,7 @@ const resources = {
       musicFollowScopeNew: 'New releases',
       musicFollowScopeAll: 'All albums',
       musicUnfollowed: 'Stopped following {{name}}',
+      musicFollowed: 'Following {{name}}',
       musicGetSong: 'Get {{title}}',
       musicSong: 'Song',
       musicSongOnAlbum: 'On {{album}}',

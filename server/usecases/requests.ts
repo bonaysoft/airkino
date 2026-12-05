@@ -4,8 +4,6 @@ import { bookAuthorIdFromKey } from '@shared/book-address'
 import { getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import {
-  type ArtistFollowScope,
-  type AuthorFollowFormat,
   type BookFormat,
   type MusicRecordingDetails,
   type OwnRequestPolicy,
@@ -14,11 +12,9 @@ import {
   type RequestStage,
   type RequestStatus,
 } from '@shared/types'
-import { getBookAuthor } from './book-authors'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
-import { getMusicArtistPage } from './music-artist'
 import { notifyDownloadCompleted, notifyRequest } from './notifications'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
@@ -33,14 +29,10 @@ export interface RequestActor {
 export interface CreateRequestInput {
   mediaKey: string
   seasonNumber?: number
-  /** A series season only: fetch its episodes as they air. An artist or an author is always followed. */
-  follow?: boolean
-  /** An artist or an author only: get what they bring out from now on (the default), or every one. */
-  followScope?: ArtistFollowScope
-  /** An author only: the formats each of their books is got in; an ebook by default. */
-  followFormat?: AuthorFollowFormat
   /** A book only: an ebook (the default) or an audiobook. */
   bookFormat?: BookFormat
+  /** The follow that requests it, as its follower (ADR 0022); never set through the API. */
+  subscriptionId?: string
 }
 
 /** The item cannot be requested: unknown kind, or a series without a season (or a season on anything else). */
@@ -71,10 +63,12 @@ export class RequestQuotaExceededError extends Error {
 export class RequestSeasonMismatchError extends RequestStateConflictError {}
 
 export function requestKind(mediaKey: string): RequestKind {
-  // Following an author is a book request (BK6).
-  if (bookAuthorIdFromKey(mediaKey)) return 'book'
-  // A song or an artist to follow is a music request as well as an album (ADR 0016).
-  const kind = musicRequestTarget(mediaKey) ? 'music' : getMediaKeyLibraryKind(mediaKey)
+  // An artist or an author is followed, not requested (ADR 0022).
+  if (bookAuthorIdFromKey(mediaKey)) throw new RequestItemInvalidError('An author is followed, not requested.')
+  const target = musicRequestTarget(mediaKey)
+  if (target === 'artist') throw new RequestItemInvalidError('An artist is followed, not requested.')
+  // A song is a music request as well as an album (ADR 0016).
+  const kind = target ? 'music' : getMediaKeyLibraryKind(mediaKey)
   // A web novel is followed and read on its platform, not got (ADR 0018).
   if (!kind || kind === 'novel') throw new RequestItemInvalidError('This item cannot be requested.')
   return kind
@@ -95,17 +89,7 @@ export async function createRequest(
   if (kind !== 'tv' && input.seasonNumber !== undefined) {
     throw new RequestItemInvalidError('Only a series takes a season.')
   }
-  const author = bookAuthorIdFromKey(input.mediaKey) !== null
-  const artist = musicRequestTarget(input.mediaKey) === 'artist'
-  const followed = artist || author
-  if (kind !== 'tv' && !followed && input.follow) {
-    throw new RequestItemInvalidError('Only a series season, an artist or an author can be followed.')
-  }
-  if (!followed && input.followScope) {
-    throw new RequestItemInvalidError('Only an artist or an author takes a follow scope.')
-  }
-  if (!author && input.followFormat) throw new RequestItemInvalidError('Only an author takes a follow format.')
-  if ((kind !== 'book' || author) && input.bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
+  if (kind !== 'book' && input.bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
   if (await deps.neverGetRepo?.has(input.mediaKey)) {
     throw new RequestNeverGetError('The administrator has excluded this title from being fetched.')
   }
@@ -124,9 +108,7 @@ export async function createRequest(
     display,
     createdAt: now,
     status: approved ? 'approved' : 'pending',
-    follow: followed || (input.follow ?? false),
-    followScope: followed ? (input.followScope ?? 'new') : null,
-    followFormat: author ? (input.followFormat ?? 'ebook') : null,
+    subscriptionId: input.subscriptionId ?? null,
   })
   if (!created) throw new RequestAlreadyOpenError('This item has already been requested.')
   if (known) {
@@ -241,47 +223,6 @@ export async function cancelRequest(
   if (!(await deps.requestsRepo.withdraw(id, request.requestedByUserId, Date.now(), ['approved']))) {
     throw new RequestStateConflictError('Only a downloading request can be cancelled.')
   }
-}
-
-/** The requester turns following a season's new episodes on or off. */
-export async function setRequestFollow(
-  deps: Deps,
-  actor: RequestActor,
-  id: string,
-  follow: boolean,
-): Promise<RequestRecord> {
-  const request = await getRequest(deps, actor, id)
-  if (request.requestedByUserId !== actor.userId && !actor.isAdmin) {
-    throw new RequestForbiddenError('Only the requester can change following.')
-  }
-  if (musicRequestTarget(request.mediaKey) === 'artist' || bookAuthorIdFromKey(request.mediaKey)) {
-    // An artist or author request is the follow itself: stopping it withdraws the request.
-    if (follow) return request
-    if (!(await deps.requestsRepo.withdraw(id, request.requestedByUserId, Date.now(), ['pending', 'approved']))) {
-      throw new RequestStateConflictError('They are no longer followed.')
-    }
-    return { ...request, follow: false }
-  }
-  if (requestKind(request.mediaKey) !== 'tv') throw new RequestItemInvalidError('Only a series season can be followed.')
-  if (request.status === 'rejected')
-    throw new RequestStateConflictError('A request that was not approved cannot be followed.')
-  const now = Date.now()
-  const updated = await deps.requestsRepo.setFollow(id, follow, now)
-  if (!updated) throw new ResourceNotFoundError('Request not found.')
-  if (follow && updated.status !== 'pending') {
-    await deps.requestsRepo.setFulfilment(
-      id,
-      {
-        fulfilment: updated.fulfilment,
-        fulfilmentMessage: updated.fulfilmentMessage,
-        fulfilmentDetail: updated.fulfilmentDetail,
-        lastSearchedAt: updated.lastSearchedAt,
-        nextSearchAt: now,
-      },
-      now,
-    )
-  }
-  return (await deps.requestsRepo.get(id)) ?? updated
 }
 
 const TERMINAL_DOWNLOAD = new Set(['completed', 'failed', 'canceled'])
@@ -416,11 +357,6 @@ async function describeItem(
       imageUrl: season.posterUrl ?? summary.posterUrl,
     }
   }
-  const authorId = bookAuthorIdFromKey(mediaKey)
-  if (authorId) {
-    const author = await getBookAuthor(deps, authorId, language)
-    return { title: author.name, year: null, imageUrl: author.photoUrl }
-  }
   if (kind === 'book') {
     const book = await getBook(deps, mediaKey)
     return {
@@ -430,12 +366,7 @@ async function describeItem(
     }
   }
   const targets = await resolveMusicTargets(deps)
-  const target = musicRequestTarget(mediaKey)
-  if (target === 'artist') {
-    const artist = await getMusicArtistPage(deps, mediaKey)
-    return { title: artist.name, year: null, imageUrl: artist.photoUrl }
-  }
-  if (target === 'song') return songDisplay(await deps.musicProvider.recording(targets, mediaKey))
+  if (musicRequestTarget(mediaKey) === 'song') return songDisplay(await deps.musicProvider.recording(targets, mediaKey))
   const album = await deps.musicProvider.details(targets, mediaKey)
   return {
     title: album.title,

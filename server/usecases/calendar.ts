@@ -7,8 +7,8 @@ import { resolveSourceTarget } from './media-sources'
 import { addonRecords, isOn } from './metadata-addon-state'
 import { readStoredTitleSummaries } from './title-summaries'
 
-/** The most followed requests one calendar reads. */
-const MAX_FOLLOWED_REQUESTS = 500
+/** The most followed series one calendar reads. */
+const MAX_FOLLOWED_SERIES = 500
 
 interface CalendarTitle {
   mediaKey: string
@@ -109,12 +109,7 @@ async function withAirTimes(deps: Deps, scheduled: Array<Omit<ScheduledTitle, 'a
 async function calendarTitles(deps: Deps, userId: string): Promise<CalendarTitle[]> {
   const [rows, following] = await Promise.all([
     deps.libraryRepo.listAll(userId),
-    deps.requestsRepo.list({
-      requestedByUserId: userId,
-      group: 'following',
-      page: 1,
-      pageSize: MAX_FOLLOWED_REQUESTS,
-    }),
+    deps.subscriptionsRepo.listForUser(userId, 'series'),
   ])
   const titles = new Map<string, CalendarTitle>()
   for (const row of rows) {
@@ -123,17 +118,18 @@ async function calendarTitles(deps: Deps, userId: string): Promise<CalendarTitle
     if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)
     titles.set(row.mediaKey, { mediaKey: row.mediaKey, kind: row.kind, tmdbId: row.tmdbId, followed: new Set() })
   }
-  for (const request of following.items) {
-    const parsed = parseTmdbMediaKey(request.mediaKey)
-    if (parsed?.kind !== 'tv') continue
-    const title = titles.get(request.mediaKey) ?? {
-      mediaKey: request.mediaKey,
+  for (const follow of following.slice(0, MAX_FOLLOWED_SERIES)) {
+    const parsed = parseTmdbMediaKey(follow.subjectKey)
+    if (parsed?.kind !== 'tv' || follow.endedAt !== null) continue
+    const title = titles.get(follow.subjectKey) ?? {
+      mediaKey: follow.subjectKey,
       kind: 'tv',
       tmdbId: parsed.tmdbId,
       followed: new Set(),
     }
-    title.followed.add(request.seasonNumber)
-    titles.set(request.mediaKey, title)
+    // A followed series follows every season (ADR 0022).
+    title.followed.add(null)
+    titles.set(follow.subjectKey, title)
   }
   return [...titles.values()]
 }

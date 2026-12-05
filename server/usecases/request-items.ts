@@ -18,7 +18,7 @@ export async function requestItem(
   input: CreateRequestInput,
   language?: string,
 ): Promise<RequestRecord> {
-  const target = input.followScope || input.followFormat ? null : musicRequestTarget(input.mediaKey)
+  const target = musicRequestTarget(input.mediaKey)
   const album = target === 'album' ? await readMusicAlbum(deps, input.mediaKey) : null
   const song = target === 'song' ? await readMusicRecording(deps, input.mediaKey) : null
   const known: RequestDisplay | undefined = album ? albumDisplay(album) : song ? songDisplay(song) : undefined
