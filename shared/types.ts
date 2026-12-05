@@ -31,6 +31,8 @@ export interface BookEditionSummary {
 }
 
 export interface BookSearchItem {
+  held?: boolean
+  isbnCount?: number
   mediaKey: string
   title: string
   authors: string[]
@@ -72,6 +74,19 @@ export interface BookAuthorBiography {
   url: string | null
 }
 
+export const BOOK_DISCOVER_SUBJECTS = [
+  'fiction',
+  'science_fiction',
+  'fantasy',
+  'mystery_and_detective_stories',
+  'history',
+] as const
+
+export interface BookDiscover {
+  shelves: Record<string, BookSearchItem[]>
+  library: LibraryBook[]
+}
+
 export type BookDiscoveryMode = 'trending' | 'subject' | 'author'
 export type BookTrendingPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
@@ -93,6 +108,9 @@ export interface ResourcePage<T> {
 }
 
 export interface BookDetails extends BookSearchItem {
+  degraded?: boolean
+  requestedId?: string
+  authorIds?: string[]
   description: string | null
   /** The work's subjects, as Open Library lists them. */
   subjects: string[]
@@ -574,6 +592,8 @@ export interface BookProgress {
 
 /** A book the drive holds (Books → Library), with the member's own progress per format. */
 export interface LibraryBook {
+  authorRefs?: BookAuthorRef[]
+  authorIds?: string[]
   mediaKey: string
   title: string
   authors: string[]
@@ -700,7 +720,10 @@ export type LibraryFilterStatus = 'all' | 'saved' | 'unwatched' | 'watched'
 export const LIBRARY_MARK_ORDERS = ['savedAt desc', 'savedAt asc', 'watchedAt desc', 'watchedAt asc'] as const
 
 export type ReadingCard =
-  | ({ kind: 'book' } & Pick<BookDetails, 'title' | 'coverUrl' | 'authors' | 'authorRefs' | 'firstPublishYear'>)
+  | ({ kind: 'book' } & Pick<
+      BookDetails,
+      'title' | 'coverUrl' | 'authors' | 'authorRefs' | 'authorIds' | 'firstPublishYear'
+    >)
   | ({ kind: 'novel' } & Pick<
       NovelSearchItem,
       'title' | 'coverUrl' | 'author' | 'platform' | 'status' | 'attributionUrl'

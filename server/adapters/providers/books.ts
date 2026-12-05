@@ -1,52 +1,7 @@
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
-import { type BookProvider, BookProviderError, type OpenLibraryAuthor } from '@server/usecases/ports'
+import { type BookProvider, BookProviderError } from '@server/usecases/ports'
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
-import type {
-  BookAuthorRef,
-  BookCover,
-  BookDetails,
-  BookDiscoveryInput,
-  BookEditionSummary,
-  BookSearchItem,
-  ResourcePage,
-} from '@shared/types'
-
-interface OpenLibrarySearchResponse {
-  docs?: OpenLibrarySearchDoc[]
-  numFound?: number
-  start?: number
-}
-
-interface OpenLibraryTrendingResponse {
-  works?: OpenLibrarySearchDoc[]
-}
-
-interface OpenLibrarySubjectResponse {
-  works?: OpenLibrarySubjectWork[]
-  work_count?: number
-}
-
-/** A subject listing's work: unlike search and trending, it names the cover `cover_id` and lists `authors` as objects. */
-interface OpenLibrarySubjectWork {
-  key?: string
-  title?: string
-  authors?: Array<{ name?: string; key?: string }>
-  first_publish_year?: number
-  cover_id?: number | null
-}
-
-interface OpenLibrarySearchDoc {
-  key?: string
-  title?: string
-  author_name?: string[]
-  author_key?: string[]
-  language?: string[]
-  first_publish_year?: number
-  cover_i?: number
-  isbn?: string[]
-  edition_key?: string[]
-  alternative_title?: string[]
-}
+import type { BookAuthorRef, BookCover, BookDetails, BookEditionSummary } from '@shared/types'
 
 interface OpenLibraryWorkResponse {
   key?: string
@@ -91,154 +46,25 @@ interface OpenLibraryAuthorResponse {
   remote_ids?: { wikidata?: string }
 }
 
-type BookMediaKey =
-  | { provider: 'isbn'; resourceType: 'book'; id: string }
-  | { provider: 'openlibrary'; resourceType: 'work' | 'edition'; id: string }
-
 const OPEN_LIBRARY_DIRECT_BASE = 'https://openlibrary.org'
 const OPEN_LIBRARY_COVER_BASE = 'https://covers.openlibrary.org/b'
-const OPEN_LIBRARY_AUTHOR_PHOTO_BASE = 'https://covers.openlibrary.org/a'
-const SEARCH_FIELDS = [
-  'key',
-  'title',
-  'author_name',
-  'author_key',
-  'language',
-  'first_publish_year',
-  'cover_i',
-  'isbn',
-  'edition_key',
-  'alternative_title',
-].join(',')
-
-export async function searchBooks(
-  query: string,
-  page = 1,
-  pageSize = 20,
-  base = OPEN_LIBRARY_DIRECT_BASE,
-  metadataOrigin?: string,
-  signal?: AbortSignal,
-): Promise<ResourcePage<BookSearchItem>> {
-  return searchWorks(base, { q: query }, page, pageSize, metadataOrigin, signal)
-}
-
-/** Search works by keyword (`q`), by author name (`author`) or by author id (`authorKey`); an author's most-edited first. */
-async function searchWorks(
-  base: string,
-  filter: { q: string } | { author: string } | { authorKey: string; order?: 'editions' | 'newest' },
-  page: number,
-  pageSize: number,
-  metadataOrigin?: string,
-  signal?: AbortSignal,
-): Promise<ResourcePage<BookSearchItem>> {
-  const url = new URL(`${base}/search.json`)
-  if ('q' in filter) url.searchParams.set('q', filter.q)
-  else {
-    if ('author' in filter) url.searchParams.set('author', filter.author)
-    else url.searchParams.set('q', `author_key:${filter.authorKey}`)
-    // `new` puts the latest first publish date first.
-    url.searchParams.set('sort', 'order' in filter && filter.order === 'newest' ? 'new' : 'editions')
-  }
-  url.searchParams.set('fields', SEARCH_FIELDS)
-  url.searchParams.set('limit', String(pageSize))
-  url.searchParams.set('page', String(page))
-
-  const payload = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, {
-    notFoundStatus: 502,
-    metadataOrigin,
-    signal,
-  })
-  if (payload.docs !== undefined && !Array.isArray(payload.docs)) {
-    throw new BookProviderError('Open Library search response has invalid docs.', 502)
-  }
-  if (!Number.isInteger(payload.numFound) || (payload.numFound as number) < 0) {
-    throw new BookProviderError('Open Library search response is missing an exact result count.', 502)
-  }
-  const results = (payload.docs ?? []).map(toBookSearchItem).filter((item): item is BookSearchItem => item !== null)
-  return toResourcePage(results, page, pageSize, payload.numFound)
-}
-
-export async function discoverBooks(
-  input: BookDiscoveryInput,
-  base = OPEN_LIBRARY_DIRECT_BASE,
-  metadataOrigin?: string,
-): Promise<ResourcePage<BookSearchItem>> {
-  if (input.mode === 'author' && input.author) {
-    return searchWorks(base, { author: input.author }, input.page, input.pageSize, metadataOrigin)
-  }
-  if (input.mode === 'subject' && input.subject) {
-    const url = new URL(`${base}/subjects/${encodeURIComponent(input.subject)}.json`)
-    url.searchParams.set('limit', String(input.pageSize))
-    url.searchParams.set('offset', String((input.page - 1) * input.pageSize))
-
-    const payload = await fetchOpenLibraryJson<OpenLibrarySubjectResponse>(url, { notFoundStatus: 502, metadataOrigin })
-    if (payload.works !== undefined && !Array.isArray(payload.works)) {
-      throw new BookProviderError('Open Library subject response has invalid works.', 502)
-    }
-    if (!Number.isInteger(payload.work_count) || (payload.work_count as number) < 0) {
-      throw new BookProviderError('Open Library subject response is missing an exact result count.', 502)
-    }
-    const results = (payload.works ?? [])
-      .map(subjectWorkToSearchDoc)
-      .map(toBookSearchItem)
-      .filter((item): item is BookSearchItem => item !== null)
-    return toResourcePage(results, input.page, input.pageSize, payload.work_count)
-  }
-
-  const url = new URL(`${base}/trending/${input.period}.json`)
-  url.searchParams.set('limit', String(input.pageSize))
-  url.searchParams.set('page', String(input.page))
-
-  const payload = await fetchOpenLibraryJson<OpenLibraryTrendingResponse>(url, { notFoundStatus: 502, metadataOrigin })
-  if (payload.works !== undefined && !Array.isArray(payload.works)) {
-    throw new BookProviderError('Open Library trending response has invalid works.', 502)
-  }
-  const results = (payload.works ?? []).map(toBookSearchItem).filter((item): item is BookSearchItem => item !== null)
-  return toResourcePage(results, input.page, input.pageSize)
-}
-
 export async function getBookDetails(
   mediaKey: string,
   base = OPEN_LIBRARY_DIRECT_BASE,
   metadataOrigin?: string,
 ): Promise<BookDetails> {
-  const key = parseBookMediaKey(mediaKey)
-  if (!key) throw new BookProviderError(`Unsupported book media key: ${mediaKey}`, 400)
-
-  if (key.provider === 'isbn') {
-    const edition = await fetchOpenLibraryJson<OpenLibraryEditionResponse>(`${base}/isbn/${key.id}.json`, {
-      metadataOrigin,
-    })
-    return toBookDetailsFromEdition(base, key.id, edition, metadataOrigin)
-  }
-
-  if (key.resourceType === 'edition') {
-    const edition = await fetchOpenLibraryJson<OpenLibraryEditionResponse>(`${base}/books/${key.id}.json`, {
-      metadataOrigin,
-    })
-    return toBookDetailsFromEdition(base, null, edition, metadataOrigin)
-  }
-
-  const work = await fetchOpenLibraryJson<OpenLibraryWorkResponse>(`${base}/works/${key.id}.json`, { metadataOrigin })
-  return toBookDetailsFromWork(base, work, metadataOrigin)
-}
-
-function parseBookMediaKey(mediaKey: string): BookMediaKey | null {
   const parts = parseMediaKey(mediaKey)
-  if (parts?.provider === 'isbn' && parts.resourceType === 'book') {
-    const isbn = normalizeIsbn(parts.id)
-    return isbn ? { provider: 'isbn', resourceType: 'book', id: isbn } : null
-  }
-  if (parts?.provider === 'openlibrary' && (parts.resourceType === 'work' || parts.resourceType === 'edition')) {
-    const id = parseOpenLibraryId(parts.id, parts.resourceType)
-    return id ? { provider: 'openlibrary', resourceType: parts.resourceType, id } : null
-  }
-  return null
+  const id =
+    parts?.provider === 'openlibrary' && parts.resourceType === 'edition'
+      ? parseOpenLibraryId(parts.id, 'edition')
+      : null
+  if (!id) throw new BookProviderError(`Unsupported book media key: ${mediaKey}`, 400)
+  const edition = await fetchOpenLibraryJson<OpenLibraryEditionResponse>(`${base}/books/${id}.json`, { metadataOrigin })
+  return toBookDetailsFromEdition(base, edition, metadataOrigin)
 }
 
 async function toBookDetailsFromEdition(
   base: string,
-  requestedIsbn: string | null,
   edition: OpenLibraryEditionResponse,
   metadataOrigin?: string,
 ): Promise<BookDetails> {
@@ -257,11 +83,7 @@ async function toBookDetailsFromEdition(
     listAuthors(base, edition.authors?.map((author) => author.key) ?? [], metadataOrigin),
   ])
   const editions = workId ? await listWorkEditions(base, workId, metadataOrigin) : [edition]
-  const isbnCandidates = uniqueStrings([
-    ...(requestedIsbn ? [requestedIsbn] : []),
-    ...getEditionIsbns(edition),
-    ...editions.flatMap(getEditionIsbns),
-  ])
+  const isbnCandidates = uniqueStrings([...getEditionIsbns(edition), ...editions.flatMap(getEditionIsbns)])
   const aliases = getTitleAliases(edition.title, [
     work?.title,
     work?.subtitle,
@@ -274,9 +96,7 @@ async function toBookDetailsFromEdition(
   const firstPublishYear = firstYear([work?.first_publish_date, edition.publish_date])
 
   return {
-    mediaKey: requestedIsbn
-      ? buildMediaKey({ provider: 'isbn', resourceType: 'book', id: requestedIsbn })
-      : buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: editionId }),
+    mediaKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: editionId }),
     title: edition.title,
     authors: authors.map((author) => author.name),
     authorRefs: authors,
@@ -295,103 +115,9 @@ async function toBookDetailsFromEdition(
   }
 }
 
-async function toBookDetailsFromWork(
-  base: string,
-  work: OpenLibraryWorkResponse,
-  metadataOrigin?: string,
-): Promise<BookDetails> {
-  const workId = parseOpenLibraryId(work.key, 'work')
-  if (!workId || !work.title) throw new BookProviderError('Open Library work response is missing required fields.', 502)
-
-  const [authors, editions] = await Promise.all([
-    listAuthors(base, work.authors?.map((author) => author.author?.key) ?? [], metadataOrigin),
-    listWorkEditions(base, workId, metadataOrigin),
-  ])
-  const isbnCandidates = uniqueStrings(editions.flatMap(getEditionIsbns))
-  const editionKeys = uniqueStrings(editions.map((edition) => parseOpenLibraryId(edition.key, 'edition') ?? ''))
-
-  return {
-    mediaKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId }),
-    title: work.title,
-    authors: authors.map((author) => author.name),
-    authorRefs: authors,
-    languages: uniqueStrings(editions.flatMap(getEditionLanguages)),
-    firstPublishYear: firstYear([work.first_publish_date, ...editions.map((edition) => edition.publish_date)]),
-    coverUrl: getPrimaryCoverUrl(firstCoverIds(work, ...editions)),
-    isbnCandidates,
-    editionKeys,
-    aliases: getTitleAliases(work.title, [
-      work.subtitle,
-      ...(work.other_titles ?? []),
-      ...editions.map((edition) => edition.title),
-      ...editions.flatMap((edition) => edition.other_titles ?? []),
-    ]),
-    description: getDescription(work.description),
-    subjects: workSubjects(work),
-    covers: toBookCovers(firstCoverIds(work, ...editions) ?? []),
-    workKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId }),
-    editionKey: editionKeys[0]
-      ? buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: editionKeys[0] })
-      : null,
-    editions: toEditionSummaries(editions),
-  }
-}
-
 /** The work's first few subjects: Open Library lists many, most of them catalogue noise. */
 function workSubjects(work: OpenLibraryWorkResponse | null): string[] {
   return uniqueStrings((work?.subjects ?? []).filter((subject) => !subject.includes(':'))).slice(0, 5)
-}
-
-function toBookSearchItem(doc: OpenLibrarySearchDoc): BookSearchItem | null {
-  if (!doc.key || !doc.title) return null
-  const workId = parseOpenLibraryId(doc.key, 'work')
-  if (!workId) return null
-
-  const isbnCandidates = uniqueStrings(
-    (doc.isbn ?? []).map(normalizeIsbn).filter((isbn): isbn is string => Boolean(isbn)),
-  )
-  const mediaKey = buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: workId })
-
-  return {
-    mediaKey,
-    title: doc.title,
-    authors: uniqueStrings(doc.author_name ?? []),
-    authorRefs: searchAuthorRefs(doc),
-    languages: uniqueStrings(doc.language ?? []),
-    firstPublishYear: typeof doc.first_publish_year === 'number' ? doc.first_publish_year : null,
-    coverUrl: typeof doc.cover_i === 'number' ? coverUrl('id', String(doc.cover_i), 'M') : null,
-    isbnCandidates,
-    editionKeys: uniqueStrings((doc.edition_key ?? []).map((key) => parseOpenLibraryId(key, 'edition') ?? '')),
-    aliases: uniqueStrings(doc.alternative_title ?? [])
-      .filter((title) => title !== doc.title)
-      .slice(0, 8),
-  }
-}
-
-function subjectWorkToSearchDoc(work: OpenLibrarySubjectWork): OpenLibrarySearchDoc {
-  const authors = (work.authors ?? []).filter((author): author is { name: string; key?: string } =>
-    Boolean(author.name),
-  )
-  return {
-    key: work.key,
-    title: work.title,
-    author_name: authors.map((author) => author.name),
-    // Each author's `/authors/OL…A`, in the same order, so the rail's posters link to them.
-    author_key: authors.map((author) => author.key ?? ''),
-    first_publish_year: work.first_publish_year,
-    cover_i: typeof work.cover_id === 'number' ? work.cover_id : undefined,
-  }
-}
-
-function toResourcePage<T>(results: T[], page: number, pageSize: number, totalResults?: number): ResourcePage<T> {
-  const count =
-    totalResults ?? (results.length === pageSize ? page * pageSize + 1 : (page - 1) * pageSize + results.length)
-  return {
-    results,
-    page,
-    totalPages: totalResults === undefined ? Math.max(page, Math.ceil(count / pageSize)) : Math.ceil(count / pageSize),
-    totalResults: count,
-  }
 }
 
 async function listWorkEditions(
@@ -427,41 +153,6 @@ async function listAuthors(
     const name = author.name?.trim()
     return name ? [{ name, id: authorIds[index] }] : []
   })
-}
-
-/** A search hit's authors: Open Library gives their names and ids in the same order. */
-function searchAuthorRefs(doc: OpenLibrarySearchDoc): BookAuthorRef[] {
-  const names = doc.author_name ?? []
-  const keys = doc.author_key ?? []
-  const aligned = names.length === keys.length
-  const seen = new Set<string>()
-  return names.flatMap((raw, index) => {
-    const name = raw.trim()
-    if (!name || seen.has(name)) return []
-    seen.add(name)
-    return [{ name, id: aligned ? parseOpenLibraryId(keys[index], 'author') : null }]
-  })
-}
-
-/** An Open Library author: who they are, their photo, and the Wikidata item that links them elsewhere. */
-async function getAuthor(base: string, id: string, metadataOrigin?: string): Promise<OpenLibraryAuthor> {
-  const author = await fetchOpenLibraryJson<OpenLibraryAuthorResponse>(`${base}/authors/${id}.json`, { metadataOrigin })
-  const name = author.name?.trim() || author.personal_name?.trim()
-  if (!name) throw new BookProviderError('Open Library author response is missing a name.', 502)
-  const photo = author.photos?.find((value) => Number.isInteger(value) && value > 0)
-  const wikidata = author.remote_ids?.wikidata?.trim()
-  return {
-    id,
-    name,
-    alternateNames: uniqueStrings([author.personal_name, ...(author.alternate_names ?? [])])
-      .filter((value) => value !== name && !value.includes(';'))
-      .slice(0, 8),
-    birthYear: firstYear([author.birth_date]),
-    deathYear: firstYear([author.death_date]),
-    bio: getDescription(author.bio),
-    photoUrl: photo ? `${OPEN_LIBRARY_AUTHOR_PHOTO_BASE}/id/${photo}-L.jpg` : null,
-    wikidataId: wikidata && /^Q\d+$/.test(wikidata) ? wikidata : null,
-  }
 }
 
 async function fetchOpenLibraryJson<T>(
@@ -585,20 +276,11 @@ function uniqueStrings(values: Array<string | null | undefined>): string[] {
 
 export function createOpenLibraryBookProvider(metadataOrigin?: string): BookProvider {
   return {
-    search: (source, query, page, pageSize) =>
-      searchBooks(query, page, pageSize, source.baseUrl, metadataOrigin, source.signal),
-    discover: (source, input) => discoverBooks(input, source.baseUrl, metadataOrigin),
     details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl, metadataOrigin),
-    author: (source, id) => getAuthor(source.baseUrl, id, metadataOrigin),
-    authorWorks: (source, id, page, pageSize, order) =>
-      searchWorks(source.baseUrl, { authorKey: id, order }, page, pageSize, metadataOrigin),
-    async probe(source) {
-      await searchBooks('the', 1, 1, source.baseUrl, metadataOrigin)
-    },
     async editions(source, mediaKey, page, pageSize) {
       const base = source.baseUrl
-      const key = parseBookMediaKey(mediaKey)
-      if (key?.provider !== 'openlibrary' || key.resourceType !== 'work') {
+      const key = parseMediaKey(mediaKey)
+      if (key?.provider !== 'openlibrary' || key.resourceType !== 'work' || !parseOpenLibraryId(key.id, 'work')) {
         throw new BookProviderError('A book work identifier is required.', 400)
       }
       const url = new URL(`${base}/works/${key.id}/editions.json`)
@@ -608,7 +290,19 @@ export function createOpenLibraryBookProvider(metadataOrigin?: string): BookProv
       if (!Array.isArray(payload.entries) || !Number.isInteger(payload.size) || (payload.size as number) < 0) {
         throw new BookProviderError('Open Library editions response is missing pagination metadata.', 502)
       }
-      return toResourcePage(toEditionSummaries(payload.entries), page, pageSize, payload.size)
+      const totalResults = payload.size as number
+      return {
+        results: toEditionSummaries(payload.entries),
+        page,
+        totalResults,
+        totalPages: Math.ceil(totalResults / pageSize),
+      }
+    },
+    async probe(source) {
+      const url = new URL(`${source.baseUrl}/search.json`)
+      url.search = 'q=the&limit=1&fields=key'
+      const result = await fetchOpenLibraryJson<{ docs?: unknown }>(url, { metadataOrigin, notFoundStatus: 502 })
+      if (!Array.isArray(result.docs)) throw new BookProviderError('Invalid Open Library search response', 502)
     },
   }
 }

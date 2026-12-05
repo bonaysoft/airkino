@@ -15,6 +15,7 @@ import { type AudiobookChapter, type AudiobookSession, useMusicPlayer } from '@/
 import {
   createBookAnnotation,
   deleteBookAnnotation,
+  getBookPageState,
   getLibraryBook,
   listBookAnnotations,
   listLibraryBooks,
@@ -36,6 +37,15 @@ export function useLibraryBooksByAuthor(authorId: string) {
     queryKey: queryKeys.books.drive.byAuthor(authorId),
     queryFn: () => listLibraryBooksByAuthor(authorId),
     enabled: authorId.length > 0,
+  })
+}
+
+export function useBookPageState(bookKey: string | null) {
+  return useQuery({
+    queryKey: queryKeys.books.drive.withRequests(bookKey),
+    queryFn: () => getBookPageState(bookKey ?? ''),
+    enabled: Boolean(bookKey),
+    refetchInterval: (query) => pollUnlessLive(query.state.data?.requests?.length ? 15_000 : false)(),
   })
 }
 
@@ -61,6 +71,10 @@ export function useSaveBookProgress(bookKey: string, format: BookFormat) {
       })
       queryClient.setQueryData<LibraryBookDetails | null>(queryKeys.books.drive.book(bookKey), (current) =>
         current ? { ...current, book: updateBook(current.book) } : current,
+      )
+      queryClient.setQueryData<Awaited<ReturnType<typeof getBookPageState>>>(
+        queryKeys.books.drive.withRequests(bookKey),
+        (state) => (state?.book ? { ...state, book: updateBook(state.book) } : state),
       )
       queryClient.setQueryData<LibraryStateItem[]>(queryKeys.library.states, (current) =>
         current?.map((item) =>

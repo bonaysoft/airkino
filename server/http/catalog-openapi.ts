@@ -132,12 +132,9 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       page,
       query('pageSize', { type: 'integer', minimum: 1, maximum: 25, default: 20 }),
     ]
-  if (
-    operationId === 'listBookEditions' ||
-    operationId === 'listAlbumEditions' ||
-    operationId === 'listBookAuthorWorks'
-  )
-    return [page, pageSize]
+  if (operationId === 'listBookAuthorWorks')
+    return [page, pageSize, query('includeHeld', { type: 'string', const: 'true' })]
+  if (operationId === 'listBookEditions' || operationId === 'listAlbumEditions') return [page, pageSize]
   if (operationId === 'getAlbum')
     return [
       query('edition', {

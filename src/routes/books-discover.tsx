@@ -1,5 +1,7 @@
 import { sameMusicName } from '@shared/music-names'
 import type { BookSearchItem, BookTrendingPeriod, LibraryBook } from '@shared/types'
+import { BOOK_DISCOVER_SUBJECTS } from '@shared/types'
+import { useQuery } from '@tanstack/react-query'
 import {
   Briefcase,
   Feather,
@@ -29,7 +31,8 @@ import { ColorTile } from '@/components/ui/color-tile'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryBooks } from '@/hooks/use-book-queries'
 import { useBookSearch, useDoubanBookChart } from '@/hooks/use-resource-queries'
-import type { DoubanBookChart } from '@/lib/api'
+import { type DoubanBookChart, getBookDiscover } from '@/lib/api'
+import { queryKeys } from '@/lib/query-keys'
 import { libraryLine } from '@/routes/books'
 
 const CHARTS = ['trending', 'douban-top250', 'douban-new'] as const
@@ -48,7 +51,7 @@ const SUBJECTS: Record<string, { tile: string; Icon: LucideIcon }> = {
 }
 const SUBJECT_KEYS = Object.keys(SUBJECTS)
 /** The subjects shown as rails under the charts. */
-const RAIL_SUBJECTS = ['fiction', 'science_fiction', 'fantasy', 'mystery_and_detective_stories', 'history']
+const RAIL_SUBJECTS = BOOK_DISCOVER_SUBJECTS
 /** The languages Open Library's trending books can be narrowed to, by their MARC codes. */
 const LANGUAGES: Record<string, string> = { chi: 'zh', eng: 'en', jpn: 'ja', fre: 'fr', ger: 'de', spa: 'es' }
 /** The page size AirMeta keeps Open Library's lists warm at. */
@@ -173,7 +176,6 @@ interface Shelf {
   title: string
   /** Where "All" goes: the same list as a grid. */
   more: string
-  list: BookList
 }
 
 function shelvesFor(chinese: boolean, t: (key: string) => string): { charts: Shelf[]; subjects: Shelf[] } {
@@ -182,20 +184,17 @@ function shelvesFor(chinese: boolean, t: (key: string) => string): { charts: She
     key: 'trending',
     title: t('bookChart.trending'),
     more: more({ chart: 'trending' }),
-    list: { kind: 'trending', period: 'weekly' },
   }
   const douban: Shelf[] = [
     {
       key: 'douban-new',
       title: t('bookChart.douban-new'),
       more: more({ chart: 'douban-new' }),
-      list: { kind: 'douban', chart: 'new' },
     },
     {
       key: 'douban-top250',
       title: t('bookChart.douban-top250'),
       more: more({ chart: 'douban-top250' }),
-      list: { kind: 'douban', chart: 'top250' },
     },
   ]
   const subjects = RAIL_SUBJECTS.map(
@@ -203,7 +202,6 @@ function shelvesFor(chinese: boolean, t: (key: string) => string): { charts: She
       key: `subject-${subject}`,
       title: t(`bookSubjects.${subject}`),
       more: more({ subject }),
-      list: { kind: 'subject', subject },
     }),
   )
   return { charts: chinese ? [...douban, trending] : [trending, ...douban], subjects }
@@ -213,18 +211,26 @@ function DiscoverRails() {
   const { t } = useTranslation()
   const chinese = readsChinese(navigator.languages ?? [navigator.language])
   const { charts, subjects } = shelvesFor(chinese, t)
-  const held = useHeldBooks()
+  const discover = useQuery({ queryKey: queryKeys.books.drive.discover, queryFn: getBookDiscover })
+  const library = discover.data?.library ?? []
+  const held = heldBooks(library)
+  const shelfRail = (shelf: Shelf) => (
+    <ShelfRail
+      key={shelf.key}
+      shelf={shelf}
+      held={held}
+      items={discover.data?.shelves[shelf.key] ?? []}
+      pending={discover.isPending}
+    />
+  )
+  if (discover.error) return <EmptyList>{t('bookDiscoverFailed')}</EmptyList>
   return (
     <div className="pb-14">
-      <ShelfRail shelf={charts[0]} held={held} />
-      <ReadingNowRail />
-      {charts.slice(1).map((shelf) => (
-        <ShelfRail key={shelf.key} shelf={shelf} held={held} />
-      ))}
+      {shelfRail(charts[0])}
+      <ReadingNowRail books={library} />
+      {charts.slice(1).map(shelfRail)}
       <SubjectTiles />
-      {subjects.map((shelf) => (
-        <ShelfRail key={shelf.key} shelf={shelf} held={held} />
-      ))}
+      {subjects.map(shelfRail)}
     </div>
   )
 }
@@ -248,10 +254,9 @@ function SubjectTiles() {
 }
 
 /** The books the member has started and not finished, the latest read first. */
-function ReadingNowRail() {
+function ReadingNowRail({ books }: { books: LibraryBook[] }) {
   const { t } = useTranslation()
-  const library = useLibraryBooks()
-  const reading = (library.data ?? [])
+  const reading = books
     .filter((book) => {
       const format = lastFormat(book)
       return progressPercent(book, format) !== null && !isFinished(book, format)
@@ -307,12 +312,19 @@ function useBookList(list: BookList) {
   return list.kind === 'douban' ? douban : openLibrary
 }
 
-function ShelfRail({ shelf, held }: { shelf: Shelf; held: HeldBooks }) {
+function ShelfRail({
+  shelf,
+  held,
+  items,
+  pending,
+}: {
+  shelf: Shelf
+  held: HeldBooks
+  items: BookSearchItem[]
+  pending: boolean
+}) {
   const { t } = useTranslation()
-  const query = useBookList(shelf.list)
-  const items = query.data?.pages[0]?.results ?? []
-  // A list that cannot be read, such as Douban's while Douban Book is off, is left out.
-  if (query.error || (!query.isPending && items.length === 0)) return null
+  if (!pending && items.length === 0) return null
   return (
     <Rail
       title={shelf.title}
@@ -322,7 +334,7 @@ function ShelfRail({ shelf, held }: { shelf: Shelf; held: HeldBooks }) {
         </Link>
       }
     >
-      {query.isPending
+      {pending
         ? Array.from({ length: 8 }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
             <div key={index} className={CARD_WIDTH}>
@@ -431,7 +443,10 @@ interface HeldBooks {
  */
 function useHeldBooks(): HeldBooks {
   const library = useLibraryBooks()
-  const books = library.data ?? []
+  return heldBooks(library.data ?? [])
+}
+
+function heldBooks(books: LibraryBook[]): HeldBooks {
   const byKey = new Map(books.map((book) => [book.mediaKey, book]))
   return {
     find: (item) =>

@@ -14,7 +14,6 @@ import {
 } from './book-files'
 import type { Deps } from './deps'
 import type {
-  BookIdentityRecord,
   BookLibraryBookRecord,
   BookLibraryFileRecord,
   BookLibraryFileRow,
@@ -115,7 +114,13 @@ function fakeDeps() {
       else progress.push(record)
     },
   }
-  return { deps: { bookLibraryRepo: repo } as unknown as Deps, books, files, progress, unindexed }
+  return {
+    deps: { bookLibraryRepo: repo, instanceSettingsRepo: { getMany: async () => ({}) } } as unknown as Deps,
+    books,
+    files,
+    progress,
+    unindexed,
+  }
 }
 
 describe('book index', () => {
@@ -135,42 +140,28 @@ describe('book index', () => {
     expect(await bookArchiveFolder(fakeDeps().deps, BOOK_KEY, 'ebook')).toBeNull()
   })
 
-  it('keeps the held identity in deferred work after indexing an ISBN', async () => {
+  it('keeps the held card in deferred work after indexing an ISBN', async () => {
     const mediaKey = 'isbn:book:9787536692930'
     const { deps } = fakeDeps()
     const jobs: (() => Promise<void>)[] = []
-    const match = vi.fn(async () => ({ openLibraryWork: 'OL17267881W', isbn13: ['9787536692930'] }))
     const cards = new Map<string, ReadingCardRecord>()
-    const identities = new Map<string, BookIdentityRecord>()
     const fixture = {
       ...deps,
       defer: (job: () => Promise<void>) => jobs.push(job),
       instanceSettingsRepo: { getMany: async () => ({}) },
-      bookIds: { match },
       readingCardsRepo: {
         list: async () => [...cards.values()],
         save: async (row: ReadingCardRecord) => {
           cards.set(row.mediaKey, row)
         },
       },
-      bookIdentitiesRepo: {
-        list: async () => [...identities.values()],
-        save: async (row: BookIdentityRecord) => {
-          identities.set(row.mediaKey, row)
-        },
-      },
     } as unknown as Deps
     await indexArchivedBookFile(fixture, archived({ mediaKey }))
-    expect(match).not.toHaveBeenCalled()
-    expect(jobs).toHaveLength(1)
-    await jobs[0]()
+    expect(jobs).toHaveLength(0)
     expect(cards.get(mediaKey)?.card?.title).toBe('The Three-Body Problem')
-    expect(identities.get(mediaKey)?.workKey).toBe(BOOK_KEY)
-    expect(match).toHaveBeenCalledTimes(1)
 
     await indexArchivedBookFile(fixture, archived({ mediaKey }))
-    await jobs[1]()
-    expect(match).toHaveBeenCalledTimes(1)
+    expect(jobs).toHaveLength(0)
   })
 
   it('files an ebook and an audiobook under one book, each member with their own place [spec: books/two-formats]', async () => {
@@ -310,7 +301,11 @@ describe('book index', () => {
 
   it('backfills uploads that were not indexed and counts failures', async () => {
     const { deps, unindexed, files } = fakeDeps()
-    unindexed.push(archived(), archived({ mediaKey: 'tmdb:movie:1' }), archived({ objectKey: 'x/other.epub' }))
+    unindexed.push(
+      archived({ mediaKey: 'openlibrary:work:OL1W' }),
+      archived({ mediaKey: 'tmdb:movie:1' }),
+      archived({ objectKey: 'x/other.epub' }),
+    )
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     getBook.mockRejectedValueOnce(new Error('down'))
     expect(await backfillBookFiles(deps)).toEqual({ indexed: 1, failed: 1 })

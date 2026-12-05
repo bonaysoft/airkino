@@ -102,7 +102,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
       setPageLinks(c, input, result.total)
       return c.json(
         pageRepresentation(
-          result.items.map((item) => representation(c, item, include === 'download')),
+          result.items.map((item) => requestRepresentation(c, item, include === 'download')),
           input.page,
           input.pageSize,
           result.total,
@@ -118,7 +118,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
       const item = await createRequest(c.get('deps'), actor(c), c.req.valid('json'), acceptLanguage(c))
       if (item.status === 'approved') await scheduleFulfilment(c.get('deps'), c.env, item.id)
       c.header('Location', requestHref(c, item.id))
-      return c.json(representation(c, item, false), 201)
+      return c.json(requestRepresentation(c, item, false), 201)
     } catch (error) {
       return requestError(c, error)
     }
@@ -131,7 +131,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       try {
         const item = await getRequest(c.get('deps'), actor(c), c.req.valid('param').requestId)
-        return c.json(representation(c, item, c.req.valid('query').include === 'download'))
+        return c.json(requestRepresentation(c, item, c.req.valid('query').include === 'download'))
       } catch (error) {
         return requestError(c, error)
       }
@@ -151,7 +151,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
     try {
       const item = await approveRequest(c.get('deps'), actor(c), c.req.valid('param').requestId)
       if (!item.downloadId) await scheduleFulfilment(c.get('deps'), c.env, item.id)
-      return c.json(representation(c, item, false))
+      return c.json(requestRepresentation(c, item, false))
     } catch (error) {
       return requestError(c, error)
     }
@@ -165,7 +165,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
       try {
         const reason = c.req.valid('json').reason || null
         const item = await rejectRequest(c.get('deps'), actor(c), c.req.valid('param').requestId, reason)
-        return c.json(representation(c, item, false))
+        return c.json(requestRepresentation(c, item, false))
       } catch (error) {
         return requestError(c, error)
       }
@@ -189,7 +189,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
   routes.post('/requests/:requestId/searches', zValidator('param', requestParamsSchema), async (c) => {
     try {
       const item = await retryFulfilment(c.get('deps'), c.env, actor(c), c.req.valid('param').requestId)
-      return c.json(representation(c, item, true), 202)
+      return c.json(requestRepresentation(c, item, true), 202)
     } catch (error) {
       return requestError(c, error)
     }
@@ -205,7 +205,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
         const id = c.req.valid('param').requestId
         const item = await setRequestFollow(deps, actor(c), id, c.req.valid('json').follow)
         if (item.follow && item.status !== 'pending') await scheduleFulfilment(deps, c.env, id)
-        return c.json(representation(c, (await deps.requestsRepo.get(id)) ?? item, true))
+        return c.json(requestRepresentation(c, (await deps.requestsRepo.get(id)) ?? item, true))
       } catch (error) {
         return requestError(c, error)
       }
@@ -253,7 +253,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
           c.req.valid('param').requestId,
           c.req.valid('json'),
         )
-        return c.json(representation(c, item, true))
+        return c.json(requestRepresentation(c, item, true))
       } catch (error) {
         return requestError(c, error)
       }
@@ -275,7 +275,7 @@ function requestHref(c: Context<AppEnv>, id: string) {
   return `${new URL(c.req.url).origin}/api/requests/${id}`
 }
 
-function representation(c: Context<AppEnv>, item: RequestRecord, includeDownload: boolean) {
+export function requestRepresentation(c: Context<AppEnv>, item: RequestRecord, includeDownload: boolean) {
   const self = requestHref(c, item.id)
   return {
     id: item.id,

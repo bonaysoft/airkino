@@ -39,7 +39,9 @@ it('enriches only preview rows with availability in the all stream and preserves
       searchArtists: async () => ({ items: [] }),
       searchSongs: async () => ({ items: [] }),
     },
-    bookProvider: { search: async () => ({ results: [] }) },
+    composedBooks: {
+      read: async () => ({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } }),
+    },
     mediaFilesRepo: { listByTitles: async () => [], countSeriesEpisodes },
     downloadsRepo: { listForMedia: async () => [] },
     requestsRepo: { listForRequester: async () => [], listByDownloads: async () => [] },

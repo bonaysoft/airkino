@@ -1,3 +1,4 @@
+import { bookWork } from '@server/test-support/composed-books'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type { NewRequestRecord, RequestRecord, RequestsRepo } from './ports'
@@ -203,23 +204,20 @@ function createDeps() {
       posterUrl: seasonNumber === 3 ? 'https://img.test/season-3.jpg' : null,
     })),
   }
-  const bookProvider = {
-    details: vi.fn(async (mediaKey: string) => ({
-      mediaKey,
-      title: 'Dune Messiah',
-      firstPublishYear: 1969,
-      coverUrl: 'https://img.test/book.jpg',
-    })),
-    author: vi.fn(async (_source: unknown, id: string) => ({
-      id,
-      name: 'Ursula K. Le Guin',
-      alternateNames: [],
-      photoUrl: 'https://img.test/le-guin.jpg',
-      birthYear: 1929,
-      deathYear: 2018,
-      bio: null,
-      wikidataId: null,
-    })),
+  const composedBooks = {
+    read: vi.fn(async (kind: string, path: string) =>
+      kind === 'author'
+        ? {
+            id: path.split('/').at(-1),
+            name: 'Ursula K. Le Guin',
+            alternateNames: [],
+            photoUrl: 'https://img.test/le-guin.jpg',
+            birthYear: 1929,
+            deathYear: 2018,
+            biography: null,
+          }
+        : bookWork({ title: 'Dune Messiah', firstPublishYear: 1969, coverUrl: 'https://img.test/book.jpg' }),
+    ),
   }
   const musicProvider = {
     artist: vi.fn(async (mediaKey: string) => ({ mediaKey, name: 'Radiohead', deezerIds: [], albums: [] })),
@@ -242,12 +240,12 @@ function createDeps() {
     requestsRepo,
     titleSummariesRepo: memoryTitleSummaries(),
     mediaProvider,
-    bookProvider,
+    composedBooks,
     musicProvider,
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb.managed.test', providers: async () => ['tmdb'] },
   } as unknown as Deps
-  return { deps, requestsRepo, mediaProvider, bookProvider, musicProvider }
+  return { deps, requestsRepo, mediaProvider, composedBooks, musicProvider }
 }
 
 describe('requests', () => {
@@ -477,8 +475,8 @@ describe('requests', () => {
   })
 
   it('lets a missing catalog item fail the request', async () => {
-    const { deps, bookProvider } = createDeps()
-    bookProvider.details.mockRejectedValueOnce(new BookProviderError('Not found', 404))
+    const { deps, composedBooks } = createDeps()
+    composedBooks.read.mockRejectedValueOnce(new BookProviderError('Not found', 404))
     await expect(createRequest(deps, alice, { mediaKey: 'openlibrary:work:OL1W' })).rejects.toBeInstanceOf(
       BookProviderError,
     )

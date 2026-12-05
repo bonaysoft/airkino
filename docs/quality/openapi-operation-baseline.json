@@ -2416,6 +2416,81 @@
         "description": "Provide exactly one of q, subject or author. Returns book works, not ISBN editions."
       }
     },
+    "/catalog/books/discover": {
+      "get": {
+        "operationId": "getBookDiscover",
+        "summary": "Get book discovery shelves and the member’s reading progress",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookDiscover"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/catalog/books/{mediaKey}": {
       "get": {
         "operationId": "getBook",
@@ -2760,6 +2835,15 @@
               "minimum": 1,
               "maximum": 60,
               "default": 20
+            }
+          },
+          {
+            "name": "includeHeld",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
             }
           }
         ],
@@ -11006,6 +11090,15 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "requests"
+            }
           }
         ],
         "responses": {
@@ -11022,7 +11115,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LibraryBookDetails"
+                  "$ref": "#/components/schemas/LibraryBookResponse"
                 }
               }
             }
@@ -30093,6 +30186,25 @@
               "format": "uri"
             }
           },
+          "held": {
+            "type": "boolean"
+          },
+          "isbnCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "degraded": {
+            "type": "boolean"
+          },
+          "requestedId": {
+            "type": "string"
+          },
+          "authorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "mediaKey": {
             "type": "string",
             "minLength": 1
@@ -30395,6 +30507,30 @@
               "totalPages": {
                 "type": "integer"
               }
+            }
+          }
+        }
+      },
+      "BookDiscover": {
+        "type": "object",
+        "required": [
+          "shelves",
+          "library"
+        ],
+        "properties": {
+          "shelves": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/BookSummary"
+              }
+            }
+          },
+          "library": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryBook"
             }
           }
         }
@@ -35260,6 +35396,18 @@
           "title": {
             "type": "string"
           },
+          "authorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "authorRefs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "authors": {
             "type": "array",
             "items": {
@@ -35309,7 +35457,6 @@
       },
       "LibraryBookCollection": {
         "type": "object",
-        "additionalProperties": false,
         "required": [
           "items"
         ],
@@ -35319,6 +35466,16 @@
             "items": {
               "$ref": "#/components/schemas/LibraryBook"
             }
+          },
+          "follow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Request"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -35532,6 +35689,36 @@
             "format": "uri"
           }
         }
+      },
+      "LibraryBookResponse": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/LibraryBookDetails"
+          },
+          {
+            "type": "object",
+            "required": [
+              "requests"
+            ],
+            "properties": {
+              "book": {
+                "$ref": "#/components/schemas/LibraryBook"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LibraryBookFile"
+                }
+              },
+              "requests": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Request"
+                }
+              }
+            }
+          }
+        ]
       },
       "LibraryBookDetails": {
         "type": "object",

@@ -22,7 +22,6 @@ import { RequestRefusal, useRequestComposer } from '@/components/requests/reques
 import { EmptyList } from '@/components/title/films-chrome'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAuth } from '@/contexts/auth'
 import { useLibrary } from '@/contexts/library'
 import { useMusicPlayer } from '@/contexts/music-player'
 import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
@@ -30,11 +29,10 @@ import {
   audiobookChapters,
   audiobookParts,
   useAudiobookFileChapters,
-  useLibraryBook,
-  useLibraryBooks,
+  useBookPageState,
   usePlayAudiobook,
 } from '@/hooks/use-book-queries'
-import { isRequestDownloadActive, requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
+import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-queries'
 import { useBookAuthorWorks, useBookDetails } from '@/hooks/use-resource-queries'
 import { getBookReleaseSearchContext } from '@/lib/release-search-context'
 import { cn } from '@/lib/utils'
@@ -64,14 +62,9 @@ export function BookPage() {
   useEffect(() => {
     if (canonical) navigate(`${bookPath(canonical)}${search}`, { replace: true })
   }, [canonical, navigate, search])
-  const { user } = useAuth()
-  const requests = useActivityRequests(user.id)
-  const request =
-    requests.data?.items.find(
-      (item) => item.mediaKey === key && (item.bookFormat ?? 'ebook') === format && item.stage !== 'rejected',
-    ) ?? null
-  const library = useLibraryBook(key, Boolean(request))
-  const held = library.data ?? null
+  const state = useBookPageState(details.isPlaceholderData ? null : (book?.mediaKey ?? null))
+  const request = state.data?.requests?.find((item) => (item.bookFormat ?? 'ebook') === format) ?? null
+  const held = state.data?.book && state.data.files ? { book: state.data.book, files: state.data.files } : null
   const files = held?.files.filter((file) => file.format === format) ?? []
 
   if (key && details.isPending) return <BookSkeleton />
@@ -611,9 +604,7 @@ function lastChapterBefore(chapters: ReturnType<typeof audiobookChapters>, part:
 /** The author's other works, read by the author's id so that another author with the same name is not mixed in. */
 function MoreByAuthor({ author, authorId, current }: { author: string; authorId: string; current: string }) {
   const { t } = useTranslation()
-  const works = useBookAuthorWorks(authorId, 12)
-  const library = useLibraryBooks()
-  const held = new Set((library.data ?? []).map((book) => book.mediaKey))
+  const works = useBookAuthorWorks(authorId, 12, true)
   const items = (works.data?.pages[0]?.results ?? []).filter((item) => item.mediaKey !== current)
   if (items.length === 0) return null
   return (
@@ -630,15 +621,9 @@ function MoreByAuthor({ author, authorId, current }: { author: string; authorId:
             to={bookPath(item.mediaKey)}
             mediaKey={item.mediaKey}
             title={item.title}
-            author={item.authors[0] ?? null}
+            author={item.authors[0] ?? author}
             coverUrl={item.coverUrl}
-            sub={
-              held.has(item.mediaKey)
-                ? t('bookInLibrary')
-                : item.firstPublishYear
-                  ? String(item.firstPublishYear)
-                  : null
-            }
+            sub={item.held ? t('bookInLibrary') : item.firstPublishYear ? String(item.firstPublishYear) : null}
           />
         ))}
       </div>

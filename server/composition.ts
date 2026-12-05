@@ -2,11 +2,12 @@ import { createMembersRepo } from '@server/adapters/repos/members'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
 import { createAirMetaArtistAlbums } from './adapters/gateways/airmeta-artist-albums'
-import { createAirMetaBookIds } from './adapters/gateways/airmeta-book-ids'
+import { createAirMetaBooks } from './adapters/gateways/airmeta-books'
 import { createAirMetaMusicCharts } from './adapters/gateways/airmeta-music-charts'
 import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
 import { createAirMetaMusicSearch } from './adapters/gateways/airmeta-music-search'
 import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
+import { readDoubanCoverImage } from './adapters/gateways/douban-cover'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
@@ -28,7 +29,6 @@ import { createMusicBrainzMusicProvider } from './adapters/music-catalogs/musicb
 import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
-import { bookAddonsProvider } from './adapters/providers/book-addons'
 import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
@@ -45,7 +45,6 @@ import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createBackgroundTasksRepo } from './adapters/repos/background-tasks'
 import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
-import { createBookIdentitiesRepo } from './adapters/repos/book-identities'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
 import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules'
 import { createCollectionsRepo } from './adapters/repos/collections'
@@ -186,7 +185,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     nodeProofVerifier: createNodeProofVerifier(),
     proofReplays: createProofReplayRepo(db),
     libraryRepo: createLibraryRepo(db),
-    bookIdentitiesRepo: createBookIdentitiesRepo(db),
     readingCardsRepo: createReadingCardsRepo(db),
     titleSummariesRepo: createTitleSummariesRepo(db),
     defer,
@@ -285,8 +283,9 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     downloaderGateways,
     indexerGateways,
     mediaProvider: createTmdbMediaProvider(metadataCloud, config.metadataOrigin),
+    composedBooks: createAirMetaBooks(config.metadataOrigin),
+    doubanCover: readDoubanCoverImage,
     bookProvider: createOpenLibraryBookProvider(config.metadataOrigin),
-    bookAddons: bookAddonsProvider,
     musicProvider: withMusicArtwork(
       withComposedMusicSearch(
         createMusicBrainzMusicProvider(config.metadataOrigin),
@@ -314,7 +313,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     spotifyCharts: charts.spotify,
     listenBrainzCharts: charts.listenBrainz,
     musicIds: createAirMetaMusicIds(metadataCloud),
-    bookIds: createAirMetaBookIds(metadataCloud),
     airTimes: createTvmazeAirTimes(config.metadataOrigin),
     novelProvider: createAirMetaNovels(config.metadataOrigin),
     novelCatalogue: createNovelCatalogue(env.AIRMETA_NOVELS),

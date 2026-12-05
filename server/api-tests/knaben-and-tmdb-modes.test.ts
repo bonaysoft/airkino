@@ -1,5 +1,6 @@
 import { applyD1Migrations, env } from 'cloudflare:test'
 import { app } from '@server/app'
+import { bookWork } from '@server/test-support/composed-books'
 import { DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
@@ -583,13 +584,11 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
         if (url.pathname === '/v1/providers') {
           return Response.json({ providers: ['openlibrary'].map((id) => ({ id, basePath: `/v1/${id}` })) })
         }
-        if (url.pathname === '/v1/openlibrary/search.json') {
-          return Response.json({ numFound: 1, docs: [{ key: '/works/OL45804W', title: 'Fantastic Mr Fox' }] })
+        const work = bookWork({ work: 'OL45804W', requestedId: 'OL45804W', title: 'Fantastic Mr Fox', authors: [] })
+        if (url.pathname === '/v1/books/search') {
+          return Response.json({ items: [work], pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 } })
         }
-        if (url.pathname === '/v1/openlibrary/works/OL45804W.json') {
-          return Response.json({ key: '/works/OL45804W', title: 'Fantastic Mr Fox', authors: [] })
-        }
-        if (url.pathname === '/v1/openlibrary/works/OL45804W/editions.json') return Response.json({ entries: [] })
+        if (url.pathname === '/v1/books/works/OL45804W') return Response.json(work)
         return new Response('not found', { status: 404 })
       }),
     )
@@ -604,8 +603,6 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
 
     const reads = upstream.filter((url) => url.pathname !== '/v1/providers')
     expect(reads.map((url) => url.origin)).toEqual(reads.map(() => 'https://metadata-books.airkino.test'))
-    expect(reads.map((url) => url.pathname)).toEqual(
-      expect.arrayContaining(['/v1/openlibrary/search.json', '/v1/openlibrary/works/OL45804W.json']),
-    )
+    expect(reads.map((url) => url.pathname)).toEqual(['/v1/books/search', '/v1/books/works/OL45804W'])
   })
 })

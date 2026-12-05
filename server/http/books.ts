@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
-import { getBookAuthor, listBookAuthorWorks } from '@server/usecases/book-authors'
+import { getBookAuthor, listBookAuthorWorks, listRelatedBookWorks } from '@server/usecases/book-authors'
+import { getBookDiscover } from '@server/usecases/book-discover'
 import {
   discoverBooks,
   getBook,
@@ -23,9 +24,9 @@ const paging = z.object({
 })
 const bookQuery = paging
   .extend({
-    q: z.string().trim().min(1).optional(),
-    subject: z.string().trim().min(1).optional(),
-    author: z.string().trim().min(1).max(300).optional(),
+    q: z.string().trim().min(1).max(200).optional(),
+    subject: z.string().trim().min(1).max(200).optional(),
+    author: z.string().trim().min(1).max(200).optional(),
   })
   .strict()
   .refine(
@@ -57,10 +58,15 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
             page: input.page,
             pageSize: input.pageSize,
           })
-      return c.json(catalogPage(c, result, input.pageSize))
+      return c.json(catalogPage(c, result, result.pageSize))
     } catch (error) {
       return bookProviderErrorResponse(c, error)
     }
+  })
+
+  routes.get('/books/discover', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await getBookDiscover(c.get('deps'), c.get('principal').userId))
   })
 
   routes.get('/books/:mediaKey', zValidator('param', bookParams), zValidator('query', readerQuery), async (c) => {
@@ -116,11 +122,12 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
   routes.get(
     '/book-authors/:id/works',
     zValidator('param', authorParams),
-    zValidator('query', paging.strict()),
+    zValidator('query', paging.extend({ includeHeld: z.literal('true').optional() }).strict()),
     async (c) => {
-      const { page, pageSize } = c.req.valid('query')
+      const { page, pageSize, includeHeld } = c.req.valid('query')
       try {
-        const result = await listBookAuthorWorks(c.get('deps'), c.req.valid('param').id, page, pageSize)
+        const list = includeHeld ? listRelatedBookWorks : listBookAuthorWorks
+        const result = await list(c.get('deps'), c.req.valid('param').id, page, pageSize)
         // A Douban author's books come in Douban's own page size.
         return c.json(catalogPage(c, result, result.pageSize))
       } catch (error) {
@@ -173,7 +180,7 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
 export function registerBookCoverRoutes(routes: Hono<AppEnv>) {
   routes.get(
     '/book-covers/douban',
-    zValidator('query', z.object({ url: z.string().url().max(300) }).strict()),
+    zValidator('query', z.object({ url: z.string().url().max(200) }).strict()),
     async (c) => {
       const cover = await readDoubanCover(c.get('deps'), c.req.valid('query').url)
       return cover ?? problem(c, 404, 'not-found', 'Cover not found')

@@ -77,7 +77,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   for (const [scope, upstream] of [
     ['people', ['/v1/tmdb/search/person']],
     ['music', ['/v1/providers', '/v1/search/albums']],
-    ['books', ['/v1/providers', '/v1/openlibrary/search.json']],
+    ['books', ['/v1/providers', '/v1/books/search']],
   ] as const) {
     resetMetadataCloudListings()
     expect(await readGroups(await search(scope))).toMatchObject([{ group: scope, items: expect.any(Array) }])
@@ -94,7 +94,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   expect(media && 'items' in media && media.items[0]).not.toHaveProperty('held')
   expect(statements.some((sql) => sql.includes('from "media_files"'))).toBe(false)
   expect(reads.sort()).toEqual([
-    '/v1/openlibrary/search.json',
+    '/v1/books/search',
     '/v1/providers',
     '/v1/search/albums',
     '/v1/search/songs',
@@ -246,8 +246,8 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
               album: { ...album, year: null },
             })),
           })
-        case '/v1/openlibrary/search.json':
-          return Response.json({ numFound: 0, docs: [] })
+        case '/v1/books/search':
+          return Response.json({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })
         default:
           throw new Error(`Unexpected upstream request ${path}`)
       }

@@ -7,6 +7,7 @@ import type {
   BookProgressInput,
   LibraryBook,
   LibraryBookDetails,
+  RequestSummary,
 } from '@shared/types'
 import { ApiError, apiRequest } from './client'
 
@@ -17,13 +18,23 @@ export async function listLibraryBooks(): Promise<LibraryBook[]> {
 }
 
 /** The books the drive holds by an author, matched by the author's id. */
-export async function listLibraryBooksByAuthor(authorId: string): Promise<LibraryBook[]> {
-  return (
-    await apiRequest<{ items: LibraryBook[] }>(
-      `/api/book-library/books?author=${encodeURIComponent(authorId)}`,
-      'Failed to load the book library.',
+export function listLibraryBooksByAuthor(authorId: string) {
+  return apiRequest<{ items: LibraryBook[]; follow: RequestSummary | null }>(
+    `/api/book-library/books?author=${encodeURIComponent(authorId)}`,
+    'Failed to load the book library.',
+  )
+}
+
+export async function getBookPageState(bookKey: string) {
+  try {
+    return await apiRequest<Partial<LibraryBookDetails> & { requests?: RequestSummary[] }>(
+      `/api/book-library/books/${encodeURIComponent(bookKey)}?include=requests`,
+      'Failed to load the book.',
     )
-  ).items
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
 }
 
 /** A held book's files and your progress; null when the drive holds none of it. */

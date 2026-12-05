@@ -331,20 +331,22 @@ describe('books', () => {
       http.get('/api/catalog/books', () => {
         throw new Error('An author is never looked up by name.')
       }),
-      http.get('/api/catalog/book-authors/:id/works', ({ params }) => {
+      http.get('/api/catalog/book-authors/:id/works', ({ params, request }) => {
         asked.push(String(params.id))
+        expect(new URL(request.url).searchParams.get('includeHeld')).toBe('true')
         return HttpResponse.json({
           items: [
             work('OL17267881W', 'The Three-Body Problem', 2008),
-            work('OL1W', 'The Dark Forest', 2008),
+            { ...work('OL1W', 'The Dark Forest', 2008), held: true },
             work('OL2W', 'Ball Lightning', 2004),
           ],
           pagination: { page: 1, pageSize: 12, totalItems: 3 },
         })
       }),
-      http.get('/api/book-library/books', () =>
-        HttpResponse.json({ items: [heldBook([]), { ...heldBook([]), mediaKey: 'openlibrary:work:OL1W' }] }),
-      ),
+      http.get('/api/book-library/books', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('author')).toBe('OL7044246A')
+        return HttpResponse.json({ items: [] })
+      }),
     )
     const { router } = renderApp(path, { role: 'user' })
     const more = await screen.findByRole('region', { name: 'More by Liu Cixin' })

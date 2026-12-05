@@ -1,4 +1,5 @@
 import type { Env } from '@server/env'
+import { bookWork } from '@server/test-support/composed-books'
 import type { Deps } from '@server/usecases/deps'
 import { NovelProviderError } from '@server/usecases/ports'
 import type { BookDetails, MediaDetails, MusicAlbumDetails, MusicAlbumSearchItem } from '@shared/types'
@@ -178,6 +179,32 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
       searchPeople: vi.fn(async () => [
         { id: 7, name: 'Person', knownForDepartment: 'Directing', portraitUrl: null, knownFor: ['Film'] },
       ]),
+    },
+    composedBooks: {
+      read: vi.fn(async (kind: string, path: string, params: URLSearchParams) => {
+        const page = Number(params.get('page') ?? 1)
+        const pageSize = Number(params.get('pageSize') ?? 20)
+        if (kind === 'work')
+          return bookWork({
+            requestedId: decodeURIComponent(path.split('/').at(-1) ?? ''),
+            editions: Array.from({ length: 21 }, () => ({
+              key: 'OL2M',
+              title: book.title,
+              year: null,
+              isbn13: '9780140328721',
+              language: null,
+            })),
+          })
+        if (path.startsWith('charts/douban-'))
+          return {
+            items: Array.from({ length: pageSize }, (_, index) => {
+              const offset = (page - 1) * pageSize + index
+              return { work: null, doubanId: String(1000 + offset), title: `书 ${offset + 1}`, isbns13: [] }
+            }),
+            pagination: { page, pageSize, total: 250, totalPages: Math.ceil(250 / pageSize) },
+          }
+        return { items: [bookWork()], pagination: { page, pageSize, total: 1, totalPages: 1 } }
+      }),
     },
     bookProvider: {
       search: vi.fn(async () => ({ results: [book], page: 1, totalResults: 1, totalPages: 1 })),
@@ -509,9 +536,11 @@ describe('catalog resources and parent relationships', () => {
     const { request, deps } = fixture()
     const response = await request('/api/catalog/books?author=Liu%20Cixin&pageSize=12')
     expect(response.status).toBe(200)
-    expect(deps.bookProvider.discover).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ mode: 'author', author: 'Liu Cixin', pageSize: 12 }),
+    expect(deps.composedBooks.read).toHaveBeenCalledWith(
+      'page',
+      'search',
+      new URLSearchParams({ page: '1', pageSize: '12', author: 'Liu Cixin', exclude: 'douban' }),
+      undefined,
     )
     expect((await request('/api/catalog/books?author=Liu&q=dune')).status).toBe(422)
   })
@@ -694,25 +723,15 @@ describe('catalog resources and parent relationships', () => {
   it("serves Douban's Top 250 and new books, each book at its Douban id [spec: books/douban-charts]", async () => {
     const { request, deps } = fixture()
     deps.metadataCloud.providers = async () => ['doubanbook']
-    const doubanList = vi.fn(async (_base: string, _list: string, start: number) =>
-      Array.from({ length: 25 }, (_, index) => ({
-        id: String(1000 + start + index),
-        title: `书 ${start + index + 1}`,
-        authors: ['作者'],
-        year: 2001,
-        coverUrl: null,
-        rating: 9,
-        votes: 100,
-      })),
-    )
-    Object.assign(deps, { bookAddons: { doubanList } })
     expect(await (await request('/charts/books-douban-top250')).json()).toMatchObject({ source: 'doubanbook' })
     const response = await request('/charts/books-douban-top250/entries?page=2&pageSize=24')
     expect(response.status).toBe(200)
-    expect(doubanList.mock.calls.map(([, list, start]) => [list, start])).toEqual([
-      ['top250', 0],
-      ['top250', 25],
-    ])
+    expect(deps.composedBooks.read).toHaveBeenCalledExactlyOnceWith(
+      'page',
+      'charts/douban-top250',
+      new URLSearchParams({ page: '2', pageSize: '24' }),
+      undefined,
+    )
     const entries = (await response.json()) as { items: unknown[]; pagination: unknown }
     expect(entries.items).toHaveLength(24)
     expect(entries.items[0]).toMatchObject({
@@ -721,7 +740,7 @@ describe('catalog resources and parent relationships', () => {
     })
     expect(entries.pagination).toEqual({ page: 2, pageSize: 24, totalItems: 250, totalPages: 11 })
     expect((await request('/charts/books-douban-new/entries')).status).toBe(200)
-    expect(doubanList).toHaveBeenLastCalledWith('https://airmeta.test/v1/doubanbook', 'latest', 0)
+    expect(deps.composedBooks.read).toHaveBeenLastCalledWith('page', 'charts/douban-new', expect.anything(), undefined)
   })
 
   it('serves Deezer charts by genre, with their totals [spec: music/charts-from-deezer]', async () => {

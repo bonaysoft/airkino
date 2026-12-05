@@ -5,6 +5,7 @@ import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
+import { bookWork } from '../server/test-support/composed-books'
 import { ensurePro } from './support/pro'
 import { addKnabenIndexer, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
@@ -301,18 +302,17 @@ interface OutsideServices {
   close: () => Promise<void>
 }
 
-const threeBodyDoc = {
-  key: `/works/${THREE_BODY}`,
+const threeBody = bookWork({
+  work: THREE_BODY,
+  requestedId: THREE_BODY,
   title: 'The Three-Body Problem',
-  author_name: ['Liu Cixin'],
-  first_publish_year: 2008,
-  isbn: [THREE_BODY_ISBN],
-}
+  authors: [{ id: 'OL7044246A', name: 'Liu Cixin' }],
+  firstPublishYear: 2008,
+  isbns13: [THREE_BODY_ISBN],
+  subjects: ['Science fiction'],
+})
 
-/**
- * The indexer, AirMeta (its id map, Open Library and Douban Book) and S3, on the port the e2e
- * runner reserved, since the Worker reads the cloud's address from its configuration.
- */
+/** The indexer, composed AirMeta book endpoints and S3 on the port reserved by the runner. */
 async function startOutsideServices(ebook: Video, seeder: Seeder): Promise<OutsideServices> {
   const port = Number(process.env.E2E_OUTSIDE_PORT)
   if (!Number.isInteger(port) || port <= 0) throw new Error('E2E_OUTSIDE_PORT must be set by scripts/run-e2e.mjs.')
@@ -334,16 +334,6 @@ async function startOutsideServices(ebook: Video, seeder: Seeder): Promise<Outsi
   })
   await new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
   return state
-
-  function ids(path: string): { status: number; body: unknown } {
-    const lacking = { openlibrary: null, isbn13: [LACKING_ISBN], via: null, title: '身体与命运', author: '王兴' }
-    const known = { openlibrary: { work: THREE_BODY, author: 'OL7044246A' }, isbn13: [THREE_BODY_ISBN], via: 'isbn' }
-    if (path === `/v1/ids/isbn/work/${THREE_BODY_ISBN}` || path === '/v1/ids/douban/work/2567698') {
-      return { status: 200, body: { ...known, title: '三体', author: '刘慈欣' } }
-    }
-    if (path === `/v1/ids/isbn/work/${LACKING_ISBN}`) return { status: 200, body: lacking }
-    return { status: 404, body: null }
-  }
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://outside')
@@ -382,44 +372,49 @@ async function startOutsideServices(ebook: Video, seeder: Seeder): Promise<Outsi
       })
     }
     if (path === '/v1/batch') {
-      const { requests } = JSON.parse(body.toString() || '{}') as { requests?: Array<{ path: string }> }
-      return json(200, { responses: (requests ?? []).map((read) => ids(read.path.split('?')[0])) })
+      const { requests } = JSON.parse(body.toString() || '{}') as { requests?: unknown[] }
+      return json(200, { responses: (requests ?? []).map(() => ({ status: 404, body: null })) })
     }
-    if (path.startsWith('/v1/ids/')) {
-      const answer = ids(path)
-      return json(answer.status, answer.body)
+    if (path.startsWith('/v1/books/works/')) {
+      const id = path.slice('/v1/books/works/'.length)
+      if ([THREE_BODY, `isbn:${THREE_BODY_ISBN}`, 'douban:2567698'].includes(id)) {
+        return json(200, { ...threeBody, requestedId: id })
+      }
+      if (id === `isbn:${LACKING_ISBN}`) {
+        return json(
+          200,
+          bookWork({
+            work: null,
+            requestedId: id,
+            title: '身体与命运',
+            authors: [{ id: null, name: '王兴' }],
+            publisher: '复旦大学出版社',
+            firstPublishYear: 2025,
+            isbns13: [LACKING_ISBN],
+            description: '一部关于身体与命运的历史。',
+          }),
+        )
+      }
+      return json(404, {})
     }
-    if (path === `/v1/openlibrary/works/${THREE_BODY}.json`) {
-      return json(200, {
-        key: `/works/${THREE_BODY}`,
-        title: 'The Three-Body Problem',
-        authors: [{ author: { key: '/authors/OL7044246A' } }],
-        first_publish_date: '2008',
-        subjects: ['Science fiction'],
-      })
-    }
-    if (path === `/v1/openlibrary/works/${THREE_BODY}/editions.json`) return json(200, { entries: [], size: 0 })
-    if (path === '/v1/openlibrary/authors/OL7044246A.json') return json(200, { name: 'Liu Cixin' })
-    if (path.startsWith('/v1/openlibrary/trending/') || path.startsWith('/v1/openlibrary/subjects/')) {
-      return json(200, { works: [threeBodyDoc], work_count: 1 })
-    }
-    if (path === '/v1/openlibrary/search.json') {
+    if (
+      path === '/v1/books/search' ||
+      path.startsWith('/v1/books/charts/') ||
+      path.startsWith('/v1/books/subjects/') ||
+      path.endsWith('/works')
+    ) {
       const query = `${url.searchParams.get('q') ?? ''} ${url.searchParams.get('author') ?? ''}`
-      const found = /三体|Three|Liu/i.test(query)
-      return json(200, { docs: found ? [threeBodyDoc] : [], numFound: found ? 1 : 0 })
-    }
-    if (path === `/v1/doubanbook/isbn/${LACKING_ISBN}`) {
+      const found = path !== '/v1/books/search' || /三体|Three|Liu/i.test(query)
       return json(200, {
-        id: '38991222',
-        title: '身体与命运',
-        authors: [{ name: '王兴' }],
-        publisher: '复旦大学出版社',
-        publishDate: '2025-3',
-        isbn: LACKING_ISBN,
-        summary: '一部关于身体与命运的历史。',
+        items: found ? [threeBody] : [],
+        pagination: {
+          page: Number(url.searchParams.get('page') ?? 1),
+          pageSize: Number(url.searchParams.get('pageSize') ?? 20),
+          total: Number(found),
+          totalPages: Number(found),
+        },
       })
     }
-    if (path.startsWith('/v1/doubanbook/search')) return json(200, { items: [] })
     if (path.startsWith('/v1/')) return json(404, {})
     if (!path.startsWith('/s3')) return json(404, {})
 

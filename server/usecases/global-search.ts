@@ -69,7 +69,7 @@ export function startGlobalSearch(
       )
       return { ...result('songs', items), degraded }
     },
-    books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options)).results),
+    books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options, language)).results),
     novels: async () => {
       const enabled = (await addonRecords(deps)).get('daosearch')?.enabled
       return result('novels', enabled ? await searchNovels(deps, q, language, options) : [])

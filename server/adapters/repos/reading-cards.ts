@@ -1,7 +1,20 @@
 import type { createDb } from '@server/db/client'
-import { library, readingCards } from '@server/db/schema'
+import { bookLibraryBooks, bookLibraryFiles, library, readingCards, storages } from '@server/db/schema'
 import type { ReadingCardsRepo } from '@server/usecases/ports'
 import { sql } from 'drizzle-orm'
+
+const keptByMember = sql`EXISTS (
+  SELECT 1 FROM ${library}
+  WHERE ${library.mediaKey} = ${readingCards.mediaKey} AND ${library.savedAt} IS NOT NULL
+)`
+const heldByDrive = sql`EXISTS (
+  SELECT 1 FROM ${bookLibraryBooks}
+  JOIN ${bookLibraryFiles} ON ${bookLibraryFiles.bookId} = ${bookLibraryBooks.id}
+  JOIN ${storages} ON ${storages.id} = ${bookLibraryFiles.storageId}
+  WHERE ${bookLibraryBooks.bookKey} = ${readingCards.mediaKey}
+    AND ${bookLibraryFiles.deletedAt} IS NULL AND ${storages.deletedAt} IS NULL
+    AND ${storages.isEnabled} = 1
+)`
 
 export function createReadingCardsRepo(db: ReturnType<typeof createDb>): ReadingCardsRepo {
   return {
@@ -19,11 +32,16 @@ export function createReadingCardsRepo(db: ReturnType<typeof createDb>): Reading
         .set({ deletedAt: now, updatedAt: now })
         .where(sql`
         ${readingCards.mediaKey} = ${mediaKey} AND ${readingCards.deletedAt} IS NULL
-        AND NOT EXISTS (
-          SELECT 1 FROM ${library}
-          WHERE ${library.mediaKey} = ${mediaKey} AND ${library.savedAt} IS NOT NULL
-        )
+        AND NOT ${keptByMember} AND NOT ${heldByDrive}
       `)
+    },
+    async deleteUnheldBooks(now) {
+      await db
+        .update(readingCards)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(sql`${readingCards.deletedAt} IS NULL
+          AND json_extract(${readingCards.card}, '$.kind') = 'book'
+          AND NOT ${keptByMember} AND NOT ${heldByDrive}`)
     },
     async save(record, savedOnly = false) {
       const saved = sql`EXISTS (SELECT 1 FROM ${library}
