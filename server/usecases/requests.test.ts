@@ -389,13 +389,9 @@ describe('requests', () => {
     const fanartArtist = vi.fn(async () => ({ backgroundUrl: null, photoUrl: 'https://fanart/radiohead.jpg' }))
     const artistPhotos = vi.fn(async (): Promise<unknown[]> => [deezer])
     const { deps, musicProvider } = createDeps()
-    musicProvider.artist.mockImplementation(async (mediaKey: string) => ({
-      mediaKey,
-      mbid,
-      name: 'Radiohead',
-      deezerIds: ['399'],
-      albums: [],
-    }))
+    musicProvider.artist.mockImplementation(
+      async (mediaKey: string) => ({ mediaKey, mbid, name: 'Radiohead', deezerIds: ['399'], albums: [] }) as never,
+    )
     Object.assign(deps, {
       metadataCloud: { baseUrl: () => 'https://airmeta.test', providers: async () => ['deezer', 'fanart'] },
       metadataSettingsRepo: { listAddons: async () => [], getPreferences: async () => null },
