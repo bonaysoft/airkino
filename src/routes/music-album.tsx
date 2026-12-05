@@ -1,22 +1,10 @@
-import type { LibraryTrack, MusicAlbumDetails, MusicPageState, RequestSummary, Subscription } from '@shared/types'
-import {
-  Check,
-  Clock3,
-  Download,
-  Ellipsis,
-  ExternalLink,
-  Heart,
-  Play,
-  Search,
-  Shuffle,
-  UserPlus,
-  UserRound,
-} from 'lucide-react'
+import type { LibraryTrack, MusicAlbumDetails, MusicPageState, RequestSummary } from '@shared/types'
+import { Clock3, Download, Ellipsis, ExternalLink, Heart, Play, Search, Shuffle, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
-import { toast } from 'sonner'
+import { FollowControl } from '@/components/follows/follow-control'
 import { AlbumCard, AlbumCover, ArtistCard, TrackRow, TrackTableHead } from '@/components/music/music-chrome'
 import {
   albumPath,
@@ -43,7 +31,7 @@ import {
 } from '@/hooks/use-music-queries'
 import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-queries'
 import { type AlbumTracksState, useMusicAlbumPage } from '@/hooks/use-resource-queries'
-import { useFollow, useUnfollow } from '@/hooks/use-subscription-queries'
+import { useMarkFollowSeen } from '@/hooks/use-subscription-queries'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 import { usePlayAlbum } from './music'
@@ -521,6 +509,7 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const details = useMusicArtist(key)
   const artist = details.data ?? null
   const state = useMusicPageState(artist?.mediaKey ?? null, key).data ?? null
+  useMarkFollowSeen(state?.follow)
   const saved = useSavedAlbums(state)
   const playAlbum = usePlayAlbum()
   const mine = state?.artistAlbums ?? []
@@ -580,11 +569,12 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
                 {t('musicPlay')}
               </button>
             ) : null}
-            <FollowArtist
-              artistKey={key}
+            <FollowControl
+              subject="artist"
+              subjectKey={key}
               name={artist.name}
-              following={state?.follow ?? null}
-              stateReady={state !== null}
+              follow={state ? state.follow : undefined}
+              look="pill"
             />
           </div>
         </div>
@@ -635,81 +625,6 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
         </ArtistShelf>
       ) : null}
     </div>
-  )
-}
-
-/**
- * Follow an artist: new albums are got as they come out, or with every earlier album too. The
- * member picks which; once following, the button reads Following and unfollows.
- */
-function FollowArtist({
-  artistKey,
-  name,
-  following,
-  stateReady,
-}: {
-  artistKey: string
-  name: string
-  following: Subscription | null
-  stateReady: boolean
-}) {
-  const { t } = useTranslation()
-  const follow = useFollow()
-  const unfollow = useUnfollow()
-  const pending = follow.isPending
-
-  if (following) {
-    return (
-      <button
-        type="button"
-        aria-pressed="true"
-        disabled={unfollow.isPending}
-        title={following.scope === 'all' ? t('musicFollowScopeAll') : t('musicFollowScopeNew')}
-        onClick={() =>
-          unfollow.mutate(following.subjectKey, {
-            onSuccess: () => toast.success(t('musicUnfollowed', { name })),
-            onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
-          })
-        }
-        className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}
-      >
-        <Check className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
-        {t('musicFollowing')}
-      </button>
-    )
-  }
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={pending || !stateReady}
-        render={
-          <button type="button" className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}>
-            <UserPlus className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-            {t('musicFollow')}
-          </button>
-        }
-      />
-      <DropdownMenuContent align="start" sideOffset={8} className="w-64 rounded-xl p-1.5">
-        {(['new', 'all'] as const).map((followScope) => (
-          <DropdownMenuItem
-            key={followScope}
-            className="rounded-lg px-2.5 py-2 text-[14px]"
-            onClick={() =>
-              // Following an artist gets their albums, as it did before follows could only tell.
-              follow.mutate(
-                { subjectKey: artistKey, mode: 'auto', scope: followScope },
-                {
-                  onSuccess: () => toast.success(t('musicFollowed', { name })),
-                  onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
-                },
-              )
-            }
-          >
-            {followScope === 'new' ? t('musicFollowScopeNew') : t('musicFollowScopeAll')}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
+import { FollowedGrid } from '@/components/follows/followed-grid'
 import {
   AlbumCard,
   AlbumGrid,
@@ -26,6 +27,7 @@ import {
   useLibraryTracks,
   useSavedAlbums,
 } from '@/hooks/use-music-queries'
+import { useSubscriptions } from '@/hooks/use-subscription-queries'
 import { getLibraryAlbum } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
@@ -229,11 +231,11 @@ export function TrackListSkeleton({ rows = 8 }: { rows?: number }) {
 
 // ─── Saved ──────────────────────────────────────────────────────────────────
 
-const SAVED_VIEWS = ['albums', 'songs', 'playlists'] as const
+const SAVED_VIEWS = ['albums', 'songs', 'playlists', 'artists'] as const
 
 /**
- * Music → Saved: the member's liked albums and songs, and the playlists synced from their
- * music connectors (Netease).
+ * Music → Saved: the member's liked albums and songs, the playlists synced from their music
+ * connectors (Netease), and the artists they follow.
  */
 export function MusicSavedPage() {
   const { t } = useTranslation()
@@ -243,6 +245,7 @@ export function MusicSavedPage() {
   const favorites = useFavoriteSongs()
   const library = useLibraryTracks(view === 'songs')
   const playlists = useImportedPlaylists()
+  const artists = useSubscriptions('artist', view === 'artists')
   const player = useMusicPlayer()
   const liked = favorites.favorites.data?.tracks ?? []
   const albums = saved.collections.data ?? []
@@ -261,7 +264,9 @@ export function MusicSavedPage() {
       ? saved.collections.data && t('musicAlbumCount', { count: albums.length })
       : view === 'songs'
         ? favorites.favorites.data !== undefined && t('musicSongCount', { count: liked.length })
-        : playlists.data && t('playlistsCount', { count: lists.length })
+        : view === 'playlists'
+          ? playlists.data && t('playlistsCount', { count: lists.length })
+          : artists.data && t('musicArtistCount', { count: artists.data.length })
 
   return (
     <>
@@ -274,6 +279,7 @@ export function MusicSavedPage() {
             { value: 'albums', label: t('musicViewAlbums') },
             { value: 'songs', label: t('musicViewLikedSongs') },
             { value: 'playlists', label: t('musicViewPlaylists') },
+            { value: 'artists', label: t('musicViewFollowedArtists') },
           ]}
           onChange={(value) =>
             setParams(value === 'albums' ? {} : { view: value }, {
@@ -362,6 +368,20 @@ export function MusicSavedPage() {
             ))}
           </AlbumGrid>
         )
+      ) : null}
+      {view === 'artists' ? (
+        <FollowedGrid
+          subject="artist"
+          query={artists}
+          label={t('musicViewFollowedArtists')}
+          pathOf={(follow) => artistPath(follow.subjectKey)}
+          empty={t('followedEmpty_artist')}
+          emptyAction={
+            <Link to={musicTabPaths.discover} className="font-semibold text-[14px] text-ink underline">
+              {t('musicFollowedEmptyAction')}
+            </Link>
+          }
+        />
       ) : null}
     </>
   )

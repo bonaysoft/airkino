@@ -180,6 +180,7 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
     http.get('/api/music-library/page-state/:key', ({ params }) =>
       HttpResponse.json({
         request: null,
+        follow: null,
         heldAlbum: params.key === okKey ? album(okKey, 'OK Computer') : null,
         tracks: params.key === okKey ? okTracks : [],
         artistAlbums: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A')],
@@ -707,38 +708,94 @@ describe('Music', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Get Karma Police' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: recording }]))
 
-    // The artist page offers Follow, with a choice of what to get.
+    // The artist page offers Follow and nothing else to get: being told of new albums is the default.
     await act(() => router.navigate(`/music/artists/${RADIOHEAD_ID}`))
     const follow = await screen.findByRole('button', { name: 'Follow' })
     await waitFor(() => expect(follow).toBeEnabled())
+    expect(screen.queryByRole('button', { name: /Request/ })).toBeNull()
     fireEvent.click(follow)
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'All albums' }))
-    await waitFor(() => expect(asked.at(-1)).toEqual({ followed: RADIOHEAD, mode: 'auto', scope: 'all' }))
+    expect(await screen.findByRole('menuitemradio', { name: 'Tell me of new albums' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Follow' }))
+    await waitFor(() => expect(asked.at(-1)).toEqual({ followed: RADIOHEAD, mode: 'notify' }))
   })
 
-  it('shows an artist the member follows and lets them stop [spec: music/search-artists-songs]', async () => {
+  it('shows an artist the member follows, clears their new albums, and changes or stops the follow [spec: music/search-artists-songs, follows/choice, follows/saved]', async () => {
     serveLibrary()
-    const withdrawn: string[] = []
-    const following: Partial<Subscription> = {
-      id: 's-follow',
-      subject: 'artist',
-      subjectKey: RADIOHEAD,
-      mode: 'auto',
-      scope: 'new',
-    }
+    const writes: unknown[] = []
+    let following: Subscription | null = artistFollow(RADIOHEAD, 'Radiohead', { mode: 'notify', newCount: 2 })
     server.use(
       http.get('/api/music-library/page-state/:key', () =>
         HttpResponse.json({ request: null, follow: following, artistAlbums: [], savedAlbums: [] }),
       ),
+      http.post('/api/subscriptions/:key/seen', ({ params }) => {
+        writes.push({ seen: decodeURIComponent(String(params.key)) })
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.patch('/api/subscriptions/:key', async ({ request }) => {
+        const body = (await request.json()) as Partial<Subscription>
+        writes.push({ change: body })
+        following = { ...(following as Subscription), ...body, scope: body.mode === 'auto' ? 'new' : null }
+        return HttpResponse.json(following)
+      }),
       http.delete('/api/subscriptions/:key', ({ params }) => {
-        withdrawn.push(decodeURIComponent(String(params.key)))
+        writes.push({ unfollow: decodeURIComponent(String(params.key)) })
+        following = null
         return new HttpResponse(null, { status: 204 })
       }),
     )
     renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Following' }))
-    await waitFor(() => expect(withdrawn).toEqual([RADIOHEAD]))
+    const button = await screen.findByRole('button', { name: 'Following' })
+    // Opening the page clears the follow's new albums.
+    await waitFor(() => expect(writes).toEqual([{ seen: RADIOHEAD }]))
+    fireEvent.click(button)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Request new albums' }))
+    await waitFor(() => expect(writes.at(-1)).toEqual({ change: { mode: 'auto' } }))
+    // Requesting them asks how far back.
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Earlier ones too' }))
+    await waitFor(() => expect(writes.at(-1)).toEqual({ change: { scope: 'all' } }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop following' }))
+    await waitFor(() => expect(writes.at(-1)).toEqual({ unfollow: RADIOHEAD }))
+    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument()
+  })
+
+  it('lists the followed artists in Music › Saved with their new albums [spec: follows/saved]', async () => {
+    serveLibrary()
+    const unfollowed: string[] = []
+    let follows = [
+      artistFollow(RADIOHEAD, 'Radiohead', { mode: 'notify', newCount: 2 }),
+      artistFollow('musicbrainz:artist:b10bbbfc-cf9e-42e0-be17-e2c3e1d2600d', 'The Beatles', { scope: 'all' }),
+    ]
+    server.use(
+      http.get('/api/subscriptions', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('subject')).toBe('artist')
+        return HttpResponse.json({ items: follows })
+      }),
+      http.delete('/api/subscriptions/:key', ({ params }) => {
+        const key = decodeURIComponent(String(params.key))
+        unfollowed.push(key)
+        follows = follows.filter((follow) => follow.subjectKey !== key)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/music/saved?view=artists', { role: 'user' })
+    const list = await screen.findByRole('region', { name: 'Artists' })
+    const radiohead = within(list).getByRole('article', { name: 'Radiohead' })
+    expect(within(radiohead).getByRole('link', { name: 'Radiohead' })).toHaveAttribute(
+      'href',
+      `/music/artists/${RADIOHEAD_ID}`,
+    )
+    expect(within(radiohead).getByText('2 new works')).toBeInTheDocument()
+    expect(within(list).getByText('Requests every work')).toBeInTheDocument()
+    expect(screen.getByText('2 artists')).toBeInTheDocument()
+
+    fireEvent.click(within(radiohead).getByRole('button', { name: 'Following' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop following' }))
+    await waitFor(() => expect(within(list).queryByRole('article', { name: 'Radiohead' })).toBeNull())
+    expect(unfollowed).toEqual([RADIOHEAD])
   })
 
   it('redirects to Discover when the music library is empty [spec: music/empty-library-discover]', async () => {
@@ -1432,3 +1489,21 @@ describe('Music addresses', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })
+
+function artistFollow(subjectKey: string, title: string, extra: Partial<Subscription> = {}): Subscription {
+  return {
+    id: `s-${subjectKey}`,
+    subject: 'artist',
+    subjectKey,
+    mode: 'auto',
+    scope: 'new',
+    bookFormats: null,
+    title,
+    subtitle: null,
+    imageUrl: null,
+    newCount: 0,
+    endedAt: null,
+    createdAt: '2026-12-04T00:00:00Z',
+    ...extra,
+  }
+}

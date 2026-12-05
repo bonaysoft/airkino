@@ -1,4 +1,4 @@
-import type { LibraryStateItem, LibraryTitle, LibraryTitles, MediaSearchItem } from '@shared/types'
+import type { LibraryStateItem, LibraryTitle, LibraryTitles, MediaSearchItem, Subscription } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -308,6 +308,62 @@ describe('Films & Series → Saved', () => {
     const watchedGrid = await screen.findByRole('region', { name: 'Watched' })
     await waitFor(() => expect(posterTitles(watchedGrid)).toEqual(['Film 3']))
     expect(queries.at(-1)?.get('status')).toBe('watched')
+  })
+
+  it('lists the followed series under Saved › Following with their new seasons, and changes or stops a follow [spec: follows/saved]', async () => {
+    const follow = (id: number, title: string, extra: Partial<Subscription>): Subscription => ({
+      id: `s-${id}`,
+      subject: 'series',
+      subjectKey: `tmdb:tv:${id}`,
+      mode: 'notify',
+      scope: null,
+      bookFormats: null,
+      title,
+      subtitle: null,
+      imageUrl: null,
+      newCount: 0,
+      endedAt: null,
+      createdAt: '2026-12-04T00:00:00Z',
+      ...extra,
+    })
+    let follows = [follow(95396, 'Severance', { newCount: 1 }), follow(1399, 'Game of Thrones', { mode: 'auto' })]
+    const writes: unknown[] = []
+    server.use(
+      http.get('/api/subscriptions', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('subject')).toBe('series')
+        return HttpResponse.json({ items: follows })
+      }),
+      http.patch('/api/subscriptions/:key', async ({ request, params }) => {
+        const key = decodeURIComponent(String(params.key))
+        const body = (await request.json()) as Partial<Subscription>
+        writes.push({ change: key, ...body })
+        follows = follows.map((item) => (item.subjectKey === key ? { ...item, ...body } : item))
+        return HttpResponse.json(follows.find((item) => item.subjectKey === key))
+      }),
+      http.delete('/api/subscriptions/:key', ({ params }) => {
+        const key = decodeURIComponent(String(params.key))
+        writes.push({ unfollow: key })
+        follows = follows.filter((item) => item.subjectKey !== key)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const { router } = renderApp('/films/saved', { role: 'user' })
+    fireEvent.click(await screen.findByRole('button', { name: /^Following/ }))
+    await waitFor(() => expect(router.state.location.search).toBe('?m=following'))
+    const list = await screen.findByRole('region', { name: 'Following' })
+    const severance = within(list).getByRole('article', { name: 'Severance' })
+    expect(within(severance).getByRole('link', { name: 'Severance' })).toHaveAttribute('href', '/series/95396')
+    expect(within(severance).getByText('1 new work')).toBeInTheDocument()
+    const thrones = within(list).getByRole('article', { name: 'Game of Thrones' })
+    expect(within(thrones).getByText('Requests new seasons')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Following 2' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(within(thrones).getByRole('button', { name: 'Following' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tell me of new seasons' }))
+    await waitFor(() => expect(within(thrones).getByText('Nothing new')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop following' }))
+    await waitFor(() => expect(within(list).queryByRole('article', { name: 'Game of Thrones' })).toBeNull())
+    expect(writes).toEqual([{ change: 'tmdb:tv:1399', mode: 'notify' }, { unfollow: 'tmdb:tv:1399' }])
   })
 
   it('says what to do when nothing is saved', async () => {

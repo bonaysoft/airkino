@@ -18,6 +18,7 @@ import { findMusicProfiles, linkMusicProfile, syncConnector } from './connectors
 import { checkDownloaderHealth } from './downloaders'
 import { checkIndexerHealth } from './indexers'
 import { checkMediaSourceHealth } from './media-sources'
+import { changeSubscription, followSubject } from './subscriptions'
 
 describe('resource api client', () => {
   afterEach(() => {
@@ -180,6 +181,23 @@ describe('resource api client', () => {
         method: 'DELETE',
       }),
     )
+  })
+
+  it('sends a follow with one JSON content type, which the server reads [spec: follows/choice]', async () => {
+    const fetch = stubJsonFetch({})
+    await followSubject('musicbrainz:artist:a1', { mode: 'auto', scope: 'all' })
+    await changeSubscription('musicbrainz:artist:a1', { mode: 'notify' })
+
+    // A second, differently cased Content-Type makes the browser send both values, and the server
+    // then reads no settings at all.
+    for (const [path, init] of fetch.mock.calls as Array<[string, RequestInit]>) {
+      expect(path).toBe('/api/subscriptions/musicbrainz%3Aartist%3Aa1')
+      expect(new Headers(init.headers).get('content-type')).toBe('application/json')
+    }
+    expect(fetch.mock.calls.map(([, init]) => [(init as RequestInit).method, (init as RequestInit).body])).toEqual([
+      ['PUT', JSON.stringify({ mode: 'auto', scope: 'all' })],
+      ['PATCH', JSON.stringify({ mode: 'notify' })],
+    ])
   })
 
   it('uses the resource library endpoint for watched media keys', async () => {

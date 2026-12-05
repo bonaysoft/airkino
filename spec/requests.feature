@@ -142,7 +142,7 @@ Feature: Requests
     When they choose Request
     Then a dialog lists the aired seasons, all chosen except those already in the library or asked for
     And its button names how many seasons and episodes it gets
-    And an airing series offers Follow, on by default, which follows the series for its new seasons; an ended series does not
+    And an airing series offers Follow, on by default, which follows the series to be told of its new seasons; an ended series, or one the member follows already, does not
     And the dialog says whether the request starts at once or waits for an administrator's approval
     And once confirmed, one request per season is made, and the series page and My requests show it at once
 

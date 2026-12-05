@@ -1,6 +1,6 @@
 Feature: Series page
-  A series' page shows its artwork and one primary action like a film's, lets a member follow new
-  episodes, and lists each season episode by episode with where each episode stands.
+  A series' page shows its artwork and one primary action like a film's, lets a member follow it for
+  new seasons, and lists each season episode by episode with where each episode stands.
 
   @series/seasons @web
   Scenario: Season tabs sum up what the library holds
@@ -20,9 +20,10 @@ Feature: Series page
   @series/follow @web
   Scenario: A member follows an airing series for its new seasons
     Given an airing series the member does not follow
-    When they turn Follow on
-    Then the series is followed, and its newest aired season is requested unless it already is
-    And turning it off stops following
+    When they choose Follow (追更)
+    Then they choose between being told of new seasons, the default, and having them requested
+    And the series is followed so, without requesting any season, and Follow shows that it is followed
+    And from Follow they can change how it is followed or stop following
     And a series that has ended offers no Follow
 
   @series/follow-new-seasons @usecase

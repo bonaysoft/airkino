@@ -428,8 +428,9 @@ describe('books', () => {
     expect(heldAsked).toContain('OL7044246A')
   })
 
-  it('follows an author from their page in the format the member picks [spec: books/followed-authors]', async () => {
+  it('follows an author from their page, told of new books by default or requesting them in the formats picked [spec: books/followed-authors, follows/choice]', async () => {
     const asked: Array<Record<string, unknown>> = []
+    let follow: Subscription | null = null
     server.use(
       http.get('/api/catalog/book-authors/:id', () =>
         HttpResponse.json({
@@ -446,55 +447,67 @@ describe('books', () => {
       http.get('/api/catalog/book-authors/:id/works', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24, totalItems: 0 } }),
       ),
-      http.get('/api/book-library/books', () => HttpResponse.json({ items: [] })),
+      http.get('/api/book-library/books', () => HttpResponse.json({ items: [], follow })),
       http.get('/api/requests', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 30, totalItems: 0 } }),
       ),
       http.put('/api/subscriptions/:key', async ({ request, params }) => {
-        asked.push({ followed: decodeURIComponent(String(params.key)), ...((await request.json()) as object) })
-        return HttpResponse.json({ id: 's1' })
+        const body = (await request.json()) as Partial<Subscription>
+        asked.push({ followed: decodeURIComponent(String(params.key)), ...body })
+        follow = authorFollow('openlibrary:author:OL31353A', 'Ursula K. Le Guin', {
+          ...body,
+          scope: body.scope ?? null,
+        })
+        return HttpResponse.json(follow)
+      }),
+      http.patch('/api/subscriptions/:key', async ({ request }) => {
+        const body = (await request.json()) as Partial<Subscription>
+        asked.push({ changed: true, ...body })
+        follow = { ...(follow as Subscription), ...body }
+        return HttpResponse.json(follow)
       }),
     )
     renderApp('/books/authors/OL31353A', { role: 'user' })
-    const follow = await screen.findByRole('button', { name: 'Follow' })
-    await waitFor(() => expect(follow).toBeEnabled())
-    fireEvent.click(follow)
-    // An ebook is chosen until the member picks another format.
+    const button = await screen.findByRole('button', { name: 'Follow' })
+    await waitFor(() => expect(button).toBeEnabled())
+    // The author's page offers nothing else to do with the author.
+    expect(screen.queryByRole('button', { name: /Request/ })).not.toBeInTheDocument()
+    fireEvent.click(button)
+    // Being told of new books is the default; requesting them asks how far back and in which formats.
+    expect(await screen.findByRole('menuitemradio', { name: 'Tell me of new books' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.queryByRole('menuitemradio', { name: 'Ebook' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Request new books' }))
     expect(await screen.findByRole('menuitemradio', { name: 'Ebook' })).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Ebook and audiobook' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'All books' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Earlier ones too' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Follow' }))
     await waitFor(() =>
       expect(asked).toEqual([
         { followed: 'openlibrary:author:OL31353A', mode: 'auto', scope: 'all', bookFormats: 'both' },
       ]),
     )
+
+    // Once followed, Follow says so, and changes how it is followed.
+    const following = await screen.findByRole('button', { name: 'Following' })
+    expect(following).toHaveAttribute('title', 'Requests every work · Ebook and audiobook')
+    fireEvent.click(following)
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tell me of new books' }))
+    await waitFor(() => expect(asked.at(-1)).toEqual({ changed: true, mode: 'notify' }))
   })
 
-  it('lists the followed authors in Books › Saved, and unfollows one [spec: books/followed-authors]', async () => {
+  it('lists the followed authors in Books › Saved with their new books, and stops one [spec: books/followed-authors, follows/saved]', async () => {
     const unfollowed: string[] = []
     const subjects: Array<string | null> = []
-    const follow = (subjectKey: string, title: string, extra: Partial<Subscription>): Subscription => ({
-      id: `s-${subjectKey}`,
-      subject: 'author',
-      subjectKey,
-      mode: 'auto',
-      scope: 'new',
-      bookFormats: 'ebook',
-      title,
-      subtitle: null,
-      imageUrl: null,
-      newCount: 0,
-      endedAt: null,
-      createdAt: '2026-12-04T00:00:00Z',
-      ...extra,
-    })
     server.use(
       http.get('/api/subscriptions', ({ request }) => {
         subjects.push(new URL(request.url).searchParams.get('subject'))
         return HttpResponse.json({
           items: [
-            follow('openlibrary:author:OL31353A', 'Ursula K. Le Guin', { bookFormats: 'both' }),
-            follow('doubanbook:author:4561353', '刘慈欣', { scope: 'all' }),
+            authorFollow('openlibrary:author:OL31353A', 'Ursula K. Le Guin', { mode: 'notify', newCount: 2 }),
+            authorFollow('doubanbook:author:4561353', '刘慈欣', { scope: 'all' }),
           ],
         })
       }),
@@ -511,11 +524,13 @@ describe('books', () => {
       '/books/authors/OL31353A',
     )
     expect(within(list).getByRole('link', { name: '刘慈欣' })).toHaveAttribute('href', '/books/authors/douban-4561353')
-    expect(within(list).getByText('New books · Ebook and audiobook')).toBeInTheDocument()
-    expect(within(list).getByText('All books · Ebook')).toBeInTheDocument()
+    expect(within(list).getByText('2 new works')).toBeInTheDocument()
+    expect(within(list).getByText('Requests every work · Ebook')).toBeInTheDocument()
     expect(screen.getByText('2 authors')).toBeInTheDocument()
 
-    fireEvent.click(within(list).getAllByRole('button', { name: 'Unfollow' })[0] as HTMLElement)
+    const ursula = within(list).getByRole('article', { name: 'Ursula K. Le Guin' })
+    fireEvent.click(within(ursula).getByRole('button', { name: 'Following' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Stop following' }))
     await waitFor(() => expect(unfollowed).toEqual(['openlibrary:author:OL31353A']))
   })
 
@@ -953,3 +968,21 @@ it('renders a saved book from the list response with zero details requests', asy
   expect(drive).not.toHaveBeenCalled()
   expect(follows).not.toHaveBeenCalled()
 })
+
+function authorFollow(subjectKey: string, title: string, extra: Partial<Subscription> = {}): Subscription {
+  return {
+    id: `s-${subjectKey}`,
+    subject: 'author',
+    subjectKey,
+    mode: 'auto',
+    scope: 'new',
+    bookFormats: 'ebook',
+    title,
+    subtitle: null,
+    imageUrl: null,
+    newCount: 0,
+    endedAt: null,
+    createdAt: '2026-12-04T00:00:00Z',
+    ...extra,
+  }
+}

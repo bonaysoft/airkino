@@ -161,8 +161,11 @@ Feature: Books
     And a work the member asked for before in a format, or the library holds in it, is not requested in that format again
 
   @books/followed-authors @web
-  Scenario: Books › Saved lists the authors a member follows
-    Given a member follows authors
+  Scenario: An author is followed from their page, and listed in Books › Saved
+    Given a member on an author's page
+    When they choose Follow (关注)
+    Then they choose between being told of new books, the default, and having them requested, from the day of the follow or every earlier one too, in the formats they pick
+    And the author's page offers nothing else to do with the author
     When they open Books › Saved › Authors
-    Then each followed author is listed with their photo and what the follow gets, and opens their page
-    And Unfollow ends the follow, as Following does on the author's page, and withdraws its requests that have not started downloading
+    Then each followed author is listed with their photo and how many new books a follow that tells has, or what a requesting follow gets, and opens their page
+    And there, as on the author's page, the follow can be changed or stopped, and stopping it withdraws its requests that have not started downloading
