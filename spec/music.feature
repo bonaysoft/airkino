@@ -283,3 +283,15 @@ Feature: Music
     When a member opens its address, such as /music/songs/spotify-<id>
     Then the page shows its title and artist, says MusicBrainz does not know it yet, and links to it at its source
     And once AirMeta has matched it, the same address opens the MusicBrainz page at its own address
+
+  @music/artwork-kept @usecase
+  Scenario: Album covers and artist photos are looked up once
+    Given albums and artists whose artwork the instance has found before
+    When a member opens their music library or an artist
+    Then the artwork shows without asking the metadata service
+
+  @music/followed-artist-quiet @usecase
+  Scenario: Checking a followed artist does not re-read artwork it has
+    Given a followed artist checked before
+    When the artist is checked again
+    Then no cover is read again

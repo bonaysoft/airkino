@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { getMusicArtistPage } from './music-artist'
+import { ARTIST_PROFILE_FOUND_TTL_MS, ARTIST_PROFILE_MISSING_RETRY_MS, getMusicArtistPage } from './music-artist'
+import { ARTWORK_FOUND_TTL_MS } from './music-artwork'
+import type {
+  InstanceSettingsRepo,
+  MusicArtistProfileRecord,
+  MusicArtistProfilesRepo,
+  MusicArtworkRecord,
+  MusicArtworkRepo,
+} from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 const lookup = {
   mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711',
@@ -130,5 +139,150 @@ describe('artist page', () => {
     const page = await getMusicArtistPage(deps, lookup.mediaKey)
     expect(page).toMatchObject({ photoUrl: null, backgroundUrl: null, biography: null })
     expect(asked).toMatchObject([{ sources: {} }])
+  })
+
+  it('keeps resolved artist photo and profile so a repeat view makes 0 artwork/profile reads [spec: music/artwork-kept]', async () => {
+    const NOW = Date.UTC(2026, 11, 5, 12)
+    const artworks = new Map<string, MusicArtworkRecord>()
+    const profiles = new Map<string, MusicArtistProfileRecord>()
+    const musicArtworkRepo: MusicArtworkRepo = {
+      async find(keys) {
+        return new Map(
+          keys.flatMap((key) => (artworks.has(key) ? [[key, artworks.get(key) as MusicArtworkRecord]] : [])),
+        )
+      },
+      async save(records) {
+        for (const record of records) artworks.set(record.subjectKey, record)
+      },
+    }
+    const musicArtistProfilesRepo: MusicArtistProfilesRepo = {
+      async get(artistKey) {
+        return profiles.get(artistKey) ?? null
+      },
+      async save(record) {
+        profiles.set(record.artistKey, record)
+      },
+    }
+    const artistPhotos = vi.fn(async () => [{ imageUrl: 'https://cdn/rh.jpg', thumbnailUrl: 'https://cdn/rh-500.jpg' }])
+    const fanartArtist = vi.fn(async () => ({
+      backgroundUrl: 'https://fanart/rh-bg.jpg',
+      photoUrl: 'https://fanart/rh-thumb.jpg',
+    }))
+    const profileRead = vi.fn(async () => ({
+      biography: { summary: 'English rock band.', url: 'https://en.wikipedia.org/wiki/Radiohead' },
+    }))
+    const deps = {
+      mediaSourcesRepo: { findEnabled: async () => null },
+      metadataSettingsRepo: { listAddons: async () => [], getPreferences: async () => null },
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'],
+        batch: async () => [],
+      },
+      musicProvider: { artist: async () => lookup },
+      musicArtwork: { albumCovers: vi.fn(), artistPhotos },
+      musicArtworkRepo,
+      musicArtistProfilesRepo,
+      metadataAddons: { fanartArtist },
+      artistProfile: { profile: profileRead },
+    } as unknown as Deps
+
+    const first = await getMusicArtistPage(deps, lookup.mediaKey, NOW)
+    expect(first).toMatchObject({
+      photoUrl: 'https://cdn/rh.jpg',
+      backgroundUrl: 'https://fanart/rh-bg.jpg',
+      biography: { summary: 'English rock band.', url: 'https://en.wikipedia.org/wiki/Radiohead' },
+    })
+    expect(artistPhotos).toHaveBeenCalledTimes(1)
+    expect(fanartArtist).toHaveBeenCalledTimes(1)
+    expect(profileRead).toHaveBeenCalledTimes(1)
+    expect(profiles.get(lookup.mediaKey)).toMatchObject({
+      status: 'found',
+      expiresAt: NOW + ARTIST_PROFILE_FOUND_TTL_MS,
+    })
+
+    // Second view within freshness window: 0 Deezer photo, 0 fanart, 0 Wikidata/Wikipedia reads.
+    artistPhotos.mockClear()
+    fanartArtist.mockClear()
+    profileRead.mockClear()
+    const second = await getMusicArtistPage(deps, lookup.mediaKey, NOW + 60_000)
+    expect(second).toEqual(first)
+    expect(artistPhotos).not.toHaveBeenCalled()
+    expect(fanartArtist).not.toHaveBeenCalled()
+    expect(profileRead).not.toHaveBeenCalled()
+  })
+
+  it('shares fanart fallback photo into music_artworks when Deezer has none, remembers missing profiles, and notes fanart 429', async () => {
+    const NOW = Date.UTC(2026, 11, 5, 12)
+    const artworks = new Map<string, MusicArtworkRecord>()
+    const profiles = new Map<string, MusicArtistProfileRecord>()
+    const musicArtworkRepo: MusicArtworkRepo = {
+      async find(keys) {
+        return new Map(
+          keys.flatMap((key) => (artworks.has(key) ? [[key, artworks.get(key) as MusicArtworkRecord]] : [])),
+        )
+      },
+      async save(records) {
+        for (const record of records) artworks.set(record.subjectKey, record)
+      },
+    }
+    const musicArtistProfilesRepo: MusicArtistProfilesRepo = {
+      async get(artistKey) {
+        return profiles.get(artistKey) ?? null
+      },
+      async save(record) {
+        profiles.set(record.artistKey, record)
+      },
+    }
+    const extendMetadataCooldown = vi.fn(async () => undefined)
+    const fanartArtist = vi.fn(
+      async (): Promise<{ backgroundUrl: string | null; photoUrl: string | null }> => ({
+        backgroundUrl: null,
+        photoUrl: 'https://fanart/fallback.jpg',
+      }),
+    )
+    const deps = {
+      mediaSourcesRepo: { findEnabled: async () => null },
+      metadataSettingsRepo: { listAddons: async () => [], getPreferences: async () => null },
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'],
+        batch: async () => [],
+      },
+      musicProvider: { artist: async () => lookup },
+      musicArtwork: { albumCovers: vi.fn(), artistPhotos: async () => [null] },
+      musicArtworkRepo,
+      musicArtistProfilesRepo,
+      metadataAddons: { fanartArtist },
+      artistProfile: { profile: async () => ({ biography: null }) },
+      instanceSettingsRepo: { extendMetadataCooldown } as unknown as InstanceSettingsRepo,
+    } as unknown as Deps
+
+    const first = await getMusicArtistPage(deps, lookup.mediaKey, NOW)
+    expect(first.photoUrl).toBe('https://fanart/fallback.jpg')
+    expect(artworks.get(lookup.mediaKey)).toMatchObject({
+      status: 'found',
+      imageUrl: 'https://fanart/fallback.jpg',
+      expiresAt: NOW + ARTWORK_FOUND_TTL_MS,
+    })
+
+    // After expiry, a fanart 429 records cooldown and falls back to the stale profile without saving missing.
+    fanartArtist.mockRejectedValueOnce(new MetadataBusyError(45))
+    const duringBusy = await getMusicArtistPage(deps, lookup.mediaKey, NOW + ARTIST_PROFILE_FOUND_TTL_MS + 1)
+    expect(extendMetadataCooldown).toHaveBeenCalledWith(
+      NOW + ARTIST_PROFILE_FOUND_TTL_MS + 1 + 45_000,
+      NOW + ARTIST_PROFILE_FOUND_TTL_MS + 1,
+    )
+    expect(duringBusy.photoUrl).toBe('https://fanart/fallback.jpg')
+
+    // When neither fanart nor Wikipedia knows an artist, remember 'missing' until retry time.
+    profiles.clear()
+    artworks.clear()
+    fanartArtist.mockResolvedValueOnce({ backgroundUrl: null, photoUrl: null })
+    await getMusicArtistPage(deps, lookup.mediaKey, NOW)
+    expect(profiles.get(lookup.mediaKey)).toMatchObject({
+      status: 'missing',
+      expiresAt: NOW + ARTIST_PROFILE_MISSING_RETRY_MS,
+    })
   })
 })
