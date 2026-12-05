@@ -2705,6 +2705,7 @@ export interface DownloaderHubGateway {
 
 export interface StreamPieceWait {
   downloadId: string
+  readerId?: string
   fileIdx: number
   offset: number
   piece: number

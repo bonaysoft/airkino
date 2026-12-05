@@ -191,17 +191,19 @@ export async function openDownloadStream(
   if (!range) throw new DownloadStreamError('range-not-satisfiable', 'The range is outside the file.', file.length)
 
   const slices = pieceSlices(layout, file, range)
+  const readerId = crypto.randomUUID()
+  let gone = false
+  const waitForPiece = (piece: number) => ensurePiece(deps, download, file, layout, piece, timing, readerId, () => gone)
   // The first piece is waited for before the response starts, so a piece that
   // never arrives is a clear error instead of a body that breaks off.
   const [first] = slices
-  if (first) await ensurePiece(deps, download, file, layout, first.piece, timing)
+  if (first) await waitForPiece(first.piece)
 
   const length = range.end - range.start + 1
   const { readable, writable } = new FixedLengthStream(length)
   const writer = writable.getWriter()
   // Rejects once the player stops reading (it seeked or closed), so a response
   // waiting for a piece gives up at once instead of after the wait limit.
-  let gone = false
   const playerLeft = writer.closed.then(
     () => new Promise<never>(() => undefined),
     () => Promise.reject(new PlayerLeftError()),
@@ -209,11 +211,10 @@ export async function openDownloadStream(
   playerLeft.catch(() => {
     gone = true
   })
-  const left = () => gone
   const done = (async () => {
     try {
       for (const slice of slices) {
-        const body = await Promise.race([readSlice(deps, download, file, layout, slice, timing, left), playerLeft])
+        const body = await Promise.race([readSlice(deps, download.id, slice, waitForPiece), playerLeft])
         await copyTo(body, writer)
       }
       await writer.close()
@@ -252,17 +253,14 @@ class PlayerLeftError extends Error {
 /** The bytes of one slice from the buffer, waiting for its piece when it is not there yet. */
 async function readSlice(
   deps: Deps,
-  download: DownloadRecord,
-  file: StreamFile,
-  layout: StreamLayout,
+  downloadId: string,
   slice: PieceSlice,
-  timing: StreamTiming,
-  left: () => boolean,
+  waitForPiece: (piece: number) => Promise<void>,
 ): Promise<ReadableStream<Uint8Array>> {
-  const body = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
+  const body = await deps.streamBuffer.readPiece(downloadId, slice.piece, slice)
   if (body) return body
-  await ensurePiece(deps, download, file, layout, slice.piece, timing, left)
-  const late = await deps.streamBuffer.readPiece(download.id, slice.piece, slice)
+  await waitForPiece(slice.piece)
+  const late = await deps.streamBuffer.readPiece(downloadId, slice.piece, slice)
   if (!late) throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
   return late
 }
@@ -292,7 +290,8 @@ async function ensurePiece(
   layout: StreamLayout,
   piece: number,
   timing: StreamTiming,
-  left: () => boolean = () => false,
+  readerId: string,
+  left: () => boolean,
 ): Promise<void> {
   if (await deps.streamBuffer.hasPiece(download.id, piece)) return
   // Ask from the start of the piece, so the agent's readahead covers it whole.
@@ -304,6 +303,7 @@ async function ensurePiece(
     const remaining = deadline - Date.now()
     const result = await requireHub(deps).waitForPiece(download.downloaderId, {
       downloadId: download.id,
+      readerId,
       fileIdx: file.fileIdx,
       offset,
       piece,
@@ -312,7 +312,6 @@ async function ensurePiece(
     if (result === 'stored') return
     if (result === 'offline') throw new DownloadStreamError('agent-offline', 'The downloader is offline.')
     if (result !== 'timeout') throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
-    console.warn('stream wait timed out', download.id, piece, left())
     if (left()) throw new PlayerLeftError()
     if (Date.now() >= deadline) {
       throw new DownloadStreamError('piece-timeout', 'The downloader did not deliver the requested part in time.')

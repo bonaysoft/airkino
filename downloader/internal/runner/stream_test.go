@@ -448,6 +448,25 @@ func TestStreamerKeepsTheNewestPositionFirstWhenAnOlderOneIsAskedForAgain(t *tes
 	}
 }
 
+func TestStreamerKeepsASeekFirstWhenTheOverlappingOldRangeRefreshes(t *testing.T) {
+	stream := newFakeStreamEngine()
+	s := newStreamer("task-1", stream, nil, discardLogger())
+	old := streamWant{readerID: "initial", fileIdx: 0, offset: 0, length: 36}
+	seek := streamWant{readerID: "seek", fileIdx: 0, offset: 32, length: 8}
+	advanced := streamWant{readerID: "initial", fileIdx: 0, offset: 4, length: 36}
+	for _, w := range []streamWant{old, seek, old, advanced} {
+		if err := s.want(w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if first := s.wants[0].want; first != seek {
+		t.Fatalf("first position = %+v, want the seek at offset %d", first, seek.offset)
+	}
+	if len(s.wants) != 2 || s.wants[1].want != advanced {
+		t.Fatalf("wanted positions = %+v, want one position per reader", s.wants)
+	}
+}
+
 func TestStreamerForgetsAPositionNobodyAsksForAgain(t *testing.T) {
 	stream := newFakeStreamEngine()
 	s := newStreamer("task-1", stream, nil, discardLogger())

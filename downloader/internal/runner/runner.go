@@ -444,7 +444,7 @@ func (r *Runner) Detach() {
 // wanted position on, or keeps the position until the torrent's metadata
 // arrives.
 func (r *Runner) OnStreamWant(_ context.Context, msg protocol.StreamWant) {
-	want := streamWant{fileIdx: msg.FileIdx, offset: msg.Offset, length: msg.Length}
+	want := streamWant{readerID: msg.ReaderID, fileIdx: msg.FileIdx, offset: msg.Offset, length: msg.Length}
 	r.mu.Lock()
 	state, ok := r.active[msg.DownloadID]
 	var s *streamer
