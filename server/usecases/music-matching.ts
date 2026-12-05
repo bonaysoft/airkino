@@ -2,8 +2,8 @@ import { matchRecording } from '@server/domain/music-match'
 import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
-import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import { askOnce } from './musicbrainz-busy'
+import { checkPlaylistRequests } from './playlist-requests'
 
 /** How many songs one run looks up; MusicBrainz answers about one a second. */
 const MATCH_BATCH = 50
@@ -74,14 +74,14 @@ export async function matchMusicTracks(
  * check left for later: one check requests a batch, so a long playlist is requested run by run.
  */
 async function requestPlaylistSongs(deps: Deps): Promise<void> {
-  for (const subscription of await deps.mediaSubscriptionsRepo.listEnabledMusicCollections()) {
+  for (const playlist of await deps.musicCollectionsRepo.listWithAutomaticRequests()) {
     try {
-      await evaluateMusicCollectionSubscription(deps, subscription.userId, subscription.subjectKey)
+      await checkPlaylistRequests(deps, playlist.userId, playlist.id)
     } catch (error) {
       console.error(
         JSON.stringify({
           event: 'music.playlist.requests.failed',
-          subscriptionId: subscription.id,
+          collectionId: playlist.id,
           message: error instanceof Error ? error.message : String(error),
         }),
       )

@@ -1,10 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
 import {
-  disableMusicCollectionSubscription,
-  enableMusicCollectionSubscription,
-  MusicSubscriptionError,
-} from '@server/usecases/media-subscriptions'
-import {
   getLibraryAlbum,
   listLibraryAlbums,
   listLibraryArtists,
@@ -22,6 +17,11 @@ import {
   setFavoriteSong,
 } from '@server/usecases/music-library'
 import { readMusicPageState } from '@server/usecases/music-page-state'
+import {
+  disablePlaylistRequests,
+  enablePlaylistRequests,
+  PlaylistRequestsError,
+} from '@server/usecases/playlist-requests'
 import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -40,8 +40,8 @@ const albumSchema = z.object({
   mediaKey: z.string().trim().min(1),
 })
 
-// Automatic requests take no settings: matched songs are requested as the member (ADR 0016).
-const musicSubscriptionSchema = z.object({}).strict()
+// Automatic requests take no settings: matched songs are requested as the member (ADR 0022).
+const playlistRequestsSchema = z.object({}).strict()
 
 const favoriteTrackSchema = z.object({
   track: z.object({
@@ -156,27 +156,27 @@ export function registerMusicLibraryRoutes(routes: Hono<AppEnv>) {
   })
 
   routes.put(
-    '/library/music/collections/:id/subscription',
+    '/library/music/collections/:id/automatic-requests',
     zValidator('param', idParamsSchema),
-    zValidator('json', musicSubscriptionSchema),
+    zValidator('json', playlistRequestsSchema),
     async (c) => {
       try {
-        const item = await enableMusicCollectionSubscription(c.get('deps'), c.get('user').id, c.req.valid('param').id)
+        const item = await enablePlaylistRequests(c.get('deps'), c.get('user').id, c.req.valid('param').id)
         return c.json(item, 202)
       } catch (error) {
-        const status = error instanceof MusicSubscriptionError ? error.status : 500
-        return c.json({ error: error instanceof Error ? error.message : 'Music subscription failed.' }, status)
+        const status = error instanceof PlaylistRequestsError ? error.status : 500
+        return c.json({ error: error instanceof Error ? error.message : 'Automatic requests failed.' }, status)
       }
     },
   )
 
-  routes.delete('/library/music/collections/:id/subscription', zValidator('param', idParamsSchema), async (c) => {
+  routes.delete('/library/music/collections/:id/automatic-requests', zValidator('param', idParamsSchema), async (c) => {
     try {
-      const item = await disableMusicCollectionSubscription(c.get('deps'), c.get('user').id, c.req.valid('param').id)
+      const item = await disablePlaylistRequests(c.get('deps'), c.get('user').id, c.req.valid('param').id)
       return c.json(item)
     } catch (error) {
-      const status = error instanceof MusicSubscriptionError ? error.status : 500
-      return c.json({ error: error instanceof Error ? error.message : 'Music subscription failed.' }, status)
+      const status = error instanceof PlaylistRequestsError ? error.status : 500
+      return c.json({ error: error instanceof Error ? error.message : 'Automatic requests failed.' }, status)
     }
   })
 

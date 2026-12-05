@@ -18,11 +18,11 @@ import type { Deps } from './deps'
 import { hashSecret } from './identity'
 import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
-import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
 import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
+import { checkPlaylistRequests } from './playlist-requests'
 import {
   type ConnectorRecord,
   type ConnectorSyncJobRecord,
@@ -506,7 +506,7 @@ async function syncMusicPlaylists(
   // Whether each song can be fetched is checked with the music source of the service, once for every member.
   await refreshMusicSourceAvailability(deps, env, platform.id)
   for (const collection of selectedCollections) {
-    await evaluateMusicCollectionSubscription(deps, connector.userId, collection.id)
+    await checkPlaylistRequests(deps, connector.userId, collection.id)
   }
   return {
     capability: 'music.playlists.read',

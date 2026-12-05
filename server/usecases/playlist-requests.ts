@@ -1,15 +1,15 @@
-// A synced playlist only imports (ADR 0016): with automatic requests on, each of its songs that
-// is matched to MusicBrainz is requested as the member, under their approval and quota, the way
-// an import list requests its titles. A song that is not matched is never requested.
+// A synced playlist is an import (ADR 0022): its automatic-requests setting requests each of its
+// songs that is matched to MusicBrainz as the member, under their approval and quota, the way an
+// import list's policy requests its titles. A song that is not matched is never requested.
 
 import type {
+  MusicAutomaticRequests,
+  MusicAutomaticRequestsResult,
   MusicCollectionDetails,
-  MusicSubscriptionMutationResult,
-  MusicSubscriptionSummary,
   MusicTrackRequest,
 } from '@shared/types'
 import type { Deps } from './deps'
-import type { MediaSubscriptionRecord, RequestDisplay, RequestRecord } from './ports'
+import type { MusicCollectionRecord, RequestDisplay, RequestRecord } from './ports'
 import {
   createRequest,
   RequestAlreadyOpenError,
@@ -25,25 +25,24 @@ import {
  */
 export const SONGS_REQUESTED_PER_CHECK = 50
 
-export class MusicSubscriptionError extends Error {
+export class PlaylistRequestsError extends Error {
   constructor(
     message: string,
     public readonly status: 400 | 404 | 409,
   ) {
     super(message)
-    this.name = 'MusicSubscriptionError'
+    this.name = 'PlaylistRequestsError'
   }
 }
 
 /** A playlist with its automatic requests, and each song with the member's request for it. */
-export async function getMusicCollectionWithSubscription(
+export async function getMusicCollectionWithRequests(
   deps: Deps,
   userId: string,
   collectionId: string,
 ): Promise<MusicCollectionDetails | null> {
   const details = await deps.musicCollectionsRepo.getDetails(userId, collectionId)
   if (!details) return null
-  const subscription = await deps.mediaSubscriptionsRepo.find(userId, 'music_collection', collectionId)
   const requests = await requestsByKey(
     deps,
     userId,
@@ -51,7 +50,6 @@ export async function getMusicCollectionWithSubscription(
   )
   return {
     ...details,
-    subscription: subscription ? toSubscriptionSummary(subscription) : null,
     tracks: details.tracks.map((track) => ({
       ...track,
       request: track.musicbrainz.recordingKey ? (requests.get(track.musicbrainz.recordingKey) ?? null) : null,
@@ -59,53 +57,52 @@ export async function getMusicCollectionWithSubscription(
   }
 }
 
-export async function enableMusicCollectionSubscription(
+export async function enablePlaylistRequests(
   deps: Deps,
   userId: string,
   collectionId: string,
-): Promise<MusicSubscriptionMutationResult> {
+): Promise<MusicAutomaticRequestsResult> {
   const collection = await deps.musicCollectionsRepo.get(userId, collectionId)
-  if (!collection?.libraryAddedAt) throw new MusicSubscriptionError('Music collection was not found.', 404)
+  if (!collection?.libraryAddedAt) throw new PlaylistRequestsError('Music collection was not found.', 404)
   if (collection.kind !== 'playlist') {
-    throw new MusicSubscriptionError('Automatic requests are only available for synced playlists.', 400)
+    throw new PlaylistRequestsError('Automatic requests are only available for synced playlists.', 400)
   }
-  const subscription = await deps.mediaSubscriptionsRepo.upsertMusicCollection(userId, collectionId, {
-    now: new Date().toISOString(),
-  })
-  const result = await requestMatchedSongs(deps, subscription)
-  return { subscription: toSubscriptionSummary(subscription), ...result }
+  const now = new Date().toISOString()
+  const enabled = await deps.musicCollectionsRepo.setAutomaticRequests(userId, collectionId, true, now)
+  if (!enabled) throw new PlaylistRequestsError('Music collection was not found.', 404)
+  const result = await requestMatchedSongs(deps, enabled)
+  return { automaticRequests: { enabled: true, checkedAt: result.checkedAt }, ...result.counts }
 }
 
-export async function disableMusicCollectionSubscription(
+export async function disablePlaylistRequests(
   deps: Deps,
   userId: string,
   collectionId: string,
-): Promise<MusicSubscriptionMutationResult> {
-  const current = await deps.mediaSubscriptionsRepo.find(userId, 'music_collection', collectionId)
-  if (!current) throw new MusicSubscriptionError('Music subscription was not found.', 404)
-  const subscription = await deps.mediaSubscriptionsRepo.disable(userId, current.id, new Date().toISOString())
-  if (!subscription) throw new MusicSubscriptionError('Music subscription was not found.', 404)
+): Promise<MusicAutomaticRequestsResult> {
+  const disabled = await deps.musicCollectionsRepo.setAutomaticRequests(
+    userId,
+    collectionId,
+    false,
+    new Date().toISOString(),
+  )
+  if (!disabled) throw new PlaylistRequestsError('Music collection was not found.', 404)
   // Songs already requested stay requested, as titles an import list requested do.
-  return { subscription: toSubscriptionSummary(subscription), requested: 0, unmatched: 0 }
+  return { automaticRequests: toAutomaticRequests(disabled), requested: 0, unmatched: 0 }
 }
 
 /** Requests the songs a playlist with automatic requests gained or that were matched since. */
-export async function evaluateMusicCollectionSubscription(
-  deps: Deps,
-  userId: string,
-  collectionId: string,
-): Promise<void> {
-  const subscription = await deps.mediaSubscriptionsRepo.find(userId, 'music_collection', collectionId)
-  if (!subscription?.enabled) return
-  await requestMatchedSongs(deps, subscription)
+export async function checkPlaylistRequests(deps: Deps, userId: string, collectionId: string): Promise<void> {
+  const collection = await deps.musicCollectionsRepo.get(userId, collectionId)
+  if (!collection?.automaticRequests) return
+  await requestMatchedSongs(deps, collection)
 }
 
 async function requestMatchedSongs(
   deps: Deps,
-  subscription: MediaSubscriptionRecord,
-): Promise<{ requested: number; unmatched: number }> {
-  const collection = await deps.musicCollectionsRepo.getDetails(subscription.userId, subscription.subjectKey)
-  if (!collection) throw new MusicSubscriptionError('Music collection was not found.', 404)
+  playlist: MusicCollectionRecord,
+): Promise<{ counts: { requested: number; unmatched: number }; checkedAt: string }> {
+  const collection = await deps.musicCollectionsRepo.getDetails(playlist.userId, playlist.id)
+  if (!collection) throw new PlaylistRequestsError('Music collection was not found.', 404)
   // Each song is shown as the playlist has it, so requesting it does not ask MusicBrainz again.
   const songs = new Map<string, RequestDisplay>()
   for (const track of collection.tracks) {
@@ -116,10 +113,10 @@ async function requestMatchedSongs(
   }
   const recordingKeys = [...songs.keys()]
   const unmatched = collection.tracks.filter((track) => track.musicbrainz.status !== 'matched').length
-  const asked = await requestsByKey(deps, subscription.userId, recordingKeys)
+  const asked = await requestsByKey(deps, playlist.userId, recordingKeys)
   const actor = {
-    userId: subscription.userId,
-    isAdmin: (await deps.membersRepo?.get(subscription.userId))?.role === 'admin',
+    userId: playlist.userId,
+    isAdmin: (await deps.membersRepo?.get(playlist.userId))?.role === 'admin',
   }
   const now = Date.now()
   let requested = 0
@@ -150,8 +147,9 @@ async function requestMatchedSongs(
       )
     }
   }
-  await deps.mediaSubscriptionsRepo.markEvaluated(subscription.id, new Date(now).toISOString())
-  return { requested, unmatched }
+  const checkedAt = new Date(now).toISOString()
+  await deps.musicCollectionsRepo.markRequestsChecked(playlist.id, checkedAt)
+  return { counts: { requested, unmatched }, checkedAt }
 }
 
 /** The member's live requests for these songs, by recording key. */
@@ -169,12 +167,6 @@ async function requestsByKey(
   return found
 }
 
-export function toSubscriptionSummary(subscription: MediaSubscriptionRecord): MusicSubscriptionSummary {
-  return {
-    id: subscription.id,
-    enabled: subscription.enabled,
-    lastEvaluatedAt: subscription.lastEvaluatedAt,
-    createdAt: subscription.createdAt,
-    updatedAt: subscription.updatedAt,
-  }
+function toAutomaticRequests(collection: MusicCollectionRecord): MusicAutomaticRequests {
+  return { enabled: collection.automaticRequests, checkedAt: collection.requestsCheckedAt }
 }

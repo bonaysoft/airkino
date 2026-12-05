@@ -857,6 +857,10 @@ export const musicCollections = sqliteTable(
     libraryAddedAt: text('library_added_at'),
     remoteUpdatedAt: text('remote_updated_at'),
     lastSyncedAt: text('last_synced_at'),
+    /** A synced playlist's setting: request its songs matched to MusicBrainz as the member (ADR 0022). */
+    automaticRequests: integer('automatic_requests', { mode: 'boolean' }).notNull().default(false),
+    /** When automatic requests last checked the playlist's songs. */
+    requestsCheckedAt: text('requests_checked_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -1014,26 +1018,6 @@ export const musicDownloadKeys = sqliteTable(
     createdAt: text('created_at').notNull(),
   },
   (table) => [uniqueIndex('music_download_keys_key_hash_idx').on(table.keyHash)],
-)
-
-export const mediaSubscriptions = sqliteTable(
-  'media_subscriptions',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    subjectType: text('subject_type', { enum: ['music_collection', 'movie', 'tv'] }).notNull(),
-    subjectKey: text('subject_key').notNull(),
-    configJson: text('config_json').notNull().default('{}'),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-    lastEvaluatedAt: text('last_evaluated_at'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('media_subscriptions_user_subject_idx').on(table.userId, table.subjectType, table.subjectKey),
-  ],
 )
 
 // Short leases that keep one worker at a time on a connector login, a sync or a token refresh.
@@ -1546,7 +1530,6 @@ export type MusicTrackRow = typeof musicTracks.$inferSelect
 export type MusicReleaseRow = typeof musicReleases.$inferSelect
 export type MusicReleaseTrackRow = typeof musicReleaseTracks.$inferSelect
 export type MusicDownloadKey = typeof musicDownloadKeys.$inferSelect
-export type MediaSubscription = typeof mediaSubscriptions.$inferSelect
 export type DispatchLane = typeof dispatchLanes.$inferSelect
 export type MediaFileRow = typeof mediaFiles.$inferSelect
 

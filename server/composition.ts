@@ -73,7 +73,6 @@ import { createMediaFilesRepo } from './adapters/repos/media-files'
 import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
 import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
-import { createMediaSubscriptionsRepo } from './adapters/repos/media-subscriptions'
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
@@ -198,7 +197,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     },
     musicCollectionsRepo: createMusicCollectionsRepo(db),
     musicDownloadKeysRepo: createMusicDownloadKeysRepo(db),
-    mediaSubscriptionsRepo: createMediaSubscriptionsRepo(db),
     downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
     requestsRepo: withLiveRequests(createRequestsRepo(db), live),
     requestPoliciesRepo: createRequestPoliciesRepo(db),

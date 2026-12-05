@@ -995,12 +995,11 @@ export interface MusicTrackRequest {
   stage: RequestStage
 }
 
-export interface MusicSubscriptionSummary {
-  id: string
+/** A synced playlist's automatic requests: whether its matched songs are requested as the member. */
+export interface MusicAutomaticRequests {
   enabled: boolean
-  lastEvaluatedAt: string | null
-  createdAt: string
-  updatedAt: string
+  /** When the playlist's songs were last checked for requests. */
+  checkedAt: string | null
 }
 
 export interface MusicCollectionSummary {
@@ -1082,13 +1081,13 @@ export type MusicFavoriteTrackInput = Omit<
 
 export interface MusicCollectionDetails extends MusicCollectionSummary {
   tracks: MusicLibraryTrack[]
-  subscription: MusicSubscriptionSummary | null
+  automaticRequests: MusicAutomaticRequests
 }
 
 export type MusicDownloadQuality = 'standard' | 'exhigh' | 'lossless' | 'hires'
 
-export interface MusicSubscriptionMutationResult {
-  subscription: MusicSubscriptionSummary
+export interface MusicAutomaticRequestsResult {
+  automaticRequests: MusicAutomaticRequests
   /** Songs requested now. */
   requested: number
   /** Songs not matched to MusicBrainz, which are not requested. */

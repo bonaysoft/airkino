@@ -76,6 +76,8 @@ describe('music connector contract', () => {
       },
       musicPlatforms: new Map([['fake-music', platform]]),
       musicCollectionsRepo: {
+        // No playlist has automatic requests on, so the sync requests nothing.
+        get: async () => null,
         listForConnector: async () => [
           {
             id: 'collection-1',
@@ -107,7 +109,6 @@ describe('music connector contract', () => {
         clearTrackAvailabilities: async () => undefined,
         listTracksForAvailabilityCheck: async () => [],
       },
-      mediaSubscriptionsRepo: { find: async () => null },
       // No music source is set up: the sync checks no availability.
       musicSourcesRepo: { findByPlatform: async () => null },
     } as never as Deps

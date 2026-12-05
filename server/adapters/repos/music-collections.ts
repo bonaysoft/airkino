@@ -115,7 +115,7 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
         .orderBy(musicCollectionTracks.position)
       return {
         ...toSummary(collection),
-        subscription: null,
+        automaticRequests: { enabled: collection.automaticRequests, checkedAt: collection.requestsCheckedAt },
         tracks: rows.map(({ relation, track, release, releaseTrack, availability }) =>
           toTrack(
             track,
@@ -189,9 +189,11 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
           .returning()
         return toRecord(rows[0])
       }
-      const row = { id: crypto.randomUUID(), userId, coverRetryAt: 0, ...input, createdAt: now, updatedAt: now }
-      await db.insert(musicCollections).values(row)
-      return toRecord(row)
+      const rows = await db
+        .insert(musicCollections)
+        .values({ id: crypto.randomUUID(), userId, coverRetryAt: 0, ...input, createdAt: now, updatedAt: now })
+        .returning()
+      return toRecord(rows[0])
     },
 
     async setLibraryAdded(userId, id, libraryAddedAt) {
@@ -201,6 +203,24 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
         .where(and(eq(musicCollections.userId, userId), eq(musicCollections.id, id)))
         .returning()
       return rows[0] ? toRecord(rows[0]) : null
+    },
+
+    async setAutomaticRequests(userId, id, enabled, now) {
+      const rows = await db
+        .update(musicCollections)
+        .set({ automaticRequests: enabled, updatedAt: now })
+        .where(and(eq(musicCollections.userId, userId), eq(musicCollections.id, id)))
+        .returning()
+      return rows[0] ? toRecord(rows[0]) : null
+    },
+
+    async markRequestsChecked(id, checkedAt) {
+      await db.update(musicCollections).set({ requestsCheckedAt: checkedAt }).where(eq(musicCollections.id, id))
+    },
+
+    async listWithAutomaticRequests() {
+      const rows = await db.select().from(musicCollections).where(eq(musicCollections.automaticRequests, true))
+      return rows.map(toRecord)
     },
 
     async setLibrarySelections(userId, connectorId, selectedCollectionIds, updatedAt) {
@@ -561,7 +581,13 @@ function chunks<T>(items: T[], size: number): T[][] {
 }
 
 function toRecord(row: typeof musicCollections.$inferSelect): MusicCollectionRecord {
-  return { userId: row.userId, connectorId: row.connectorId, ...toSummary(row) }
+  return {
+    userId: row.userId,
+    connectorId: row.connectorId,
+    automaticRequests: row.automaticRequests,
+    requestsCheckedAt: row.requestsCheckedAt,
+    ...toSummary(row),
+  }
 }
 
 function toSummary(row: typeof musicCollections.$inferSelect): MusicCollectionSummary {

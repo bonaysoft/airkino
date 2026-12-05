@@ -1219,6 +1219,9 @@ export interface ConnectorSyncJobsRepo {
 export interface MusicCollectionRecord extends MusicCollectionSummary {
   userId: string
   connectorId: string | null
+  /** Whether the playlist requests its matched songs as the member. */
+  automaticRequests: boolean
+  requestsCheckedAt: string | null
 }
 
 export interface MusicReleaseInput extends Omit<MusicLibraryRelease, 'id' | 'discNumber' | 'trackNumber'> {
@@ -1319,6 +1322,10 @@ export interface MusicCollectionsRepo {
     input: { trackCount: number; lastSyncedAt: string },
   ): Promise<MusicCollectionRecord | null>
   replaceTracks(collectionId: string, tracks: MusicTrackInput[]): Promise<void>
+  setAutomaticRequests(userId: string, id: string, enabled: boolean, now: string): Promise<MusicCollectionRecord | null>
+  markRequestsChecked(id: string, checkedAt: string): Promise<void>
+  /** Every playlist with automatic requests on. */
+  listWithAutomaticRequests(): Promise<MusicCollectionRecord[]>
   listReleaseMetadata(provider: string, externalIds: string[], staleBefore: string): Promise<MusicReleaseMetadata[]>
   /** Songs of synced playlists from a platform the source has not checked since `staleBefore`. */
   listTracksForAvailabilityCheck(
@@ -1363,31 +1370,6 @@ export interface MusicDownloadKeyRecord {
   expiresAt: string
   revokedAt: string | null
   createdAt: string
-}
-
-export interface MediaSubscriptionRecord {
-  id: string
-  userId: string
-  subjectType: 'music_collection' | 'movie' | 'tv'
-  subjectKey: string
-  enabled: boolean
-  lastEvaluatedAt: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface MediaSubscriptionsRepo {
-  find(
-    userId: string,
-    subjectType: MediaSubscriptionRecord['subjectType'],
-    subjectKey: string,
-  ): Promise<MediaSubscriptionRecord | null>
-  get(id: string): Promise<MediaSubscriptionRecord | null>
-  upsertMusicCollection(userId: string, collectionId: string, input: { now: string }): Promise<MediaSubscriptionRecord>
-  disable(userId: string, id: string, now: string): Promise<MediaSubscriptionRecord | null>
-  markEvaluated(id: string, evaluatedAt: string): Promise<void>
-  /** Every playlist with automatic requests on. */
-  listEnabledMusicCollections(): Promise<MediaSubscriptionRecord[]>
 }
 
 export interface DispatchLaneRecord {

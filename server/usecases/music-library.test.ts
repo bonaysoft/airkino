@@ -56,6 +56,8 @@ function createDeps() {
           libraryAddedAt: '2026-07-20T00:00:00.000Z',
           remoteUpdatedAt: null,
           lastSyncedAt: null,
+          automaticRequests: false,
+          requestsCheckedAt: null,
           createdAt: '2026-07-20T00:00:00.000Z',
           updatedAt: '2026-07-20T00:00:00.000Z',
         }
@@ -78,7 +80,7 @@ function createDeps() {
                 downloadCheckedAt: null,
                 request: null,
               })),
-              subscription: null,
+              automaticRequests: { enabled: false, checkedAt: null },
             }
           : null,
       replaceTracks: async (_collectionId: string, nextTracks: MusicTrackInput[]) => {
@@ -89,7 +91,6 @@ function createDeps() {
         return collection
       },
     },
-    mediaSubscriptionsRepo: { find: async () => null },
     requestsRepo: { listForRequester: async () => [] },
   }
   return { deps: deps as never as Deps, getTracks: () => tracks }
@@ -238,20 +239,20 @@ describe('saved albums', () => {
 
 describe('removing a synced playlist', () => {
   it('turns its automatic requests off and keeps the playlist for its connector [spec: music/playlist-auto-download-matched]', async () => {
-    const disable = vi.fn(async () => null)
+    const setAutomaticRequests = vi.fn(async () => null)
     const setLibraryAdded = vi.fn(async () => undefined)
     const replaceTracks = vi.fn(async () => undefined)
     const deps = {
       musicCollectionsRepo: {
-        get: async () => ({ id: 'playlist-1', connectorId: 'connector-1' }),
+        get: async () => ({ id: 'playlist-1', connectorId: 'connector-1', automaticRequests: true }),
+        setAutomaticRequests,
         setLibraryAdded,
         replaceTracks,
       },
-      mediaSubscriptionsRepo: { find: async () => ({ id: 'subscription-1', enabled: true }), disable },
     } as unknown as Deps
 
     expect(await removeMusicCollection(deps, 'user-1', 'playlist-1')).toBe(true)
-    expect(disable).toHaveBeenCalledWith('user-1', 'subscription-1', expect.any(String))
+    expect(setAutomaticRequests).toHaveBeenCalledWith('user-1', 'playlist-1', false, expect.any(String))
     expect(setLibraryAdded).toHaveBeenCalledWith('user-1', 'playlist-1', null)
     expect(replaceTracks).toHaveBeenCalledWith('playlist-1', [])
   })

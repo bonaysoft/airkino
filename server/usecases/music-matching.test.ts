@@ -1,15 +1,15 @@
 import type { RecordingCandidate } from '@server/domain/music-match'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { evaluateMusicCollectionSubscription } from './media-subscriptions'
 import { matchMusicTracks } from './music-matching'
+import { checkPlaylistRequests } from './playlist-requests'
 import { MusicProviderError, type MusicTrackRecord } from './ports'
 import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./media-sources', () => ({
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
-vi.mock('./media-subscriptions', () => ({ evaluateMusicCollectionSubscription: vi.fn(async () => undefined) }))
+vi.mock('./playlist-requests', () => ({ checkPlaylistRequests: vi.fn(async () => undefined) }))
 
 const NOW = new Date('2026-12-04T00:00:00.000Z')
 
@@ -50,13 +50,10 @@ const paranoid: RecordingCandidate = {
 function fixture(tracks: MusicTrackRecord[], search: (title: string) => Promise<RecordingCandidate[]>) {
   const listTracksToMatch = vi.fn(async () => tracks)
   const setMusicBrainzMatch = vi.fn(async () => undefined)
-  const listEnabledMusicCollections = vi.fn(async () => [
-    { id: 'subscription-1', userId: 'user-1', subjectKey: 'playlist-1' },
-  ])
+  const listWithAutomaticRequests = vi.fn(async () => [{ id: 'playlist-1', userId: 'user-1' }])
   const findRecordings = vi.fn(async (_targets: unknown, input: { title: string }) => search(input.title))
   const deps = {
-    musicCollectionsRepo: { listTracksToMatch, setMusicBrainzMatch },
-    mediaSubscriptionsRepo: { listEnabledMusicCollections },
+    musicCollectionsRepo: { listTracksToMatch, setMusicBrainzMatch, listWithAutomaticRequests },
     musicProvider: { findRecordings },
   } as unknown as Deps
   return { deps, listTracksToMatch, setMusicBrainzMatch, findRecordings }
@@ -87,17 +84,17 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
   it('then checks each playlist with automatic requests, also when no song was left to match [spec: music/playlist-auto-download-matched]', async () => {
     const f = fixture([song('1', 'Paranoid Android')], async () => [paranoid])
     await matchMusicTracks(f.deps, NOW)
-    expect(evaluateMusicCollectionSubscription).toHaveBeenCalledWith(f.deps, 'user-1', 'playlist-1')
+    expect(checkPlaylistRequests).toHaveBeenCalledWith(f.deps, 'user-1', 'playlist-1')
 
-    vi.mocked(evaluateMusicCollectionSubscription).mockClear()
+    vi.mocked(checkPlaylistRequests).mockClear()
     // A long playlist is requested a batch per run, so the rest come on runs with nothing to match.
     await matchMusicTracks(fixture([], async () => []).deps, NOW)
-    expect(evaluateMusicCollectionSubscription).toHaveBeenCalledOnce()
+    expect(checkPlaylistRequests).toHaveBeenCalledOnce()
   })
 
   it('goes on with the other playlists when one fails to request its songs', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    vi.mocked(evaluateMusicCollectionSubscription).mockRejectedValueOnce(new Error('quota store down'))
+    vi.mocked(checkPlaylistRequests).mockRejectedValueOnce(new Error('quota store down'))
     await expect(matchMusicTracks(fixture([], async () => []).deps, NOW)).resolves.toEqual({ matched: 0, notFound: 0 })
     expect(error).toHaveBeenCalledWith(expect.stringContaining('music.playlist.requests.failed'))
     error.mockRestore()

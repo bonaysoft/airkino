@@ -513,16 +513,16 @@ const sessionOperations: SessionOperation[] = [
   ['get', '/library/music/collections/{id}', 'getMusicCollection', 'Get a music collection', 'library'],
   [
     'put',
-    '/library/music/collections/{id}/subscription',
-    'putMusicCollectionSubscription',
-    'Replace a collection subscription',
+    '/library/music/collections/{id}/automatic-requests',
+    'putMusicCollectionAutomaticRequests',
+    "Turn on a playlist's automatic requests",
     'library',
   ],
   [
     'delete',
-    '/library/music/collections/{id}/subscription',
-    'deleteMusicCollectionSubscription',
-    'Delete a collection subscription',
+    '/library/music/collections/{id}/automatic-requests',
+    'deleteMusicCollectionAutomaticRequests',
+    "Turn off a playlist's automatic requests",
     'library',
   ],
   ['delete', '/library/music/collections/{id}', 'deleteMusicCollection', 'Delete a music collection', 'library'],
@@ -981,8 +981,8 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   deleteLibraryResource: 'DeletedLibraryResource',
   listMusicCollections: 'MusicCollectionCollection',
   getMusicCollection: 'MusicCollection',
-  putMusicCollectionSubscription: 'MusicSubscriptionUpdate',
-  deleteMusicCollectionSubscription: 'MusicSubscriptionUpdate',
+  putMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
+  deleteMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
   deleteMusicCollection: 'DeletedId',
   createLibraryMusicAlbum: 'MusicCollection',
   getFavoriteMusicCollection: 'MusicCollection',
@@ -1073,7 +1073,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
 
 const sessionRequestSchemaByOperation: Record<string, string> = {
   putLibraryResource: '#/components/schemas/LibraryResourceStateInput',
-  putMusicCollectionSubscription: '#/components/schemas/MusicSubscriptionInput',
+  putMusicCollectionAutomaticRequests: '#/components/schemas/MusicAutomaticRequestsInput',
   createLibraryMusicAlbum: '#/components/schemas/MusicAlbumInput',
   putFavoriteMusicTrack: '#/components/schemas/FavoriteTrackMutation',
   createConnector: '#/components/schemas/ConnectorInput',
@@ -2288,7 +2288,7 @@ function schemas() {
         createdAt: dateTime,
         updatedAt: dateTime,
         tracks: { type: 'array', items: { $ref: '#/components/schemas/MusicLibraryTrack' } },
-        subscription: { anyOf: [{ $ref: '#/components/schemas/MusicSubscription' }, { type: 'null' }] },
+        automaticRequests: { $ref: '#/components/schemas/MusicAutomaticRequests' },
       },
     },
     MusicLibraryTrack: {
@@ -2389,31 +2389,29 @@ function schemas() {
         trackNumber: { type: ['integer', 'null'], minimum: 1 },
       },
     },
-    MusicSubscription: {
+    MusicAutomaticRequests: {
+      description: "A synced playlist's setting: whether its songs matched to MusicBrainz are requested as the member.",
       type: 'object',
       additionalProperties: false,
-      required: ['id', 'enabled', 'lastEvaluatedAt', 'createdAt', 'updatedAt'],
+      required: ['enabled', 'checkedAt'],
       properties: {
-        id: { type: 'string' },
         enabled: { type: 'boolean' },
-        lastEvaluatedAt: nullableDateTime,
-        createdAt: dateTime,
-        updatedAt: dateTime,
+        checkedAt: nullableDateTime,
       },
     },
     MusicCollectionCollection: items('#/components/schemas/MusicCollection'),
-    MusicSubscriptionInput: {
+    MusicAutomaticRequestsInput: {
       description: 'Automatic requests take no settings: each matched song is requested as the member.',
       type: 'object',
       additionalProperties: false,
       properties: {},
     },
-    MusicSubscriptionUpdate: {
+    MusicAutomaticRequestsUpdate: {
       type: 'object',
       additionalProperties: false,
-      required: ['subscription', 'requested', 'unmatched'],
+      required: ['automaticRequests', 'requested', 'unmatched'],
       properties: {
-        subscription: { $ref: '#/components/schemas/MusicSubscription' },
+        automaticRequests: { $ref: '#/components/schemas/MusicAutomaticRequests' },
         requested: { type: 'integer', description: 'Songs requested now.' },
         unmatched: { type: 'integer', description: 'Songs not matched to MusicBrainz, which are not requested.' },
       },

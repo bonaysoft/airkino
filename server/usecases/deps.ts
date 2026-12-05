@@ -48,7 +48,6 @@ import type {
   MediaSegmentsGateway,
   MediaServerCatalog,
   MediaSourcesRepo,
-  MediaSubscriptionsRepo,
   MemberNeverGetRepo,
   MembersRepo,
   MetadataAddonsProvider,
@@ -121,7 +120,6 @@ export interface Deps {
   connectorSyncQueue: ConnectorSyncQueue
   musicCollectionsRepo: MusicCollectionsRepo
   musicDownloadKeysRepo: MusicDownloadKeysRepo
-  mediaSubscriptionsRepo: MediaSubscriptionsRepo
   downloadsRepo: DownloadsRepo
   requestsRepo: RequestsRepo
   downloadReconciliationQueue?: DownloadReconciliationQueue
