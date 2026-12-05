@@ -8,7 +8,8 @@ import { MetadataBusyError, ResourceUnavailableError, UpstreamNotFoundError } fr
 
 const MAX_REFRESH = 50
 const HOUR_MS = 60 * 60 * 1000
-const FRESH_FOR_MS = 24 * HOUR_MS
+const DAY_MS = 24 * HOUR_MS
+const FRESH_FOR_MS = 7 * DAY_MS
 const LEASE_MS = 2 * 60 * 1000
 
 type SummaryDeps = Pick<Deps, 'titleSummariesRepo' | 'mediaProvider' | 'instanceSettingsRepo' | 'defer'>
@@ -186,7 +187,7 @@ async function refreshBatch(deps: SummaryDeps, source: SourceTarget, titles: Tmd
       const { reason } = result
       if (reason instanceof MetadataBusyError && reason.retryAfterSeconds > (busy?.retryAfterSeconds ?? 0))
         busy = reason
-      const delay = reason instanceof UpstreamNotFoundError ? FRESH_FOR_MS : HOUR_MS
+      const delay = reason instanceof UpstreamNotFoundError ? DAY_MS : HOUR_MS
       records.push({ ...locale, mediaKey: key, summary: null, readAt: 0, retryAt: Date.now() + delay })
     }
   }
