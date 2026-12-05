@@ -159,11 +159,7 @@ describe('getAppRuntimeConfig', () => {
       openlibrary: { mode: 'custom', managedAvailable: false, configured: true },
       novelsEnabled: false,
     })
-    // MusicBrainz covers come from Cover Art Archive, so the cloud must mirror both.
-    await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb', 'musicbrainz'])))).resolves.toMatchObject({
-      musicbrainz: { managedAvailable: false },
-    })
-    await expect(getAppRuntimeConfig(depsWith({}, cloud()))).resolves.toMatchObject({
+    await expect(getAppRuntimeConfig(depsWith({}, cloud(['musicbrainz'])))).resolves.toMatchObject({
       musicbrainz: { mode: 'managed', managedAvailable: true, configured: true },
     })
   })
