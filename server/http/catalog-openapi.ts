@@ -153,6 +153,11 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('period', { type: 'string', enum: ['day', 'week', 'month', 'year', 'all'] }),
       query('genre', { type: 'integer', enum: [0, ...MUSIC_CHART_GENRE_IDS] }),
       query('country', { type: 'string', enum: [...MUSIC_CHART_COUNTRIES] }),
+      query('snapshot', {
+        type: 'string',
+        enum: ['kept'],
+        description: 'For Deezer, Apple Music, and Spotify charts, read a kept snapshot without queuing a refresh.',
+      }),
       language,
       page,
       pageSize,

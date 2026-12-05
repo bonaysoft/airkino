@@ -47,7 +47,7 @@ export interface ArtworkReadOptions extends MetadataReadOptions {
 }
 
 /** At most this many artists on one page are looked for on fanart.tv, one read each. */
-const MAX_FANART_PHOTOS = 10
+export const MAX_FANART_PHOTOS = 10
 
 /** The Deezer covers of these albums, by key, reading kept answers first and batching unknown ones. */
 export function findAlbumArtwork(

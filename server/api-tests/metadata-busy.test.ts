@@ -1,8 +1,10 @@
 import { env } from 'cloudflare:test'
 import { createInstanceSettingsRepo } from '@server/adapters/repos/instance-settings'
 import { app } from '@server/app'
+import { createDeps } from '@server/composition'
 import { createDb } from '@server/db/client'
 import { holdMetadataCooldown, metadataCooldownUntil } from '@server/usecases/metadata-cooldown'
+import { refreshMusicChartSnapshots } from '@server/usecases/music-charts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -112,6 +114,10 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     const response = await request(`/api/charts/${path}`, cookie)
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ items: [], pending: true })
+    expect(fetch).not.toHaveBeenCalled()
+    const deps = createDeps({ ...env, AIRMETA_ORIGIN: AIRMETA, AIRMETA_LISTING_CACHE: 'off' })
+    expect(await refreshMusicChartSnapshots(deps)).toMatchObject({ failed: 1, coolingDown: true })
+    expect((await request(`/api/charts/${path}`, cookie)).status).toBe(502)
   })
 
   it('tells the member metadata is busy, with when to try again, after asking AirMeta once', async () => {

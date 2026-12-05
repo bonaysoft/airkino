@@ -52,7 +52,7 @@ export function HomePage() {
   // Top rated is the smart collection the system keeps (airfin-core's smart collections).
   const topRatedCollection = useCollection({ id: TOP_RATED_COLLECTION }, getTmdbLanguage(i18n.language))
   const trending = useTrendingMedia(getTmdbLanguage(i18n.language))
-  const albumChart = useMusicChart('albums-top', { pageSize: 20 })
+  const albumChart = useMusicChart('albums-top', { pageSize: 20, snapshot: 'kept' })
   const bookChart = useBookSearch('', { mode: 'trending', period: 'weekly', pageSize: 24 })
 
   const resumable = continueWatching.data?.items ?? []

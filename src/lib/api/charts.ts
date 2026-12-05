@@ -2,7 +2,15 @@ import { apiResourcePage, query } from './client'
 
 export async function readChartEntries<T>(
   chartId: string,
-  input: { period?: string; genre?: number; country?: string; language?: string; page?: number; pageSize?: number },
+  input: {
+    period?: string
+    genre?: number
+    country?: string
+    language?: string
+    page?: number
+    pageSize?: number
+    snapshot?: 'kept'
+  },
 ) {
   const page = await apiResourcePage<{ rank: number; item: T }>(
     `/api/charts/${chartId}/entries${query(input)}`,

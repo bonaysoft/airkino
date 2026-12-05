@@ -22,6 +22,7 @@ import {
 import { albumPath, chartItemPath } from '@/components/music/music-format'
 import { ClearFilters, EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryAlbums } from '@/hooks/use-music-queries'
 import { useMusicChart } from '@/hooks/use-resource-queries'
@@ -311,7 +312,7 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
   const items = query.data?.pages[0]?.results ?? []
   const pending = query.data?.pages[0]?.pending
   if (visible && query.error && chart.fallback) return <ChartRail chart={chart.fallback} eager />
-  if (visible && !query.isPending && !pending && items.length === 0) return null
+  if (visible && !query.isPending && !query.error && !pending && items.length === 0) return null
   const loading = !visible || query.isPending
   return (
     <div ref={containerRef}>
@@ -323,7 +324,9 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
           </Link>
         }
       >
-        {pending ? (
+        {query.error ? (
+          <ChartRetry retry={() => void query.refetch()} />
+        ) : pending ? (
           <p role="status" className="py-6 text-sm text-ink-3">
             {t('musicChartPreparing')}
           </p>
@@ -381,7 +384,7 @@ function ChartGrid({
 
   if (query.isPending) return <AlbumGridSkeleton count={18} />
   if (query.error && fallback) return <ChartGrid chartId={fallback} kind={kind} genre={genre} country={country} />
-  if (query.error) return <EmptyList>{t('musicDiscoverFailed')}</EmptyList>
+  if (query.error) return <ChartRetry retry={() => void query.refetch()} />
   if (items.length === 0 && query.data?.pages[0]?.pending) return <EmptyList>{t('musicChartPreparing')}</EmptyList>
   if (items.length === 0) return <EmptyList>{t('musicDiscoverNoMatch')}</EmptyList>
   return (
@@ -401,6 +404,21 @@ function ChartGrid({
               : t('noMoreMedia')}
       </div>
     </>
+  )
+}
+
+function ChartRetry({ retry }: { retry: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <EmptyList
+      action={
+        <Button onClick={retry} variant="outline">
+          {t('retry')}
+        </Button>
+      }
+    >
+      {t('musicDiscoverFailed')}
+    </EmptyList>
   )
 }
 

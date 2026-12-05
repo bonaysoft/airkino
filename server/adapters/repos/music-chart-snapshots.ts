@@ -31,25 +31,14 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
       return row ? toRecord(row) : null
     },
 
-    async listDue(now, limit, readSince, core) {
+    async listDue(now, limit, readSince) {
       if (limit <= 0) return []
-      const keepWarm = core.map(({ chartId, scope }) =>
-        and(eq(musicChartSnapshots.chartId, chartId), eq(musicChartSnapshots.scope, scope)),
-      )
       const rows = await db
         .select()
         .from(musicChartSnapshots)
-        .where(
-          and(
-            lte(musicChartSnapshots.nextRefreshAt, now),
-            live,
-            or(gte(musicChartSnapshots.lastReadAt, readSince), ...keepWarm),
-          ),
-        )
+        .where(and(lte(musicChartSnapshots.nextRefreshAt, now), live, gte(musicChartSnapshots.lastReadAt, readSince)))
         .orderBy(
-          asc(
-            sql`case when ${musicChartSnapshots.refreshedAt} is null and ${musicChartSnapshots.lastReadAt} is not null then 0 else 1 end`,
-          ),
+          asc(sql`case when ${musicChartSnapshots.refreshedAt} is null then 0 else 1 end`),
           asc(musicChartSnapshots.nextRefreshAt),
         )
         .limit(limit)

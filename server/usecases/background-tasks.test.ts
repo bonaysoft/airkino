@@ -214,7 +214,6 @@ const METADATA_STEPS = [
   'rebuild-collections',
   'match-music',
   'check-followed-novels',
-  'refresh-music-charts',
   'sync-connectors',
   'sync-import-lists',
   'backfill-media-files',
@@ -236,8 +235,7 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     })
 
     await holdMetadataCooldown(settings, 60, now)
-    for (const cadence of ['frequent', 'maintenance', 'musicCharts'] as const)
-      await runCronTasks(repository(), execute, gate, cadence)
+    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
     for (const taskId of ['refresh-library-metadata', 'sync-external-libraries', 'match-music']) {
       const repo = repository()
       await runManualTask(repo, execute, gate, { type: 'background_task', taskId, runId: 'run' }, trace())
@@ -252,8 +250,7 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     expect(execute).toHaveBeenCalledWith('recover-connector-syncs', 'manual', expect.any(Object))
 
     now += 60_000
-    for (const cadence of ['frequent', 'maintenance', 'musicCharts'] as const)
-      await runCronTasks(repository(), execute, gate, cadence)
+    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
     expect(new Set(airMetaReads)).toEqual(new Set(METADATA_STEPS))
   })
 

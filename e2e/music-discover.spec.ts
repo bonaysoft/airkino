@@ -38,6 +38,7 @@ test('shows a preparing rail and grid when a cold chart has to wait [spec: music
     await signIn(page)
     first = page.request.get('/api/charts/albums-top/entries?genre=152&pageSize=20')
     await started
+    expect(await (await first).json()).toMatchObject({ items: [], pending: true })
     await page.goto('/music/discover?kind=artists')
     await expect(page.getByRole('status').filter({ hasText: 'Preparing chart…' }).first()).toBeVisible()
     await page.goto('/music/discover?kind=artists&chart=top')

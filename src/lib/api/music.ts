@@ -44,7 +44,7 @@ export type { MusicChartId }
 
 export async function readMusicChart(
   chartId: MusicChartId,
-  input: { genre?: number; country?: string; page: number; pageSize: number },
+  input: { genre?: number; country?: string; page: number; pageSize: number; snapshot?: 'kept' },
 ) {
   return readChartEntries<MusicChartItem>(chartId, input)
 }

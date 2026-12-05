@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:test'
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { holdMetadataCooldown } from '@server/usecases/metadata-cooldown'
@@ -16,8 +16,8 @@ function testEnv() {
   return { ...env, AIRMETA_ORIGIN: AIRMETA }
 }
 
-function request(path: string, cookie: string) {
-  return app.fetch(new Request(`https://airkino.test${path}`, { headers: { cookie } }), testEnv())
+function request(path: string, cookie: string, ctx?: ExecutionContext) {
+  return app.fetch(new Request(`https://airkino.test${path}`, { headers: { cookie } }), testEnv(), ctx)
 }
 
 async function signIn(role: 'admin' | 'user'): Promise<string> {
@@ -178,15 +178,17 @@ describe('music charts served from kept snapshots [spec: music/charts-from-snaps
     stubAirMeta(airMetaReads)
 
     const deps = createDeps(testEnv())
-    const result = await refreshMusicChartSnapshots(deps, {
-      limit: 3,
-      core: [
-        { chartId: 'albums-top', scope: '0' },
-        { chartId: 'albums-country', scope: 'us' },
-        { chartId: 'songs-spotify', scope: 'jp' },
-      ],
-    })
-    expect(result).toEqual({ refreshed: 3, failed: 0, acquired: true, coolingDown: false })
+    let offset = 0
+    for (const path of [
+      '/api/charts/albums-top/entries',
+      '/api/charts/albums-country/entries?country=us',
+      '/api/charts/songs-spotify/entries?country=jp',
+    ]) {
+      const response = await request(path, member)
+      expect(await response.json()).toMatchObject({ pending: true })
+      expect(await refreshMusicChartSnapshots(deps, { now: () => Date.now() + offset })).toMatchObject({ refreshed: 1 })
+      offset += 60_000
+    }
     expect(airMetaReads.length).toBeGreaterThan(0)
 
     // Clear the recorded reads and replace fetch with a hard trap: any AirMeta read fails the test.
@@ -248,53 +250,21 @@ describe('music charts served from kept snapshots [spec: music/charts-from-snaps
     expect(airMetaReads).toEqual([])
   })
 
-  it('keeps cold refresh failures in D1 so the next run can warm another chart', async () => {
+  it('returns a retryable error during a cold chart failure backoff', async () => {
     const member = await signIn('user')
     const reads: string[] = []
     stubAirMeta(reads)
     const deps = createDeps(testEnv())
-    const now = Date.now()
-    const options = {
-      now: () => now,
-      limit: 1,
-      core: [
-        { chartId: 'artists-top' as const, scope: '0' },
-        { chartId: 'albums-top' as const, scope: '0' },
-      ],
-    }
-    expect((await refreshMusicChartSnapshots(deps, options)).failed).toBe(1)
-    expect((await refreshMusicChartSnapshots(deps, options)).refreshed).toBe(1)
-    const failed = await deps.musicChartSnapshotsRepo?.get(options.core[0])
-    expect(failed).toMatchObject({ consecutiveFailures: 1, refreshedAt: null, nextRefreshAt: now + 3_600_000 })
+    const path = '/api/charts/artists-top/entries'
+    expect(await (await request(path, member)).json()).toMatchObject({ pending: true })
+    expect(await refreshMusicChartSnapshots(deps)).toMatchObject({ failed: 1 })
+    expect(await deps.musicChartSnapshotsRepo?.get({ chartId: 'artists-top', scope: '0' })).toMatchObject({
+      consecutiveFailures: 1,
+      refreshedAt: null,
+    })
     reads.length = 0
-    const result = await request('/api/charts/artists-top/entries', member)
-    expect(result.status).toBe(200)
-    expect(await result.json()).toMatchObject({ items: [] })
+    expect((await request(path, member)).status).toBe(502)
     expect(reads).toEqual([])
-  })
-
-  it('builds a never-read chart on first request in one bounded pass and keeps it for later views', async () => {
-    const member = await signIn('user')
-    const airMetaReads: string[] = []
-    stubAirMeta(airMetaReads)
-
-    const first = await request('/api/charts/albums-top/entries?genre=152&page=1&pageSize=20', member)
-    expect(first.status).toBe(200)
-    expect(await first.json()).toMatchObject({
-      items: [{ rank: 1, item: { mediaKey: 'deezer:album:9001', title: 'OK Computer' } }],
-      pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
-    })
-    expect(airMetaReads.length).toBeGreaterThan(0)
-
-    // Second request (even with a different pageSize) reads the kept snapshot with 0 AirMeta requests.
-    airMetaReads.length = 0
-    const second = await request('/api/charts/albums-top/entries?genre=152&page=1&pageSize=50', member)
-    expect(second.status).toBe(200)
-    expect(await second.json()).toMatchObject({
-      items: [{ rank: 1, item: { mediaKey: 'deezer:album:9001', title: 'OK Computer' } }],
-      pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
-    })
-    expect(airMetaReads).toEqual([])
   })
 })
 
@@ -318,15 +288,18 @@ it('serves concurrent cold requests as pending with zero additional AirMeta read
     await release
   })
   const path = '/api/charts/albums-top/entries?genre=152&pageSize=20'
-  const first = request(path, member)
+  const ctx = createExecutionContext()
+  expect(await (await request(path, member, ctx)).json()).toMatchObject({ pending: true })
   await started
   try {
     const readsBefore = reads.length
+    const attempts = [0, 0, 106, 116, 152].map((genre) => ({ genre, context: createExecutionContext() }))
     const others = await Promise.all(
-      [0, 0, 106, 116, 152].map((genre) =>
-        request(`/api/charts/albums-top/entries?genre=${genre}&pageSize=20`, member),
+      attempts.map(({ genre, context }) =>
+        request(`/api/charts/albums-top/entries?genre=${genre}&pageSize=20`, member, context),
       ),
     )
+    await Promise.all(attempts.map(({ context }) => waitOnExecutionContext(context)))
     for (const response of others) {
       expect(response.status).toBe(200)
       expect(await response.json()).toMatchObject({ items: [], pending: true })
@@ -337,7 +310,7 @@ it('serves concurrent cold requests as pending with zero additional AirMeta read
     })
   } finally {
     releaseBatch()
-    await first
+    await waitOnExecutionContext(ctx)
   }
 })
 
@@ -349,14 +322,44 @@ it('saves and serves a paid build when cooldown starts during its last upstream 
     if (paths.some((path) => path.startsWith('/v1/ids/'))) await holdMetadataCooldown(deps, 60, Date.now())
   })
   const path = '/api/charts/albums-top/entries?genre=152&pageSize=20'
-  const first = await request(path, member)
+  const ctx = createExecutionContext()
+  const first = await request(path, member, ctx)
   expect(first.status).toBe(200)
-  expect(await first.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }] })
+  expect(await first.json()).toMatchObject({ pending: true })
+  await waitOnExecutionContext(ctx)
   reads.length = 0
   const kept = await request(path, member)
   expect(await kept.json()).toMatchObject({ items: [{ item: { title: 'OK Computer' } }] })
   const cooling = await request('/api/charts/songs-top/entries?genre=113', member)
   expect(cooling.status).toBe(200)
   expect(await cooling.json()).toMatchObject({ items: [], pending: true })
+  expect(reads).toEqual([])
+})
+
+it('keeps Home passive and the idle scheduled chart pass to one D1 query', async () => {
+  const member = await signIn('user')
+  const reads: string[] = []
+  stubAirMeta(reads)
+  const ctx = createExecutionContext()
+  const response = await request('/api/charts/albums-top/entries?snapshot=kept', member, ctx)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ items: [] })
+  await waitOnExecutionContext(ctx)
+
+  const statements: string[] = []
+  const DB = new Proxy(env.DB, {
+    get(target, key) {
+      if (key === 'prepare')
+        return (sql: string) => {
+          statements.push(sql)
+          return target.prepare(sql)
+        }
+      const value = Reflect.get(target, key, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
+  expect(await refreshMusicChartSnapshots(createDeps({ ...testEnv(), DB }))).toMatchObject({ acquired: false })
+  expect(statements).toHaveLength(1)
+  expect(statements[0]).toContain('music_chart_snapshots')
   expect(reads).toEqual([])
 })

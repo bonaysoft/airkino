@@ -864,6 +864,27 @@ function stubRailObserver({ autoIntersect }: { autoIntersect: boolean }) {
 }
 
 describe('Music → Discover', () => {
+  it('shows a failed chart with a retry button and renders entries after retry', async () => {
+    serveLibrary()
+    let failed = true
+    server.use(
+      http.get('/api/charts/:chart/entries', () =>
+        failed
+          ? HttpResponse.json({ title: 'Unavailable' }, { status: 502 })
+          : HttpResponse.json({
+              items: [{ rank: 1, item: chartItem('artist', 1, 'Radiohead') }],
+              pagination: { page: 1, pageSize: 50, totalItems: 1 },
+            }),
+      ),
+    )
+    renderApp('/music/discover?kind=artists&chart=top', { role: 'user' })
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    expect(screen.getByText("The music catalogue couldn't be read.")).toBeInTheDocument()
+    failed = false
+    fireEvent.click(retry)
+    expect(await screen.findByRole('link', { name: 'Radiohead' })).toBeInTheDocument()
+  })
+
   it('shows Deezer charts as rails, turns into a grid once a genre is chosen, and clears back [spec: music/discover-charts-and-grid]', async () => {
     const observer = stubRailObserver({ autoIntersect: true })
     try {
