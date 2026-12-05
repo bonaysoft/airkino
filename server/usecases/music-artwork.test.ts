@@ -1,6 +1,13 @@
+import type { MusicAlbumSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { ARTWORK_FOUND_TTL_MS, ARTWORK_MISSING_RETRY_MS, findAlbumArtwork, findArtistPhotos } from './music-artwork'
-import type { InstanceSettingsRepo, MusicArtworkRecord, MusicArtworkRepo } from './ports'
+import {
+  ARTWORK_FOUND_TTL_MS,
+  ARTWORK_MISSING_RETRY_MS,
+  findAlbumArtwork,
+  findArtistPhotos,
+  withMusicArtwork,
+} from './music-artwork'
+import type { InstanceSettingsRepo, MusicArtworkRecord, MusicArtworkRepo, MusicProvider } from './ports'
 import { MetadataBusyError } from './resource-errors'
 
 const ART = { imageUrl: 'https://cdn/ok-1000.jpg', thumbnailUrl: 'https://cdn/ok-500.jpg' }
@@ -51,6 +58,24 @@ describe('music artwork', () => {
     failing.albumCovers.mockRejectedValueOnce(new Error('offline'))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     await expect(findAlbumArtwork(failing.deps, [query])).resolves.toEqual(new Map())
+  })
+
+  it('uses Deezer artwork on album details and keeps the other cover fields', async () => {
+    const album = {
+      mediaKey: query.key,
+      resourceType: 'release-group',
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      coverArt: { frontUrl: 'caa', frontThumbnailUrl: 'caa-500', backUrl: 'back', backThumbnailUrl: null },
+    } as MusicAlbumSearchItem
+    const inner = { details: async () => album, album: async () => album } as unknown as MusicProvider
+    const { deps } = depsWith(['deezer'], [ART])
+    const provider = withMusicArtwork(inner, deps)
+    for (const read of [provider.details, provider.album]) {
+      await expect(read({} as never, query.key)).resolves.toMatchObject({
+        coverArt: { frontUrl: ART.imageUrl, frontThumbnailUrl: ART.thumbnailUrl, backUrl: 'back' },
+      })
+    }
   })
 
   it("takes an artist's photo from Deezer, and from fanart.tv only for an artist Deezer has none of [spec: music/artist-photo-deezer-first]", async () => {

@@ -185,6 +185,8 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
     releaseGroup: mbid(i + 1),
     title: `Album ${i}`,
     primaryType: 'album',
+    secondaryTypes: [],
+    firstReleaseDate: '2020',
     artists: [{ name: 'Example', mbid: mbid(999) }],
     artist: 'Example',
     imageUrl: 'https://img.test/cover.jpg',
@@ -216,7 +218,14 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
           return Response.json({ items: albums, pagination: { page: 1, total: rowCount, totalPages: 1 } })
         case '/v1/search/artists':
           return Response.json({
-            items: albums.map((album) => ({ mbid: album.releaseGroup, name: album.title, imageUrl: album.imageUrl })),
+            items: albums.map((album) => ({
+              mbid: album.releaseGroup,
+              name: album.title,
+              imageUrl: album.imageUrl,
+              type: null,
+              country: null,
+              disambiguation: null,
+            })),
           })
         case '/v1/search/songs':
           return Response.json({
@@ -225,7 +234,9 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
               title: album.title,
               artists: album.artists,
               imageUrl: album.imageUrl,
-              album,
+              length: null,
+              disambiguation: null,
+              album: { ...album, year: null },
             })),
           })
         case '/v1/openlibrary/search.json':
