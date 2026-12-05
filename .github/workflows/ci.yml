@@ -116,6 +116,7 @@ jobs:
         with:
           name: vitest-blob-${{ matrix.shard }}
           path: reports/blob-${{ matrix.shard }}.json
+          overwrite: true
           retention-days: 1
 
   inventory:

@@ -44,7 +44,6 @@ import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createBackgroundTasksRepo } from './adapters/repos/background-tasks'
 import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
-import { createBookIdentitiesRepo } from './adapters/repos/book-identities'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
 import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules'
 import { createCollectionsRepo } from './adapters/repos/collections'
@@ -185,7 +184,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     nodeProofVerifier: createNodeProofVerifier(),
     proofReplays: createProofReplayRepo(db),
     libraryRepo: createLibraryRepo(db),
-    bookIdentitiesRepo: createBookIdentitiesRepo(db),
     readingCardsRepo: createReadingCardsRepo(db),
     titleSummariesRepo: createTitleSummariesRepo(db),
     defer,

@@ -3818,16 +3818,3 @@ export interface ReadingCardsRepo {
   list(keys: string[]): Promise<ReadingCardRecord[]>
   save(record: ReadingCardRecord): Promise<void>
 }
-
-export interface BookIdentityRecord {
-  mediaKey: string
-  workKey: string | null
-  doubanAuthorIds: string[] | null
-  retryAt: number
-  updatedAt: number
-}
-
-export interface BookIdentitiesRepo {
-  list(keys: string[]): Promise<BookIdentityRecord[]>
-  save(record: BookIdentityRecord): Promise<void>
-}
