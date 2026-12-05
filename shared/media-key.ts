@@ -1,4 +1,4 @@
-import { type LibraryKind, type MediaKind, NOVEL_PLATFORMS } from './types'
+import type { LibraryKind, MediaKind } from './types'
 
 const MUSICBRAINZ_MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -98,9 +98,6 @@ export function getMediaKeyLibraryKind(value: string): LibraryKind | null {
   if (parts.provider === 'doubanbook' && parts.resourceType === 'book' && /^\d+$/.test(parts.id)) return 'book'
   if (parts.provider === 'openlibrary' && (parts.resourceType === 'work' || parts.resourceType === 'edition')) {
     return 'book'
-  }
-  if (parts.resourceType === 'novel' && (NOVEL_PLATFORMS as readonly string[]).includes(parts.provider)) {
-    return /^[1-9][0-9]{0,15}$/.test(parts.id) ? 'novel' : null
   }
 
   return null

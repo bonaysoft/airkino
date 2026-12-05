@@ -17,7 +17,6 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   tvmaze: 'tvmaze',
   anizip: 'anizip',
   bangumi: 'bangumi',
-  novels: 'airmeta',
   doubanbook: 'doubanbook',
 }
 
@@ -108,11 +107,6 @@ export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddo
 
 export async function isAirMetaAvailable({ metadataCloud }: AddonDeps): Promise<boolean> {
   return (await servedByAirMeta({ metadataCloud })).has('airmeta')
-}
-
-export async function airMetaNovelSource({ metadataCloud }: AddonDeps, options?: MetadataReadOptions) {
-  if (!(await metadataCloud?.providers(options))?.includes('novels')) return undefined
-  return metadataCloud?.baseUrl('novels')
 }
 
 export function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {

@@ -201,16 +201,7 @@ describe('Admin › Notifications', () => {
     const own = await api('/api/me/notification-channel', member)
     expect(await own.json()).toEqual({
       channel: null,
-      events: [
-        'request-completed',
-        'request-rejected',
-        'new-episode',
-        'new-chapter',
-        'novel-finished',
-        'new-book',
-        'new-works',
-        'download-failed',
-      ],
+      events: ['request-completed', 'request-rejected', 'new-episode', 'new-book', 'new-works', 'download-failed'],
     })
   })
 })

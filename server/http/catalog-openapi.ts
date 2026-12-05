@@ -1,8 +1,6 @@
 import { chartDefinitions } from '@server/usecases/charts'
 import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
-import { NOVEL_CHART_IDS } from '@shared/novels'
-import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES, NOVEL_PLATFORMS } from '@shared/types'
-import { NOVEL_MEDIA_KEY_PATTERN } from './novels'
+import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const string = { type: 'string' }
@@ -16,8 +14,6 @@ const language = query('language', { type: 'string', minLength: 2, maxLength: 35
 const q = query('q', { type: 'string', minLength: 1, maxLength: 200 })
 
 export function catalogPathParameter(operationId: string, name: string): object | undefined {
-  if (name === 'novelChartId')
-    return { name, in: 'path', required: true, schema: { type: 'string', enum: NOVEL_CHART_IDS } }
   if (name === 'chartId')
     return { name, in: 'path', required: true, schema: { type: 'string', enum: chartDefinitions.map(({ id }) => id) } }
   if (operationId === 'getMusicSourceItem') {
@@ -42,8 +38,6 @@ export function catalogPathParameter(operationId: string, name: string): object 
     }
   }
   if (name !== 'mediaKey') return undefined
-  if (['getNovel', 'listNovelChapters'].includes(operationId))
-    return { name, in: 'path', required: true, schema: { type: 'string', pattern: NOVEL_MEDIA_KEY_PATTERN } }
   const prefixes: Record<string, string> = {
     getBook: '(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)',
     listBookEditions: 'openlibrary:work:OL[0-9]+W',
@@ -94,19 +88,6 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('year', { type: 'integer', minimum: 1900, maximum: new Date().getUTCFullYear() + 2 }),
       query('ratingGte', { type: 'number', minimum: 0, maximum: 10 }),
     ]
-  if (operationId === 'listNovels') return [{ ...q, required: true }, language]
-  if (operationId === 'getNovel' || operationId === 'getNovelChart') return [language]
-  if (operationId === 'listNovelGenres' || operationId === 'listNovelCatalogue') {
-    const platform = query('platform', { type: 'string', enum: NOVEL_PLATFORMS }, true)
-    if (operationId === 'listNovelGenres') return [platform]
-    return [
-      platform,
-      query('genre', { type: 'string', minLength: 1, maxLength: 100 }),
-      query('status', { type: 'string', enum: ['serializing', 'finished'] }),
-      query('page', { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER, default: 1 }),
-      language,
-    ]
-  }
   if (operationId === 'listPeople') return [{ ...q, required: true }, language]
   if (operationId === 'listMusicArtists' || operationId === 'listSongs') return [{ ...q, required: true }]
   if (operationId === 'listGenres')
@@ -342,106 +323,6 @@ export function catalogSchemas() {
         },
       ],
     },
-    NovelSummary: {
-      type: 'object',
-      required: [
-        'mediaKey',
-        'platform',
-        'id',
-        'title',
-        'author',
-        'coverUrl',
-        'synopsis',
-        'tags',
-        'status',
-        'words',
-        'url',
-        'links',
-      ],
-      properties: {
-        mediaKey: { type: 'string', pattern: NOVEL_MEDIA_KEY_PATTERN },
-        platform: { type: 'string', enum: [...NOVEL_PLATFORMS] },
-        id: string,
-        title: string,
-        author: string,
-        coverUrl: { type: ['string', 'null'], format: 'uri' },
-        synopsis: string,
-        tags: strings,
-        status: { type: ['string', 'null'], enum: ['serializing', 'finished', null] },
-        words: { type: ['integer', 'null'], minimum: 0 },
-        url: { type: 'string', format: 'uri', description: "The novel's page on its platform." },
-        attributionUrl: { type: 'string', format: 'uri', description: 'The metadata source page for this novel.' },
-        links,
-      },
-    },
-    NovelCollection: list('NovelSummary'),
-    NovelCataloguePage: {
-      type: 'object',
-      required: ['items', 'page', 'totalPages'],
-      properties: {
-        items: { type: 'array', items: ref('NovelSummary') },
-        page: { type: 'integer', minimum: 1 },
-        totalPages: { type: 'integer', minimum: 0 },
-      },
-    },
-    NovelGenreCollection: {
-      type: 'object',
-      required: ['available', 'items'],
-      properties: {
-        available: { type: 'boolean' },
-        items: {
-          type: 'array',
-          items: {
-            type: 'object',
-            required: ['zh', 'en'],
-            properties: { zh: string, en: { type: ['string', 'null'] } },
-          },
-        },
-      },
-    },
-    Novel: {
-      allOf: [
-        ref('NovelSummary'),
-        {
-          type: 'object',
-          required: ['chapterCount', 'updatedAt', 'latestChapter'],
-          properties: {
-            status: { type: 'string', enum: ['serializing', 'finished'] },
-            chapterCount: { type: ['integer', 'null'], minimum: 0 },
-            updatedAt: { type: ['string', 'null'], format: 'date-time' },
-            latestChapter: {
-              anyOf: [
-                {
-                  type: 'object',
-                  required: ['id', 'title', 'publishedAt', 'url'],
-                  properties: {
-                    id: string,
-                    title: string,
-                    publishedAt: { type: ['string', 'null'], format: 'date-time' },
-                    url: { type: 'string', format: 'uri' },
-                  },
-                },
-                { type: 'null' },
-              ],
-            },
-          },
-        },
-      ],
-    },
-    NovelChapter: {
-      type: 'object',
-      required: ['id', 'volume', 'title', 'words', 'publishedAt', 'vip', 'url'],
-      properties: {
-        id: string,
-        volume: { type: ['string', 'null'] },
-        title: string,
-        words: { type: ['integer', 'null'], minimum: 0 },
-        publishedAt: { type: ['string', 'null'], format: 'date-time' },
-        vip: { type: 'boolean', description: 'Whether reading it is paid on its platform.' },
-        url: { type: 'string', format: 'uri', description: 'Where the chapter is read on its platform.' },
-      },
-    },
-    NovelChapterCollection: list('NovelChapter'),
     BookEditionPage: paginated('BookEditionSummary'),
     BookAuthor: {
       type: 'object',

@@ -729,6 +729,20 @@
       "when": 1796492683526,
       "tag": "20261205174443_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "6",
+      "when": 1796495078130,
+      "tag": "20261205182438_remove_web_novel_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "6",
+      "when": 1796495083037,
+      "tag": "20261205182443_minor_lord_tyger",
+      "breakpoints": true
     }
   ]
 }

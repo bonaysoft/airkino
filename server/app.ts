@@ -36,7 +36,6 @@ import { registerMusicLibraryRoutes } from './http/music-library'
 import { registerMusicSourceRoutes } from './http/music-sources'
 import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerMemberNotificationRoutes, registerNotificationRoutes } from './http/notifications'
-import { registerNovelRoutes } from './http/novels'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
@@ -115,7 +114,6 @@ registerResourceApiRoutes(catalog)
 registerMediaRoutes(catalog)
 registerBookRoutes(catalog)
 registerMusicRoutes(catalog)
-registerNovelRoutes(catalog)
 routes.route('/catalog', catalog)
 registerSearchRoutes(routes)
 registerChartRoutes(routes)

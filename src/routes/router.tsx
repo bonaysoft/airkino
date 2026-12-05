@@ -36,8 +36,6 @@ import {
   MusicSongAddress,
 } from '@/routes/music-addresses'
 import { MusicDiscoverPage } from '@/routes/music-discover'
-import { NovelPage } from '@/routes/novel-page'
-import { LegacyNovelsAddress, NovelsAccess, NovelsDiscoverPage, NovelsSavedPage } from '@/routes/novels'
 import { PersonCreditsPage } from '@/routes/person-credits'
 import { PlaylistPage } from '@/routes/playlist-page'
 import { PlaylistsPage } from '@/routes/playlists'
@@ -193,33 +191,6 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'books/:key/releases/:target',
             element: <BookReleaseSearchPage />,
-          },
-          {
-            path: 'novels',
-            element: <LegacyNovelsAddress />,
-          },
-          {
-            path: 'novels/discover',
-            handle: pageHeaderRoute,
-            element: (
-              <NovelsAccess>
-                <NovelsDiscoverPage />
-              </NovelsAccess>
-            ),
-          },
-          {
-            path: 'novels/saved',
-            handle: pageHeaderRoute,
-            element: <NovelsSavedPage />,
-          },
-          {
-            path: 'novels/:slug',
-            handle: pageHeaderRoute,
-            element: (
-              <NovelsAccess>
-                <NovelPage />
-              </NovelsAccess>
-            ),
           },
           {
             path: 'series/:id',

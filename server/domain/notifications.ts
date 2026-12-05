@@ -32,8 +32,6 @@ export const DEFAULT_REQUESTER_EVENTS: readonly MemberNotificationEvent[] = [
   'request-completed',
   'request-rejected',
   'new-episode',
-  'new-chapter',
-  'novel-finished',
   'new-book',
   'new-works',
 ]
@@ -53,11 +51,9 @@ export interface NotificationPayload {
   reason?: string | null
   /** health: what failed. */
   subject?: { kind: 'node' | 'storage' | 'indexer'; name: string; percent?: number }
-  /** scan-unidentified: how many files, and where; new-chapter, novel-finished: how many new chapters. */
+  /** scan-unidentified: how many files, and where. */
   count?: number
   path?: string
-  /** new-chapter, novel-finished: the newest chapter's title. */
-  chapter?: string | null
   /** new-book: the followed author, and the format the book is being got in. */
   author?: string | null
   format?: 'ebook' | 'audiobook'
@@ -217,13 +213,6 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
       }
     case 'new-episode':
       return { title: '追的剧有新集', text: `${name}${zhEpisodes(payload.episodes)}已经入库。` }
-    case 'new-chapter':
-      return { title: '追的小说更新了', text: `${name}更新了 ${payload.count ?? 1} 章${zhChapter(payload.chapter)}。` }
-    case 'novel-finished':
-      return {
-        title: '追的小说完本了',
-        text: `${name}已经完本${payload.count ? `，又更新了 ${payload.count} 章${zhChapter(payload.chapter)}` : ''}。之后不再提醒它的更新。`,
-      }
     case 'new-book':
       return {
         title: '关注的作者有新书',
@@ -256,10 +245,6 @@ function zhTitle(payload: NotificationPayload): string {
 
 function zhWorks(works: string[] | undefined): string {
   return works?.length ? `：${works.map((work) => `《${work}》`).join('、')}` : ''
-}
-
-function zhChapter(chapter: string | null | undefined): string {
-  return chapter ? `，最新一章「${chapter}」` : ''
 }
 
 function zhEpisodes(episodes: number[] | undefined): string {
@@ -299,16 +284,6 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
       }
     case 'new-episode':
       return { title: 'New episodes', text: `${name}${enEpisodes(payload.episodes)} arrived in the library.` }
-    case 'new-chapter':
-      return {
-        title: 'New chapters',
-        text: `${name} has ${enChapters(payload.count ?? 1)}${enLatest(payload.chapter)}.`,
-      }
-    case 'novel-finished':
-      return {
-        title: 'Novel finished',
-        text: `${name} is finished${payload.count ? `, with ${enChapters(payload.count)}${enLatest(payload.chapter)}` : ''}. You will not be told of it again.`,
-      }
     case 'new-book':
       return {
         title: 'New book',
@@ -342,14 +317,6 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
 function enTitle(payload: NotificationPayload): string {
   const base = payload.title ?? 'Unknown title'
   return payload.seasonNumber != null ? `${base} season ${payload.seasonNumber}` : base
-}
-
-function enChapters(count: number): string {
-  return count === 1 ? '1 new chapter' : `${count} new chapters`
-}
-
-function enLatest(chapter: string | null | undefined): string {
-  return chapter ? `, the latest "${chapter}"` : ''
 }
 
 function enEpisodes(episodes: number[] | undefined): string {

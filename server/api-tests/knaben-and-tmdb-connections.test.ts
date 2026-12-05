@@ -340,7 +340,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       },
       musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
-      novelsEnabled: false,
     })
 
     // 2. Create a TMDB source in proxy connection: health probe reports offline while AirMeta cannot be reached.
@@ -388,7 +387,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       },
       musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
-      novelsEnabled: false,
     })
 
     // 4. Catalog search in direct connection calls api.themoviedb.org/3 with Bearer token.
@@ -496,7 +494,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
       musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
-      novelsEnabled: false,
     })
 
     const created = await request('/api/media-sources', {

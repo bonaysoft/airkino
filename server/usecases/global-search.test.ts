@@ -23,18 +23,16 @@ it('enriches only preview rows with availability in the all stream and preserves
   const mediaSource = vi.fn(async (_kind: string) => null)
   const media = vi.fn(async () => ({ results: titles }))
   const countSeriesEpisodes = vi.fn(async () => [])
-  const catalog = { search: vi.fn(async () => []) }
   const deps = {
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/${provider}`,
-      providers: async () => ['tmdb', 'novels'],
+      providers: async () => ['tmdb'],
     },
     metadataSettingsRepo: {
       getPreferences: async () => null,
       getMemberLanguage: async () => null,
       listAddons: async () => [],
     },
-    novelCatalogue: catalog,
     mediaSourcesRepo: { findEnabled: mediaSource },
     mediaProvider: { searchPage: media, searchPeople: async () => [] },
     musicProvider: {
@@ -60,12 +58,10 @@ it('enriches only preview rows with availability in the all stream and preserves
     { group: 'artists' },
     { group: 'songs' },
     { group: 'books' },
-    { group: 'novels' },
   ])
   const rows = await searches[0].answer
   expect(rows.items.slice(4).every((item) => !('held' in item))).toBe(true)
   expect(mediaSource.mock.calls.filter(([kind]) => kind === 'tmdb')).toHaveLength(1)
-  expect(catalog.search).toHaveBeenCalledWith('dune', 'https://airmeta.test/novels', 'en-US', { signal })
 
   const picking = startGlobalSearch(deps, { q: 'dune', scope: 'pick' }, viewer, links)
   expect(await Promise.all(picking.map(({ answer }) => answer))).toEqual([

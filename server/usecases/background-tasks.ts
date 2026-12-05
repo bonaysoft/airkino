@@ -32,8 +32,7 @@ const tasks = {
     canRunManually: true,
     frequent: ['search-subtitles'],
   },
-  // Followed artists, authors and series are read daily and each followed novel at most hourly; a
-  // frequent pass reads only those due (ADR 0018, ADR 0022).
+  // Followed artists, authors and series are read daily; a frequent pass reads only those due (ADR 0022).
   'check-subscriptions': {
     area: 'discovery',
     canRunManually: true,

@@ -65,7 +65,7 @@
     },
     {
       "name": "subscriptions",
-      "description": "The caller's follows of artists, authors, series and web novels (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under never-get, approval and the weekly quota; a web novel is only told of. Ending a follow withdraws its requests that have not started downloading."
+      "description": "The caller's follows of artists, authors and series (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under never-get, approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading."
     },
     {
       "name": "app-passwords",
@@ -3091,597 +3091,6 @@
         }
       }
     },
-    "/catalog/novels": {
-      "get": {
-        "operationId": "listNovels",
-        "summary": "Search web novels in DaoSearch",
-        "tags": [
-          "catalog"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 2,
-              "maxLength": 35
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NovelCollection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/catalog/novel-catalogue": {
-      "get": {
-        "operationId": "listNovelCatalogue",
-        "summary": "Browse web novels from a platform catalogue",
-        "tags": [
-          "catalog"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "platform",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "qidian",
-                "jjwxc"
-              ]
-            }
-          },
-          {
-            "name": "genre",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "serializing",
-                "finished"
-              ]
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 9007199254740991,
-              "default": 1
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 2,
-              "maxLength": 35
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NovelCataloguePage"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/catalog/novel-genres": {
-      "get": {
-        "operationId": "listNovelGenres",
-        "summary": "List a platform catalogue’s novel genres",
-        "tags": [
-          "catalog"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "platform",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "qidian",
-                "jjwxc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NovelGenreCollection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/catalog/novel-charts/{novelChartId}": {
-      "get": {
-        "operationId": "getNovelChart",
-        "summary": "Read a platform’s ranked snapshot of web novels",
-        "tags": [
-          "catalog"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "novelChartId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "qidian-monthly-tickets",
-                "jjwxc-monthly",
-                "qidian-bestsellers",
-                "jjwxc-quarterly",
-                "qidian-new-books",
-                "jjwxc-all-time"
-              ]
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 2,
-              "maxLength": 35
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NovelCollection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/catalog/novels/{mediaKey}": {
-      "get": {
-        "operationId": "getNovel",
-        "summary": "Get web novel details from DaoSearch",
-        "tags": [
-          "catalog"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "mediaKey",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
-            }
-          },
-          {
-            "name": "language",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "minLength": 2,
-              "maxLength": 35
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Novel"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/catalog/novels/{mediaKey}/chapters": {
-      "get": {
-        "operationId": "listNovelChapters",
-        "summary": "List the chapters of a web novel, each linked to where it is read on its platform",
-        "tags": [
-          "catalog"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "mediaKey",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NovelChapterCollection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
     "/catalog/albums": {
       "get": {
         "operationId": "listAlbums",
@@ -5417,8 +4826,7 @@
                 "movie",
                 "tv",
                 "music",
-                "book",
-                "novel"
+                "book"
               ],
               "default": "all"
             }
@@ -14867,8 +14275,7 @@
                 "music",
                 "artists",
                 "songs",
-                "books",
-                "novels"
+                "books"
               ]
             }
           },
@@ -19691,8 +19098,6 @@
                 "request-completed",
                 "request-rejected",
                 "new-episode",
-                "new-chapter",
-                "novel-finished",
                 "new-book",
                 "new-works",
                 "fulfilment-failed",
@@ -20179,8 +19584,7 @@
               "enum": [
                 "artist",
                 "author",
-                "series",
-                "novel"
+                "series"
               ]
             }
           }
@@ -20251,7 +19655,7 @@
           }
         ],
         "operationId": "replaceSubscription",
-        "summary": "Follow an artist, an author, a series or a web novel, or change how it is followed",
+        "summary": "Follow an artist, an author or a series, or change how it is followed",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -20263,7 +19667,7 @@
             "name": "subjectKey",
             "in": "path",
             "required": true,
-            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, or `tmdb:tv:*`.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -20357,7 +19761,7 @@
             "name": "subjectKey",
             "in": "path",
             "required": true,
-            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, or `tmdb:tv:*`.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -20451,7 +19855,7 @@
             "name": "subjectKey",
             "in": "path",
             "required": true,
-            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, or `tmdb:tv:*`.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -20530,7 +19934,7 @@
             "name": "subjectKey",
             "in": "path",
             "required": true,
-            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.",
+            "description": "The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, or `tmdb:tv:*`.",
             "schema": {
               "type": "string",
               "minLength": 1,
@@ -26709,120 +26113,6 @@
                   "count"
                 ],
                 "additionalProperties": false
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "group": {
-                    "type": "string",
-                    "const": "novels"
-                  },
-                  "items": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "mediaKey": {
-                          "type": "string"
-                        },
-                        "platform": {
-                          "type": "string",
-                          "enum": [
-                            "qidian",
-                            "jjwxc"
-                          ]
-                        },
-                        "id": {
-                          "type": "string"
-                        },
-                        "title": {
-                          "type": "string"
-                        },
-                        "author": {
-                          "type": "string"
-                        },
-                        "coverUrl": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "synopsis": {
-                          "type": "string"
-                        },
-                        "tags": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        "status": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "serializing",
-                                "finished"
-                              ]
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "words": {
-                          "anyOf": [
-                            {
-                              "type": "number"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "url": {
-                          "type": "string"
-                        },
-                        "attributionUrl": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "mediaKey",
-                        "platform",
-                        "id",
-                        "title",
-                        "author",
-                        "coverUrl",
-                        "synopsis",
-                        "tags",
-                        "status",
-                        "words",
-                        "url"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "count": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991,
-                    "description": "Number of matches in this group’s first page."
-                  },
-                  "degraded": {
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "group",
-                  "items",
-                  "count"
-                ],
-                "additionalProperties": false
               }
             ]
           },
@@ -26837,8 +26127,7 @@
                   "music",
                   "artists",
                   "songs",
-                  "books",
-                  "novels"
+                  "books"
                 ]
               },
               "failed": {
@@ -27625,303 +26914,6 @@
             }
           }
         ]
-      },
-      "NovelSummary": {
-        "type": "object",
-        "required": [
-          "mediaKey",
-          "platform",
-          "id",
-          "title",
-          "author",
-          "coverUrl",
-          "synopsis",
-          "tags",
-          "status",
-          "words",
-          "url",
-          "links"
-        ],
-        "properties": {
-          "mediaKey": {
-            "type": "string",
-            "pattern": "^(qidian|jjwxc):novel:[1-9][0-9]{0,15}$"
-          },
-          "platform": {
-            "type": "string",
-            "enum": [
-              "qidian",
-              "jjwxc"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "author": {
-            "type": "string"
-          },
-          "coverUrl": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uri"
-          },
-          "synopsis": {
-            "type": "string"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "serializing",
-              "finished",
-              null
-            ]
-          },
-          "words": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "url": {
-            "type": "string",
-            "format": "uri",
-            "description": "The novel's page on its platform."
-          },
-          "attributionUrl": {
-            "type": "string",
-            "format": "uri",
-            "description": "The metadata source page for this novel."
-          },
-          "links": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "format": "uri"
-            }
-          }
-        }
-      },
-      "NovelCollection": {
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NovelSummary"
-            }
-          }
-        }
-      },
-      "NovelCataloguePage": {
-        "type": "object",
-        "required": [
-          "items",
-          "page",
-          "totalPages"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NovelSummary"
-            }
-          },
-          "page": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "totalPages": {
-            "type": "integer",
-            "minimum": 0
-          }
-        }
-      },
-      "NovelGenreCollection": {
-        "type": "object",
-        "required": [
-          "available",
-          "items"
-        ],
-        "properties": {
-          "available": {
-            "type": "boolean"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "zh",
-                "en"
-              ],
-              "properties": {
-                "zh": {
-                  "type": "string"
-                },
-                "en": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      },
-      "Novel": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/NovelSummary"
-          },
-          {
-            "type": "object",
-            "required": [
-              "chapterCount",
-              "updatedAt",
-              "latestChapter"
-            ],
-            "properties": {
-              "status": {
-                "type": "string",
-                "enum": [
-                  "serializing",
-                  "finished"
-                ]
-              },
-              "chapterCount": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "updatedAt": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "format": "date-time"
-              },
-              "latestChapter": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "required": [
-                      "id",
-                      "title",
-                      "publishedAt",
-                      "url"
-                    ],
-                    "properties": {
-                      "id": {
-                        "type": "string"
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "publishedAt": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "format": "date-time"
-                      },
-                      "url": {
-                        "type": "string",
-                        "format": "uri"
-                      }
-                    }
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
-            }
-          }
-        ]
-      },
-      "NovelChapter": {
-        "type": "object",
-        "required": [
-          "id",
-          "volume",
-          "title",
-          "words",
-          "publishedAt",
-          "vip",
-          "url"
-        ],
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "volume": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "words": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "minimum": 0
-          },
-          "publishedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "vip": {
-            "type": "boolean",
-            "description": "Whether reading it is paid on its platform."
-          },
-          "url": {
-            "type": "string",
-            "format": "uri",
-            "description": "Where the chapter is read on its platform."
-          }
-        }
-      },
-      "NovelChapterCollection": {
-        "type": "object",
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NovelChapter"
-            }
-          }
-        }
       },
       "BookEditionPage": {
         "type": "object",
@@ -30912,8 +29904,7 @@
               "movie",
               "tv",
               "music",
-              "book",
-              "novel"
+              "book"
             ]
           },
           "savedAt": {
@@ -30998,55 +29989,6 @@
                   "integer",
                   "null"
                 ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "kind",
-              "title",
-              "coverUrl",
-              "author",
-              "platform",
-              "status"
-            ],
-            "properties": {
-              "kind": {
-                "const": "novel"
-              },
-              "title": {
-                "type": "string"
-              },
-              "coverUrl": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "author": {
-                "type": "string"
-              },
-              "platform": {
-                "type": "string",
-                "enum": [
-                  "qidian",
-                  "jjwxc"
-                ]
-              },
-              "status": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "enum": [
-                  "serializing",
-                  "finished",
-                  null
-                ]
-              },
-              "attributionUrl": {
-                "type": "string"
               }
             }
           }
@@ -31358,8 +30300,7 @@
               "movie",
               "tv",
               "music",
-              "book",
-              "novel"
+              "book"
             ]
           }
         }
@@ -33250,13 +32191,9 @@
         "required": [
           "tmdb",
           "musicbrainz",
-          "openlibrary",
-          "novelsEnabled"
+          "openlibrary"
         ],
         "properties": {
-          "novelsEnabled": {
-            "type": "boolean"
-          },
           "tmdb": {
             "type": "object",
             "additionalProperties": false,
@@ -39251,8 +38188,6 @@
                     "request-completed",
                     "request-rejected",
                     "new-episode",
-                    "new-chapter",
-                    "novel-finished",
                     "new-book",
                     "new-works",
                     "fulfilment-failed",
@@ -39311,8 +38246,6 @@
                 "request-completed",
                 "request-rejected",
                 "new-episode",
-                "new-chapter",
-                "novel-finished",
                 "new-book",
                 "new-works",
                 "download-failed"
@@ -39361,8 +38294,6 @@
                 "request-completed",
                 "request-rejected",
                 "new-episode",
-                "new-chapter",
-                "novel-finished",
                 "new-book",
                 "new-works",
                 "download-failed"
@@ -40408,7 +39339,7 @@
       "Subscription": {
         "type": "object",
         "additionalProperties": false,
-        "description": "An artist, an author, a series or a web novel the caller follows for its new works.",
+        "description": "An artist, an author or a series the caller follows for its new works.",
         "required": [
           "id",
           "subject",
@@ -40433,8 +39364,7 @@
             "enum": [
               "artist",
               "author",
-              "series",
-              "novel"
+              "series"
             ]
           },
           "subjectKey": {
@@ -40480,8 +39410,7 @@
             "type": [
               "string",
               "null"
-            ],
-            "description": "A web novel's author."
+            ]
           },
           "imageUrl": {
             "type": [
@@ -40493,7 +39422,7 @@
           "newCount": {
             "type": "integer",
             "minimum": 0,
-            "description": "New works (a web novel's chapters) since the caller last looked."
+            "description": "New works since the caller last looked."
           },
           "endedAt": {
             "type": [
@@ -40501,7 +39430,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When the subject ended (a web novel turned finished), which ended the follow."
+            "description": "When the follow ended; null while it is followed."
           },
           "createdAt": {
             "type": "string",

@@ -29,7 +29,6 @@ const tmdbSource: MediaSourceSummary = {
 }
 
 const runtimeConfig: AppRuntimeConfig = {
-  novelsEnabled: false,
   tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
   musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
   openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
@@ -359,7 +358,7 @@ describe('MediaSourcesPage', () => {
     const airmeta = await screen.findByRole('article', { name: 'AirMeta' })
     expect(await within(airmeta).findByRole('button', { name: 'How AirMeta is read: Direct' })).toBeDisabled()
     expect(within(airmeta).queryByRole('switch')).toBeNull()
-    expect(within(airmeta).getByText(/web novel catalogue and chapter updates/)).toBeInTheDocument()
+    expect(within(airmeta).getByText(/Music and book charts/)).toBeInTheDocument()
 
     const anizip = screen.getByRole('article', { name: 'ani.zip' })
     expect(within(anizip).getByText('Not served by AirMeta now')).toBeInTheDocument()

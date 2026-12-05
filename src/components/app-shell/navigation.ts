@@ -13,7 +13,6 @@ import {
   ListTodo,
   Monitor,
   Music,
-  ScrollText,
   Search,
   Server,
   Tag,
@@ -68,7 +67,6 @@ export const navigationGroups: NavigationGroup[] = [
       // Imported music playlists and albums are Music's saved collections, not Mine → Playlists.
       { labelKey: 'navMusic', icon: Music, to: '/music', matchPrefixes: ['/music', '/library/music'] },
       { labelKey: 'navBooks', icon: BookOpen, to: '/books', matchPrefixes: ['/books'] },
-      { labelKey: 'navNovels', icon: ScrollText, to: '/novels/discover', matchPrefixes: ['/novels'] },
     ],
   },
   {
@@ -100,17 +98,8 @@ export const navigationGroups: NavigationGroup[] = [
   },
 ]
 
-export function visibleNavigationGroups(isAdmin: boolean, novelsEnabled: boolean): NavigationGroup[] {
-  return navigationGroups
-    .filter((group) => isAdmin || !group.adminOnly)
-    .map((group) =>
-      novelsEnabled || group.id !== 'content'
-        ? group
-        : {
-            ...group,
-            items: group.items.filter((item) => item.labelKey !== 'navNovels'),
-          },
-    )
+export function visibleNavigationGroups(isAdmin: boolean): NavigationGroup[] {
+  return navigationGroups.filter((group) => isAdmin || !group.adminOnly)
 }
 
 export function isNavigationItemActive(

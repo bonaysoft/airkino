@@ -1,7 +1,6 @@
 import { z } from 'zod'
-import { NOVEL_PLATFORMS } from './types'
 
-export const SEARCH_GROUPS = ['media', 'people', 'music', 'artists', 'songs', 'books', 'novels'] as const
+export const SEARCH_GROUPS = ['media', 'people', 'music', 'artists', 'songs', 'books'] as const
 const PICK_GROUPS = ['media', 'music', 'songs', 'books'] as const
 export const SEARCH_SCOPES = ['all', 'pick', ...SEARCH_GROUPS] as const
 export const SEARCH_PREVIEW_LIMIT = 4
@@ -104,21 +103,6 @@ const books = z.object({
   aliases: strings,
   authorRefs: z.array(z.object({ name: string, id: nullableString })).optional(),
 })
-const novels = z.object({
-  mediaKey: string,
-  platform: z.enum(NOVEL_PLATFORMS),
-  id: string,
-  title: string,
-  author: string,
-  coverUrl: nullableString,
-  synopsis: string,
-  tags: strings,
-  status: z.enum(['serializing', 'finished']).nullable(),
-  words: z.number().nullable(),
-  url: string,
-  attributionUrl: string.optional(),
-})
-
 function groupLine<G extends SearchGroup, S extends z.ZodType>(group: G, item: S) {
   return z.object({
     group: z.literal(group),
@@ -135,7 +119,6 @@ const searchSuccessSchema = z.discriminatedUnion('group', [
   groupLine('artists', artists),
   groupLine('songs', songs),
   groupLine('books', books),
-  groupLine('novels', novels),
 ])
 
 export const searchLineSchema = z.union([

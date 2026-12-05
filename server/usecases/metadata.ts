@@ -46,7 +46,6 @@ const SAMPLE_BANGUMI_ID = 400602
 // Severance on TVmaze (by IMDb id), and Frieren's first episode on ani.zip (by TMDB id).
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
-// 诡秘之主 on 起点 and 高攀 on 晋江.
 // 《三体》 on Douban Book, and The Three-Body Problem's English edition on Google Books.
 const SAMPLE_DOUBAN_BOOK_ID = '2567698'
 

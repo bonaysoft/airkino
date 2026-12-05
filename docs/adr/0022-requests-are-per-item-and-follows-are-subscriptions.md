@@ -1,6 +1,6 @@
 # ADR 0022: A request is the library's, per work; following is a subscription
 
-- Status: accepted; replaces decision 2 of [ADR 0016](0016-music-is-got-by-request-and-filled-by-sources.md) and the following in decision 3 of [ADR 0018](0018-web-novels-are-followed-by-chapter.md)
+- Status: accepted; replaces decision 2 of [ADR 0016](0016-music-is-got-by-request-and-filled-by-sources.md) and the following in decision 3 of [ADR 0018](0018-web-novels-are-followed-by-chapter.md); its web-novel parts are superseded by [ADR 0023](0023-airkino-drops-web-novels.md)
 - Date: 2026-12-05
 
 ## Context

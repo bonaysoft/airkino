@@ -69,8 +69,7 @@ export function requestKind(mediaKey: string): RequestKind {
   if (target === 'artist') throw new RequestItemInvalidError('An artist is followed, not requested.')
   // A song is a music request as well as an album (ADR 0016).
   const kind = target ? 'music' : getMediaKeyLibraryKind(mediaKey)
-  // A web novel is followed and read on its platform, not got (ADR 0018).
-  if (!kind || kind === 'novel') throw new RequestItemInvalidError('This item cannot be requested.')
+  if (!kind) throw new RequestItemInvalidError('This item cannot be requested.')
   return kind
 }
 

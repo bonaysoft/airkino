@@ -554,7 +554,7 @@ export const mediaSources = sqliteTable(
   ],
 )
 
-// Saved add-on settings. The database constraint also accepts retired IDs in existing stores.
+// Saved add-on settings. The database constraint also accepts other retired IDs in existing stores.
 export const metadataAddons = sqliteTable(
   'metadata_addons',
   {
@@ -566,7 +566,7 @@ export const metadataAddons = sqliteTable(
   (table) => [
     check(
       'metadata_addons_id_check',
-      sql`${table.id} IN ('omdb', 'fanart', 'mdblist', 'bangumi', 'deezer', 'applemusic', 'kworb', 'listenbrainz', 'wikipedia', 'tvmaze', 'anizip', 'qidian', 'jjwxc', 'daosearch', 'doubanbook', 'googlebooks')`,
+      sql`${table.id} IN ('omdb', 'fanart', 'mdblist', 'bangumi', 'deezer', 'applemusic', 'kworb', 'listenbrainz', 'wikipedia', 'tvmaze', 'anizip', 'doubanbook', 'googlebooks')`,
     ),
   ],
 )
@@ -623,7 +623,7 @@ export const library = sqliteTable(
     id: text('id').primaryKey(),
     userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
     mediaKey: text('media_key').notNull(),
-    kind: text('kind', { enum: ['movie', 'tv', 'music', 'book', 'novel'] }).notNull(),
+    kind: text('kind', { enum: ['movie', 'tv', 'music', 'book'] }).notNull(),
     tmdbId: integer('tmdb_id'),
     savedAt: text('saved_at'),
     watchedAt: text('watched_at'),
@@ -1823,10 +1823,9 @@ export const backgroundTasks = sqliteTable(
 )
 
 /**
- * A member following an artist, an author, a series or a web novel for its new works (ADR 0022).
+ * A member following an artist, an author or a series for its new works (ADR 0022).
  * `notify` tells them and counts the works in `newCount`; `auto` requests each one as the member.
- * A novel is only ever `notify`. A novel that turns finished ends its follows (`endedAt`), which
- * stay listed until the member removes them.
+ * A follow whose subject has ended is closed with `endedAt` and stays listed until the member removes it.
  */
 export const subscriptions = sqliteTable(
   'subscriptions',
@@ -1845,11 +1844,11 @@ export const subscriptions = sqliteTable(
     // The works (JSON array of media keys; a series' season numbers) the follow has already
     // handled, told of or requested, so no check repeats them. Null before the first check.
     knownJson: text('known_json'),
-    // New works (a novel's chapters) since the member last looked.
+    // New works since the member last looked.
     newCount: integer('new_count').notNull().default(0),
     // How the subject is shown ({ title, subtitle, imageUrl }), taken when it was followed.
     displayJson: text('display_json').notNull(),
-    // When the check reads the subject next; null for a novel, which novel_watches times.
+    // When the check reads the subject next.
     nextCheckAt: integer('next_check_at'),
     checkedAt: integer('checked_at'),
     createdAt: integer('created_at').notNull(),
@@ -1868,23 +1867,6 @@ export const subscriptions = sqliteTable(
   ],
 )
 export type SubscriptionRow = typeof subscriptions.$inferSelect
-
-/**
- * What the follow check last saw of a followed novel, shared by all its followers: its newest
- * chapter and how many it had. A novel is checked at most once an hour.
- */
-export const novelWatches = sqliteTable(
-  'novel_watches',
-  {
-    mediaKey: text('media_key').primaryKey(),
-    lastChapterId: text('last_chapter_id'),
-    lastChapterTitle: text('last_chapter_title'),
-    chapterCount: integer('chapter_count').notNull(),
-    checkedAt: integer('checked_at').notNull(),
-  },
-  (table) => [index('novel_watches_checked_idx').on(table.checkedAt)],
-)
-export type NovelWatchRow = typeof novelWatches.$inferSelect
 
 export const readingCards = sqliteTable('reading_cards', {
   mediaKey: text('media_key').primaryKey(),

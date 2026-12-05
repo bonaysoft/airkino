@@ -105,13 +105,6 @@ export const queryKeys = {
     mine: ['notifications', 'mine'] as const,
   },
   subscriptions: (subject: string) => ['subscriptions', subject] as const,
-  novels: {
-    chart: (id: string, language: string) => ['novels', 'chart', id, language] as const,
-    search: (query: string, language?: string) => ['novels', 'search', query, language] as const,
-    details: (mediaKey: string, language?: string) => ['novels', 'details', mediaKey, language] as const,
-    chapters: (mediaKey: string) => ['novels', 'chapters', mediaKey] as const,
-    follows: ['novels', 'follows'] as const,
-  },
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,
     search: (query: string) => ['books', 'search', query] as const,

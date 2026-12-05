@@ -1,5 +1,5 @@
 export type MediaKind = 'movie' | 'tv'
-export type LibraryKind = MediaKind | 'music' | 'book' | 'novel'
+export type LibraryKind = MediaKind | 'music' | 'book'
 
 export interface MediaSearchItem {
   logoUrl?: string | null
@@ -136,82 +136,6 @@ export interface BookRating {
   scale: number
   votes: number
   url: string | null
-}
-
-/** The platforms a web novel can come from: where it first appeared and is updated (ADR 0018). */
-export const NOVEL_PLATFORMS = ['qidian', 'jjwxc'] as const
-export type NovelPlatform = (typeof NOVEL_PLATFORMS)[number]
-
-/** A serial still gaining chapters, or one its author finished. */
-export type NovelStatus = 'serializing' | 'finished'
-
-/** A web novel as a list shows it. `mediaKey` is `<platform>:novel:<id>`. */
-export interface NovelSearchItem {
-  mediaKey: string
-  platform: NovelPlatform
-  /** The platform's own id for the novel. */
-  id: string
-  title: string
-  author: string
-  coverUrl: string | null
-  synopsis: string
-  tags: string[]
-  status: NovelStatus | null
-  /** How many characters it runs to, as the platform counts them. */
-  words: number | null
-  /** The novel's page on its platform. */
-  url: string
-  /** The source page to credit when AirMeta enriches the metadata. */
-  attributionUrl?: string
-}
-
-export interface NovelCatalogueInput {
-  platform: NovelPlatform
-  genre?: string
-  status?: NovelStatus
-  page?: number
-}
-
-export interface NovelCataloguePage {
-  items: NovelSearchItem[]
-  page: number
-  totalPages: number
-}
-
-export interface NovelDetails extends NovelSearchItem {
-  status: NovelStatus
-  chapterCount: number | null
-  /** When the latest chapter came out. */
-  updatedAt: string | null
-  latestChapter: { id: string; title: string; publishedAt: string | null; url: string } | null
-}
-
-/** One chapter of a novel. Its text is read on its platform, at `url`. */
-export interface NovelChapter {
-  id: string
-  /** The volume (卷) it is in, when the novel has volumes. */
-  volume: string | null
-  title: string
-  words: number | null
-  publishedAt: string | null
-  /** Whether reading it is paid on its platform. */
-  vip: boolean
-  url: string
-}
-
-/** A novel the member follows for its new chapters (ADR 0018). */
-export interface NovelFollow {
-  mediaKey: string
-  platform: NovelPlatform
-  id: string
-  title: string
-  author: string
-  coverUrl: string | null
-  /** Chapters that appeared since the member last opened the novel. */
-  newChapters: number
-  /** When the novel turned finished, which ended the follow; null while it is followed. */
-  endedAt: string | null
-  followedAt: string
 }
 
 export type MediaDiscoverSort =
@@ -734,15 +658,10 @@ export type LibraryFilterKind = LibraryKind | 'all'
 export type LibraryFilterStatus = 'all' | 'saved' | 'unwatched' | 'watched'
 export const LIBRARY_MARK_ORDERS = ['savedAt desc', 'savedAt asc', 'watchedAt desc', 'watchedAt asc'] as const
 
-export type ReadingCard =
-  | ({ kind: 'book' } & Pick<
-      BookDetails,
-      'title' | 'coverUrl' | 'authors' | 'authorRefs' | 'authorIds' | 'firstPublishYear'
-    >)
-  | ({ kind: 'novel' } & Pick<
-      NovelSearchItem,
-      'title' | 'coverUrl' | 'author' | 'platform' | 'status' | 'attributionUrl'
-    >)
+export type ReadingCard = { kind: 'book' } & Pick<
+  BookDetails,
+  'title' | 'coverUrl' | 'authors' | 'authorRefs' | 'authorIds' | 'firstPublishYear'
+>
 
 export interface LibraryStateItem {
   mediaKey: string
@@ -1458,7 +1377,6 @@ export interface AppRuntimeConfig {
   tmdb: TmdbRuntimeConfig
   musicbrainz: MetadataSourceRuntimeConfig
   openlibrary: MetadataSourceRuntimeConfig
-  novelsEnabled: boolean
 }
 
 /** Optional providers that add to what the primary sources give (Admin › Metadata › Sources). */
@@ -2119,9 +2037,9 @@ export interface NeverGetEntry {
 export const REQUEST_FULFILMENT_STATES = ['waiting', 'failed'] as const
 /**
  * What a member can follow for new works (ADR 0022): an artist's albums, an author's books, a
- * series' seasons or a web novel's chapters.
+ * series' seasons.
  */
-export const SUBSCRIPTION_SUBJECTS = ['artist', 'author', 'series', 'novel'] as const
+export const SUBSCRIPTION_SUBJECTS = ['artist', 'author', 'series'] as const
 export type SubscriptionSubject = (typeof SUBSCRIPTION_SUBJECTS)[number]
 /** A follow tells the member of new works (`notify`), or requests them as the member (`auto`). */
 export const SUBSCRIPTION_MODES = ['notify', 'auto'] as const
@@ -2133,11 +2051,11 @@ export type SubscriptionScope = (typeof SUBSCRIPTION_SCOPES)[number]
 export const AUTHOR_FOLLOW_FORMATS = ['ebook', 'audiobook', 'both'] as const
 export type AuthorFollowFormat = (typeof AUTHOR_FOLLOW_FORMATS)[number]
 
-/** A member's follow of an artist, an author, a series or a web novel. */
+/** A member's follow of an artist, an author or a series. */
 export interface Subscription {
   id: string
   subject: SubscriptionSubject
-  /** The followed artist's, author's, series' or novel's media key. */
+  /** The followed artist's, author's or series' media key. */
   subjectKey: string
   mode: SubscriptionMode
   /** An automatic artist or author follow: which works it requests. */
@@ -2145,12 +2063,11 @@ export interface Subscription {
   /** An author follow: the formats each book is got in. */
   bookFormats: AuthorFollowFormat | null
   title: string
-  /** A novel's author. */
   subtitle: string | null
   imageUrl: string | null
-  /** New works (a novel's chapters) since the member last looked. */
+  /** New works since the member last looked. */
   newCount: number
-  /** When the subject ended (a novel turned finished), which ended the follow; null while it is followed. */
+  /** When the follow ended; null while it is followed. */
   endedAt: string | null
   createdAt: string
 }
@@ -2209,7 +2126,7 @@ export type RequestStage = (typeof REQUEST_STAGES)[number]
 export type RequestStatus = (typeof REQUEST_STATUSES)[number]
 
 /** What a user can request: a film, one season of a series, a book or an album. */
-export type RequestKind = Exclude<LibraryKind, 'novel'>
+export type RequestKind = LibraryKind
 
 export interface RequestDownload {
   id: string
@@ -3087,8 +3004,6 @@ export const NOTIFICATION_EVENTS = [
   'request-completed',
   'request-rejected',
   'new-episode',
-  'new-chapter',
-  'novel-finished',
   'new-book',
   'new-works',
   'fulfilment-failed',
@@ -3100,14 +3015,12 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number]
 
 /**
  * The events that can go to the member they concern, on the channel they bound: the one who made
- * the request, each member following the novel, or the member following the author, artist or series.
+ * the request, or the member following the author, artist or series.
  */
 export const MEMBER_NOTIFICATION_EVENTS = [
   'request-completed',
   'request-rejected',
   'new-episode',
-  'new-chapter',
-  'novel-finished',
   'new-book',
   'new-works',
   'download-failed',

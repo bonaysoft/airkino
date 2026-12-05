@@ -19,7 +19,6 @@ function useSubscriptionMutation<T, R>(mutationFn: (input: T) => Promise<R>) {
     onSettled: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ['subscriptions'] }),
-        client.invalidateQueries({ queryKey: queryKeys.novels.follows }),
         // Ending a follow withdraws its requests that have not started downloading; an author
         // page reads its follow with the requests.
         client.invalidateQueries({ queryKey: queryKeys.requests.root }),

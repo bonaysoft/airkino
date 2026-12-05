@@ -216,7 +216,7 @@ describe('requests', () => {
     fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dune' } })
     const movie = await within(dialog).findByRole('option', { name: /Dune: Part Two/ })
     expect(searchScopes).toEqual(['pick'])
-    expect(within(dialog).queryByRole('button', { name: /^People|^Artists|^Novels/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /^People|^Artists/ })).toBeNull()
     fireEvent.click(movie)
     expect(await screen.findByText('You have already requested this. It is waiting to be handled.')).toBeInTheDocument()
     expect(api.writes).toHaveLength(2)
