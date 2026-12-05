@@ -75,6 +75,8 @@ import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMediaSourcesRepo } from './adapters/repos/media-sources'
 import { createMediaSubscriptionsRepo } from './adapters/repos/media-subscriptions'
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
+import { createMusicArtistProfilesRepo } from './adapters/repos/music-artist-profiles'
+import { createMusicArtworkRepo } from './adapters/repos/music-artwork'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
@@ -151,6 +153,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   })
   const metadataAddons = createMetadataAddonsProvider(config.metadataOrigin)
   const musicArtwork = createDeezerArtwork(metadataCloud)
+  const musicArtworkRepo = createMusicArtworkRepo(db)
+  const musicArtistProfilesRepo = createMusicArtistProfilesRepo(db)
   const metadataSettingsRepo = createMetadataSettingsRepo(db, env.connectorCredentialsSecret)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
@@ -279,11 +283,15 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicProvider: withMusicArtwork(createMusicBrainzMusicProvider(config.metadataOrigin), {
       metadataCloud,
       musicArtwork,
+      musicArtworkRepo,
       metadataSettingsRepo,
       metadataAddons,
+      instanceSettingsRepo,
     }),
     artistProfile: artistProfileProvider,
+    musicArtistProfilesRepo,
     musicArtwork,
+    musicArtworkRepo,
     musicCharts: createDeezerCharts(metadataCloud),
     musicCountryCharts: createAppleMusicCharts(metadataCloud),
     spotifyCharts: createKworbCharts(metadataCloud),

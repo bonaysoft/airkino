@@ -10,6 +10,7 @@ import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/medi
 import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
+import { findAlbumArtwork } from './music-artwork'
 import { startSourceSongDownload } from './music-downloads'
 import { openMusicSources } from './music-sources'
 import { askOnce } from './musicbrainz-busy'
@@ -210,7 +211,8 @@ export async function fulfilAlbumFromSources(
  */
 export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, now: number): Promise<string[]> {
   const targets = await resolveMusicTargets(deps)
-  const artist = await deps.musicProvider.artist(targets, request.mediaKey)
+  // Skip eager cover lookups for every discography album; resolve only for new requests below.
+  const artist = await deps.musicProvider.artist(targets, request.mediaKey, { resolveCovers: false })
   const since = new Date(request.createdAt).toISOString().slice(0, 10)
   const wanted = artist.albums.filter(
     (album) => request.followScope === 'all' || Boolean(album.firstReleaseDate && album.firstReleaseDate >= since),
@@ -224,9 +226,23 @@ export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, n
       )
     ).map((item) => item.mediaKey),
   )
-  const made: string[] = []
+  const pending = []
   for (const album of wanted) {
     if (asked.has(album.mediaKey) || (await deps.musicLibraryRepo.findAlbum(album.mediaKey))) continue
+    pending.push(album)
+  }
+  const covers =
+    pending.length > 0
+      ? await findAlbumArtwork(
+          deps,
+          pending.map((album) => ({ key: album.mediaKey, title: album.title, artist: album.artist })),
+          false,
+          { now },
+        )
+      : new Map()
+  const made: string[] = []
+  for (const album of pending) {
+    const cover = covers.get(album.mediaKey)
     const created = await deps.requestsRepo.create({
       id: generateUuidV7(),
       requestedByUserId: request.requestedByUserId,
@@ -235,7 +251,7 @@ export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, n
       display: {
         title: album.title,
         year: album.releaseYear,
-        imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl ?? null,
+        imageUrl: cover?.thumbnailUrl ?? album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl ?? null,
       },
       createdAt: now,
       // The follow was approved, so what it brings is too.

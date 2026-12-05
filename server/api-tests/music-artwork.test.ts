@@ -1,10 +1,15 @@
 import { env } from 'cloudflare:test'
 import { createMetadataCloud } from '@server/adapters/gateways/metadata-cloud'
 import { createDeezerArtwork } from '@server/adapters/providers/deezer-artwork'
+import { createMusicArtistProfilesRepo } from '@server/adapters/repos/music-artist-profiles'
+import { createMusicArtworkRepo } from '@server/adapters/repos/music-artwork'
+import { app } from '@server/app'
+import { createDb } from '@server/db/client'
 import { findAlbumArtwork, findArtistArtwork, withMusicArtwork } from '@server/usecases/music-artwork'
 import type { MetadataRead, MetadataReadResult, MusicProvider } from '@server/usecases/ports'
 import type { MusicArtistSearchItem, MusicSongSearchItem } from '@shared/types'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sessionCookie, sessionInsert } from './sessions'
 
 const ART = { imageUrl: 'https://cdn/ok-1000.jpg', thumbnailUrl: 'https://cdn/ok-500.jpg' }
 
@@ -192,5 +197,253 @@ describe('pictures in music search', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const unknown = await offline.provider.searchSongs(targets, 'radiohead')
     expect(unknown.map((item) => item.coverUrl)).toEqual([caa, caa, null])
+  })
+})
+
+describe('kept music artwork and artist profiles in D1 [spec: music/artwork-kept]', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('persists resolved covers, photos and artist profiles in D1 so repeat library and artist views make 0 artwork/profile reads', async () => {
+    const db = createDb(env)
+    const artworkRepo = createMusicArtworkRepo(db)
+    const profilesRepo = createMusicArtistProfilesRepo(db)
+    const now = Date.now()
+
+    // Chunked D1 save + upsert on partial unique index (> SAVE_CHUNK = 9 rows).
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      subjectKey: `musicbrainz:release-group:chunk-${index}`,
+      status: 'found' as const,
+      imageUrl: `https://cdn/chunk-${index}-xl.jpg`,
+      thumbnailUrl: `https://cdn/chunk-${index}-500.jpg`,
+      checkedAt: now,
+      expiresAt: now + 60_000,
+    }))
+    await artworkRepo.save(many, now)
+    await artworkRepo.save([{ ...many[0]!, thumbnailUrl: 'https://cdn/chunk-0-updated.jpg' }], now + 100)
+    const loaded = await artworkRepo.find(many.map((row) => row.subjectKey))
+    expect(loaded.size).toBe(12)
+    expect(loaded.get('musicbrainz:release-group:chunk-0')?.thumbnailUrl).toBe('https://cdn/chunk-0-updated.jpg')
+
+    // Artist profile save + upsert.
+    const profileKey = 'musicbrainz:artist:00000000-0000-4000-8000-000000000099'
+    await profilesRepo.save(
+      {
+        artistKey: profileKey,
+        status: 'found',
+        backgroundUrl: 'https://fanart/bg-1.jpg',
+        photoUrl: null,
+        biography: { summary: 'Bio v1', url: 'https://en.wikipedia.org/wiki/Test' },
+        checkedAt: now,
+        expiresAt: now + 60_000,
+      },
+      now,
+    )
+    await profilesRepo.save(
+      {
+        artistKey: profileKey,
+        status: 'found',
+        backgroundUrl: 'https://fanart/bg-2.jpg',
+        photoUrl: 'https://fanart/p-2.jpg',
+        biography: { summary: 'Bio v2', url: 'https://en.wikipedia.org/wiki/Test' },
+        checkedAt: now + 10,
+        expiresAt: now + 60_000,
+      },
+      now + 10,
+    )
+    expect(await profilesRepo.get(profileKey)).toMatchObject({
+      backgroundUrl: 'https://fanart/bg-2.jpg',
+      photoUrl: 'https://fanart/p-2.jpg',
+      biography: { summary: 'Bio v2', url: 'https://en.wikipedia.org/wiki/Test' },
+    })
+
+    // End-to-end HTTP check against workerd + D1: library albums, library artists, and artist page.
+    const token = crypto.randomUUID()
+    const iso = new Date().toISOString()
+    const storageId = crypto.randomUUID()
+    const albumId = crypto.randomUUID()
+    const fileId = crypto.randomUUID()
+    const artistMbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    const albumMbid = 'b1392450-e666-3926-a536-22c65f834433'
+    const artistKey = `musicbrainz:artist:${artistMbid}`
+    const albumKey = `musicbrainz:release-group:${albumMbid}`
+
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO users
+          (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
+         VALUES (?, 'Member', ?, 'admin', 0, ?, ?, ?, ?, ?)`,
+      ).bind('artwork-kept-user', 'artwork@airkino.test', 'https://issuer.test', 'artwork-sub', iso, now, now),
+      sessionInsert(env.DB, 'artwork-kept-user', token),
+      env.DB.prepare(
+        `INSERT INTO storages
+          (id, name, kind, endpoint, bucket, region, credentials_encrypted, options_json, is_default, is_enabled, health_status, created_at, updated_at)
+         VALUES (?, 'Main', 's3', 'https://s3.test', 'media', 'auto', 'enc', '{}', 1, 1, 'online', ?, ?)`,
+      ).bind(storageId, now, now),
+      env.DB.prepare(
+        `INSERT INTO music_library_albums
+          (id, album_key, title, artist, artist_key, release_year, cover_url, genres_json, tracks_json, created_at, updated_at)
+         VALUES (?, ?, 'OK Computer', 'Radiohead', ?, '1997', 'https://caa/ok', '[]', '[]', ?, ?)`,
+      ).bind(albumId, albumKey, artistKey, now, now),
+      env.DB.prepare(
+        `INSERT INTO music_library_files
+          (id, album_id, disc_number, track_number, title, recording_key, duration_ms, format, storage_id, object_key, file_name, size_bytes, created_at)
+         VALUES (?, ?, 1, 1, 'Airbag', NULL, 284000, 'flac', ?, 'Music/Radiohead/OK Computer/01.flac', '01.flac', 1000, ?)`,
+      ).bind(fileId, albumId, storageId, now),
+    ])
+    const cookie = await sessionCookie(token)
+    const origin = 'https://airmeta-kept.airkino.test'
+    const artworkAndProfileReads: string[] = []
+
+    const read = async (input: string | URL, init?: RequestInit): Promise<Response> => {
+      const url = new URL(input.toString())
+      if (url.pathname === '/v1/batch') {
+        const { requests } = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
+        const responses = await Promise.all(
+          requests.map(async ({ path }) => {
+            const answer = await read(new URL(path, url.origin))
+            return { status: answer.status, body: await answer.json().catch(() => null) }
+          }),
+        )
+        return Response.json({ responses })
+      }
+      if (url.pathname === '/v1/providers') {
+        return Response.json({
+          providers: ['musicbrainz', 'coverartarchive', 'deezer', 'fanart', 'wikidata', 'wikipedia'].map((id) => ({
+            id,
+            basePath: `/v1/${id}`,
+          })),
+        })
+      }
+      if (url.pathname === `/v1/musicbrainz/artist/${artistMbid}`) {
+        return Response.json({
+          id: artistMbid,
+          name: 'Radiohead',
+          type: 'Group',
+          country: 'GB',
+          'life-span': { begin: '1991' },
+          genres: [],
+          relations: [
+            { type: 'free streaming', url: { resource: 'https://www.deezer.com/artist/399' } },
+            { type: 'wikidata', url: { resource: 'https://www.wikidata.org/wiki/Q44190' } },
+          ],
+        })
+      }
+      if (url.pathname === '/v1/musicbrainz/release-group') {
+        return Response.json({
+          'release-groups': [
+            {
+              id: albumMbid,
+              title: 'OK Computer',
+              'primary-type': 'Album',
+              'first-release-date': '1997-05-21',
+              'artist-credit': [{ name: 'Radiohead', artist: { id: artistMbid, name: 'Radiohead' } }],
+            },
+          ],
+        })
+      }
+      if (url.pathname.startsWith('/v1/deezer/search/album')) {
+        artworkAndProfileReads.push(url.pathname)
+        return Response.json({
+          data: [
+            {
+              title: 'OK Computer',
+              artist: { name: 'Radiohead' },
+              cover_xl: 'https://cdn/ok-1000.jpg',
+              cover_big: 'https://cdn/ok-500.jpg',
+            },
+          ],
+        })
+      }
+      if (url.pathname.startsWith('/v1/deezer/search/artist') || url.pathname === '/v1/deezer/artist/399') {
+        artworkAndProfileReads.push(url.pathname)
+        return Response.json(
+          url.pathname === '/v1/deezer/artist/399'
+            ? {
+                id: 399,
+                name: 'Radiohead',
+                nb_fan: 3e6,
+                picture_xl: 'https://cdn/rh-1000.jpg',
+                picture_big: 'https://cdn/rh-500.jpg',
+              }
+            : {
+                data: [
+                  {
+                    name: 'Radiohead',
+                    nb_fan: 3e6,
+                    picture_xl: 'https://cdn/rh-1000.jpg',
+                    picture_big: 'https://cdn/rh-500.jpg',
+                  },
+                ],
+              },
+        )
+      }
+      if (url.pathname === `/v1/fanart/music/${artistMbid}`) {
+        artworkAndProfileReads.push(url.pathname)
+        return Response.json({ artistbackground: [{ url: 'https://fanart/rh-wide.jpg', likes: '5' }] })
+      }
+      if (url.pathname === '/v1/wikidata/wiki/Special:EntityData/Q44190.json') {
+        artworkAndProfileReads.push(url.pathname)
+        return Response.json({ entities: { Q44190: { sitelinks: { enwiki: { title: 'Radiohead' } } } } })
+      }
+      if (url.pathname === '/v1/wikipedia/page/summary/Radiohead') {
+        artworkAndProfileReads.push(url.pathname)
+        return Response.json({
+          type: 'standard',
+          extract: 'Radiohead are an English rock band.',
+          content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Radiohead' } },
+        })
+      }
+      return new Response('not found', { status: 404 })
+    }
+    vi.stubGlobal('fetch', vi.fn(read))
+
+    const api = (path: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      headers.set('cookie', cookie)
+      if (init?.body) headers.set('content-type', 'application/json')
+      return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+        ...env,
+        AIRMETA_ORIGIN: origin,
+      })
+    }
+    await api('/api/media-sources', {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'musicbrainz', mode: 'managed', credentials: {}, options: {}, enabled: true }),
+    })
+
+    // First views resolve and persist covers, photo, fanart and Wikipedia biography.
+    const albums1 = (await (await api('/api/music-library/albums')).json()) as { items: { coverUrl: string }[] }
+    expect(albums1.items[0]?.coverUrl).toBe('https://cdn/ok-500.jpg')
+    const artists1 = (await (await api('/api/music-library/artists')).json()) as { items: { coverUrl: string }[] }
+    expect(artists1.items[0]?.coverUrl).toBe('https://cdn/rh-500.jpg')
+    const artistPage1 = (await (await api(`/api/catalog/artists/${encodeURIComponent(artistKey)}`)).json()) as {
+      photoUrl: string
+      backgroundUrl: string
+      biography: { summary: string } | null
+      albums: { coverArt: { frontThumbnailUrl: string } }[]
+    }
+    expect(artistPage1.photoUrl).toBe('https://cdn/rh-1000.jpg')
+    expect(artistPage1.backgroundUrl).toBe('https://fanart/rh-wide.jpg')
+    expect(artistPage1.biography?.summary).toBe('Radiohead are an English rock band.')
+    expect(artistPage1.albums[0]?.coverArt.frontThumbnailUrl).toBe('https://cdn/ok-500.jpg')
+    expect(artworkAndProfileReads.length).toBeGreaterThan(0)
+
+    // Repeat views of library albums, library artists, and the artist page make 0 cover/photo/profile reads!
+    artworkAndProfileReads.length = 0
+    const albums2 = (await (await api('/api/music-library/albums')).json()) as { items: { coverUrl: string }[] }
+    const artists2 = (await (await api('/api/music-library/artists')).json()) as { items: { coverUrl: string }[] }
+    const artistPage2 = (await (await api(`/api/catalog/artists/${encodeURIComponent(artistKey)}`)).json()) as {
+      photoUrl: string
+      backgroundUrl: string
+      biography: { summary: string } | null
+      albums: { coverArt: { frontThumbnailUrl: string } }[]
+    }
+    expect(albums2.items[0]?.coverUrl).toBe('https://cdn/ok-500.jpg')
+    expect(artists2.items[0]?.coverUrl).toBe('https://cdn/rh-500.jpg')
+    expect(artistPage2.photoUrl).toBe('https://cdn/rh-1000.jpg')
+    expect(artistPage2.backgroundUrl).toBe('https://fanart/rh-wide.jpg')
+    expect(artistPage2.biography?.summary).toBe('Radiohead are an English rock band.')
+    expect(artistPage2.albums[0]?.coverArt.frontThumbnailUrl).toBe('https://cdn/ok-500.jpg')
+    expect(artworkAndProfileReads).toEqual([])
   })
 })

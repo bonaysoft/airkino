@@ -726,6 +726,10 @@ export type ConnectorStatus = 'connected' | 'reauth_required' | 'error'
 export const MUSIC_SOURCE_STATUSES = ['connected', 'reauth_required', 'error'] as const
 export type MusicSourceStatus = (typeof MUSIC_SOURCE_STATUSES)[number]
 
+/** Whether resolved music artwork or an artist profile was found or remembered as missing until retry. */
+export const MUSIC_ARTWORK_STATUSES = ['found', 'missing'] as const
+export type MusicArtworkStatus = (typeof MUSIC_ARTWORK_STATUSES)[number]
+
 /**
  * What a sign-in attempt signs in. Only an administrator's music source signs in now: members link
  * a public profile instead, and their earlier sign-in attempts were dropped.

@@ -2,8 +2,12 @@ import type { ArchivedFile } from '@server/domain/media-file'
 import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
+import { ARTWORK_MISSING_RETRY_MS } from './music-artwork'
 import {
+  ARTWORK_BACKFILL_ALBUM_LIMIT,
+  ARTWORK_BACKFILL_ARTIST_LIMIT,
   albumArchiveFolder,
+  backfillMusicArtwork,
   backfillMusicFiles,
   getLibraryAlbum,
   indexArchivedMusicFile,
@@ -13,7 +17,16 @@ import {
   musicTrackAlbumKey,
   openLibraryTrack,
 } from './music-files'
-import type { MusicLibraryAlbumRecord, MusicLibraryFileRecord, MusicLibraryRepo, MusicLibraryTrackRow } from './ports'
+import type {
+  InstanceSettingsRepo,
+  MusicArtworkRecord,
+  MusicArtworkRepo,
+  MusicLibraryAlbumRecord,
+  MusicLibraryFileRecord,
+  MusicLibraryRepo,
+  MusicLibraryTrackRow,
+} from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -312,5 +325,247 @@ describe('music index', () => {
     await expect(openLibraryTrack(deps, 'secret', { trackId: 'missing', method: 'GET' })).rejects.toThrow(
       'Track not found',
     )
+  })
+
+  it('resolves library covers and photos on entry and lazily in one batch, then serves kept artwork with 0 reads [spec: music/artwork-kept]', async () => {
+    const NOW = Date.UTC(2026, 11, 5, 12)
+    const artworkRows = new Map<string, MusicArtworkRecord>()
+    const musicArtworkRepo: MusicArtworkRepo = {
+      async find(keys) {
+        return new Map(
+          keys.flatMap((key) => (artworkRows.has(key) ? [[key, artworkRows.get(key) as MusicArtworkRecord]] : [])),
+        )
+      },
+      async save(records) {
+        for (const record of records) artworkRows.set(record.subjectKey, record)
+      },
+    }
+    const albumCovers = vi.fn(async (items: { key: string }[]) =>
+      items.map((item) => ({
+        imageUrl: `https://cdn/${item.key}-xl.jpg`,
+        thumbnailUrl: `https://cdn/${item.key}-500.jpg`,
+      })),
+    )
+    const artistPhotos = vi.fn(async (items: { key: string }[]) =>
+      items.map((item) => ({
+        imageUrl: `https://cdn/${item.key}-xl.jpg`,
+        thumbnailUrl: `https://cdn/${item.key}-500.jpg`,
+      })),
+    )
+    const settings = new Map<string, string>()
+    const instanceSettingsRepo = {
+      async getMany(keys: string[]) {
+        return Object.fromEntries(
+          keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key) as string]] : [])),
+        )
+      },
+      async extendMetadataCooldown(until: number) {
+        settings.set('metadata_busy_until', String(until))
+      },
+    } as unknown as InstanceSettingsRepo
+
+    const secondKey = 'musicbrainz:release-group:00000000-0000-4000-8000-000000000002'
+    const base = fakeDeps(async (key) =>
+      key === ALBUM_KEY
+        ? album()
+        : album({
+            mediaKey: secondKey,
+            mbid: '00000000-0000-4000-8000-000000000002',
+            releaseGroupMbid: '00000000-0000-4000-8000-000000000002',
+            title: 'Kid A',
+            artist: 'Radiohead',
+            artists: [{ id: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', name: 'Radiohead', joinPhrase: '' }],
+          }),
+    )
+    const deps = {
+      ...base.deps,
+      musicArtworkRepo,
+      musicArtwork: { albumCovers, artistPhotos },
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['deezer'],
+        batch: async () => [],
+      },
+      instanceSettingsRepo,
+    } as unknown as Deps
+
+    // Album 1 enters the library: its cover and artist photo are resolved and kept immediately.
+    await indexArchivedMusicFile(deps, archived(), NOW)
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(artistPhotos).toHaveBeenCalledTimes(1)
+
+    // Viewing library albums and artists now makes 0 AirMeta reads.
+    albumCovers.mockClear()
+    artistPhotos.mockClear()
+    const firstAlbums = await listLibraryAlbums(deps, NOW + 1000)
+    const firstArtists = await listLibraryArtists(deps, NOW + 1000)
+    expect(firstAlbums[0]?.coverUrl).toBe(`https://cdn/${ALBUM_KEY}-500.jpg`)
+    expect(firstArtists[0]?.coverUrl).toBe(
+      'https://cdn/musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711-500.jpg',
+    )
+    expect(albumCovers).not.toHaveBeenCalled()
+    expect(artistPhotos).not.toHaveBeenCalled()
+
+    // Album 2 enters while AirMeta is cooling down: indexing succeeds without resolving artwork yet.
+    settings.set('metadata_busy_until', String(NOW + 60_000))
+    await indexArchivedMusicFile(deps, archived({ mediaKey: secondKey, objectKey: 'k/01.flac' }), NOW + 2000)
+    expect(albumCovers).not.toHaveBeenCalled()
+
+    // First view after cooldown resolves ONLY unknown Album 2 in one batch, then keeps it.
+    settings.clear()
+    const withSecond = await listLibraryAlbums(deps, NOW + 70_000)
+    expect(withSecond).toHaveLength(2)
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toEqual([{ key: secondKey, title: 'Kid A', artist: 'Radiohead' }])
+
+    // Repeat view makes 0 reads.
+    albumCovers.mockClear()
+    await listLibraryAlbums(deps, NOW + 80_000)
+    expect(albumCovers).not.toHaveBeenCalled()
+  })
+
+  it('bounds artwork backfill per run, skips fresh missing items, and yields to AirMeta cooldown', async () => {
+    const NOW = Date.UTC(2026, 11, 5, 12)
+    const artworkRows = new Map<string, MusicArtworkRecord>()
+    const musicArtworkRepo: MusicArtworkRepo = {
+      async find(keys) {
+        return new Map(
+          keys.flatMap((key) => (artworkRows.has(key) ? [[key, artworkRows.get(key) as MusicArtworkRecord]] : [])),
+        )
+      },
+      async save(records) {
+        for (const record of records) artworkRows.set(record.subjectKey, record)
+      },
+    }
+    const settings = new Map<string, string>()
+    const instanceSettingsRepo = {
+      async getMany(keys: string[]) {
+        return Object.fromEntries(
+          keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key) as string]] : [])),
+        )
+      },
+      async extendMetadataCooldown(until: number) {
+        settings.set('metadata_busy_until', String(until))
+      },
+    } as unknown as InstanceSettingsRepo
+
+    const total = ARTWORK_BACKFILL_ALBUM_LIMIT + 5
+    const base = fakeDeps(async (key) => {
+      const mbid = key.split(':').pop() ?? '00000000-0000-4000-8000-000000000000'
+      const idx = Number(mbid.split('-').pop())
+      return album({
+        mediaKey: key,
+        mbid,
+        releaseGroupMbid: mbid,
+        title: `Album ${idx}`,
+        artist: `Artist ${idx}`,
+        artists: [
+          { id: `11111111-1111-4111-8111-${String(idx).padStart(12, '0')}`, name: `Artist ${idx}`, joinPhrase: '' },
+        ],
+      })
+    })
+    for (let i = 0; i < total; i += 1) {
+      const mbid = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+      const key = `musicbrainz:release-group:${mbid}`
+      await indexArchivedMusicFile(base.deps, archived({ mediaKey: key, objectKey: `f/${i}.flac` }), NOW)
+    }
+
+    const albumCovers = vi.fn(async (items: { key: string }[]): Promise<(null | undefined)[]> => items.map(() => null))
+    const artistPhotos = vi.fn(async (items: { key: string }[]) =>
+      items.map((item) => ({
+        imageUrl: `https://cdn/${item.key}.jpg`,
+        thumbnailUrl: `https://cdn/${item.key}-500.jpg`,
+      })),
+    )
+    const deps = {
+      ...base.deps,
+      musicArtworkRepo,
+      musicArtwork: { albumCovers, artistPhotos },
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['deezer'],
+        batch: async () => [],
+      },
+      instanceSettingsRepo,
+    } as unknown as Deps
+
+    // During cooldown: 0 reads.
+    settings.set('metadata_busy_until', String(NOW + 60_000))
+    expect(await backfillMusicArtwork(deps, NOW)).toEqual({ albums: 0, artists: 0 })
+    expect(albumCovers).not.toHaveBeenCalled()
+    expect(artistPhotos).not.toHaveBeenCalled()
+
+    // After cooldown: bounded to ARTWORK_BACKFILL_ALBUM_LIMIT and ARTWORK_BACKFILL_ARTIST_LIMIT.
+    settings.clear()
+    expect(await backfillMusicArtwork(deps, NOW)).toEqual({
+      albums: ARTWORK_BACKFILL_ALBUM_LIMIT,
+      artists: ARTWORK_BACKFILL_ARTIST_LIMIT,
+    })
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toHaveLength(ARTWORK_BACKFILL_ALBUM_LIMIT)
+    expect(artistPhotos).toHaveBeenCalledTimes(1)
+    expect(artistPhotos.mock.calls[0]?.[0]).toHaveLength(ARTWORK_BACKFILL_ARTIST_LIMIT)
+
+    // Second run processes ONLY the remaining 5; the 25 'missing' albums are skipped until retry time.
+    albumCovers.mockClear()
+    artistPhotos.mockClear()
+    expect(await backfillMusicArtwork(deps, NOW + 1000)).toEqual({ albums: 5, artists: 5 })
+    expect(albumCovers.mock.calls[0]?.[0]).toHaveLength(5)
+    expect(artistPhotos.mock.calls[0]?.[0]).toHaveLength(5)
+
+    // Third run within retry window: nothing to do.
+    albumCovers.mockClear()
+    artistPhotos.mockClear()
+    expect(await backfillMusicArtwork(deps, NOW + 2000)).toEqual({ albums: 0, artists: 0 })
+    expect(albumCovers).not.toHaveBeenCalled()
+
+    // After missing retry window expires, missing albums are retried (still bounded).
+    expect(await backfillMusicArtwork(deps, NOW + ARTWORK_MISSING_RETRY_MS + 1000)).toEqual({
+      albums: ARTWORK_BACKFILL_ALBUM_LIMIT,
+      artists: 0,
+    })
+
+    // Stops between album batch and artist batch if album batch triggers cooldown.
+    artworkRows.clear()
+    albumCovers.mockImplementationOnce(async (items: { key: string }[]) => {
+      settings.set('metadata_busy_until', String(NOW + 60_000))
+      return items.map(() => undefined)
+    })
+    artistPhotos.mockClear()
+    expect(await backfillMusicArtwork(deps, NOW)).toEqual({ albums: ARTWORK_BACKFILL_ALBUM_LIMIT, artists: 0 })
+    expect(artistPhotos).not.toHaveBeenCalled()
+  })
+
+  it('skips backfillMusicFiles during cooldown and stops immediately on MetadataBusyError', async () => {
+    const NOW = Date.UTC(2026, 11, 5, 12)
+    const settings = new Map<string, string>()
+    const extendMetadataCooldown = vi.fn(async (until: number) => {
+      settings.set('metadata_busy_until', String(until))
+    })
+    const instanceSettingsRepo = {
+      async getMany(keys: string[]) {
+        return Object.fromEntries(
+          keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key) as string]] : [])),
+        )
+      },
+      extendMetadataCooldown,
+    } as unknown as InstanceSettingsRepo
+
+    const base = fakeDeps(async () => {
+      throw new MetadataBusyError(90)
+    })
+    base.unindexed.push(archived(), archived({ objectKey: 'second/01.flac' }))
+    const deps = { ...base.deps, instanceSettingsRepo } as unknown as Deps
+
+    // Active cooldown skips the entire backfill.
+    settings.set('metadata_busy_until', String(NOW + 60_000))
+    expect(await backfillMusicFiles(deps, NOW)).toEqual({ indexed: 0, failed: 0 })
+    expect(base.detailsSpy).not.toHaveBeenCalled()
+
+    // Mid-loop MetadataBusyError records cooldown and stops without trying the second file.
+    settings.clear()
+    expect(await backfillMusicFiles(deps, NOW)).toEqual({ indexed: 0, failed: 0 })
+    expect(base.detailsSpy).toHaveBeenCalledTimes(1)
+    expect(extendMetadataCooldown).toHaveBeenCalledWith(NOW + 90_000, NOW)
   })
 })

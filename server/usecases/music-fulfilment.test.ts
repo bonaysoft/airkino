@@ -3,10 +3,14 @@ import type { RecordingCandidate } from '@server/domain/music-match'
 import type { Env } from '@server/env'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
+import { withMusicArtwork } from './music-artwork'
 import { startSourceSongDownload } from './music-downloads'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
 import {
   type ImportedMusicTrack,
+  type MusicArtworkRecord,
+  type MusicArtworkRepo,
+  type MusicProvider,
   MusicProviderError,
   MusicResourceUnavailableError,
   type MusicSourceRecord,
@@ -468,5 +472,94 @@ describe('followed artists [spec: music/artist-follow]', () => {
     expect(f.requestsRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({ mediaKey: 'musicbrainz:release-group:old' }),
     )
+  })
+
+  it('reads no covers on repeat checks and only resolves covers for newly requested albums while advancing nextSearchAt [spec: music/followed-artist-quiet]', async () => {
+    const artworkRows = new Map<string, MusicArtworkRecord>()
+    const musicArtworkRepo: MusicArtworkRepo = {
+      async find(keys) {
+        return new Map(
+          keys.flatMap((key) => (artworkRows.has(key) ? [[key, artworkRows.get(key) as MusicArtworkRecord]] : [])),
+        )
+      },
+      async save(records) {
+        for (const record of records) artworkRows.set(record.subjectKey, record)
+      },
+    }
+    const albumCovers = vi.fn(async (albums: { key: string }[]) =>
+      albums.map((album) => ({
+        imageUrl: `https://cdn/${album.key}-xl.jpg`,
+        thumbnailUrl: `https://cdn/${album.key}-500.jpg`,
+      })),
+    )
+    const f = await fixture()
+    const createdRequests: RequestRecord[] = []
+    f.requestsRepo.listForRequester.mockImplementation(async () => createdRequests)
+    f.requestsRepo.create.mockImplementation(async (input: { id: string; mediaKey: string }) => {
+      const rec = request(input.mediaKey, { id: input.id })
+      createdRequests.push(rec)
+      return rec
+    })
+    const artworkDeps = {
+      musicArtworkRepo,
+      musicArtwork: { albumCovers, artistPhotos: vi.fn() } as never,
+      metadataCloud: {
+        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+        providers: async () => ['deezer'],
+        batch: async () => [],
+      } as never,
+    }
+    const deps = {
+      ...f.deps,
+      ...artworkDeps,
+      musicProvider: withMusicArtwork(f.deps.musicProvider as unknown as MusicProvider, artworkDeps),
+    } as unknown as Deps
+
+    const follow = request(`musicbrainz:artist:${ARTIST}`, { follow: true, followScope: 'new' })
+
+    // First check: resolves ONLY the newly wanted album cover ('new'), NOT the older album ('old'),
+    // saves the resolved cover, and advances nextSearchAt by 24 h.
+    const first = await fulfilFollowedArtist(deps, follow, NOW)
+    expect(first).toHaveLength(1)
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toEqual([
+      expect.objectContaining({ key: 'musicbrainz:release-group:new', title: 'New' }),
+    ])
+    expect(f.requestsRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mediaKey: 'musicbrainz:release-group:new',
+        display: expect.objectContaining({ imageUrl: 'https://cdn/musicbrainz:release-group:new-500.jpg' }),
+      }),
+    )
+    expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
+      follow.id,
+      expect.objectContaining({ lastSearchedAt: NOW, nextSearchAt: NOW + 24 * 60 * 60 * 1000 }),
+      NOW,
+    )
+
+    // Second check 24 h later: 0 cover reads, and nextSearchAt advances another 24 h.
+    albumCovers.mockClear()
+    f.requestsRepo.setFulfilment.mockClear()
+    const dayLater = NOW + 24 * 60 * 60 * 1000
+    const second = await fulfilFollowedArtist(deps, follow, dayLater)
+    expect(second).toEqual([])
+    expect(albumCovers).not.toHaveBeenCalled()
+    expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
+      follow.id,
+      expect.objectContaining({ lastSearchedAt: dayLater, nextSearchAt: dayLater + 24 * 60 * 60 * 1000 }),
+      dayLater,
+    )
+
+    // Even for another follower whose check creates a request for the already-kept album: 0 cover reads.
+    createdRequests.length = 0
+    const otherFollow = request(`musicbrainz:artist:${ARTIST}`, {
+      id: 'request-2',
+      requestedByUserId: 'member-2',
+      follow: true,
+      followScope: 'new',
+    })
+    const third = await fulfilFollowedArtist(deps, otherFollow, dayLater)
+    expect(third).toHaveLength(1)
+    expect(albumCovers).not.toHaveBeenCalled()
   })
 })
