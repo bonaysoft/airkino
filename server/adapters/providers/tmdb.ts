@@ -1,3 +1,4 @@
+import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type { MediaSchedule } from '@server/domain/calendar'
 import type {
   ImdbTitle,
@@ -237,9 +238,8 @@ interface TmdbGenreResponse {
 }
 
 export const TMDB_API_BASE = 'https://api.themoviedb.org/3'
-const SUMMARY_EDGE_CACHE_TTL_SECONDS = 3600
-const GENRES_EDGE_CACHE_TTL_SECONDS = 86400
-const SCHEDULE_EDGE_CACHE_TTL_SECONDS = 300
+// TMDB's genre lists change about once a year; each isolate reads one per address, kind and language a day.
+const GENRES_TTL_MS = 24 * 60 * 60 * 1000
 const ANIMATION_GENRE_ID = 16
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 const TMDB_WEB_BASE = 'https://www.themoviedb.org'
@@ -392,10 +392,7 @@ export async function getMediaSummary(
   const url = new URL(`${target.baseUrl}/${endpoint}/${id}`)
   url.searchParams.set('language', language)
 
-  const [response, genres] = await Promise.all([
-    fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS),
-    listGenreMap(target, kind, language),
-  ])
+  const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
   const payload = (await response.json()) as TmdbDetailsResponse
   const item = toMediaSearchItem({ ...payload, media_type: kind }, genres)
   if (!item) throw new Error('TMDB summary response is missing required media fields.')
@@ -427,17 +424,46 @@ export async function discoverMedia(source: TmdbClientTarget, input: MediaDiscov
   return readCatalogPage(target, url, input.language, input.kind)
 }
 
-export async function listMediaGenres(
+interface GenreListEntry {
+  genres: Promise<MediaGenre[]>
+  expiresAt: number
+}
+
+// Reference data kept in isolate memory: callers that ask at the same time share one read.
+const genreLists = new Map<string, GenreListEntry>()
+
+/** Forgets every remembered genre list; for tests. */
+export function resetTmdbGenreLists() {
+  genreLists.clear()
+}
+
+/** TMDB's genres for a kind in a language, read at most once a day per address, kind and language. */
+export function listMediaGenres(
   source: TmdbClientTarget,
   kind: MediaKind,
   language: string,
+  now: () => number = Date.now,
 ): Promise<MediaGenre[]> {
   const target = toTarget(source)
+  const key = `${target.baseUrl}|${kind}|${language}`
+  const remembered = genreLists.get(key)
+  if (remembered && remembered.expiresAt > now()) return remembered.genres
+  const genres = readMediaGenres(target, kind, language)
+  const entry = { genres, expiresAt: now() + GENRES_TTL_MS }
+  genreLists.set(key, entry)
+  // A failed read is not remembered: the next caller asks again.
+  genres.catch(() => {
+    if (genreLists.get(key) === entry) genreLists.delete(key)
+  })
+  return genres
+}
+
+async function readMediaGenres(target: TmdbClientTarget, kind: MediaKind, language: string): Promise<MediaGenre[]> {
   const endpoint = kind === 'movie' ? 'movie' : 'tv'
   const url = new URL(`${target.baseUrl}/genre/${endpoint}/list`)
   url.searchParams.set('language', language)
 
-  const response = await fetchTmdb(target, url, GENRES_EDGE_CACHE_TTL_SECONDS)
+  const response = await fetchTmdb(target, url)
   const payload = (await response.json()) as TmdbGenreResponse
   return (payload.genres ?? [])
     .filter((genre): genre is { id: number; name: string } => Boolean(genre.id && genre.name))
@@ -472,15 +498,16 @@ export async function getMediaDetails(
   )
   url.searchParams.set('include_image_language', `${language.slice(0, 2)},en,null`)
 
-  const [response, genres] = await Promise.all([fetchTmdb(target, url), listGenreMap(target, kind, language)])
-  const payload = await withOriginalLanguageLogos(
-    target,
-    endpoint,
-    id,
-    (await response.json()) as TmdbDetailsResponse,
-    language,
-    source.localizedArtwork,
-  )
+  // The genre list is read only once the title was: a busy AirMeta is asked once per title.
+  const response = await fetchTmdb(target, url)
+  const [payload, genres] = await Promise.all([
+    response
+      .json()
+      .then((body) =>
+        withOriginalLanguageLogos(target, endpoint, id, body as TmdbDetailsResponse, language, source.localizedArtwork),
+      ),
+    listGenreMap(target, kind, language),
+  ])
   const details = toMediaDetails(kind, payload, genres, watchRegion, undefined, language, source.localizedArtwork)
   if (kind !== 'movie') return details
 
@@ -523,6 +550,7 @@ export async function getCollection(
   } catch (cause) {
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
+  await throwIfMetadataBusy(response)
   if (response.status === 404) {
     await response.body?.cancel()
     return null
@@ -576,7 +604,7 @@ async function getDirectedFilms(
 export async function getImdbId(source: TmdbClientTarget, kind: MediaKind, id: number): Promise<string | null> {
   const target = toTarget(source)
   const url = new URL(`${target.baseUrl}/${kind === 'movie' ? 'movie' : 'tv'}/${id}/external_ids`)
-  const response = await fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS)
+  const response = await fetchTmdb(target, url)
   const payload = (await response.json()) as { imdb_id?: string | null }
   return payload.imdb_id?.trim() || null
 }
@@ -601,6 +629,7 @@ export async function getList(
     } catch (cause) {
       throw new ResourceUpstreamError('TMDB request failed.', { cause })
     }
+    await throwIfMetadataBusy(response)
     if (response.status === 404) return null
     if (!response.ok) throw new ResourceUpstreamError(`TMDB request failed: ${response.status}`)
     const payload = (await response.json()) as {
@@ -637,7 +666,7 @@ export async function findByImdbId(source: TmdbClientTarget, imdbId: string): Pr
   const url = new URL(`${target.baseUrl}/find/${encodeURIComponent(imdbId)}`)
   url.searchParams.set('external_source', 'imdb_id')
   url.searchParams.set('language', 'en-US')
-  const response = await fetchTmdb(target, url, SUMMARY_EDGE_CACHE_TTL_SECONDS)
+  const response = await fetchTmdb(target, url)
   const payload = (await response.json()) as { movie_results?: TmdbFindResult[]; tv_results?: TmdbFindResult[] }
   const movie = payload.movie_results?.find((item) => item.id)
   if (movie?.id) {
@@ -857,7 +886,7 @@ export async function getMediaSchedule(
   url.searchParams.set('language', language)
   if (kind === 'movie') url.searchParams.set('append_to_response', 'release_dates')
 
-  const payload = (await (await fetchTmdb(target, url, SCHEDULE_EDGE_CACHE_TTL_SECONDS)).json()) as TmdbDetailsResponse
+  const payload = (await (await fetchTmdb(target, url)).json()) as TmdbDetailsResponse
   const heading = parseScheduleHeader(kind, payload)
 
   if (kind === 'movie') {
@@ -1084,20 +1113,18 @@ async function readScheduledEpisodes(
     [...seasonNumbers.map((number) => `season/${number}`), 'external_ids'].join(','),
   )
 
-  const payload = (await (await fetchTmdb(target, url, SCHEDULE_EDGE_CACHE_TTL_SECONDS)).json()) as Record<
-    string,
-    TmdbSeasonDetailsResponse | undefined
-  >
+  const payload = (await (await fetchTmdb(target, url)).json()) as Record<string, TmdbSeasonDetailsResponse | undefined>
   return parseSeasonEpisodes(payload, seasonNumbers)
 }
 
-async function fetchTmdb(target: TmdbClientTarget, url: URL, edgeCacheTtl?: number): Promise<Response> {
+async function fetchTmdb(target: TmdbClientTarget, url: URL): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey, edgeCacheTtl))
+    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey))
   } catch (cause) {
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
+  await throwIfMetadataBusy(response)
 
   if (!response.ok) {
     await response.body?.cancel()
@@ -1107,7 +1134,7 @@ async function fetchTmdb(target: TmdbClientTarget, url: URL, edgeCacheTtl?: numb
   return response
 }
 
-function tmdbRequestOptions(apiKey?: string, edgeCacheTtl?: number) {
+function tmdbRequestOptions(apiKey?: string) {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   }
@@ -1116,10 +1143,6 @@ function tmdbRequestOptions(apiKey?: string, edgeCacheTtl?: number) {
   }
   return {
     headers,
-    // TMDB metadata is public and changes rarely; edge-caching the per-item
-    // summary and genre lookups absorbs the N-requests-per-library-page fan-out.
-    // The cf options are ignored outside the Workers runtime.
-    ...(edgeCacheTtl ? { cf: { cacheTtl: edgeCacheTtl, cacheEverything: true } } : {}),
     signal: AbortSignal.timeout(10_000),
   }
 }
@@ -1583,6 +1606,7 @@ export const tmdbMediaProvider: MediaProvider = {
   async probe(target) {
     const { baseUrl, auth } = toTarget(target)
     const response = await fetch(`${baseUrl}/configuration`, tmdbRequestOptions(auth?.apiKey))
+    await throwIfMetadataBusy(response)
     if (!response.ok) throw new Error(`TMDB request failed: ${response.status}`)
   },
 }

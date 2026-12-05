@@ -1,3 +1,4 @@
+import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type { MetadataCloud, NovelChapterListsReader, NovelProvider } from '@server/usecases/ports'
 import { NovelProviderError } from '@server/usecases/ports'
 import { novelChapterUrl } from '@shared/novels'
@@ -22,6 +23,7 @@ async function read<T>(url: string): Promise<T> {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null)
   if (!response) throw new NovelProviderError('The novel platform could not be reached.', 502)
+  await throwIfMetadataBusy(response)
   if (!response.ok) {
     await response.body?.cancel()
     if (response.status === 404) throw new NovelProviderError('Novel not found.', 404)

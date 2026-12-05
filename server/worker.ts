@@ -17,6 +17,7 @@ import { type ConnectorLoginPollMessage, processConnectorLoginPoll } from '@serv
 import { type ConnectorSyncMessage, processConnectorSyncJob } from '@server/usecases/connectors'
 import { type DownloadReconciliationMessage, processDownloadReconciliation } from '@server/usecases/downloads'
 import { type ImportListSyncMessage, syncImportList } from '@server/usecases/import-lists'
+import { metadataCooldownGate, metadataCooldownUntil, noteMetadataBusy } from '@server/usecases/metadata-cooldown'
 import { deliverNotification, type NotificationDeliveryMessage } from '@server/usecases/notifications'
 import { fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, type StorageScanMessage } from '@server/usecases/storage-scans'
@@ -56,9 +57,11 @@ export default {
     ctx.waitUntil(
       resolveBackgroundEnv(rawEnv).then((env) => {
         if (!env) return
+        const deps = createDeps(env)
         return runCronTasks(
-          createDeps(env).backgroundTasksRepo,
+          deps.backgroundTasksRepo,
           backgroundTaskAction(env),
+          metadataCooldownGate(deps),
           controller.cron === FREQUENT_CRON ? 'frequent' : 'maintenance',
         )
       }),
@@ -73,8 +76,15 @@ export default {
     for (const message of batch.messages) {
       const trace = continueTrace(message.body)
       const tracedDeps = createDeps(env, trace)
+      if (readsMetadata(message.body) && (await deferWhileMetadataBusy(env, tracedDeps, message))) continue
       if ('type' in message.body && message.body.type === 'background_task') {
-        await runManualTask(tracedDeps.backgroundTasksRepo, backgroundTaskAction(env), message.body, trace)
+        await runManualTask(
+          tracedDeps.backgroundTasksRepo,
+          backgroundTaskAction(env),
+          metadataCooldownGate(tracedDeps),
+          message.body,
+          trace,
+        )
         message.ack()
         continue
       }
@@ -111,6 +121,7 @@ export default {
           await fulfilRequest(tracedDeps, env, message.body.requestId)
           message.ack()
         } catch (error) {
+          if (await deferWhileMetadataBusy(env, tracedDeps, message, error)) continue
           console.error(
             JSON.stringify({
               event: 'request.fulfilment.failed',
@@ -136,6 +147,7 @@ export default {
             )
           message.ack()
         } catch (error) {
+          if (await deferWhileMetadataBusy(env, tracedDeps, message, error)) continue
           console.error(
             JSON.stringify({
               event: 'import_list.sync.failed',
@@ -170,6 +182,7 @@ export default {
           }
           message.ack()
         } catch (error) {
+          if (await deferWhileMetadataBusy(env, tracedDeps, message, error)) continue
           console.error(
             JSON.stringify({
               event: 'storage.scan.failed',
@@ -213,6 +226,7 @@ export default {
           if (retryAfterSeconds) message.retry({ delaySeconds: retryAfterSeconds })
           else message.ack()
         } catch (error) {
+          if (await deferWhileMetadataBusy(env, tracedDeps, message, error)) continue
           console.error(
             JSON.stringify({
               event: 'connector.sync.job.failed',
@@ -241,6 +255,32 @@ async function resolveBackgroundEnv(rawEnv: RawEnv): Promise<Env | undefined> {
   if (env.PUBLIC_APP_ORIGIN) return env
   console.warn(JSON.stringify({ event: 'instance.origin.unknown' }))
   return undefined
+}
+
+// The messages whose work reads AirMeta.
+const METADATA_MESSAGES = new Set<string>(['request_fulfilment', 'import_list_sync', 'storage_scan', 'connector_sync'])
+
+function readsMetadata(message: QueueMessage) {
+  return 'type' in message && METADATA_MESSAGES.has(message.type)
+}
+
+/**
+ * While AirMeta cools down (or when `error` is it saying it is busy), sends the message again for
+ * when the cooldown ends and acks this delivery, so the wait spends none of the queue's retries.
+ */
+async function deferWhileMetadataBusy(
+  env: Env,
+  deps: ReturnType<typeof createDeps>,
+  message: Message<QueueMessage>,
+  error?: unknown,
+): Promise<boolean> {
+  const now = Date.now()
+  if (error !== undefined && !(await noteMetadataBusy(deps, error, now))) return false
+  const until = await metadataCooldownUntil(deps, now)
+  if (until === null) return false
+  await env.MEDIA_DOWNLOAD_DISPATCH.send(message.body, { delaySeconds: Math.ceil((until - now) / 1000) })
+  message.ack()
+  return true
 }
 
 function isConnectorSyncMessage(message: QueueMessage): message is ConnectorSyncMessage {

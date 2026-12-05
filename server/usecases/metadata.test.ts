@@ -457,6 +457,8 @@ describe('metadata preferences', () => {
       airTimes: {
         airTimes: vi.fn(async () => new Map([['s1e1', '2026-12-08T01:00:00.000Z']])),
       },
+      // AirMeta is not cooling down.
+      instanceSettingsRepo: { getMany: async () => ({}) },
     } as never as Deps
 
     await refreshLibraryMetadata(withCalendar, 'secret', new Date('2026-12-04T00:00:00.000Z'))

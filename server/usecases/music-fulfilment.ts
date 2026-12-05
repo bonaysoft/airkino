@@ -12,7 +12,7 @@ import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { startSourceSongDownload } from './music-downloads'
 import { openMusicSources } from './music-sources'
-import { askWhileBusy } from './musicbrainz-busy'
+import { askOnce } from './musicbrainz-busy'
 import { notifyDownloadCompleted } from './notifications'
 import {
   type DownloadRecord,
@@ -82,19 +82,19 @@ export async function fulfilSongRequest(
 
 /**
  * The recording, with the album it is filed under: the one MusicBrainz lists it on first by the
- * album rules. `busy` when MusicBrainz stays busy.
+ * album rules. `busy` when MusicBrainz cannot answer now.
  */
 async function wantedSong(
   deps: Deps,
   targets: MusicSourceTargets,
   recordingMbid: string,
 ): Promise<WantedSong | null | 'busy'> {
-  const recording = await askWhileBusy(() =>
+  const recording = await askOnce(() =>
     deps.musicProvider.recording(targets, buildMusicBrainzMediaKey('recording', recordingMbid)),
   )
   if (!recording) return 'busy'
   const artists = recording.artists.map((artist) => artist.name)
-  const candidates = await askWhileBusy(() =>
+  const candidates = await askOnce(() =>
     deps.musicProvider.findRecordings(targets, { title: recording.title, artist: artists[0] ?? null }),
   )
   if (!candidates) return 'busy'
@@ -135,7 +135,7 @@ export async function fulfilAlbumFromSources(
   interval: number,
 ): Promise<MusicFulfilment> {
   const targets = await resolveMusicTargets(deps)
-  const album = await askWhileBusy(() => deps.musicProvider.details(targets, request.mediaKey))
+  const album = await askOnce(() => deps.musicProvider.details(targets, request.mediaKey))
   if (!album) return later(deps, request, now)
   const albumKey = buildMusicBrainzMediaKey('release-group', album.releaseGroupMbid)
   const albumArtists = album.artists.map((artist) => artist.name)

@@ -15,7 +15,6 @@ import {
   searchNovels,
   unfollowNovel,
 } from '@/lib/api'
-import { ApiError } from '@/lib/api/client'
 import { queryKeys } from '@/lib/query-keys'
 import { useAppRuntimeConfig } from './use-admin-queries'
 
@@ -50,7 +49,6 @@ export function useNovelCharts(ids: readonly NovelChartId[]) {
       queryKey: queryKeys.novels.chart(id, i18n.language),
       queryFn: ({ signal }) => getNovelChart(id, i18n.language, signal),
       staleTime: FIVE_MINUTES,
-      retry: (failures: number, error: Error) => failures < 1 && !(error instanceof ApiError && error.status === 404),
     })),
   })
 }

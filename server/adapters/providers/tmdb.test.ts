@@ -1,7 +1,77 @@
+import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createTmdbMediaProvider, tmdbMediaProvider } from './tmdb'
+import { createTmdbMediaProvider, listMediaGenres, resetTmdbGenreLists, tmdbMediaProvider } from './tmdb'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetTmdbGenreLists()
+})
+
+describe('TMDB genre lists', () => {
+  const airmeta = { baseUrl: 'https://airmeta.tftt.cc/v1/tmdb', language: 'en-US' }
+  const genres = { genres: [{ id: 18, name: 'Drama' }] }
+  const title = (id: number) => ({ id, title: `Film ${id}`, name: `Series ${id}`, genre_ids: [18] })
+
+  function stub() {
+    const fetch = vi.fn(async (input: string | URL) => {
+      const url = new URL(input.toString())
+      return Response.json(url.pathname.includes('/genre/') ? genres : title(Number(url.pathname.split('/').pop())))
+    })
+    vi.stubGlobal('fetch', fetch)
+    const genreReads = () =>
+      fetch.mock.calls.map(([input]) => new URL(input.toString())).filter((url) => url.pathname.includes('/genre/'))
+    return { fetch, genreReads }
+  }
+
+  it('reads each list once per address, kind and language, even when many results ask at once', async () => {
+    const { genreReads } = stub()
+    const items = await Promise.all(
+      Array.from({ length: 12 }, (_, index) => tmdbMediaProvider.summary(airmeta, 'movie', index + 1)),
+    )
+    expect(items.every((item) => item.genres?.includes('Drama'))).toBe(true)
+    await tmdbMediaProvider.summary(airmeta, 'movie', 99)
+    expect(genreReads().map((url) => `${url.pathname}?${url.searchParams}`)).toEqual([
+      '/v1/tmdb/genre/movie/list?language=en-US',
+    ])
+
+    await Promise.all([
+      tmdbMediaProvider.summary({ ...airmeta, language: 'zh-CN' }, 'movie', 1),
+      tmdbMediaProvider.summary({ ...airmeta, language: 'zh-CN' }, 'movie', 2),
+      tmdbMediaProvider.summary(airmeta, 'tv', 3),
+      tmdbMediaProvider.summary({ ...airmeta, baseUrl: 'https://api.themoviedb.org/3' }, 'movie', 4),
+    ])
+    expect(genreReads().map((url) => `${url.origin}${url.pathname}?${url.searchParams}`)).toEqual([
+      'https://airmeta.tftt.cc/v1/tmdb/genre/movie/list?language=en-US',
+      'https://airmeta.tftt.cc/v1/tmdb/genre/movie/list?language=zh-CN',
+      'https://airmeta.tftt.cc/v1/tmdb/genre/tv/list?language=en-US',
+      'https://api.themoviedb.org/3/genre/movie/list?language=en-US',
+    ])
+  })
+
+  it('reads a list again after a day, and after a failed read', async () => {
+    const { fetch, genreReads } = stub()
+    let now = 0
+    fetch.mockResolvedValueOnce(new Response(null, { status: 502 }))
+    await expect(listMediaGenres(airmeta, 'movie', 'en-US', () => now)).rejects.toThrow('TMDB request failed: 502')
+    await listMediaGenres(airmeta, 'movie', 'en-US', () => now)
+    now = 23 * 60 * 60 * 1000
+    await listMediaGenres(airmeta, 'movie', 'en-US', () => now)
+    expect(genreReads()).toHaveLength(2)
+    now = 25 * 60 * 60 * 1000
+    await listMediaGenres(airmeta, 'movie', 'en-US', () => now)
+    expect(genreReads()).toHaveLength(3)
+  })
+})
+
+describe('TMDB through a busy AirMeta [spec: title/metadata-busy]', () => {
+  it('turns a 429 into the busy error with its Retry-After, asking once', async () => {
+    const fetch = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '42' } }))
+    vi.stubGlobal('fetch', fetch)
+    const source = { baseUrl: 'https://airmeta.tftt.cc/v1/tmdb', language: 'en-US' }
+    await expect(tmdbMediaProvider.collection(source, 10)).rejects.toEqual(new MetadataBusyError(42))
+    expect(fetch).toHaveBeenCalledOnce()
+  })
+})
 
 describe('TMDB request boundaries', () => {
   it("reads a title's IMDb id from its external ids, and null when TMDB has none", async () => {
@@ -579,7 +649,8 @@ describe('TMDB release schedule', () => {
     expect(url.toString()).toBe(
       'https://api.themoviedb.org/3/movie/101?language=zh-CN&append_to_response=release_dates',
     )
-    expect(init.cf).toEqual({ cacheTtl: 300, cacheEverything: true })
+    // A Worker-to-Worker fetch is not cached by cf.cacheTtl; AirMeta caches itself.
+    expect(init.cf).toBeUndefined()
   })
 
   it('places a film without regional dates on its primary release date', async () => {

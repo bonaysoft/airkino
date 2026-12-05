@@ -310,6 +310,8 @@ describe('calendar entries', () => {
     let batched = 0
     const withBatch = {
       ...withTvmaze,
+      // AirMeta is not cooling down.
+      instanceSettingsRepo: { getMany: async () => ({}) },
       mediaProvider: {
         ...deps.mediaProvider,
         schedules: async () => {

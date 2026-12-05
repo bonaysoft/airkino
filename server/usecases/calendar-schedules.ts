@@ -4,6 +4,7 @@ import type { CalendarRange, MediaKind } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { addonSources } from './metadata-addon-state'
+import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import type { CalendarScheduleRecord, SourceTarget } from './ports'
 
 const FRESH_MS = 6 * 60 * 60 * 1000
@@ -167,6 +168,8 @@ export async function warmCalendarSchedules(
   let failed = 0
   for (const language of languages) {
     if (remaining <= 0) break
+    // A batch AirMeta refused for budget holds the cooldown; the next pass warms the rest.
+    if ((await metadataCooldownUntil(deps, Date.now())) !== null) break
     const langSource = language === source.language ? source : { ...source, language }
     const requests = buildScheduleReads(langSource, titles, [current, next])
     const cached = await deps.calendarSchedulesRepo
@@ -200,12 +203,15 @@ export async function warmCalendarSchedules(
 export async function warmCalendarTitle(deps: Deps, userId: string, title: ScheduleTitle): Promise<void> {
   if (!deps.calendarSchedulesRepo) return
   try {
+    // Background work: it leaves AirMeta alone while it is cooling down.
+    if ((await metadataCooldownUntil(deps, Date.now())) !== null) return
     const source = await resolveSourceTarget(deps, 'tmdb', { userId })
     const now = Date.now()
     const current = quarterContaining(new Date(now).toISOString().slice(0, 10))
     const reads = buildScheduleReads(source, [title], [current])
     await fetchAndSaveSchedules(deps, source, reads, current, now, now - RETAIN_MS)
   } catch (error) {
+    if (await noteMetadataBusy(deps, error, Date.now())) return
     logCacheFailure('write', error)
   }
 }
@@ -296,7 +302,14 @@ async function attachAirTimes(
     candidates.map(async (record) => {
       const ids = record.schedule.externalIds
       if (!ids) return
-      const allTimes = await deps.airTimes.airTimes(baseUrl, ids)
+      let allTimes: Map<string, string>
+      try {
+        allTimes = await deps.airTimes.airTimes(baseUrl, ids)
+      } catch (error) {
+        // Air times are an extra: while AirMeta is busy the schedule shows without them.
+        if (await noteMetadataBusy(deps, error, Date.now())) return
+        throw error
+      }
       const airTimes: Record<string, string> = {}
       for (const episode of record.schedule.episodes) {
         const key = episodeKey(episode.seasonNumber, episode.episodeNumber)

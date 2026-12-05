@@ -1,3 +1,4 @@
+import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type {
   AddonTarget,
   BangumiSubject,
@@ -10,8 +11,6 @@ import type { MediaExternalRating } from '@shared/types'
 
 // Bangumi asks every client to name itself.
 const BANGUMI_USER_AGENT = 'airkino/1.0 (https://github.com/bonaysoft/airkino)'
-// Scores and art change slowly, and OMDb's free key allows 1,000 reads a day.
-const EDGE_CACHE_TTL_SECONDS = 24 * 60 * 60
 
 interface OmdbResponse {
   Response?: string
@@ -53,13 +52,11 @@ async function readJson<T>(provider: string, url: URL | string, init: RequestIni
       ...init,
       headers: { Accept: 'application/json', ...init.headers },
       signal: AbortSignal.timeout(10_000),
-      ...(init.method && init.method !== 'GET'
-        ? {}
-        : { cf: { cacheTtl: EDGE_CACHE_TTL_SECONDS, cacheEverything: true } }),
-    } as RequestInit)
+    })
   } catch (cause) {
     throw new ResourceUpstreamError(`${provider} request failed.`, { cause })
   }
+  await throwIfMetadataBusy(response)
   if (!response.ok) {
     const body = await response.text().catch(() => '')
     throw new ResourceUpstreamError(`${provider} request failed: ${response.status}${errorDetail(body)}`)

@@ -3,7 +3,7 @@ import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
-import { askWhileBusy, sleep } from './musicbrainz-busy'
+import { askOnce } from './musicbrainz-busy'
 
 /** How many songs one run looks up; MusicBrainz answers about one a second. */
 const MATCH_BATCH = 50
@@ -11,16 +11,14 @@ const MATCH_BATCH = 50
 const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 type Candidates = Awaited<ReturnType<Deps['musicProvider']['findRecordings']>>
 
-/** Looks a song up, waiting and asking again while MusicBrainz is busy; null when it stays unreachable. */
+/** Looks a song up once; null when MusicBrainz cannot answer, so a later run asks again. */
 async function findCandidates(
   deps: Deps,
   targets: Awaited<ReturnType<typeof resolveMusicTargets>>,
   track: { title: string; artists: string[] },
-  pause: (ms: number) => Promise<void>,
 ): Promise<Candidates | null> {
-  return askWhileBusy(
-    () => deps.musicProvider.findRecordings(targets, { title: track.title, artist: track.artists[0] ?? null }),
-    pause,
+  return askOnce(() =>
+    deps.musicProvider.findRecordings(targets, { title: track.title, artist: track.artists[0] ?? null }),
   )
 }
 
@@ -34,7 +32,6 @@ export async function matchMusicTracks(
   deps: Deps,
   now = new Date(),
   limit = MATCH_BATCH,
-  pause: (ms: number) => Promise<void> = sleep,
 ): Promise<{ matched: number; notFound: number }> {
   const tracks = await deps.musicCollectionsRepo.listTracksToMatch(
     new Date(now.getTime() - RECHECK_AFTER_MS).toISOString(),
@@ -48,8 +45,8 @@ export async function matchMusicTracks(
   const matchedIds: string[] = []
   let notFound = 0
   for (const track of tracks) {
-    const candidates = await findCandidates(deps, targets, track, pause)
-    // MusicBrainz stays unreachable: the rest wait for the next run, unchecked.
+    const candidates = await findCandidates(deps, targets, track)
+    // MusicBrainz cannot answer now: the rest wait for the next run, unchecked.
     if (candidates === null) break
     const match = matchRecording(
       {

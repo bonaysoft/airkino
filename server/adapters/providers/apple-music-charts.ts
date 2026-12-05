@@ -22,8 +22,6 @@ interface AppleFeed {
 
 /** Apple's charts list at most 100 entries; Airkino reads the whole list and pages it itself. */
 const CHART_LENGTH = 100
-/** Apple fails the first read of a chart it has not built yet; a second read usually finds it built. */
-const ATTEMPTS = 2
 
 /** Apple names an album that is a single or an EP "Title - Single" or "Title - EP". */
 const RELEASE_SUFFIX = /\s+-\s+(Single|EP)$/
@@ -79,11 +77,7 @@ export function createAppleMusicCharts(cloud: Pick<MetadataCloud, 'batch'>): Mus
   return {
     async chart({ country, kind, page, pageSize }) {
       const path = `${country}/music/most-played/${CHART_LENGTH}/${kind}.json`
-      let result: MetadataReadResult | undefined
-      for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
-        ;[result] = await cloud.batch([{ provider: 'applemusic', path }])
-        if (result && result.status < 500) break
-      }
+      const [result] = await cloud.batch([{ provider: 'applemusic', path }])
       const items = toItems(result, kind)
       const results = items.slice((page - 1) * pageSize, page * pageSize)
       return {
