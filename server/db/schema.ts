@@ -1,6 +1,7 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
 import { MUSIC_CHART_IDS } from '@shared/music-charts'
+import type { ReadingCard } from '@shared/types'
 import {
   ARTIST_FOLLOW_SCOPES,
   AUTHOR_FOLLOW_FORMATS,
@@ -1984,3 +1985,22 @@ export const musicChartSnapshots = sqliteTable(
   ],
 )
 export type MusicChartSnapshotRow = typeof musicChartSnapshots.$inferSelect
+
+export const readingCards = sqliteTable('reading_cards', {
+  mediaKey: text('media_key').primaryKey(),
+  card: text('card', { mode: 'json' }).$type<ReadingCard>(),
+  retryAt: integer('retry_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+})
+
+export const bookIdentities = sqliteTable('book_identities', {
+  mediaKey: text('media_key').primaryKey(),
+  workKey: text('work_key'),
+  doubanAuthorIds: text('douban_author_ids', { mode: 'json' }).$type<string[]>(),
+  retryAt: integer('retry_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+})

@@ -4,8 +4,10 @@ import type {
   BookAnnotationPatch,
   BookFormat,
   BookProgressInput,
+  LibraryBook,
   LibraryBookDetails,
   LibraryBookFile,
+  LibraryStateItem,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
@@ -53,16 +55,17 @@ export function useSaveBookProgress(bookKey: string, format: BookFormat) {
   return useMutation({
     mutationFn: (input: BookProgressInput) => saveBookProgress(bookKey, format, input),
     onSuccess: (progress) => {
+      const updateBook = (book: LibraryBook): LibraryBook => ({
+        ...book,
+        progress: [...book.progress.filter((item) => item.format !== format), progress],
+      })
       queryClient.setQueryData<LibraryBookDetails | null>(queryKeys.books.drive.book(bookKey), (current) =>
-        current
-          ? {
-              ...current,
-              book: {
-                ...current.book,
-                progress: [...current.book.progress.filter((item) => item.format !== format), progress],
-              },
-            }
-          : current,
+        current ? { ...current, book: updateBook(current.book) } : current,
+      )
+      queryClient.setQueryData<LibraryStateItem[]>(queryKeys.library.states, (current) =>
+        current?.map((item) =>
+          item.mediaKey === bookKey && item.heldBook ? { ...item, heldBook: updateBook(item.heldBook) } : item,
+        ),
       )
       void queryClient.invalidateQueries({ queryKey: queryKeys.books.drive.books })
     },

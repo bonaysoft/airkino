@@ -908,3 +908,48 @@ describe('books', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/discover'))
   })
 })
+
+it('renders a saved book from the list response with zero details requests', async () => {
+  const book = catalogBook()
+  const drive = vi.fn(() => HttpResponse.json({ items: [] }))
+  const follows = vi.fn(() => HttpResponse.json({ items: [], pagination: { totalItems: 0 } }))
+  const detail = vi.fn(() => HttpResponse.json(book))
+  const list = vi.fn(() =>
+    HttpResponse.json({
+      items: [
+        {
+          mediaKey: KEY,
+          id: null,
+          kind: 'book',
+          savedAt: '2026-12-04T00:00:00Z',
+          watchedAt: null,
+          updatedAt: '2026-12-04T00:00:00Z',
+          readingCard: {
+            kind: 'book',
+            title: book.title,
+            authors: book.authors,
+            authorRefs: book.authorRefs,
+            coverUrl: book.coverUrl,
+            firstPublishYear: book.firstPublishYear,
+          },
+        },
+      ],
+    }),
+  )
+  server.use(
+    http.get('/api/library/states', list),
+    http.get('/api/catalog/books/:key', detail),
+    http.get('/api/book-library/books', drive),
+    http.get('/api/requests', ({ request }) =>
+      new URL(request.url).searchParams.get('group') === 'authors'
+        ? follows()
+        : HttpResponse.json({ items: [], pagination: { totalItems: 0 } }),
+    ),
+  )
+  renderApp('/books/saved')
+  expect(await screen.findByRole('link', { name: book.title })).toHaveAttribute('href', path)
+  expect(list).toHaveBeenCalledTimes(1)
+  expect(detail).not.toHaveBeenCalled()
+  expect(drive).not.toHaveBeenCalled()
+  expect(follows).not.toHaveBeenCalled()
+})

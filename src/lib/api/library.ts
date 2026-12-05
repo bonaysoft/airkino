@@ -59,7 +59,7 @@ export async function saveLibraryResource(input: LibraryResourceStateInput & { l
     'Failed to save library item.',
     {
       method: 'PUT',
-      body: JSON.stringify({ status: input.status, language: input.language }),
+      body: JSON.stringify({ status: input.status, language: input.language, readingPreview: input.readingPreview }),
     },
   )
 }

@@ -2072,6 +2072,14 @@ function schemas() {
       properties: {
         status: { type: 'string', enum: ['saved', 'watched'], default: 'saved' },
         language: { type: 'string', minLength: 2 },
+        readingPreview: {
+          type: 'object',
+          required: ['title', 'coverUrl'],
+          properties: {
+            title: { type: 'string', minLength: 1, maxLength: 500 },
+            coverUrl: { type: ['string', 'null'], maxLength: 2048 },
+          },
+        },
       },
     },
     LibraryState: {
@@ -2085,7 +2093,45 @@ function schemas() {
         savedAt: nullableDateTime,
         watchedAt: nullableDateTime,
         updatedAt: dateTime,
+        readingCard: { $ref: '#/components/schemas/ReadingCard' },
+        heldBook: { $ref: '#/components/schemas/LibraryBook' },
       },
+    },
+    ReadingCard: {
+      oneOf: [
+        {
+          type: 'object',
+          required: ['kind', 'title', 'coverUrl', 'authors', 'firstPublishYear'],
+          properties: {
+            kind: { const: 'book' },
+            title: { type: 'string' },
+            coverUrl: nullableString,
+            authors: { type: 'array', items: { type: 'string' } },
+            authorRefs: {
+              type: 'array',
+              items: {
+                type: 'object',
+                required: ['id', 'name'],
+                properties: { id: nullableString, name: { type: 'string' } },
+              },
+            },
+            firstPublishYear: { type: ['integer', 'null'] },
+          },
+        },
+        {
+          type: 'object',
+          required: ['kind', 'title', 'coverUrl', 'author', 'platform', 'status'],
+          properties: {
+            kind: { const: 'novel' },
+            title: { type: 'string' },
+            coverUrl: nullableString,
+            author: { type: 'string' },
+            platform: { type: 'string', enum: [...NOVEL_PLATFORMS] },
+            status: { type: ['string', 'null'], enum: ['serializing', 'finished', null] },
+            attributionUrl: { type: 'string' },
+          },
+        },
+      ],
     },
     LibraryStateCollection: items('#/components/schemas/LibraryState'),
     CalendarEntry: {

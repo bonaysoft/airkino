@@ -1,5 +1,5 @@
 import { bookAuthorIdFromKey } from '@shared/book-address'
-import type { BookFormat, LibraryBook, RequestSummary } from '@shared/types'
+import type { BookFormat, LibraryBook, LibraryStateItem, RequestSummary } from '@shared/types'
 import { UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,10 +22,8 @@ import {
   PosterGridSkeleton,
   Segments,
 } from '@/components/title/films-chrome'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useLibrary } from '@/contexts/library'
 import { useLibraryBooks } from '@/hooks/use-book-queries'
-import { useBookDetails } from '@/hooks/use-resource-queries'
 
 const FORMAT_FILTERS = ['all', 'ebook', 'audiobook'] as const
 const STATE_FILTERS = ['reading', 'finished', 'unread'] as const
@@ -178,9 +176,7 @@ export function BooksSavedPage() {
   const view = pick(params.get('view'), SAVED_VIEWS, 'books')
   const { items, loading } = useLibrary()
   const saved = items.filter((item) => item.kind === 'book' && item.savedAt)
-  const library = useLibraryBooks()
-  const authors = useFollowedAuthors()
-  const held = new Map((library.data ?? []).map((book) => [book.mediaKey, book]))
+  const authors = useFollowedAuthors(view === 'authors')
   const follows = (authors.data?.pages ?? []).flatMap((page) => page.items)
   const authorTotal = authors.data?.pages[0]?.total
   const count =
@@ -218,21 +214,13 @@ export function BooksSavedPage() {
       {view === 'authors' ? (
         <FollowedAuthors follows={follows} query={authors} />
       ) : (
-        <SavedBooks saved={saved} loading={loading} held={held} />
+        <SavedBooks saved={saved} loading={loading} />
       )}
     </>
   )
 }
 
-function SavedBooks({
-  saved,
-  loading,
-  held,
-}: {
-  saved: Array<{ mediaKey: string }>
-  loading: boolean
-  held: Map<string, LibraryBook>
-}) {
+function SavedBooks({ saved, loading }: { saved: LibraryStateItem[]; loading: boolean }) {
   const { t } = useTranslation()
   return (
     <>
@@ -251,7 +239,7 @@ function SavedBooks({
       {saved.length > 0 ? (
         <PosterGrid label={t('filmsTabSaved')}>
           {saved.map((item) => {
-            const own = held.get(item.mediaKey)
+            const own = item.heldBook
             return own ? (
               <BookPoster
                 key={item.mediaKey}
@@ -263,7 +251,7 @@ function SavedBooks({
                 sub={libraryLine(own, null, t)}
               />
             ) : (
-              <SavedBookPoster key={item.mediaKey} mediaKey={item.mediaKey} />
+              <SavedBookPoster key={item.mediaKey} item={item} />
             )
           })}
         </PosterGrid>
@@ -356,25 +344,17 @@ function AuthorAvatar({ url }: { url: string | null }) {
 }
 
 /** A saved book the drive does not hold: its details are read from Open Library first. */
-export function SavedBookPoster({ mediaKey }: { mediaKey: string }) {
-  const details = useBookDetails(mediaKey)
-  const book = details.data
-  if (!book) {
-    return (
-      <div aria-busy="true">
-        <Skeleton className="aspect-[2/3] w-full rounded-[10px] bg-glass" />
-        <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
-      </div>
-    )
-  }
+function SavedBookPoster({ item }: { item: LibraryStateItem }) {
+  const { mediaKey, readingCard } = item
+  const book = readingCard?.kind === 'book' ? readingCard : null
   return (
     <BookPoster
       to={bookPath(mediaKey)}
       mediaKey={mediaKey}
-      title={book.title}
-      {...leadAuthor(book)}
-      coverUrl={book.coverUrl}
-      sub={book.firstPublishYear ? String(book.firstPublishYear) : null}
+      title={book?.title ?? mediaKey.split(':').at(-1) ?? mediaKey}
+      {...(book ? leadAuthor(book) : { author: null })}
+      coverUrl={book?.coverUrl ?? null}
+      sub={book?.firstPublishYear ? String(book.firstPublishYear) : null}
     />
   )
 }

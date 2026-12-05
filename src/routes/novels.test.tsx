@@ -1,7 +1,7 @@
 import type { NovelChapter, NovelDetails, NovelFollow } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -77,6 +77,14 @@ function serveNovel(saved: string[] = []) {
           mediaKey,
           id: null,
           kind: 'novel',
+          readingCard: {
+            kind: 'novel',
+            title: novel.title,
+            author: novel.author,
+            coverUrl: novel.coverUrl,
+            platform: novel.platform,
+            status: novel.status,
+          },
           savedAt: '2026-12-04T00:00:00Z',
           watchedAt: null,
           updatedAt: '2026-12-04T00:00:00Z',
@@ -143,12 +151,50 @@ describe('Novels', () => {
     expect(await screen.findByText('Media not found.')).toBeInTheDocument()
   })
 
+  it('renders the saved response on Saved without requesting another details response', async () => {
+    serveNovel()
+    const details = vi.fn(() => HttpResponse.json(novel))
+    let saved: unknown[] = []
+    server.use(
+      http.get('/api/catalog/novels/:mediaKey', details),
+      http.get('/api/library/states', () => HttpResponse.json({ items: saved })),
+      http.put('/api/library/items/:mediaKey', async ({ request }) => {
+        const { readingPreview } = (await request.json()) as { readingPreview?: { title: string; coverUrl: string } }
+        expect(readingPreview).toEqual({ title: novel.title, coverUrl: novel.coverUrl })
+        const row = {
+          mediaKey: KEY,
+          id: null,
+          kind: 'novel',
+          watchedAt: null,
+          savedAt: '2026-12-05T00:00:00Z',
+          updatedAt: '2026-12-05T00:00:00Z',
+          readingCard: { ...readingPreview, kind: 'novel', author: '', status: null, platform: 'qidian' },
+        }
+        saved = [row]
+        return HttpResponse.json(row)
+      }),
+    )
+    const { router } = renderApp('/novels/qidian-1010868264')
+    await screen.findByRole('heading', { name: novel.title })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('button', { name: 'Remove from Saved' })
+    details.mockClear()
+    await router.navigate('/novels/saved')
+    expect(await screen.findByRole('link', { name: new RegExp(novel.title) })).toBeInTheDocument()
+    expect(details).not.toHaveBeenCalled()
+  })
+
   it('lists the saved novels in Saved', async () => {
     serveNovel([KEY])
+    const detail = vi.fn(() => HttpResponse.json(novel))
+    const follows = vi.fn(() => HttpResponse.json({ items: [] }))
+    server.use(http.get('/api/catalog/novels/:mediaKey', detail), http.get('/api/novel-follows', follows))
     renderApp('/novels/saved')
     expect(await screen.findByRole('heading', { level: 1, name: 'Novels' })).toBeInTheDocument()
     expect(await screen.findByText('诡秘之主')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /诡秘之主/ })).toHaveAttribute('href', '/novels/qidian-1010868264')
+    expect(detail).not.toHaveBeenCalled()
+    expect(follows).not.toHaveBeenCalled()
   })
 
   it('shows available charts in rank order and opens a full chart [spec: novels/discover-charts]', async () => {

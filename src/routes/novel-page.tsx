@@ -62,7 +62,11 @@ export function NovelPage() {
 function NovelHero({ novel, chapters }: { novel: NovelDetails; chapters: NovelChapter[] | null }) {
   const { t, i18n } = useTranslation()
   const library = useLibrary()
-  const input = { mediaKey: novel.mediaKey, kind: 'novel' as const }
+  const input = {
+    mediaKey: novel.mediaKey,
+    kind: 'novel' as const,
+    readingPreview: { title: novel.title, coverUrl: novel.coverUrl },
+  }
   const status = library.getResourceStatus(input)
   const platform = platformName(novel.platform, t)
   const count = chapters?.length ?? novel.chapterCount

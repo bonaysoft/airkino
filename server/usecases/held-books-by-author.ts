@@ -1,10 +1,10 @@
 // The books the drive holds by an author (their page's first shelf). Kept apart from the author
 // page itself, which requests read too, since the drive's books are read through book-files.
 
-import { buildMediaKey, parseMediaKey } from '@shared/media-key'
 import type { LibraryBook } from '@shared/types'
 import { type AuthorId, authorIdOf, doubanBase } from './book-authors'
 import { listLibraryBooks } from './book-files'
+import { keepBookIdentities, needsBookIdentity } from './book-identities'
 import { normalizeName } from './books'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
@@ -32,29 +32,34 @@ export async function listHeldBooksByAuthor(deps: Deps, userId: string, id: stri
   const candidates = library.filter((book) => book.authors.some(named)).slice(0, HELD_CANDIDATES)
   if (candidates.length === 0) return []
   const workKeys = await identity.workKeys()
-  const douban = identity.doubanIds.size > 0 ? await doubanBase(deps) : null
-  const creditsDouban = async (read: () => Promise<{ authorRefs: Array<{ id: string | null }> } | null>) =>
-    Boolean((await read().catch(() => null))?.authorRefs.some((ref) => ref.id && identity.doubanIds.has(ref.id)))
-  const confirmed = await Promise.all(
-    candidates.map(async (book) => {
-      const key = parseMediaKey(book.mediaKey)
-      if (key?.provider === 'openlibrary') return workKeys.has(book.mediaKey)
-      const addons = deps.bookAddons
-      if (key?.provider === 'doubanbook') {
-        return douban && addons ? creditsDouban(() => addons.doubanBook(douban, key.id)) : false
-      }
-      if (key?.provider === 'isbn') {
-        const match = await deps.bookIds?.match({ source: 'isbn', id: key.id }).catch(() => undefined)
-        const work = match?.openLibraryWork
-          ? buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id: match.openLibraryWork })
-          : null
-        if (work && workKeys.has(work)) return true
-        return douban && addons ? creditsDouban(() => addons.doubanByIsbn(douban, key.id)) : false
-      }
-      return false
-    }),
-  )
-  return candidates.filter((_, index) => confirmed[index])
+  const keys = candidates.map(({ mediaKey }) => mediaKey).filter(needsBookIdentity)
+  const kept = new Map(((await deps.bookIdentitiesRepo?.list(keys)) ?? []).map((record) => [record.mediaKey, record]))
+  const unknown = keys.filter((key) => !kept.has(key))
+  const foreground = unknown.slice(0, 8)
+  await keepBookIdentities(deps, foreground, kept, {
+    unknownOnly: true,
+    workKeys,
+    skipDouban: identity.doubanIds.size === 0,
+  })
+  const foregroundKeys = new Set(foreground)
+  const background = keys
+    .filter((key) => {
+      if (foregroundKeys.has(key)) return false
+      const record = kept.get(key)
+      if (!record) return true
+      if (record.retryAt > 0) return record.retryAt <= Date.now()
+      return identity.doubanIds.size > 0 && record.doubanAuthorIds === null && !workKeys.has(record.workKey ?? '')
+    })
+    .slice(0, 4)
+  if (background.length) deps.defer?.(() => keepBookIdentities(deps, background, new Map()))
+  return candidates.filter(({ mediaKey }) => {
+    if (workKeys.has(mediaKey)) return true
+    const match = kept.get(mediaKey)
+    return Boolean(
+      (match?.workKey && workKeys.has(match.workKey)) ||
+        match?.doubanAuthorIds?.some((id) => identity.doubanIds.has(id)),
+    )
+  })
 }
 
 /** The names an author goes by, the Douban ids that credit them, and (read on demand) their Open Library works. */

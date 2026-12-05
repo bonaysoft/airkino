@@ -10,8 +10,10 @@ import type {
   LibraryStateItem,
   MediaSearchItem,
 } from '@shared/types'
+import { listLibraryBooks } from './book-files'
 import type { Deps } from './deps'
 import type { LibraryRecord, TmdbTitleRef } from './ports'
+import { listReadingCards, warmReadingCards } from './reading-cards'
 import { listTitleSummaries, summaryValue, warmTitleSummaries } from './title-summaries'
 
 export async function listLibrary(
@@ -59,6 +61,11 @@ export async function listLibrary(
 export async function listLibraryStates(deps: Deps, userId: string): Promise<LibraryStateItem[]> {
   await syncWatchedFromPlayback(deps, userId)
   const rows = await deps.libraryRepo.listAll(userId)
+  const [cards, heldBooks] = await Promise.all([
+    listReadingCards(deps, rows),
+    rows.some(({ kind, savedAt }) => kind === 'book' && savedAt) ? listLibraryBooks(deps, userId) : [],
+  ])
+  const heldByKey = new Map(heldBooks.map((book) => [book.mediaKey, book]))
   return rows.map((row) => ({
     mediaKey: row.mediaKey,
     id: row.tmdbId,
@@ -66,6 +73,8 @@ export async function listLibraryStates(deps: Deps, userId: string): Promise<Lib
     savedAt: row.savedAt,
     watchedAt: row.watchedAt,
     updatedAt: row.updatedAt,
+    readingCard: cards.get(row.mediaKey)?.card ?? undefined,
+    heldBook: row.kind === 'book' ? heldByKey.get(row.mediaKey) : undefined,
   }))
 }
 
@@ -116,6 +125,9 @@ export async function deleteLibraryState(deps: Deps, userId: string, input: Libr
   const resource = toLibraryResource(input)
   const existing = await deps.libraryRepo.get(userId, resource.mediaKey)
   const deleted = await deps.libraryRepo.delete(userId, resource.mediaKey)
+  if (deleted && (resource.kind === 'book' || resource.kind === 'novel')) {
+    await deps.readingCardsRepo?.deleteUnsaved(resource.mediaKey, Date.now())
+  }
   if (existing?.watchedAt && resource.tmdbId && (resource.kind === 'movie' || resource.kind === 'tv')) {
     await markTitlePlayed(deps, userId, resource.kind, resource.tmdbId, false, new Date().toISOString())
   }
@@ -256,9 +268,12 @@ function titleRef(row: LibraryRecord): TmdbTitleRef {
   return { kind: row.kind, tmdbId: row.tmdbId }
 }
 
-type WarmOptions = { language?: string; prefetch?: false }
+type WarmOptions = { language?: string; prefetch?: false; fillReadingCard?: false }
 
 function warmLibraryTitle(deps: Deps, userId: string, row: LibraryRecord, options: WarmOptions) {
+  if (options.fillReadingCard !== false && row.savedAt && (row.kind === 'book' || row.kind === 'novel')) {
+    warmReadingCards(deps, [row])
+  }
   if (options.prefetch !== false && (row.kind === 'movie' || row.kind === 'tv') && row.tmdbId) {
     warmTitleSummaries(deps, [titleRef(row)], { userId, language: options.language })
   }

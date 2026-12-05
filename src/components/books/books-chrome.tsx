@@ -81,7 +81,7 @@ export function BookPoster({
 }) {
   const { t } = useTranslation()
   const library = useLibrary()
-  const input = { mediaKey, kind }
+  const input = { mediaKey, kind, readingPreview: { title, coverUrl } }
   const status = library.getResourceStatus(input)
   const next: MediaStatus = status === 'none' ? 'saved' : 'none'
   const linked = author && authorId ? { name: author, id: authorId } : null

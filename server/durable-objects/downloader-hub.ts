@@ -364,7 +364,7 @@ export class DownloaderHub {
   /** The app's environment, with the secrets and site origin the variables leave unset filled in, and its dependencies. */
   private async runtime() {
     const env = await resolveRuntimeEnv(this.env)
-    return { env, deps: createDeps(env) }
+    return { env, deps: createDeps(env, undefined, (work) => this.ctx.waitUntil(work())) }
   }
 
   /**

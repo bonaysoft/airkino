@@ -247,6 +247,37 @@ function saveProgress(cookie: string, format: string, body: Record<string, unkno
 }
 
 describe('book library', { timeout: 30_000 }, () => {
+  it('soft-deletes the identity when the drive loses the last copy', async () => {
+    stubUpstreams()
+    const { admin, storage, ws } = await configureInstance()
+    try {
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO book_library_books (id, book_key, title, created_at, updated_at) VALUES ('held', ?, 'Held book', 1, 1)",
+        ).bind(LACKING_KEY),
+        env.DB.prepare(
+          "INSERT INTO book_library_files (id, book_id, format, file_format, title, storage_id, object_key, file_name, size_bytes, created_at) VALUES ('held-file', 'held', 'ebook', 'epub', 'Held book', ?, 'held.epub', 'held.epub', 1, 1)",
+        ).bind(storage.id),
+        env.DB.prepare(
+          'INSERT INTO book_identities (media_key, retry_at, created_at, updated_at) VALUES (?, 0, 1, 1)',
+        ).bind(LACKING_KEY),
+      ])
+      const deps = createDeps(testEnv)
+      await backfillBookFiles(deps)
+      expect(await deps.bookIdentitiesRepo?.list([LACKING_KEY])).toHaveLength(1)
+      expect((await apiFetch(`/api/storages/${storage.id}`, { method: 'DELETE', cookie: admin.cookie })).status).toBe(
+        204,
+      )
+      expect(await deps.bookIdentitiesRepo?.list([LACKING_KEY])).toEqual([])
+      const row = await env.DB.prepare('SELECT deleted_at FROM book_identities WHERE media_key = ?')
+        .bind(LACKING_KEY)
+        .first()
+      expect(row?.deleted_at).toEqual(expect.any(Number))
+    } finally {
+      ws.close()
+    }
+  })
+
   it('holds a book as an ebook and an audiobook, each with its own progress [spec: books/two-formats]', async () => {
     stubUpstreams()
     const instance = await configureInstance()

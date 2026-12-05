@@ -670,9 +670,15 @@ export interface MediaGenre {
 
 export type LibraryMediaInput = Pick<MediaSearchItem, 'id' | 'kind'>
 
+export interface ReadingPreview {
+  title: string
+  coverUrl: string | null
+}
+
 export interface LibraryResourceInput {
   mediaKey: string
   kind: LibraryKind
+  readingPreview?: ReadingPreview
 }
 
 export type LibraryResourceStatus = 'saved' | 'watched'
@@ -690,6 +696,13 @@ export type LibraryFilterKind = LibraryKind | 'all'
 export type LibraryFilterStatus = 'all' | 'saved' | 'unwatched' | 'watched'
 export const LIBRARY_MARK_ORDERS = ['savedAt desc', 'savedAt asc', 'watchedAt desc', 'watchedAt asc'] as const
 
+export type ReadingCard =
+  | ({ kind: 'book' } & Pick<BookDetails, 'title' | 'coverUrl' | 'authors' | 'authorRefs' | 'firstPublishYear'>)
+  | ({ kind: 'novel' } & Pick<
+      NovelSearchItem,
+      'title' | 'coverUrl' | 'author' | 'platform' | 'status' | 'attributionUrl'
+    >)
+
 export interface LibraryStateItem {
   mediaKey: string
   id: number | null
@@ -697,6 +710,8 @@ export interface LibraryStateItem {
   savedAt: string | null
   watchedAt: string | null
   updatedAt: string
+  readingCard?: ReadingCard
+  heldBook?: LibraryBook
 }
 
 export interface LibraryPageInput {

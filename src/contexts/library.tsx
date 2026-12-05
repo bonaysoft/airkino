@@ -194,5 +194,7 @@ function toLibraryState(item: LibraryStateItem): LibraryStateItem {
     savedAt: item.savedAt,
     watchedAt: item.watchedAt,
     updatedAt: item.updatedAt,
+    readingCard: item.readingCard,
+    heldBook: item.heldBook,
   }
 }

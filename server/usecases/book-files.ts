@@ -19,6 +19,7 @@ import { getBook } from './books'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookProgressRecord } from './ports'
+import { readingBookCard, refreshReadingCards, warmReadingCards } from './reading-cards'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 /** How many unindexed book uploads one backfill run indexes. */
@@ -74,16 +75,22 @@ export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now 
     downloadId: file.downloadId,
     createdAt: now,
   })
+  warmReadingCards(deps, [{ kind: 'book', mediaKey: file.mediaKey }], true)
   return true
 }
 
 /** Indexes book uploads that have no book index entry yet, such as those Open Library failed for. */
 export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
+  await deps.bookIdentitiesRepo?.deleteUnheld(Date.now())
   let indexed = 0
   let failed = 0
+  const indexedKeys = new Set<string>()
   for (const file of await deps.bookLibraryRepo.listUnindexedArchivedFiles(BACKFILL_LIMIT)) {
     try {
-      if (await indexArchivedBookFile(deps, file)) indexed += 1
+      if (await indexArchivedBookFile(deps, file)) {
+        indexed += 1
+        indexedKeys.add(file.mediaKey)
+      }
     } catch (error) {
       failed += 1
       console.warn(
@@ -95,6 +102,13 @@ export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; 
       )
     }
   }
+  if (!deps.defer) {
+    await refreshReadingCards(
+      deps,
+      [...indexedKeys].map((mediaKey) => ({ kind: 'book', mediaKey })),
+      true,
+    )
+  }
   return { indexed, failed }
 }
 
@@ -102,7 +116,10 @@ export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; 
 async function indexedBook(deps: Deps, mediaKey: string, now = Date.now()): Promise<BookLibraryBookRecord> {
   const known = await deps.bookLibraryRepo.findBook(mediaKey)
   if (known) return known
-  return deps.bookLibraryRepo.upsertBook(bookRecord(mediaKey, await getBook(deps, mediaKey)), now)
+  const details = await getBook(deps, mediaKey)
+  const book = await deps.bookLibraryRepo.upsertBook(bookRecord(mediaKey, details), now)
+  await deps.readingCardsRepo?.save({ mediaKey, card: readingBookCard(details), updatedAt: now, retryAt: 0 })
+  return book
 }
 
 function bookRecord(

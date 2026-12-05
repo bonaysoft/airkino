@@ -419,7 +419,7 @@ function BookActions({
           aria-pressed={status !== 'none'}
           onClick={() =>
             void library.setResourceStatus(
-              { mediaKey: book.mediaKey, kind: 'book' },
+              { mediaKey: book.mediaKey, kind: 'book', readingPreview: { title: book.title, coverUrl: book.coverUrl } },
               status === 'none' ? 'saved' : 'none',
             )
           }
@@ -467,7 +467,11 @@ function BookActions({
               className={menuItemClassName}
               onClick={() =>
                 void library.setResourceStatus(
-                  { mediaKey: book.mediaKey, kind: 'book' },
+                  {
+                    mediaKey: book.mediaKey,
+                    kind: 'book',
+                    readingPreview: { title: book.title, coverUrl: book.coverUrl },
+                  },
                   status === 'watched' ? 'saved' : 'watched',
                 )
               }

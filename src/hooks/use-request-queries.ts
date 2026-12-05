@@ -65,9 +65,10 @@ export function requestProgress(request: RequestSummary): number | null {
   return Math.min(100, Math.round((download.downloadedBytes / download.totalBytes) * 100))
 }
 
-export function useRequests(filter: RequestFilter, requestedByUserId?: string) {
+export function useRequests(filter: RequestFilter, requestedByUserId?: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: queryKeys.requests.list(filterKey(filter), requestedByUserId),
+    enabled,
     queryFn: ({ pageParam }) => listRequests({ ...filter, requestedByUserId, page: pageParam, pageSize }),
     initialPageParam: 1,
     getNextPageParam: (lastPage, pages) => {

@@ -11,6 +11,7 @@ import type {
   BackgroundTasksRepo,
   BookAddonsProvider,
   BookAnnotationsRepo,
+  BookIdentitiesRepo,
   BookIdMap,
   BookLibraryRepo,
   BookProvider,
@@ -80,6 +81,7 @@ import type {
   PlaylistsRepo,
   PlayStateRepo,
   ProofReplayRepo,
+  ReadingCardsRepo,
   RequestPoliciesRepo,
   RequestsRepo,
   SecretSealer,
@@ -112,6 +114,8 @@ export interface Deps {
   nodeProofVerifier: NodeProofVerifier
   proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
+  bookIdentitiesRepo?: BookIdentitiesRepo
+  readingCardsRepo?: ReadingCardsRepo
   titleSummariesRepo: TitleSummariesRepo
   defer?: (work: () => Promise<void>) => void
   calendarSchedulesRepo: CalendarSchedulesRepo
