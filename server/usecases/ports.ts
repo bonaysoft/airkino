@@ -1581,43 +1581,6 @@ export interface MetadataReadResult {
   retryAfterSeconds?: number
 }
 
-/** An image found for a music album or artist: the full size and one for cards. */
-export interface MusicArtwork {
-  imageUrl: string
-  thumbnailUrl: string
-}
-
-/** An album looked for on Deezer: the key it is kept under, and its title and artist. */
-export interface AlbumArtworkQuery {
-  key: string
-  title: string
-  artist: string | null
-}
-
-/** An artist looked for on Deezer, with the Deezer ids MusicBrainz links when it has them. */
-export interface ArtistArtworkQuery {
-  key: string
-  name: string
-  deezerIds?: string[]
-}
-
-/** Deezer's official album covers and artist photos. */
-export interface MusicArtworkProvider {
-  /**
-   * Each album's cover, in order: null where Deezer has no album with that title by that artist,
-   * undefined where Deezer could not be read. Throws when AirMeta cannot be reached.
-   */
-  albumCovers(
-    albums: AlbumArtworkQuery[],
-    options?: MetadataReadOptions & { singleBatch?: boolean },
-  ): Promise<(MusicArtwork | null | undefined)[]>
-  /** Each artist's photo, in order, likewise: null where Deezer has no photo of an artist of that name. */
-  artistPhotos(
-    artists: ArtistArtworkQuery[],
-    options?: MetadataReadOptions,
-  ): Promise<(MusicArtwork | null | undefined)[]>
-}
-
 /**
  * Which Deezer chart to read: what it ranks, in which genre (0 is every genre), and the page. A
  * genre's artists are the artists of its song chart, ranked by their best position.

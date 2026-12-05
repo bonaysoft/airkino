@@ -20,7 +20,7 @@ ADR 0020's other decisions stand: a page renders from one to three API calls, a 
 ## Consequences
 
 - An Airkino view of public data costs one Worker subrequest to AirMeta; the upstream budget for it is paid once for all instances.
-- AirMeta composes charts, artist pages, and album and song details.
+- AirMeta composes charts, search, artist pages, and album and song details. Airkino removes `music_chart_snapshots`.
 - Held album covers live on the library items. The background refresher fills them in.
 - Airkino removes `music_artworks` and `music_artist_profiles`. AirMeta composes profiles under [AirMeta ADR 0013](https://github.com/bonaysoft/airmeta/blob/main/docs/adr/0013-artist-profiles-and-similar-artists.md).
 - AirMeta composes [book lists](https://github.com/bonaysoft/airmeta/blob/main/docs/adr/0014-composed-book-lists.md) and [work and author records](https://github.com/bonaysoft/airmeta/blob/main/docs/adr/0016-composed-book-records.md). Airkino removes `book_identities` and keeps card data for books members hold.
