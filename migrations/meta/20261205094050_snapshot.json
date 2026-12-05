@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f97639e8-67c8-4f1e-8998-481dca90127b",
-  "prevId": "9b3e2aa5-7e9d-4f22-a09a-a807454d1847",
+  "id": "e166e022-3a67-4389-9e87-53f4188ceee5",
+  "prevId": "4a1ab2ca-b9df-4bac-a1ff-419fc7843ff2",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -5551,131 +5551,6 @@
         "music_artworks_status_check": {
           "name": "music_artworks_status_check",
           "value": "\"music_artworks\".\"status\" IN ('found', 'missing')"
-        }
-      }
-    },
-    "music_chart_snapshots": {
-      "name": "music_chart_snapshots",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "chart_id": {
-          "name": "chart_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "total_results": {
-          "name": "total_results",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "entries_json": {
-          "name": "entries_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "refreshed_at": {
-          "name": "refreshed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "last_read_at": {
-          "name": "last_read_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "next_refresh_at": {
-          "name": "next_refresh_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "last_error_at": {
-          "name": "last_error_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "consecutive_failures": {
-          "name": "consecutive_failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "music_chart_snapshots_chart_scope_live_idx": {
-          "name": "music_chart_snapshots_chart_scope_live_idx",
-          "columns": [
-            "chart_id",
-            "scope"
-          ],
-          "isUnique": true,
-          "where": "\"music_chart_snapshots\".\"deleted_at\" IS NULL"
-        },
-        "music_chart_snapshots_due_live_idx": {
-          "name": "music_chart_snapshots_due_live_idx",
-          "columns": [
-            "next_refresh_at"
-          ],
-          "isUnique": false,
-          "where": "\"music_chart_snapshots\".\"deleted_at\" IS NULL"
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "music_chart_snapshots_chart_id_check": {
-          "name": "music_chart_snapshots_chart_id_check",
-          "value": "\"music_chart_snapshots\".\"chart_id\" IN ('albums-top', 'songs-top', 'artists-top', 'albums-new', 'albums-country', 'songs-country', 'songs-spotify')"
         }
       }
     },
