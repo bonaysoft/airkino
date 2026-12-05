@@ -214,8 +214,8 @@ export function extractB2Region(endpoint: string): string | null {
 }
 
 export const CAPACITY_UNIT_BYTES = {
-  GB: 1_000_000_000,
-  TB: 1_000_000_000_000,
+  GB: 1024 ** 3,
+  TB: 1024 ** 4,
 } as const
 
 export type CapacityUnit = keyof typeof CAPACITY_UNIT_BYTES
@@ -224,8 +224,11 @@ export function capacityBytesToInput(bytes: number | null | undefined): { value:
   if (bytes == null || !Number.isFinite(bytes) || bytes <= 0) {
     return { value: '', unit: 'GB' }
   }
-  if (bytes >= CAPACITY_UNIT_BYTES.TB && bytes % (CAPACITY_UNIT_BYTES.TB / 100) === 0) {
-    return { value: String(bytes / CAPACITY_UNIT_BYTES.TB), unit: 'TB' }
+  if (bytes >= CAPACITY_UNIT_BYTES.TB) {
+    const roundedTb = Number((bytes / CAPACITY_UNIT_BYTES.TB).toFixed(2))
+    if (Math.round(roundedTb * CAPACITY_UNIT_BYTES.TB) === bytes) {
+      return { value: String(roundedTb), unit: 'TB' }
+    }
   }
   const gb = bytes / CAPACITY_UNIT_BYTES.GB
   return { value: String(Number(gb.toFixed(3))), unit: 'GB' }

@@ -80,14 +80,17 @@ describe('storage-presets', () => {
   })
 
   it('converts and validates S3 capacity limit inputs in GB and TB', () => {
+    const GB = 1024 ** 3
+    const TB = 1024 ** 4
     expect(capacityBytesToInput(null)).toEqual({ value: '', unit: 'GB' })
-    expect(capacityBytesToInput(500_000_000_000)).toEqual({ value: '500', unit: 'GB' })
-    expect(capacityBytesToInput(2_000_000_000_000)).toEqual({ value: '2', unit: 'TB' })
-    expect(capacityBytesToInput(1_500_000_000_000)).toEqual({ value: '1.5', unit: 'TB' })
+    expect(capacityBytesToInput(500 * GB)).toEqual({ value: '500', unit: 'GB' })
+    expect(capacityBytesToInput(600 * GB)).toEqual({ value: '600', unit: 'GB' })
+    expect(capacityBytesToInput(2 * TB)).toEqual({ value: '2', unit: 'TB' })
+    expect(capacityBytesToInput(1.5 * TB)).toEqual({ value: '1.5', unit: 'TB' })
 
     expect(parseCapacityInput('', 'GB')).toEqual({ bytes: null, valid: true })
-    expect(parseCapacityInput('500', 'GB')).toEqual({ bytes: 500_000_000_000, valid: true })
-    expect(parseCapacityInput('1.5', 'TB')).toEqual({ bytes: 1_500_000_000_000, valid: true })
+    expect(parseCapacityInput('500', 'GB')).toEqual({ bytes: 500 * GB, valid: true })
+    expect(parseCapacityInput('1.5', 'TB')).toEqual({ bytes: 1.5 * TB, valid: true })
     expect(parseCapacityInput('0', 'GB')).toEqual({ bytes: null, valid: false })
     expect(parseCapacityInput('-10', 'TB')).toEqual({ bytes: null, valid: false })
     expect(parseCapacityInput('abc', 'GB')).toEqual({ bytes: null, valid: false })
@@ -99,7 +102,7 @@ describe('storage-presets', () => {
     s3.secretAccessKey = 'sk'
     s3.capacityLimit = '2'
     s3.capacityUnit = 'TB'
-    expect(buildWizardStorageInput(s3).capacityBytes).toBe(2_000_000_000_000)
+    expect(buildWizardStorageInput(s3).capacityBytes).toBe(2 * TB)
 
     s3.capacityLimit = ''
     expect(buildWizardStorageInput(s3).capacityBytes).toBeUndefined()

@@ -95,7 +95,8 @@ const sampleStorages: StorageSummary[] = [
   },
 ]
 
-const GB = 1000 ** 3
+const GB = 1024 ** 3
+const TB = 1024 ** 4
 
 /** What the storages page reads besides the storages: usage, scans and unidentified files. */
 function storageExtras(
@@ -454,8 +455,8 @@ describe('StoragesPage', () => {
           storages: [
             {
               storageId: drive.id,
-              totalBytes: 1000 * GB,
-              usedBytes: 920 * GB,
+              totalBytes: TB,
+              usedBytes: 944 * GB,
               byKind: { movie: 610 * GB, series: 250 * GB, unidentified: 20 * GB },
             },
             {
@@ -511,7 +512,7 @@ describe('StoragesPage', () => {
 
     const card = await screen.findByRole('article', { name: 'Media OneDrive' })
     expect(await within(card).findByText('Nearly full')).toBeInTheDocument()
-    // Decimal units, as the drive states its quota; the share shows only when it is nearly full.
+    // Binary units with conventional labels, matching how drives state their quota; the share shows only when nearly full.
     expect(within(card).getByText('0.92 TB used · 92%')).toBeInTheDocument()
     expect(within(card).getByText('1 TB total · 80 GB free')).toBeInTheDocument()
     expect(
@@ -771,7 +772,7 @@ describe('StoragesPage', () => {
   it('allows setting, updating, clearing, and displaying capacity limit on S3 storages [spec: storages/s3-capacity-limit-ui]', async () => {
     const s3WithLimit: StorageSummary = {
       ...sampleStorages[0]!,
-      capacityBytes: 1_000 * GB,
+      capacityBytes: TB,
     }
     const patchBodies: Array<Record<string, unknown>> = []
     let current = s3WithLimit
@@ -782,8 +783,8 @@ describe('StoragesPage', () => {
           storages: [
             {
               storageId: s3WithLimit.id,
-              totalBytes: 1_000 * GB,
-              usedBytes: 920 * GB,
+              totalBytes: TB,
+              usedBytes: 944 * GB,
               byKind: { movie: 620 * GB, series: 300 * GB, unidentified: 0 },
             },
           ],

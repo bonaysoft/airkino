@@ -13,10 +13,10 @@ import { editionSummary } from '@/test/edition'
 import { openLive, server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
-const GB = 1000 ** 3
+const GB = 1024 ** 3
 /** Traffic reads in binary units, as the cloud sells it. */
 const GIB = 1024 ** 3
-const MB = 1000 ** 2
+const MB = 1024 ** 2
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
 
 function downloader(overrides: Partial<DownloaderSummary>): DownloaderSummary {
