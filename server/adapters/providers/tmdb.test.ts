@@ -25,20 +25,23 @@ describe('TMDB genre lists', () => {
 
   it('reads each list once per address, kind and language, even when many results ask at once', async () => {
     const { genreReads } = stub()
+    // One provider per request's dependencies; its callers share a read under way.
+    const provider = createTmdbMediaProvider()
     const items = await Promise.all(
-      Array.from({ length: 12 }, (_, index) => tmdbMediaProvider.summary(airmeta, 'movie', index + 1)),
+      Array.from({ length: 12 }, (_, index) => provider.summary(airmeta, 'movie', index + 1)),
     )
     expect(items.every((item) => item.genres?.includes('Drama'))).toBe(true)
-    await tmdbMediaProvider.summary(airmeta, 'movie', 99)
+    // A later request in the same isolate reads the remembered list.
+    await createTmdbMediaProvider().summary(airmeta, 'movie', 99)
     expect(genreReads().map((url) => `${url.pathname}?${url.searchParams}`)).toEqual([
       '/v1/tmdb/genre/movie/list?language=en-US',
     ])
 
     await Promise.all([
-      tmdbMediaProvider.summary({ ...airmeta, language: 'zh-CN' }, 'movie', 1),
-      tmdbMediaProvider.summary({ ...airmeta, language: 'zh-CN' }, 'movie', 2),
-      tmdbMediaProvider.summary(airmeta, 'tv', 3),
-      tmdbMediaProvider.summary({ ...airmeta, baseUrl: 'https://api.themoviedb.org/3' }, 'movie', 4),
+      provider.summary({ ...airmeta, language: 'zh-CN' }, 'movie', 1),
+      provider.summary({ ...airmeta, language: 'zh-CN' }, 'movie', 2),
+      provider.summary(airmeta, 'tv', 3),
+      provider.summary({ ...airmeta, baseUrl: 'https://api.themoviedb.org/3' }, 'movie', 4),
     ])
     expect(genreReads().map((url) => `${url.origin}${url.pathname}?${url.searchParams}`)).toEqual([
       'https://airmeta.tftt.cc/v1/tmdb/genre/movie/list?language=en-US',

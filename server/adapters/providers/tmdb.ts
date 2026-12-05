@@ -245,10 +245,18 @@ const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 const TMDB_WEB_BASE = 'https://www.themoviedb.org'
 const DEFAULT_WATCH_REGION = 'US'
 
-type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth'>
+// The genre-list reads one provider (one request's dependencies) has under way, by list.
+const GENRE_READS = Symbol('genreReads')
+type GenreReads = Map<string, Promise<MediaGenre[]>>
+
+type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth'> & { [GENRE_READS]?: GenreReads }
 
 function toTarget(input: TmdbClientTarget): TmdbClientTarget {
-  return { baseUrl: normalizeBaseUrl(input.baseUrl || TMDB_API_BASE), auth: input.auth }
+  return {
+    baseUrl: normalizeBaseUrl(input.baseUrl || TMDB_API_BASE),
+    auth: input.auth,
+    [GENRE_READS]: input[GENRE_READS],
+  }
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -425,11 +433,13 @@ export async function discoverMedia(source: TmdbClientTarget, input: MediaDiscov
 }
 
 interface GenreListEntry {
-  genres: Promise<MediaGenre[]>
+  genres: MediaGenre[]
   expiresAt: number
 }
 
-// Reference data kept in isolate memory: callers that ask at the same time share one read.
+// Reference data kept in isolate memory. Only the lists are shared between requests: a read under
+// way is shared only by the callers of the request that started it, since a Worker cannot wait on
+// another request's I/O.
 const genreLists = new Map<string, GenreListEntry>()
 
 /** Forgets every remembered genre list; for tests. */
@@ -438,7 +448,7 @@ export function resetTmdbGenreLists() {
 }
 
 /** TMDB's genres for a kind in a language, read at most once a day per address, kind and language. */
-export function listMediaGenres(
+export async function listMediaGenres(
   source: TmdbClientTarget,
   kind: MediaKind,
   language: string,
@@ -448,14 +458,18 @@ export function listMediaGenres(
   const key = `${target.baseUrl}|${kind}|${language}`
   const remembered = genreLists.get(key)
   if (remembered && remembered.expiresAt > now()) return remembered.genres
-  const genres = readMediaGenres(target, kind, language)
-  const entry = { genres, expiresAt: now() + GENRES_TTL_MS }
-  genreLists.set(key, entry)
+  const reads = target[GENRE_READS]
+  const pending = reads?.get(key)
+  if (pending) return pending
   // A failed read is not remembered: the next caller asks again.
-  genres.catch(() => {
-    if (genreLists.get(key) === entry) genreLists.delete(key)
-  })
-  return genres
+  const read = readMediaGenres(target, kind, language)
+    .then((genres) => {
+      genreLists.set(key, { genres, expiresAt: now() + GENRES_TTL_MS })
+      return genres
+    })
+    .finally(() => reads?.delete(key))
+  reads?.set(key, read)
+  return read
 }
 
 async function readMediaGenres(target: TmdbClientTarget, kind: MediaKind, language: string): Promise<MediaGenre[]> {
@@ -1564,9 +1578,26 @@ function formatRuntime(minutes: number): string {
   return `${hours}h ${remainingMinutes}m`
 }
 
+/**
+ * TMDB for one request's dependencies: its callers share the genre-list reads under way, so a page
+ * of results asks for each list once.
+ */
 export function createTmdbMediaProvider(metadataCloud?: MetadataCloud): MediaProvider {
+  const genreReads: GenreReads = new Map()
+  const withReads = <T extends TmdbClientTarget>(source: T): T => ({ ...source, [GENRE_READS]: genreReads })
   return {
     ...tmdbMediaProvider,
+    search: (source, query) => tmdbMediaProvider.search(withReads(source), query),
+    searchPage: (source, input) => tmdbMediaProvider.searchPage(withReads(source), input),
+    chartPage: (source, input) => tmdbMediaProvider.chartPage(withReads(source), input),
+    trending: (source) => tmdbMediaProvider.trending(withReads(source)),
+    popular: (source, kind) => tmdbMediaProvider.popular(withReads(source), kind),
+    discover: (source, input) => tmdbMediaProvider.discover(withReads(source), input),
+    genres: (source, kind) => tmdbMediaProvider.genres(withReads(source), kind),
+    summary: (source, kind, id) => tmdbMediaProvider.summary(withReads(source), kind, id),
+    details: (source, kind, id, watchRegion) => tmdbMediaProvider.details(withReads(source), kind, id, watchRegion),
+    collection: (source, id) => tmdbMediaProvider.collection(withReads(source), id),
+    personCredits: (source, id) => tmdbMediaProvider.personCredits(withReads(source), id),
     schedules(source, reads) {
       const cloudBase = metadataCloud?.baseUrl('tmdb')
       if (

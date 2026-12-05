@@ -189,7 +189,7 @@ describe('AirMeta saying it is busy', () => {
     expect(metadataBusyError(new Response(null, { status: 503 }))).toBeNull()
   })
 
-  it('shares one listing read among callers that ask at the same time', async () => {
+  it("shares one listing read among one request's callers that ask at the same time", async () => {
     const fetch = vi.fn(async () => Response.json(listing))
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { cacheListing: false })
     const lists = await Promise.all([cloud.providers(), cloud.providers(), cloud.providers()])

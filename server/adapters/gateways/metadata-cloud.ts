@@ -42,8 +42,6 @@ interface CachedListing {
 
 // One listing per origin per isolate: AirMeta changes its providers only on a deploy.
 const listings = new Map<string, CachedListing>()
-// Callers that ask while a listing is being read share that read.
-const listingReads = new Map<string, Promise<MetadataProviderId[]>>()
 
 /** Called when AirMeta says it is busy, with how long to leave it alone. */
 export type MetadataBusyListener = (retryAfterSeconds: number) => Promise<void> | void
@@ -80,9 +78,18 @@ export function createMetadataCloud(
   now: () => number = Date.now,
   { cacheListing = true, onBusy }: { cacheListing?: boolean; onBusy?: MetadataBusyListener } = {},
 ): MetadataCloud {
+  // Callers that ask while the listing is being read share that read. The read belongs to the
+  // request that started it, so only that request's callers share it: a Worker cannot wait on
+  // another request's I/O, which is cancelled when that request ends.
+  let listingRead: Promise<MetadataProviderId[]> | null = null
   return {
     baseUrl: (provider) => `${origin}/v1/${provider}`,
-    providers: () => listProviders(origin, fetchImpl, now, cacheListing),
+    providers() {
+      listingRead ??= listProviders(origin, fetchImpl, now, cacheListing).finally(() => {
+        listingRead = null
+      })
+      return listingRead
+    },
     batch: async (reads) => {
       const { results, busySeconds } = await readBatches(origin, fetchImpl, reads)
       if (busySeconds !== null) await reportBusy(onBusy, busySeconds)
@@ -172,19 +179,6 @@ async function listProviders(
   // Uncached, every read asks AirMeta again: for a stand-in that comes and goes between tests.
   const cached = cache ? listings.get(origin) : undefined
   if (cached && cached.expiresAt > now()) return cached.providers
-  const pending = listingReads.get(origin)
-  if (pending) return pending
-  const read = readListing(origin, fetchImpl, now, cache).finally(() => listingReads.delete(origin))
-  listingReads.set(origin, read)
-  return read
-}
-
-async function readListing(
-  origin: string,
-  fetchImpl: typeof fetch,
-  now: () => number,
-  cache: boolean,
-): Promise<MetadataProviderId[]> {
   let providers: MetadataProviderId[] | null = null
   try {
     const response = await fetchImpl(`${origin}/v1/providers`, { headers: { Accept: 'application/json' } })
@@ -213,5 +207,4 @@ function parseProviders(payload: unknown): MetadataProviderId[] | null {
 /** Forgets every cached listing; for tests. */
 export function resetMetadataCloudListings() {
   listings.clear()
-  listingReads.clear()
 }
