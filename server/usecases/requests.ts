@@ -384,7 +384,7 @@ async function describeItem(
     const tmdb = parseTmdbMediaKey(mediaKey)
     if (!tmdb) throw new RequestItemInvalidError('This item cannot be requested.')
     const source = await resolveSourceTarget(deps, 'tmdb', { userId, language })
-    const summary = await readTitleSummary(deps, source, tmdb)
+    const summary = await readTitleSummary(deps, source, tmdb, 'background')
     if (seasonNumber === undefined) {
       return { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl }
     }

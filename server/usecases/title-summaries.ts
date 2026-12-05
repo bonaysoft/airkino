@@ -10,6 +10,7 @@ const FRESH_FOR_MS = 24 * 60 * 60 * 1000
 
 type SummaryDeps = Pick<Deps, 'titleSummariesRepo' | 'mediaProvider' | 'instanceSettingsRepo' | 'defer'>
 type SummaryReader = Parameters<typeof resolveSourceTarget>[2]
+type Persist = 'immediate' | 'background'
 
 function mediaKey(title: TmdbTitleRef): string {
   return buildTmdbMediaKey(title.kind, title.tmdbId)
@@ -36,6 +37,7 @@ export async function readTitleSummaries(
   deps: SummaryDeps,
   source: SourceTarget,
   titles: readonly TmdbTitleRef[],
+  persist: Persist = 'immediate',
 ): Promise<Map<string, PromiseSettledResult<MediaSearchItem>>> {
   if (titles.length === 0) return new Map()
   const distinct = new Map(titles.map((title) => [mediaKey(title), title]))
@@ -51,7 +53,7 @@ export async function readTitleSummaries(
   }
 
   const missing = [...distinct.values()]
-  for (const [key, result] of await fetchSummaries(deps, source, missing)) results.set(key, result)
+  for (const [key, result] of await fetchSummaries(deps, source, missing, persist)) results.set(key, result)
   if (stale.length > 0 && deps.defer) {
     deps.defer(() => refreshInBackground(deps, source, stale.slice(0, MAX_REFRESH)))
   }
@@ -62,8 +64,13 @@ export function summaryValue(result: PromiseSettledResult<MediaSearchItem> | und
   return result?.status === 'fulfilled' ? result.value : undefined
 }
 
-export async function readTitleSummary(deps: SummaryDeps, source: SourceTarget, title: TmdbTitleRef) {
-  const results = await readTitleSummaries(deps, source, [title])
+export async function readTitleSummary(
+  deps: SummaryDeps,
+  source: SourceTarget,
+  title: TmdbTitleRef,
+  persist?: Persist,
+) {
+  const results = await readTitleSummaries(deps, source, [title], persist)
   const result = results.get(mediaKey(title))
   if (!result) throw new Error('Missing title summary result.')
   if (result.status === 'rejected') throw result.reason
@@ -103,7 +110,12 @@ async function refreshInBackground(deps: SummaryDeps, source: SourceTarget, titl
   }
 }
 
-async function fetchSummaries(deps: SummaryDeps, source: SourceTarget, titles: TmdbTitleRef[]) {
+async function fetchSummaries(
+  deps: SummaryDeps,
+  source: SourceTarget,
+  titles: TmdbTitleRef[],
+  persist: Persist = 'immediate',
+) {
   const results = new Map<string, PromiseSettledResult<MediaSearchItem>>()
   if (titles.length === 0) return results
   // Use the start of the read so an older concurrent response cannot replace a newer snapshot.
@@ -119,7 +131,16 @@ async function fetchSummaries(deps: SummaryDeps, source: SourceTarget, titles: T
     results.set(key, result)
     if (result.status === 'fulfilled') records.push({ mediaKey: key, ...locale, summary: result.value, readAt })
   }
-  if (records.length > 0) await deps.titleSummariesRepo.save(records)
+  if (records.length === 0) return results
+  if (persist === 'background' && deps.defer) {
+    deps.defer(() =>
+      deps.titleSummariesRepo.save(records).catch((error: unknown) => {
+        console.warn(JSON.stringify({ event: 'title-summaries.save.failed', errorClass: errorName(error) }))
+      }),
+    )
+  } else {
+    await deps.titleSummariesRepo.save(records)
+  }
   return results
 }
 

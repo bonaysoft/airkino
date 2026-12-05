@@ -274,7 +274,7 @@ describe('Films & Series → Saved', () => {
         queries.push(query)
         const marks = query.get('status') === 'watched' ? watched : wanted
         const filtered = query.get('onlyInLibrary') === 'true' ? marks.filter(({ id }) => id === 1) : marks
-        const ordered = query.get('orderBy') === 'savedAt asc' ? filtered.toReversed() : filtered
+        const ordered = query.get('orderBy') === 'savedAt asc' ? [...filtered].reverse() : filtered
         const cards = ordered.map((item) => ({
           ...item,
           ...media(Number(item.id), `Film ${item.id}`),

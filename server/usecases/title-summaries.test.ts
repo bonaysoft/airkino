@@ -96,6 +96,19 @@ describe('persistent title summaries', () => {
     expect((await savedPage(deps)).items[0].watchedAt).toBeTruthy()
   })
 
+  it('can keep a requested title in the background after returning its display data', async () => {
+    const { deps, jobs, summaries } = fixture()
+    const result = await readTitleSummary(deps, source, ref, 'background')
+    expect(result.title).toBe('en-US 42')
+    expect(jobs).toHaveLength(1)
+    await expect(deps.titleSummariesRepo.list({ language: 'en-US', isArtworkLocalized: true }, [key])).resolves.toEqual(
+      [],
+    )
+    await jobs.shift()?.()
+    expect(await readTitleSummary(deps, source, ref)).toEqual(result)
+    expect(summaries).toHaveBeenCalledTimes(1)
+  })
+
   it('deduplicates title IDs and keeps each language and artwork preference independently', async () => {
     const { deps, summaries } = fixture()
     const localized = await listTitleSummaries(deps, [ref, ref], 'zh-CN')
