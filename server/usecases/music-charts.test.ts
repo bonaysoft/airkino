@@ -248,3 +248,40 @@ describe('chart entries by their MusicBrainz ids [spec: music/chart-links-by-id]
     expect(match).not.toHaveBeenCalled()
   })
 })
+
+describe('artist photos on a chart [spec: music/artist-photo-deezer-first]', () => {
+  it("keeps Deezer's photo, and shows fanart.tv's only for a matched artist Deezer has none of", async () => {
+    const withPhoto = { ...entry('deezer', 'artist', 'deezer:artist:1'), thumbnailUrl: 'https://cdn/1.jpg' }
+    const items = [
+      withPhoto,
+      entry('deezer', 'artist', 'deezer:artist:2'),
+      entry('deezer', 'artist', 'deezer:artist:3'),
+    ]
+    const other = { ...MBID, artist: '9fff2f8a-21e6-47de-a2b8-7f449929d43f' }
+    const match = vi.fn(async () => [
+      { musicbrainz: MBID, title: null, artist: null },
+      { musicbrainz: other, title: null, artist: null },
+      null,
+    ])
+    const fanartArtist = vi.fn(async (_target: unknown, mbid: string) => ({
+      backgroundUrl: null,
+      photoUrl: `https://fanart/${mbid}.jpg`,
+    }))
+    const deps = {
+      ...depsWith(
+        ['deezer', 'fanart'],
+        vi.fn(async () => pageOf(items)),
+      ).deps,
+      musicIds: { match },
+      metadataSettingsRepo: { listAddons: async () => [] } as never,
+      metadataAddons: { fanartArtist } as never,
+    }
+    const page = await readMusicChart(deps, { ...query, kind: 'artists' })
+    expect(page.results.map((item) => item.thumbnailUrl)).toEqual([
+      'https://cdn/1.jpg',
+      `https://fanart/${other.artist}.jpg`,
+      null,
+    ])
+    expect(fanartArtist).toHaveBeenCalledTimes(1)
+  })
+})

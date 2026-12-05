@@ -88,3 +88,61 @@ describe('Deezer charts [spec: music/charts-from-deezer]', () => {
     })
   })
 })
+
+describe("a genre's artists [spec: music/genre-artists-from-songs]", () => {
+  const drake = {
+    id: 246791,
+    name: 'Drake',
+    picture_big: 'https://cdn/drake-500.jpg',
+    picture_xl: 'https://cdn/drake-1000.jpg',
+  }
+  const sza = {
+    id: 4495513,
+    name: 'SZA',
+    picture_big: 'https://cdn/sza-500.jpg',
+    picture_xl: 'https://cdn/sza-1000.jpg',
+  }
+  const nobody = { id: 7, name: 'Nobody', picture_xl: 'https://x/images/artist//1000.jpg' }
+  const song = (id: number, artist: typeof drake | typeof nobody) => ({
+    id,
+    type: 'track',
+    title: `Song ${id}`,
+    artist: { ...artist, type: 'artist' },
+    album: { title: 'Album', cover_big: 'https://cdn/cover-500.jpg', cover_xl: 'https://cdn/cover-1000.jpg' },
+  })
+  const tracks = [song(1, sza), song(2, drake), song(3, sza), song(4, nobody), song(5, drake)]
+
+  it("ranks the artists of the genre's top 100 songs by their best position, once each, with the photo the song carries", async () => {
+    const { cloud, reads } = cloudWith(ok({ data: tracks, total: 100 }))
+    const page = await createDeezerCharts(cloud).chart({ kind: 'artists', genreId: 116, page: 1, pageSize: 20 })
+    expect(reads).toEqual([{ provider: 'deezer', path: 'chart/116/tracks?limit=100&index=0' }])
+    expect(page).toMatchObject({ page: 1, totalPages: 1, totalResults: 3 })
+    expect(page.results.map((item) => [item.mediaKey, item.title, item.thumbnailUrl, item.imageUrl])).toEqual([
+      ['deezer:artist:4495513', 'SZA', 'https://cdn/sza-500.jpg', 'https://cdn/sza-1000.jpg'],
+      ['deezer:artist:246791', 'Drake', 'https://cdn/drake-500.jpg', 'https://cdn/drake-1000.jpg'],
+      ['deezer:artist:7', 'Nobody', null, null],
+    ])
+    expect(page.results[0]).toMatchObject({ resourceType: 'artist', pageKey: 'deezer:artist:4495513', artist: null })
+  })
+
+  it('pages through the same list', async () => {
+    const { cloud } = cloudWith(ok({ data: tracks, total: 100 }))
+    const page = await createDeezerCharts(cloud).chart({ kind: 'artists', genreId: 116, page: 2, pageSize: 2 })
+    expect(page).toMatchObject({ page: 2, totalPages: 2, totalResults: 3 })
+    expect(page.results.map((item) => item.title)).toEqual(['Nobody'])
+  })
+
+  it("keeps Deezer's own artist chart for the top artists of every genre", async () => {
+    const { cloud, reads } = cloudWith(ok({ data: [{ ...drake, type: 'artist' }], total: 100 }))
+    const page = await createDeezerCharts(cloud).chart({ kind: 'artists', genreId: 0, page: 1, pageSize: 20 })
+    expect(reads).toEqual([{ provider: 'deezer', path: 'chart/0/artists?limit=20&index=0' }])
+    expect(page.results[0]).toMatchObject({ title: 'Drake', thumbnailUrl: 'https://cdn/drake-500.jpg' })
+  })
+
+  it('fails like any chart when the song chart cannot be read', async () => {
+    const { cloud } = cloudWith(ok({ error: { code: 4 } }))
+    await expect(
+      createDeezerCharts(cloud).chart({ kind: 'artists', genreId: 116, page: 1, pageSize: 20 }),
+    ).rejects.toMatchObject({ code: 'DEEZER_FAILED' })
+  })
+})

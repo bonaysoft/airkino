@@ -1,3 +1,4 @@
+import { parseMusicBrainzArtistKey } from '@shared/media-key'
 import type {
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
@@ -7,14 +8,19 @@ import type {
   ResourcePage,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { addonSources } from './metadata-addon-state'
+import { addonSources, enabledAddons } from './metadata-addon-state'
 import type { AlbumArtworkQuery, ArtistArtworkQuery, MusicArtwork, MusicArtworkProvider, MusicProvider } from './ports'
 
 // AirMeta keeps Deezer's answers and charges a client's budget only for the reads it has not kept,
 // so a page asks about every album or artist on it and Airkino keeps no copy of its own. A read
 // AirMeta refuses leaves that item on its Cover Art Archive cover until a later page asks again.
 
-export type MusicArtworkDeps = Partial<Pick<Deps, 'metadataCloud' | 'musicArtwork'>>
+export type MusicArtworkDeps = Partial<
+  Pick<Deps, 'metadataCloud' | 'musicArtwork' | 'metadataSettingsRepo' | 'metadataAddons'>
+>
+
+/** At most this many artists on one page are looked for on fanart.tv, one read each. */
+const MAX_FANART_PHOTOS = 10
 
 /** The Deezer covers of these albums, by key, asked through AirMeta when it lists Deezer. */
 export function findAlbumArtwork(
@@ -30,6 +36,50 @@ export function findArtistArtwork(
   artists: ArtistArtworkQuery[],
 ): Promise<Map<string, MusicArtwork>> {
   return findArtwork(deps, artists, (provider, queries) => provider.artistPhotos(queries))
+}
+
+/** An artist whose photo is looked for, with their MusicBrainz id for fanart.tv. */
+export interface ArtistPhotoQuery extends ArtistArtworkQuery {
+  mbid?: string | null
+}
+
+/**
+ * Every artist's photo, by key, by one rule wherever an artist is shown: Deezer's, and fanart.tv's
+ * most liked `artistthumb` only for an artist Deezer has no photo of (no artist, or only its
+ * placeholder), while fanart.tv is on.
+ */
+export async function findArtistPhotos(
+  deps: MusicArtworkDeps,
+  artists: ArtistPhotoQuery[],
+): Promise<Map<string, MusicArtwork>> {
+  const photos = await findArtistArtwork(deps, artists)
+  const missing = artists.flatMap((artist) =>
+    artist.mbid && !photos.has(artist.key) ? [{ key: artist.key, mbid: artist.mbid }] : [],
+  )
+  for (const [key, photo] of await findFanartArtistPhotos(deps, missing)) photos.set(key, photo)
+  return photos
+}
+
+/** fanart.tv's photo of each artist, by key, while fanart.tv is on; what it cannot answer is left out. */
+export async function findFanartArtistPhotos(
+  deps: MusicArtworkDeps,
+  artists: { key: string; mbid: string }[],
+): Promise<Map<string, MusicArtwork>> {
+  const found = new Map<string, MusicArtwork>()
+  const ask = [...new Map(artists.map((artist) => [artist.key, artist])).values()].slice(0, MAX_FANART_PHOTOS)
+  const addons = deps.metadataAddons
+  if (ask.length === 0 || !addons || !deps.metadataSettingsRepo) return found
+  const fanart = await enabledAddons(deps)
+    .then((enabled) => enabled.targets.fanart ?? null)
+    .catch(() => null)
+  if (!fanart) return found
+  await Promise.all(
+    ask.map(async (artist) => {
+      const art = await addons.fanartArtist(fanart, artist.mbid).catch(() => null)
+      if (art?.photoUrl) found.set(artist.key, { imageUrl: art.photoUrl, thumbnailUrl: art.photoUrl })
+    }),
+  )
+  return found
 }
 
 async function findArtwork<Q extends { key: string }>(
@@ -92,11 +142,15 @@ async function pageWithCovers<T extends MusicSearchItem>(
  */
 const artistNameKey = (name: string) => `deezer:artist-name:${name.trim().toLowerCase()}`
 
-/** Found artists with their Deezer photos, looked up by name in one batch. */
+/** Found artists with their photos, Deezer's looked up by name in one batch, else fanart.tv's. */
 async function withArtistPhotos(deps: MusicArtworkDeps, artists: MusicArtistSearchItem[]) {
-  const photos = await findArtistArtwork(
+  const photos = await findArtistPhotos(
     deps,
-    artists.map((artist) => ({ key: artistNameKey(artist.name), name: artist.name })),
+    artists.map((artist) => ({
+      key: artistNameKey(artist.name),
+      name: artist.name,
+      mbid: parseMusicBrainzArtistKey(artist.mediaKey),
+    })),
   )
   return artists.map((artist) => {
     const photo = photos.get(artistNameKey(artist.name))
@@ -119,7 +173,7 @@ async function withSongCovers(deps: MusicArtworkDeps, songs: MusicSongSearchItem
 /**
  * The music catalogue with Deezer's official covers in front of the Cover Art Archive's, on every
  * album it returns: search, discovery, an album, and an artist's albums. An album Deezer does
- * not have keeps its Cover Art Archive cover. Found artists get their Deezer photo, and found songs
+ * not have keeps its Cover Art Archive cover. Found artists get their photo (Deezer's, else fanart.tv's), and found songs
  * the cover of the album they are filed under, by the same rules.
  */
 export function withMusicArtwork(provider: MusicProvider, deps: MusicArtworkDeps): MusicProvider {

@@ -10,12 +10,17 @@ import {
   placeAudioFile,
   readAudioResolution,
 } from '@server/domain/music-file'
-import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import {
+  buildMusicBrainzArtistKey,
+  buildMusicBrainzMediaKey,
+  parseMusicBrainzArtistKey,
+  parseMusicBrainzMediaKey,
+} from '@shared/media-key'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicAlbumDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import { resolveMusicTargets } from './media-sources'
-import { findAlbumArtwork, findArtistArtwork } from './music-artwork'
+import { findAlbumArtwork, findArtistPhotos } from './music-artwork'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'
 import { ResourceNotFoundError } from './resource-errors'
 
@@ -212,10 +217,12 @@ export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
   }
   const listed = [...artists.values()].sort((a, b) => a.name.localeCompare(b.name))
   const [photos, covers] = await Promise.all([
-    findArtistArtwork(
+    findArtistPhotos(
       deps,
       listed.flatMap((artist) =>
-        artist.artistKey && artist.name ? [{ key: artist.artistKey, name: artist.name }] : [],
+        artist.artistKey && artist.name
+          ? [{ key: artist.artistKey, name: artist.name, mbid: parseMusicBrainzArtistKey(artist.artistKey) }]
+          : [],
       ),
     ),
     libraryCovers(

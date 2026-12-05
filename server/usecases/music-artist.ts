@@ -7,9 +7,9 @@ import { findArtistArtwork } from './music-artwork'
 import type { ArtistProfileSources } from './ports'
 
 /**
- * A MusicBrainz artist with their photo (fanart.tv's when fanart.tv is on and has one, as Deezer's
- * is sometimes a logo; otherwise Deezer's), fanart.tv's wide background, and a Wikipedia biography
- * read through AirMeta's Wikidata and Wikipedia mirrors. What cannot be read is left out.
+ * A MusicBrainz artist with their photo (Deezer's, as everywhere else an artist is shown; fanart.tv's
+ * only when Deezer has none), fanart.tv's wide background, and a Wikipedia biography read through
+ * AirMeta's Wikidata and Wikipedia mirrors. What cannot be read is left out.
  */
 export async function getMusicArtistPage(deps: Deps, mediaKey: string): Promise<MusicArtistDetails> {
   const [lookup, wikipedia, fanart] = await Promise.all([
@@ -26,7 +26,7 @@ export async function getMusicArtistPage(deps: Deps, mediaKey: string): Promise<
   ])
   return {
     ...artist,
-    photoUrl: art?.photoUrl ?? photos.get(artist.mediaKey)?.imageUrl ?? null,
+    photoUrl: photos.get(artist.mediaKey)?.imageUrl ?? art?.photoUrl ?? null,
     backgroundUrl: art?.backgroundUrl ?? null,
     biography: profile.biography,
   }

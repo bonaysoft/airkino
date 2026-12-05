@@ -1,6 +1,6 @@
 import type { MusicAlbumSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { findAlbumArtwork, withMusicArtwork } from './music-artwork'
+import { findAlbumArtwork, findArtistPhotos, withMusicArtwork } from './music-artwork'
 import type { MusicProvider } from './ports'
 
 const ART = { imageUrl: 'https://cdn/ok-1000.jpg', thumbnailUrl: 'https://cdn/ok-500.jpg' }
@@ -152,8 +152,8 @@ describe('music artwork', () => {
     expect(artists.map((item) => item.photoUrl)).toEqual([ART.thumbnailUrl, null])
     expect(artistPhotos).toHaveBeenCalledTimes(1)
     expect(artistPhotos.mock.calls[0]?.[0]).toEqual([
-      { key: 'deezer:artist-name:radiohead', name: 'Radiohead' },
-      { key: 'deezer:artist-name:nobody', name: 'Nobody' },
+      { key: 'deezer:artist-name:radiohead', name: 'Radiohead', mbid: null },
+      { key: 'deezer:artist-name:nobody', name: 'Nobody', mbid: null },
     ])
 
     const songs = await provider.searchSongs({} as never, 'radiohead')
@@ -163,5 +163,51 @@ describe('music artwork', () => {
       query,
       { key: 'musicbrainz:release-group:other', title: 'Other', artist: 'Radiohead' },
     ])
+  })
+
+  it("takes an artist's photo from Deezer, and from fanart.tv only for an artist Deezer has none of [spec: music/artist-photo-deezer-first]", async () => {
+    const { deps } = depsWith(['deezer', 'fanart'])
+    const artistPhotos = vi.fn(async (artists: unknown[]) => artists.map((_, index) => (index === 0 ? ART : null)))
+    const fanartArtist = vi.fn(async (_target: unknown, mbid: string) => ({
+      backgroundUrl: null,
+      photoUrl: `https://fanart/${mbid}.jpg`,
+    }))
+    const photos = await findArtistPhotos(
+      {
+        ...deps,
+        musicArtwork: { albumCovers: vi.fn(), artistPhotos } as never,
+        metadataSettingsRepo: { listAddons: async () => [] } as never,
+        metadataAddons: { fanartArtist } as never,
+      },
+      [
+        { key: 'musicbrainz:artist:drake', name: 'Drake', mbid: 'drake' },
+        { key: 'musicbrainz:artist:nobody', name: 'Nobody', mbid: 'nobody' },
+        { key: 'musicbrainz:artist:unknown', name: 'Unknown' },
+      ],
+    )
+    expect(photos.get('musicbrainz:artist:drake')).toEqual(ART)
+    expect(photos.get('musicbrainz:artist:nobody')).toEqual({
+      imageUrl: 'https://fanart/nobody.jpg',
+      thumbnailUrl: 'https://fanart/nobody.jpg',
+    })
+    expect(photos.has('musicbrainz:artist:unknown')).toBe(false)
+    expect(fanartArtist).toHaveBeenCalledTimes(1)
+    expect(fanartArtist.mock.calls[0]?.[1]).toBe('nobody')
+  })
+
+  it('reads no fanart.tv photo while fanart.tv is off', async () => {
+    const { deps } = depsWith(['deezer'])
+    const fanartArtist = vi.fn()
+    const photos = await findArtistPhotos(
+      {
+        ...deps,
+        musicArtwork: { albumCovers: vi.fn(), artistPhotos: async () => [null] } as never,
+        metadataSettingsRepo: { listAddons: async () => [] } as never,
+        metadataAddons: { fanartArtist } as never,
+      },
+      [{ key: 'musicbrainz:artist:nobody', name: 'Nobody', mbid: 'nobody' }],
+    )
+    expect(photos.size).toBe(0)
+    expect(fanartArtist).not.toHaveBeenCalled()
   })
 })

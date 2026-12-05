@@ -17,7 +17,7 @@ interface DeezerEntry extends DeezerImageSet {
   record_type?: string
   release_date?: string
   explicit_lyrics?: boolean
-  artist?: { name?: string }
+  artist?: DeezerImageSet & { id?: number; name?: string; type?: string }
   album?: DeezerImageSet & { title?: string }
 }
 
@@ -62,7 +62,8 @@ export function toMusicChartItem(entry: DeezerEntry): MusicChartItem | null {
   }
 }
 
-function toPage(result: MetadataReadResult | undefined, page: number, pageSize: number): ResourcePage<MusicChartItem> {
+/** A Deezer list's entries, or a failure when Deezer could not be read. */
+function entriesOf(result: MetadataReadResult | undefined): { entries: DeezerEntry[]; total: number | undefined } {
   const body = result?.body as DeezerList | null | undefined
   // Deezer reports its own errors with a 200.
   if (result?.status !== 200 || !body || body.error || !Array.isArray(body.data)) {
@@ -73,22 +74,61 @@ function toPage(result: MetadataReadResult | undefined, page: number, pageSize: 
       'DEEZER_FAILED',
     )
   }
-  const results = (body.data as DeezerEntry[])
-    .map(toMusicChartItem)
-    .filter((item): item is MusicChartItem => item !== null)
-  const totalResults = typeof body.total === 'number' ? body.total : (page - 1) * pageSize + results.length
+  return { entries: body.data as DeezerEntry[], total: typeof body.total === 'number' ? body.total : undefined }
+}
+
+function toPage(result: MetadataReadResult | undefined, page: number, pageSize: number): ResourcePage<MusicChartItem> {
+  const { entries, total } = entriesOf(result)
+  const results = entries.map(toMusicChartItem).filter((item): item is MusicChartItem => item !== null)
+  const totalResults = total ?? (page - 1) * pageSize + results.length
   return { results, page, totalPages: Math.max(1, Math.ceil(totalResults / pageSize)), totalResults }
 }
 
-/** Deezer's charts and editorial new releases, read through AirMeta's batch endpoint. */
+/** How many of a genre's top songs its artists are drawn from: all Deezer charts. */
+const GENRE_SONG_CHART_SIZE = 100
+
+/**
+ * A genre's artists: the main artist of each song on the genre's song chart, once each, ranked by
+ * their best position, with the photo the song carries. Deezer's own artist chart is the same
+ * global list for every genre.
+ */
+export function songChartArtists(tracks: DeezerEntry[]): MusicChartItem[] {
+  const seen = new Set<number>()
+  const artists: MusicChartItem[] = []
+  for (const track of tracks) {
+    const artist = track.artist
+    if (!artist?.id || seen.has(artist.id)) continue
+    const item = toMusicChartItem({ ...artist, type: 'artist' })
+    if (!item) continue
+    seen.add(artist.id)
+    artists.push(item)
+  }
+  return artists
+}
+
+/**
+ * Deezer's charts and editorial new releases, read through AirMeta's batch endpoint. The top
+ * artists are Deezer's global artist chart; a genre's are drawn from its song chart.
+ */
 export function createDeezerCharts(cloud: Pick<MetadataCloud, 'batch'>): MusicChartProvider {
   async function read(path: string, page: number, pageSize: number) {
     const query = new URLSearchParams({ limit: String(pageSize), index: String((page - 1) * pageSize) })
     const [result] = await cloud.batch([{ provider: 'deezer', path: `${path}?${query}` }])
     return toPage(result, page, pageSize)
   }
+  async function genreArtists(genreId: number, page: number, pageSize: number) {
+    const query = new URLSearchParams({ limit: String(GENRE_SONG_CHART_SIZE), index: '0' })
+    const [result] = await cloud.batch([{ provider: 'deezer', path: `chart/${genreId}/tracks?${query}` }])
+    const artists = songChartArtists(entriesOf(result).entries)
+    const results = artists.slice((page - 1) * pageSize, page * pageSize)
+    const totalResults = artists.length
+    return { results, page, totalPages: Math.max(1, Math.ceil(totalResults / pageSize)), totalResults }
+  }
   return {
-    chart: ({ kind, genreId, page, pageSize }: MusicChartQuery) => read(`chart/${genreId}/${kind}`, page, pageSize),
+    chart: ({ kind, genreId, page, pageSize }: MusicChartQuery) =>
+      kind === 'artists' && genreId !== 0
+        ? genreArtists(genreId, page, pageSize)
+        : read(`chart/${genreId}/${kind}`, page, pageSize),
     newReleases: ({ page, pageSize }) => read('editorial/0/releases', page, pageSize),
   }
 }

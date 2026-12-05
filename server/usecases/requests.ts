@@ -14,7 +14,7 @@ import {
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
-import { findArtistArtwork } from './music-artwork'
+import { findArtistPhotos } from './music-artwork'
 import { notifyDownloadCompleted, notifyRequest } from './notifications'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
@@ -388,8 +388,8 @@ async function describeItem(
   const target = musicRequestTarget(mediaKey)
   if (target === 'artist') {
     const artist = await deps.musicProvider.artist(targets, mediaKey)
-    const photos = await findArtistArtwork(deps, [
-      { key: artist.mediaKey, name: artist.name, deezerIds: artist.deezerIds },
+    const photos = await findArtistPhotos(deps, [
+      { key: artist.mediaKey, name: artist.name, deezerIds: artist.deezerIds, mbid: artist.mbid },
     ]).catch(() => null)
     return { title: artist.name, year: null, imageUrl: photos?.get(artist.mediaKey)?.imageUrl ?? null }
   }

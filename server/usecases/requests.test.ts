@@ -383,6 +383,30 @@ describe('requests', () => {
     ).rejects.toThrow('Only an artist takes a follow scope.')
   })
 
+  it("shows an artist request with the artist's Deezer photo, else fanart.tv's [spec: music/artist-photo-deezer-first]", async () => {
+    const mbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    const deezer = { imageUrl: 'https://cdn/radiohead.jpg', thumbnailUrl: 'https://cdn/radiohead-500.jpg' }
+    const fanartArtist = vi.fn(async () => ({ backgroundUrl: null, photoUrl: 'https://fanart/radiohead.jpg' }))
+    const artistPhotos = vi.fn(async (): Promise<unknown[]> => [deezer])
+    const { deps, musicProvider } = createDeps()
+    musicProvider.artist.mockImplementation(
+      async (mediaKey: string) => ({ mediaKey, mbid, name: 'Radiohead', deezerIds: ['399'], albums: [] }) as never,
+    )
+    Object.assign(deps, {
+      metadataCloud: { baseUrl: () => 'https://airmeta.test', providers: async () => ['deezer', 'fanart'] },
+      metadataSettingsRepo: { listAddons: async () => [], getPreferences: async () => null },
+      metadataAddons: { fanartArtist },
+      musicArtwork: { artistPhotos },
+    })
+    const first = await createRequest(deps, alice, { mediaKey: `musicbrainz:artist:${mbid}` })
+    expect(first.display.imageUrl).toBe(deezer.imageUrl)
+    expect(fanartArtist).not.toHaveBeenCalled()
+
+    artistPhotos.mockResolvedValue([null])
+    const second = await createRequest(deps, bob, { mediaKey: `musicbrainz:artist:${mbid}` })
+    expect(second.display.imageUrl).toBe('https://fanart/radiohead.jpg')
+  })
+
   it('shows a song as its caller knows it without asking MusicBrainz again [spec: music/playlist-auto-download-matched]', async () => {
     const { deps, musicProvider } = createDeps()
     musicProvider.recording.mockClear()
