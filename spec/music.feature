@@ -66,11 +66,11 @@ Feature: Music
     Then it shows who the artist is, their albums in the library, and their other albums and EPs, each once
 
   @music/charts-through-airmeta @usecase
-  Scenario: Music charts read AirMeta
+  Scenario: ListenBrainz charts are available through AirMeta
     Given AirMeta lists ListenBrainz
-    When a member opens the music charts
-    Then ListenBrainz data is read through AirMeta
-    And when AirMeta does not list ListenBrainz, it is read from ListenBrainz directly
+    When a member opens a ListenBrainz chart
+    Then Airkino reads the composed chart from AirMeta's /v1/charts endpoint
+    And the chart is unavailable when AirMeta does not list ListenBrainz
 
   @music/artist-profile @api
   Scenario: An artist page shows the artist's photo, a wide photo and their biography
@@ -303,10 +303,11 @@ Feature: Music
     Then no cover is read again
 
   @music/charts-from-snapshot @api
-  Scenario: A chart opens from the instance's latest copy
-    Given a chart the instance has refreshed
-    When a member opens it
-    Then its entries and covers show without asking the metadata service
+  Scenario: A chart opens with entries and artwork from AirMeta
+    Given AirMeta serves the chart through /v1/charts
+    When a member opens a page of the chart
+    Then Airkino reads the entries and artwork in one request to AirMeta
+    And Airkino keeps no local copy of the chart
 
   @music/rails-on-view @web
   Scenario: Discover loads each chart when it comes into view
