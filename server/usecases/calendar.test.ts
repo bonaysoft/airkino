@@ -237,6 +237,18 @@ describe('calendar entries', () => {
     for (const job of jobs) await job()
     expect(airTimes).not.toHaveBeenCalled()
     expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(1)
+
+    jobs.length = 0
+    await listCalendarEntries(withTvmaze, 'user-1', december, (job) => jobs.push(job), start + 24 * 3_600_000)
+    expect(jobs).toHaveLength(1)
+    await jobs[0]()
+    expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(2)
+    expect(airTimes).not.toHaveBeenCalled()
+
+    jobs.length = 0
+    await listCalendarEntries(withTvmaze, 'user-1', december, (job) => jobs.push(job), start + 13 * 86_400_000)
+    await jobs[0]()
+    expect(airTimes).toHaveBeenCalledTimes(1)
   })
 
   it('reuses cached TVmaze air times across calendar reads without calling TVmaze again [spec: calendar/air-time-cached]', async () => {
