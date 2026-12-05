@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { getBookAuthor, listBookAuthorWorks, listRelatedBookWorks } from '@server/usecases/book-authors'
+import { getBookDiscover } from '@server/usecases/book-discover'
 import {
   discoverBooks,
   getBook,
@@ -61,6 +62,11 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
     } catch (error) {
       return bookProviderErrorResponse(c, error)
     }
+  })
+
+  routes.get('/books/discover', async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await getBookDiscover(c.get('deps'), c.get('principal').userId))
   })
 
   routes.get('/books/:mediaKey', zValidator('param', bookParams), zValidator('query', readerQuery), async (c) => {

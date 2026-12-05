@@ -74,6 +74,19 @@ export interface BookAuthorBiography {
   url: string | null
 }
 
+export const BOOK_DISCOVER_SUBJECTS = [
+  'fiction',
+  'science_fiction',
+  'fantasy',
+  'mystery_and_detective_stories',
+  'history',
+] as const
+
+export interface BookDiscover {
+  shelves: Record<string, BookSearchItem[]>
+  library: LibraryBook[]
+}
+
 export type BookDiscoveryMode = 'trending' | 'subject' | 'author'
 export type BookTrendingPeriod = 'daily' | 'weekly' | 'monthly' | 'yearly'
 

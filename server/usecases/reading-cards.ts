@@ -5,7 +5,7 @@ import type { Deps } from './deps'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import { getNovel } from './novels'
-import type { LibraryRecord } from './ports'
+import type { LibraryRecord, ReadingCardRecord } from './ports'
 
 const HOUR_MS = 3_600_000
 const FRESH_MS = 7 * 24 * HOUR_MS
@@ -16,7 +16,7 @@ export function readingBookCard({
   coverUrl,
   authors,
   authorRefs,
-  authorIds,
+  authorIds = authorRefs?.flatMap(({ id }) => (id ? [id] : [])) ?? [],
   firstPublishYear,
 }: BookDetails): ReadingCard {
   return { kind: 'book', title, coverUrl, authors, authorRefs, authorIds, firstPublishYear }
@@ -37,18 +37,24 @@ export function listHeldReadingCards(deps: Deps, keys: string[]) {
   )
 }
 
+function cardDue(record: ReadingCardRecord | undefined, now: number, held: boolean) {
+  return (
+    !record ||
+    (record.retryAt <= now &&
+      (!record.card ||
+        record.retryAt > 0 ||
+        record.updatedAt <= now - FRESH_MS ||
+        (held && record.card.kind === 'book' && !record.card.authorIds)))
+  )
+}
+
 async function listKeptReadingCards(deps: Deps, titles: ReadingCardTitle[], held = false) {
   const kept = (await deps.readingCardsRepo?.list(titles.map(({ mediaKey }) => mediaKey))) ?? []
   const byKey = new Map(kept.map((record) => [record.mediaKey, record]))
   const now = Date.now()
   warmReadingCards(
     deps,
-    titles.filter(({ mediaKey }) => {
-      const record = byKey.get(mediaKey)
-      return (
-        !record || (record.retryAt <= now && (!record.card || record.retryAt > 0 || record.updatedAt <= now - FRESH_MS))
-      )
-    }),
+    titles.filter(({ mediaKey }) => cardDue(byKey.get(mediaKey), now, held)),
     held,
   )
   return byKey
@@ -98,11 +104,7 @@ export async function refreshReadingCards(
     for (const { kind, mediaKey } of selected) {
       if (await metadataCooldownUntil(deps, Date.now())) break
       const previous = kept.get(mediaKey)
-      if (
-        previous &&
-        (previous.retryAt > now || (previous.card && previous.retryAt === 0 && previous.updatedAt > now - FRESH_MS))
-      )
-        continue
+      if (!cardDue(previous, now, held)) continue
       let card: ReadingCard
       try {
         if (kind === 'book') {

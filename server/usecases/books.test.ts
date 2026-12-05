@@ -63,6 +63,7 @@ describe('composed books', () => {
     })
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(url().pathname).toBe(`/v1/books/${path}`)
+    if (mode === 'trending') expect(url().searchParams.get('period')).toBe('weekly')
   })
 
   it.each([
@@ -83,6 +84,30 @@ describe('composed books', () => {
     await expect(readDoubanCover(deps, 'https://cover.test')).resolves.toBeNull()
     expect(fetcher).not.toHaveBeenCalled()
     expect(await readDoubanCover(fixture(null).deps, 'https://cover.test')).toBeInstanceOf(Response)
+  })
+
+  it('excludes disabled sources and drops Douban-only rows from legacy responses', async () => {
+    const { deps, url, fetcher } = fixture({
+      items: [bookWork(), bookWork({ work: null, doubanId: '123' })],
+      pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+    })
+    vi.spyOn(deps.metadataSettingsRepo, 'listAddons').mockResolvedValue([
+      { id: 'doubanbook', enabled: false, apiKey: null, updatedAt: '2026-12-05T00:00:00Z' },
+      { id: 'googlebooks', enabled: false, apiKey: null, updatedAt: '2026-12-05T00:00:00Z' },
+    ])
+    expect((await searchBooks(deps, '沙丘', 1, 20)).results.map(({ mediaKey }) => mediaKey)).toEqual([
+      'openlibrary:work:OL1W',
+    ])
+    expect(url().searchParams.get('exclude')).toBe('douban,googlebooks')
+    fetcher.mockResolvedValueOnce(Response.json(bookWork({ rating: { value: 4, count: 5, source: 'googlebooks' } })))
+    expect((await getBook(deps, 'openlibrary:work:OL1W')).rating).toBeNull()
+    expect(new URL(String(fetcher.mock.calls[1][0])).searchParams.get('exclude')).toBe('douban,googlebooks')
+  })
+
+  it('uses the held ISBN for an unmatched Douban work', async () => {
+    const { deps, url } = fixture(bookWork({ work: null, requestedId: 'douban:123', isbns13: ['9780140328721'] }))
+    expect((await getBook(deps, 'doubanbook:book:123')).mediaKey).toBe('isbn:book:9780140328721')
+    expect(url().searchParams.has('exclude')).toBe(false)
   })
 
   it('uses the composed canonical address and edition facts [spec: books/clean-address, books/edition-facts]', async () => {

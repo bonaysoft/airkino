@@ -120,8 +120,10 @@ export const queryKeys = {
     authorWorks: (id: string, pageSize: number) => ['books', 'author', id, 'works', pageSize] as const,
     drive: {
       books: ['books', 'drive', 'books'] as const,
+      discover: ['books', 'drive', 'books', 'discover'] as const,
       book: (bookKey: string) => ['books', 'drive', 'book', bookKey] as const,
-      byAuthor: (authorId: string) => ['books', 'drive', 'books', 'author', authorId] as const,
+      byAuthor: (authorId: string) => ['requests', 'book-author', authorId] as const,
+      withRequests: (bookKey: string | null) => ['requests', 'book', bookKey] as const,
       annotations: (fileId: string) => ['books', 'drive', 'annotations', fileId] as const,
     },
   },

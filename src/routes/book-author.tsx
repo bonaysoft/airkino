@@ -4,6 +4,7 @@ import {
   type AuthorFollowFormat,
   type BookAuthorBiography,
   type LibraryBook,
+  type RequestSummary,
 } from '@shared/types'
 import { Check, UserPlus, UserRound } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -11,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { authorPath, bookPath, lastFormat, leadAuthor } from '@/components/books/book-format'
 import { BookPoster } from '@/components/books/books-chrome'
-import { followLine, useFollowedAuthors, useUnfollowAuthor } from '@/components/books/follow-author'
+import { followLine, useUnfollowAuthor } from '@/components/books/follow-author'
 import { useRequestComposer } from '@/components/requests/request-composer'
 import { EmptyList, PosterGrid, PosterGridSkeleton } from '@/components/title/films-chrome'
 import {
@@ -43,6 +44,7 @@ export function BookAuthorPage() {
   const details = useBookAuthor(valid ? id : '')
   const navigate = useNavigate()
   const author = valid ? (details.data ?? null) : null
+  const state = useLibraryBooksByAuthor(details.isPlaceholderData ? '' : (author?.id ?? ''))
   // Only the answer for this address names where it lives; a placeholder is the previous author's.
   const canonical = author && !details.isPlaceholderData && author.id !== id ? author.id : null
   useEffect(() => {
@@ -90,21 +92,24 @@ export function BookAuthorPage() {
           {facts ? <div className="mt-2.5 text-[14px] text-ink-2 tabular-nums">{facts}</div> : null}
           {author.biography ? <AuthorBiography biography={author.biography} /> : null}
           <div className="mt-6 flex gap-3">
-            <FollowAuthor authorId={author.id} name={author.name} />
+            <FollowAuthor
+              authorId={author.id}
+              name={author.name}
+              following={state.data?.follow ?? null}
+              loading={state.isPending}
+            />
           </div>
         </div>
       </div>
-      <AuthorBooks id={author.id} />
+      <AuthorBooks id={author.id} mine={state.data?.items ?? []} />
     </div>
   )
 }
 
 /** The drive's books by the author first, then the rest of their works, page by page. */
-function AuthorBooks({ id }: { id: string }) {
+function AuthorBooks({ id, mine }: { id: string; mine: LibraryBook[] }) {
   const { t } = useTranslation()
-  const held = useLibraryBooksByAuthor(id)
   const works = useBookAuthorWorks(id)
-  const mine = held.data ?? []
   const heldKeys = new Set(mine.map((book) => book.mediaKey))
   const others = (works.data?.pages ?? [])
     .flatMap((page) => page.results)
@@ -162,15 +167,23 @@ function AuthorBooks({ id }: { id: string }) {
  * too, in the formats the member picks (an ebook unless they choose otherwise). Once following, the
  * button reads Following and unfollows.
  */
-export function FollowAuthor({ authorId, name }: { authorId: string; name: string }) {
+function FollowAuthor({
+  authorId,
+  name,
+  following,
+  loading,
+}: {
+  authorId: string
+  name: string
+  following: RequestSummary | null
+  loading: boolean
+}) {
   const { t } = useTranslation()
-  const follows = useFollowedAuthors()
   const { requestItem, pending } = useRequestComposer()
   const { unfollow, pending: unfollowing } = useUnfollowAuthor()
   const [format, setFormat] = useState<AuthorFollowFormat>('ebook')
   const mediaKey = bookAuthorKey(authorId)
   if (!mediaKey) return null
-  const following = follows.data?.pages.flatMap((page) => page.items).find((item) => item.mediaKey === mediaKey)
 
   if (following) {
     return (
@@ -190,7 +203,7 @@ export function FollowAuthor({ authorId, name }: { authorId: string; name: strin
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        disabled={pending || follows.isPending}
+        disabled={pending || loading}
         render={
           <button type="button" className={cn(primaryClassName, quietClassName, 'disabled:opacity-70')}>
             <UserPlus className="size-5 shrink-0" strokeWidth={1.8} aria-hidden="true" />

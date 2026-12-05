@@ -539,7 +539,7 @@ describe('catalog resources and parent relationships', () => {
     expect(deps.composedBooks.read).toHaveBeenCalledWith(
       'page',
       'search',
-      new URLSearchParams({ page: '1', pageSize: '12', author: 'Liu Cixin' }),
+      new URLSearchParams({ page: '1', pageSize: '12', author: 'Liu Cixin', exclude: 'douban' }),
       undefined,
     )
     expect((await request('/api/catalog/books?author=Liu&q=dune')).status).toBe(422)

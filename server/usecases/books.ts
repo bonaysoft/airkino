@@ -29,17 +29,19 @@ export async function readComposedBook<K extends keyof ComposedBookResponses>(
   params: URLSearchParams,
   kind: K,
   options?: MetadataReadOptions & { evenIfOff?: boolean },
-): Promise<ComposedBookResponses[K]> {
-  const [douban] = await Promise.all([
+) {
+  const [douban, google] = await Promise.all([
     addonSources(deps, 'doubanbook', options),
     addonSources(deps, 'googlebooks', options),
   ])
-  // AirMeta has no provider exclusion parameters for composed results.
   if (!douban?.doubanbook && /^(?:charts\/douban-|(?:works|authors)\/douban%3A)/.test(path)) {
     throw new BookProviderError('Douban Book is turned off.', 404)
   }
   if (!deps.composedBooks) throw new BookProviderError('AirMeta books unavailable', 502)
-  return deps.composedBooks.read(kind, path, params, options)
+  const exclude = [...(!douban ? ['douban'] : []), ...(!google ? ['googlebooks'] : [])]
+  if (exclude.length) params.set('exclude', exclude.join(','))
+  const data = await deps.composedBooks.read(kind, path, params, options)
+  return { data, douban: Boolean(douban), google: Boolean(google) }
 }
 
 const workKey = (id: string) => buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id })
@@ -73,7 +75,7 @@ export async function readBookPage(
   filter: Record<string, string> = {},
   options?: MetadataReadOptions,
 ): Promise<ResourcePage<BookSearchItem> & { pageSize: number }> {
-  const body = await readComposedBook(
+  const { data: body, douban: includeDouban } = await readComposedBook(
     deps,
     path,
     new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...filter }),
@@ -82,7 +84,7 @@ export async function readBookPage(
   )
   const results = body.items.flatMap((item) => {
     const douban = item.doubanId ?? item.doubanIds?.[0]
-    const key = item.work ? workKey(item.work) : douban ? doubanKey(douban) : null
+    const key = item.work ? workKey(item.work) : douban && includeDouban ? doubanKey(douban) : null
     return key ? [card(item, key)] : []
   })
   const size = body.pagination.pageSize
@@ -117,14 +119,20 @@ export function readDoubanBookChart(deps: Deps, input: { list: DoubanBookList; p
 }
 
 export function discoverBooks(deps: Deps, input: BookDiscoveryInput) {
-  const { mode, subject, author, page, pageSize } = input
+  const { mode, subject, author, page, pageSize, period } = input
   const path =
     mode === 'trending'
       ? 'charts/trending'
       : mode === 'subject'
         ? `subjects/${encodeURIComponent(subject ?? '')}`
         : 'search'
-  return readBookPage(deps, path, page, Math.min(pageSize, 40), author ? { author } : {})
+  return readBookPage(
+    deps,
+    path,
+    page,
+    Math.min(pageSize, 40),
+    mode === 'trending' ? { period } : author ? { author } : {},
+  )
 }
 
 export async function getBook(
@@ -141,7 +149,11 @@ export async function getBook(
     throw new BookProviderError('Unsupported book media key', 400)
   }
   const id = key.provider === 'openlibrary' ? key.id : `${key.provider === 'doubanbook' ? 'douban' : 'isbn'}:${key.id}`
-  const book = await readComposedBook(
+  const {
+    data: book,
+    douban,
+    google,
+  } = await readComposedBook(
     deps,
     `works/${encodeURIComponent(id)}`,
     new URLSearchParams(language ? { lang: language } : {}),
@@ -149,7 +161,9 @@ export async function getBook(
     { evenIfOff },
   )
   const work = book.work ? workKey(book.work) : null
-  const canonical = work ?? (book.requestedId.startsWith('isbn:') ? isbnKey(book.requestedId.slice(5)) : mediaKey)
+  const isbn = book.requestedId.startsWith('isbn:') ? book.requestedId.slice(5) : book.isbns13[0]
+  const canonical = work ?? (isbn ? isbnKey(isbn) : mediaKey)
+  const rating = book.rating && (book.rating.source === 'doubanbook' ? douban : google) ? book.rating : null
   const editions = book.editions.map(({ key, title, year, isbn13, language }) => ({
     mediaKey: buildMediaKey({ provider: 'openlibrary', resourceType: 'edition', id: key }),
     openLibraryId: key,
@@ -177,12 +191,12 @@ export async function getBook(
     editionKeys: editions.map(({ mediaKey }) => mediaKey),
     editions,
     originalTitle: book.originalTitle,
-    rating: book.rating
+    rating: rating
       ? {
-          source: book.rating.source,
-          value: book.rating.value,
-          votes: book.rating.count,
-          scale: book.rating.source === 'doubanbook' ? 10 : 5,
+          source: rating.source,
+          value: rating.value,
+          votes: rating.count,
+          scale: rating.source === 'doubanbook' ? 10 : 5,
           url: null,
         }
       : null,
@@ -196,9 +210,13 @@ export async function getBook(
 export async function getBookEdition(deps: Deps, isbn: string, language?: string) {
   const book = await getBook(deps, isbnKey(isbn), language)
   const edition = book.editions.find(({ isbnCandidates }) =>
-    isbnCandidates.includes(book.requestedId?.slice(5) ?? isbn),
+    isbnCandidates.includes(book.requestedId?.startsWith('isbn:') ? book.requestedId.slice(5) : isbn),
   )
-  return { ...book, mediaKey: isbnKey(book.requestedId?.slice(5) ?? isbn), editionKey: edition?.mediaKey ?? null }
+  return {
+    ...book,
+    mediaKey: isbnKey(book.requestedId?.startsWith('isbn:') ? book.requestedId.slice(5) : isbn),
+    editionKey: edition?.mediaKey ?? null,
+  }
 }
 
 export async function listBookEditions(deps: Deps, mediaKey: string, page: number, pageSize: number) {

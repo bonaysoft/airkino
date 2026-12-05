@@ -11,7 +11,7 @@ function authorPath(id: string): string {
 }
 
 export async function getBookAuthor(deps: Deps, id: string, language?: string): Promise<BookAuthorDetails> {
-  const author = await readComposedBook(
+  const { data: author } = await readComposedBook(
     deps,
     authorPath(id),
     new URLSearchParams(language ? { lang: language } : {}),

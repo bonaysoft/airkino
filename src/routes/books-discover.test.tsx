@@ -1,4 +1,5 @@
 import type { BookSearchItem, LibraryBook } from '@shared/types'
+import { BOOK_DISCOVER_SUBJECTS } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -53,35 +54,40 @@ const page = (items: BookSearchItem[], pageSize: number) => ({
 /** Each list names its books after itself; Douban's Top 250 lists 三体, which the drive holds. */
 function serveLists() {
   const asked: URL[] = []
+  const trending = [
+    item('openlibrary:work:OL1W', 'Dune', { languages: ['eng', 'fre'] }),
+    item('openlibrary:work:OL2W', 'Les Misérables', { languages: ['fre'] }),
+  ]
+  const top250 = [
+    item('doubanbook:book:2567698', '三体', { authors: ['刘慈欣'], languages: ['chi'] }),
+    item('doubanbook:book:1003479', '中国历代政治得失', { authors: ['钱穆'], languages: ['chi'] }),
+  ]
+  const recent = [item('doubanbook:book:38176014', '咚咚吊桥，坠落', { languages: ['chi'] })]
   server.use(
+    http.get('/api/catalog/books/discover', () =>
+      HttpResponse.json({
+        shelves: {
+          trending,
+          'douban-top250': top250,
+          'douban-new': recent,
+          ...Object.fromEntries(
+            BOOK_DISCOVER_SUBJECTS.map((subject) => [
+              `subject-${subject}`,
+              [item(`openlibrary:work:OL9${subject.length}W`, `${subject} book`)],
+            ]),
+          ),
+        },
+        library: [held],
+      }),
+    ),
     http.get('/api/book-library/books', () => HttpResponse.json({ items: [held] })),
     http.get('/api/charts/:chart/entries', ({ params, request }) => {
       const url = new URL(request.url)
       asked.push(url)
       const size = Number(url.searchParams.get('pageSize'))
-      if (params.chart === 'books-trending') {
-        return HttpResponse.json(
-          page(
-            [
-              item('openlibrary:work:OL1W', 'Dune', { languages: ['eng', 'fre'] }),
-              item('openlibrary:work:OL2W', 'Les Misérables', { languages: ['fre'] }),
-            ],
-            size,
-          ),
-        )
-      }
-      if (params.chart === 'books-douban-top250') {
-        return HttpResponse.json(
-          page(
-            [
-              item('doubanbook:book:2567698', '三体', { authors: ['刘慈欣'], languages: ['chi'] }),
-              item('doubanbook:book:1003479', '中国历代政治得失', { authors: ['钱穆'], languages: ['chi'] }),
-            ],
-            size,
-          ),
-        )
-      }
-      return HttpResponse.json(page([item('doubanbook:book:38176014', '咚咚吊桥，坠落', { languages: ['chi'] })], size))
+      const entries =
+        params.chart === 'books-trending' ? trending : params.chart === 'books-douban-top250' ? top250 : recent
+      return HttpResponse.json(page(entries, size))
     }),
     http.get('/api/catalog/books', ({ request }) => {
       const url = new URL(request.url)
@@ -196,7 +202,7 @@ describe('Books → Discover', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Period' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'This month' }))
     await waitFor(() => expect(router.state.location.search).toBe('?chart=trending&lang=fre&period=monthly'))
-    await waitFor(() => expect(asked.at(-1)?.searchParams.get('period')).toBe('month'))
+    await waitFor(() => expect(asked.some((url) => url.searchParams.get('period') === 'month')).toBe(true))
     const french = screen.getByRole('region', { name: 'Discover' })
     await waitFor(() => expect(within(french).getByRole('link', { name: /Les Misérables/ })).toBeInTheDocument())
     expect(within(french).getByRole('link', { name: /Dune/ })).toBeInTheDocument()

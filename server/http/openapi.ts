@@ -1027,7 +1027,7 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   listLibraryTracks: 'LibraryTrackCollection',
   getLibraryAlbum: 'LibraryAlbumDetails',
   listLibraryBooks: 'LibraryBookCollection',
-  getLibraryBook: 'LibraryBookDetails',
+  getLibraryBook: 'LibraryBookResponse',
   putBookProgress: 'BookProgress',
   listBookAnnotations: 'BookAnnotationCollection',
   createBookAnnotation: 'BookAnnotation',
@@ -1186,6 +1186,7 @@ function sessionQueryParameters(operationId: string): object[] {
         description: 'Sort by the time the mark was made, with library item ID as the tie-breaker.',
       },
     ],
+    getLibraryBook: [queryParameter('include', { type: 'string', const: 'requests' })],
     listLibraryBooks: [
       {
         ...queryParameter('author', { type: 'string', pattern: '^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$' }),
@@ -1942,6 +1943,11 @@ function schemas() {
       ],
       properties: {
         links,
+        held: { type: 'boolean' },
+        isbnCount: { type: 'integer', minimum: 0 },
+        degraded: { type: 'boolean' },
+        requestedId: { type: 'string' },
+        authorIds: { type: 'array', items: { type: 'string' } },
 
         mediaKey: { type: 'string', minLength: 1 },
         title: { type: 'string' },
@@ -2021,6 +2027,17 @@ function schemas() {
       },
     },
     BookPage: collection('#/components/schemas/BookSummary'),
+    BookDiscover: {
+      type: 'object',
+      required: ['shelves', 'library'],
+      properties: {
+        shelves: {
+          type: 'object',
+          additionalProperties: { type: 'array', items: { $ref: '#/components/schemas/BookSummary' } },
+        },
+        library: { type: 'array', items: { $ref: '#/components/schemas/LibraryBook' } },
+      },
+    },
     MusicCatalogSummary: {
       type: 'object',
       required: ['mediaKey', 'provider', 'resourceType', 'title', 'artists', 'coverArt'],
@@ -3662,6 +3679,8 @@ function schemas() {
       properties: {
         mediaKey: { type: 'string', pattern: '^(?:openlibrary:work:|isbn:book:|doubanbook:book:)' },
         title: { type: 'string' },
+        authorIds: { type: 'array', items: { type: 'string' } },
+        authorRefs: { type: 'array', items: { type: 'object' } },
         authors: { type: 'array', items: { type: 'string' } },
         firstPublishYear: { type: ['integer', 'null'] },
         coverUrl: { type: ['string', 'null'], format: 'uri' },
@@ -3671,7 +3690,14 @@ function schemas() {
         addedAt: { type: 'string', format: 'date-time' },
       },
     },
-    LibraryBookCollection: items('#/components/schemas/LibraryBook'),
+    LibraryBookCollection: {
+      type: 'object',
+      required: ['items'],
+      properties: {
+        items: { type: 'array', items: { $ref: '#/components/schemas/LibraryBook' } },
+        follow: { anyOf: [{ $ref: '#/components/schemas/Request' }, { type: 'null' }] },
+      },
+    },
     BookAnnotation: {
       type: 'object',
       additionalProperties: false,
@@ -3737,6 +3763,20 @@ function schemas() {
         contentUrl: { type: 'string', format: 'uri' },
         downloadUrl: { type: 'string', format: 'uri' },
       },
+    },
+    LibraryBookResponse: {
+      anyOf: [
+        { $ref: '#/components/schemas/LibraryBookDetails' },
+        {
+          type: 'object',
+          required: ['requests'],
+          properties: {
+            book: { $ref: '#/components/schemas/LibraryBook' },
+            files: { type: 'array', items: { $ref: '#/components/schemas/LibraryBookFile' } },
+            requests: { type: 'array', items: { $ref: '#/components/schemas/Request' } },
+          },
+        },
+      ],
     },
     LibraryBookDetails: {
       type: 'object',

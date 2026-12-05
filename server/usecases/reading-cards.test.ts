@@ -4,7 +4,7 @@ import type { Deps } from './deps'
 import { deleteLibraryState, listLibraryStates, saveLibraryState } from './library'
 import { getNovel } from './novels'
 import type { LibraryRecord, ReadingCardRecord } from './ports'
-import { fillSavedReadingCard, refreshReadingCards } from './reading-cards'
+import { fillSavedReadingCard, listHeldReadingCards, refreshReadingCards } from './reading-cards'
 import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./books', () => ({ getBook: vi.fn() }))
@@ -107,6 +107,26 @@ describe('saved reading cards', () => {
     vi.mocked(getNovel).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
     expect(await fillSavedReadingCard(deps, await save(novel))).toMatchObject({ kind: 'novel', title: '1' })
     expect(jobs).toHaveLength(0)
+  })
+
+  it('refreshes fresh held cards created before author IDs were recorded', async () => {
+    const { deps, cards, jobs } = fixture()
+    const mediaKey = 'openlibrary:work:OL1W'
+    const card = { kind: 'book', title: 'Book', authors: ['Author'], coverUrl: null, firstPublishYear: 1986 } as const
+    cards.set(mediaKey, { mediaKey, card: { ...card, authors: [...card.authors] }, retryAt: 0, updatedAt: Date.now() })
+    vi.mocked(getBook)
+      .mockReset()
+      .mockResolvedValue({
+        ...card,
+        authors: [...card.authors],
+        authorRefs: [{ name: 'Author', id: 'OL1A' }],
+      } as unknown as Awaited<ReturnType<typeof getBook>>)
+    await listHeldReadingCards(deps, [mediaKey])
+    expect(jobs).toHaveLength(1)
+    await jobs[0]()
+    expect(cards.get(mediaKey)?.card).toMatchObject({ authorIds: ['OL1A'] })
+    await listHeldReadingCards(deps, [mediaKey])
+    expect(jobs).toHaveLength(1)
   })
 
   it('retains the last complete held card when AirMeta returns a degraded record', async () => {

@@ -16,12 +16,14 @@ import {
 import { listHeldBooksByAuthor } from '@server/usecases/held-books-by-author'
 import { BookProviderError } from '@server/usecases/ports'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
+import { bookAuthorKey } from '@shared/book-address'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
 import { problem, requireMergePatch } from './protocol'
+import { requestRepresentation } from './requests'
 
 const bookKeyParamsSchema = z.object({
   mediaKey: z.string().trim().refine(isBookKey, 'A book identifier is required'),
@@ -74,7 +76,15 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
     const { author } = c.req.valid('query')
     if (!author) return c.json({ items: await listLibraryBooks(c.get('deps'), c.get('user').id) })
     try {
-      return c.json({ items: await listHeldBooksByAuthor(c.get('deps'), c.get('user').id, author) })
+      const deps = c.get('deps')
+      const userId = c.get('user').id
+      const key = bookAuthorKey(author)
+      const [items, requests] = await Promise.all([
+        listHeldBooksByAuthor(deps, userId, author),
+        key ? deps.requestsRepo.listForRequester(userId, [key]) : [],
+      ])
+      const follow = requests.find((item) => item.follow && ['pending', 'approved', 'completed'].includes(item.status))
+      return c.json({ items, follow: follow ? requestRepresentation(c, follow, false) : null })
     } catch (error) {
       if (!(error instanceof BookProviderError)) throw error
       if (error.status === 404) return problem(c, 404, 'not-found', 'Author not found')
@@ -83,8 +93,21 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
   })
 
   routes.get('/book-library/books/:mediaKey', zValidator('param', bookKeyParamsSchema), async (c) => {
-    const book = await getLibraryBook(c.get('deps'), c.get('user').id, c.req.valid('param').mediaKey, libraryLinks(c))
-    return book ? c.json(book) : problem(c, 404, 'not-found', 'The library holds none of this book')
+    const deps = c.get('deps')
+    const userId = c.get('user').id
+    const { mediaKey } = c.req.valid('param')
+    const details = getLibraryBook(deps, userId, mediaKey, libraryLinks(c))
+    if (c.req.query('include') === 'requests') {
+      const [held, requests] = await Promise.all([details, deps.requestsRepo.listForRequester(userId, [mediaKey])])
+      return c.json({
+        ...held,
+        requests: requests
+          .filter((item) => ['pending', 'approved'].includes(item.status))
+          .map((item) => requestRepresentation(c, item, true)),
+      })
+    }
+    const held = await details
+    return held ? c.json(held) : problem(c, 404, 'not-found', 'The library holds none of this book')
   })
 
   routes.put(

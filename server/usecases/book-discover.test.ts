@@ -1,0 +1,34 @@
+import { describe, expect, it, vi } from 'vitest'
+import { getBookDiscover } from './book-discover'
+import { discoverBooks, readDoubanBookChart } from './books'
+import type { Deps } from './deps'
+import { MetadataBusyError } from './resource-errors'
+
+vi.mock('./books', () => ({ discoverBooks: vi.fn(), readDoubanBookChart: vi.fn() }))
+vi.mock('./book-files', () => ({ listLibraryBooks: async () => [] }))
+
+function shelves() {
+  const page = { results: [], page: 1, pageSize: 24, totalResults: 0, totalPages: 0 }
+  vi.mocked(discoverBooks).mockReset().mockResolvedValue(page)
+  vi.mocked(readDoubanBookChart).mockReset().mockResolvedValue(page)
+  return {} as Deps
+}
+
+describe('book Discover shelves', () => {
+  it('reads the fixed shelves and isolates individual provider failures', async () => {
+    const deps = shelves()
+    vi.mocked(readDoubanBookChart).mockRejectedValueOnce(new Error('unavailable'))
+    const result = await getBookDiscover(deps, 'reader')
+    expect(Object.keys(result.shelves)).toHaveLength(8)
+    expect(result.shelves['douban-new']).toEqual([])
+    expect(result.library).toEqual([])
+    expect(discoverBooks).toHaveBeenCalledTimes(6)
+    expect(readDoubanBookChart).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps AirMeta busy errors visible to the whole Discover request', async () => {
+    const deps = shelves()
+    vi.mocked(discoverBooks).mockRejectedValueOnce(new MetadataBusyError(30))
+    await expect(getBookDiscover(deps, 'reader')).rejects.toMatchObject({ retryAfterSeconds: 30 })
+  })
+})

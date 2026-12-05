@@ -1,5 +1,5 @@
 import { parseMediaKey } from '@shared/media-key'
-import type { BookAuthorDetails, BookDetails, BookDiscoveryInput, BookSearchItem } from '@shared/types'
+import type { BookAuthorDetails, BookDetails, BookDiscover, BookDiscoveryInput, BookSearchItem } from '@shared/types'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
 
@@ -62,4 +62,8 @@ export async function listBookAuthorWorks(
     `/api/catalog/book-authors/${encodeURIComponent(id)}/works${query({ page: input.page, pageSize: input.pageSize, includeHeld: input.includeHeld ? 'true' : undefined })}`,
     "Failed to load the author's books.",
   )
+}
+
+export function getBookDiscover() {
+  return apiRequest<BookDiscover>('/api/catalog/books/discover', 'Failed to load books.')
 }

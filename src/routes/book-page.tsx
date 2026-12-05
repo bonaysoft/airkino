@@ -22,7 +22,6 @@ import { RequestRefusal, useRequestComposer } from '@/components/requests/reques
 import { EmptyList } from '@/components/title/films-chrome'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAuth } from '@/contexts/auth'
 import { useLibrary } from '@/contexts/library'
 import { useMusicPlayer } from '@/contexts/music-player'
 import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
@@ -30,10 +29,10 @@ import {
   audiobookChapters,
   audiobookParts,
   useAudiobookFileChapters,
-  useLibraryBook,
+  useBookPageState,
   usePlayAudiobook,
 } from '@/hooks/use-book-queries'
-import { isRequestDownloadActive, requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
+import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-queries'
 import { useBookAuthorWorks, useBookDetails } from '@/hooks/use-resource-queries'
 import { getBookReleaseSearchContext } from '@/lib/release-search-context'
 import { cn } from '@/lib/utils'
@@ -63,14 +62,9 @@ export function BookPage() {
   useEffect(() => {
     if (canonical) navigate(`${bookPath(canonical)}${search}`, { replace: true })
   }, [canonical, navigate, search])
-  const { user } = useAuth()
-  const requests = useActivityRequests(user.id)
-  const request =
-    requests.data?.items.find(
-      (item) => item.mediaKey === key && (item.bookFormat ?? 'ebook') === format && item.stage !== 'rejected',
-    ) ?? null
-  const library = useLibraryBook(details.isPlaceholderData ? null : (book?.mediaKey ?? null), Boolean(request))
-  const held = library.data ?? null
+  const state = useBookPageState(details.isPlaceholderData ? null : (book?.mediaKey ?? null))
+  const request = state.data?.requests?.find((item) => (item.bookFormat ?? 'ebook') === format) ?? null
+  const held = state.data?.book && state.data.files ? { book: state.data.book, files: state.data.files } : null
   const files = held?.files.filter((file) => file.format === format) ?? []
 
   if (key && details.isPending) return <BookSkeleton />
