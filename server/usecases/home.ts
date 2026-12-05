@@ -8,6 +8,7 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import type { ContinueWatching, ContinueWatchingItem, RecentLibraryTitles } from '@shared/types'
 import type { Deps } from './deps'
 import { imageUrl, listLibraryTitles } from './library-titles'
+import { getSeasonDetails } from './media'
 import type { InProgressRecord } from './ports'
 import { listTitleSummaries, summaryValue } from './title-summaries'
 
@@ -37,7 +38,20 @@ export async function listContinueWatching(
     kind: item.kind === 'movie' ? ('movie' as const) : ('tv' as const),
     tmdbId: item.tmdbId,
   }))
-  const summaries = await listTitleSummaries(deps, titles, { userId, language })
+  const reader = { userId, language }
+  const summaries = await listTitleSummaries(deps, titles, reader)
+  const first = items[0]
+  // The stage names the episode in the same language as the series. Only its season is needed.
+  const stageSeason =
+    first?.kind === 'episode' &&
+    first.seasonNumber !== null &&
+    summaryValue(summaries.get(buildTmdbMediaKey('tv', first.tmdbId)))
+      ? await getSeasonDetails(deps, first.tmdbId, first.seasonNumber, reader).catch(() => null)
+      : null
+  if (stageSeason) {
+    first.episodeTitle =
+      stageSeason.episodes.find((episode) => episode.episodeNumber === first.episodeNumber)?.title || first.episodeTitle
+  }
   return {
     items: items.map((item, index) => {
       const title = titles[index]

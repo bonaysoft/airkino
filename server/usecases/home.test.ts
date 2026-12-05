@@ -81,6 +81,29 @@ describe('continue watching', () => {
       expect.objectContaining({ kind: 'movie', tmdbId: 693134, durationSeconds: null, positionSeconds: 40 * 60 }),
     ])
   })
+
+  it('returns the stage title, logo and episode in the requested language', async () => {
+    const season = vi.fn(async () => ({ episodes: [{ episodeNumber: 3, title: '永恒' }] }))
+    const deps = {
+      ...unavailableMetadata,
+      titleSummariesRepo: memoryTitleSummaries(),
+      playStateRepo: {
+        listInProgress: async () => [
+          record({ kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 3, episodeTitle: 'In Perpetuity' }),
+        ],
+      },
+      mediaProvider: {
+        summary: async () => ({ title: '人生切割术', logoUrl: 'https://image.tmdb.org/t/p/w500/severance-zh.png' }),
+        season,
+      },
+    } as unknown as Deps
+    const { items } = await listContinueWatching(deps, 'user-1', 12, 'zh-CN')
+    expect(items).toMatchObject([
+      { title: '人生切割术', episodeTitle: '永恒', logoUrl: expect.stringContaining('severance-zh') },
+    ])
+    expect(season).toHaveBeenCalledOnce()
+    expect(season).toHaveBeenCalledWith(expect.objectContaining({ language: 'zh-CN' }), 95396, 1)
+  })
 })
 
 describe('recently added', () => {
