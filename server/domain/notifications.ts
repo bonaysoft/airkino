@@ -35,6 +35,7 @@ export const DEFAULT_REQUESTER_EVENTS: readonly MemberNotificationEvent[] = [
   'new-chapter',
   'novel-finished',
   'new-book',
+  'new-works',
 ]
 
 export function isMemberEvent(event: NotificationEvent): event is MemberNotificationEvent {
@@ -60,6 +61,9 @@ export interface NotificationPayload {
   /** new-book: the followed author, and the format the book is being got in. */
   author?: string | null
   format?: 'ebook' | 'audiobook'
+  /** new-works: what is followed, and the new works' names, in order. */
+  followed?: 'artist' | 'author' | 'series'
+  works?: string[]
   /** Where in Airkino the notification is about, as a full URL. */
   link?: string | null
 }
@@ -225,6 +229,12 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
         title: '关注的作者有新书',
         text: `${payload.author ?? '你关注的作者'}出了新书${name}，已开始获取${payload.format === 'audiobook' ? '有声书' : '电子书'}。`,
       }
+    case 'new-works':
+      if (payload.followed === 'series') return { title: '追的剧有新一季', text: `${name}开播了。` }
+      return {
+        title: payload.followed === 'author' ? '关注的作者有新书' : '关注的艺人有新作',
+        text: `${payload.title ?? '你关注的人'}有 ${payload.works?.length ?? payload.count ?? 1} 部新作${zhWorks(payload.works)}。`,
+      }
     case 'fulfilment-failed':
       return { title: '自动获取失败', text: `${name}没有自动找到能用的资源，需要你手动挑一个。` }
     case 'download-failed':
@@ -242,6 +252,10 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
 function zhTitle(payload: NotificationPayload): string {
   const base = `《${payload.title ?? '未知'}》`
   return payload.seasonNumber != null ? `${base}第 ${payload.seasonNumber} 季` : base
+}
+
+function zhWorks(works: string[] | undefined): string {
+  return works?.length ? `：${works.map((work) => `《${work}》`).join('、')}` : ''
 }
 
 function zhChapter(chapter: string | null | undefined): string {
@@ -300,6 +314,14 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
         title: 'New book',
         text: `${payload.author ?? 'An author you follow'} has a new book, ${name}. Its ${payload.format === 'audiobook' ? 'audiobook' : 'ebook'} is being got.`,
       }
+    case 'new-works': {
+      if (payload.followed === 'series') return { title: 'New season', text: `${name} has started airing.` }
+      const count = payload.works?.length ?? payload.count ?? 1
+      return {
+        title: payload.followed === 'author' ? 'New books' : 'New releases',
+        text: `${payload.title ?? 'Someone you follow'} has ${count} new ${count === 1 ? 'work' : 'works'}${payload.works?.length ? `: ${payload.works.join(', ')}` : ''}.`,
+      }
+    }
     case 'fulfilment-failed':
       return { title: 'Automatic fetch failed', text: `No usable release was found for ${name}. Pick one by hand.` }
     case 'download-failed':

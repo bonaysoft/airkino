@@ -172,12 +172,23 @@ Feature: Music
     And without one the member is told the administrator has not set up a music source
 
   @music/artist-follow @usecase
-  Scenario: Following an artist gets their albums
-    Given a member follows an artist, by requesting them
+  Scenario: Following an artist tells of their new albums, or requests them
+    Given a member follows an artist, to be told of new albums (the default) or to have them requested
     When the follow is checked, once a day
-    Then each album and EP of theirs released from the day of the follow becomes an approved album request of the member
+    Then a follow that tells counts each album and EP released from the day of the follow as new, and tells the member of them in one message
+    And an automatic follow requests each of them as the member, through the same path as the member's own requests: it waits for approval unless the member's requests start at once
     And with every album asked for, their earlier albums are requested as well
-    And an album the member already requested or the library holds is not requested again
+    And an album the member asked for before, the library holds, someone already requested or that is never got is not requested
+    And when the member's weekly quota is used up, the rest are requested at a later check
+    And the follow's requests mark nothing on the member's list
+
+  @music/artist-unfollow @api
+  Scenario: Unfollowing an artist withdraws the follow's requests that are not downloading
+    Given an automatic artist follow whose requests wait for approval, wait for a release, download or are done
+    When the member unfollows the artist
+    Then the requests that have not started downloading are withdrawn
+    And those downloading or done stay
+    And an artist or an author cannot be requested, only followed
 
   @music/search-artists-songs @web
   Scenario: Music search finds artists and songs, to follow and to get

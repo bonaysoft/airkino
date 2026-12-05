@@ -1,10 +1,8 @@
 // Music requests filled by sources (ADR 0016). An album is searched on the indexers first, by
 // request-fulfilment; when none has it, or for a song, the instance's music sources are searched
-// for each song and the song they serve is downloaded and filed under its MusicBrainz album. A
-// followed artist turns each album of theirs it wants into an album request.
+// for each song and the song they serve is downloaded and filed under its MusicBrainz album.
 
 import { matchSourceSong, pickAlbum } from '@server/domain/music-match'
-import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types'
@@ -27,8 +25,6 @@ const SONGS_PER_RUN = 10
 const SONG_SEARCHES_PER_RUN = 20
 /** An album filled song by song is looked at again this soon, to complete it once every song is in. */
 const SONG_PROGRESS_CHECK_MS = 30 * 60 * 1000
-/** How often a followed artist is checked for new albums. */
-const ARTIST_CHECK_MS = 24 * 60 * 60 * 1000
 const ACTIVE_DOWNLOAD = new Set(['queued', 'submitting', 'submitted', 'submissionUnknown', 'running'])
 
 export type MusicFulfilment =
@@ -199,66 +195,6 @@ export async function fulfilAlbumFromSources(
     now,
   )
   return started.length > 0 ? { kind: 'started', downloadIds: started } : { kind: 'skipped' }
-}
-
-// ─── Artists ────────────────────────────────────────────────────────────────
-
-/**
- * A followed artist: each of their albums and EPs the follow wants, which the follower has never
- * requested (a withdrawn one stays withdrawn) and the library does not hold, becomes an approved
- * album request of the follower, searched by the next scheduled run. Checked again once a day.
- */
-export async function fulfilFollowedArtist(deps: Deps, request: RequestRecord, now: number): Promise<string[]> {
-  const targets = await resolveMusicTargets(deps)
-  const artist = await deps.musicProvider.artist(targets, request.mediaKey)
-  const since = new Date(request.createdAt).toISOString().slice(0, 10)
-  const wanted = artist.albums.filter(
-    (album) => request.followScope === 'all' || Boolean(album.firstReleaseDate && album.firstReleaseDate >= since),
-  )
-  const asked = new Set(
-    (
-      await deps.requestsRepo.listForRequester(
-        request.requestedByUserId,
-        wanted.map((album) => album.mediaKey),
-        { includeWithdrawn: true },
-      )
-    ).map((item) => item.mediaKey),
-  )
-  const pending = []
-  for (const album of wanted) {
-    if (asked.has(album.mediaKey) || (await deps.musicLibraryRepo.findAlbum(album.mediaKey))) continue
-    pending.push(album)
-  }
-  const made: string[] = []
-  for (const album of pending) {
-    const created = await deps.requestsRepo.create({
-      id: generateUuidV7(),
-      requestedByUserId: request.requestedByUserId,
-      mediaKey: album.mediaKey,
-      seasonNumber: null,
-      display: {
-        title: album.title,
-        year: album.releaseYear,
-        imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl ?? null,
-      },
-      createdAt: now,
-      // The follow was approved, so what it brings is too.
-      status: 'approved',
-    })
-    if (!created) continue
-    made.push(created.id)
-    await deps.requestsRepo.setFulfilment(
-      created.id,
-      { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: null, nextSearchAt: now },
-      now,
-    )
-  }
-  await deps.requestsRepo.setFulfilment(
-    request.id,
-    { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: now + ARTIST_CHECK_MS },
-    now,
-  )
-  return made
 }
 
 // ─── Sources ────────────────────────────────────────────────────────────────

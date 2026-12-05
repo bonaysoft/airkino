@@ -1,5 +1,5 @@
 import { bookAuthorIdFromKey } from '@shared/book-address'
-import type { BookFormat, LibraryBook, LibraryStateItem, RequestSummary } from '@shared/types'
+import type { BookFormat, LibraryBook, LibraryStateItem, Subscription } from '@shared/types'
 import { UserRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -177,8 +177,8 @@ export function BooksSavedPage() {
   const { items, loading } = useLibrary()
   const saved = items.filter((item) => item.kind === 'book' && item.savedAt)
   const authors = useFollowedAuthors(view === 'authors')
-  const follows = (authors.data?.pages ?? []).flatMap((page) => page.items)
-  const authorTotal = authors.data?.pages[0]?.total
+  const follows = authors.data ?? []
+  const authorTotal = authors.data?.length
   const count =
     view === 'authors'
       ? authorTotal === undefined
@@ -265,7 +265,7 @@ function FollowedAuthors({
   follows,
   query,
 }: {
-  follows: RequestSummary[]
+  follows: Subscription[]
   query: ReturnType<typeof useFollowedAuthors>
 }) {
   const { t } = useTranslation()
@@ -275,47 +275,31 @@ function FollowedAuthors({
     return <EmptyList>{query.error ? t('bookFollowedAuthorsFailed') : t('bookFollowedAuthorsEmpty')}</EmptyList>
   }
   return (
-    <>
-      <section
-        aria-label={t('bookSavedViewAuthors')}
-        className="grid grid-cols-2 gap-x-3 gap-y-6 px-4 pt-3 pb-10 sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] sm:gap-x-[18px] sm:gap-y-8 sm:px-[56px] sm:pt-4 sm:pb-14"
-      >
-        {follows.map((follow) => {
-          const id = bookAuthorIdFromKey(follow.mediaKey)
-          return (
-            <div key={follow.id} className="min-w-0 text-center">
-              <Link to={id ? authorPath(id) : booksTabPaths.saved} className="group/author block">
-                <AuthorAvatar url={follow.imageUrl} />
-                <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{follow.title}</b>
-              </Link>
-              <span className="mt-0.5 block truncate text-[13px] text-ink-3">
-                {follow.status === 'pending' ? t('bookFollowPending') : followLine(follow, t)}
-              </span>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => unfollow(follow)}
-                className="mt-2 h-8 rounded-full bg-glass px-3.5 font-semibold text-[13px] text-ink transition-colors hover:bg-glass-hover disabled:opacity-60"
-              >
-                {t('bookAuthorUnfollow')}
-              </button>
-            </div>
-          )
-        })}
-      </section>
-      {query.hasNextPage ? (
-        <div className="flex justify-center px-4 pb-14">
-          <button
-            type="button"
-            disabled={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-            className="h-10 rounded-full bg-glass px-5 font-semibold text-[14px] text-ink transition-colors hover:bg-glass-hover disabled:opacity-60"
-          >
-            {t('bookAuthorLoadMore')}
-          </button>
-        </div>
-      ) : null}
-    </>
+    <section
+      aria-label={t('bookSavedViewAuthors')}
+      className="grid grid-cols-2 gap-x-3 gap-y-6 px-4 pt-3 pb-10 sm:grid-cols-[repeat(auto-fill,minmax(160px,1fr))] sm:gap-x-[18px] sm:gap-y-8 sm:px-[56px] sm:pt-4 sm:pb-14"
+    >
+      {follows.map((follow) => {
+        const id = bookAuthorIdFromKey(follow.subjectKey)
+        return (
+          <div key={follow.id} className="min-w-0 text-center">
+            <Link to={id ? authorPath(id) : booksTabPaths.saved} className="group/author block">
+              <AuthorAvatar url={follow.imageUrl} />
+              <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{follow.title}</b>
+            </Link>
+            <span className="mt-0.5 block truncate text-[13px] text-ink-3">{followLine(follow, t)}</span>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => unfollow(follow)}
+              className="mt-2 h-8 rounded-full bg-glass px-3.5 font-semibold text-[13px] text-ink transition-colors hover:bg-glass-hover disabled:opacity-60"
+            >
+              {t('bookAuthorUnfollow')}
+            </button>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 

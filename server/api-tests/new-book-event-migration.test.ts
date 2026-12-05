@@ -42,7 +42,7 @@ it("turns the new-book event on for member channels saved before it existed, so 
         .bind(id)
         .first<{ events: string | null }>()
     )?.events
-  expect(JSON.parse((await events('channel-member')) ?? 'null')).toEqual(['request-completed', 'new-book'])
-  expect(JSON.parse((await events('channel-early')) ?? 'null')).toEqual(['new-book'])
+  expect(JSON.parse((await events('channel-member')) ?? 'null')).toEqual(['request-completed', 'new-book', 'new-works'])
+  expect(JSON.parse((await events('channel-early')) ?? 'null')).toEqual(['new-book', 'new-works'])
   expect(await events('channel-admin')).toBeNull()
 })

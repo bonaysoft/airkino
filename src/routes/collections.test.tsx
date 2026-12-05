@@ -114,7 +114,7 @@ describe('collections', () => {
         availability.set(mediaKey, {
           ...noAvailability(mediaKey),
           state: 'requested',
-          requests: [{ id: 'r', status: 'pending', seasonNumber: null, rejectionReason: null, follow: false }],
+          requests: [{ id: 'r', status: 'pending', seasonNumber: null, rejectionReason: null }],
         })
         return HttpResponse.json({ id: 'r', mediaKey }, { status: 201 })
       }),

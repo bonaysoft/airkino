@@ -16,6 +16,7 @@ import {
 import { listHeldBooksByAuthor } from '@server/usecases/held-books-by-author'
 import { BookProviderError } from '@server/usecases/ports'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
+import { toSubscription } from '@server/usecases/subscriptions'
 import { bookAuthorKey } from '@shared/book-address'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
 import type { Context, Hono } from 'hono'
@@ -79,12 +80,11 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
       const deps = c.get('deps')
       const userId = c.get('user').id
       const key = bookAuthorKey(author)
-      const [items, requests] = await Promise.all([
+      const [items, follow] = await Promise.all([
         listHeldBooksByAuthor(deps, userId, author),
-        key ? deps.requestsRepo.listForRequester(userId, [key]) : [],
+        key ? deps.subscriptionsRepo.get(userId, key) : null,
       ])
-      const follow = requests.find((item) => item.follow && ['pending', 'approved', 'completed'].includes(item.status))
-      return c.json({ items, follow: follow ? requestRepresentation(c, follow, false) : null })
+      return c.json({ items, follow: follow ? toSubscription(follow) : null })
     } catch (error) {
       if (!(error instanceof BookProviderError)) throw error
       if (error.status === 404) return problem(c, 404, 'not-found', 'Author not found')

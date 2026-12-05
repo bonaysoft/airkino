@@ -30,6 +30,24 @@ function fixture() {
   const getDetails = vi.fn(async () => ({ tracks: [{ mediaKey: song }] }))
   const deps = {
     requestsRepo: { listForRequester, listForItems: listForRequester },
+    subscriptionsRepo: {
+      get: vi.fn(async () => ({
+        id: 'follow',
+        userId: 'member',
+        subject: 'artist',
+        subjectKey: artist,
+        mode: 'auto',
+        scope: 'new',
+        bookFormats: null,
+        known: null,
+        newCount: 0,
+        display: { title: 'Radiohead', subtitle: null, imageUrl: null },
+        nextCheckAt: null,
+        checkedAt: null,
+        createdAt: 0,
+        endedAt: null,
+      })),
+    },
     musicLibraryRepo: { listTracks },
     musicCollectionsRepo: { listLibrary, find, getDetails },
   } as unknown as Deps
@@ -67,9 +85,11 @@ describe('music detail member state', () => {
     expect(f.find).not.toHaveBeenCalled()
   })
 
-  it('loads the artist’s held and saved album views without fetching favorites', async () => {
+  it('loads the artist’s held and saved album views and the member’s follow, without fetching favorites', async () => {
     const f = fixture()
     await expect(readMusicPageState(f.deps, 'member', artist, undefined, undefined, links)).resolves.toMatchObject({
+      request: null,
+      follow: { subjectKey: artist, mode: 'auto', scope: 'new', title: 'Radiohead' },
       heldAlbum: null,
       artistAlbums: [{ mediaKey: album }],
       savedAlbums: [{ externalId: alias }, { externalId: song }],

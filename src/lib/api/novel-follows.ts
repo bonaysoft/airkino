@@ -1,23 +1,37 @@
-import type { NovelFollow } from '@shared/types'
-import { apiRequest } from './client'
+import { parseNovelMediaKey } from '@shared/novels'
+import type { NovelFollow, Subscription } from '@shared/types'
+import { followSubject, listSubscriptions, markSubscriptionSeen, unfollowSubject } from './subscriptions'
 
-const path = (mediaKey: string) => `/api/novel-follows/${encodeURIComponent(mediaKey)}`
-
-/** The novels the member follows, those still followed first. */
-export async function listNovelFollows() {
-  return (await apiRequest<{ items: NovelFollow[] }>('/api/novel-follows', 'Failed to load the novels you follow.'))
-    .items
+function toNovelFollow(follow: Subscription): NovelFollow | null {
+  const novel = parseNovelMediaKey(follow.subjectKey)
+  if (!novel) return null
+  return {
+    mediaKey: follow.subjectKey,
+    platform: novel.platform,
+    id: novel.id,
+    title: follow.title,
+    author: follow.subtitle ?? '',
+    coverUrl: follow.imageUrl,
+    newChapters: follow.newCount,
+    endedAt: follow.endedAt,
+    followedAt: follow.createdAt,
+  }
 }
 
-export function followNovel(mediaKey: string) {
-  return apiRequest<NovelFollow>(path(mediaKey), 'Failed to follow the novel.', { method: 'PUT' })
+/** The novels the member follows, those still followed first. */
+export async function listNovelFollows(): Promise<NovelFollow[]> {
+  return (await listSubscriptions('novel')).flatMap((follow) => toNovelFollow(follow) ?? [])
+}
+
+export async function followNovel(mediaKey: string) {
+  return toNovelFollow(await followSubject(mediaKey))
 }
 
 export function unfollowNovel(mediaKey: string): Promise<void> {
-  return apiRequest(path(mediaKey), 'Failed to stop following the novel.', { method: 'DELETE' })
+  return unfollowSubject(mediaKey)
 }
 
 /** The member opened the novel: its new chapters are no longer new. */
 export function markNovelSeen(mediaKey: string): Promise<void> {
-  return apiRequest(`${path(mediaKey)}/seen`, 'Failed to clear the new chapters.', { method: 'POST' })
+  return markSubscriptionSeen(mediaKey)
 }

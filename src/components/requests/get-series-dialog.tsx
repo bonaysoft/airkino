@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails } from '@/hooks/use-media-queries'
 import { useCreateSeasonRequests, useRequestPolicy } from '@/hooks/use-request-queries'
+import { useFollow } from '@/hooks/use-subscription-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { hasAired, isAiring, localToday, openSeasonRequest } from '@/lib/series'
@@ -63,6 +64,7 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
 
   const [selected, setSelected] = useState<Set<number> | null>(null)
   const [follow, setFollow] = useState(true)
+  const followSeries = useFollow()
   const [failure, setFailure] = useState<{ message: string; quota: boolean } | null>(null)
   const quota = policy.data?.weeklyQuotas?.tv
   const quotaUsed = quota !== undefined && quota.remaining === 0
@@ -86,16 +88,13 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
     })
 
   const submit = () => {
-    const newest = Math.max(...chosen.map((season) => season.seasonNumber))
     setFailure(null)
+    // Following an airing series requests its later seasons as they air (ADR 0022).
+    if (airing && follow) followSeries.mutate({ subjectKey: target.mediaKey, mode: 'auto' })
     create.mutate(
       {
         mediaKey: target.mediaKey,
-        seasons: chosen.map((season) => ({
-          seasonNumber: season.seasonNumber,
-          // Following fetches a season's episodes as they air: the newest chosen season is the one still airing.
-          follow: airing && follow && season.seasonNumber === newest,
-        })),
+        seasons: chosen.map((season) => ({ seasonNumber: season.seasonNumber })),
       },
       {
         onSuccess: (results) => {

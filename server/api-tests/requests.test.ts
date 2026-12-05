@@ -249,44 +249,131 @@ describe('requests API', () => {
     expect(((await (await api('/api/library/states', bob)).json()) as { items: unknown[] }).items).toEqual([])
   })
 
-  it("lists a member's author follows as their own group, with what each gets, until unfollowed [spec: books/followed-authors]", async () => {
-    const insert = (userId: string, mediaKey: string, extra: { scope?: string; format?: string; status?: string }) =>
+  it("lists a member's author follows, with what each gets, until unfollowed [spec: books/followed-authors]", async () => {
+    const follow = (userId: string, subjectKey: string, extra: { scope: string; formats: string; ended?: boolean }) =>
       env.DB.prepare(
-        `INSERT INTO requests (id, requested_by_user_id, media_key, status, follow, follow_scope, follow_format, display_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO subscriptions (id, user_id, subject_type, subject_key, mode, scope, book_formats, display_json, created_at, ended_at)
+         VALUES (?, ?, 'author', ?, 'auto', ?, ?, ?, ?, ?)`,
       ).bind(
         crypto.randomUUID(),
         userId,
-        mediaKey,
-        extra.status ?? 'approved',
-        extra.scope ? 1 : 0,
-        extra.scope ?? null,
-        extra.format ?? null,
-        JSON.stringify({ title: mediaKey, year: null, imageUrl: null }),
+        subjectKey,
+        extra.scope,
+        extra.formats,
+        JSON.stringify({ title: subjectKey, subtitle: null, imageUrl: null }),
         Date.now(),
-        Date.now(),
+        null,
       )
     await env.DB.batch([
-      insert(alice.userId, 'openlibrary:author:OL31353A', { scope: 'new', format: 'both' }),
-      insert(alice.userId, 'doubanbook:author:4561353', { scope: 'all', format: 'ebook', status: 'pending' }),
-      insert(alice.userId, 'openlibrary:work:OL59798W', {}),
-      insert(alice.userId, 'openlibrary:author:OL2A', { scope: 'new', format: 'ebook', status: 'rejected' }),
-      insert(bob.userId, 'openlibrary:author:OL31353A', { scope: 'new', format: 'ebook' }),
+      follow(alice.userId, 'openlibrary:author:OL31353A', { scope: 'new', formats: 'both' }),
+      follow(alice.userId, 'doubanbook:author:4561353', { scope: 'all', formats: 'ebook' }),
+      follow(bob.userId, 'openlibrary:author:OL31353A', { scope: 'new', formats: 'ebook' }),
     ])
     const authors = async () =>
       (
-        (await (await api('/api/requests?group=authors', alice)).json()) as {
-          items: Array<RequestBody & { mediaKey: string; followScope: string; followFormat: string }>
+        (await (await api('/api/subscriptions?subject=author', alice)).json()) as {
+          items: Array<{ subject: string; subjectKey: string; mode: string; scope: string; bookFormats: string }>
         }
       ).items
     const listed = await authors()
-    expect(listed.map((item) => [item.mediaKey, item.kind, item.followScope, item.followFormat]).sort()).toEqual([
-      ['doubanbook:author:4561353', 'book', 'all', 'ebook'],
-      ['openlibrary:author:OL31353A', 'book', 'new', 'both'],
+    expect(
+      listed.map((item) => [item.subjectKey, item.subject, item.mode, item.scope, item.bookFormats]).sort(),
+    ).toEqual([
+      ['doubanbook:author:4561353', 'author', 'auto', 'all', 'ebook'],
+      ['openlibrary:author:OL31353A', 'author', 'auto', 'new', 'both'],
     ])
-    const leGuin = listed.find((item) => item.mediaKey === 'openlibrary:author:OL31353A') as RequestBody
-    expect((await api(`/api/requests/${leGuin.id}`, alice, { method: 'DELETE' })).status).toBe(204)
-    expect((await authors()).map((item) => item.mediaKey)).toEqual(['doubanbook:author:4561353'])
+    expect((await api('/api/subscriptions/openlibrary:author:OL31353A', alice, { method: 'DELETE' })).status).toBe(204)
+    expect((await authors()).map((item) => item.subjectKey)).toEqual(['doubanbook:author:4561353'])
+    // Bob's follow of the same author stays.
+    const bobs = (await (await api('/api/subscriptions?subject=author', bob)).json()) as { items: unknown[] }
+    expect(bobs.items).toHaveLength(1)
+  })
+
+  it('unfollowing withdraws the requests the follow made that have not started downloading [spec: music/artist-unfollow]', async () => {
+    const artist = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    const subscriptionId = crypto.randomUUID()
+    const now = Date.now()
+    const album = (n: number) => `musicbrainz:release-group:a74b1b7f-71a5-4011-9441-d0b5e41227${10 + n}`
+    const insert = (
+      id: string,
+      mediaKey: string,
+      status: string,
+      downloadId: string | null,
+      owner: string | null = subscriptionId,
+    ) =>
+      env.DB.prepare(
+        `INSERT INTO requests (id, requested_by_user_id, media_key, status, download_id, subscription_id, display_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        id,
+        alice.userId,
+        mediaKey,
+        status,
+        downloadId,
+        owner,
+        JSON.stringify({ title: id, year: null, imageUrl: null }),
+        now,
+        now,
+      )
+    const download = (id: string, status: string) =>
+      env.DB.prepare(
+        `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key, downloader_id, spec_json, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'hash', 'ref', 'release', ?, 'unfollow-node', '{}', ?, ?, ?)`,
+      ).bind(id, alice.userId, id, id, status, now, now)
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO subscriptions (id, user_id, subject_type, subject_key, mode, scope, display_json, created_at)
+         VALUES (?, ?, 'artist', ?, 'auto', 'new', ?, ?)`,
+      ).bind(
+        subscriptionId,
+        alice.userId,
+        artist,
+        JSON.stringify({ title: 'Radiohead', subtitle: null, imageUrl: null }),
+        now,
+      ),
+      env.DB.prepare(
+        `INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at) VALUES ('unfollow-node', 'airkino_agent', 'https://node.test', ?, ?)`,
+      ).bind(now, now),
+      download('dl-running', 'running'),
+      download('dl-failed', 'failed'),
+      insert('pending', album(1), 'pending', null),
+      insert('searching', album(2), 'approved', null),
+      insert('failed', album(3), 'approved', 'dl-failed'),
+      insert('downloading', album(4), 'approved', 'dl-running'),
+      insert('done', album(5), 'completed', null),
+      insert('own', album(6), 'pending', null, null),
+    ])
+    const page = (await (await api(`/api/music-library/page-state/${artist}`, alice)).json()) as {
+      follow: { subjectKey: string; mode: string } | null
+    }
+    expect(page.follow).toMatchObject({ subjectKey: artist, mode: 'auto' })
+
+    expect((await api(`/api/subscriptions/${artist}`, alice, { method: 'DELETE' })).status).toBe(204)
+    const { results } = await env.DB.prepare(
+      'SELECT id, status, deleted_at FROM requests WHERE requested_by_user_id = ? ORDER BY id',
+    )
+      .bind(alice.userId)
+      .all<{ id: string; status: string; deleted_at: number | null }>()
+    expect(
+      Object.fromEntries(results.map((row) => [row.id, row.deleted_at === null ? row.status : 'withdrawn'])),
+    ).toEqual({
+      done: 'completed',
+      downloading: 'approved',
+      failed: 'withdrawn',
+      own: 'pending',
+      pending: 'withdrawn',
+      searching: 'withdrawn',
+    })
+    expect((await api(`/api/subscriptions/${artist}`, alice, { method: 'DELETE' })).status).toBe(404)
+  })
+
+  it('an artist or an author is followed, not requested [spec: music/artist-unfollow]', async () => {
+    for (const mediaKey of ['musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711', 'openlibrary:author:OL31353A']) {
+      const response = await request(alice, { mediaKey })
+      expect(response.status).toBe(422)
+    }
+    // The follow fields are gone from the API.
+    expect((await request(alice, { mediaKey: 'tmdb:tv:9002', seasonNumber: 1, follow: true })).status).toBe(422)
   })
 
   it('each user reads whether their own requests are approved automatically [spec: requests/own-policy]', async () => {
@@ -306,24 +393,6 @@ describe('requests API', () => {
     expect(set.status).toBe(200)
     expect(await policy(alice)).toEqual({ autoApprove: true, weeklyQuotas: {} })
     expect(await policy(bob)).toEqual({ autoApprove: false, weeklyQuotas: {} })
-  })
-
-  it('a followed season says so where the series stands [spec: requests/get-series]', async () => {
-    expect((await request(alice, { mediaKey: 'tmdb:tv:9002', seasonNumber: 1 })).status).toBe(201)
-    expect((await request(alice, { mediaKey: 'tmdb:tv:9002', seasonNumber: 2, follow: true })).status).toBe(201)
-    const response = await api('/api/availability?mediaKeys=tmdb:tv:9002', alice)
-    const { items } = (await response.json()) as {
-      items: Array<{ state: string; requests: Array<{ seasonNumber: number; status: string; follow: boolean }> }>
-    }
-    expect(items[0]?.state).toBe('requested')
-    expect(
-      items[0]?.requests
-        .map(({ seasonNumber, status, follow }) => ({ seasonNumber, status, follow }))
-        .sort((a, b) => a.seasonNumber - b.seasonNumber),
-    ).toEqual([
-      { seasonNumber: 1, status: 'pending', follow: false },
-      { seasonNumber: 2, status: 'pending', follow: true },
-    ])
   })
 
   it('users see only their own requests and administrators see all [spec: requests/visibility]', async () => {

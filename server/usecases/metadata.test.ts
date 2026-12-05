@@ -405,11 +405,8 @@ describe('metadata preferences', () => {
       libraryRepo: {
         listAllActiveCalendarTitles: async () => [{ mediaKey: 'tmdb:movie:550', kind: 'movie', tmdbId: 550 }],
       },
-      requestsRepo: {
-        list: async () => ({
-          items: [{ mediaKey: 'tmdb:tv:1399', seasonNumber: 1 }],
-          total: 1,
-        }),
+      subscriptionsRepo: {
+        listLive: async () => [{ subjectKey: 'tmdb:tv:1399', endedAt: null }],
       },
       calendarSchedulesRepo: {
         list: async () => [],

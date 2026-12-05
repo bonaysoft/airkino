@@ -75,7 +75,7 @@ it("keeps the earliest of a work's open requests, withdraws the rest and marks e
       .bind(watched, watched, watched, watched),
   ])
 
-  await applyD1Migrations(db, migrations)
+  await applyD1Migrations(db, migrations.slice(0, first + 1))
 
   const live = await db
     .prepare('SELECT id, status FROM requests WHERE deleted_at IS NULL ORDER BY id')

@@ -9,11 +9,10 @@ import {
   PlayRequestLink,
   RequestAgainButton,
   RetryRequestButton,
-  UnfollowButton,
   WithdrawRequestButton,
 } from '@/components/requests/request-actions'
 import { useRequestComposer } from '@/components/requests/request-composer'
-import { followLine, isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
+import { isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
 import { FilterBar, Segments } from '@/components/title/films-chrome'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -144,14 +143,14 @@ export function RequestsPage() {
             className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-x-[18px] gap-y-7"
           >
             {items.map((item) => (
-              <RequestPoster key={item.id} request={item} tab={tab} />
+              <RequestPoster key={item.id} request={item} />
             ))}
           </ul>
         ) : null}
         {items.length > 0 && view === 'list' ? (
           <ul aria-label={t(`requestsTab_${tab}`)} className="max-w-[860px]">
             {items.map((item) => (
-              <RequestRow key={item.id} request={item} tab={tab} />
+              <RequestRow key={item.id} request={item} />
             ))}
           </ul>
         ) : null}
@@ -159,15 +158,6 @@ export function RequestsPage() {
       </main>
     </>
   )
-}
-
-function statusLine(
-  request: RequestSummary,
-  tab: MyRequestTab,
-  t: (key: string, o?: Record<string, unknown>) => string,
-  language: string,
-) {
-  return tab === 'following' ? followLine(request, t, language) : requestLine(request, t, language)
 }
 
 function RequestArt({ request, className }: { request: RequestSummary; className?: string }) {
@@ -194,7 +184,7 @@ function ProgressBar({ value, className }: { value: number; className?: string }
   )
 }
 
-function RequestPoster({ request, tab }: { request: RequestSummary; tab: MyRequestTab }) {
+function RequestPoster({ request }: { request: RequestSummary }) {
   const { t, i18n } = useTranslation()
   const scope = requestScope(request, t)
   const progress = request.stage === 'downloading' ? requestProgress(request) : null
@@ -213,7 +203,7 @@ function RequestPoster({ request, tab }: { request: RequestSummary; tab: MyReque
           {scope ? ` · ${scope}` : ''}
         </b>
         <span className={cn('mt-[3px] block truncate text-[13px] text-ink-3', isAlert(request) && 'text-danger')}>
-          {statusLine(request, tab, t, i18n.language)}
+          {requestLine(request, t, i18n.language)}
         </span>
         {progress !== null ? <ProgressBar value={progress} className="mt-2" /> : null}
       </Link>
@@ -221,7 +211,7 @@ function RequestPoster({ request, tab }: { request: RequestSummary; tab: MyReque
   )
 }
 
-function RequestRow({ request, tab }: { request: RequestSummary; tab: MyRequestTab }) {
+function RequestRow({ request }: { request: RequestSummary }) {
   const { t, i18n } = useTranslation()
   const scope = requestScope(request, t)
   const progress = request.stage === 'downloading' ? requestProgress(request) : null
@@ -244,20 +234,19 @@ function RequestRow({ request, tab }: { request: RequestSummary; tab: MyRequestT
         <small
           className={cn('mt-1 flex items-center gap-2.5 text-[13px] text-ink-2', isAlert(request) && 'text-danger')}
         >
-          <span className="truncate">{statusLine(request, tab, t, i18n.language)}</span>
+          <span className="truncate">{requestLine(request, t, i18n.language)}</span>
           {progress !== null ? <ProgressBar value={progress} className="w-[120px] shrink-0" /> : null}
         </small>
       </div>
       <div className="flex items-center justify-end gap-2">
-        <RowActions request={request} tab={tab} />
+        <RowActions request={request} />
       </div>
     </li>
   )
 }
 
-function RowActions({ request, tab }: { request: RequestSummary; tab: MyRequestTab }) {
+function RowActions({ request }: { request: RequestSummary }) {
   const { t } = useTranslation()
-  if (tab === 'following') return <UnfollowButton request={request} />
   switch (request.stage) {
     case 'downloading':
       return (

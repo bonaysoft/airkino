@@ -8,6 +8,7 @@ import type {
   LibraryBook,
   LibraryBookDetails,
   RequestSummary,
+  Subscription,
 } from '@shared/types'
 import { ApiError, apiRequest } from './client'
 
@@ -19,7 +20,7 @@ export async function listLibraryBooks(): Promise<LibraryBook[]> {
 
 /** The books the drive holds by an author, matched by the author's id. */
 export function listLibraryBooksByAuthor(authorId: string) {
-  return apiRequest<{ items: LibraryBook[]; follow: RequestSummary | null }>(
+  return apiRequest<{ items: LibraryBook[]; follow: Subscription | null }>(
     `/api/book-library/books?author=${encodeURIComponent(authorId)}`,
     'Failed to load the book library.',
   )

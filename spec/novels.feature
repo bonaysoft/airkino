@@ -89,6 +89,7 @@ Feature: Novels
     Then its followers are told once that it is finished
     And their follows end, and later checks no longer read the novel
     And a finished novel cannot be followed
+    And a web novel is only ever followed to be told, never to have it requested
 
   @novels/following-view @web
   Scenario: Novels › Saved lists the followed novels with their new chapters

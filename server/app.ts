@@ -36,7 +36,6 @@ import { registerMusicLibraryRoutes } from './http/music-library'
 import { registerMusicSourceRoutes } from './http/music-sources'
 import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerMemberNotificationRoutes, registerNotificationRoutes } from './http/notifications'
-import { registerNovelFollowRoutes } from './http/novel-follows'
 import { registerNovelRoutes } from './http/novels'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
@@ -47,6 +46,7 @@ import { registerSearchRoutes } from './http/search'
 import { registerStorageScanFileRoutes, registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
+import { registerSubscriptionRoutes } from './http/subscriptions'
 import { registerSubtitleRoutes } from './http/subtitles'
 import { registerTorrentRoutes } from './http/torrents'
 import { ManagedDownloaderError } from './usecases/downloaders'
@@ -121,7 +121,7 @@ registerSearchRoutes(routes)
 registerChartRoutes(routes)
 registerMusicLibraryRoutes(routes)
 registerBookLibraryRoutes(routes)
-registerNovelFollowRoutes(routes)
+registerSubscriptionRoutes(routes)
 registerBookCoverRoutes(routes)
 registerConnectorRoutes(routes)
 registerImportListRoutes(routes)

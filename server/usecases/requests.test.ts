@@ -21,7 +21,6 @@ import {
   rejectRequest,
   requestKind,
   requestStage,
-  setRequestFollow,
   settleRequestForDownload,
   withdrawRequest,
 } from './requests'
@@ -48,8 +47,7 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       const open = [...rows.values()].some(
         (row) =>
           !row.deleted &&
-          // One open request per work (ADR 0022); an artist or author follow is still per member.
-          (input.followScope ? row.requestedByUserId === input.requestedByUserId : !row.followScope) &&
+          // One open request per work (ADR 0022).
           row.mediaKey === input.mediaKey &&
           row.seasonNumber === input.seasonNumber &&
           row.bookFormat === (input.bookFormat ?? null) &&
@@ -59,9 +57,7 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       const record: RequestRecord & { deleted: boolean } = {
         ...input,
         bookFormat: input.bookFormat ?? null,
-        followScope: input.followScope ?? null,
-        followFormat: input.followFormat ?? null,
-        followKnown: null,
+        subscriptionId: input.subscriptionId ?? null,
         requesterName: input.requestedByUserId,
         status: input.status ?? 'pending',
         rejectionReason: null,
@@ -69,7 +65,6 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         download: null,
         downloadOwnerId: null,
         fulfilmentDetail: null,
-        follow: input.follow ?? false,
         fulfilment: null,
         fulfilmentMessage: null,
         lastSearchedAt: null,
@@ -113,15 +108,26 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       const row = live(id)
       if (row) Object.assign(row, patch, { updatedAt: now })
     },
-    async setFollow(id, follow, now) {
-      const row = live(id)
-      if (!row) return null
-      Object.assign(row, { follow, updatedAt: now })
-      return strip(row)
+    async withdrawForSubscription(subscriptionId, now) {
+      const withdrawn: string[] = []
+      for (const row of rows.values()) {
+        const downloading = row.download && !['completed', 'failed', 'canceled'].includes(row.download.status)
+        if (
+          !row.deleted &&
+          row.subscriptionId === subscriptionId &&
+          (row.status === 'pending' || (row.status === 'approved' && !downloading))
+        ) {
+          Object.assign(row, { deleted: true, updatedAt: now })
+          withdrawn.push(row.id)
+        }
+      }
+      return withdrawn
     },
-    async setFollowKnown(id, mediaKeys, now) {
-      const row = live(id)
-      if (row) Object.assign(row, { followKnown: [...mediaKeys], updatedAt: now })
+    async adoptForSubscription(subscriptionId, requestIds, now) {
+      for (const id of requestIds) {
+        const row = live(id)
+        if (row && row.subscriptionId === null) Object.assign(row, { subscriptionId, updatedAt: now })
+      }
     },
     async listDue(now) {
       return [...rows.values()]
@@ -180,7 +186,6 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
         .filter(
           (row) =>
             !row.deleted &&
-            !row.followScope &&
             mediaKeys.includes(row.mediaKey) &&
             (row.status === 'pending' || row.status === 'approved' || row.requestedByUserId === viewerUserId),
         )
@@ -355,11 +360,14 @@ describe('requests', () => {
     })
   })
 
-  it('keeps an artist follow per member while a work has one request', async () => {
+  it('refuses an artist or an author, which is followed, not requested [spec: music/artist-unfollow]', async () => {
     const { deps } = createDeps()
-    const artist = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
-    await createRequest(deps, alice, { mediaKey: artist })
-    await expect(createRequest(deps, bob, { mediaKey: artist })).resolves.toMatchObject({ requestedByUserId: 'bob' })
+    await expect(
+      createRequest(deps, alice, { mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711' }),
+    ).rejects.toThrow('An artist is followed, not requested.')
+    await expect(createRequest(deps, alice, { mediaKey: 'openlibrary:author:OL31353A' })).rejects.toThrow(
+      'An author is followed, not requested.',
+    )
   })
 
   it('requests a series one season at a time with the season poster', async () => {
@@ -395,70 +403,24 @@ describe('requests', () => {
     expect(requestKind(album.mediaKey)).toBe('music')
   })
 
-  it('requests a song, and follows an artist for new albums unless every album is asked for [spec: music/artist-follow]', async () => {
+  it('requests a song, and records the follow that requested a work', async () => {
     const { deps } = createDeps()
     const song = await createRequest(deps, alice, {
       mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111',
     })
-    expect(song).toMatchObject({ follow: false, followScope: null, display: { title: 'Paranoid Android · Radiohead' } })
+    expect(song).toMatchObject({ subscriptionId: null, display: { title: 'Paranoid Android · Radiohead' } })
     expect(requestKind(song.mediaKey)).toBe('music')
-
-    const artist = await createRequest(deps, alice, {
-      mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711',
+    const followed = await createRequest(deps, alice, {
+      mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
+      subscriptionId: 'follow-1',
     })
-    expect(artist).toMatchObject({ follow: true, followScope: 'new', display: { title: 'Radiohead' } })
-    // Stopping the follow withdraws the artist request.
-    expect(await setRequestFollow(deps, alice, artist.id, false)).toMatchObject({ follow: false })
-    await expect(getRequest(deps, alice, artist.id)).rejects.toThrow()
+    expect(followed.subscriptionId).toBe('follow-1')
     await expect(
-      createRequest(deps, bob, {
-        mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711',
-        followScope: 'all',
-      }),
-    ).resolves.toMatchObject({ followScope: 'all' })
-    await expect(
-      createRequest(deps, alice, {
-        mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
-        followScope: 'all',
-      }),
-    ).rejects.toThrow('Only an artist or an author takes a follow scope.')
-  })
-
-  it('follows an author as a book request, for new books as ebooks unless asked otherwise [spec: books/author-follow]', async () => {
-    const { deps } = createDeps()
-    const shown = { title: 'Ursula K. Le Guin', year: null, imageUrl: null }
-    // The author is shown by their name and photo.
-    const author = await createRequest(deps, alice, { mediaKey: 'openlibrary:author:OL31353A' }, 'en')
-    expect(requestKind(author.mediaKey)).toBe('book')
-    expect(author).toMatchObject({
-      follow: true,
-      followScope: 'new',
-      followFormat: 'ebook',
-      bookFormat: null,
-      display: { title: 'Ursula K. Le Guin', year: null, imageUrl: 'https://img.test/le-guin.jpg' },
-    })
-    await expect(
-      createRequest(
-        deps,
-        bob,
-        { mediaKey: 'doubanbook:author:4561353', followScope: 'all', followFormat: 'both' },
-        'zh',
-        shown,
-      ),
-    ).resolves.toMatchObject({ followScope: 'all', followFormat: 'both' })
-    // A format of a book is not a follow's format, and only an author takes one.
-    await expect(
-      createRequest(deps, bob, { mediaKey: 'openlibrary:author:OL1A', bookFormat: 'audiobook' }, 'en', shown),
-    ).rejects.toThrow('Only a book takes a format.')
-    await expect(
-      createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W', followFormat: 'both' }, 'en', shown),
-    ).rejects.toThrow('Only an author takes a follow format.')
-    // Stopping the follow withdraws the author request.
-    expect(await setRequestFollow(deps, alice, author.id, true)).toMatchObject({ follow: true })
-    vi.spyOn(deps.requestsRepo, 'withdraw').mockResolvedValueOnce(false)
-    await expect(setRequestFollow(deps, alice, author.id, false)).rejects.toThrow('They are no longer followed.')
-    expect(await setRequestFollow(deps, alice, author.id, false)).toMatchObject({ follow: false })
-    await expect(getRequest(deps, alice, author.id)).rejects.toThrow()
+      createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W', bookFormat: 'audiobook' }),
+    ).resolves.toMatchObject({ bookFormat: 'audiobook' })
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:5', bookFormat: 'audiobook' })).rejects.toThrow(
+      'Only a book takes a format.',
+    )
   })
 
   it('shows a song as its caller knows it without asking MusicBrainz again [spec: music/playlist-auto-download-matched]', async () => {
@@ -559,34 +521,6 @@ describe('requests', () => {
     vi.spyOn(requestsRepo, 'withdraw').mockResolvedValueOnce(false)
     await expect(cancelRequest(deps, admin, again.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
     expect(cancel).toHaveBeenCalledTimes(1)
-  })
-
-  it('follows a season only for its requester, and schedules a search when following starts', async () => {
-    const { deps, requestsRepo } = createDeps()
-    const season = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 3, follow: true })
-    expect(season.follow).toBe(true)
-    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:1', follow: true })).rejects.toBeInstanceOf(
-      RequestItemInvalidError,
-    )
-    await expect(setRequestFollow(deps, bob, season.id, false)).rejects.toBeInstanceOf(ResourceNotFoundError)
-    const stopped = await setRequestFollow(deps, alice, season.id, false)
-    expect(stopped.follow).toBe(false)
-    // Pending: following again waits for approval before searching.
-    expect((await setRequestFollow(deps, alice, season.id, true)).nextSearchAt).toBeNull()
-    await approveRequest(deps, admin, season.id)
-    expect((await setRequestFollow(deps, admin, season.id, true)).nextSearchAt).toEqual(expect.any(Number))
-
-    const film = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:3' })
-    await expect(setRequestFollow(deps, alice, film.id, true)).rejects.toBeInstanceOf(RequestItemInvalidError)
-    await expect(setRequestFollow(deps, admin, 'missing', true)).rejects.toBeInstanceOf(ResourceNotFoundError)
-    const other = await createRequest(deps, bob, { mediaKey: 'tmdb:tv:2', seasonNumber: 1 })
-    await expect(setRequestFollow(deps, { userId: 'carol', isAdmin: false }, other.id, true)).rejects.toBeInstanceOf(
-      ResourceNotFoundError,
-    )
-    await rejectRequest(deps, admin, other.id, null)
-    await expect(setRequestFollow(deps, bob, other.id, true)).rejects.toBeInstanceOf(RequestStateConflictError)
-    vi.spyOn(requestsRepo, 'setFollow').mockResolvedValueOnce(null)
-    await expect(setRequestFollow(deps, alice, season.id, true)).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 
   it('says where a request stands in one value', async () => {

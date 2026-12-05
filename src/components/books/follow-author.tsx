@@ -1,23 +1,21 @@
-import type { RequestSummary } from '@shared/types'
+import type { Subscription } from '@shared/types'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { useAuth } from '@/contexts/auth'
-import { useRequests, useWithdrawRequest } from '@/hooks/use-request-queries'
+import { useSubscriptions, useUnfollow } from '@/hooks/use-subscription-queries'
 
-/** The member's live author follows (Books › Saved › Authors and each author page). */
+/** The member's author follows (Books › Saved › Authors). */
 export function useFollowedAuthors(enabled = true) {
-  const { user } = useAuth()
-  return useRequests({ group: 'authors' }, user.id, enabled)
+  return useSubscriptions('author', enabled)
 }
 
-/** Stops following an author: their follow request is withdrawn. */
+/** Stops following an author: the requests the follow made that are not downloading are withdrawn. */
 export function useUnfollowAuthor() {
   const { t } = useTranslation()
-  const withdraw = useWithdrawRequest()
+  const unfollow = useUnfollow()
   return {
-    pending: withdraw.isPending,
-    unfollow: (follow: Pick<RequestSummary, 'id' | 'title'>) =>
-      withdraw.mutate(follow.id, {
+    pending: unfollow.isPending,
+    unfollow: (follow: Pick<Subscription, 'subjectKey' | 'title'>) =>
+      unfollow.mutate(follow.subjectKey, {
         onSuccess: () => toast.success(t('bookAuthorUnfollowed', { name: follow.title })),
         onError: (error) => toast.error(error instanceof Error ? error.message : t('requestSubmitFailed')),
       }),
@@ -25,9 +23,9 @@ export function useUnfollowAuthor() {
 }
 
 /** What a follow gets, in a line: `New books · Ebook`. */
-export function followLine(follow: Pick<RequestSummary, 'followScope' | 'followFormat'>, t: (key: string) => string) {
+export function followLine(follow: Pick<Subscription, 'scope' | 'bookFormats'>, t: (key: string) => string) {
   return [
-    t(follow.followScope === 'all' ? 'bookFollowScopeAll' : 'bookFollowScopeNew'),
-    t(`bookFollowFormat_${follow.followFormat ?? 'ebook'}`),
+    t(follow.scope === 'all' ? 'bookFollowScopeAll' : 'bookFollowScopeNew'),
+    t(`bookFollowFormat_${follow.bookFormats ?? 'ebook'}`),
   ].join(' · ')
 }

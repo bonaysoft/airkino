@@ -9,7 +9,6 @@ import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { BackgroundTaskRun } from '@shared/background-tasks'
 import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
 import type {
-  ArtistFollowScope,
   AuthorFollowFormat,
   BookAnnotationColor,
   BookDetails,
@@ -116,6 +115,9 @@ import type {
   StorageScanFileMedia,
   StorageScanFileStatus,
   StorageScanStatus,
+  SubscriptionMode,
+  SubscriptionScope,
+  SubscriptionSubject,
   SubtitleLanguage,
   SubtitleMissingItem,
   SubtitlePreferences,
@@ -236,14 +238,8 @@ export interface RequestRecord {
   /** Who owns the linked download: the requester, or the administrator who picked it. */
   downloadOwnerId: string | null
   display: RequestDisplay
-  /** A followed season fetches newly aired episodes; a followed artist gets their albums. */
-  follow: boolean
-  /** A followed artist or author: which of their albums or books it gets. */
-  followScope: ArtistFollowScope | null
-  /** A followed author: the formats each of their books is got in. */
-  followFormat: AuthorFollowFormat | null
-  /** A followed author: the works already out at its first check that `new` never requests; null before it. */
-  followKnown: string[] | null
+  /** The follow that requested it, when one did (ADR 0022). */
+  subscriptionId: string | null
   fulfilment: RequestFulfilmentState | null
   fulfilmentMessage: string | null
   /** With `no-release`: what the last search found and why the rules turned it down. */
@@ -266,9 +262,8 @@ export interface NewRequestRecord {
   createdAt: number
   /** `approved` when the requester's policy approves on their behalf. */
   status?: 'pending' | 'approved'
-  follow?: boolean
-  followScope?: ArtistFollowScope | null
-  followFormat?: AuthorFollowFormat | null
+  /** The follow that requests it. */
+  subscriptionId?: string | null
 }
 
 export { REQUEST_LIST_GROUPS } from '@shared/types'
@@ -293,7 +288,7 @@ export interface RequestReleasePatch {
 }
 
 export interface RequestsRepo {
-  /** Returns null when the work already has an open request, or the member already follows the artist or author. */
+  /** Returns null when the work already has an open request. */
   create(input: NewRequestRecord): Promise<RequestRecord | null>
   get(id: string): Promise<RequestRecord | null>
   list(input: {
@@ -317,9 +312,13 @@ export interface RequestsRepo {
   attachDownload(id: string, downloadId: string, now: number, release?: RequestReleasePatch): Promise<boolean>
   /** Records the outcome of an automatic search. */
   setFulfilment(id: string, patch: RequestFulfilmentPatch, now: number): Promise<void>
-  setFollow(id: string, follow: boolean, now: number): Promise<RequestRecord | null>
-  /** A followed author: records the works already out at its first check. */
-  setFollowKnown(id: string, mediaKeys: readonly string[], now: number): Promise<void>
+  /**
+   * A follow ended: withdraws its requests that have not started downloading (pending, or
+   * approved with no download or a finished one). Returns the ids withdrawn.
+   */
+  withdrawForSubscription(subscriptionId: string, now: number): Promise<string[]>
+  /** Records that these open requests of the follower were made by the follow. */
+  adoptForSubscription(subscriptionId: string, requestIds: readonly string[], now: number): Promise<void>
   /** Live approved or completed requests whose next search is due, oldest first. */
   listDue(now: number, limit: number): Promise<RequestRecord[]>
   /** Requests fulfilled since `since`, counted by the indexer their release came from. */
@@ -1741,18 +1740,35 @@ export interface NovelChapterListsReader {
 }
 
 /** A member's follow of a web novel (ADR 0018). Times are epoch milliseconds. */
-export interface NovelFollowRecord {
+/** How a followed subject is shown, as it was when followed (a novel's refreshes at each check). */
+export interface SubscriptionDisplay {
+  title: string
+  subtitle: string | null
+  imageUrl: string | null
+}
+
+/** A member's follow of an artist, an author, a series or a web novel (ADR 0022). */
+export interface SubscriptionRecord {
   id: string
   userId: string
-  mediaKey: string
-  title: string
-  author: string
-  coverUrl: string | null
-  /** Chapters that appeared since the member last opened the novel. */
-  newChapters: number
-  /** When the novel turned finished and the follow ended; null while it is followed. */
-  endedAt: number | null
+  subject: SubscriptionSubject
+  subjectKey: string
+  mode: SubscriptionMode
+  scope: SubscriptionScope | null
+  bookFormats: AuthorFollowFormat | null
+  /** The works the follow has handled (a series' season numbers); null before its first check. */
+  known: string[] | null
+  newCount: number
+  display: SubscriptionDisplay
+  nextCheckAt: number | null
+  checkedAt: number | null
   createdAt: number
+  endedAt: number | null
+}
+
+/** A follow due for its check, with whether its follower is an administrator (no approval, no quota). */
+export interface DueSubscriptionRecord extends SubscriptionRecord {
+  followerIsAdmin: boolean
 }
 
 /** What the follow check last saw of a followed novel, shared by its followers. */
@@ -1764,31 +1780,50 @@ export interface NovelWatchRecord {
   checkedAt: number
 }
 
-export interface NovelFollowsRepo {
-  listForUser(userId: string): Promise<NovelFollowRecord[]>
-  get(userId: string, mediaKey: string): Promise<NovelFollowRecord | null>
-  /** Adds the follow, or starts an ended one again with no new chapters; returns it as stored. */
-  follow(record: NovelFollowRecord): Promise<NovelFollowRecord>
-  unfollow(userId: string, mediaKey: string): Promise<boolean>
-  markSeen(userId: string, mediaKey: string): Promise<boolean>
+export interface SubscriptionsRepo {
+  /** The member's follows, of one kind when given: live ones first, newest first. */
+  listForUser(userId: string, subject?: SubscriptionSubject): Promise<SubscriptionRecord[]>
+  /** Every live follow of one kind, across members. */
+  listLive(subject: SubscriptionSubject, limit: number): Promise<SubscriptionRecord[]>
+  get(userId: string, subjectKey: string): Promise<SubscriptionRecord | null>
+  /**
+   * Adds the follow. Following again a subject already followed changes its settings; one that
+   * had ended starts again with nothing new. Returns it as stored.
+   */
+  follow(record: SubscriptionRecord): Promise<SubscriptionRecord>
+  /** Changes a follow's mode, scope or formats. */
+  update(
+    id: string,
+    patch: Partial<Pick<SubscriptionRecord, 'mode' | 'scope' | 'bookFormats' | 'nextCheckAt'>>,
+  ): Promise<SubscriptionRecord | null>
+  /** Ends the follow; returns it as it was, or null when there was none. */
+  remove(userId: string, subjectKey: string): Promise<SubscriptionRecord | null>
+  markSeen(userId: string, subjectKey: string): Promise<boolean>
+  /** Live follows (not novels) whose next check is due, longest waiting first. */
+  listDue(now: number, limit: number): Promise<DueSubscriptionRecord[]>
+  /** Records a check of one follow: the works it now knows, how many are new to the member, and when it is read next. */
+  recordCheck(
+    id: string,
+    check: { known: readonly string[] | null; added: number; checkedAt: number | null; nextCheckAt: number },
+  ): Promise<void>
   /** The members following the novel now. */
-  listFollowers(mediaKey: string): Promise<string[]>
+  listFollowers(subjectKey: string): Promise<string[]>
   getWatch(mediaKey: string): Promise<NovelWatchRecord | null>
   /** Records the watch only when the novel has none yet. */
   startWatch(record: NovelWatchRecord): Promise<void>
   /** Followed novels not checked since `checkedBefore`, longest waiting first. */
   listDueWatches(checkedBefore: number, limit: number): Promise<NovelWatchRecord[]>
   /**
-   * Records a check: the newest chapter seen, and adds `added` to every live follow's count. The
-   * novel's details refresh its follows' copy; null (it could not be read) leaves them.
+   * Records a novel check: the newest chapter seen, and adds `added` to every live follow's count.
+   * The novel's details refresh its follows' copy; null (it could not be read) leaves them.
    */
-  recordCheck(
+  recordNovelCheck(
     watch: NovelWatchRecord,
     added: number,
     novel: { title: string; author: string; coverUrl: string | null } | null,
   ): Promise<void>
   /** The novel turned finished: ends its live follows, adding `added` to their counts, and drops its watch. */
-  endFollows(mediaKey: string, added: number, now: number): Promise<void>
+  endNovelFollows(mediaKey: string, added: number, now: number): Promise<void>
   /** Drops the watch of a novel nobody follows any more. */
   dropWatchIfUnfollowed(mediaKey: string): Promise<void>
 }

@@ -213,7 +213,7 @@ const METADATA_STEPS = [
   'fulfil-requests',
   'rebuild-collections',
   'match-music',
-  'check-followed-novels',
+  'check-subscriptions',
   'sync-connectors',
   'sync-import-lists',
   'backfill-media-files',

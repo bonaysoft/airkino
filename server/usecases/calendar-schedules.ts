@@ -25,7 +25,7 @@ const CALENDAR_REFRESH_LANE = 'calendar:refresh'
 const REFRESH_LEASE_MS = 2 * 60 * 1000
 // At most this many series look up TVmaze air times in one fetch batch.
 const MAX_AIR_TIME_SERIES = 15
-const MAX_FOLLOWED_REQUESTS = 500
+const MAX_FOLLOWED_SERIES = 500
 
 export interface ScheduleTitle {
   mediaKey: string
@@ -154,15 +154,14 @@ export async function warmCalendarSchedules(
   }
   const [libraryTitles, following] = await Promise.all([
     deps.libraryRepo.listAllActiveCalendarTitles(),
-    deps.requestsRepo?.list({ group: 'following', page: 1, pageSize: MAX_FOLLOWED_REQUESTS }) ??
-      Promise.resolve({ items: [], total: 0 }),
+    deps.subscriptionsRepo?.listLive('series', MAX_FOLLOWED_SERIES) ?? Promise.resolve([]),
   ])
   const byMediaKey = new Map<string, ScheduleTitle>()
   for (const title of libraryTitles) byMediaKey.set(title.mediaKey, title)
-  for (const request of following.items) {
-    const parsed = parseTmdbMediaKey(request.mediaKey)
-    if (parsed?.kind === 'tv' && !byMediaKey.has(request.mediaKey)) {
-      byMediaKey.set(request.mediaKey, { mediaKey: request.mediaKey, kind: 'tv', tmdbId: parsed.tmdbId })
+  for (const follow of following) {
+    const parsed = parseTmdbMediaKey(follow.subjectKey)
+    if (parsed?.kind === 'tv' && !byMediaKey.has(follow.subjectKey)) {
+      byMediaKey.set(follow.subjectKey, { mediaKey: follow.subjectKey, kind: 'tv', tmdbId: parsed.tmdbId })
     }
   }
   const titles = [...byMediaKey.values()]

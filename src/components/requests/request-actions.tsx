@@ -17,7 +17,6 @@ import {
   useCancelRequest,
   useCreateRequest,
   useSearchRequestNow,
-  useSetRequestFollow,
   useWithdrawRequest,
 } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
@@ -129,26 +128,6 @@ export function RetryRequestButton({ request, label }: { request: RequestSummary
     >
       {search.isPending ? <LoaderCircle className="animate-spin" /> : <RotateCw aria-hidden="true" />}
       {label ?? t('requestRetryNow')}
-    </button>
-  )
-}
-
-export function UnfollowButton({ request }: { request: RequestSummary }) {
-  const { t } = useTranslation()
-  const follow = useSetRequestFollow()
-  return (
-    <button
-      type="button"
-      className={cn(requestButtonClass, requestButtonQuiet)}
-      disabled={follow.isPending}
-      onClick={() =>
-        follow.mutate(
-          { id: request.id, follow: false },
-          { onSuccess: () => toast.success(t('requestUnfollowed', { title: request.title })), onError: failed(t) },
-        )
-      }
-    >
-      {t('requestUnfollow')}
     </button>
   )
 }

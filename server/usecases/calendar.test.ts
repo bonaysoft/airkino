@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'
 import { calendarScheduleKey, warmCalendarSchedules, warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
-import type { CalendarScheduleRecord, DispatchLaneRecord, LibraryRecord, MediaFileRecord, RequestRecord } from './ports'
+import type { CalendarScheduleRecord, DispatchLaneRecord, LibraryRecord, MediaFileRecord } from './ports'
 import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
@@ -108,7 +108,7 @@ describe('calendar entries', () => {
         'movie:5': schedule({ title: 'Unsaved', releases: [{ date: '2026-12-02', release: 'digital' }] }),
       },
       {
-        following: [{ mediaKey: 'tmdb:tv:1', seasonNumber: 1 }, { mediaKey: 'isbn:book:1' }],
+        following: ['tmdb:tv:1', 'isbn:book:1'],
         files: [
           { tmdbId: 1, seasonNumber: 1, episodeNumber: 1 },
           { tmdbId: 2, seasonNumber: null, episodeNumber: null },
@@ -740,7 +740,7 @@ function episode(date: string, seasonNumber: number, episodeNumber: number) {
 function depsWith(
   rows: LibraryRecord[],
   schedules: Record<string, MediaSchedule>,
-  extra: { following?: Array<Partial<RequestRecord>>; files?: Array<Partial<MediaFileRecord>> } = {},
+  extra: { following?: string[]; files?: Array<Partial<MediaFileRecord>> } = {},
 ) {
   const calls: unknown[] = []
   const cache = new Map<string, CalendarScheduleRecord>()
@@ -802,12 +802,14 @@ function depsWith(
         return rows
       },
     },
-    requestsRepo: {
-      list: async (input: { requestedByUserId?: string; group: string }) => {
-        if (input.requestedByUserId) {
-          expect(input).toMatchObject({ requestedByUserId: 'user-1', group: 'following' })
-        }
-        return { items: extra.following ?? [], total: extra.following?.length ?? 0 }
+    subscriptionsRepo: {
+      listForUser: async (userId: string, subject: string) => {
+        expect([userId, subject]).toEqual(['user-1', 'series'])
+        return (extra.following ?? []).map((subjectKey) => ({ subjectKey, endedAt: null }))
+      },
+      listLive: async (subject: string) => {
+        expect(subject).toBe('series')
+        return (extra.following ?? []).map((subjectKey) => ({ subjectKey, endedAt: null }))
       },
     },
     mediaFilesRepo: {

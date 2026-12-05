@@ -9,6 +9,7 @@ import type {
   RequestSummary,
   SeasonAvailability,
   SeriesPlayback,
+  Subscription,
   TitleAvailability,
 } from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
@@ -95,7 +96,7 @@ describe('series page', () => {
             links: { files: '/api/downloads/dl-1/files' },
           },
         ],
-        request: { id: 'r-1', status: 'approved', seasonNumber: 2, rejectionReason: null, follow: false },
+        request: { id: 'r-1', status: 'approved', seasonNumber: 2, rejectionReason: null },
       }),
     )
     const first = renderApp(`/series/${SEVERANCE}?s=2`, { role: 'user' })
@@ -202,14 +203,9 @@ describe('series page', () => {
         availability = {
           ...availability,
           state: 'requested',
-          requests: [{ id: 'r-1', status: 'pending', seasonNumber: 2, rejectionReason: null, follow: true }],
+          requests: [{ id: 'r-1', status: 'pending', seasonNumber: 2, rejectionReason: null }],
         }
         return HttpResponse.json({ id: 'r-1' }, { status: 201 })
-      }),
-      http.put('/api/requests/:id/follow', async ({ request, params }) => {
-        writes.push({ id: params.id, ...((await request.json()) as object) })
-        availability = { ...availability, requests: availability.requests.map((item) => ({ ...item, follow: false })) }
-        return HttpResponse.json({ id: params.id })
       }),
     )
     const view = renderApp(`/series/${SEVERANCE}`, { role: 'user' })
@@ -221,10 +217,9 @@ describe('series page', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Follow' })).toHaveAttribute('aria-pressed', 'true'))
     fireEvent.click(screen.getByRole('button', { name: 'Follow' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Follow' })).toHaveAttribute('aria-pressed', 'false'))
-    expect(writes).toEqual([
-      { mediaKey: KEY, seasonNumber: 2, follow: true },
-      { id: 'r-1', follow: false },
-    ])
+    // Following requests the newest aired season; stopping keeps it.
+    expect(writes).toEqual([{ mediaKey: KEY, seasonNumber: 2 }])
+    expect(followWrites).toEqual([{ follow: KEY, mode: 'auto' }, { unfollow: KEY }])
     view.unmount()
 
     serveSeries(series({ status: 'Ended' }), noAvailability(KEY))
@@ -261,7 +256,6 @@ describe('series page', () => {
               status: 'pending',
               seasonNumber: body.seasonNumber,
               rejectionReason: null,
-              follow: false,
             },
           ],
         }
@@ -323,7 +317,8 @@ describe('series page', () => {
     ).toBeInTheDocument()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Get 1 season · 10 episodes' }))
-    await waitFor(() => expect(posted).toEqual([{ mediaKey: KEY, seasonNumber: 2, follow: true }]))
+    await waitFor(() => expect(posted).toEqual([{ mediaKey: KEY, seasonNumber: 2 }]))
+    await waitFor(() => expect(followWrites).toEqual([{ follow: KEY, mode: 'auto' }]))
   })
 
   it('says once, beside the button, that the weekly quota refused the seasons, and stays open [spec: users/quota-at-control]', async () => {
@@ -434,6 +429,8 @@ function serveSeries(
   extras?: () => Promise<MediaExtras>,
 ) {
   const core: MediaDetails = { ...media, collection: null, directorFilms: [], externalRatings: undefined }
+  follows = []
+  followWrites = []
   const defaultExtras: MediaExtras = {
     collection: media.collection,
     directorFilms: media.directorFilms,
@@ -469,8 +466,37 @@ function serveSeries(
     http.get('/api/availability', () =>
       HttpResponse.json({ items: [typeof availability === 'function' ? availability() : availability] }),
     ),
+    http.get('/api/subscriptions', () => HttpResponse.json({ items: follows })),
+    http.put('/api/subscriptions/:key', async ({ request, params }) => {
+      const subjectKey = decodeURIComponent(String(params.key))
+      followWrites.push({ follow: subjectKey, ...((await request.json()) as object) })
+      const follow: Subscription = {
+        id: `s-${subjectKey}`,
+        subject: 'series',
+        subjectKey,
+        mode: 'auto',
+        scope: null,
+        bookFormats: null,
+        title: media.title,
+        subtitle: null,
+        imageUrl: null,
+        newCount: 0,
+        endedAt: null,
+        createdAt: '2026-12-04T00:00:00Z',
+      }
+      follows = [follow]
+      return HttpResponse.json(follow)
+    }),
+    http.delete('/api/subscriptions/:key', ({ params }) => {
+      followWrites.push({ unfollow: decodeURIComponent(String(params.key)) })
+      follows = []
+      return new HttpResponse(null, { status: 204 })
+    }),
   )
 }
+
+let follows: Subscription[] = []
+let followWrites: unknown[] = []
 
 function serveSeason(seasonNumber: number, episodes: MediaEpisode[], availability: SeasonAvailability) {
   const details: MediaSeasonDetails = {
@@ -604,8 +630,7 @@ function requestSummary(seasonNumber: number): RequestSummary {
     id: `r-${seasonNumber}`,
     mediaKey: KEY,
     bookFormat: null,
-    followScope: null,
-    followFormat: null,
+    subscriptionId: null,
     kind: 'tv',
     seasonNumber,
     title: 'Severance',
@@ -616,7 +641,6 @@ function requestSummary(seasonNumber: number): RequestSummary {
     rejectionReason: null,
     requester: { id: 'user-1', name: 'Test User' },
     download: null,
-    follow: false,
     fulfilmentMessage: null,
     fulfilmentDetail: null,
     nextSearchAt: null,

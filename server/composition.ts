@@ -79,7 +79,6 @@ import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-key
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
 import { createMusicSourcesRepo } from './adapters/repos/music-sources'
 import { createNotificationsRepo } from './adapters/repos/notifications'
-import { createNovelFollowsRepo } from './adapters/repos/novel-follows'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
@@ -90,6 +89,7 @@ import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createStremioTokensRepo } from './adapters/repos/stremio-tokens'
+import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
 import { createSubtitleSettingsRepo } from './adapters/repos/subtitle-settings'
 import { createSubtitlesRepo } from './adapters/repos/subtitles'
 import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
@@ -294,7 +294,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     novelProvider: createAirMetaNovels(metadata),
     novelCatalogue: createNovelCatalogue(metadata.fetch),
     novelChapterLists: createAirMetaNovelChapterLists(metadataCloud),
-    novelFollowsRepo: createNovelFollowsRepo(db),
+    subscriptionsRepo: createSubscriptionsRepo(db),
     animeEpisodes: createAniZipEpisodes(metadata),
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),

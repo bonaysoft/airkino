@@ -3,7 +3,7 @@ import { resetMetadataCloudListings } from '@server/adapters/gateways/metadata-c
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { checkFollowedNovels } from '@server/usecases/novel-follows'
-import type { NovelFollow } from '@shared/types'
+import type { Subscription } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AIRMETA, fakeNovelSources as fakeSources } from './novel-sources-fake'
 import { seedProLicense } from './pro-license'
@@ -70,7 +70,7 @@ async function deliveries(userId: string) {
 }
 
 async function follows(session: Session) {
-  return ((await (await api('/api/novel-follows', session)).json()) as { items: NovelFollow[] }).items
+  return ((await (await api('/api/subscriptions?subject=novel', session)).json()) as { items: Subscription[] }).items
 }
 
 describe('Following a novel', () => {
@@ -84,10 +84,17 @@ describe('Following a novel', () => {
     await bindChannel(bob, `bob-${id}`)
     const start = Date.now()
 
-    const followed = await api(`/api/novel-follows/${key}`, alice, { method: 'PUT' })
+    const followed = await api(`/api/subscriptions/${key}`, alice, { method: 'PUT' })
     expect(followed.status).toBe(200)
-    expect(await followed.json()).toMatchObject({ mediaKey: key, title: '诡秘之主', newChapters: 0, endedAt: null })
-    expect((await api(`/api/novel-follows/${key}`, bob, { method: 'PUT' })).status).toBe(200)
+    expect(await followed.json()).toMatchObject({
+      subject: 'novel',
+      mode: 'notify',
+      subjectKey: key,
+      title: '诡秘之主',
+      newCount: 0,
+      endedAt: null,
+    })
+    expect((await api(`/api/subscriptions/${key}`, bob, { method: 'PUT' })).status).toBe(200)
 
     const deps = createDeps(testEnv)
     // Within the hour of the first follow, the novel is not read again.
@@ -106,22 +113,22 @@ describe('Following a novel', () => {
     }
     expect(await deliveries(alice.userId)).toEqual([told])
     expect(await deliveries(bob.userId)).toEqual([told])
-    expect((await follows(alice)).find((item) => item.mediaKey === key)?.newChapters).toBe(3)
+    expect((await follows(alice)).find((item) => item.subjectKey === key)?.newCount).toBe(3)
 
     // A check that finds nothing new tells nobody.
     await checkFollowedNovels(deps, ORIGIN, start + 2 * HOUR + 2 * MINUTE)
     expect(await deliveries(alice.userId)).toHaveLength(1)
 
     // Opening the novel clears its new chapters.
-    expect((await api(`/api/novel-follows/${key}/seen`, alice, { method: 'POST' })).status).toBe(204)
-    expect((await follows(alice)).find((item) => item.mediaKey === key)?.newChapters).toBe(0)
-    expect((await follows(bob)).find((item) => item.mediaKey === key)?.newChapters).toBe(3)
+    expect((await api(`/api/subscriptions/${key}/seen`, alice, { method: 'POST' })).status).toBe(204)
+    expect((await follows(alice)).find((item) => item.subjectKey === key)?.newCount).toBe(0)
+    expect((await follows(bob)).find((item) => item.subjectKey === key)?.newCount).toBe(3)
 
     // Unfollowing removes it, and a novel nobody follows is no longer read.
-    expect((await api(`/api/novel-follows/${key}`, alice, { method: 'DELETE' })).status).toBe(204)
-    expect((await follows(alice)).some((item) => item.mediaKey === key)).toBe(false)
-    expect((await api(`/api/novel-follows/${key}`, alice, { method: 'DELETE' })).status).toBe(404)
-    expect((await api(`/api/novel-follows/${key}`, bob, { method: 'DELETE' })).status).toBe(204)
+    expect((await api(`/api/subscriptions/${key}`, alice, { method: 'DELETE' })).status).toBe(204)
+    expect((await follows(alice)).some((item) => item.subjectKey === key)).toBe(false)
+    expect((await api(`/api/subscriptions/${key}`, alice, { method: 'DELETE' })).status).toBe(404)
+    expect((await api(`/api/subscriptions/${key}`, bob, { method: 'DELETE' })).status).toBe(204)
     airmeta.reads.length = 0
     await checkFollowedNovels(deps, ORIGIN, start + 4 * HOUR)
     expect(airmeta.reads).toEqual([])
@@ -134,7 +141,7 @@ describe('Following a novel', () => {
     const carol = await signIn('Carol')
     await bindChannel(carol, `carol-${id}`)
     const start = Date.now()
-    expect((await api(`/api/novel-follows/${key}`, carol, { method: 'PUT' })).status).toBe(200)
+    expect((await api(`/api/subscriptions/${key}`, carol, { method: 'PUT' })).status).toBe(200)
 
     const deps = createDeps(testEnv)
     airmeta.state.chapters = 3
@@ -146,8 +153,8 @@ describe('Following a novel', () => {
         payload: { title: '诡秘之主', count: 1, chapter: '第3章', link: `${ORIGIN}/novels/qidian-${id}` },
       },
     ])
-    const [ended] = (await follows(carol)).filter((item) => item.mediaKey === key)
-    expect(ended).toMatchObject({ newChapters: 1, endedAt: expect.any(String) })
+    const [ended] = (await follows(carol)).filter((item) => item.subjectKey === key)
+    expect(ended).toMatchObject({ newCount: 1, endedAt: expect.any(String) })
 
     // Later checks neither read the novel nor tell anyone again.
     airmeta.reads.length = 0
@@ -156,9 +163,9 @@ describe('Following a novel', () => {
     expect(await deliveries(carol.userId)).toHaveLength(1)
 
     // A finished novel cannot be followed again; the ended follow can be removed.
-    const refused = await api(`/api/novel-follows/${key}`, carol, { method: 'PUT' })
+    const refused = await api(`/api/subscriptions/${key}`, carol, { method: 'PUT' })
     expect(refused.status).toBe(409)
-    expect((await api(`/api/novel-follows/${key}`, carol, { method: 'DELETE' })).status).toBe(204)
+    expect((await api(`/api/subscriptions/${key}`, carol, { method: 'DELETE' })).status).toBe(204)
     expect(await follows(carol)).toEqual([])
   })
 })
