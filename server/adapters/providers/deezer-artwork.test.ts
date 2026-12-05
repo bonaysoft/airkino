@@ -72,6 +72,17 @@ describe('Deezer artwork', () => {
     expect(query(batches[1]?.[0] as MetadataRead)).toBe('Radiohead OK Computer')
   })
 
+  it('skips the second search round when the first batch was rate limited', async () => {
+    const { cloud, batches } = cloudWith((read) =>
+      query(read)?.includes('One') ? { status: 429, body: null, retryAfterSeconds: 60 } : ok({ data: [] }),
+    )
+    await createDeezerArtwork(cloud).albumCovers([
+      { key: 'one', title: 'One', artist: 'Artist' },
+      { key: 'two', title: 'Two', artist: 'Artist' },
+    ])
+    expect(batches).toHaveLength(1)
+  })
+
   it('leaves an album unknown when Deezer answers with an error', async () => {
     const { cloud } = cloudWith(() => ok({ error: { type: 'Exception', message: 'Quota limit exceeded' } }))
     await expect(

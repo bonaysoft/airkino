@@ -8,7 +8,7 @@ import {
   saveMusicAlbum,
   setFavoriteSong,
 } from './music-library'
-import type { MusicCollectionRecord, MusicTrackInput } from './ports'
+import type { AlbumArtworkQuery, MusicArtworkRecord, MusicCollectionRecord, MusicTrackInput } from './ports'
 
 const track: MusicFavoriteTrackInput = {
   provider: 'musicbrainz',
@@ -193,6 +193,33 @@ describe('saved albums', () => {
     expect(albumCovers).toHaveBeenCalledWith([
       { key: 'musicbrainz:release-group:ok', title: 'OK Computer', artist: 'Radiohead' },
     ])
+  })
+
+  it('caps cold saved-album artwork at the first 24 rows and makes zero reads on another view', async () => {
+    const albums = Array.from({ length: 60 }, (_, index) =>
+      summary({ externalId: `musicbrainz:release-group:${index}` }),
+    )
+    const kept = new Map<string, MusicArtworkRecord>()
+    const albumCovers = vi.fn(async (queries: AlbumArtworkQuery[]) => queries.map(() => null))
+    const deps = {
+      musicCollectionsRepo: { listLibrary: async () => albums },
+      musicArtwork: { albumCovers },
+      musicArtworkRepo: {
+        find: async (keys: string[]) => new Map([...kept].filter(([key]) => keys.includes(key))),
+        save: async (records: MusicArtworkRecord[]) => {
+          for (const record of records) kept.set(record.subjectKey, record)
+        },
+      },
+      metadataCloud: { providers: async () => ['deezer'], baseUrl: () => 'https://am/v1/deezer' },
+    } as unknown as Deps
+
+    const list = () => listMusicCollections(deps, 'user-1', 'album')
+    expect(await list()).toHaveLength(60)
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toHaveLength(24)
+    albumCovers.mockClear()
+    expect(await list()).toHaveLength(60)
+    expect(albumCovers).not.toHaveBeenCalled()
   })
 
   it('lists playlists without looking for covers', async () => {

@@ -96,7 +96,12 @@ export function createDeezerArtwork(cloud: Pick<MetadataCloud, 'batch'>): MusicA
         if (match) results[index] = match
         else if (found) retry.push(index)
       })
-      if (options?.singleBatch || retry.length === 0) return results
+      if (
+        options?.singleBatch ||
+        retry.length === 0 ||
+        advanced.some((answer) => answer.retryAfterSeconds !== undefined)
+      )
+        return results
 
       const plain = await cloud.batch(
         retry.map((index) => {
