@@ -120,13 +120,14 @@ async function decode<T>(
   return result.data
 }
 
-/** Use the private AirMeta binding for managed requests and never forward an instance's key to it. */
+/** Use the private AirMeta binding for proxy requests and never forward an instance's key to it. */
+// The private binding and DaoSearch HTTP API use different wire formats for the same catalogue operations.
 export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl = fetch): NovelCatalogueProvider {
-  function managed<T>(path: string, schema: z.ZodType<T>, options?: MetadataReadOptions) {
+  function throughAirMeta<T>(path: string, schema: z.ZodType<T>, options?: MetadataReadOptions) {
     return decode(binding?.fetch(`https://airmeta.internal${path}`, { signal: options?.signal }), schema, options)
   }
 
-  function personal<T>(path: string, key: string, schema: z.ZodType<T>, signal?: AbortSignal) {
+  function direct<T>(path: string, key: string, schema: z.ZodType<T>, signal?: AbortSignal) {
     const address = `${DAOSEARCH_ORIGIN}/api/v1${path}`
     const timeout = AbortSignal.timeout(6000)
     const options: RequestInit = {
@@ -156,23 +157,24 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
   }
 
   return {
-    async managed(options) {
+    async proxyAvailable(options) {
       return (
         Boolean(binding) &&
-        ((await managed('/availability', z.object({ managed: z.boolean() }), options).catch(() => null))?.managed ??
+        ((await throughAirMeta('/availability', z.object({ managed: z.boolean() }), options).catch(() => null))
+          ?.managed ??
           false)
       )
     },
     async genres(platform, key) {
       return key
-        ? (await personal(`/${platform}/genres`, key, z.object({ data: genres }))).data
-        : (await managed(`/genres?${new URLSearchParams({ platform })}`, z.object({ items: genres }))).items
+        ? (await direct(`/${platform}/genres`, key, z.object({ data: genres }))).data
+        : (await throughAirMeta(`/genres?${new URLSearchParams({ platform })}`, z.object({ items: genres }))).items
     },
     async chart(platform, board, key, language) {
       const name = encodeURIComponent(board)
       const novels = key
         ? (
-            await personal(
+            await direct(
               `/${platform}/rankings/${name}`,
               key,
               z.object({
@@ -180,7 +182,7 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
               }),
             )
           ).data.entries
-        : (await managed(`/charts/${platform}/${name}`, list)).items
+        : (await throughAirMeta(`/charts/${platform}/${name}`, list)).items
       return novels.filter((novel) => novel.platform === platform).map((novel) => toItem(novel, language))
     },
     async browse(input, key, language) {
@@ -189,7 +191,7 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
       if (input.status) params.set('status', input.status === 'finished' ? 'completed' : 'ongoing')
       if (input.page) params.set('page', String(input.page))
       if (key) {
-        const result = await personal(
+        const result = await direct(
           `/${input.platform}/books?${params}`,
           key,
           z.object({
@@ -206,7 +208,7 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
         }
       }
       params.set('platform', input.platform)
-      const result = await managed(`/novels?${params}`, page)
+      const result = await throughAirMeta(`/novels?${params}`, page)
       return { ...result, items: result.items.map((novel) => toItem(novel, language)) }
     },
     async search(query, key, language, options) {
@@ -215,7 +217,7 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
             await Promise.all(
               NOVEL_PLATFORMS.map(async (source) =>
                 (
-                  await personal(
+                  await direct(
                     `/search?${new URLSearchParams({ q: query, source })}`,
                     key,
                     z.object({ data: upstreamList }),
@@ -225,14 +227,14 @@ export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl
               ),
             )
           ).flat()
-        : (await managed(`/search?${new URLSearchParams({ q: query })}`, list, options)).items
+        : (await throughAirMeta(`/search?${new URLSearchParams({ q: query })}`, list, options)).items
       return items.map((novel) => toItem(novel, language))
     },
     async novel(platform, id, key, language) {
       const identity = `${platform}/${encodeURIComponent(id)}`
       const novel = key
-        ? (await personal(`/books/${identity}`, key, z.object({ data: upstreamNovel }))).data
-        : await managed(`/novels/${identity}`, item)
+        ? (await direct(`/books/${identity}`, key, z.object({ data: upstreamNovel }))).data
+        : await throughAirMeta(`/novels/${identity}`, item)
       return {
         ...toItem(novel, language),
         status: novel.status ?? 'serializing',

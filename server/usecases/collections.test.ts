@@ -169,7 +169,7 @@ describe('collections', () => {
 
     await expect(getTmdbCollection(depsWith({ tmdb: null }).deps, 1)).rejects.toBeInstanceOf(ResourceNotFoundError)
     await expect(getTmdbCollection(depsWith({ tmdbConfigured: false }).deps, 1)).rejects.toThrow(
-      'TMDB media source is not configured.',
+      'The proxy TMDB source is not available.',
     )
   })
 

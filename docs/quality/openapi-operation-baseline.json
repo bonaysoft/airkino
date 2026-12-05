@@ -33252,20 +33252,20 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "mode",
-              "managedAvailable",
+              "connection",
+              "proxyAvailable",
               "configured",
               "language"
             ],
             "properties": {
-              "mode": {
+              "connection": {
                 "type": "string",
                 "enum": [
-                  "managed",
-                  "custom"
+                  "proxy",
+                  "direct"
                 ]
               },
-              "managedAvailable": {
+              "proxyAvailable": {
                 "type": "boolean"
               },
               "configured": {
@@ -33280,19 +33280,19 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "mode",
-              "managedAvailable",
+              "connection",
+              "proxyAvailable",
               "configured"
             ],
             "properties": {
-              "mode": {
+              "connection": {
                 "type": "string",
                 "enum": [
-                  "managed",
-                  "custom"
+                  "proxy",
+                  "direct"
                 ]
               },
-              "managedAvailable": {
+              "proxyAvailable": {
                 "type": "boolean"
               },
               "configured": {
@@ -33304,19 +33304,19 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "mode",
-              "managedAvailable",
+              "connection",
+              "proxyAvailable",
               "configured"
             ],
             "properties": {
-              "mode": {
+              "connection": {
                 "type": "string",
                 "enum": [
-                  "managed",
-                  "custom"
+                  "proxy",
+                  "direct"
                 ]
               },
-              "managedAvailable": {
+              "proxyAvailable": {
                 "type": "boolean"
               },
               "configured": {
@@ -33333,6 +33333,7 @@
           "id",
           "enabled",
           "requiresKey",
+          "connection",
           "keyHint",
           "updatedAt"
         ],
@@ -33370,6 +33371,17 @@
           },
           "servedByAirMeta": {
             "type": "boolean"
+          },
+          "connection": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "proxy",
+              "direct",
+              null
+            ]
           },
           "keyHint": {
             "type": [
@@ -33485,14 +33497,14 @@
               "logo"
             ]
           },
-          "mode": {
+          "connection": {
             "type": [
               "string",
               "null"
             ],
             "enum": [
-              "managed",
-              "custom",
+              "proxy",
+              "direct",
               null
             ]
           },
@@ -36685,7 +36697,7 @@
           "id",
           "description",
           "kind",
-          "mode",
+          "connection",
           "enabled",
           "healthStatus",
           "healthMessage",
@@ -36711,11 +36723,11 @@
               "openlibrary"
             ]
           },
-          "mode": {
+          "connection": {
             "type": "string",
             "enum": [
-              "managed",
-              "custom"
+              "proxy",
+              "direct"
             ]
           },
           "enabled": {
@@ -36800,11 +36812,11 @@
               "openlibrary"
             ]
           },
-          "mode": {
+          "connection": {
             "type": "string",
             "enum": [
-              "managed",
-              "custom"
+              "proxy",
+              "direct"
             ]
           },
           "credentials": {
@@ -36843,11 +36855,11 @@
               "openlibrary"
             ]
           },
-          "mode": {
+          "connection": {
             "type": "string",
             "enum": [
-              "managed",
-              "custom"
+              "proxy",
+              "direct"
             ]
           },
           "credentials": {

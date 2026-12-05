@@ -114,7 +114,7 @@ function airmeta(providers: string[], profile: (url: URL) => Response | undefine
 async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
   const created = await request('/api/media-sources', cookie, origin, {
     method: 'POST',
-    body: JSON.stringify({ kind: 'musicbrainz', mode: 'managed', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ kind: 'musicbrainz', connection: 'proxy', credentials: {}, options: {}, enabled: true }),
   })
   expect(created.status).toBe(201)
 }

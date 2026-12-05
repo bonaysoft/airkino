@@ -120,7 +120,7 @@ async function configureInstance() {
     body: JSON.stringify({
       description: 'TMDB',
       kind: 'tmdb',
-      mode: 'custom',
+      connection: 'direct',
       credentials: { apiKey: 'tmdb-token' },
       options: { language: 'en-US' },
       enabled: true,

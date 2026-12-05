@@ -11,8 +11,9 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import { type AvailabilityLinks, getTitleAvailability } from './availability'
 import { searchBooks } from './books'
 import type { Deps } from './deps'
-import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
+import { resolveSourceTarget } from './media-sources'
 import { addonRecords } from './metadata-addon-state'
+import { musicSearch } from './music-search'
 import { searchNovels } from './novels'
 import type { MetadataReadOptions } from './ports'
 
@@ -28,10 +29,9 @@ export function startGlobalSearch(
   const enrichmentLimit = scope === 'all' ? SEARCH_PREVIEW_LIMIT : SEARCH_PAGE_SIZE
   const groups = searchGroupsFor(scope)
   let screen: ReturnType<typeof resolveSourceTarget> | undefined
-  let music: ReturnType<typeof resolveMusicTargets> | undefined
   const screenTarget = () =>
     (screen ??= resolveSourceTarget(deps, 'tmdb', { userId: viewer.userId, language }, options))
-  const musicTargets = () => (music ??= resolveMusicTargets(deps, options))
+  const music = musicSearch(deps, options, enrichmentLimit)
 
   const searches = {
     media: async () => {
@@ -43,30 +43,15 @@ export function startGlobalSearch(
     },
     people: async () => result('people', await deps.mediaProvider.searchPeople(await screenTarget(), q)),
     music: async () => {
-      const { results, degraded } = await deps.musicProvider.search(
-        await musicTargets(),
-        { q, page: 1, pageSize: SEARCH_PAGE_SIZE, releaseType: 'album' },
-        enrichmentLimit,
-        options,
-      )
+      const { results, degraded } = await music.albums({ q, page: 1, pageSize: SEARCH_PAGE_SIZE, releaseType: 'album' })
       return { ...result('music', results), degraded }
     },
     artists: async () => {
-      const { items, degraded } = await deps.musicProvider.searchArtists(
-        await musicTargets(),
-        q,
-        enrichmentLimit,
-        options,
-      )
+      const { items, degraded } = await music.artists(q)
       return { ...result('artists', items), degraded }
     },
     songs: async () => {
-      const { items, degraded } = await deps.musicProvider.searchSongs(
-        await musicTargets(),
-        q,
-        enrichmentLimit,
-        options,
-      )
+      const { items, degraded } = await music.songs(q)
       return { ...result('songs', items), degraded }
     },
     books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options, language)).results),

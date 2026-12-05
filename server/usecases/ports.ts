@@ -1518,7 +1518,7 @@ export interface MetadataReadOptions {
   onBusy?: (retryAfterSeconds: number) => void
 }
 
-/** AirMeta, the metadata mirror the official mode reads. */
+/** AirMeta, the metadata mirror for proxy connections. */
 export interface MetadataCloud {
   /** The base URL the cloud mirrors this provider's API at, or undefined when it does not. */
   baseUrl(provider: MetadataProviderId): string | undefined
@@ -1737,7 +1737,7 @@ export interface NovelProvider {
 }
 
 export interface NovelCatalogueProvider {
-  managed(options?: MetadataReadOptions): Promise<boolean>
+  proxyAvailable(options?: MetadataReadOptions): Promise<boolean>
   chart(platform: NovelPlatform, board: string, key: string | null, language?: string): Promise<NovelSearchItem[]>
   genres(platform: NovelPlatform, key: string | null): Promise<Array<{ zh: string; en: string | null }>>
   browse(input: NovelCatalogueInput, key: string | null, language?: string): Promise<NovelCataloguePage>
@@ -1926,6 +1926,12 @@ export interface MusicSearchResults<T> {
 }
 
 export type MusicSearchPage = ResourcePage<MusicAlbumSearchItem> & Pick<MusicSearchResults<never>, 'degraded'>
+
+export interface ComposedMusicSearch {
+  albums(input: MusicSearchInput, options?: MetadataReadOptions): Promise<MusicSearchPage>
+  artists(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicArtistSearchItem>>
+  songs(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicSongSearchItem>>
+}
 
 export interface MusicProvider {
   search(

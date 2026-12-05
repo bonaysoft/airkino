@@ -69,14 +69,15 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   ])
   expect(availabilityStatements.some((sql) => sql.includes('from "media_files"'))).toBe(true)
   expect(reads.splice(0).sort()).toEqual([
+    '/v1/providers',
     '/v1/tmdb/genre/movie/list',
     '/v1/tmdb/genre/tv/list',
     '/v1/tmdb/search/multi',
   ])
 
   for (const [scope, upstream] of [
-    ['people', ['/v1/tmdb/search/person']],
-    ['music', ['/v1/providers', '/v1/search/albums']],
+    ['people', ['/v1/providers', '/v1/tmdb/search/person']],
+    ['music', ['/v1/search/albums']],
     ['books', ['/v1/providers', '/v1/books/search']],
   ] as const) {
     resetMetadataCloudListings()
@@ -133,7 +134,9 @@ it.each(['request', 'stream'])('cancels outstanding upstream fetches on %s abort
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string | URL, init?: RequestInit) => {
-      reads.set(new URL(input.toString()).pathname, init?.signal)
+      const path = new URL(input.toString()).pathname
+      if (path === '/v1/providers') return Promise.resolve(Response.json({ providers: [{ id: 'tmdb' }] }))
+      reads.set(path, init?.signal)
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener(
           'abort',

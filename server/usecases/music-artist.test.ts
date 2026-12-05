@@ -7,7 +7,7 @@ import { MetadataBusyError } from './resource-errors'
 const requested = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const canonical = 'a74b1b7f-71a5-4011-9441-d0b5e4122712'
 
-function fixture(providers: string[], managed = true) {
+function fixture(providers: string[], proxy = true) {
   const artist = vi.fn(async () => ({
     mbid: canonical,
     name: 'Radiohead',
@@ -22,7 +22,9 @@ function fixture(providers: string[], managed = true) {
   const deps = {
     mediaSourcesRepo: {
       findEnabled: async () =>
-        managed ? { options: { mode: 'managed' }, credentials: {} } : { options: { mode: 'custom' }, credentials: {} },
+        proxy
+          ? { options: { connection: 'proxy' }, credentials: {} }
+          : { options: { connection: 'direct' }, credentials: {} },
     },
     metadataCloud: { providers: async () => providers, baseUrl: (id: string) => `https://airmeta.test/v1/${id}` },
     metadataSettingsRepo: {
@@ -81,11 +83,11 @@ describe('composed artist page', () => {
     await expect(getMusicArtistPage(deps, key)).rejects.toBe(busy)
   })
 
-  it('respects custom MusicBrainz configuration and rejects malformed IDs', async () => {
+  it('composes artist pages with a direct MusicBrainz connection and rejects malformed IDs', async () => {
     const { deps, artist, legacy } = fixture([], false)
     await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)
-    expect(legacy).toHaveBeenCalledOnce()
-    expect(artist).not.toHaveBeenCalled()
+    expect(legacy).not.toHaveBeenCalled()
+    expect(artist).toHaveBeenCalledOnce()
     await expect(getMusicArtistPage(deps, 'invalid')).rejects.toMatchObject({ status: 400 })
   })
 })

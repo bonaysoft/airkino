@@ -108,7 +108,6 @@ import { resolveRuntime } from './usecases/instance-settings'
 import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStorageScans } from './usecases/live-events'
 import { resolveSourceTarget } from './usecases/media-sources'
 import { holdMetadataCooldown } from './usecases/metadata-cooldown'
-import { withComposedMusicSearch } from './usecases/music-search'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 import { ResourceUnavailableError } from './usecases/resource-errors'
@@ -279,11 +278,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     composedBooks: createAirMetaBooks(config.metadataOrigin),
     doubanCover: readDoubanCoverImage,
     bookProvider: createOpenLibraryBookProvider(config.metadataOrigin),
-    musicProvider: withComposedMusicSearch(
-      createMusicBrainzMusicProvider(config.metadataOrigin),
-      createAirMetaMusicSearch(config.metadataOrigin),
-      metadataCloud.baseUrl('musicbrainz'),
-    ),
+    musicProvider: createMusicBrainzMusicProvider(config.metadataOrigin),
+    composedMusicSearch: createAirMetaMusicSearch(config.metadataOrigin),
     musicDetail: createAirMetaMusicDetail(config.metadataOrigin),
     artistAlbums: createAirMetaArtistAlbums(config.metadataOrigin),
     musicCharts: charts.deezer,

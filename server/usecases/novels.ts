@@ -10,7 +10,7 @@ export async function novelCatalogueAccess(deps: Deps, options?: MetadataReadOpt
   const record = (await addonRecords(deps)).get('daosearch')
   if (!record?.enabled) return null
   if (record?.apiKey) return { catalogue, key: record.apiKey }
-  return (await catalogue.managed(options)) ? { catalogue, key: null } : null
+  return (await catalogue.proxyAvailable(options)) ? { catalogue, key: null } : null
 }
 
 export async function listNovelGenres(deps: Deps, platform: NovelPlatform) {

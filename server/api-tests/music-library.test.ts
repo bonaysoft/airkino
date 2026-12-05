@@ -96,19 +96,64 @@ const okComputer = {
           length: 383000,
           recording: { id: PARANOID_RECORDING },
         },
-        { position: 3, number: '3', title: 'Exit Music (For a Film)', length: 264000, recording: {} },
+        {
+          position: 3,
+          number: '3',
+          title: 'Exit Music (For a Film)',
+          length: 264000,
+          recording: { id: crypto.randomUUID() },
+        },
       ],
     },
   ],
 }
 
-/** A multipart S3 endpoint and MusicBrainz, the upstreams indexing an album touches. */
+const composedEdition = {
+  mbid: RELEASE,
+  title: okComputer.title,
+  date: okComputer.date,
+  country: null,
+  status: okComputer.status,
+}
+
+const composedAlbum = {
+  requestedId: RELEASE_GROUP,
+  releaseGroup: RELEASE_GROUP,
+  title: okComputer.title,
+  artist: 'Radiohead',
+  artists: [{ mbid: ARTIST, name: 'Radiohead', joinPhrase: '' }],
+  firstReleaseDate: okComputer.date,
+  primaryType: 'Album',
+  secondaryTypes: [],
+  genres: ['alternative rock', 'art rock'],
+  preferredRelease: { ...composedEdition, barcode: null, formats: ['CD'] },
+  editions: [composedEdition],
+  degraded: false,
+  imageUrl: null,
+  thumbnailUrl: null,
+  fallbackImageUrl: `https://coverartarchive.org/release-group/${RELEASE_GROUP}/front`,
+  backImageUrl: null,
+  discs: [{ discNumber: 1, title: null, format: 'CD' }],
+  tracks: okComputer.media[0].tracks.map(({ position, title, recording, length }) => ({
+    position,
+    discNumber: 1,
+    title,
+    recording: recording.id,
+    length,
+  })),
+}
+
+/** A multipart S3 endpoint, composed albums and raw MusicBrainz lookups. */
 function stubUpstreams() {
   const musicbrainzRequests: string[] = []
   const originalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
+    if (url.pathname === `/v1/albums/${RELEASE_GROUP}`) {
+      musicbrainzRequests.push(url.pathname)
+      return Response.json(composedAlbum)
+    }
     if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
     if (url.hostname.includes('musicbrainz')) {
       musicbrainzRequests.push(url.pathname)

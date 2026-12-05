@@ -127,7 +127,7 @@ const albumDetails: MusicAlbumDetails = {
 
 function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>> = {}) {
   const novelCatalogue = {
-    managed: async () => true,
+    proxyAvailable: async () => true,
     chart: vi.fn(async () => [novelItem]),
     novel: vi.fn(async (platform: string, id: string) => {
       if (id === '404') throw new NovelProviderError('Novel not found.', 404)
@@ -427,7 +427,7 @@ describe('catalog resources and parent relationships', () => {
   it('passes the requested page to the novel catalogue beyond page 50', async () => {
     const browse = vi.fn(async () => ({ items: [], page: 51, totalPages: 51 }))
     const { request } = fixture({
-      managed: async () => true,
+      proxyAvailable: async () => true,
       browse,
       genres: async () => [],
       search: async () => [],

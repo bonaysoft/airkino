@@ -133,6 +133,9 @@ function createDeps(
     mediaProvider,
     titleSummariesRepo: memoryTitleSummaries(),
     musicProvider,
+    bookProvider: {
+      details: vi.fn(async () => ({ title: "Harry Potter and the Philosopher's Stone", authors: [] })),
+    },
     composedBooks,
     mediaServerCatalog,
   } as never as Deps
@@ -157,10 +160,10 @@ describe('metadata add-ons', () => {
     const { deps } = createDeps()
     const source = 'https://daosearch.io/qidian/book/1010868264/lord-of-mysteries'
     await expect(readMetadataSample(deps, 'daosearch')).resolves.toMatchObject({ ok: false })
-    const managed = {
+    const proxy = {
       ...deps,
       novelCatalogue: {
-        managed: async () => true,
+        proxyAvailable: async () => true,
         chart: async () => [],
         novel: async () => ({
           mediaKey: 'qidian:novel:1010868264',
@@ -184,13 +187,13 @@ describe('metadata add-ons', () => {
         search: async () => [],
       },
     }
-    expect((await listMetadataAddons(managed)).find((addon) => addon.id === 'daosearch')).toMatchObject({
+    expect((await listMetadataAddons(proxy)).find((addon) => addon.id === 'daosearch')).toMatchObject({
       enabled: false,
       servedByAirMeta: true,
       requiresKey: false,
     })
-    await updateMetadataAddon(managed, 'daosearch', { enabled: true })
-    await expect(readMetadataSample(managed, 'daosearch', 'en-US')).resolves.toMatchObject({
+    await updateMetadataAddon(proxy, 'daosearch', { enabled: true })
+    await expect(readMetadataSample(proxy, 'daosearch', 'en-US')).resolves.toMatchObject({
       ok: true,
       title: 'Lord of Mysteries',
       attributionUrl: source,
@@ -201,7 +204,7 @@ describe('metadata add-ons', () => {
     const { deps } = createDeps([
       { id: 'omdb', enabled: true, apiKey: 'secret-abcd', updatedAt: '2026-12-01T00:00:00.000Z' },
     ])
-    const off = { servedByAirMeta: false, keyHint: null, updatedAt: null }
+    const off = { servedByAirMeta: false, keyHint: null, updatedAt: null, connection: null }
     const keyed = { takesKey: true, switchable: true, available: true, requiresKey: true }
     // AirMeta serves none of the add-ons here: the keyless ones it alone serves cannot be turned on.
     const unserved = {
@@ -213,18 +216,28 @@ describe('metadata add-ons', () => {
       ...off,
     }
     await expect(listMetadataAddons(deps)).resolves.toEqual([
-      { id: 'airmeta', ...unserved, enabled: true, available: true, servedByAirMeta: true },
+      { id: 'airmeta', ...unserved, enabled: true, available: true, servedByAirMeta: true, connection: 'direct' },
       {
         id: 'omdb',
         enabled: true,
         ...keyed,
         servedByAirMeta: false,
         keyHint: 'abcd',
+        connection: 'direct',
         updatedAt: '2026-12-01T00:00:00.000Z',
       },
       { id: 'fanart', ...unserved, takesKey: true },
       { id: 'mdblist', enabled: false, ...keyed, ...off },
-      { id: 'bangumi', enabled: false, takesKey: false, switchable: true, available: true, requiresKey: false, ...off },
+      {
+        id: 'bangumi',
+        enabled: false,
+        takesKey: false,
+        switchable: true,
+        available: true,
+        requiresKey: false,
+        ...off,
+        connection: 'direct',
+      },
       { id: 'tvmaze', ...unserved },
       { id: 'anizip', ...unserved },
       { id: 'qidian', ...unserved },
@@ -510,15 +523,30 @@ describe('metadata preferences', () => {
 })
 
 describe('readMetadataSample', () => {
+  it.each([
+    ['proxy', 'https://metadata.airkino.test/v1/openlibrary'],
+    ['direct', 'https://openlibrary.org'],
+  ] as const)('checks Open Library through its %s connection', async (connection, baseUrl) => {
+    const listed = connection === 'proxy' ? MEDIA_PROVIDERS : ['tmdb', 'musicbrainz']
+    const { deps, composedBooks } = createDeps([], {}, listed)
+    await expect(readMetadataSample(deps, 'openlibrary')).resolves.toMatchObject({ ok: true, connection })
+    expect(deps.bookProvider.details).toHaveBeenCalledWith(
+      expect.objectContaining({ baseUrl }),
+      'openlibrary:edition:OL7353617M',
+    )
+    expect(composedBooks.read).not.toHaveBeenCalled()
+  })
+
   it('reads each provider through its current settings', async () => {
     const { deps } = createDeps([
+      { id: 'mdblist', enabled: true, apiKey: 'mdblist-key', updatedAt: null },
       { id: 'omdb', enabled: false, apiKey: 'omdb-key', updatedAt: null },
       { id: 'fanart', enabled: true, apiKey: 'fanart-key', updatedAt: null },
     ])
     await expect(readMetadataSample(deps, 'tmdb')).resolves.toMatchObject({
       ok: true,
       title: '沙丘2',
-      mode: 'managed',
+      connection: 'proxy',
       language: 'en-US',
       imageShape: 'poster',
     })
@@ -530,6 +558,11 @@ describe('readMetadataSample', () => {
     })
     await expect(readMetadataSample(deps, 'openlibrary')).resolves.toMatchObject({ ok: true, subtitle: null })
     await expect(readMetadataSample(deps, 'omdb')).resolves.toMatchObject({ ok: true, subtitle: '8.5/10 · 92%' })
+    await expect(readMetadataSample(deps, 'mdblist')).resolves.toMatchObject({
+      ok: true,
+      subtitle: '8.5/10 · 4.4/5 · 86%',
+      connection: null,
+    })
     await expect(readMetadataSample(deps, 'fanart')).resolves.toMatchObject({ ok: true, imageShape: 'logo' })
     await expect(readMetadataSample(deps, 'bangumi')).resolves.toMatchObject({
       ok: true,

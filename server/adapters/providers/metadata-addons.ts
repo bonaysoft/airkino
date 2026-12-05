@@ -201,6 +201,7 @@ export async function searchBangumi(
     headers: { 'Content-Type': 'application/json', 'User-Agent': BANGUMI_USER_AGENT },
     body: JSON.stringify({ keyword: name, filter: { type: [2] } }),
   }
+  // AirMeta exposes the same Bangumi search as a cacheable GET.
   if (target.viaAirMeta) {
     url.searchParams.set('keyword', name)
     url.searchParams.set('type', '2')

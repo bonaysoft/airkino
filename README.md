@@ -37,7 +37,7 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 ### Prerequisites
 
 - **Node.js ≥ 24** and **pnpm 10**
-- A **TMDB API key** for the custom mode, unless you keep TMDB in the official mode, which reads it through [AirMeta](https://airmeta.tftt.cc)
+- A **TMDB API key** if you connect directly to TMDB. The [AirMeta](https://airmeta.tftt.cc) proxy works without one.
 - **Docker** to run the self-hosted [`downloader/`](downloader/README.md) agent, the Airkino downloader
 
 ### 1. Run Airkino locally
@@ -67,7 +67,7 @@ Airkino serves its public Scalar API reference at [http://localhost:7171/api/doc
 
 The first visit creates the administrator account. Add family and friends later from Admin › Users. Then open the Admin pages:
 
-1. **Media sources**: for TMDB and MusicBrainz, keep the official mode for providers AirMeta lists, or choose your own configuration (your TMDB API key; MusicBrainz needs none). See [ADR 0006](docs/adr/0006-metadata-sources-through-airmeta.md).
+1. **Media sources**: Use the AirMeta proxy where available, or connect directly to the provider. Direct TMDB requires an API key. See [ADR 0006](docs/adr/0006-metadata-sources-through-airmeta.md).
 2. **Indexers**: no indexer is enabled by default. Enable the built-in **Knaben** (its base URL is editable) or add Prowlarr in System > Indexers.
 3. **Storages**: add an **S3-compatible** (MinIO / R2 / AWS S3), **ZPan**, **Google Drive**, or **OneDrive** target and verify its health check. A ZPan storage is authorized in ZPan with OAuth, one workspace per storage; it needs ZPan with standard OAuth clients ([saltbo/zpan#891](https://github.com/saltbo/zpan/issues/891)).
 4. **Downloaders**: add a downloader; saving it shows its join token, which works once within 24 hours. Start a download node with it on your NAS or server (no inbound ports required):

@@ -167,9 +167,9 @@ export function SourceControls({
         type="button"
         className={adminButtonClass}
         disabled={!configurable}
-        aria-label={t('metadataModeEdit', {
+        aria-label={t('metadataConnectionEdit', {
           provider: name,
-          mode: way ? t(`metadataWay_${way}`) : t('metadataWayUnset'),
+          connection: way ? t(`metadataWay_${way}`) : t('metadataWayUnset'),
         })}
         onClick={onOpen}
       >

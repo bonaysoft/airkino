@@ -44,13 +44,15 @@ are in [ADR 0020](docs/adr/0020-views-read-what-the-instance-keeps.md) and
 
 Airkino reads no outside metadata service (metadata, artwork, charts, schedules) that
 is not listed on Admin › Metadata › Sources, because the administrator must see every
-outside service their instance uses. A source that requires an instance key has a switch and a key
-setting. TMDB and fanart.tv use AirMeta or an optional instance key and stay on while
-either is available. A source that needs no credentials stays on while available,
-unless it changes what titles show:
+outside service their instance uses. A proxy connection reads an upstream through AirMeta without an instance key.
+A direct connection reads the upstream itself, using the instance key when required.
+Both connections use the same provider logic. AirMeta always serves composed data
+and has its own direct row. List upstreams used only by composed endpoints there.
+A source that requires an instance key has a switch and a key setting.
+TMDB and fanart.tv stay on while a connection is available.
+Sources that need no credentials stay on while available unless they change what titles show.
 Bangumi starts off and Douban Book starts on when available. Both have switches.
-AirMeta has one row for its composed data. List upstreams used only by composed endpoints
-in the AirMeta row’s description. Image URLs in metadata answers, such as TMDB images,
+Image URLs in metadata answers, such as TMDB images,
 Cover Art Archive artwork and Open Library covers, need no separate declaration. Declare
 services Airkino’s server fetches itself, such as the Douban cover proxy.
 Before code reads a new one:

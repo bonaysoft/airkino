@@ -22,7 +22,7 @@ function fixture() {
   const chapter = vi.fn(async () => [])
   const browse = vi.fn(async () => ({ items: [item('qidian', '1')], page: 1, totalPages: 1 }))
   const chart = vi.fn(async () => [item('qidian', '1')])
-  const managed = vi.fn(async () => true)
+  const proxyAvailable = vi.fn(async () => true)
   const novel = vi.fn(async () => ({
     ...item('qidian', '1'),
     status: 'finished' as const,
@@ -36,7 +36,7 @@ function fixture() {
     { zh: '玄幻', en: 'Fantasy' },
     { zh: '', en: null },
   ])
-  const catalogue = { managed, browse, chart, genres, novel, search }
+  const catalogue = { proxyAvailable, browse, chart, genres, novel, search }
   const records: { id: 'daosearch'; enabled: boolean; apiKey: string | null; updatedAt: string }[] = []
   const deps = {
     metadataCloud: {
@@ -54,12 +54,12 @@ function fixture() {
 }
 
 describe('novels', () => {
-  it('requires opt-in and lets a saved key override managed access [spec: novels/daosearch-access]', async () => {
+  it('requires opt-in and lets a saved key override proxy access [spec: novels/daosearch-access]', async () => {
     const { deps, catalogue, configure, chapter } = fixture()
     const query = { platform: 'qidian' as const, genre: '玄幻' }
     await expect(browseNovels(deps, query)).resolves.toBeNull()
     await expect(getNovelChart(deps, 'qidian-monthly-tickets')).rejects.toMatchObject({ status: 503 })
-    expect(catalogue.managed).not.toHaveBeenCalled()
+    expect(catalogue.proxyAvailable).not.toHaveBeenCalled()
     expect(catalogue.chart).not.toHaveBeenCalled()
     configure(true)
     await expect(browseNovels(deps, query, 'en-US')).resolves.toMatchObject({ page: 1 })
@@ -73,7 +73,7 @@ describe('novels', () => {
     configure(true)
     await browseNovels(deps, query)
     expect(catalogue.browse).toHaveBeenLastCalledWith(query, null, undefined)
-    catalogue.managed.mockResolvedValue(false)
+    catalogue.proxyAvailable.mockResolvedValue(false)
     await expect(listNovelGenres(deps, 'qidian')).resolves.toBeNull()
     await listNovelChapters(deps, 'jjwxc:novel:4472787')
     expect(chapter).toHaveBeenCalledWith('https://airmeta.test/v1/jjwxc', 'jjwxc', '4472787')

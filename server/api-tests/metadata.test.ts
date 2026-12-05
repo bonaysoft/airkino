@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test'
+import { resetMetadataCloudListings } from '@server/adapters/gateways/metadata-cloud'
 import { createMediaServerCatalog } from '@server/adapters/repos/media-server-catalog'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'
@@ -9,7 +10,10 @@ import { sessionCookie, sessionInsert } from './sessions'
 // These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetMetadataCloudListings()
+})
 
 const cloudEnv = {
   AIRMETA_ORIGIN: 'https://metadata.airkino.test',
@@ -92,7 +96,7 @@ describe('Admin › Metadata', () => {
 
     const cookie = await signIn('admin')
     const listed = await request('/api/metadata/addons', { cookie })
-    const off = { servedByAirMeta: false, keyHint: null, updatedAt: null }
+    const off = { servedByAirMeta: false, keyHint: null, updatedAt: null, connection: null }
     const keyed = { takesKey: true, switchable: true, available: true, requiresKey: true }
     const unserved = {
       enabled: false,
@@ -116,6 +120,7 @@ describe('Admin › Metadata', () => {
           available: true,
           requiresKey: false,
           ...off,
+          connection: 'direct',
         },
         // AirMeta cannot be reached here: the sources it alone serves are listed but cannot be turned on.
         { id: 'tvmaze', ...unserved },
@@ -139,7 +144,7 @@ describe('Admin › Metadata', () => {
       cookie,
       body: JSON.stringify({ enabled: true, apiKey: 'omdb-key-1234' }),
     })
-    expect(await saved.json()).toMatchObject({ id: 'omdb', enabled: true, keyHint: '1234' })
+    expect(await saved.json()).toMatchObject({ id: 'omdb', enabled: true, keyHint: '1234', connection: 'direct' })
     const wrongType = await request('/api/metadata/addons/omdb', {
       method: 'PATCH',
       cookie,
@@ -208,7 +213,7 @@ describe('Admin › Metadata', () => {
     )
 
     const sample = await request('/api/metadata/samples/tmdb', { cookie })
-    expect(await sample.json()).toMatchObject({ ok: true, title: 'Dune: Part Two', mode: 'managed' })
+    expect(await sample.json()).toMatchObject({ ok: true, title: 'Dune: Part Two', connection: 'proxy' })
 
     await request('/api/metadata/addons/omdb', {
       method: 'PATCH',

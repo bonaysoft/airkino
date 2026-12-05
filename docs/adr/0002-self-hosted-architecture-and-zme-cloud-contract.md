@@ -18,7 +18,7 @@ At the same time, ZME must work out of the box for self-hosted users with minima
 ZME separates control-plane orchestration from data-plane execution and keeps commercial hosting concerns out of this repository behind four narrow contracts:
 
 1. **Zero-setup self-hosted control plane.** Built-in Knaben (`builtin-knaben`) is auto-enabled for torrent search without requiring Prowlarr, protected from deletion (`409 Conflict`), independently toggleable, and degrades gracefully on upstream 429/5xx errors with structured logging. Storage backends (`s3`, `zpan`, `google_drive`, `onedrive`) keep all credentials encrypted at rest under `CONNECTOR_CREDENTIALS_SECRET` and never expose them to download workers.
-2. **TMDB dual mode (`managed` and `custom`).** ZME defaults to `managed` mode when `ZME_CLOUD_TMDB_BASE_URL` is configured and allows switching to `custom` mode (direct `https://api.themoviedb.org/3` with the operator's own Bearer key) at any time.
+2. **TMDB connections.** ZME supports proxy and direct connections. [ADR 0006](0006-metadata-sources-through-airmeta.md) defines the current contract.
 3. **Pure-outbound `downloader/` worker and direct-to-storage uploads.** The standalone Go + embedded loopback `aria2c` worker (`downloader/`) connects outbound over WebSocket to `DownloaderHub`, receives task-scoped upload tokens, organizes downloaded media, and streams parts directly to the target storage via presigned URLs.
 4. **Protocol-level reuse for `zme-cloud`.** The future `zme-cloud` repository reuses the exact same `downloader/` binary/container and WebSocket + direct-upload protocol, adding multi-tenant scheduling, free-tier/paid quota accounting, and `task.abort` enforcement purely on the `zme-cloud` control plane.
 
@@ -28,7 +28,7 @@ ZME separates control-plane orchestration from data-plane execution and keeps co
 flowchart LR
   User["Browser / Agent"] -->|OIDC / DPoP| ZME["ZME Worker + D1"]
   ZME -->|Search| Knaben["Knaben / Prowlarr"]
-  ZME -->|Metadata| TMDB["TMDB (managed proxy or direct)"]
+  ZME -->|Metadata| TMDB["TMDB (proxy or direct)"]
   ZME -->|assign / cancel / abort| Hub["DownloaderHub DO (WSS)"]
   Worker["downloader/ (Go + aria2c)"] -->|Outbound WSS| Hub
   Worker -->|POST /uploads, part-grants, PUT completion| ZME
@@ -37,24 +37,9 @@ flowchart LR
 
 Media bytes never traverse Cloudflare Workers. ZME only signs short-lived upload grants and records state transitions in D1.
 
-## Contract 1: TMDB managed proxy
+## Contract 1: TMDB connections
 
-Runtime readiness is exposed to the SPA via `GET /api/config` (`Cache-Control: private, no-store`):
-
-```json
-{
-  "tmdb": {
-    "mode": "managed",
-    "managedAvailable": true,
-    "configured": true,
-    "language": "zh-CN"
-  }
-}
-```
-
-- **`managed` mode**: ZME sends standard TMDB v3 requests to `ZME_CLOUD_TMDB_BASE_URL` (HTTPS required outside explicit local development; no credentials, query string, or fragment in the base URL). When `ZME_CLOUD_TMDB_BASE_URL` is unset, `managedAvailable` is `false` and TMDB calls fail explicitly, guiding the operator to switch to `custom` mode.
-- **`custom` mode**: ZME connects directly to `https://api.themoviedb.org/3` using the encrypted API key stored in `media_sources`.
-- **`zme-cloud` obligation**: The official TMDB proxy mounted at `ZME_CLOUD_TMDB_BASE_URL` must mirror TMDB v3 paths, response schemas, and HTTP status semantics while owning upstream TMDB credentials, response caching, and rate-limit protection internally. ZME's `tmdbMediaProvider` carries no `zme-cloud`-specific branches.
+Superseded by [ADR 0006](0006-metadata-sources-through-airmeta.md).
 
 ## Contract 2: `zme_cloud` downloader and quota/plan entry points
 
@@ -115,7 +100,7 @@ Self-hosted ZME `DownloaderHub` supports the same `task.abort` handling (marking
 | Network exposure | `downloader/` makes outbound WSS/HTTPS requests only; no inbound ports are opened on user NAS/home hosts. |
 | Token scope | `uploadToken` is verified against exact `downloadId` and `storageId`; cross-task or cross-storage use returns `403`. |
 | Metering integrity | Quota checks and `task.abort` decisions are computed exclusively by `zme-cloud`'s control plane, never trusted to worker-side enforcement. |
-| Repository separation | Commercial billing, multi-tenant fleet scheduling, and managed TMDB proxy code live exclusively in `zme-cloud`. |
+| Repository separation | Commercial billing, multi-tenant fleet scheduling, and TMDB proxy code live exclusively in `zme-cloud`. |
 
 ## Consequences
 

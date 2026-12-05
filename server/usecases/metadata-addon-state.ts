@@ -101,9 +101,9 @@ export async function addonRecords(deps: AddonDeps): Promise<Map<MetadataAddonId
 
 /** The add-ons AirMeta serves: it lists every provider the add-on reads. */
 export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddonId>> {
-  const [providers, managedCatalogue] = await Promise.all([
+  const [providers, proxyCatalogue] = await Promise.all([
     deps.metadataCloud?.providers(),
-    deps.novelCatalogue?.managed(),
+    deps.novelCatalogue?.proxyAvailable(),
   ])
   const listed = new Set<MetadataProviderId>(providers ?? [])
   const served = new Set(
@@ -113,7 +113,7 @@ export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddo
     }),
   )
   if (listed.size > 0) served.add('airmeta')
-  if (managedCatalogue) served.add('daosearch')
+  if (proxyCatalogue) served.add('daosearch')
   return served
 }
 
@@ -152,9 +152,20 @@ export function toAddon(id: MetadataAddonId, record: MetadataAddonRecord | undef
     requiresKey: needsOwnKey(id, served),
     available: isAvailable(id, served, record?.apiKey),
     servedByAirMeta: served,
+    connection: addonConnection(id, record?.apiKey, served),
     keyHint: record?.apiKey ? record.apiKey.slice(-4) : null,
     updatedAt: record?.updatedAt ?? null,
   }
+}
+
+function addonConnection(
+  id: MetadataAddonId,
+  apiKey: string | null | undefined,
+  served: boolean,
+): MetadataAddon['connection'] {
+  if (!isAvailable(id, served, apiKey)) return null
+  if (apiKey || id === 'airmeta' || (ADDON_ACCESS[id] === 'public' && !served)) return 'direct'
+  return served ? 'proxy' : null
 }
 
 /** The administrator's key reads the provider itself; without one, AirMeta when it serves the add-on. */

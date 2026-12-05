@@ -43,6 +43,7 @@ function mockAirMeta(statusFor = (_id: number) => 200) {
     'fetch',
     vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = new URL(input.toString())
+      if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
       const body = init?.body ? (JSON.parse(String(init.body)) as { requests: Array<{ path: string }> }) : undefined
       requests.push({ path: url.pathname, size: body?.requests.length ?? 0 })
       if (url.pathname !== '/v1/batch' || !body || init?.method !== 'POST') return new Response(null, { status: 500 })
@@ -191,7 +192,7 @@ it('keeps Downloads and Home recent titles available when the TMDB source is una
   const now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO media_sources (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-      VALUES ('broken-source', 'Unavailable TMDB', 'tmdb', '{}', '{"mode":"custom"}', 1, 'unknown', ?, ?)`).bind(
+      VALUES ('broken-source', 'Unavailable TMDB', 'tmdb', '{}', '{"connection":"direct"}', 1, 'unknown', ?, ?)`).bind(
       now,
       now,
     ),

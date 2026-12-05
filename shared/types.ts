@@ -1414,17 +1414,17 @@ export type MediaSourceKind = (typeof MEDIA_SOURCE_KINDS)[number]
 /** The language metadata is read in when neither the request nor the source names one. */
 export const DEFAULT_METADATA_LANGUAGE = 'en-US'
 
-export const MEDIA_SOURCE_MODES = ['managed', 'custom'] as const
-export type MediaSourceMode = (typeof MEDIA_SOURCE_MODES)[number]
+export const MEDIA_SOURCE_CONNECTIONS = ['proxy', 'direct'] as const
+export type MediaSourceConnection = (typeof MEDIA_SOURCE_CONNECTIONS)[number]
 
 export interface TmdbRuntimeConfig extends MetadataSourceRuntimeConfig {
   language: string
 }
 
 export interface MetadataSourceRuntimeConfig {
-  mode: MediaSourceMode
-  /** AirMeta mirrors this provider, so the official mode can be chosen. */
-  managedAvailable: boolean
+  connection: MediaSourceConnection
+  /** AirMeta mirrors this provider, so the proxy connection can be chosen. */
+  proxyAvailable: boolean
   configured: boolean
 }
 
@@ -1492,6 +1492,7 @@ export interface MetadataAddon {
   available: boolean
   /** AirMeta serves this provider, so it reads AirMeta while no key of the administrator's is stored. */
   servedByAirMeta: boolean
+  connection: MediaSourceConnection | null
   /** The stored key's last four characters, or null when none is stored. */
   keyHint: string | null
   updatedAt: string | null
@@ -1533,8 +1534,8 @@ export type MetadataSample =
       attributionUrl?: string
       /** `poster` is 2:3, `square` a cover, `logo` a wide transparent title art. */
       imageShape: 'poster' | 'square' | 'logo'
-      /** The mode the read went through, for a primary source. */
-      mode: MediaSourceMode | null
+      /** The connection the read went through, for a primary source. */
+      connection: MediaSourceConnection | null
       language: string | null
       latencyMs: number
     }
@@ -1595,7 +1596,7 @@ export interface MediaSourceSummary {
   id: string
   description: string | null
   kind: MediaSourceKind
-  mode: MediaSourceMode
+  connection: MediaSourceConnection
   enabled: boolean
   healthStatus: 'unknown' | 'online' | 'offline'
   healthMessage: string | null
@@ -1618,7 +1619,7 @@ export interface MediaSourceHealth {
 export interface MediaSourceInput {
   description?: string
   kind: MediaSourceKind
-  mode?: MediaSourceMode
+  connection?: MediaSourceConnection
   credentials: Record<string, string>
   options: Record<string, string>
   enabled: boolean

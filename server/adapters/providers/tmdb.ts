@@ -426,12 +426,6 @@ function toTitleSummary(source: SourceTarget, kind: MediaKind, id: number, paylo
   }
 }
 
-async function getCardSummary(source: SourceTarget, kind: MediaKind, id: number): Promise<MediaSearchItem> {
-  const target = { ...source, ...toTarget(source) }
-  const response = await fetchTmdb(target, new URL(`${target.baseUrl}/${summaryPath(target, kind, id)}`))
-  return toTitleSummary(target, kind, id, (await response.json()) as TmdbDetailsResponse)
-}
-
 export async function getMediaSummary(
   source: TmdbClientTarget,
   kind: MediaKind,
@@ -448,26 +442,19 @@ export async function getMediaSummary(
   return item
 }
 
-async function getMediaSummariesBatch(
-  cloud: MetadataCloud,
+type TmdbReads = (paths: string[]) => Promise<PromiseSettledResult<TmdbDetailsResponse>[]>
+
+async function readCardSummaries(
+  read: TmdbReads,
   source: SourceTarget,
   titles: readonly TmdbTitleRef[],
-): Promise<Array<PromiseSettledResult<MediaSearchItem>>> {
-  const answers = await cloud.batch(
-    titles.map(({ kind, tmdbId }) => ({
-      provider: 'tmdb',
-      path: summaryPath(source, kind, tmdbId),
-    })),
-  )
-  return titles.map(({ kind, tmdbId }, index) => {
-    const answer = answers[index]
+): Promise<PromiseSettledResult<MediaSearchItem>[]> {
+  const answers = await read(titles.map(({ kind, tmdbId }) => summaryPath(source, kind, tmdbId)))
+  return answers.map((answer, index) => {
+    if (answer.status === 'rejected') return answer
+    const { kind, tmdbId } = titles[index]
     try {
-      if (answer?.retryAfterSeconds !== undefined) throw new MetadataBusyError(answer.retryAfterSeconds)
-      if (answer?.status === 404) throw new UpstreamNotFoundError('TMDB request failed: 404')
-      if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
-        throw new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`)
-      }
-      return { status: 'fulfilled', value: toTitleSummary(source, kind, tmdbId, answer.body as TmdbDetailsResponse) }
+      return { status: 'fulfilled', value: toTitleSummary(source, kind, tmdbId, answer.value) }
     } catch (reason) {
       return { status: 'rejected', reason }
     }
@@ -1146,26 +1133,45 @@ async function runSequentialBatches(cloud: MetadataCloud, reads: Array<{ provide
   return answers
 }
 
-/**
- * Batched schedule lookup through AirMeta `POST /v1/batch` (50 reads per request),
- * sent sequentially to stay inside AirMeta's burst rate limits.
- */
-export async function getMediaSchedulesBatch(
-  cloud: MetadataCloud,
+// The AirMeta batch saves Worker subrequests while both connections share the same reads and parsing.
+function tmdbReads(target: TmdbClientTarget, cloud?: MetadataCloud): TmdbReads {
+  const mirror = cloud?.baseUrl('tmdb')
+  if (cloud && mirror && !target.auth?.apiKey && normalizeBaseUrl(target.baseUrl) === normalizeBaseUrl(mirror)) {
+    return async (paths) => {
+      const answers = await runSequentialBatches(
+        cloud,
+        paths.map((path) => ({ provider: 'tmdb', path })),
+      )
+      return paths.map((_, index) => {
+        const answer = answers[index]
+        return !answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object'
+          ? { status: 'rejected', reason: scheduleBatchError(answer) }
+          : { status: 'fulfilled', value: answer.body as TmdbDetailsResponse }
+      })
+    }
+  }
+  return (paths) =>
+    Promise.allSettled(
+      paths.map(async (path) => {
+        const response = await fetchTmdb(target, new URL(`${target.baseUrl}/${path}`))
+        return (await response.json()) as TmdbDetailsResponse
+      }),
+    )
+}
+
+async function readSchedules(
+  readBatch: TmdbReads,
   language: string,
   reads: ReadonlyArray<{ kind: MediaKind; id: number; range: CalendarRange }>,
-): Promise<Array<PromiseSettledResult<MediaSchedule>>> {
+): Promise<PromiseSettledResult<MediaSchedule>[]> {
   if (reads.length === 0) return []
   const langParam = encodeURIComponent(language)
-  const firstRound = await runSequentialBatches(
-    cloud,
-    reads.map(({ kind, id }) => ({
-      provider: 'tmdb' as const,
-      path:
-        kind === 'movie'
-          ? `movie/${id}?language=${langParam}&append_to_response=release_dates`
-          : `tv/${id}?language=${langParam}`,
-    })),
+  const firstRound = await readBatch(
+    reads.map(({ kind, id }) =>
+      kind === 'movie'
+        ? `movie/${id}?language=${langParam}&append_to_response=release_dates`
+        : `tv/${id}?language=${langParam}`,
+    ),
   )
 
   const results: Array<PromiseSettledResult<MediaSchedule> | null> = new Array(reads.length).fill(null)
@@ -1181,15 +1187,12 @@ export async function getMediaSchedulesBatch(
   for (let index = 0; index < reads.length; index += 1) {
     const read = reads[index]
     const answer = firstRound[index]
-    if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
-      results[index] = {
-        status: 'rejected',
-        reason: scheduleBatchError(answer),
-      }
+    if (answer.status === 'rejected') {
+      results[index] = answer
       continue
     }
     try {
-      const payload = answer.body as TmdbDetailsResponse
+      const payload = answer.value
       const heading = parseScheduleHeader(read.kind, payload)
       if (read.kind === 'movie') {
         const releases = toMovieReleases(payload)
@@ -1232,35 +1235,37 @@ export async function getMediaSchedulesBatch(
     }
   }
 
-  const busyAfterFirst = firstRound.reduce((max, answer) => Math.max(max, answer.retryAfterSeconds ?? 0), 0)
+  const busyAfterFirst = firstRound.reduce(
+    (max, answer) =>
+      answer.status === 'rejected' && answer.reason instanceof MetadataBusyError
+        ? Math.max(max, answer.reason.retryAfterSeconds)
+        : max,
+    0,
+  )
   if (seasonPending.length > 0 && busyAfterFirst > 0) {
     const busyError = new MetadataBusyError(busyAfterFirst)
     for (const item of seasonPending) {
       results[item.index] = { status: 'rejected', reason: busyError }
     }
   } else if (seasonPending.length > 0) {
-    const secondRound = await runSequentialBatches(
-      cloud,
-      seasonPending.map(({ id, seasonNumbers }) => ({
-        provider: 'tmdb' as const,
-        path: `tv/${id}?language=${langParam}&append_to_response=${encodeURIComponent(
-          [...seasonNumbers.map((number) => `season/${number}`), 'external_ids'].join(','),
-        )}`,
-      })),
+    const secondRound = await readBatch(
+      seasonPending.map(
+        ({ id, seasonNumbers }) =>
+          `tv/${id}?language=${langParam}&append_to_response=${encodeURIComponent(
+            [...seasonNumbers.map((number) => `season/${number}`), 'external_ids'].join(','),
+          )}`,
+      ),
     )
     for (let i = 0; i < seasonPending.length; i += 1) {
       const item = seasonPending[i]
       const answer = secondRound[i]
-      if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
-        results[item.index] = {
-          status: 'rejected',
-          reason: scheduleBatchError(answer),
-        }
+      if (answer.status === 'rejected') {
+        results[item.index] = answer
         continue
       }
       try {
         const parsed = parseSeasonEpisodes(
-          answer.body as Record<string, TmdbSeasonDetailsResponse | undefined>,
+          answer.value as unknown as Record<string, TmdbSeasonDetailsResponse | undefined>,
           item.seasonNumbers,
         )
         results[item.index] = {
@@ -1874,35 +1879,15 @@ export function createTmdbMediaProvider(metadataCloud?: MetadataCloud, metadataO
     discover: (source, input) => tmdbMediaProvider.discover(withReads(source), input),
     genres: (source, kind) => tmdbMediaProvider.genres(withReads(source), kind),
     summary: (source, kind, id) => tmdbMediaProvider.summary(withReads(source), kind, id),
-    summaries(source, titles) {
-      if (
-        metadataCloud &&
-        !source.auth?.apiKey &&
-        normalizeBaseUrl(source.baseUrl) === normalizeBaseUrl(metadataCloud.baseUrl('tmdb') ?? '')
-      ) {
-        return getMediaSummariesBatch(metadataCloud, source, titles)
-      }
-      return Promise.allSettled(titles.map(({ kind, tmdbId }) => getCardSummary(withReads(source), kind, tmdbId)))
-    },
+    summaries: (source, titles) =>
+      readCardSummaries(tmdbReads(toTarget(withReads(source)), metadataCloud), source, titles),
     details: (source, kind, id, watchRegion) => tmdbMediaProvider.details(withReads(source), kind, id, watchRegion),
     titleExtras: (source, kind, id) => tmdbMediaProvider.titleExtras(withReads(source), kind, id),
     seasons: (source, id) => tmdbMediaProvider.seasons(withReads(source), id),
     collection: (source, id) => tmdbMediaProvider.collection(withReads(source), id),
     personCredits: (source, id) => tmdbMediaProvider.personCredits(withReads(source), id),
-    schedules(source, reads) {
-      const cloudBase = metadataCloud?.baseUrl('tmdb')
-      if (
-        metadataCloud &&
-        cloudBase &&
-        !source.auth?.apiKey &&
-        normalizeBaseUrl(source.baseUrl) === normalizeBaseUrl(cloudBase)
-      ) {
-        return getMediaSchedulesBatch(metadataCloud, source.language, reads)
-      }
-      return Promise.allSettled(
-        reads.map(({ kind, id, range }) => getMediaSchedule(withReads(source), kind, id, range, source.language)),
-      )
-    },
+    schedules: (source, reads) =>
+      readSchedules(tmdbReads(toTarget(withReads(source)), metadataCloud), source.language, reads),
   }
 }
 

@@ -23,9 +23,12 @@ it('enriches only preview rows with availability in the all stream and preserves
   const mediaSource = vi.fn(async (_kind: string) => null)
   const media = vi.fn(async () => ({ results: titles }))
   const countSeriesEpisodes = vi.fn(async () => [])
-  const catalog = { managed: async () => false, search: vi.fn(async () => []) }
+  const catalog = { proxyAvailable: async () => false, search: vi.fn(async () => []) }
   const deps = {
-    metadataCloud: { baseUrl: (provider: string) => `https://airmeta.test/${provider}`, providers: async () => [] },
+    metadataCloud: {
+      baseUrl: (provider: string) => `https://airmeta.test/${provider}`,
+      providers: async () => ['tmdb'],
+    },
     metadataSettingsRepo: {
       getPreferences: async () => null,
       getMemberLanguage: async () => null,

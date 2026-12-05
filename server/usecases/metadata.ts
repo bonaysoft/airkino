@@ -42,7 +42,7 @@ import { MetadataBusyError, ResourceConflictError } from './resource-errors'
 // Potter and the Philosopher's Stone, and Frieren.
 const SAMPLE_MOVIE = { tmdbId: 693134, imdbId: 'tt15239678' }
 const SAMPLE_ALBUM_KEY = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
-const SAMPLE_BOOK_KEY = 'openlibrary:work:OL82563W'
+const SAMPLE_BOOK_KEY = 'openlibrary:edition:OL7353617M'
 const SAMPLE_BANGUMI_ID = 400602
 // Severance on TVmaze (by IMDb id), and Frieren's first episode on ani.zip (by TMDB id).
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
@@ -228,7 +228,7 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         subtitle: item.releaseYear,
         imageUrl: item.posterUrl,
         imageShape: 'poster',
-        mode: await sourceMode(deps, 'tmdb'),
+        connection: await sourceConnection(deps, 'tmdb'),
         language: source.originalLanguage ? 'original' : source.language,
       }
     }
@@ -239,18 +239,19 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         subtitle: album.artist,
         imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
         imageShape: 'square',
-        mode: await sourceMode(deps, 'musicbrainz'),
+        connection: await sourceConnection(deps, 'musicbrainz'),
         language: null,
       }
     }
     case 'openlibrary': {
-      const book = await getBook(deps, SAMPLE_BOOK_KEY)
+      const source = await resolveSourceTarget(deps, 'openlibrary', language)
+      const book = await deps.bookProvider.details(source, SAMPLE_BOOK_KEY)
       return {
         title: book.title,
         subtitle: book.authors.join(', ') || null,
         imageUrl: book.coverUrl,
         imageShape: 'poster',
-        mode: await sourceMode(deps, 'openlibrary'),
+        connection: await sourceConnection(deps, 'openlibrary'),
         language: null,
       }
     }
@@ -266,7 +267,7 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         subtitle: ratings.map((rating) => rating.value).join(' · ') || null,
         imageUrl: null,
         imageShape: 'poster',
-        mode: null,
+        connection: null,
         language: null,
       }
     }
@@ -280,7 +281,14 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         artworkLanguage(source),
       )
       if (!logo) throw new Error('fanart.tv has no logo for the sample title.')
-      return { title: 'Dune: Part Two', subtitle: null, imageUrl: logo, imageShape: 'logo', mode: null, language: null }
+      return {
+        title: 'Dune: Part Two',
+        subtitle: null,
+        imageUrl: logo,
+        imageShape: 'logo',
+        connection: null,
+        language: null,
+      }
     }
     case 'bangumi': {
       const subject = await deps.metadataAddons.bangumiSubject(await bangumiSource(deps), SAMPLE_BANGUMI_ID)
@@ -289,7 +297,7 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         subtitle: subject.score ? String(subject.score) : null,
         imageUrl: subject.imageUrl,
         imageShape: 'poster',
-        mode: null,
+        connection: null,
         language: null,
       }
     }
@@ -345,7 +353,7 @@ function plainSample(
   imageUrl: string | null,
   imageShape: SampleBody['imageShape'],
 ): SampleBody {
-  return { title, subtitle, imageUrl, imageShape, mode: null, language: null }
+  return { title, subtitle, imageUrl, imageShape, connection: null, language: null }
 }
 
 /** Where a keyless add-on's card reads its sample. */
@@ -355,8 +363,8 @@ async function keylessSample(deps: Deps, id: Parameters<typeof addonSources>[1])
   return sources
 }
 
-async function sourceMode(deps: Deps, kind: MediaSourceKind) {
-  return (await getAppRuntimeConfig(deps))[kind].mode
+async function sourceConnection(deps: Deps, kind: MediaSourceKind) {
+  return (await getAppRuntimeConfig(deps))[kind].connection
 }
 
 /** Where a keyed add-on's card reads its sample, whether or not the add-on is turned on. */

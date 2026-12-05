@@ -1,12 +1,12 @@
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { MusicAlbumDetails } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveManagedMusicSource, resolveMusicTargets } from './media-sources'
+import { resolveMusicTargets } from './media-sources'
 import { MetadataBusyError } from './resource-errors'
 
 export async function readMusicAlbum(deps: Deps, mediaKey: string) {
   const key = parseMusicBrainzMediaKey(mediaKey)
-  if (key?.resourceType === 'release-group' && deps.musicDetail && (await resolveManagedMusicSource(deps))) {
+  if (key?.resourceType === 'release-group' && deps.musicDetail) {
     return deps.musicDetail.album(key.mbid)
   }
   return { ...(await deps.musicProvider.details(await resolveMusicTargets(deps), mediaKey)), degraded: false }
@@ -14,7 +14,7 @@ export async function readMusicAlbum(deps: Deps, mediaKey: string) {
 
 export async function readMusicRecording(deps: Deps, mediaKey: string) {
   const key = parseMusicBrainzMediaKey(mediaKey)
-  if (key && deps.musicDetail && (await resolveManagedMusicSource(deps))) {
+  if (key && deps.musicDetail) {
     return deps.musicDetail.recording(key.mbid)
   }
   return deps.musicProvider.recording(await resolveMusicTargets(deps), mediaKey)
@@ -23,7 +23,7 @@ export async function readMusicRecording(deps: Deps, mediaKey: string) {
 /** One artist discography for the album's related shelf. */
 export async function readRelatedMusicAlbums(deps: Deps, album: MusicAlbumDetails) {
   const mbid = album.artists.find((artist) => artist.id)?.id
-  if (!mbid || !deps.artistAlbums || !(await resolveManagedMusicSource(deps))) return []
+  if (!mbid || !deps.artistAlbums) return []
   try {
     const result = await deps.artistAlbums.read(mbid)
     return result.albums.filter((item) => item.releaseGroupMbid !== album.releaseGroupMbid).slice(0, 12)

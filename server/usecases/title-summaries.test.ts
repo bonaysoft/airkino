@@ -47,7 +47,7 @@ function fixture() {
     defer: (job: () => Promise<void>) => jobs.push(job),
     instanceSettingsRepo: { getMany, extendMetadataCooldown },
     mediaSourcesRepo: { findEnabled: async () => null },
-    metadataCloud: { baseUrl: () => origin },
+    metadataCloud: { baseUrl: () => origin, providers: async () => ['tmdb'] },
     mediaProvider: { summaries },
     playStateRepo: { listTitleMarks: async () => [], listTitleItemIds: async () => [] },
     libraryRepo: {

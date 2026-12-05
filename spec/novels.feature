@@ -53,11 +53,11 @@ Feature: Novels
 
   @novels/daosearch-access @usecase
   Scenario: An administrator chooses the source of the novel catalogue
-    Given AirMeta offers managed access to DaoSearch and the administrator turns it on
+    Given AirMeta offers proxy access to DaoSearch and the administrator turns it on
     Then a member can browse without an API key of their own
     When the administrator saves their DaoSearch API key
     Then the catalogue uses the administrator's key
-    And removing it returns the catalogue to managed access
+    And removing it returns the catalogue to proxy access
     And original platforms only supply chapter lists
 
   @novels/visibility @web

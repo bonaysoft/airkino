@@ -5,13 +5,13 @@ import { MetadataBusyError } from './resource-errors'
 
 const id = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 
-function fixture(mode: 'custom' | 'managed') {
+function fixture(connection: 'direct' | 'proxy') {
   const album = vi.fn(async () => ({ title: 'Composed album' }))
   const recording = vi.fn(async () => ({ title: 'Composed song' }))
-  const legacyAlbum = vi.fn(async () => ({ title: 'Custom album' }))
-  const legacyRecording = vi.fn(async () => ({ title: 'Custom song' }))
+  const legacyAlbum = vi.fn(async () => ({ title: 'Direct album' }))
+  const legacyRecording = vi.fn(async () => ({ title: 'Direct song' }))
   const deps = {
-    mediaSourcesRepo: { findEnabled: async () => ({ options: { mode }, credentials: {} }) },
+    mediaSourcesRepo: { findEnabled: async () => ({ options: { connection }, credentials: {} }) },
     metadataCloud: {
       baseUrl: (id: string) => `https://airmeta.test/v1/${id}`,
       providers: async () => ['musicbrainz'],
@@ -23,8 +23,8 @@ function fixture(mode: 'custom' | 'managed') {
 }
 
 describe('music detail source selection', () => {
-  it('uses one composed read for a managed album or recording', async () => {
-    const { deps, album, recording, legacyAlbum, legacyRecording } = fixture('managed')
+  it.each(['proxy', 'direct'] as const)('composes albums and recordings with a %s connection', async (connection) => {
+    const { deps, album, recording, legacyAlbum, legacyRecording } = fixture(connection)
     await expect(readMusicAlbum(deps, `musicbrainz:release-group:${id}`)).resolves.toMatchObject({
       title: 'Composed album',
     })
@@ -37,22 +37,13 @@ describe('music detail source selection', () => {
     expect(legacyRecording).not.toHaveBeenCalled()
   })
 
-  it('keeps custom sources and edition keys usable', async () => {
-    const { deps, album, recording } = fixture('custom')
-    await expect(readMusicAlbum(deps, `musicbrainz:release-group:${id}`)).resolves.toMatchObject({
-      title: 'Custom album',
-    })
-    await expect(readMusicRecording(deps, `musicbrainz:recording:${id}`)).resolves.toMatchObject({
-      title: 'Custom song',
-    })
-    await expect(readMusicAlbum(fixture('managed').deps, `musicbrainz:release:${id}`)).resolves.toMatchObject({
-      title: 'Custom album',
-    })
+  it('reads release editions from the provider', async () => {
+    const { deps, album } = fixture('direct')
+    await expect(readMusicAlbum(deps, `musicbrainz:release:${id}`)).resolves.toMatchObject({ title: 'Direct album' })
     expect(album).not.toHaveBeenCalled()
-    expect(recording).not.toHaveBeenCalled()
   })
   it('uses one composed discography for the related shelf and keeps optional failures separate', async () => {
-    const { deps } = fixture('managed')
+    const { deps } = fixture('proxy')
     const source = { artists: [{ id }], releaseGroupMbid: id } as never
     const other = { releaseGroupMbid: 'another' }
     const read = vi.fn(async () => ({ albums: [{ releaseGroupMbid: id }, other] }))

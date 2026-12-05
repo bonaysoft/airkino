@@ -543,6 +543,10 @@ export const mediaSources = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
+    check(
+      'media_sources_connection_check',
+      sql`json_extract(${table.optionsJson}, '$.connection') IN ('proxy', 'direct')`,
+    ),
     check('media_sources_kind_check', sql`${table.kind} IN ('tmdb', 'musicbrainz', 'openlibrary')`),
     check('media_sources_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
   ],

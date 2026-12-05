@@ -14,6 +14,7 @@ import type {
   CalendarSchedulesRepo,
   CollectionsRepo,
   ComposedBooks,
+  ComposedMusicSearch,
   ConnectorLoginAttemptsRepo,
   ConnectorSyncJobsRepo,
   ConnectorSyncQueue,
@@ -170,7 +171,7 @@ export interface Deps {
   mediaSourcesRepo: MediaSourcesRepo
   metadataSettingsRepo: MetadataSettingsRepo
   metadataAddons: MetadataAddonsProvider
-  /** AirMeta, the metadata mirror the official mode reads. */
+  /** AirMeta, the metadata mirror for proxy connections. */
   metadataCloud?: MetadataCloud
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
   indexerGateways: Record<IndexerKind, IndexerGateway>
@@ -190,6 +191,7 @@ export interface Deps {
   doubanCover?(url: string): Promise<Response | null>
   /** Douban Book and Google Books, which add to what Open Library knows of a book. */
   musicProvider: MusicProvider
+  composedMusicSearch?: ComposedMusicSearch
   musicDetail?: MusicDetailProvider
   artistAlbums?: ArtistAlbumsProvider
   /** Deezer's music charts, read through AirMeta. */

@@ -163,7 +163,6 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
 }
 
 vi.mock('./media-sources', () => ({
-  resolveManagedMusicSource: async () => ({ baseUrl: 'mb', language: 'en' }),
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 

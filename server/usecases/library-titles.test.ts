@@ -118,7 +118,7 @@ describe('library titles', () => {
       ...deps(titles),
       titleSummariesRepo,
       mediaSourcesRepo: { findEnabled: async () => null },
-      metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb' },
+      metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
     } as unknown as Deps
     const page = await listLibraryTitles(dependencies, { kind: 'all', sort: 'added' }, { userId: 'member' })
     expect(page.items[3].media?.title).toBe('The Matrix')
