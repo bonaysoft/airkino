@@ -34,7 +34,7 @@ export function createMediaSourcesRepo(db: Db): MediaSourcesRepo {
         description: input.description || null,
         kind: input.kind,
         credentialsJson: JSON.stringify(input.credentials),
-        optionsJson: encodeOptions(input),
+        optionsJson: encodeOptions(input.options),
         enabled: input.enabled,
         healthStatus: 'unknown',
         healthMessage: null,
@@ -55,7 +55,7 @@ export function createMediaSourcesRepo(db: Db): MediaSourcesRepo {
           description: input.description || null,
           kind: input.kind,
           credentialsJson: JSON.stringify(input.credentials),
-          optionsJson: encodeOptions(input),
+          optionsJson: encodeOptions(input.options),
           enabled: input.enabled,
           updatedAt,
         })
@@ -95,11 +95,10 @@ export function createMediaSourcesRepo(db: Db): MediaSourcesRepo {
   }
 }
 
-// Preserve rollback compatibility until all Workers use connection.
-function encodeOptions(input: MediaSourceInput): string {
-  const connection = input.connection
-  const mode = connection === 'proxy' ? 'managed' : 'custom'
-  return JSON.stringify(connection ? { ...input.options, mode } : input.options)
+function encodeOptions(options: Record<string, string>): string {
+  const persisted = { ...options }
+  delete persisted.mode
+  return JSON.stringify(persisted)
 }
 
 function nextUpdatedAt(expectedUpdatedAt: string) {
