@@ -81,8 +81,8 @@ Feature: Books
   @books/get-audiobook @web
   Scenario: A member gets the audiobook of a book on its own
     Given a book whose audiobook the drive does not hold
-    When a member chooses Get the audiobook on the book page
-    Then a request for the audiobook is made, and audiobook releases are searched for and preferred in the format the rules name
+    When a member chooses Request the audiobook on the book page
+    Then a request for the audiobook is made, which every member sees on the book page, and audiobook releases are searched for and preferred in the format the rules name
     And once it downloads its files are filed under Audiobooks/Author/Title (Year) and play from the book page
 
   @books/empty-library-discover @web

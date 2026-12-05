@@ -135,7 +135,7 @@ describe('collections', () => {
       'Dune: Part Three2026',
     ])
     expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Play' })).toBeInTheDocument()
-    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Get it' })).toBeInTheDocument()
+    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Request' })).toBeInTheDocument()
     expect(within(rows[2] as HTMLElement).getByText('Out in 2026')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Get the missing 1' }))
@@ -146,7 +146,7 @@ describe('collections', () => {
     expect(screen.queryByRole('button', { name: /^Get the missing/ })).toBeNull()
 
     // A part not released yet can be asked for now, and is got once it is out.
-    fireEvent.click(within(rows[2] as HTMLElement).getByRole('button', { name: 'Get it' }))
+    fireEvent.click(within(rows[2] as HTMLElement).getByRole('button', { name: 'Request' }))
     await waitFor(() => expect(requested).toEqual(['tmdb:movie:693134', 'tmdb:movie:1170608']))
     expect(
       await within(rows[2] as HTMLElement).findByText('Out in 2026 · got automatically once out'),

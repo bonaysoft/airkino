@@ -97,6 +97,10 @@ async function createUploadDeps() {
     requestsRepo: {
       async completeForDownload(downloadId: string) {
         completedRequestDownloads.push(downloadId)
+        return []
+      },
+      async listByDownloads() {
+        return []
       },
     },
     downloadsRepo: {

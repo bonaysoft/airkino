@@ -4,9 +4,34 @@ Feature: Requests
   @requests/create @web
   Scenario: A user requests something they want
     Given an authenticated regular user
-    When they request a film from its detail page or from New request
+    When they choose Request on a film's page or use New request
     Then the request appears in their list as pending
     And requesting the same item again while it is open is refused with a message
+
+  @requests/one-per-work @api
+  Scenario: A work has one open request, whoever made it
+    Given a member has requested a film, a season, an album, a song or a book in one format
+    When another member opens that work
+    Then they see where the request stands, Waiting for approval, Waiting for release or downloading, and cannot request it
+    And a request they send for it anyway is refused as already open
+    And only the requester or an administrator can withdraw it, and My requests lists it only for the requester
+    And once it is rejected or withdrawn, the work can be requested again
+
+  @requests/marks-list @api
+  Scenario: Requesting a work marks it on the requester's own list
+    Given a member who has not marked a work
+    When they request a film, a season of a series or a book
+    Then the film, the series or the book is marked wanted on their list
+    And when they request an album or a song, it is liked
+    And a work they had already marked, as wanted, watched or liked, keeps its mark
+    And nothing is marked on another member's list
+
+  @requests/one-per-work-migration @usecase
+  Scenario: Duplicate open requests from before become one
+    Given several members had an open request for the same work
+    When the instance is upgraded
+    Then the earliest request stays open and the others are withdrawn
+    And each withdrawn requester has the work marked on their own list
 
   @requests/visibility @web
   Scenario: Users see their own requests and administrators see all
@@ -82,12 +107,13 @@ Feature: Requests
     Then the panel lists the download with its progress, Play now and Cancel, and the waiting request with Retry now
     And it links to My requests
 
-  @requests/follow @usecase
-  Scenario: A followed season fetches episodes as they air
-    Given a followed season with aired episodes that are not in the library
+  @requests/season-airs @usecase
+  Scenario: A season request fetches episodes as they air and completes when the season ends
+    Given a season request, followed or not, with aired episodes that are not in the library
     When it is searched
     Then a download starts for each missing aired episode the rules accept
     And the next air date is kept for My requests
+    And the request stays open while the season airs, and completes once the season has ended and the library holds every episode
 
   @requests/upgrade @usecase
   Scenario: A title in the library is upgraded up to the rules' ceiling
@@ -102,9 +128,9 @@ Feature: Requests
     Then the request is refused
 
   @requests/get-series @web
-  Scenario: Getting a series asks which seasons, and follows an airing one
+  Scenario: Requesting a series asks which seasons, and follows an airing one
     Given a member on a series page
-    When they choose Get it
+    When they choose Request
     Then a dialog lists the aired seasons, all chosen except those already in the library or asked for
     And its button names how many seasons and episodes it gets
     And an airing series offers Follow, on by default, which the newest chosen season carries; an ended series does not

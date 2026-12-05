@@ -5353,7 +5353,11 @@ function schemas() {
         status: { type: 'string', enum: [...REQUEST_STATUSES] },
         seasonNumber: { type: ['integer', 'null'] },
         rejectionReason: nullableString,
-        follow: { type: 'boolean', description: 'A series season: whether it fetches new episodes as they air.' },
+        follow: {
+          type: 'boolean',
+          description:
+            'A series season: whether the member follows it. Every season request fetches new episodes as they air.',
+        },
       },
     },
     TitleAvailability: {
@@ -6342,9 +6346,9 @@ function requestCollectionPath() {
     },
     post: {
       operationId: 'createRequest',
-      summary: 'Request a film, a season of a series, a book or an album',
+      summary: 'Request a film, a season of a series, a book, an album or a song',
       description:
-        "A member's weekly quota for the kind is enforced: beyond it the request is refused with 429 request-quota-exceeded, whose kind, limit and retryAt members say when another fits.",
+        "A work has one open request, whoever made it: while one is pending or approved, another is refused with 409 request-already-open. The work is marked on the requester's own list, wanted or liked, unless they already marked it. A member's weekly quota for the kind is enforced: beyond it the request is refused with 429 request-quota-exceeded, whose kind, limit and retryAt members say when another fits.",
       tags: ['requests'],
       security: sessionSecurity,
       parameters,

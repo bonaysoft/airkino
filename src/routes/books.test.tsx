@@ -828,7 +828,7 @@ describe('books', () => {
       }),
     )
     renderApp(`${path}?f=audio`, { role: 'user' })
-    fireEvent.click(await screen.findByRole('button', { name: 'Get the audiobook' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request the audiobook' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: KEY, bookFormat: 'audiobook' }]))
   })
 
@@ -883,7 +883,7 @@ describe('books', () => {
     const { router } = renderApp('/books/9787309188189', { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: '身体与命运' })
     expect(router.state.location.pathname).toBe('/books/9787309188189')
-    fireEvent.click(await screen.findByRole('button', { name: 'Get the ebook' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request the ebook' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: lacking, bookFormat: 'ebook' }]))
   })
 

@@ -1140,7 +1140,7 @@ export const requests = sqliteTable(
     status: text('status', { enum: REQUEST_STATUSES }).notNull(),
     rejectionReason: text('rejection_reason'),
     downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
-    // A followed season: newly aired episodes are fetched as they appear.
+    // A followed season: no longer read, since every season request fetches episodes as they air (ADR 0022).
     follow: integer('follow', { mode: 'boolean' }).notNull().default(false),
     // A followed artist or author: `new` gets what comes out from the day of the follow, `all` every one.
     followScope: text('follow_scope', { enum: ARTIST_FOLLOW_SCOPES }),
@@ -1173,23 +1173,29 @@ export const requests = sqliteTable(
   },
   (table) => [
     check('requests_status_check', sql`${table.status} IN ('pending', 'approved', 'completed', 'rejected')`),
-    // Enforces one open (pending or approved) request per user for a film, ebook or album.
-    uniqueIndex('requests_requester_item_open_idx')
-      .on(table.requestedByUserId, table.mediaKey)
+    // Enforces one open (pending or approved) request per film, ebook, album or song, whoever made it (ADR 0022).
+    uniqueIndex('requests_item_open_idx')
+      .on(table.mediaKey)
       .where(
-        sql`${table.seasonNumber} IS NULL AND ${table.bookFormat} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
+        sql`${table.seasonNumber} IS NULL AND ${table.bookFormat} IS NULL AND ${table.followScope} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
       ),
-    // Enforces one open (pending or approved) request per user for each format of a book.
-    uniqueIndex('requests_requester_book_format_open_idx')
-      .on(table.requestedByUserId, table.mediaKey, table.bookFormat)
+    // Enforces one open (pending or approved) request per format of a book, whoever made it.
+    uniqueIndex('requests_book_format_open_idx')
+      .on(table.mediaKey, table.bookFormat)
       .where(
         sql`${table.bookFormat} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
       ),
-    // Enforces one open (pending or approved) request per user for a season of a series.
-    uniqueIndex('requests_requester_season_open_idx')
-      .on(table.requestedByUserId, table.mediaKey, table.seasonNumber)
+    // Enforces one open (pending or approved) request per season of a series, whoever made it.
+    uniqueIndex('requests_season_open_idx')
+      .on(table.mediaKey, table.seasonNumber)
       .where(
         sql`${table.seasonNumber} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
+      ),
+    // Enforces one open follow of an artist or author per member, until follows become subscriptions.
+    uniqueIndex('requests_requester_follow_open_idx')
+      .on(table.requestedByUserId, table.mediaKey)
+      .where(
+        sql`${table.followScope} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
       ),
     // Serves requestsRepo.list for one requester, newest first.
     index('requests_requester_created_live_idx')

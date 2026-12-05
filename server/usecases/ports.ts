@@ -293,7 +293,7 @@ export interface RequestReleasePatch {
 }
 
 export interface RequestsRepo {
-  /** Returns null when the requester already has an open request for the same item. */
+  /** Returns null when the work already has an open request, or the member already follows the artist or author. */
   create(input: NewRequestRecord): Promise<RequestRecord | null>
   get(id: string): Promise<RequestRecord | null>
   list(input: {
@@ -324,17 +324,24 @@ export interface RequestsRepo {
   listDue(now: number, limit: number): Promise<RequestRecord[]>
   /** Requests fulfilled since `since`, counted by the indexer their release came from. */
   countFulfilledByIndexerSince(since: number): Promise<Record<string, number>>
-  /** Completes the approved request fulfilled by this download, if any; returns the ids completed. */
+  /**
+   * Completes the approved request fulfilled by this download, if any; returns the ids completed.
+   * A season request stays open until the season has ended and every episode is held.
+   */
   completeForDownload(downloadId: string, now: number): Promise<string[]>
   /** Moves the approved request fulfilled by one download to the download that retries it. */
   moveDownload(fromDownloadId: string, toDownloadId: string, now: number): Promise<void>
-  /** The requester's live requests for these media keys, newest first. */
   /** The member's requests for these items, newest first; withdrawn ones only when asked. */
   listForRequester(
     requestedByUserId: string,
     mediaKeys: readonly string[],
     options?: { includeWithdrawn?: boolean },
   ): Promise<RequestRecord[]>
+  /**
+   * What a member sees of these works' requests (ADR 0022): each work's open request whoever made
+   * it, then the member's own closed ones, each newest first. Artist and author follows are left out.
+   */
+  listForItems(viewerUserId: string, mediaKeys: readonly string[]): Promise<RequestRecord[]>
   /** Live requests the given downloads fulfil. */
   listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
   /** When the requester made their live requests since `since` that were not rejected, with what they asked for. */

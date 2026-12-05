@@ -47,7 +47,7 @@ it('enriches only preview rows with availability in the all stream and preserves
     },
     mediaFilesRepo: { listByTitles: async () => [], countSeriesEpisodes },
     downloadsRepo: { listForMedia: async () => [] },
-    requestsRepo: { listForRequester: async () => [], listByDownloads: async () => [] },
+    requestsRepo: { listForItems: async () => [], listByDownloads: async () => [] },
     storagesRepo: { listEnabled: async () => [] },
   } as unknown as Deps
 

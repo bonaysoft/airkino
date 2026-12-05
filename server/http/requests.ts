@@ -15,10 +15,10 @@ import {
   scheduleFulfilment,
   searchRequestReleases,
 } from '@server/usecases/request-fulfilment'
+import { requestItem } from '@server/usecases/request-items'
 import {
   approveRequest,
   cancelRequest,
-  createRequest,
   getOwnRequestPolicy,
   getRequest,
   listRequests,
@@ -115,7 +115,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
 
   routes.post('/requests', zValidator('json', createSchema), async (c) => {
     try {
-      const item = await createRequest(c.get('deps'), actor(c), c.req.valid('json'), acceptLanguage(c))
+      const item = await requestItem(c.get('deps'), actor(c), c.req.valid('json'), acceptLanguage(c))
       if (item.status === 'approved') await scheduleFulfilment(c.get('deps'), c.env, item.id)
       c.header('Location', requestHref(c, item.id))
       return c.json(requestRepresentation(c, item, false), 201)

@@ -65,7 +65,7 @@ export async function getTitleAvailability(
     deps.mediaFilesRepo.listByTitles('movie', movieIds),
     deps.mediaFilesRepo.countSeriesEpisodes(seriesIds),
     deps.downloadsRepo.listForMedia(keys, IN_FLIGHT_DOWNLOAD_STATUSES),
-    deps.requestsRepo.listForRequester(viewer.userId, keys),
+    deps.requestsRepo.listForItems(viewer.userId, keys),
     movieIds.length > 0 ? enabledStorages(deps) : Promise.resolve([]),
   ])
   const fulfilled = await deps.requestsRepo.listByDownloads(downloads.map((download) => download.id))
@@ -121,7 +121,7 @@ export async function getSeasonAvailability(
   const [files, downloads, requests, storages] = await Promise.all([
     deps.mediaFilesRepo.listByTitles('series', [input.tmdbId], seasonNumber),
     deps.downloadsRepo.listForMedia([mediaKey], IN_FLIGHT_DOWNLOAD_STATUSES),
-    deps.requestsRepo.listForRequester(viewer.userId, [mediaKey]),
+    deps.requestsRepo.listForItems(viewer.userId, [mediaKey]),
     enabledStorages(deps),
   ])
   const fulfilled = await deps.requestsRepo.listByDownloads(downloads.map((download) => download.id))

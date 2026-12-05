@@ -282,7 +282,7 @@ describe('title page', () => {
       const view = renderApp(`/movies/${DUNE}`, { role: 'user' })
       expect(await screen.findByText(label)).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Play' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Get it' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Request' })).toBeNull()
       view.unmount()
     }
 
@@ -295,7 +295,7 @@ describe('title page', () => {
       }),
     )
     renderApp(`/movies/${DUNE}`, { role: 'user' })
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     await waitFor(() => expect(posted).toEqual([{ mediaKey: `tmdb:movie:${DUNE}` }]))
   })
 
@@ -318,7 +318,7 @@ describe('title page', () => {
       ),
     )
     renderApp(`/movies/${DUNE}`, { role: 'user' })
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Your administrator allows you no film requests.')
     expect(toastError).not.toHaveBeenCalled()
   })
@@ -428,7 +428,7 @@ describe('title page', () => {
     // Core renders name, overview, cast and primary action while /extras is still pending.
     expect(await screen.findByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
     expect(screen.getByText('Paul Atreides unites with the Fremen.')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Get it' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Request' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: /Dune Collection/ })).toBeNull()
     expect(screen.queryByRole('region', { name: /More from Denis Villeneuve/ })).toBeNull()
     expect(screen.queryByText('8.5/10')).toBeNull()

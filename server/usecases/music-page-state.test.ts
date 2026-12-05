@@ -29,7 +29,7 @@ function fixture() {
   const find = vi.fn(async () => ({ id: 'favorites' }))
   const getDetails = vi.fn(async () => ({ tracks: [{ mediaKey: song }] }))
   const deps = {
-    requestsRepo: { listForRequester },
+    requestsRepo: { listForRequester, listForItems: listForRequester },
     musicLibraryRepo: { listTracks },
     musicCollectionsRepo: { listLibrary, find, getDetails },
   } as unknown as Deps
@@ -47,11 +47,12 @@ describe('music detail member state', () => {
       savedAlbums: [{ externalId: alias }],
       favoriteKeys: [song],
     })
-    expect(f.listForRequester).toHaveBeenCalledWith('member', [album, alias])
+    // An album's request is the library's, whoever made it (ADR 0022).
+    expect(f.deps.requestsRepo.listForItems).toHaveBeenCalledWith('member', [album, alias])
     expect(f.getDetails).toHaveBeenCalledWith('member', 'favorites')
   })
 
-  it('looks up only the recording inventory and requester on a song', async () => {
+  it('looks up only the recording inventory and its request on a song', async () => {
     const f = fixture()
     f.listForRequester.mockResolvedValueOnce([])
     await expect(readMusicPageState(f.deps, 'member', song, undefined, undefined, links)).resolves.toMatchObject({

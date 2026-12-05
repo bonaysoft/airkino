@@ -18,11 +18,11 @@ Feature: Title page
     And a member who may not watch it sees it arriving, with no way to play yet
 
   @title/waiting-and-get @web
-  Scenario: A film not yet in the library says where it is or offers Get it
+  Scenario: A film not yet in the library says where it is or offers Request
     Given films the member has requested, has had approved, and has never asked for
     When they open each page
     Then the requested film waits for approval and the approved one waits for a release, neither playable
-    And the film nobody asked for offers Get it, which requests it
+    And the film nobody asked for offers Request, which requests it
 
   @title/save-mark @web
   Scenario: The save mark switches between want to watch, watched and unsaved

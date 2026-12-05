@@ -206,6 +206,49 @@ describe('requests API', () => {
     expect((await request(alice, { mediaKey: 'tmdb:movie:9001' })).status).toBe(201)
   })
 
+  it('a work has one open request, which every member sees where it stands [spec: requests/one-per-work]', async () => {
+    const first = await request(alice, { mediaKey: 'tmdb:movie:9010' })
+    expect(first.status).toBe(201)
+    const { id } = (await first.json()) as RequestBody
+
+    const second = await request(bob, { mediaKey: 'tmdb:movie:9010' })
+    expect(second.status).toBe(409)
+    expect(await second.json()).toMatchObject({ type: expect.stringContaining('/problems/request-already-open') })
+
+    for (const session of [alice, bob]) {
+      const response = await api('/api/availability?mediaKeys=tmdb:movie:9010', session)
+      const { items } = (await response.json()) as { items: Array<{ state: string; requests: Array<{ id: string }> }> }
+      expect(items[0]).toMatchObject({ state: 'requested', requests: [{ id, status: 'pending' }] })
+    }
+    // My requests lists what the member made; only the requester or an administrator withdraws it.
+    expect(((await (await api('/api/requests', bob)).json()) as { items: RequestBody[] }).items).toEqual([])
+    expect((await api(`/api/requests/${id}`, bob, { method: 'DELETE' })).status).toBe(404)
+  })
+
+  it("requesting marks the work wanted on the requester's own list, leaving an existing mark alone [spec: requests/marks-list]", async () => {
+    const watchedAt = '2025-01-02T00:00:00.000Z'
+    await env.DB.prepare(
+      `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, watched_at, created_at, updated_at)
+       VALUES (?, ?, 'tmdb:movie:9012', 'movie', 9012, ?, ?, ?, ?)`,
+    )
+      .bind(crypto.randomUUID(), alice.userId, watchedAt, watchedAt, watchedAt, watchedAt)
+      .run()
+    expect((await request(alice, { mediaKey: 'tmdb:movie:9011' })).status).toBe(201)
+    expect((await request(alice, { mediaKey: 'tmdb:tv:9011', seasonNumber: 1 })).status).toBe(201)
+    expect((await request(alice, { mediaKey: 'tmdb:movie:9012' })).status).toBe(201)
+
+    const states = (await (await api('/api/library/states', alice)).json()) as {
+      items: Array<{ mediaKey: string; savedAt: string | null; watchedAt: string | null }>
+    }
+    const byKey = new Map(states.items.map((item) => [item.mediaKey, item]))
+    expect(byKey.get('tmdb:movie:9011')?.savedAt).toEqual(expect.any(String))
+    expect(byKey.get('tmdb:movie:9011')?.watchedAt).toBeNull()
+    expect(byKey.get('tmdb:tv:9011')?.savedAt).toEqual(expect.any(String))
+    expect(byKey.get('tmdb:movie:9012')).toMatchObject({ savedAt: watchedAt, watchedAt })
+    // Nothing is marked on another member's list.
+    expect(((await (await api('/api/library/states', bob)).json()) as { items: unknown[] }).items).toEqual([])
+  })
+
   it("lists a member's author follows as their own group, with what each gets, until unfollowed [spec: books/followed-authors]", async () => {
     const insert = (userId: string, mediaKey: string, extra: { scope?: string; format?: string; status?: string }) =>
       env.DB.prepare(

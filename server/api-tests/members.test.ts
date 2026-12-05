@@ -166,7 +166,7 @@ describe('members API', () => {
     expect(own.weeklyQuotas).toEqual({ movie: { limit: 2, remaining: 0, retryAt: problem.retryAt } })
 
     // Other kinds have their own quota, and administrators have none.
-    expect((await post('/api/requests', { mediaKey: 'tmdb:movie:9003' }, admin)).status).toBe(201)
+    expect((await post('/api/requests', { mediaKey: 'tmdb:movie:9004' }, admin)).status).toBe(201)
     expect(await (await patchMember(memberId, { weeklyQuotas: { movie: null } }, admin)).json()).toMatchObject({
       weeklyQuotas: { movie: null },
     })

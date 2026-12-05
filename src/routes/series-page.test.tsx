@@ -229,7 +229,7 @@ describe('series page', () => {
 
     serveSeries(series({ status: 'Ended' }), noAvailability(KEY))
     renderApp(`/series/${SEVERANCE}`, { role: 'user' })
-    expect(await screen.findByRole('button', { name: 'Get it' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Request' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull()
     expect(screen.queryByText('Airing')).toBeNull()
   })
@@ -271,7 +271,7 @@ describe('series page', () => {
     )
     const { router } = renderApp(`/series/${SEVERANCE}`, { role: 'user' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     const dialog = await screen.findByRole('dialog', { name: 'Get Severance' })
     // Seasons 1 and 2 have aired; season 3 has not, so it is not offered.
     expect(await within(dialog).findByRole('checkbox', { name: /All 2 seasons/ })).toBeChecked()
@@ -311,7 +311,7 @@ describe('series page', () => {
     renderApp(`/series/${SEVERANCE}`, { role: 'user' })
 
     fireEvent.click(await screen.findByRole('button', { name: 'More' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Get more seasons' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Request more seasons' }))
     const dialog = await screen.findByRole('dialog', { name: 'Get Severance' })
     const held = await within(dialog).findByRole('checkbox', { name: /Season 1/ })
     expect(held).toBeDisabled()
@@ -341,7 +341,7 @@ describe('series page', () => {
     )
     renderApp(`/series/${SEVERANCE}`, { role: 'user' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     const dialog = await screen.findByRole('dialog', { name: 'Get Severance' })
     expect(await within(dialog).findByText(/1 season left this week/)).toBeInTheDocument()
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Get 2 seasons · 19 episodes' }))
@@ -367,7 +367,7 @@ describe('series page', () => {
     )
     renderApp(`/series/${SEVERANCE}`, { role: 'user' })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     const dialog = await screen.findByRole('dialog', { name: 'Get Severance' })
     expect(await within(dialog).findByText(/You have used this week’s 2 season requests/)).toBeInTheDocument()
     expect(within(dialog).queryByText(/approved automatically/)).toBeNull()
@@ -397,7 +397,7 @@ describe('series page', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Severance' })).toBeInTheDocument()
     expect(screen.getByText('Mark leads a team of office workers.')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Get it' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Request' })).toBeInTheDocument()
     expect(screen.queryByText('8.7/10')).toBeNull()
 
     resolveExtras({

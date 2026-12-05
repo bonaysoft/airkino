@@ -166,8 +166,12 @@ function fakeDeps(state: {
         (state.downloads ?? []).filter((d) => keys.includes(d.resourceKey) && statuses.includes(d.status)),
     },
     requestsRepo: {
-      listForRequester: async (userId: string, keys: string[]) =>
-        requests.filter((r) => r.requestedByUserId === userId && keys.includes(r.mediaKey)),
+      listForItems: async (userId: string, keys: string[]) =>
+        requests.filter(
+          (r) =>
+            keys.includes(r.mediaKey) &&
+            (r.status === 'pending' || r.status === 'approved' || r.requestedByUserId === userId),
+        ),
       listByDownloads: async (ids: string[]) => requests.filter((r) => r.downloadId && ids.includes(r.downloadId)),
     },
     storagesRepo: { listEnabled: async () => state.storages ?? [storage()] },

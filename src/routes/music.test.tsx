@@ -317,7 +317,7 @@ describe('Music', () => {
 
     await act(() => router.navigate(`/music/albums/${BLUE}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'The Bends' })).toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: blueKey }]))
     expect(screen.queryByRole('button', { name: 'Shuffle' })).toBeNull()
   })
@@ -525,7 +525,7 @@ describe('Music', () => {
 
     expect(await screen.findByText('Not on MusicBrainz')).toBeInTheDocument()
     // Only the matched, not yet requested song offers Get it; the requested one shows its stage.
-    const getButtons = screen.getAllByRole('button', { name: 'Get it' })
+    const getButtons = screen.getAllByRole('button', { name: 'Request' })
     expect(getButtons).toHaveLength(1)
     expect(screen.getByText('Arriving')).toBeInTheDocument()
     fireEvent.click(getButtons[0])
@@ -636,7 +636,7 @@ describe('Music', () => {
     renderApp(`/music/albums/${BLUE}`, { role: 'user' })
 
     expect(await screen.findByText('Arriving · 40%')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Get it' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Request' })).toBeNull()
   })
 
   it('finds artists and songs in search, to follow and to get [spec: music/search-artists-songs]', async () => {
@@ -1313,7 +1313,7 @@ describe('Music addresses', () => {
     // A song the library lacks offers Get it, which requests its recording.
     await act(() => router.navigate(`/music/songs/${LUCKY}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'Lucky' })).toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: luckyKey }]))
 
     // Search opens a song at its page.
