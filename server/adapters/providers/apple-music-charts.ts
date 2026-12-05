@@ -5,6 +5,7 @@ import type {
   MusicCountryChartQuery,
 } from '@server/usecases/ports'
 import { MusicProviderError } from '@server/usecases/ports'
+import { MetadataBusyError } from '@server/usecases/resource-errors'
 import type { MusicChartItem, MusicReleaseType, ResourcePage } from '@shared/types'
 
 interface AppleEntry {
@@ -59,6 +60,7 @@ export function toAppleChartItem(entry: AppleEntry, kind: MusicCountryChartQuery
 }
 
 function toItems(result: MetadataReadResult | undefined, kind: MusicCountryChartQuery['kind']): MusicChartItem[] {
+  if (result?.retryAfterSeconds !== undefined) throw new MetadataBusyError(result.retryAfterSeconds)
   const results = (result?.body as AppleFeed | null | undefined)?.feed?.results
   if (result?.status !== 200 || !Array.isArray(results)) {
     throw new MusicProviderError(

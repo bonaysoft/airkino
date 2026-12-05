@@ -255,7 +255,20 @@ export async function processConnectorSyncJob(
   }
   const stopHeartbeat = startConnectorSyncLeaseHeartbeat(deps, message.jobId, leaseOwner)
   try {
-    const result = await syncConnector(deps, env, message.userId, message.connectorId, 'manual').finally(stopHeartbeat)
+    const result = await syncConnector(deps, env, message.userId, message.connectorId, 'manual').then(
+      async (result) => {
+        await stopHeartbeat()
+        return result
+      },
+      async (error: unknown) => {
+        try {
+          await stopHeartbeat()
+        } catch (heartbeatError) {
+          if (!(error instanceof MetadataBusyError)) throw heartbeatError
+        }
+        throw error
+      },
+    )
     return (await deps.connectorSyncJobsRepo.complete(message.jobId, leaseOwner, result, new Date().toISOString()))
       ? null
       : 60

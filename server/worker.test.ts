@@ -103,6 +103,20 @@ describe('queued work while AirMeta is busy [spec: admin/background-yields-when-
     expect(message.retry).not.toHaveBeenCalled()
   })
 
+  it('clamps an old cooldown and retries only the message when re-sending fails', async () => {
+    const { env, message, send } = queued()
+    const other = { ...message, body: { type: 'retired_job' }, ack: vi.fn() }
+    const batch = { messages: [message, other], retryAll: vi.fn() } as unknown as MessageBatch<never>
+    vi.mocked(metadataCooldownUntil).mockResolvedValueOnce(Date.now() + 999_999_000)
+    send.mockRejectedValueOnce(new Error('queue unavailable'))
+    await worker.queue(batch, env)
+    expect(send).toHaveBeenCalledExactlyOnceWith(message.body, { delaySeconds: 43_200 })
+    expect(message.ack).not.toHaveBeenCalled()
+    expect(message.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 43_200 })
+    expect(other.ack).toHaveBeenCalledOnce()
+    expect(batch.retryAll).not.toHaveBeenCalled()
+  })
+
   it('defers the message, spending no retry, when its work is told AirMeta is busy', async () => {
     const { env, message, batch, send } = queued()
     vi.mocked(syncImportList).mockRejectedValueOnce(new MetadataBusyError(60))

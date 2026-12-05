@@ -7,6 +7,7 @@ import type {
   SpotifySongCoverQuery,
 } from '@server/usecases/ports'
 import { MusicProviderError } from '@server/usecases/ports'
+import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { musicSearchTitle, sameMusicName } from '@shared/music-names'
 import type { MusicChartItem } from '@shared/types'
 import { artworkAt } from './apple-music-charts'
@@ -64,6 +65,7 @@ export function toKworbChartItem(entry: KworbEntry): MusicChartItem | null {
 }
 
 function toEntries(result: MetadataReadResult | undefined): KworbEntry[] {
+  if (result?.retryAfterSeconds !== undefined) throw new MetadataBusyError(result.retryAfterSeconds)
   const entries = (result?.body as { entries?: unknown } | null | undefined)?.entries
   if (result?.status !== 200 || !Array.isArray(entries)) {
     throw new MusicProviderError(

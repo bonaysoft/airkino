@@ -45,7 +45,12 @@ const OMDB_SOURCES: Record<string, MediaExternalRating['source']> = {
   Metacritic: 'metacritic',
 }
 
-async function readJson<T>(provider: string, url: URL | string, init: RequestInit = {}): Promise<T> {
+async function readJson<T>(
+  provider: string,
+  url: URL | string,
+  init: RequestInit = {},
+  metadataOrigin?: string,
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(url, {
@@ -56,7 +61,7 @@ async function readJson<T>(provider: string, url: URL | string, init: RequestIni
   } catch (cause) {
     throw new ResourceUpstreamError(`${provider} request failed.`, { cause })
   }
-  await throwIfMetadataBusy(response)
+  await throwIfMetadataBusy(response, url, metadataOrigin)
   if (!response.ok) {
     const body = await response.text().catch(() => '')
     throw new ResourceUpstreamError(`${provider} request failed: ${response.status}${errorDetail(body)}`)
@@ -82,10 +87,10 @@ function addonUrl(target: AddonTarget, path: string, keyParam: string): URL {
   return url
 }
 
-export async function readOmdbRatings(target: AddonTarget, imdbId: string) {
+export async function readOmdbRatings(target: AddonTarget, imdbId: string, metadataOrigin?: string) {
   const url = addonUrl(target, '', 'apikey')
   url.searchParams.set('i', imdbId)
-  const payload = await readJson<OmdbResponse>('OMDb', url)
+  const payload = await readJson<OmdbResponse>('OMDb', url, {}, metadataOrigin)
   if (payload.Response === 'False') throw new ResourceUpstreamError(`OMDb: ${payload.Error || 'no answer'}`)
   const ratings = (payload.Ratings ?? []).flatMap((rating): MediaExternalRating[] => {
     const source = rating.Source ? OMDB_SOURCES[rating.Source] : undefined
@@ -108,8 +113,18 @@ const MDBLIST_SOURCES: Record<string, { source: MediaExternalRating['source']; f
   trakt: { source: 'trakt', format: (value) => `${value}%` },
 }
 
-export async function readMdblistRatings(target: AddonTarget, kind: 'movie' | 'show', imdbId: string) {
-  const payload = await readJson<MdblistResponse>('MDBList', addonUrl(target, `imdb/${kind}/${imdbId}`, 'apikey'))
+export async function readMdblistRatings(
+  target: AddonTarget,
+  kind: 'movie' | 'show',
+  imdbId: string,
+  metadataOrigin?: string,
+) {
+  const payload = await readJson<MdblistResponse>(
+    'MDBList',
+    addonUrl(target, `imdb/${kind}/${imdbId}`, 'apikey'),
+    {},
+    metadataOrigin,
+  )
   const ratings = (payload.ratings ?? []).flatMap((rating): MediaExternalRating[] => {
     const known = rating.source ? MDBLIST_SOURCES[rating.source] : undefined
     if (!known || rating.value === null || rating.value === undefined) return []
@@ -120,12 +135,17 @@ export async function readMdblistRatings(target: AddonTarget, kind: 'movie' | 's
   return { title: payload.title || null, ratings }
 }
 
-export async function readFanartLogo(target: AddonTarget, title: FanartTitle, language: string | null) {
+export async function readFanartLogo(
+  target: AddonTarget,
+  title: FanartTitle,
+  language: string | null,
+  metadataOrigin?: string,
+) {
   const path = title.kind === 'movie' ? `movies/${title.tmdbId}` : `tv/${encodeURIComponent(title.tvdbId)}`
   const url = addonUrl(target, path, 'api_key')
   let payload: Record<string, FanartImage[] | undefined>
   try {
-    payload = await readJson('fanart.tv', url)
+    payload = await readJson('fanart.tv', url, {}, metadataOrigin)
   } catch (error) {
     // fanart.tv answers 404 for a title it has no art for.
     if (error instanceof ResourceUpstreamError && error.message.includes(': 404')) return null
@@ -142,11 +162,11 @@ export async function readFanartLogo(target: AddonTarget, title: FanartTitle, la
  * What fanart.tv has of a music artist (by MusicBrainz id): the most liked wide background, 4K
  * first, and the most liked square photo. Each is null when fanart.tv has none.
  */
-export async function readFanartArtist(target: AddonTarget, artistMbid: string) {
+export async function readFanartArtist(target: AddonTarget, artistMbid: string, metadataOrigin?: string) {
   const url = addonUrl(target, `music/${encodeURIComponent(artistMbid)}`, 'api_key')
   let payload: Record<string, FanartImage[] | undefined>
   try {
-    payload = await readJson('fanart.tv', url)
+    payload = await readJson('fanart.tv', url, {}, metadataOrigin)
   } catch (error) {
     if (error instanceof ResourceUpstreamError && error.message.includes(': 404')) {
       return { backgroundUrl: null, photoUrl: null }
@@ -195,7 +215,11 @@ function toBangumiSubject(payload: BangumiSubjectResponse): BangumiSubject | nul
 }
 
 /** The first anime Bangumi finds by this name. AirMeta takes the search as a GET, Bangumi as a POST. */
-export async function searchBangumi(target: BangumiTarget, name: string): Promise<BangumiSubject | null> {
+export async function searchBangumi(
+  target: BangumiTarget,
+  name: string,
+  metadataOrigin?: string,
+): Promise<BangumiSubject | null> {
   const url = new URL(`${target.baseUrl}/v0/search/subjects`)
   url.searchParams.set('limit', '1')
   // Type 2 is anime.
@@ -209,25 +233,38 @@ export async function searchBangumi(target: BangumiTarget, name: string): Promis
     url.searchParams.set('type', '2')
     init = {}
   }
-  const payload = await readJson<{ data?: BangumiSubjectResponse[] }>('Bangumi', url, init)
+  const payload = await readJson<{ data?: BangumiSubjectResponse[] }>('Bangumi', url, init, metadataOrigin)
   const first = payload.data?.[0]
   return first ? toBangumiSubject(first) : null
 }
 
-export async function readBangumiSubject(target: BangumiTarget, id: number): Promise<BangumiSubject> {
-  const payload = await readJson<BangumiSubjectResponse>('Bangumi', `${target.baseUrl}/v0/subjects/${id}`, {
-    headers: { 'User-Agent': BANGUMI_USER_AGENT },
-  })
+export async function readBangumiSubject(
+  target: BangumiTarget,
+  id: number,
+  metadataOrigin?: string,
+): Promise<BangumiSubject> {
+  const payload = await readJson<BangumiSubjectResponse>(
+    'Bangumi',
+    `${target.baseUrl}/v0/subjects/${id}`,
+    {
+      headers: { 'User-Agent': BANGUMI_USER_AGENT },
+    },
+    metadataOrigin,
+  )
   const subject = toBangumiSubject(payload)
   if (!subject) throw new ResourceUpstreamError('Bangumi returned no subject.')
   return subject
 }
 
-export const metadataAddonsProvider: MetadataAddonsProvider = {
-  omdbRatings: readOmdbRatings,
-  fanartLogo: readFanartLogo,
-  fanartArtist: readFanartArtist,
-  mdblistRatings: readMdblistRatings,
-  bangumiSearch: searchBangumi,
-  bangumiSubject: readBangumiSubject,
+export function createMetadataAddonsProvider(metadataOrigin?: string): MetadataAddonsProvider {
+  return {
+    omdbRatings: (target, id) => readOmdbRatings(target, id, metadataOrigin),
+    fanartLogo: (target, title, language) => readFanartLogo(target, title, language, metadataOrigin),
+    fanartArtist: (target, id) => readFanartArtist(target, id, metadataOrigin),
+    mdblistRatings: (target, kind, id) => readMdblistRatings(target, kind, id, metadataOrigin),
+    bangumiSearch: (target, name) => searchBangumi(target, name, metadataOrigin),
+    bangumiSubject: (target, id) => readBangumiSubject(target, id, metadataOrigin),
+  }
 }
+
+export const metadataAddonsProvider = createMetadataAddonsProvider()

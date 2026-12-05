@@ -23,6 +23,7 @@ function memoryRepo(initial: Partial<Record<InstanceSettingKey, string>> = {}) {
     async set(key, value) {
       values.set(key, value)
     },
+    async extendMetadataCooldown() {},
     async delete(keys) {
       for (const key of keys) values.delete(key)
     },

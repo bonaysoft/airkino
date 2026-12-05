@@ -41,11 +41,11 @@ function fixture() {
     ),
   )
   const getMany = vi.fn(async (): Promise<Record<string, string>> => ({}))
-  const set = vi.fn()
+  const extendMetadataCooldown = vi.fn<Deps['instanceSettingsRepo']['extendMetadataCooldown']>()
   const deps = {
     titleSummariesRepo,
     defer: (job: () => Promise<void>) => jobs.push(job),
-    instanceSettingsRepo: { getMany, set },
+    instanceSettingsRepo: { getMany, extendMetadataCooldown },
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => origin },
     mediaProvider: { summaries },
@@ -64,7 +64,7 @@ function fixture() {
       listPage: async () => ({ rows: [...rows.values()], total: rows.size }),
     },
   } as unknown as Deps
-  return { deps, jobs, summaries, getMany, set }
+  return { deps, jobs, summaries, getMany, extendMetadataCooldown }
 }
 
 async function savedPage(deps: Deps) {
@@ -152,14 +152,16 @@ describe('persistent title summaries', () => {
   })
 
   it('stops background warm-up on a busy batch and preserves single-title errors', async () => {
-    const { deps, jobs, summaries, set } = fixture()
+    const { deps, jobs, summaries, extendMetadataCooldown } = fixture()
     const titles = Array.from({ length: 51 }, (_, index): TmdbTitleRef => ({ kind: 'movie', tmdbId: index + 1 }))
     const busy = new MetadataBusyError(60)
     summaries.mockResolvedValueOnce(titles.slice(0, 50).map(() => ({ status: 'rejected', reason: busy })))
     warmTitleSummaries(deps, titles, 'en-US')
     await jobs.shift()?.()
     expect(summaries).toHaveBeenCalledTimes(1)
-    expect(set).toHaveBeenCalledWith('metadata_busy_until', expect.any(String), expect.any(Number))
+    expect(extendMetadataCooldown).toHaveBeenCalledExactlyOnceWith(expect.any(Number), expect.any(Number))
+    const [until, now] = extendMetadataCooldown.mock.calls[0]
+    expect(until - now).toBe(60_000)
     summaries.mockResolvedValueOnce([{ status: 'rejected', reason: busy }])
     await expect(readTitleSummary(deps, source, ref)).rejects.toBe(busy)
     await expect(readTitleSummary(deps, source, ref)).resolves.toMatchObject({ id: 42 })

@@ -339,7 +339,7 @@ describe('calendar entries', () => {
     const instanceSettingsRepo = {
       getMany: async (keys: string[]) =>
         Object.fromEntries(keys.flatMap((key) => (stored.has(key) ? [[key, stored.get(key)]] : []))),
-      set: async (key: string, value: string) => void stored.set(key, value),
+      extendMetadataCooldown: async (until: number) => void stored.set('metadata_busy_until', String(until)),
     }
     const { deps } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
       'tv:1': schedule({

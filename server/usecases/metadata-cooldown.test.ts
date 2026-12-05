@@ -16,6 +16,9 @@ function settings(): { instanceSettingsRepo: InstanceSettingsRepo } {
       async set(key, value) {
         values.set(key, value)
       },
+      async extendMetadataCooldown(until) {
+        if (until > Number(values.get('metadata_busy_until') ?? 0)) values.set('metadata_busy_until', String(until))
+      },
       async delete(keys) {
         for (const key of keys) values.delete(key)
       },
@@ -32,6 +35,13 @@ describe("AirMeta's shared cooldown [spec: admin/background-yields-when-busy]", 
     await holdMetadataCooldown(deps, 30, now + 1_000)
     expect(await metadataCooldownUntil(deps, now + 60_000)).toBe(now + 120_000)
     expect(await metadataCooldownUntil(deps, now + 120_000)).toBeNull()
+  })
+
+  it('keeps the longer of two concurrent updates', async () => {
+    const deps = settings()
+    const now = 1_000_000
+    await Promise.all([holdMetadataCooldown(deps, 120, now), holdMetadataCooldown(deps, 30, now)])
+    expect(await metadataCooldownUntil(deps, now)).toBe(now + 120_000)
   })
 
   it('is held only by the busy error', async () => {

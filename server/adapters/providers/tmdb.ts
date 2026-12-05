@@ -249,12 +249,16 @@ const DEFAULT_WATCH_REGION = 'US'
 const GENRE_READS = Symbol('genreReads')
 type GenreReads = Map<string, Promise<MediaGenre[]>>
 
-type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth'> & { [GENRE_READS]?: GenreReads }
+type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth'> & {
+  [GENRE_READS]?: GenreReads
+  metadataOrigin?: string
+}
 
 function toTarget(input: TmdbClientTarget): TmdbClientTarget {
   return {
     baseUrl: normalizeBaseUrl(input.baseUrl || TMDB_API_BASE),
     auth: input.auth,
+    metadataOrigin: input.metadataOrigin,
     [GENRE_READS]: input[GENRE_READS],
   }
 }
@@ -450,7 +454,7 @@ async function getMediaSummariesBatch(
   return titles.map(({ kind, tmdbId }, index) => {
     const answer = answers[index]
     try {
-      if (answer?.status === 429) throw new MetadataBusyError(60)
+      if (answer?.retryAfterSeconds !== undefined) throw new MetadataBusyError(answer.retryAfterSeconds)
       if (answer?.status === 404) throw new UpstreamNotFoundError('TMDB request failed: 404')
       if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
         throw new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`)
@@ -619,7 +623,7 @@ export async function getCollection(
   } catch (cause) {
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
-  await throwIfMetadataBusy(response)
+  await throwIfMetadataBusy(response, url, target.metadataOrigin)
   if (response.status === 404) {
     await response.body?.cancel()
     return null
@@ -698,7 +702,7 @@ export async function getList(
     } catch (cause) {
       throw new ResourceUpstreamError('TMDB request failed.', { cause })
     }
-    await throwIfMetadataBusy(response)
+    await throwIfMetadataBusy(response, url, target.metadataOrigin)
     if (response.status === 404) return null
     if (!response.ok) throw new ResourceUpstreamError(`TMDB request failed: ${response.status}`)
     const payload = (await response.json()) as {
@@ -1193,7 +1197,7 @@ async function fetchTmdb(target: TmdbClientTarget, url: URL): Promise<Response> 
   } catch (cause) {
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
   }
-  await throwIfMetadataBusy(response)
+  await throwIfMetadataBusy(response, url, target.metadataOrigin)
 
   if (!response.ok) {
     await response.body?.cancel()
@@ -1638,11 +1642,22 @@ function formatRuntime(minutes: number): string {
  * TMDB for one request's dependencies: its callers share the genre-list reads under way, so a page
  * of results asks for each list once.
  */
-export function createTmdbMediaProvider(metadataCloud?: MetadataCloud): MediaProvider {
+export function createTmdbMediaProvider(metadataCloud?: MetadataCloud, metadataOrigin?: string): MediaProvider {
   const genreReads: GenreReads = new Map()
-  const withReads = <T extends TmdbClientTarget>(source: T): T => ({ ...source, [GENRE_READS]: genreReads })
+  const withReads = <T extends TmdbClientTarget>(source: T): T => ({
+    ...source,
+    [GENRE_READS]: genreReads,
+    metadataOrigin,
+  })
   return {
     ...tmdbMediaProvider,
+    season: (source, id, season) => tmdbMediaProvider.season(withReads(source), id, season),
+    searchPeople: (source, query) => tmdbMediaProvider.searchPeople(withReads(source), query),
+    schedule: (source, kind, id, range) => tmdbMediaProvider.schedule(withReads(source), kind, id, range),
+    imdbId: (source, kind, id) => tmdbMediaProvider.imdbId(withReads(source), kind, id),
+    findByImdbId: (source, id) => tmdbMediaProvider.findByImdbId(withReads(source), id),
+    list: (source, id) => tmdbMediaProvider.list(withReads(source), id),
+    probe: (source) => tmdbMediaProvider.probe(withReads(source)),
     search: (source, query) => tmdbMediaProvider.search(withReads(source), query),
     searchPage: (source, input) => tmdbMediaProvider.searchPage(withReads(source), input),
     chartPage: (source, input) => tmdbMediaProvider.chartPage(withReads(source), input),
@@ -1659,7 +1674,7 @@ export function createTmdbMediaProvider(metadataCloud?: MetadataCloud): MediaPro
       ) {
         return getMediaSummariesBatch(metadataCloud, source, titles)
       }
-      return Promise.allSettled(titles.map(({ kind, tmdbId }) => getCardSummary(source, kind, tmdbId)))
+      return Promise.allSettled(titles.map(({ kind, tmdbId }) => getCardSummary(withReads(source), kind, tmdbId)))
     },
     details: (source, kind, id, watchRegion) => tmdbMediaProvider.details(withReads(source), kind, id, watchRegion),
     collection: (source, id) => tmdbMediaProvider.collection(withReads(source), id),
@@ -1675,7 +1690,7 @@ export function createTmdbMediaProvider(metadataCloud?: MetadataCloud): MediaPro
         return getMediaSchedulesBatch(metadataCloud, source.language, reads)
       }
       return Promise.allSettled(
-        reads.map(({ kind, id, range }) => getMediaSchedule(source, kind, id, range, source.language)),
+        reads.map(({ kind, id, range }) => getMediaSchedule(withReads(source), kind, id, range, source.language)),
       )
     },
   }
@@ -1701,9 +1716,10 @@ export const tmdbMediaProvider: MediaProvider = {
   findByImdbId: (source, imdbId) => findByImdbId(source, imdbId),
   list: (source, id) => getList(source, id),
   async probe(target) {
-    const { baseUrl, auth } = toTarget(target)
-    const response = await fetch(`${baseUrl}/configuration`, tmdbRequestOptions(auth?.apiKey))
-    await throwIfMetadataBusy(response)
+    const { baseUrl, auth, metadataOrigin } = toTarget(target)
+    const url = `${baseUrl}/configuration`
+    const response = await fetch(url, tmdbRequestOptions(auth?.apiKey))
+    await throwIfMetadataBusy(response, url, metadataOrigin)
     if (!response.ok) throw new Error(`TMDB request failed: ${response.status}`)
   },
 }

@@ -21,25 +21,25 @@ import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
 import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
-import { musicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
+import { createMusicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
 import { aniZipEpisodes } from './adapters/providers/anizip'
 import { createAppleMusicCharts } from './adapters/providers/apple-music-charts'
 import { artistProfileProvider } from './adapters/providers/artist-profile'
 import { bookAddonsProvider } from './adapters/providers/book-addons'
-import { openLibraryBookProvider } from './adapters/providers/books'
+import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
 import { createDeezerCharts } from './adapters/providers/deezer-charts'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createKworbCharts } from './adapters/providers/kworb-charts'
-import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
-import { airMetaNovels, createAirMetaNovelChapterLists } from './adapters/providers/novels'
+import { createMetadataAddonsProvider } from './adapters/providers/metadata-addons'
+import { createAirMetaNovelChapterLists, createAirMetaNovels } from './adapters/providers/novels'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
-import { tvmazeAirTimes } from './adapters/providers/tvmaze'
+import { createTvmazeAirTimes } from './adapters/providers/tvmaze'
 import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
 import { createAccounts } from './adapters/repos/accounts'
 import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
@@ -149,6 +149,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     cacheListing: config.metadataListingCache !== false,
     onBusy: (seconds) => holdMetadataCooldown({ instanceSettingsRepo }, seconds, Date.now()),
   })
+  const metadataAddons = createMetadataAddonsProvider(config.metadataOrigin)
   const musicArtwork = createDeezerArtwork(metadataCloud)
   const metadataSettingsRepo = createMetadataSettingsRepo(db, env.connectorCredentialsSecret)
   const mailer =
@@ -268,18 +269,18 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
     mediaSourcesRepo: createMediaSourcesRepo(db),
     metadataSettingsRepo,
-    metadataAddons: metadataAddonsProvider,
+    metadataAddons,
     metadataCloud,
     downloaderGateways,
     indexerGateways,
-    mediaProvider: createTmdbMediaProvider(metadataCloud),
-    bookProvider: openLibraryBookProvider,
+    mediaProvider: createTmdbMediaProvider(metadataCloud, config.metadataOrigin),
+    bookProvider: createOpenLibraryBookProvider(config.metadataOrigin),
     bookAddons: bookAddonsProvider,
-    musicProvider: withMusicArtwork(musicBrainzMusicProvider, {
+    musicProvider: withMusicArtwork(createMusicBrainzMusicProvider(config.metadataOrigin), {
       metadataCloud,
       musicArtwork,
       metadataSettingsRepo,
-      metadataAddons: metadataAddonsProvider,
+      metadataAddons,
     }),
     artistProfile: artistProfileProvider,
     musicArtwork,
@@ -288,8 +289,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     spotifyCharts: createKworbCharts(metadataCloud),
     musicIds: createAirMetaMusicIds(metadataCloud),
     bookIds: createAirMetaBookIds(metadataCloud),
-    airTimes: tvmazeAirTimes,
-    novelProvider: airMetaNovels,
+    airTimes: createTvmazeAirTimes(config.metadataOrigin),
+    novelProvider: createAirMetaNovels(config.metadataOrigin),
     novelCatalogue: createNovelCatalogue(env.AIRMETA_NOVELS),
     novelChapterLists: createAirMetaNovelChapterLists(metadataCloud),
     novelFollowsRepo: createNovelFollowsRepo(db),

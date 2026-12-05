@@ -116,8 +116,9 @@ export async function searchBooks(
   page = 1,
   pageSize = 20,
   base = OPEN_LIBRARY_DIRECT_BASE,
+  metadataOrigin?: string,
 ): Promise<ResourcePage<BookSearchItem>> {
-  return searchWorks(base, { q: query }, page, pageSize)
+  return searchWorks(base, { q: query }, page, pageSize, metadataOrigin)
 }
 
 /** Search works by keyword (`q`), by author name (`author`) or by author id (`authorKey`); an author's most-edited first. */
@@ -126,6 +127,7 @@ async function searchWorks(
   filter: { q: string } | { author: string } | { authorKey: string; order?: 'editions' | 'newest' },
   page: number,
   pageSize: number,
+  metadataOrigin?: string,
 ): Promise<ResourcePage<BookSearchItem>> {
   const url = new URL(`${base}/search.json`)
   if ('q' in filter) url.searchParams.set('q', filter.q)
@@ -139,7 +141,7 @@ async function searchWorks(
   url.searchParams.set('limit', String(pageSize))
   url.searchParams.set('page', String(page))
 
-  const payload = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, { notFoundStatus: 502 })
+  const payload = await fetchOpenLibraryJson<OpenLibrarySearchResponse>(url, { notFoundStatus: 502, metadataOrigin })
   if (payload.docs !== undefined && !Array.isArray(payload.docs)) {
     throw new BookProviderError('Open Library search response has invalid docs.', 502)
   }
@@ -153,16 +155,17 @@ async function searchWorks(
 export async function discoverBooks(
   input: BookDiscoveryInput,
   base = OPEN_LIBRARY_DIRECT_BASE,
+  metadataOrigin?: string,
 ): Promise<ResourcePage<BookSearchItem>> {
   if (input.mode === 'author' && input.author) {
-    return searchWorks(base, { author: input.author }, input.page, input.pageSize)
+    return searchWorks(base, { author: input.author }, input.page, input.pageSize, metadataOrigin)
   }
   if (input.mode === 'subject' && input.subject) {
     const url = new URL(`${base}/subjects/${encodeURIComponent(input.subject)}.json`)
     url.searchParams.set('limit', String(input.pageSize))
     url.searchParams.set('offset', String((input.page - 1) * input.pageSize))
 
-    const payload = await fetchOpenLibraryJson<OpenLibrarySubjectResponse>(url, { notFoundStatus: 502 })
+    const payload = await fetchOpenLibraryJson<OpenLibrarySubjectResponse>(url, { notFoundStatus: 502, metadataOrigin })
     if (payload.works !== undefined && !Array.isArray(payload.works)) {
       throw new BookProviderError('Open Library subject response has invalid works.', 502)
     }
@@ -180,7 +183,7 @@ export async function discoverBooks(
   url.searchParams.set('limit', String(input.pageSize))
   url.searchParams.set('page', String(input.page))
 
-  const payload = await fetchOpenLibraryJson<OpenLibraryTrendingResponse>(url, { notFoundStatus: 502 })
+  const payload = await fetchOpenLibraryJson<OpenLibraryTrendingResponse>(url, { notFoundStatus: 502, metadataOrigin })
   if (payload.works !== undefined && !Array.isArray(payload.works)) {
     throw new BookProviderError('Open Library trending response has invalid works.', 502)
   }
@@ -188,22 +191,30 @@ export async function discoverBooks(
   return toResourcePage(results, input.page, input.pageSize)
 }
 
-export async function getBookDetails(mediaKey: string, base = OPEN_LIBRARY_DIRECT_BASE): Promise<BookDetails> {
+export async function getBookDetails(
+  mediaKey: string,
+  base = OPEN_LIBRARY_DIRECT_BASE,
+  metadataOrigin?: string,
+): Promise<BookDetails> {
   const key = parseBookMediaKey(mediaKey)
   if (!key) throw new BookProviderError(`Unsupported book media key: ${mediaKey}`, 400)
 
   if (key.provider === 'isbn') {
-    const edition = await fetchOpenLibraryJson<OpenLibraryEditionResponse>(`${base}/isbn/${key.id}.json`)
-    return toBookDetailsFromEdition(base, key.id, edition)
+    const edition = await fetchOpenLibraryJson<OpenLibraryEditionResponse>(`${base}/isbn/${key.id}.json`, {
+      metadataOrigin,
+    })
+    return toBookDetailsFromEdition(base, key.id, edition, metadataOrigin)
   }
 
   if (key.resourceType === 'edition') {
-    const edition = await fetchOpenLibraryJson<OpenLibraryEditionResponse>(`${base}/books/${key.id}.json`)
-    return toBookDetailsFromEdition(base, null, edition)
+    const edition = await fetchOpenLibraryJson<OpenLibraryEditionResponse>(`${base}/books/${key.id}.json`, {
+      metadataOrigin,
+    })
+    return toBookDetailsFromEdition(base, null, edition, metadataOrigin)
   }
 
-  const work = await fetchOpenLibraryJson<OpenLibraryWorkResponse>(`${base}/works/${key.id}.json`)
-  return toBookDetailsFromWork(base, work)
+  const work = await fetchOpenLibraryJson<OpenLibraryWorkResponse>(`${base}/works/${key.id}.json`, { metadataOrigin })
+  return toBookDetailsFromWork(base, work, metadataOrigin)
 }
 
 function parseBookMediaKey(mediaKey: string): BookMediaKey | null {
@@ -223,6 +234,7 @@ async function toBookDetailsFromEdition(
   base: string,
   requestedIsbn: string | null,
   edition: OpenLibraryEditionResponse,
+  metadataOrigin?: string,
 ): Promise<BookDetails> {
   const editionId = parseOpenLibraryId(edition.key, 'edition')
   if (!editionId || !edition.title)
@@ -233,11 +245,12 @@ async function toBookDetailsFromEdition(
     workId
       ? fetchOpenLibraryJson<OpenLibraryWorkResponse>(`${base}/works/${workId}.json`, {
           notFoundStatus: 502,
+          metadataOrigin,
         })
       : null,
-    listAuthors(base, edition.authors?.map((author) => author.key) ?? []),
+    listAuthors(base, edition.authors?.map((author) => author.key) ?? [], metadataOrigin),
   ])
-  const editions = workId ? await listWorkEditions(base, workId) : [edition]
+  const editions = workId ? await listWorkEditions(base, workId, metadataOrigin) : [edition]
   const isbnCandidates = uniqueStrings([
     ...(requestedIsbn ? [requestedIsbn] : []),
     ...getEditionIsbns(edition),
@@ -276,13 +289,17 @@ async function toBookDetailsFromEdition(
   }
 }
 
-async function toBookDetailsFromWork(base: string, work: OpenLibraryWorkResponse): Promise<BookDetails> {
+async function toBookDetailsFromWork(
+  base: string,
+  work: OpenLibraryWorkResponse,
+  metadataOrigin?: string,
+): Promise<BookDetails> {
   const workId = parseOpenLibraryId(work.key, 'work')
   if (!workId || !work.title) throw new BookProviderError('Open Library work response is missing required fields.', 502)
 
   const [authors, editions] = await Promise.all([
-    listAuthors(base, work.authors?.map((author) => author.author?.key) ?? []),
-    listWorkEditions(base, workId),
+    listAuthors(base, work.authors?.map((author) => author.author?.key) ?? [], metadataOrigin),
+    listWorkEditions(base, workId, metadataOrigin),
   ])
   const isbnCandidates = uniqueStrings(editions.flatMap(getEditionIsbns))
   const editionKeys = uniqueStrings(editions.map((edition) => parseOpenLibraryId(edition.key, 'edition') ?? ''))
@@ -371,10 +388,14 @@ function toResourcePage<T>(results: T[], page: number, pageSize: number, totalRe
   }
 }
 
-async function listWorkEditions(base: string, workId: string): Promise<OpenLibraryEditionResponse[]> {
+async function listWorkEditions(
+  base: string,
+  workId: string,
+  metadataOrigin?: string,
+): Promise<OpenLibraryEditionResponse[]> {
   const url = new URL(`${base}/works/${workId}/editions.json`)
   url.searchParams.set('limit', '20')
-  const payload = await fetchOpenLibraryJson<OpenLibraryEditionsResponse>(url, { notFoundStatus: 502 })
+  const payload = await fetchOpenLibraryJson<OpenLibraryEditionsResponse>(url, { notFoundStatus: 502, metadataOrigin })
   if (payload.entries !== undefined && !Array.isArray(payload.entries)) {
     throw new BookProviderError('Open Library editions response has invalid entries.', 502)
   }
@@ -382,12 +403,17 @@ async function listWorkEditions(base: string, workId: string): Promise<OpenLibra
 }
 
 /** A work's authors, each with their Open Library id; two records with one name stay two authors. */
-async function listAuthors(base: string, keys: Array<string | undefined>): Promise<BookAuthorRef[]> {
+async function listAuthors(
+  base: string,
+  keys: Array<string | undefined>,
+  metadataOrigin?: string,
+): Promise<BookAuthorRef[]> {
   const authorIds = uniqueStrings(keys.map((key) => parseOpenLibraryId(key, 'author') ?? ''))
   const authors = await Promise.all(
     authorIds.map((id) =>
       fetchOpenLibraryJson<OpenLibraryAuthorResponse>(`${base}/authors/${id}.json`, {
         notFoundStatus: 502,
+        metadataOrigin,
       }),
     ),
   )
@@ -412,8 +438,8 @@ function searchAuthorRefs(doc: OpenLibrarySearchDoc): BookAuthorRef[] {
 }
 
 /** An Open Library author: who they are, their photo, and the Wikidata item that links them elsewhere. */
-async function getAuthor(base: string, id: string): Promise<OpenLibraryAuthor> {
-  const author = await fetchOpenLibraryJson<OpenLibraryAuthorResponse>(`${base}/authors/${id}.json`)
+async function getAuthor(base: string, id: string, metadataOrigin?: string): Promise<OpenLibraryAuthor> {
+  const author = await fetchOpenLibraryJson<OpenLibraryAuthorResponse>(`${base}/authors/${id}.json`, { metadataOrigin })
   const name = author.name?.trim() || author.personal_name?.trim()
   if (!name) throw new BookProviderError('Open Library author response is missing a name.', 502)
   const photo = author.photos?.find((value) => Number.isInteger(value) && value > 0)
@@ -432,7 +458,10 @@ async function getAuthor(base: string, id: string): Promise<OpenLibraryAuthor> {
   }
 }
 
-async function fetchOpenLibraryJson<T>(input: URL | string, options: { notFoundStatus?: 404 | 502 } = {}): Promise<T> {
+async function fetchOpenLibraryJson<T>(
+  input: URL | string,
+  options: { notFoundStatus?: 404 | 502; metadataOrigin?: string } = {},
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(input, { headers: { Accept: 'application/json' } })
@@ -440,7 +469,7 @@ async function fetchOpenLibraryJson<T>(input: URL | string, options: { notFoundS
     const message = error instanceof Error ? error.message : 'Network request failed.'
     throw new BookProviderError(`Open Library request failed: ${message}`, 502)
   }
-  await throwIfMetadataBusy(response)
+  await throwIfMetadataBusy(response, input, options.metadataOrigin)
 
   if (response.status === 404) {
     const status = options.notFoundStatus ?? 404
@@ -548,29 +577,33 @@ function uniqueStrings(values: Array<string | null | undefined>): string[] {
   return [...new Set(values.map((value) => value?.trim()).filter((value): value is string => Boolean(value)))]
 }
 
-export const openLibraryBookProvider: BookProvider = {
-  search: (source, query, page, pageSize) => searchBooks(query, page, pageSize, source.baseUrl),
-  discover: (source, input) => discoverBooks(input, source.baseUrl),
-  details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl),
-  author: (source, id) => getAuthor(source.baseUrl, id),
-  authorWorks: (source, id, page, pageSize, order) =>
-    searchWorks(source.baseUrl, { authorKey: id, order }, page, pageSize),
-  async probe(source) {
-    await searchBooks('the', 1, 1, source.baseUrl)
-  },
-  async editions(source, mediaKey, page, pageSize) {
-    const base = source.baseUrl
-    const key = parseBookMediaKey(mediaKey)
-    if (key?.provider !== 'openlibrary' || key.resourceType !== 'work') {
-      throw new BookProviderError('A book work identifier is required.', 400)
-    }
-    const url = new URL(`${base}/works/${key.id}/editions.json`)
-    url.searchParams.set('offset', String((page - 1) * pageSize))
-    url.searchParams.set('limit', String(pageSize))
-    const payload = await fetchOpenLibraryJson<OpenLibraryEditionsResponse>(url)
-    if (!Array.isArray(payload.entries) || !Number.isInteger(payload.size) || (payload.size as number) < 0) {
-      throw new BookProviderError('Open Library editions response is missing pagination metadata.', 502)
-    }
-    return toResourcePage(toEditionSummaries(payload.entries), page, pageSize, payload.size)
-  },
+export function createOpenLibraryBookProvider(metadataOrigin?: string): BookProvider {
+  return {
+    search: (source, query, page, pageSize) => searchBooks(query, page, pageSize, source.baseUrl, metadataOrigin),
+    discover: (source, input) => discoverBooks(input, source.baseUrl, metadataOrigin),
+    details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl, metadataOrigin),
+    author: (source, id) => getAuthor(source.baseUrl, id, metadataOrigin),
+    authorWorks: (source, id, page, pageSize, order) =>
+      searchWorks(source.baseUrl, { authorKey: id, order }, page, pageSize, metadataOrigin),
+    async probe(source) {
+      await searchBooks('the', 1, 1, source.baseUrl, metadataOrigin)
+    },
+    async editions(source, mediaKey, page, pageSize) {
+      const base = source.baseUrl
+      const key = parseBookMediaKey(mediaKey)
+      if (key?.provider !== 'openlibrary' || key.resourceType !== 'work') {
+        throw new BookProviderError('A book work identifier is required.', 400)
+      }
+      const url = new URL(`${base}/works/${key.id}/editions.json`)
+      url.searchParams.set('offset', String((page - 1) * pageSize))
+      url.searchParams.set('limit', String(pageSize))
+      const payload = await fetchOpenLibraryJson<OpenLibraryEditionsResponse>(url, { metadataOrigin })
+      if (!Array.isArray(payload.entries) || !Number.isInteger(payload.size) || (payload.size as number) < 0) {
+        throw new BookProviderError('Open Library editions response is missing pagination metadata.', 502)
+      }
+      return toResourcePage(toEditionSummaries(payload.entries), page, pageSize, payload.size)
+    },
+  }
 }
+
+export const openLibraryBookProvider = createOpenLibraryBookProvider()

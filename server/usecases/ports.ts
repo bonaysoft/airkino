@@ -719,6 +719,7 @@ export interface InstanceSettingsRepo {
   /** Stores the value unless the key has one already, and returns the value the key holds. */
   getOrInsert(key: InstanceSettingKey, value: string, now: number): Promise<string>
   set(key: InstanceSettingKey, value: string, now: number): Promise<void>
+  extendMetadataCooldown(until: number, now: number): Promise<void>
   delete(keys: InstanceSettingKey[]): Promise<void>
 }
 
@@ -1595,6 +1596,8 @@ export interface BookIdMap {
 export interface MetadataReadResult {
   status: number
   body: unknown
+  /** Present when AirMeta refused this read while busy. */
+  retryAfterSeconds?: number
 }
 
 /** An image found for a music album or artist: the full size and one for cards. */
@@ -3649,14 +3652,14 @@ export interface TraktGateway {
 
 export interface BackgroundTasksRepo {
   list(): Promise<(BackgroundTaskRun & { taskId: string })[]>
-  claim(taskId: string, run: BackgroundTaskRun, staleBefore: number): Promise<boolean>
+  claim(taskId: string, run: BackgroundTaskRun, staleBefore: number, previousRunId?: string): Promise<boolean>
   start(taskId: string, runId: string, now: number, staleBefore: number): Promise<boolean>
   finish(
     taskId: string,
     runId: string,
     expected: 'queued' | 'running',
     finishedAt: number,
-    failure: BackgroundTaskRun['failure'],
+    outcome: { status: 'succeeded' | 'failed' | 'deferred'; failure: BackgroundTaskRun['failure'] },
   ): Promise<void>
 }
 

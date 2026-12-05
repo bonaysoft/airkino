@@ -12,9 +12,9 @@ interface TvmazeEpisode {
 }
 
 /** The answer, or null when TVmaze did not answer in time; throws when AirMeta says it is busy. */
-async function get(url: string, init?: RequestInit): Promise<Response | null> {
+async function get(url: string, init: RequestInit, metadataOrigin?: string): Promise<Response | null> {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null)
-  if (response) await throwIfMetadataBusy(response)
+  if (response) await throwIfMetadataBusy(response, url, metadataOrigin)
   return response
 }
 
@@ -22,11 +22,15 @@ async function get(url: string, init?: RequestInit): Promise<Response | null> {
  * TVmaze's id for the series: its lookup answers with a redirect to the show, whose URL ends in
  * the id. TheTVDB is tried first, as TVmaze links more shows to it than to IMDb.
  */
-async function showId(baseUrl: string, ids: { tvdb: number | null; imdb: string | null }): Promise<string | null> {
+async function showId(
+  baseUrl: string,
+  ids: { tvdb: number | null; imdb: string | null },
+  metadataOrigin?: string,
+): Promise<string | null> {
   const queries = [ids.tvdb ? `thetvdb=${ids.tvdb}` : null, ids.imdb ? `imdb=${encodeURIComponent(ids.imdb)}` : null]
   for (const query of queries) {
     if (!query) continue
-    const response = await get(`${baseUrl}/lookup/shows?${query}`, { redirect: 'manual' })
+    const response = await get(`${baseUrl}/lookup/shows?${query}`, { redirect: 'manual' }, metadataOrigin)
     await response?.body?.cancel()
     const id = /\/shows\/(\d+)$/.exec(response?.headers.get('location') ?? '')?.[1]
     if (id) return id
@@ -34,22 +38,30 @@ async function showId(baseUrl: string, ids: { tvdb: number | null; imdb: string 
   return null
 }
 
-export const tvmazeAirTimes: AirTimeProvider = {
-  async airTimes(baseUrl, ids) {
-    const times = new Map<string, string>()
-    const id = await showId(baseUrl, ids)
-    if (!id) return times
-    const response = await get(`${baseUrl}/shows/${id}/episodes`, { headers: { Accept: 'application/json' } })
-    if (!response?.ok) {
-      await response?.body?.cancel()
-      return times
-    }
-    const episodes = (await response.json().catch(() => [])) as TvmazeEpisode[]
-    for (const episode of Array.isArray(episodes) ? episodes : []) {
-      if (episode.season && episode.number && episode.airstamp) {
-        times.set(episodeKey(episode.season, episode.number), new Date(episode.airstamp).toISOString())
+export function createTvmazeAirTimes(metadataOrigin?: string): AirTimeProvider {
+  return {
+    async airTimes(baseUrl, ids) {
+      const times = new Map<string, string>()
+      const id = await showId(baseUrl, ids, metadataOrigin)
+      if (!id) return times
+      const response = await get(
+        `${baseUrl}/shows/${id}/episodes`,
+        { headers: { Accept: 'application/json' } },
+        metadataOrigin,
+      )
+      if (!response?.ok) {
+        await response?.body?.cancel()
+        return times
       }
-    }
-    return times
-  },
+      const episodes = (await response.json().catch(() => [])) as TvmazeEpisode[]
+      for (const episode of Array.isArray(episodes) ? episodes : []) {
+        if (episode.season && episode.number && episode.airstamp) {
+          times.set(episodeKey(episode.season, episode.number), new Date(episode.airstamp).toISOString())
+        }
+      }
+      return times
+    },
+  }
 }
+
+export const tvmazeAirTimes = createTvmazeAirTimes()

@@ -71,7 +71,7 @@ it('queues known tasks once and records a dispatch failure', async () => {
     queue.enqueue.mock.calls[1][1],
     'queued',
     expect.any(Number),
-    'dispatch',
+    { status: 'failed', failure: 'dispatch' },
   )
 })
 
@@ -85,7 +85,10 @@ it('starts a queued run only while it can acquire it', async () => {
   await runManualTask(repo, execute, idle, task, trace)
   await runManualTask(repo, execute, idle, { ...task, taskId: 'missing' }, trace)
   expect(execute).toHaveBeenCalledExactlyOnceWith(task.taskId, 'manual', trace)
-  expect(repo.finish).toHaveBeenCalledExactlyOnceWith(task.taskId, task.runId, 'running', expect.any(Number), null)
+  expect(repo.finish).toHaveBeenCalledExactlyOnceWith(task.taskId, task.runId, 'running', expect.any(Number), {
+    status: 'succeeded',
+    failure: null,
+  })
 })
 
 it('continues sibling steps and later tasks after a scheduled failure', async () => {
@@ -101,9 +104,12 @@ it('continues sibling steps and later tasks after a scheduled failure', async ()
     expect.any(String),
     'running',
     expect.any(Number),
-    'execution',
+    { status: 'failed', failure: 'execution' },
   )
-  expect(repo.finish).toHaveBeenLastCalledWith('match-music', expect.any(String), 'running', expect.any(Number), null)
+  expect(repo.finish).toHaveBeenLastCalledWith('match-music', expect.any(String), 'running', expect.any(Number), {
+    status: 'succeeded',
+    failure: null,
+  })
   expect(repo.claim.mock.calls[0][1]).toMatchObject({ status: 'running', trigger: 'scheduled' })
 })
 
@@ -125,13 +131,10 @@ it('runs one repair job for the library, including unfinished scans', async () =
     'backfill-media-server-catalog',
     'recover-storage-scans',
   ])
-  expect(repo.finish).toHaveBeenCalledExactlyOnceWith(
-    'repair-library-index',
-    'run',
-    'running',
-    expect.any(Number),
-    null,
-  )
+  expect(repo.finish).toHaveBeenCalledExactlyOnceWith('repair-library-index', 'run', 'running', expect.any(Number), {
+    status: 'succeeded',
+    failure: null,
+  })
 })
 
 it('runs the recovery pass for the download queue on the maintenance schedule', async () => {
@@ -145,7 +148,7 @@ it('runs the recovery pass for the download queue on the maintenance schedule', 
     expect.any(String),
     'running',
     expect.any(Number),
-    null,
+    { status: 'succeeded', failure: null },
   )
 })
 
@@ -197,6 +200,9 @@ function instanceSettings(): InstanceSettingsRepo {
     async set(key, value) {
       values.set(key, value)
     },
+    async extendMetadataCooldown(until) {
+      if (until > Number(values.get('metadata_busy_until') ?? 0)) values.set('metadata_busy_until', String(until))
+    },
     async delete(keys) {
       for (const key of keys) values.delete(key)
     },
@@ -231,7 +237,12 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     await holdMetadataCooldown(settings, 60, now)
     for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
     for (const taskId of ['refresh-library-metadata', 'sync-external-libraries', 'match-music']) {
-      await runManualTask(repository(), execute, gate, { type: 'background_task', taskId, runId: 'run' }, trace())
+      const repo = repository()
+      await runManualTask(repo, execute, gate, { type: 'background_task', taskId, runId: 'run' }, trace())
+      expect(repo.finish).toHaveBeenCalledWith(taskId, 'run', 'running', expect.any(Number), {
+        status: 'deferred',
+        failure: null,
+      })
     }
     expect(airMetaReads).toEqual([])
     // Work that does not read AirMeta goes on.
@@ -241,6 +252,27 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     now += 60_000
     for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
     expect(new Set(airMetaReads)).toEqual(new Set(METADATA_STEPS))
+  })
+
+  it('revisits a deferred maintenance task on the next frequent pass', async () => {
+    const repo = repository()
+    const now = Date.now()
+    repo.list.mockResolvedValue([
+      {
+        taskId: 'refresh-library-metadata',
+        id: 'previous',
+        status: 'deferred',
+        trigger: 'scheduled',
+        queuedAt: now - 30 * 60_000,
+        startedAt: now - 30 * 60_000,
+        finishedAt: now - 29 * 60_000,
+        failure: null,
+      },
+    ])
+    const execute = vi.fn()
+    await runCronTasks(repo, execute, idle, 'frequent')
+    expect(execute).toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.any(Object))
+    expect(execute).not.toHaveBeenCalledWith('sync-connectors', 'maintenance', expect.any(Object))
   })
 
   it('stops reading AirMeta for the rest of a run once a step is told it is busy', async () => {
@@ -260,7 +292,10 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     )
     expect(execute.mock.calls.map(([step]) => step)).toEqual(['backfill-media-files', 'recover-storage-scans'])
     expect(await gate.until()).toBe(now + 120_000)
-    expect(repo.finish).toHaveBeenCalledWith('repair-library-index', 'run', 'running', expect.any(Number), 'execution')
+    expect(repo.finish).toHaveBeenCalledWith('repair-library-index', 'run', 'running', expect.any(Number), {
+      status: 'deferred',
+      failure: null,
+    })
   })
 })
 
