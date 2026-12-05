@@ -578,9 +578,9 @@ async function importLibraryEntries(
       budget -= 1
       const match = await matchImportedEntry(deps, entry, tmdb)
       const mediaKey = match ? buildTmdbMediaKey(match.kind, match.id) : null
-      const resolvedAt = new Date().toISOString()
-      await deps.importRefCache.put([{ ref, mediaKey }], resolvedAt)
-      resolution = { mediaKey, resolvedAt }
+      const saved = await deps.importRefCache.put([{ ref, mediaKey }], new Date().toISOString())
+      resolution = saved.get(ref)
+      if (!resolution) throw new Error(`Import resolution for ${ref} was not saved.`)
       resolutions.set(ref, resolution)
     }
     const title = resolution.mediaKey && parseTmdbMediaKey(resolution.mediaKey)

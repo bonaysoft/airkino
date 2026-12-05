@@ -3535,7 +3535,7 @@ export interface ImportRefResolution {
 export interface ImportRefCache {
   /** Missing refs are omitted; a null media key records a completed lookup with no match. */
   get(refs: readonly string[]): Promise<Map<string, ImportRefResolution>>
-  put(entries: Array<{ ref: string; mediaKey: string | null }>, now: string): Promise<void>
+  put(entries: Array<{ ref: string; mediaKey: string | null }>, now: string): Promise<Map<string, ImportRefResolution>>
 }
 
 /** One title of a fetched list, as the list's site identifies it. */

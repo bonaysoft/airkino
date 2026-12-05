@@ -140,7 +140,14 @@ function createSyncDeps(
         }),
       ),
     put: async (items, resolvedAt) => {
-      for (const { ref, mediaKey } of items) cache.set(ref, { mediaKey, resolvedAt })
+      const saved = new Map<string, ImportRefResolution>()
+      for (const { ref, mediaKey } of items) {
+        const resolution = cache.get(ref)
+        const next = resolution?.mediaKey ? resolution : { mediaKey, resolvedAt }
+        cache.set(ref, next)
+        saved.set(ref, next)
+      }
+      return saved
     },
   }
   const deps = {
@@ -296,6 +303,20 @@ describe('syncConnector', () => {
 
     expect(result).toMatchObject({ imported: 0, unmatched: 1 })
     expect(inserted).toEqual([])
+  })
+
+  it('uses the match another sync saved while this one was searching', async () => {
+    const { deps, search, inserted } = createSyncDeps(
+      [{ sourceId: 'd1', status: 'wish', title: 'Film', aliases: [], year: '2020', markedAt: null }],
+      {},
+    )
+    search.mockImplementationOnce(async () => {
+      await deps.importRefCache.put([{ ref: 'douban:d1', mediaKey: 'tmdb:movie:11' }], new Date().toISOString())
+      return [mediaItem(22, 'Film')]
+    })
+
+    await expect(syncConnector(deps, env, 'user-1', 'connector-1')).resolves.toMatchObject({ imported: 1 })
+    expect(inserted.map((record) => record.mediaKey)).toEqual(['tmdb:movie:11'])
   })
 
   it('retries a Douban miss after 30 days and keeps the recovered match', async () => {
