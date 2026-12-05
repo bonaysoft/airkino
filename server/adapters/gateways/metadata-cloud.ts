@@ -6,9 +6,9 @@ import type {
   MetadataReadResult,
 } from '@server/usecases/ports'
 import { MetadataBusyError } from '@server/usecases/resource-errors'
+import { AIRMETA_ORIGIN, type MetadataDestination } from './airmeta-transport'
 
-/** AirMeta, the public metadata mirror every Airkino instance uses for proxy connections. */
-export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
+export { AIRMETA_ORIGIN } from './airmeta-transport'
 
 /** Every provider Airkino may read through AirMeta; each must have a row on the Sources page. */
 export const PROVIDER_IDS: readonly MetadataProviderId[] = [
@@ -59,8 +59,9 @@ export function metadataBusyError(response: Response): MetadataBusyError | null 
 export async function throwIfMetadataBusy(
   response: Response,
   requestUrl: URL | string,
-  origin = AIRMETA_ORIGIN,
+  destination: MetadataDestination = AIRMETA_ORIGIN,
 ): Promise<void> {
+  const origin = typeof destination === 'string' ? destination : destination.origin
   const busy = metadataBusyError(response)
   if (!busy || new URL(response.url || requestUrl).origin !== origin) return
   await response.body?.cancel()

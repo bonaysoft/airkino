@@ -1,3 +1,4 @@
+import { fetchMetadata, type MetadataDestination } from '@server/adapters/gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type {
   AddonTarget,
@@ -49,11 +50,11 @@ async function readJson<T>(
   provider: string,
   url: URL | string,
   init: RequestInit = {},
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch(url, {
+    response = await fetchMetadata(metadataOrigin, url, {
       ...init,
       headers: { Accept: 'application/json', ...init.headers },
       signal: AbortSignal.timeout(10_000),
@@ -87,7 +88,7 @@ function addonUrl(target: AddonTarget, path: string, keyParam: string): URL {
   return url
 }
 
-export async function readOmdbRatings(target: AddonTarget, imdbId: string, metadataOrigin?: string) {
+export async function readOmdbRatings(target: AddonTarget, imdbId: string, metadataOrigin?: MetadataDestination) {
   const url = addonUrl(target, '', 'apikey')
   url.searchParams.set('i', imdbId)
   const payload = await readJson<OmdbResponse>('OMDb', url, {}, metadataOrigin)
@@ -117,7 +118,7 @@ export async function readMdblistRatings(
   target: AddonTarget,
   kind: 'movie' | 'show',
   imdbId: string,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ) {
   const payload = await readJson<MdblistResponse>(
     'MDBList',
@@ -139,7 +140,7 @@ export async function readFanartLogo(
   target: AddonTarget,
   title: FanartTitle,
   language: string | null,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ) {
   const path = title.kind === 'movie' ? `movies/${title.tmdbId}` : `tv/${encodeURIComponent(title.tvdbId)}`
   const url = addonUrl(target, path, 'api_key')
@@ -191,7 +192,7 @@ function toBangumiSubject(payload: BangumiSubjectResponse): BangumiSubject | nul
 export async function searchBangumi(
   target: BangumiTarget,
   name: string,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<BangumiSubject | null> {
   const url = new URL(`${target.baseUrl}/v0/search/subjects`)
   url.searchParams.set('limit', '1')
@@ -215,7 +216,7 @@ export async function searchBangumi(
 export async function readBangumiSubject(
   target: BangumiTarget,
   id: number,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<BangumiSubject> {
   const payload = await readJson<BangumiSubjectResponse>(
     'Bangumi',
@@ -230,7 +231,7 @@ export async function readBangumiSubject(
   return subject
 }
 
-export function createMetadataAddonsProvider(metadataOrigin?: string): MetadataAddonsProvider {
+export function createMetadataAddonsProvider(metadataOrigin?: MetadataDestination): MetadataAddonsProvider {
   return {
     omdbRatings: (target, id) => readOmdbRatings(target, id, metadataOrigin),
     fanartLogo: (target, title, language) => readFanartLogo(target, title, language, metadataOrigin),

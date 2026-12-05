@@ -40,7 +40,7 @@ const LIBRARY_STORAGE_ID = 'airkino'
  */
 const COLLECTION_PLUGINS = ['tmdb-boxsets', 'smart-collections'] as const
 
-export function createMediaServerCatalog(db: Db): MediaServerCatalog {
+export function createMediaServerCatalog(db: Db, fetchFn?: typeof fetch): MediaServerCatalog {
   // TMDB answers are reused across the files of one request or queue message, such as the
   // episodes of a series.
   const cache = new MemoryCache()
@@ -53,6 +53,7 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
       baseUrl: source.baseUrl,
       language: source.language,
       cache,
+      fetchFn,
     })
     return { tmdb, catalog: new MediaCatalog(db, tmdb, plugins) }
   }
@@ -294,7 +295,13 @@ export function createMediaServerCatalog(db: Db): MediaServerCatalog {
         if (!catalog?.at || (rebuilt?.at && rebuilt.at >= catalog.at)) return false
       }
       const tmdb = source
-        ? new TmdbClient({ apiKey: source.auth?.apiKey, baseUrl: source.baseUrl, language: source.language, cache })
+        ? new TmdbClient({
+            apiKey: source.auth?.apiKey,
+            baseUrl: source.baseUrl,
+            language: source.language,
+            cache,
+            fetchFn,
+          })
         : new TmdbClient({ cache })
       const turnedOff = new Set(
         (

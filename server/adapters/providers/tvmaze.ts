@@ -1,3 +1,4 @@
+import { fetchMetadata, type MetadataDestination } from '@server/adapters/gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import { episodeKey } from '@server/domain/calendar'
 import type { AirTimeProvider } from '@server/usecases/ports'
@@ -12,8 +13,10 @@ interface TvmazeEpisode {
 }
 
 /** The answer, or null when TVmaze did not answer in time; throws when AirMeta says it is busy. */
-async function get(url: string, init: RequestInit, metadataOrigin?: string): Promise<Response | null> {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null)
+async function get(url: string, init: RequestInit, metadataOrigin?: MetadataDestination): Promise<Response | null> {
+  const response = await fetchMetadata(metadataOrigin, url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(
+    () => null,
+  )
   if (response) await throwIfMetadataBusy(response, url, metadataOrigin)
   return response
 }
@@ -25,7 +28,7 @@ async function get(url: string, init: RequestInit, metadataOrigin?: string): Pro
 async function showId(
   baseUrl: string,
   ids: { tvdb: number | null; imdb: string | null },
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<string | null> {
   const queries = [ids.tvdb ? `thetvdb=${ids.tvdb}` : null, ids.imdb ? `imdb=${encodeURIComponent(ids.imdb)}` : null]
   for (const query of queries) {
@@ -38,7 +41,7 @@ async function showId(
   return null
 }
 
-export function createTvmazeAirTimes(metadataOrigin?: string): AirTimeProvider {
+export function createTvmazeAirTimes(metadataOrigin?: MetadataDestination): AirTimeProvider {
   return {
     async airTimes(baseUrl, ids) {
       const times = new Map<string, string>()
