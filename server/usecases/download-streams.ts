@@ -194,7 +194,9 @@ export async function openDownloadStream(
   // The first piece is waited for before the response starts, so a piece that
   // never arrives is a clear error instead of a body that breaks off.
   const [first] = slices
+  console.log('MEDIA start', range.start, first?.piece)
   if (first) await ensurePiece(deps, download, file, layout, first.piece, timing)
+  console.log('MEDIA ready', range.start, first?.piece)
 
   const length = range.end - range.start + 1
   const { readable, writable } = new FixedLengthStream(length)
@@ -207,6 +209,7 @@ export async function openDownloadStream(
     () => Promise.reject(new PlayerLeftError()),
   )
   playerLeft.catch(() => {
+    console.log('MEDIA left', range.start)
     gone = true
   })
   const left = () => gone
@@ -302,6 +305,7 @@ async function ensurePiece(
   // waits keeps the position among the few the agent fetches.
   for (;;) {
     const remaining = deadline - Date.now()
+    console.log('MEDIA want', piece)
     const result = await requireHub(deps).waitForPiece(download.downloaderId, {
       downloadId: download.id,
       fileIdx: file.fileIdx,

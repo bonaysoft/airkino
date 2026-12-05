@@ -42,6 +42,16 @@ test('a user plays a download while it downloads and seeks to a part not downloa
   const agentLog: string[] = []
   let indexerId: string | undefined
   try {
+    page.on('request', (request) => {
+      if (request.url().endsWith('/stream')) console.log('MEDIA request', request.headers().range)
+    })
+    page.on('response', (response) => {
+      if (response.url().endsWith('/stream'))
+        console.log('MEDIA response', response.status(), response.headers()['content-range'])
+    })
+    page.on('requestfailed', (request) => {
+      if (request.url().endsWith('/stream')) console.log('MEDIA failed', request.headers().range, request.failure())
+    })
     await signIn(page)
     await ensurePro(page)
     const api = page.request
@@ -122,6 +132,22 @@ test('a user plays a download while it downloads and seeks to a part not downloa
       .toBeGreaterThan(target + 1)
     await expect(page.getByRole('alert')).toHaveCount(0)
   } catch (error) {
+    console.log(
+      'MEDIA final',
+      await page
+        .locator('video')
+        .evaluate((v: HTMLVideoElement) => ({
+          seeking: v.seeking,
+          paused: v.paused,
+          readyState: v.readyState,
+          networkState: v.networkState,
+          error: v.error?.message,
+          buffered: Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i), v.buffered.end(i)]),
+        }))
+        .catch(() => null),
+      'pieces',
+      [...seeder.requested],
+    )
     if (agentLog.length) console.error(`--- agent log ---\n${agentLog.join('')}`)
     throw error
   } finally {
