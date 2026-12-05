@@ -185,9 +185,9 @@ jobs:
           - group: streaming
             only: stremio-live-stream,stream-while-downloading,z-download-live
           - group: library
-            only: download-nodes,music-album
+            only: download-nodes,music-album,book-address
           - group: books
-            only: book-reader,search-mobile,book-address
+            only: book-reader,search-mobile
           - group: rest
             exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album,book-reader,search-mobile,book-address
     env:
