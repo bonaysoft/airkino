@@ -78,6 +78,14 @@ Feature: Music
     When a member opens the artist page
     Then it shows the artist's Deezer photo, their wide fanart.tv photo across the top, and a short biography with a link to the full Wikipedia article
 
+  @music/artist-discography @api
+  Scenario: An artist page loads its albums and covers together
+    Given AirMeta knows the artist's studio albums and EPs
+    When a member opens the artist page
+    Then one discography request returns the albums and available covers
+    And a missing cover uses Cover Art Archive and then the album placeholder
+    And a busy response from AirMeta shows the metadata busy error
+
   @music/artist-photo-deezer-first @usecase
   Scenario: An artist's photo is Deezer's everywhere, and fanart.tv's only when Deezer has none
     Given an artist Deezer and fanart.tv both have a photo of
@@ -285,7 +293,7 @@ Feature: Music
   @music/artwork-kept @usecase
   Scenario: Album covers and artist photos are looked up once
     Given albums and artists whose artwork the instance has found before
-    When a member opens their music library or an artist
+    When a member opens their music library
     Then the artwork shows without asking the metadata service
 
   @music/followed-artist-quiet @usecase

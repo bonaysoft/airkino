@@ -1791,6 +1791,10 @@ export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroun
   wikidataId: string | null
 }
 
+export interface ArtistAlbumsProvider {
+  read(mbid: string): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
+}
+
 /** Where an artist's biography is read: AirMeta's mirrors, absent when AirMeta does not list one. */
 export interface ArtistProfileSources {
   wikidata?: string
@@ -2190,7 +2194,7 @@ export interface MusicProvider {
   artist(
     source: MusicSourceTargets,
     mediaKey: string,
-    options?: { resolveCovers?: boolean },
+    options?: { includeAlbums?: boolean },
   ): Promise<MusicArtistLookup>
   editions(
     source: MusicSourceTargets,

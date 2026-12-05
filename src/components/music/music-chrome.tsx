@@ -1,5 +1,5 @@
 import { Heart, Music2, Play } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { KindHeader } from '@/components/title/films-chrome'
@@ -58,8 +58,29 @@ export function AlbumGridSkeleton({ count = 12 }: { count?: number }) {
 }
 
 /** A square cover, or a quiet note glyph when the album has none. */
-export function AlbumCover({ url, className }: { url: string | null; className?: string }) {
-  if (!url) {
+export function AlbumCover({ url, fallbackUrl, className }: AlbumCoverProps) {
+  return (
+    <AlbumCoverImage
+      key={JSON.stringify([url, fallbackUrl])}
+      url={url}
+      fallbackUrl={fallbackUrl}
+      className={className}
+    />
+  )
+}
+
+interface AlbumCoverProps {
+  url: string | null
+  fallbackUrl?: string | null
+  className?: string
+}
+
+function AlbumCoverImage({ url, fallbackUrl, className }: AlbumCoverProps) {
+  const [failed, setFailed] = useState(0)
+  const primary = url ?? fallbackUrl
+  const fallback = url && fallbackUrl !== url ? fallbackUrl : null
+  const source = failed === 0 ? primary : failed === 1 ? fallback : null
+  if (!source) {
     return (
       <span className={cn('grid place-items-center bg-ground-raise text-ink-3', className)}>
         <Music2 className="size-1/4" strokeWidth={1.5} aria-hidden="true" />
@@ -68,13 +89,11 @@ export function AlbumCover({ url, className }: { url: string | null; className?:
   }
   return (
     <img
-      src={url}
+      src={source}
       alt=""
       loading="lazy"
       className={cn('object-cover', className)}
-      onError={(event) => {
-        event.currentTarget.style.visibility = 'hidden'
-      }}
+      onError={() => setFailed(failed + 1)}
     />
   )
 }
@@ -88,6 +107,7 @@ export function AlbumCard({
   title,
   subtitle,
   coverUrl,
+  fallbackCoverUrl,
   liked,
   onLike,
   onPlay,
@@ -97,6 +117,7 @@ export function AlbumCard({
   title: string
   subtitle: string | null
   coverUrl: string | null
+  fallbackCoverUrl?: string | null
   liked?: boolean
   onLike?: () => void
   onPlay?: () => void
@@ -111,7 +132,7 @@ export function AlbumCard({
           aria-label={title}
           className="block aspect-square overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] focus-visible:outline-2 focus-visible:outline-brand"
         >
-          <AlbumCover url={coverUrl} className="size-full" />
+          <AlbumCover url={coverUrl} fallbackUrl={fallbackCoverUrl} className="size-full" />
         </Link>
         {onLike ? (
           <button

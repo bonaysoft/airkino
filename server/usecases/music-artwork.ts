@@ -1,6 +1,5 @@
 import { parseMusicBrainzArtistKey } from '@shared/media-key'
 import type {
-  MusicAlbumSearchItem,
   MusicArtistSearchItem,
   MusicCoverArt,
   MusicSearchItem,
@@ -417,11 +416,6 @@ export function withMusicArtwork(provider: MusicProvider, deps: MusicArtworkDeps
     async album(source, mediaKey) {
       const album = await provider.album(source, mediaKey)
       return (await withCovers(deps, [album]))[0] ?? album
-    },
-    async artist(source, mediaKey, options) {
-      const artist = await provider.artist(source, mediaKey)
-      if (options?.resolveCovers === false) return artist
-      return { ...artist, albums: await withCovers<MusicAlbumSearchItem>(deps, artist.albums) }
     },
   }
 }

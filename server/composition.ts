@@ -1,6 +1,7 @@
 import { createMembersRepo } from '@server/adapters/repos/members'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
+import { createAirMetaArtistAlbums } from './adapters/gateways/airmeta-artist-albums'
 import { createAirMetaBookIds } from './adapters/gateways/airmeta-book-ids'
 import { createAirMetaMusicCharts } from './adapters/gateways/airmeta-music-charts'
 import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
@@ -295,6 +296,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicArtistProfilesRepo,
     musicArtwork,
     musicArtworkRepo,
+    artistAlbums: createAirMetaArtistAlbums(config.metadataOrigin),
     musicCharts: charts.deezer,
     musicCountryCharts: charts.appleMusic,
     spotifyCharts: createKworbCharts(metadataCloud),

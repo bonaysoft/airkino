@@ -486,7 +486,7 @@ export interface MusicArtistDetails {
   beginYear: string | null
   endYear: string | null
   genres: string[]
-  albums: MusicAlbumSearchItem[]
+  albums: (MusicAlbumSearchItem & { fallbackImageUrl?: string | null })[]
   /** Deezer's photo of the artist, when Deezer knows them. */
   photoUrl: string | null
   /** A wide photo of the artist from fanart.tv, for the top of the page. */

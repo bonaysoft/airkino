@@ -106,7 +106,6 @@ describe('music artwork', () => {
       search: async () => ({ results: [album, song, loose], page: 1, totalPages: 1, totalResults: 3 }),
       details: async () => album,
       album: async () => ({ ...album, genres: [], preferredEditionKey: 'musicbrainz:release:okrel' }),
-      artist: async () => ({ name: 'Radiohead', albums: [album] }),
     } as unknown as MusicProvider
     const { deps, albumCovers } = depsWith(['deezer'], [ART, ART])
     const provider = withMusicArtwork(inner, deps)
@@ -124,8 +123,6 @@ describe('music artwork', () => {
       coverArt: { frontUrl: ART.imageUrl },
       preferredEditionKey: 'musicbrainz:release:okrel',
     })
-    const artist = await provider.artist({} as never, 'musicbrainz:artist:rh')
-    expect(artist.albums[0]?.coverArt.frontThumbnailUrl).toBe(ART.thumbnailUrl)
   })
 
   it('gives found artists their photo by name and found songs their album cover, one lookup each [spec: music/search-artists-songs]', async () => {
@@ -436,23 +433,6 @@ describe('kept music artwork [spec: music/artwork-kept]', () => {
     expect(second.has('musicbrainz:artist:nobody')).toBe(false)
     expect(artistPhotos).not.toHaveBeenCalled()
     expect(fanartArtist).not.toHaveBeenCalled()
-  })
-
-  it('skips album cover lookups on artist() when resolveCovers is false', async () => {
-    const album = {
-      mediaKey: okKey,
-      resourceType: 'release-group',
-      releaseGroupMbid: 'ok',
-      title: 'OK Computer',
-      artist: 'Radiohead',
-      coverArt: { frontUrl: 'caa', frontThumbnailUrl: 'caa-500', backUrl: null, backThumbnailUrl: null },
-    } as MusicAlbumSearchItem
-    const inner = { artist: async () => ({ name: 'Radiohead', albums: [album] }) } as unknown as MusicProvider
-    const { deps, albumCovers } = depsWith(['deezer'], [ART])
-    const provider = withMusicArtwork(inner, deps)
-    const artist = await provider.artist({} as never, 'musicbrainz:artist:rh', { resolveCovers: false })
-    expect(artist.albums[0]?.coverArt.frontUrl).toBe('caa')
-    expect(albumCovers).not.toHaveBeenCalled()
   })
 })
 

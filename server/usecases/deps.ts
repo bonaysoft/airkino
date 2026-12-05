@@ -5,6 +5,7 @@ import type {
   AirTimeProvider,
   AnimeEpisodeProvider,
   AppPasswordsRepo,
+  ArtistAlbumsProvider,
   ArtistProfileProvider,
   BackgroundTaskQueue,
   BackgroundTasksRepo,
@@ -198,6 +199,7 @@ export interface Deps {
   /** Kept album covers and artist photos, keyed by subject key. */
   musicArtworkRepo?: MusicArtworkRepo
   /** Deezer's music charts, read through AirMeta. */
+  artistAlbums?: ArtistAlbumsProvider
   musicCharts?: MusicChartProvider
   /** Apple Music's country charts, read through AirMeta. */
   musicCountryCharts?: MusicCountryChartProvider

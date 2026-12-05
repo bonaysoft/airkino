@@ -479,6 +479,7 @@ function MoreByArtist({ artistKey, artist, current }: { artistKey: string; artis
                 .filter(Boolean)
                 .join(' · ')}
               coverUrl={album.coverArt.frontThumbnailUrl}
+              fallbackCoverUrl={album.fallbackImageUrl}
               className="w-[150px] flex-none snap-start sm:w-[180px]"
             />
           ))}

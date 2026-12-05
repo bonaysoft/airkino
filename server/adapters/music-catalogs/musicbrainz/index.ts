@@ -365,22 +365,17 @@ export async function getMusicArtist(
   targets: MusicSourceTargets,
   mediaKey: string,
   metadataOrigin?: string,
+  includeAlbums = true,
 ): Promise<MusicArtistLookup> {
   const mbid = parseMusicBrainzArtistKey(mediaKey)
   if (!mbid) throw new MusicProviderError('Unsupported music artist key.', 400, 'INVALID_MUSIC_MEDIA_KEY')
   const lookup = new URL(`${targets.musicbrainz.baseUrl}/artist/${mbid}`)
   lookup.searchParams.set('fmt', 'json')
   lookup.searchParams.set('inc', 'genres+url-rels')
-  const browse = new URL(`${targets.musicbrainz.baseUrl}/release-group`)
-  browse.searchParams.set('fmt', 'json')
-  browse.searchParams.set('artist', mbid)
-  browse.searchParams.set('type', 'album|ep')
-  browse.searchParams.set('inc', 'artist-credits')
-  browse.searchParams.set('limit', '100')
-  const [artist, browsed] = (await Promise.all([
-    fetchMusicBrainzJson(lookup, metadataOrigin),
-    fetchMusicBrainzJson(browse, metadataOrigin),
-  ])) as [MusicBrainzArtist, MusicBrainzReleaseGroupBrowse]
+  const [artist, albums] = await Promise.all([
+    fetchMusicBrainzJson(lookup, metadataOrigin) as Promise<MusicBrainzArtist>,
+    includeAlbums ? browseArtistAlbums(targets, mbid, metadataOrigin) : [],
+  ])
   if (!artist.id || !artist.name) {
     throw new MusicProviderError(
       'MusicBrainz artist response is missing required fields.',
@@ -388,15 +383,6 @@ export async function getMusicArtist(
       'MUSIC_PROVIDER_FAILED',
     )
   }
-  const groups = browsed['release-groups'] ?? []
-  const albums = groups
-    .filter((group) => (group['secondary-types'] ?? []).length === 0)
-    .flatMap((group) => {
-      // Covers load in the browser straight from the Cover Art Archive; a missing one falls back.
-      const item = toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? ''))
-      return item ? [item] : []
-    })
-    .sort((a, b) => (b.firstReleaseDate ?? '').localeCompare(a.firstReleaseDate ?? ''))
   return {
     mediaKey,
     mbid,
@@ -410,6 +396,25 @@ export async function getMusicArtist(
     albums,
     ...linkedIds(artist.relations ?? []),
   }
+}
+
+async function browseArtistAlbums(targets: MusicSourceTargets, mbid: string, metadataOrigin?: string) {
+  const browse = new URL(`${targets.musicbrainz.baseUrl}/release-group`)
+  browse.searchParams.set('fmt', 'json')
+  browse.searchParams.set('artist', mbid)
+  browse.searchParams.set('type', 'album|ep')
+  browse.searchParams.set('inc', 'artist-credits')
+  browse.searchParams.set('limit', '100')
+  const browsed = (await fetchMusicBrainzJson(browse, metadataOrigin)) as MusicBrainzReleaseGroupBrowse
+  const groups = browsed['release-groups'] ?? []
+  return groups
+    .filter((group) => (group['secondary-types'] ?? []).length === 0)
+    .flatMap((group) => {
+      // Covers load in the browser straight from the Cover Art Archive; a missing one falls back.
+      const item = toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? ''))
+      return item ? [item] : []
+    })
+    .sort((a, b) => (b.firstReleaseDate ?? '').localeCompare(a.firstReleaseDate ?? ''))
 }
 
 /** The Deezer and Wikidata ids MusicBrainz links the artist to. */
@@ -939,8 +944,8 @@ export const musicBrainzMusicProvider = {
   discover: (targets, input, metadataOrigin?: string) => discoverMusicAlbums(targets, input, metadataOrigin),
   details: (targets, mediaKey, metadataOrigin?: string) => getMusicAlbumDetails(targets, mediaKey, metadataOrigin),
   album: (targets, mediaKey, metadataOrigin?: string) => getMusicAlbum(targets, mediaKey, metadataOrigin),
-  artist: (targets, mediaKey, _options?: { resolveCovers?: boolean }, metadataOrigin?: string) =>
-    getMusicArtist(targets, mediaKey, metadataOrigin),
+  artist: (targets, mediaKey, options?: { includeAlbums?: boolean }, metadataOrigin?: string) =>
+    getMusicArtist(targets, mediaKey, metadataOrigin, options?.includeAlbums),
   async editions(targets, mediaKey, page, pageSize, metadataOrigin?: string) {
     const key = parseMusicBrainzMediaKey(mediaKey)
     if (key?.resourceType !== 'release-group')
