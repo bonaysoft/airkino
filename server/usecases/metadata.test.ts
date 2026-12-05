@@ -419,6 +419,49 @@ describe('metadata preferences', () => {
     warn.mockRestore()
   })
 
+  it('warms calendar schedules for saved and followed titles during metadata refresh [spec: calendar/refresh-warm]', async () => {
+    const { deps } = createDeps([], {}, ['tmdb', 'tvmaze'])
+    const saved: unknown[] = []
+    const withCalendar = {
+      ...deps,
+      libraryRepo: {
+        listAllActiveCalendarTitles: async () => [{ mediaKey: 'tmdb:movie:550', kind: 'movie', tmdbId: 550 }],
+      },
+      requestsRepo: {
+        list: async () => ({
+          items: [{ mediaKey: 'tmdb:tv:1399', seasonNumber: 1 }],
+          total: 1,
+        }),
+      },
+      calendarSchedulesRepo: {
+        list: async () => [],
+        save: async (records: unknown[]) => {
+          saved.push(...records)
+        },
+      },
+      mediaProvider: {
+        ...deps.mediaProvider,
+        schedule: vi.fn(async (_source: unknown, kind: string, id: number) => ({
+          title: `${kind}-${id}`,
+          posterUrl: null,
+          animation: false,
+          releases: kind === 'movie' ? [{ date: '2026-12-11', release: 'theatrical' }] : [],
+          episodes:
+            kind === 'tv'
+              ? [{ date: '2026-12-08', seasonNumber: 1, episodeNumber: 1, episodeTitle: 'Pilot', seasonFinale: false }]
+              : [],
+          externalIds: kind === 'tv' ? { tvdb: 121361, imdb: null } : null,
+        })),
+      },
+      airTimes: {
+        airTimes: vi.fn(async () => new Map([['s1e1', '2026-12-08T01:00:00.000Z']])),
+      },
+    } as never as Deps
+
+    await refreshLibraryMetadata(withCalendar, 'secret', new Date('2026-12-04T00:00:00.000Z'))
+    expect(saved.length).toBeGreaterThanOrEqual(2)
+  })
+
   it('asks for a refresh of everything older than now', async () => {
     const { deps, mediaServerCatalog } = createDeps()
     const result = await requestMetadataRefresh(deps, 'secret')

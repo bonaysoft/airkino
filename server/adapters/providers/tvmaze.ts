@@ -3,6 +3,7 @@ import type { AirTimeProvider } from '@server/usecases/ports'
 
 // Air times are an extra on the calendar; a slow TVmaze is skipped rather than waited on.
 const TIMEOUT_MS = 4000
+const EDGE_CACHE_TTL_SECONDS = 3600
 
 interface TvmazeEpisode {
   season?: number
@@ -11,7 +12,11 @@ interface TvmazeEpisode {
 }
 
 function get(url: string, init?: RequestInit): Promise<Response | null> {
-  return fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null)
+  return fetch(url, {
+    ...init,
+    cf: { cacheTtl: EDGE_CACHE_TTL_SECONDS, cacheEverything: true },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  } as RequestInit).catch(() => null)
 }
 
 /**

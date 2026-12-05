@@ -1,5 +1,5 @@
 import type { CalendarEntry, CalendarEntryStatus } from '@shared/types'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMemo } from 'react'
@@ -52,6 +52,8 @@ export function CalendarPage() {
   const calendar = useQuery({
     queryKey: queryKeys.library.calendar(range, language),
     queryFn: () => listCalendarEntries({ ...range, language }),
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
   })
   const entries = calendar.data ?? []
   const counts = countCalendarKinds(entries)

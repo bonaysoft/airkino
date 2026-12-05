@@ -36,7 +36,7 @@ import { createKworbCharts } from './adapters/providers/kworb-charts'
 import { metadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { airMetaNovels, createAirMetaNovelChapterLists } from './adapters/providers/novels'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
-import { tmdbMediaProvider } from './adapters/providers/tmdb'
+import { createTmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
 import { tvmazeAirTimes } from './adapters/providers/tvmaze'
 import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
@@ -262,7 +262,7 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
     metadataCloud,
     downloaderGateways,
     indexerGateways,
-    mediaProvider: tmdbMediaProvider,
+    mediaProvider: createTmdbMediaProvider(metadataCloud),
     bookProvider: openLibraryBookProvider,
     bookAddons: bookAddonsProvider,
     musicProvider: withMusicArtwork(musicBrainzMusicProvider, {

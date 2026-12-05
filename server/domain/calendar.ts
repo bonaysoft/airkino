@@ -20,6 +20,10 @@ export interface MediaSchedule {
   }>
   /** The series' TheTVDB and IMDb ids, read with its episodes; null for a film or a series without any. */
   externalIds: { tvdb: number | null; imdb: string | null } | null
+  /** Episode air instants by `episodeKey`, cached alongside the schedule when TVmaze was checked. */
+  airTimes?: Record<string, string>
+  /** True when the series has ended or the film's releases are in the past; refreshed less often. */
+  ended?: boolean
 }
 
 export interface ScheduledTitle {

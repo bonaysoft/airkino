@@ -1047,6 +1047,8 @@ export interface LibraryStatePatch {
 export interface LibraryRepo {
   get(userId: string, mediaKey: string): Promise<LibraryRecord | null>
   listAll(userId: string): Promise<LibraryRecord[]>
+  /** Distinct saved or watched movies and series across all users, for background calendar refresh. */
+  listAllActiveCalendarTitles?(): Promise<Array<{ mediaKey: string; kind: MediaKind; tmdbId: number }>>
   listPage(
     userId: string,
     filter: { kind?: LibraryFilterKind; status?: LibraryFilterStatus },
@@ -1675,6 +1677,11 @@ export interface MediaProvider {
    * seasons that can overlap `range` are read; events are not filtered by it.
    */
   schedule(source: SourceTarget, kind: MediaKind, id: number, range: CalendarRange): Promise<MediaSchedule>
+  /** Optional batched schedule lookup (e.g. through AirMeta `/v1/batch`), returning settled results in order. */
+  schedules?(
+    source: SourceTarget,
+    reads: ReadonlyArray<{ kind: MediaKind; id: number; range: CalendarRange }>,
+  ): Promise<Array<PromiseSettledResult<MediaSchedule>>>
   /** The title's IMDb id, or null when TMDB knows none. */
   imdbId(source: SourceTarget, kind: MediaKind, id: number): Promise<string | null>
   /** The film or series TMDB knows by this IMDb id, or null when it knows none. */

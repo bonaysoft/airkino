@@ -1,5 +1,12 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import type { ImdbTitle, MediaProvider, SourceTarget, TmdbCollection, TmdbTitleRef } from '@server/usecases/ports'
+import type {
+  ImdbTitle,
+  MediaProvider,
+  MetadataCloud,
+  SourceTarget,
+  TmdbCollection,
+  TmdbTitleRef,
+} from '@server/usecases/ports'
 import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
@@ -112,6 +119,8 @@ interface TmdbDetailsResponse extends TmdbSearchResult {
     }>
   }
   seasons?: TmdbSeason[]
+  last_air_date?: string | null
+  next_episode_to_air?: unknown
   belongs_to_collection?: { id?: number; name?: string } | null
 }
 
@@ -788,6 +797,54 @@ export async function getWatchClickouts(kind: MediaKind, id: number, region: str
   }
 }
 
+const ENDED_SERIES_STATUSES = new Set(['Ended', 'Canceled'])
+const ENDED_MOVIE_GRACE_MS = 180 * 24 * 60 * 60 * 1000
+
+function isEndedMovie(releases: MediaSchedule['releases'], now = Date.now()): boolean {
+  if (releases.length === 0) return false
+  const cutoff = new Date(now - ENDED_MOVIE_GRACE_MS).toISOString().slice(0, 10)
+  return releases.every((release) => release.date < cutoff)
+}
+
+function seriesSkipsSeasons(payload: TmdbDetailsResponse, range: CalendarRange): boolean {
+  return Boolean(!payload.next_episode_to_air && payload.last_air_date && payload.last_air_date < range.from)
+}
+
+function parseScheduleHeader(kind: MediaKind, payload: TmdbDetailsResponse) {
+  const title = kind === 'movie' ? payload.title : payload.name
+  if (!title) throw new ResourceUpstreamError('TMDB schedule response is missing the title.')
+  return {
+    title,
+    posterUrl: payload.poster_path ? `${TMDB_IMAGE_BASE}/w154${payload.poster_path}` : null,
+  }
+}
+
+function parseSeasonEpisodes(
+  payload: Record<string, TmdbSeasonDetailsResponse | undefined>,
+  seasonNumbers: number[],
+): Pick<MediaSchedule, 'episodes' | 'externalIds'> {
+  const ids = (payload as { external_ids?: TmdbDetailsResponse['external_ids'] }).external_ids
+  const externalIds = ids?.tvdb_id || ids?.imdb_id ? { tvdb: ids.tvdb_id || null, imdb: ids.imdb_id || null } : null
+  const episodes = seasonNumbers.flatMap((seasonNumber) => {
+    const season = payload[`season/${seasonNumber}`]
+    if (!season) throw new ResourceUpstreamError(`TMDB response is missing season ${seasonNumber}.`)
+    return (season.episodes ?? []).flatMap((episode) =>
+      episode.air_date && episode.episode_number
+        ? [
+            {
+              date: episode.air_date.slice(0, 10),
+              seasonNumber,
+              episodeNumber: episode.episode_number,
+              episodeTitle: episode.name?.trim() || null,
+              seasonFinale: episode.episode_type === 'finale',
+            },
+          ]
+        : [],
+    )
+  })
+  return { episodes, externalIds }
+}
+
 export async function getMediaSchedule(
   source: TmdbClientTarget,
   kind: MediaKind,
@@ -801,20 +858,158 @@ export async function getMediaSchedule(
   if (kind === 'movie') url.searchParams.set('append_to_response', 'release_dates')
 
   const payload = (await (await fetchTmdb(target, url, SCHEDULE_EDGE_CACHE_TTL_SECONDS)).json()) as TmdbDetailsResponse
-  const title = kind === 'movie' ? payload.title : payload.name
-  if (!title) throw new ResourceUpstreamError('TMDB schedule response is missing the title.')
-  const heading = { title, posterUrl: payload.poster_path ? `${TMDB_IMAGE_BASE}/w154${payload.poster_path}` : null }
+  const heading = parseScheduleHeader(kind, payload)
 
   if (kind === 'movie') {
-    return { ...heading, animation: false, releases: toMovieReleases(payload), episodes: [], externalIds: null }
+    const releases = toMovieReleases(payload)
+    const ended = isEndedMovie(releases)
+    return {
+      ...heading,
+      animation: false,
+      releases,
+      episodes: [],
+      externalIds: null,
+      ...(ended ? { ended: true } : {}),
+    }
   }
 
+  const ended = Boolean(payload.status && ENDED_SERIES_STATUSES.has(payload.status))
+  const seasonNumbers = seriesSkipsSeasons(payload, range) ? [] : seasonsOverlapping(payload.seasons ?? [], range)
   return {
     ...heading,
     animation: (payload.genres ?? []).some((genre) => genre.id === ANIMATION_GENRE_ID),
     releases: [],
-    ...(await readScheduledEpisodes(target, id, seasonsOverlapping(payload.seasons ?? [], range), language)),
+    ...(await readScheduledEpisodes(target, id, seasonNumbers, language)),
+    ...(ended ? { ended: true } : {}),
   }
+}
+
+/**
+ * Batched schedule lookup through AirMeta `POST /v1/batch` (50 reads per request),
+ * cutting cold-start subrequests from `2N` down to `ceil(N / 50) * 2`.
+ */
+export async function getMediaSchedulesBatch(
+  cloud: MetadataCloud,
+  language: string,
+  reads: ReadonlyArray<{ kind: MediaKind; id: number; range: CalendarRange }>,
+): Promise<Array<PromiseSettledResult<MediaSchedule>>> {
+  if (reads.length === 0) return []
+  const langParam = encodeURIComponent(language)
+  const firstRound = await cloud.batch(
+    reads.map(({ kind, id }) => ({
+      provider: 'tmdb' as const,
+      path:
+        kind === 'movie'
+          ? `movie/${id}?language=${langParam}&append_to_response=release_dates`
+          : `tv/${id}?language=${langParam}`,
+    })),
+  )
+
+  const results: Array<PromiseSettledResult<MediaSchedule> | null> = new Array(reads.length).fill(null)
+  const seasonPending: Array<{
+    index: number
+    heading: { title: string; posterUrl: string | null }
+    animation: boolean
+    ended: boolean
+    id: number
+    seasonNumbers: number[]
+  }> = []
+
+  for (let index = 0; index < reads.length; index += 1) {
+    const read = reads[index]
+    const answer = firstRound[index]
+    if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
+      results[index] = {
+        status: 'rejected',
+        reason: new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`),
+      }
+      continue
+    }
+    try {
+      const payload = answer.body as TmdbDetailsResponse
+      const heading = parseScheduleHeader(read.kind, payload)
+      if (read.kind === 'movie') {
+        const releases = toMovieReleases(payload)
+        const ended = isEndedMovie(releases)
+        results[index] = {
+          status: 'fulfilled',
+          value: {
+            ...heading,
+            animation: false,
+            releases,
+            episodes: [],
+            externalIds: null,
+            ...(ended ? { ended: true } : {}),
+          },
+        }
+        continue
+      }
+      const animation = (payload.genres ?? []).some((genre) => genre.id === ANIMATION_GENRE_ID)
+      const ended = Boolean(payload.status && ENDED_SERIES_STATUSES.has(payload.status))
+      const seasonNumbers = seriesSkipsSeasons(payload, read.range)
+        ? []
+        : seasonsOverlapping(payload.seasons ?? [], read.range)
+      if (seasonNumbers.length === 0) {
+        results[index] = {
+          status: 'fulfilled',
+          value: {
+            ...heading,
+            animation,
+            releases: [],
+            episodes: [],
+            externalIds: null,
+            ...(ended ? { ended: true } : {}),
+          },
+        }
+      } else {
+        seasonPending.push({ index, heading, animation, ended, id: read.id, seasonNumbers })
+      }
+    } catch (reason) {
+      results[index] = { status: 'rejected', reason }
+    }
+  }
+
+  if (seasonPending.length > 0) {
+    const secondRound = await cloud.batch(
+      seasonPending.map(({ id, seasonNumbers }) => ({
+        provider: 'tmdb' as const,
+        path: `tv/${id}?language=${langParam}&append_to_response=${encodeURIComponent(
+          [...seasonNumbers.map((number) => `season/${number}`), 'external_ids'].join(','),
+        )}`,
+      })),
+    )
+    for (let i = 0; i < seasonPending.length; i += 1) {
+      const item = seasonPending[i]
+      const answer = secondRound[i]
+      if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
+        results[item.index] = {
+          status: 'rejected',
+          reason: new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`),
+        }
+        continue
+      }
+      try {
+        const parsed = parseSeasonEpisodes(
+          answer.body as Record<string, TmdbSeasonDetailsResponse | undefined>,
+          item.seasonNumbers,
+        )
+        results[item.index] = {
+          status: 'fulfilled',
+          value: {
+            ...item.heading,
+            animation: item.animation,
+            releases: [],
+            ...parsed,
+            ...(item.ended ? { ended: true } : {}),
+          },
+        }
+      } catch (reason) {
+        results[item.index] = { status: 'rejected', reason }
+      }
+    }
+  }
+
+  return results as Array<PromiseSettledResult<MediaSchedule>>
 }
 
 const MOVIE_RELEASE_TYPES: Record<number, CalendarMovieRelease> = {
@@ -881,26 +1076,7 @@ async function readScheduledEpisodes(
     string,
     TmdbSeasonDetailsResponse | undefined
   >
-  const ids = (payload as { external_ids?: TmdbDetailsResponse['external_ids'] }).external_ids
-  const externalIds = ids?.tvdb_id || ids?.imdb_id ? { tvdb: ids.tvdb_id || null, imdb: ids.imdb_id || null } : null
-  const episodes = seasonNumbers.flatMap((seasonNumber) => {
-    const season = payload[`season/${seasonNumber}`]
-    if (!season) throw new ResourceUpstreamError(`TMDB response is missing season ${seasonNumber}.`)
-    return (season.episodes ?? []).flatMap((episode) =>
-      episode.air_date && episode.episode_number
-        ? [
-            {
-              date: episode.air_date.slice(0, 10),
-              seasonNumber,
-              episodeNumber: episode.episode_number,
-              episodeTitle: episode.name?.trim() || null,
-              seasonFinale: episode.episode_type === 'finale',
-            },
-          ]
-        : [],
-    )
-  })
-  return { episodes, externalIds }
+  return parseSeasonEpisodes(payload, seasonNumbers)
 }
 
 async function fetchTmdb(target: TmdbClientTarget, url: URL, edgeCacheTtl?: number): Promise<Response> {
@@ -1351,6 +1527,26 @@ function formatRuntime(minutes: number): string {
   if (hours === 0) return `${remainingMinutes}m`
   if (remainingMinutes === 0) return `${hours}h`
   return `${hours}h ${remainingMinutes}m`
+}
+
+export function createTmdbMediaProvider(metadataCloud?: MetadataCloud): MediaProvider {
+  return {
+    ...tmdbMediaProvider,
+    schedules(source, reads) {
+      const cloudBase = metadataCloud?.baseUrl('tmdb')
+      if (
+        metadataCloud &&
+        cloudBase &&
+        !source.auth?.apiKey &&
+        normalizeBaseUrl(source.baseUrl) === normalizeBaseUrl(cloudBase)
+      ) {
+        return getMediaSchedulesBatch(metadataCloud, source.language, reads)
+      }
+      return Promise.allSettled(
+        reads.map(({ kind, id, range }) => getMediaSchedule(source, kind, id, range, source.language)),
+      )
+    },
+  }
 }
 
 export const tmdbMediaProvider: MediaProvider = {

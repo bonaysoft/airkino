@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { calendarRangeDays } from '@server/domain/calendar'
 import { listCalendarEntries } from '@server/usecases/calendar'
+import { warmCalendarTitle } from '@server/usecases/calendar-schedules'
 import { listRecentLibraryTitles } from '@server/usecases/home'
 import {
   deleteLibraryState,
@@ -13,7 +14,7 @@ import { listLibraryTitles } from '@server/usecases/library-titles'
 import type { LibraryRecord } from '@server/usecases/ports'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
 import { CALENDAR_MAX_RANGE_DAYS, LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
 import type { AppEnv } from './context'
@@ -104,6 +105,16 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
 
       if (!row) return c.json({ error: 'Library item not found.' }, 404)
 
+      if ((row.kind === 'movie' || row.kind === 'tv') && row.tmdbId) {
+        scheduleBackground(c, () =>
+          warmCalendarTitle(deps, userId, {
+            mediaKey: row.mediaKey,
+            kind: row.kind as 'movie' | 'tv',
+            tmdbId: row.tmdbId as number,
+          }),
+        )
+      }
+
       return c.json(toLibraryStateResponse(row))
     },
   )
@@ -117,6 +128,14 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
     if (!deleted) return c.json({ error: 'Library item not found.' }, 404)
     return c.json({ mediaKey, kind })
   })
+}
+
+function scheduleBackground(c: Context<AppEnv>, work: () => Promise<void>) {
+  try {
+    c.executionCtx.waitUntil(work())
+  } catch {
+    // No ExecutionContext when invoked directly without a Worker execution context.
+  }
 }
 
 function decodeRouteMediaKey(value: string): string {
