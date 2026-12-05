@@ -18,7 +18,7 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
   await applyD1Migrations(db, migrations.slice(0, first))
 
   // Production-shaped rows: two members who signed in to NetEase, one whose sign-in had lapsed,
-  // with a chosen playlist, its songs and a subscription, next to Douban and Trakt.
+  // with a chosen playlist, its songs and automatic requests, next to Douban and Trakt.
   const at = '2026-11-01T00:00:00.000Z'
   const connector = (
     id: string,
@@ -66,7 +66,7 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
       `INSERT INTO music_collection_tracks (collection_id, track_id, position) VALUES ('collection-morning', 'track-501', 0)`,
     ),
     db.prepare(
-      `INSERT INTO media_subscriptions (id, user_id, subject_type, subject_key, config_json, enabled, created_at, updated_at) VALUES ('subscription-morning', 'member', 'music_collection', 'collection-morning', '{}', 0, '${at}', '${at}')`,
+      `INSERT INTO media_subscriptions (id, user_id, subject_type, subject_key, config_json, enabled, created_at, updated_at) VALUES ('subscription-morning', 'member', 'music_collection', 'collection-morning', '{}', 1, '${at}', '${at}')`,
     ),
     db.prepare(
       `INSERT INTO connector_login_attempts (id, user_id, kind, purpose, method, status, expires_at, created_at, updated_at) VALUES ('attempt-member', 'member', 'netease', 'connector', 'qr', 'connected', '${at}', '${at}', '${at}'), ('attempt-source', 'member', 'netease', 'music_source', 'qr', 'connected', '${at}', '${at}', '${at}')`,
@@ -110,16 +110,13 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
       status: 'connected',
     },
   ])
-  // Playlists, the choice of which sync, their songs and subscriptions stay.
-  expect(await all('SELECT id, library_added_at FROM music_collections ORDER BY id')).toEqual([
-    { id: 'collection-evening', library_added_at: null },
-    { id: 'collection-morning', library_added_at: at },
+  // Playlists, the choice of which sync, their songs and automatic requests stay.
+  expect(await all('SELECT id, library_added_at, automatic_requests FROM music_collections ORDER BY id')).toEqual([
+    { id: 'collection-evening', library_added_at: null, automatic_requests: 0 },
+    { id: 'collection-morning', library_added_at: at, automatic_requests: 1 },
   ])
   expect(await all('SELECT collection_id, track_id FROM music_collection_tracks')).toEqual([
     { collection_id: 'collection-morning', track_id: 'track-501' },
-  ])
-  expect(await all('SELECT id, subject_key FROM media_subscriptions')).toEqual([
-    { id: 'subscription-morning', subject_key: 'collection-morning' },
   ])
   // Members no longer sign in to a music service; the administrator's source sign-in stays.
   expect(await all('SELECT id FROM connector_login_attempts')).toEqual([{ id: 'attempt-source' }])

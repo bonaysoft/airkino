@@ -6124,10 +6124,10 @@
         }
       }
     },
-    "/library/music/collections/{id}/subscription": {
+    "/library/music/collections/{id}/automatic-requests": {
       "put": {
-        "operationId": "putMusicCollectionSubscription",
-        "summary": "Replace a collection subscription",
+        "operationId": "putMusicCollectionAutomaticRequests",
+        "summary": "Turn on a playlist's automatic requests",
         "tags": [
           "library"
         ],
@@ -6154,7 +6154,7 @@
           }
         ],
         "responses": {
-          "202": {
+          "200": {
             "description": "Successful response",
             "headers": {
               "Request-Id": {
@@ -6167,7 +6167,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicSubscriptionUpdate"
+                  "$ref": "#/components/schemas/MusicAutomaticRequestsUpdate"
                 }
               }
             }
@@ -6211,15 +6211,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MusicSubscriptionInput"
+                "$ref": "#/components/schemas/MusicAutomaticRequestsInput"
               }
             }
           }
         }
       },
       "delete": {
-        "operationId": "deleteMusicCollectionSubscription",
-        "summary": "Delete a collection subscription",
+        "operationId": "deleteMusicCollectionAutomaticRequests",
+        "summary": "Turn off a playlist's automatic requests",
         "tags": [
           "library"
         ],
@@ -6259,7 +6259,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MusicSubscriptionUpdate"
+                  "$ref": "#/components/schemas/MusicAutomaticRequestsUpdate"
                 }
               }
             }
@@ -31433,15 +31433,8 @@
               "$ref": "#/components/schemas/MusicLibraryTrack"
             }
           },
-          "subscription": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MusicSubscription"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "automaticRequests": {
+            "$ref": "#/components/schemas/MusicAutomaticRequests"
           }
         }
       },
@@ -31699,36 +31692,23 @@
           }
         }
       },
-      "MusicSubscription": {
+      "MusicAutomaticRequests": {
+        "description": "A synced playlist's setting: whether its songs matched to MusicBrainz are requested as the member.",
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "id",
           "enabled",
-          "lastEvaluatedAt",
-          "createdAt",
-          "updatedAt"
+          "checkedAt"
         ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
           "enabled": {
             "type": "boolean"
           },
-          "lastEvaluatedAt": {
+          "checkedAt": {
             "type": [
               "string",
               "null"
             ],
-            "format": "date-time"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
-            "type": "string",
             "format": "date-time"
           }
         }
@@ -31748,23 +31728,23 @@
           }
         }
       },
-      "MusicSubscriptionInput": {
+      "MusicAutomaticRequestsInput": {
         "description": "Automatic requests take no settings: each matched song is requested as the member.",
         "type": "object",
         "additionalProperties": false,
         "properties": {}
       },
-      "MusicSubscriptionUpdate": {
+      "MusicAutomaticRequestsUpdate": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "subscription",
+          "automaticRequests",
           "requested",
           "unmatched"
         ],
         "properties": {
-          "subscription": {
-            "$ref": "#/components/schemas/MusicSubscription"
+          "automaticRequests": {
+            "$ref": "#/components/schemas/MusicAutomaticRequests"
           },
           "requested": {
             "type": "integer",

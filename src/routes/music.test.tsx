@@ -133,7 +133,7 @@ function favorites(tracks: MusicCollectionDetails['tracks']): MusicCollectionDet
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     tracks,
-    subscription: null,
+    automaticRequests: { enabled: false, checkedAt: null },
   }
 }
 
@@ -502,7 +502,7 @@ describe('Music', () => {
       http.get('/api/library/music/collections/np-1', () =>
         HttpResponse.json({
           ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 3 }),
-          subscription: null,
+          automaticRequests: { enabled: false, checkedAt: null },
           tracks: [
             song('1', 'Paranoid Android', matched('r1')),
             song('2', '无人知晓', { status: 'not_found', recordingKey: null, albumKey: null }),
@@ -541,7 +541,7 @@ describe('Music', () => {
       http.get('/api/library/music/collections/np-1', () =>
         HttpResponse.json({
           ...collection({ id: 'np-1', title: '跑步歌单', trackCount: 1 }),
-          subscription: null,
+          automaticRequests: { enabled: false, checkedAt: null },
           tracks: [
             {
               id: '1',
@@ -1362,7 +1362,7 @@ describe('Music addresses', () => {
       http.get('/api/library/music/collections/np-1', () =>
         HttpResponse.json({
           ...collection({ id: 'np-1', title: 'Running', trackCount: 2 }),
-          subscription: null,
+          automaticRequests: { enabled: false, checkedAt: null },
           tracks: [song('1', 'Paranoid Android', paranoidKey), song('2', 'Unknown Demo', null)],
         }),
       ),

@@ -715,6 +715,13 @@
       "when": 1796489864599,
       "tag": "20261205165744_requests_per_work",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "6",
+      "when": 1796491425369,
+      "tag": "20261205172345_playlist_automatic_requests",
+      "breakpoints": true
     }
   ]
 }

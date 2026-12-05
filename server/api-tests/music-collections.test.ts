@@ -64,6 +64,29 @@ describe('music collections repository in D1', () => {
     ).toEqual([...selectedIds].sort())
   })
 
+  it("keeps a playlist's automatic requests as its own setting [spec: music/playlist-auto-download-matched]", async () => {
+    const repo = createMusicCollectionsRepo(createDb(env))
+    const playlist = await repo.upsert(USER_ID, playlistInput('auto-requests', '2026-07-20T00:00:00.000Z'))
+    expect(playlist).toMatchObject({ automaticRequests: false, requestsCheckedAt: null })
+
+    expect(await repo.setAutomaticRequests(OTHER_USER_ID, playlist.id, true, '2026-07-21T00:00:00.000Z')).toBeNull()
+    expect(await repo.setAutomaticRequests(USER_ID, playlist.id, true, '2026-07-21T00:00:00.000Z')).toMatchObject({
+      automaticRequests: true,
+    })
+    await repo.markRequestsChecked(playlist.id, '2026-07-21T01:00:00.000Z')
+    expect((await repo.getDetails(USER_ID, playlist.id))?.automaticRequests).toEqual({
+      enabled: true,
+      checkedAt: '2026-07-21T01:00:00.000Z',
+    })
+    expect((await repo.listWithAutomaticRequests()).map((item) => item.id)).toEqual([playlist.id])
+    // A sync rewriting the playlist keeps the setting.
+    await repo.upsert(USER_ID, playlistInput('auto-requests', '2026-07-22T00:00:00.000Z'))
+    expect((await repo.get(USER_ID, playlist.id))?.automaticRequests).toBe(true)
+
+    await repo.setAutomaticRequests(USER_ID, playlist.id, false, '2026-07-23T00:00:00.000Z')
+    expect(await repo.listWithAutomaticRequests()).toEqual([])
+  })
+
   it('replaces a playlist containing more than 25 tracks', async () => {
     const repo = createMusicCollectionsRepo(createDb(env))
     const collection = await repo.upsert(USER_ID, playlistInput('large-playlist'))

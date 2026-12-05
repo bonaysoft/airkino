@@ -12,7 +12,6 @@ import {
   indexers,
   library,
   mediaSources,
-  mediaSubscriptions,
   musicCollections,
   musicCollectionTracks,
   musicDownloadKeys,
@@ -59,7 +58,6 @@ const tables = {
   musicReleaseTracks,
   musicTrackAvailability,
   musicDownloadKeys,
-  mediaSubscriptions,
   dispatchLanes,
 }
 

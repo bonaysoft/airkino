@@ -626,6 +626,8 @@ describe('syncConnector', () => {
         ],
       ]),
       musicCollectionsRepo: {
+        // No playlist has automatic requests on, so the sync requests nothing.
+        get: async () => null,
         listForConnector: async () => existing,
         upsert: async (userId: string, input: Parameters<Deps['musicCollectionsRepo']['upsert']>[1]) => ({
           id: existing.find((item) => item.externalId === input.externalId)?.id ?? 'unexpected-playlist',
@@ -648,7 +650,6 @@ describe('syncConnector', () => {
           availabilityUpdates.push(...updates)
         },
       },
-      mediaSubscriptionsRepo: { find: async () => null },
     } as never as Deps
 
     const result = await syncConnector(

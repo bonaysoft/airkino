@@ -6,9 +6,9 @@ import type {
   MusicReleaseKind,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { getMusicCollectionWithSubscription } from './media-subscriptions'
 import { readMusicAlbum } from './music-detail'
 import { albumCoverRetryAt, completeAlbumCover } from './music-files'
+import { getMusicCollectionWithRequests } from './playlist-requests'
 import type { MusicTrackInput } from './ports'
 import { ResourceUpstreamError } from './resource-errors'
 
@@ -22,15 +22,14 @@ export async function listMusicCollections(
 }
 
 export function getMusicCollection(deps: Deps, userId: string, id: string): Promise<MusicCollectionDetails | null> {
-  return getMusicCollectionWithSubscription(deps, userId, id)
+  return getMusicCollectionWithRequests(deps, userId, id)
 }
 
 export async function removeMusicCollection(deps: Deps, userId: string, id: string): Promise<boolean> {
   const collection = await deps.musicCollectionsRepo.get(userId, id)
   if (!collection) return false
-  const subscription = await deps.mediaSubscriptionsRepo.find(userId, 'music_collection', id)
-  if (subscription?.enabled)
-    await deps.mediaSubscriptionsRepo.disable(userId, subscription.id, new Date().toISOString())
+  if (collection.automaticRequests)
+    await deps.musicCollectionsRepo.setAutomaticRequests(userId, id, false, new Date().toISOString())
   if (collection.connectorId) {
     await deps.musicCollectionsRepo.setLibraryAdded(userId, id, null)
     await deps.musicCollectionsRepo.replaceTracks(id, [])
@@ -41,7 +40,7 @@ export async function removeMusicCollection(deps: Deps, userId: string, id: stri
 
 export async function getFavoriteSongs(deps: Deps, userId: string): Promise<MusicCollectionDetails | null> {
   const collection = await deps.musicCollectionsRepo.find(userId, 'airkino', 'favorite-songs')
-  return collection ? getMusicCollectionWithSubscription(deps, userId, collection.id) : null
+  return collection ? getMusicCollectionWithRequests(deps, userId, collection.id) : null
 }
 
 export async function setFavoriteSong(
@@ -79,7 +78,7 @@ export async function setFavoriteSong(
     trackCount: tracks.length,
     lastSyncedAt: now,
   })
-  return getMusicCollectionWithSubscription(deps, userId, collection.id)
+  return getMusicCollectionWithRequests(deps, userId, collection.id)
 }
 
 export async function removeFavoriteSong(deps: Deps, userId: string, mediaKey: string): Promise<void> {
@@ -101,7 +100,7 @@ export async function saveReadMusicAlbum(
 ): Promise<MusicCollectionDetails> {
   if (album.degraded || !album.preferredRelease) {
     const existing = await deps.musicCollectionsRepo.find(userId, 'musicbrainz', mediaKey)
-    const details = existing && (await getMusicCollectionWithSubscription(deps, userId, existing.id))
+    const details = existing && (await getMusicCollectionWithRequests(deps, userId, existing.id))
     if (details) return details
     throw new ResourceUpstreamError('Complete album details are unavailable.')
   }
@@ -124,7 +123,7 @@ export async function saveReadMusicAlbum(
     lastSyncedAt: now,
   })
   await deps.musicCollectionsRepo.replaceTracks(collection.id, albumTracks(album, now))
-  const details = await getMusicCollectionWithSubscription(deps, userId, collection.id)
+  const details = await getMusicCollectionWithRequests(deps, userId, collection.id)
   if (!details) throw new Error('Music album disappeared after it was saved.')
   return details
 }

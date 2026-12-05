@@ -9,10 +9,10 @@ import type {
   LibraryTitleKind,
   LibraryTitleSort,
   LibraryTitles,
+  MusicAutomaticRequestsResult,
   MusicCollectionDetails,
   MusicCollectionSummary,
   MusicFavoriteTrackInput,
-  MusicSubscriptionMutationResult,
   RecentLibraryTitles,
 } from '@shared/types'
 import { ApiError, type ApiPage, apiRequest, query } from './client'
@@ -91,17 +91,17 @@ export async function removeMusicCollection(id: string) {
   })
 }
 
-export async function enableMusicCollectionSubscription(id: string) {
-  return apiRequest<MusicSubscriptionMutationResult>(
-    `/api/library/music/collections/${id}/subscription`,
+export async function enablePlaylistRequests(id: string) {
+  return apiRequest<MusicAutomaticRequestsResult>(
+    `/api/library/music/collections/${id}/automatic-requests`,
     'Failed to turn on automatic requests.',
     { method: 'PUT', body: JSON.stringify({}) },
   )
 }
 
-export async function disableMusicCollectionSubscription(id: string) {
-  return apiRequest<MusicSubscriptionMutationResult>(
-    `/api/library/music/collections/${id}/subscription`,
+export async function disablePlaylistRequests(id: string) {
+  return apiRequest<MusicAutomaticRequestsResult>(
+    `/api/library/music/collections/${id}/automatic-requests`,
     'Failed to turn off automatic requests.',
     { method: 'DELETE' },
   )

@@ -1,8 +1,8 @@
 import type {
+  MusicAutomaticRequests,
   MusicAvailabilityReason,
   MusicCollectionSummary,
   MusicLibraryTrack,
-  MusicSubscriptionSummary,
   RequestStage,
 } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,8 +22,8 @@ import { Switch } from '@/components/ui/switch'
 import { findMusicPlatformUiModule } from '@/features/music-platforms/registry'
 import {
   ApiError,
-  disableMusicCollectionSubscription,
-  enableMusicCollectionSubscription,
+  disablePlaylistRequests,
+  enablePlaylistRequests,
   getMusicCollection,
   listConnectors,
   removeMusicCollection,
@@ -58,24 +58,24 @@ export function MusicCollectionDetailPage() {
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('collectionRemoveFailed')),
   })
-  const enableSubscription = useMutation({
-    mutationFn: () => enableMusicCollectionSubscription(collectionId),
+  const enableRequests = useMutation({
+    mutationFn: () => enablePlaylistRequests(collectionId),
     onSuccess: async (item) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId) })
       toast.success(
-        t('musicSubscriptionEnabled', { count: item.requested }),
-        item.unmatched > 0 ? { description: t('musicSubscriptionUnmatched', { count: item.unmatched }) } : undefined,
+        t('playlistRequestsEnabled', { count: item.requested }),
+        item.unmatched > 0 ? { description: t('playlistRequestsUnmatched', { count: item.unmatched }) } : undefined,
       )
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('musicSubscriptionEnableFailed')),
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('playlistRequestsEnableFailed')),
   })
-  const disableSubscription = useMutation({
-    mutationFn: () => disableMusicCollectionSubscription(collectionId),
+  const disableRequests = useMutation({
+    mutationFn: () => disablePlaylistRequests(collectionId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.music.collection(collectionId) })
-      toast.success(t('musicSubscriptionDisabled'))
+      toast.success(t('playlistRequestsDisabled'))
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('musicSubscriptionDisableFailed')),
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('playlistRequestsDisableFailed')),
   })
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export function MusicCollectionDetailPage() {
       )
       .map((connector) => connector.kind),
   )
-  const canSubscribe = item.kind === 'playlist' && downloadableProviders.has(item.provider)
+  const canRequest = item.kind === 'playlist' && downloadableProviders.has(item.provider)
 
   return (
     <main className="mx-auto w-full min-w-0 max-w-[1520px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
@@ -117,10 +117,10 @@ export function MusicCollectionDetailPage() {
         item={item}
         title={title}
         language={i18n.language}
-        subscription={item.subscription}
-        canSubscribe={canSubscribe}
-        subscriptionPending={enableSubscription.isPending || disableSubscription.isPending}
-        onSubscriptionChange={(enabled) => (enabled ? enableSubscription.mutate() : disableSubscription.mutate())}
+        automaticRequests={item.automaticRequests}
+        canRequest={canRequest}
+        requestsPending={enableRequests.isPending || disableRequests.isPending}
+        onAutomaticRequestsChange={(enabled) => (enabled ? enableRequests.mutate() : disableRequests.mutate())}
         removing={remove.isPending}
         onRemove={() => remove.mutate()}
       />
@@ -189,20 +189,20 @@ function MusicCollectionHero({
   item,
   title,
   language,
-  subscription,
-  canSubscribe,
-  subscriptionPending,
-  onSubscriptionChange,
+  automaticRequests,
+  canRequest,
+  requestsPending,
+  onAutomaticRequestsChange,
   removing,
   onRemove,
 }: {
   item: MusicCollectionSummary
   title: string
   language: string
-  subscription: MusicSubscriptionSummary | null
-  canSubscribe: boolean
-  subscriptionPending: boolean
-  onSubscriptionChange: (enabled: boolean) => void
+  automaticRequests: MusicAutomaticRequests
+  canRequest: boolean
+  requestsPending: boolean
+  onAutomaticRequestsChange: (enabled: boolean) => void
   removing: boolean
   onRemove: () => void
 }) {
@@ -232,11 +232,11 @@ function MusicCollectionHero({
               <div className="flex items-start justify-between gap-2">
                 <CollectionTypeBadge kind={item.kind} label={collectionType} />
                 <div className="flex items-center gap-2">
-                  {canSubscribe ? (
-                    <MusicSubscriptionSwitch
-                      checked={subscription?.enabled ?? false}
-                      pending={subscriptionPending}
-                      onCheckedChange={onSubscriptionChange}
+                  {canRequest ? (
+                    <AutomaticRequestsSwitch
+                      checked={automaticRequests.enabled}
+                      pending={requestsPending}
+                      onCheckedChange={onAutomaticRequestsChange}
                       compact
                     />
                   ) : null}
@@ -254,11 +254,11 @@ function MusicCollectionHero({
             <div className="mb-8 hidden items-center justify-between gap-6 lg:flex">
               <CollectionTypeBadge kind={item.kind} label={collectionType} />
               <div className="flex items-center gap-3">
-                {canSubscribe ? (
-                  <MusicSubscriptionSwitch
-                    checked={subscription?.enabled ?? false}
-                    pending={subscriptionPending}
-                    onCheckedChange={onSubscriptionChange}
+                {canRequest ? (
+                  <AutomaticRequestsSwitch
+                    checked={automaticRequests.enabled}
+                    pending={requestsPending}
+                    onCheckedChange={onAutomaticRequestsChange}
                   />
                 ) : null}
                 <RemoveCollectionButton removing={removing} onRemove={onRemove} />
@@ -303,7 +303,7 @@ function CollectionTypeBadge({ kind, label }: { kind: MusicCollectionSummary['ki
   )
 }
 
-function MusicSubscriptionSwitch({
+function AutomaticRequestsSwitch({
   checked,
   pending,
   compact = false,
