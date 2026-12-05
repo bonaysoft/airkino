@@ -1486,16 +1486,25 @@ export interface TitleSummaryRecord {
   mediaKey: string
   language: string
   isArtworkLocalized: boolean
-  summary: MediaSearchItem
+  summary: MediaSearchItem | null
   readAt: number
+  retryAt: number
 }
 
+type TitleSummaryLocale = Pick<TitleSummaryRecord, 'language' | 'isArtworkLocalized'>
+
 export interface TitleSummariesRepo {
-  list(
-    locale: Pick<TitleSummaryRecord, 'language' | 'isArtworkLocalized'>,
+  list(locale: TitleSummaryLocale, keys: string[]): Promise<TitleSummaryRecord[]>
+  /** Claim titles whose snapshot is missing or expired and whose lease or retry time has elapsed. */
+  claim(
+    locale: TitleSummaryLocale,
     keys: string[],
-  ): Promise<TitleSummaryRecord[]>
-  save(records: TitleSummaryRecord[]): Promise<void>
+    freshSince: number,
+    now: number,
+    leaseUntil: number,
+  ): Promise<string[]>
+  /** A leased result can only replace the claim it came from. */
+  save(records: TitleSummaryRecord[], leaseUntil?: number): Promise<void>
 }
 
 export interface CalendarScheduleRecord {

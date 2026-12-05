@@ -8,11 +8,11 @@ import type {
   LibraryPageInput,
   LibraryResourceInput,
   LibraryStateItem,
+  MediaSearchItem,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
 import type { LibraryRecord, TmdbTitleRef } from './ports'
-import { readTitleSummaries, warmTitleSummaries } from './title-summaries'
+import { listTitleSummaries, summaryValue, warmTitleSummaries } from './title-summaries'
 
 export async function listLibrary(
   deps: Deps,
@@ -31,23 +31,20 @@ export async function listLibrary(
 
   const page = Math.max(1, input.page)
   const pageSize = Math.min(100, Math.max(1, input.pageSize))
-  const source = await resolveSourceTarget(deps, 'tmdb', { userId, language: input.language })
   await syncWatchedFromPlayback(deps, userId)
 
   const { rows, total } = await deps.libraryRepo.listPage(userId, input, page, pageSize)
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const summaries = await readTitleSummaries(deps, source, rows.map(titleRef))
+  const summaries = await listTitleSummaries(deps, rows.map(titleRef), { userId, language: input.language })
   const items = rows.map((row): LibraryMediaItem => {
-    const result = summaries.get(row.mediaKey)
-    if (!result) throw new Error(`Library title ${row.mediaKey} is missing a summary result.`)
-    if (result.status === 'rejected') throw result.reason
+    const summary = summaryValue(summaries.get(row.mediaKey)) ?? placeholder(titleRef(row))
     return {
       mediaKey: row.mediaKey,
       libraryItemId: row.id,
       savedAt: row.savedAt,
       watchedAt: row.watchedAt,
       updatedAt: row.updatedAt,
-      ...result.value,
+      ...summary,
     }
   })
   return {
@@ -235,6 +232,21 @@ async function writeWatched(
 
   await deps.libraryRepo.insert(record)
   return record
+}
+
+function placeholder({ kind, tmdbId }: TmdbTitleRef): MediaSearchItem {
+  return {
+    id: tmdbId,
+    kind,
+    title: String(tmdbId),
+    originalTitle: String(tmdbId),
+    overview: '',
+    posterUrl: null,
+    backdropUrl: null,
+    releaseYear: null,
+    rating: null,
+    genres: [],
+  }
 }
 
 function titleRef(row: LibraryRecord): TmdbTitleRef {

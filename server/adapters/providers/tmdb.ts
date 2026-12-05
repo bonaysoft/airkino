@@ -8,7 +8,7 @@ import type {
   TmdbCollection,
   TmdbTitleRef,
 } from '@server/usecases/ports'
-import { MetadataBusyError, ResourceUpstreamError } from '@server/usecases/resource-errors'
+import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
   CalendarRange,
@@ -451,6 +451,7 @@ async function getMediaSummariesBatch(
     const answer = answers[index]
     try {
       if (answer?.status === 429) throw new MetadataBusyError(60)
+      if (answer?.status === 404) throw new UpstreamNotFoundError('TMDB request failed: 404')
       if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
         throw new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`)
       }
@@ -1196,6 +1197,7 @@ async function fetchTmdb(target: TmdbClientTarget, url: URL): Promise<Response> 
 
   if (!response.ok) {
     await response.body?.cancel()
+    if (response.status === 404) throw new UpstreamNotFoundError('TMDB request failed: 404')
     throw new ResourceUpstreamError(`TMDB request failed: ${response.status}`)
   }
 

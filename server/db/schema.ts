@@ -640,8 +640,9 @@ export const titleSummaries = sqliteTable(
     mediaKey: text('media_key').notNull(),
     language: text('language').notNull(),
     isArtworkLocalized: integer('is_artwork_localized', { mode: 'boolean' }).notNull(),
-    summary: text('summary', { mode: 'json' }).$type<MediaSearchItem>().notNull(),
+    summary: text('summary', { mode: 'json' }).$type<MediaSearchItem>(),
     readAt: integer('read_at').notNull(),
+    retryAt: integer('retry_at').notNull(),
   },
   (table) => [primaryKey({ columns: [table.language, table.isArtworkLocalized, table.mediaKey] })],
 )

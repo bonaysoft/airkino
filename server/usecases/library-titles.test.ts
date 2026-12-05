@@ -99,6 +99,7 @@ describe('library titles', () => {
         language: 'en-US',
         isArtworkLocalized: true,
         readAt: Date.now(),
+        retryAt: 0,
         summary: {
           id: 603,
           kind: 'movie',

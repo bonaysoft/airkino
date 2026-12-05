@@ -5,6 +5,7 @@ import type { IndexedTitle, InProgressRecord, MediaFileRecord } from './ports'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const unavailableMetadata = {
+  instanceSettingsRepo: { getMany: async () => ({}) },
   mediaSourcesRepo: { findEnabled: async () => null },
   metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb' },
   titleSummariesRepo: memoryTitleSummaries(),
@@ -36,6 +37,15 @@ function record(overrides: Partial<InProgressRecord> & Pick<InProgressRecord, 't
 }
 
 describe('continue watching', () => {
+  it('keeps stored playback card data without a TMDB source', async () => {
+    const deps = {
+      mediaSourcesRepo: { findEnabled: async () => null },
+      playStateRepo: { listInProgress: async () => [record({ tmdbId: 42 })] },
+    } as unknown as Deps
+    const page = await listContinueWatching(deps, 'member', 10)
+    expect(page.items).toMatchObject([{ tmdbId: 42, title: 'Title' }])
+  })
+
   it('lists each series once at its latest episode, leaving out places not worth resuming', async () => {
     const listInProgress = vi.fn(async () => [
       record({

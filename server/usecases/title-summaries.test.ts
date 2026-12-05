@@ -2,8 +2,9 @@ import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { listLibrary, saveLibraryState, setWatchedState } from './library'
+import { listLibraryTitles } from './library-titles'
 import type { LibraryRecord, SourceTarget, TmdbTitleRef } from './ports'
-import { MetadataBusyError } from './resource-errors'
+import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
 import { memoryTitleSummaries } from './testing/title-summaries'
 import { listTitleSummaries, readTitleSummary, summaryValue, warmTitleSummaries } from './title-summaries'
 
@@ -132,6 +133,7 @@ describe('persistent title summaries', () => {
         isArtworkLocalized: true,
         summary: film(title, 'old'),
         readAt: old,
+        retryAt: 0,
       })),
     )
     getMany.mockResolvedValueOnce({ metadata_busy_until: String(Date.now() + 60_000) })
@@ -149,7 +151,7 @@ describe('persistent title summaries', () => {
     expect((await readTitleSummary(deps, source, ref)).title).toBe('en-US 42')
   })
 
-  it('stops background warm-up on a busy batch and leaves unsuccessful cards unpersisted', async () => {
+  it('stops background warm-up on a busy batch and preserves single-title errors', async () => {
     const { deps, jobs, summaries, set } = fixture()
     const titles = Array.from({ length: 51 }, (_, index): TmdbTitleRef => ({ kind: 'movie', tmdbId: index + 1 }))
     const busy = new MetadataBusyError(60)
@@ -161,6 +163,68 @@ describe('persistent title summaries', () => {
     summaries.mockResolvedValueOnce([{ status: 'rejected', reason: busy }])
     await expect(readTitleSummary(deps, source, ref)).rejects.toBe(busy)
     await expect(readTitleSummary(deps, source, ref)).resolves.toMatchObject({ id: 42 })
+  })
+
+  it('retries timed-out reads after an hour and missing titles after a day', async () => {
+    const { deps, summaries } = fixture()
+    const another = { ...ref, tmdbId: 43 }
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now())
+    const list = () => listTitleSummaries(deps, [ref, another], 'en-US')
+    deps.defer = undefined
+    try {
+      summaries.mockResolvedValueOnce([
+        { status: 'rejected', reason: new UpstreamNotFoundError('Gone') },
+        { status: 'rejected', reason: new Error('Timed out') },
+      ])
+      await list()
+      await list()
+      expect(summaries).toHaveBeenCalledTimes(1)
+
+      clock.mockReturnValue(Date.now() + 60 * 60 * 1000)
+      const next = await list()
+      expect(summaries.mock.calls[1][1]).toEqual([another])
+      expect(summaryValue(next.get(key))).toBeUndefined()
+
+      clock.mockReturnValue(Date.now() + 23 * 60 * 60 * 1000)
+      expect(summaryValue((await list()).get(key))?.id).toBe(ref.tmdbId)
+      expect(summaries.mock.calls[2][1]).toEqual([ref])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('returns the drive list after one foreground batch and defers its writes and remaining reads', async () => {
+    const { deps, jobs, summaries } = fixture()
+    deps.mediaFilesRepo = {
+      listTitles: async () =>
+        Array.from({ length: 101 }, (_, index) => ({
+          mediaType: 'movie',
+          tmdbId: index + 1,
+          addedAt: index,
+          catalog: null,
+        })),
+    } as Deps['mediaFilesRepo']
+    const page = await listLibraryTitles(deps, { kind: 'all', sort: 'added' }, { userId: 'member' })
+    expect(page.items).toHaveLength(101)
+    expect(page.items.filter((item) => item.media)).toHaveLength(50)
+    expect(summaries).toHaveBeenCalledTimes(1)
+    const locale = { language: 'en-US', isArtworkLocalized: true }
+    const first = page.items[0].mediaKey
+    expect((await deps.titleSummariesRepo.list(locale, [first]))[0]?.summary ?? null).toBeNull()
+
+    for (const job of jobs.splice(0)) await job()
+    expect(summaries).toHaveBeenCalledTimes(2)
+    expect(summaries.mock.calls[1][1]).toHaveLength(50)
+    expect((await deps.titleSummariesRepo.list(locale, [first]))[0]?.summary?.id).toBe(page.items[0].id)
+  })
+
+  it('warms at most 50 imported titles in one run when AirMeta is healthy', async () => {
+    const { deps, jobs, summaries } = fixture()
+    const titles = Array.from({ length: 2000 }, (_, index): TmdbTitleRef => ({ kind: 'movie', tmdbId: index + 1 }))
+    warmTitleSummaries(deps, titles, 'en-US')
+    await jobs.shift()?.()
+    expect(summaries).toHaveBeenCalledTimes(1)
+    expect(summaries.mock.calls[0][1]).toHaveLength(50)
   })
 
   it('contains failures in background D1 work', async () => {

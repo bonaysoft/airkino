@@ -232,6 +232,7 @@ describe('getNodeTask', () => {
       metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
       mediaProvider: { summary },
       titleSummariesRepo: memoryTitleSummaries(),
+      instanceSettingsRepo: { getMany: async () => ({}) },
       downloaderHub: {
         getStreamLayout: vi.fn(async () => ({
           pieceCount: 1,
