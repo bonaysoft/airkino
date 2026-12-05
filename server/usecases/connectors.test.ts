@@ -411,6 +411,34 @@ describe('syncConnector', () => {
     expect(synced[0].result).toMatchObject({ imported: 1, unmatched: 0 })
   })
 
+  it('reserves lookup capacity for new Douban subjects ahead of expired misses', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-02-01T00:00:00Z'))
+    const misses = Array.from(
+      { length: 50 },
+      (_, index): ImportedLibraryEntry => ({
+        sourceId: `miss-${index}`,
+        status: 'wish',
+        title: `Missing ${index}`,
+        aliases: [],
+        year: null,
+        markedAt: null,
+      }),
+    )
+    const { deps, search } = createSyncDeps(
+      [...misses, { sourceId: 'new', status: 'wish', title: 'New Film', aliases: [], year: '2020', markedAt: null }],
+      { 'New Film': [mediaItem(22, 'New Film')] },
+    )
+    await deps.importRefCache.put(
+      misses.map(({ sourceId }) => ({ ref: `douban:${sourceId}`, mediaKey: null })),
+      '2026-01-01T00:00:00.000Z',
+    )
+
+    await expect(syncConnector(deps, env, 'user-1', 'connector-1')).resolves.toMatchObject({ imported: 1 })
+    expect(search).toHaveBeenCalledTimes(50)
+    expect(search.mock.calls.map(([, query]) => query)).toContain('New Film')
+  })
+
   it('records importer errors and rethrows them', async () => {
     const { deps, synced } = createSyncDeps([], {}, async () => {
       throw new Error('Douban profile is unreachable.')

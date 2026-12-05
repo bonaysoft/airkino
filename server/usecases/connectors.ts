@@ -561,21 +561,25 @@ async function importLibraryEntries(
   tmdb: SourceTarget,
 ): Promise<LibraryImportSyncResult> {
   const refOf = (entry: ImportedLibraryEntry) => `douban:${entry.sourceId}`
-  const resolutions = await deps.importRefCache.get([...new Set(entries.map(refOf))])
+  const refs = [...new Set(entries.map(refOf))]
+  const resolutions = await deps.importRefCache.get(refs)
   const retryBefore = new Date(Date.now() - DOUBAN_MISS_TTL_MS).toISOString()
   const titles: ImportedTitle[] = []
   let budget = DOUBAN_MATCH_BUDGET
+  let unseen = refs.filter((ref) => !resolutions.has(ref)).length
   let pending = false
   let unmatched = 0
   for (const entry of entries) {
     const ref = refOf(entry)
     let resolution = resolutions.get(ref)
     if (!resolution || (resolution.mediaKey === null && resolution.resolvedAt <= retryBefore)) {
-      if (budget === 0) {
+      // An old miss can wait until the new subjects have had a turn.
+      if (budget === 0 || (resolution && budget <= unseen)) {
         pending = true
         continue
       }
       budget -= 1
+      if (!resolution) unseen -= 1
       const match = await matchImportedEntry(deps, entry, tmdb)
       const mediaKey = match ? buildTmdbMediaKey(match.kind, match.id) : null
       const saved = await deps.importRefCache.put([{ ref, mediaKey }], new Date().toISOString())
