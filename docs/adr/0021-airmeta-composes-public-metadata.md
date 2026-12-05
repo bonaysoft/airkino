@@ -11,7 +11,7 @@
 
 The owner decided on 2026-12-05:
 
-1. **Airkino keeps a copy only of what members hold.** A title, album, book or novel in a member's library is scraped when it is added and refreshed in bounded background work under ADR 0020's rules (kept failures with a retry time, one D1 lease, a cap per run, a stop under the AirMeta cooldown). Card summaries, a held series' episode schedule, a held album's cover and a saved book's card are this kind of copy.
+1. **Airkino keeps a copy only of what members hold.** A title, album, book or novel in a member's library is scraped when it is added and refreshed in bounded background work under ADR 0020's rules (kept failures with a retry time, one D1 lease, a cap per run, a stop under the AirMeta cooldown). Card summaries, a held series' episode schedule, a held album's cover, a saved book's card and a held book's Open Library work and Douban author credits are this kind of copy.
 2. **Public metadata comes from AirMeta, composed.** Charts, an artist's discography, an artist's profile, covers of items nobody holds and id matching between sources are each served by one AirMeta endpoint that returns complete data for the view. The endpoint reads its upstreams a fixed number of times, never once per item, and shares its cache across every instance. Airkino calls it when the view needs it and keeps no copy.
 3. **A missing endpoint is added to AirMeta.** When a view needs public data AirMeta does not compose yet, the work is an AirMeta endpoint, not a table or a per-item loop in Airkino.
 
@@ -20,5 +20,5 @@ ADR 0020's other decisions stand: a page renders from one to three API calls, a 
 ## Consequences
 
 - An Airkino view of public data costs one Worker subrequest to AirMeta. A cached answer costs AirMeta no upstream budget, and a cold one costs a fixed number of reads, paid once for all instances.
-- The copies Airkino keeps of public data go once AirMeta serves it: `music_chart_snapshots` (charts are composed since AirMeta #40), artwork kept for items outside a library, and `music_artist_profiles` (once AirMeta composes artist profiles). The artist page moves to AirMeta's artist albums endpoint (AirMeta #43). Matching held books to Open Library works and Douban authors waits for an AirMeta endpoint and is not stored in Airkino meanwhile.
+- The copies Airkino keeps of public data go once AirMeta serves it: `music_chart_snapshots` (charts are composed since AirMeta #40), artwork kept for items outside a library, and `music_artist_profiles` (once AirMeta composes artist profiles). The artist page moves to AirMeta's artist albums endpoint (AirMeta #43).
 - AirMeta carries more of the product: each composed endpoint needs its own bounds, cache lifetime and behaviour when one upstream fails, recorded in AirMeta's ADRs.
