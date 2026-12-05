@@ -68,6 +68,7 @@ export function createStoragesRepo(db: Db): StoragesRepo {
         bucket: input.bucket,
         region: input.region,
         prefix: input.prefix,
+        capacityBytes: input.capacityBytes,
         credentialsEncrypted: input.credentialsEncrypted,
         optionsJson: JSON.stringify(input.options),
         isDefault: input.isDefault,
@@ -98,6 +99,7 @@ export function createStoragesRepo(db: Db): StoragesRepo {
           bucket: input.bucket,
           region: input.region,
           prefix: input.prefix,
+          capacityBytes: input.capacityBytes,
           credentialsEncrypted: input.credentialsEncrypted,
           optionsJson: JSON.stringify(input.options),
           isDefault: input.isDefault,
@@ -208,6 +210,7 @@ function toRecord(row: StorageRow): StorageRecord {
     bucket: row.bucket,
     region: row.region,
     prefix: row.prefix,
+    capacityBytes: row.capacityBytes ?? null,
     credentialsEncrypted: row.credentialsEncrypted,
     options: {
       forcePathStyle: parsed.forcePathStyle !== false,

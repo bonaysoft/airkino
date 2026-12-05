@@ -22,10 +22,12 @@ import { AdminGlyph, GlyphTile } from '@/components/admin/admin-glyphs'
 import { adminButtonClass, adminButtonLightClass, DotLabel } from '@/components/admin/admin-ui'
 import {
   buildWizardStorageInput,
+  type CapacityUnit,
   createWizardForm,
   extractB2Region,
   getStoragePreset,
   isRegionDrivenPreset,
+  parseCapacityInput,
   parseRcloneConfig,
   resolveWizardEndpoint,
   resolveWizardPrefix,
@@ -36,6 +38,7 @@ import {
 } from '@/components/admin/storage-presets'
 import { authorizeZpan, ZpanAuthorizationCancelled } from '@/components/admin/zpan-authorization'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { checkStorageHealth, createStorage } from '@/lib/api'
@@ -266,6 +269,13 @@ export function AddStorageWizard({
   }
 
   async function handleSubmit() {
+    if (preset.kind === 's3') {
+      const parsed = parseCapacityInput(form.capacityLimit, form.capacityUnit)
+      if (!parsed.valid) {
+        setFieldErrors((current) => ({ ...current, capacityLimit: t('storageCapacityLimitInvalid') }))
+        return
+      }
+    }
     setSubmitError(null)
     setSaving(true)
     try {
@@ -971,6 +981,50 @@ export function AddStorageWizard({
                   </div>
                 </div>
               )}
+
+              {/* Optional capacity limit for S3 */}
+              {preset.kind === 's3' ? (
+                <WizardField
+                  label={t('storageCapacityLimit')}
+                  hint={t('storageCapacityLimitHint')}
+                  error={fieldErrors.capacityLimit}
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      aria-label={t('storageCapacityLimit')}
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={form.capacityLimit}
+                      onChange={(event) => {
+                        clearFieldError('capacityLimit')
+                        updateForm({ capacityLimit: event.target.value })
+                      }}
+                      placeholder={t('storageCapacityLimitPlaceholder')}
+                      className="flex-1"
+                    />
+                    <Select
+                      value={form.capacityUnit}
+                      onValueChange={(value) => {
+                        if (value === 'GB' || value === 'TB') {
+                          clearFieldError('capacityLimit')
+                          updateForm({ capacityUnit: value as CapacityUnit })
+                        }
+                      }}
+                    >
+                      <SelectTrigger aria-label={t('storageCapacityUnit')} className="w-24 shrink-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem value="GB">GB</SelectItem>
+                          <SelectItem value="TB">TB</SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </WizardField>
+              ) : null}
 
               {/* Storage role */}
               {isFirstStorage ? (

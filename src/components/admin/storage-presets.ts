@@ -213,6 +213,34 @@ export function extractB2Region(endpoint: string): string | null {
   return match ? match[1]! : null
 }
 
+export const CAPACITY_UNIT_BYTES = {
+  GB: 1_000_000_000,
+  TB: 1_000_000_000_000,
+} as const
+
+export type CapacityUnit = keyof typeof CAPACITY_UNIT_BYTES
+
+export function capacityBytesToInput(bytes: number | null | undefined): { value: string; unit: CapacityUnit } {
+  if (bytes == null || !Number.isFinite(bytes) || bytes <= 0) {
+    return { value: '', unit: 'GB' }
+  }
+  if (bytes >= CAPACITY_UNIT_BYTES.TB && bytes % (CAPACITY_UNIT_BYTES.TB / 100) === 0) {
+    return { value: String(bytes / CAPACITY_UNIT_BYTES.TB), unit: 'TB' }
+  }
+  const gb = bytes / CAPACITY_UNIT_BYTES.GB
+  return { value: String(Number(gb.toFixed(3))), unit: 'GB' }
+}
+
+export function parseCapacityInput(value: string, unit: CapacityUnit): { bytes: number | null; valid: boolean } {
+  const trimmed = value.trim()
+  if (!trimmed) return { bytes: null, valid: true }
+  const amount = Number(trimmed)
+  if (!Number.isFinite(amount) || amount <= 0) return { bytes: null, valid: false }
+  const bytes = Math.round(amount * CAPACITY_UNIT_BYTES[unit])
+  if (!Number.isSafeInteger(bytes) || bytes <= 0) return { bytes: null, valid: false }
+  return { bytes, valid: true }
+}
+
 export type WizardLocationMode = 'root' | 'airkino' | 'custom'
 
 export interface WizardFormState {
@@ -225,6 +253,8 @@ export interface WizardFormState {
   region: string
   prefix: string
   locationMode: WizardLocationMode
+  capacityLimit: string
+  capacityUnit: CapacityUnit
   accessKeyId: string
   secretAccessKey: string
   /** ZPan: the sealed authorization from the ZPan consent popup. */
@@ -249,6 +279,8 @@ export function createWizardForm(presetId: StoragePresetId, isDefault: boolean):
     region: preset.defaultRegion,
     prefix: '',
     locationMode: preset.kind === 'google_drive' ? 'root' : 'airkino',
+    capacityLimit: '',
+    capacityUnit: 'GB',
     accessKeyId: '',
     secretAccessKey: '',
     zpanAuthorization: '',
@@ -311,6 +343,8 @@ export function buildWizardStorageInput(form: WizardFormState): StorageInput {
     }
   }
 
+  const capacity = preset.kind === 's3' ? parseCapacityInput(form.capacityLimit, form.capacityUnit) : null
+
   return {
     name: form.name.trim() || preset.defaultName,
     kind: preset.kind,
@@ -318,6 +352,7 @@ export function buildWizardStorageInput(form: WizardFormState): StorageInput {
     ...(bucket ? { bucket } : {}),
     ...(preset.kind === 's3' ? { region: form.region.trim() || 'auto' } : {}),
     prefix,
+    ...(preset.kind === 's3' && capacity?.valid && capacity.bytes !== null ? { capacityBytes: capacity.bytes } : {}),
     ...(preset.kind === 's3' ? { forcePathStyle: form.forcePathStyle } : {}),
     isDefault: form.isDefault,
     isEnabled: true,

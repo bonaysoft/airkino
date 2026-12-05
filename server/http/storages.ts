@@ -9,6 +9,7 @@ import {
   listStorageChoices,
   listStorages,
   parseStorageEtag,
+  StorageValidationError,
   storageEtag,
   updateStorage,
 } from '@server/usecases/storages'
@@ -54,6 +55,7 @@ const createStorageSchema = z
     bucket: z.string().trim().min(1).max(255).optional(),
     region: z.string().trim().min(1).max(64).default('auto'),
     prefix: z.string().trim().max(512).nullable().optional(),
+    capacityBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
     forcePathStyle: z.boolean().optional(),
     isDefault: z.boolean().optional(),
     isEnabled: z.boolean().optional(),
@@ -131,6 +133,13 @@ const createStorageSchema = z
         })
       }
     }
+    if (value.kind !== 's3' && value.capacityBytes != null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['capacityBytes'],
+        message: 'Capacity limit is only supported for S3 storages.',
+      })
+    }
   })
 
 const patchStorageSchema = z
@@ -140,6 +149,7 @@ const patchStorageSchema = z
     bucket: z.string().trim().min(1).max(255).optional(),
     region: z.string().trim().min(1).max(64).optional(),
     prefix: z.string().trim().max(512).nullable().optional(),
+    capacityBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
     forcePathStyle: z.boolean().optional(),
     isDefault: z.boolean().optional(),
     isEnabled: z.boolean().optional(),
@@ -258,13 +268,21 @@ export function registerStorageRoutes(routes: Hono<AppEnv>) {
     const parsed = patchStorageSchema.safeParse(body)
     if (!parsed.success) return validationProblem(c, parsed.error, 'body')
 
-    const item = await updateStorage(
-      c.get('deps'),
-      credentialsSecret(c),
-      params.data.storageId,
-      expectedUpdatedAt,
-      parsed.data,
-    )
+    let item: StorageSummary | null
+    try {
+      item = await updateStorage(
+        c.get('deps'),
+        credentialsSecret(c),
+        params.data.storageId,
+        expectedUpdatedAt,
+        parsed.data,
+      )
+    } catch (error) {
+      if (error instanceof StorageValidationError) {
+        return fieldValidationProblem(c, error.field, error.message)
+      }
+      throw error
+    }
     if (!item) return problem(c, 404, 'not-found', 'Storage not found')
 
     c.header('ETag', storageEtag(item))
@@ -370,6 +388,24 @@ function prefersMinimal(c: Context<AppEnv>): boolean {
     .split(',')
     .map((token) => token.trim().toLowerCase())
     .includes('return=minimal')
+}
+
+function fieldValidationProblem(c: Context<AppEnv>, field: string, detail: string) {
+  const requestId = c.get('requestId') ?? crypto.randomUUID()
+  const origin = new URL(c.req.url).origin
+  const escaped = field.replaceAll('~', '~0').replaceAll('/', '~1')
+  return c.json(
+    {
+      type: `${origin}/problems/validation-error`,
+      title: 'Request validation failed',
+      status: 422,
+      detail: 'One or more request values are invalid.',
+      instance: `urn:request:${requestId}`,
+      errors: [{ pointer: `#/body/${escaped}`, detail }],
+    },
+    422,
+    { 'Content-Type': 'application/problem+json', 'Request-Id': requestId },
+  )
 }
 
 function validationProblem(c: Context<AppEnv>, error: z.ZodError, section: 'body' | 'query' | 'path') {

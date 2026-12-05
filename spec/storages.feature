@@ -79,3 +79,17 @@ Feature: Storage management
     When they open Admin › Storages
     Then the empty state explains that no storages are connected and offers one Add storage button
     And clicking it opens the Add storage drawer
+
+  @storages/s3-capacity-limit @api
+  Scenario: Configuring an optional capacity limit for an S3 storage
+    Given an authenticated administrator
+    When they create an S3 storage with a capacity limit, update it, and clear it
+    Then usage reporting exposes the configured total and used bytes while set and returns null once cleared
+    And non-positive values or capacity limits on non-S3 storages are rejected with 422
+
+  @storages/s3-capacity-limit-ui @web
+  Scenario: Editing and displaying an S3 storage capacity limit in Admin › Storages
+    Given an administrator on Admin › Storages
+    When they set, edit, or clear the optional capacity limit on an S3 storage
+    Then the card shows total space, free space, and nearly-full warnings when a limit is configured
+    And invalid values are rejected inline before saving

@@ -28,6 +28,7 @@ async function createUploadDeps() {
     bucket: 'media',
     region: 'auto',
     prefix: 'airkino',
+    capacityBytes: null,
     credentialsEncrypted,
     options: { forcePathStyle: true },
     isDefault: true,

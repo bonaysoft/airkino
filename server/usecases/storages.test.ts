@@ -11,6 +11,7 @@ import {
   listStorageChoices,
   listStorages,
   parseStorageEtag,
+  StorageValidationError,
   storageEtag,
   updateStorage,
 } from './storages'
@@ -219,6 +220,71 @@ describe('storages usecases', () => {
 
     expect(await deleteStorage(deps, created.id)).toBe(true)
     expect(await getStorage(deps, created.id)).toBeNull()
+  })
+
+  it('supports setting, updating, preserving, clearing, and validating capacityBytes for S3 storages', async () => {
+    const { deps } = createInMemoryDeps()
+
+    const created = await createStorage(deps, SECRET, {
+      name: 'Capped S3',
+      kind: 's3',
+      endpoint: 'https://s3.example.test',
+      bucket: 'media',
+      capacityBytes: 1_000_000_000_000,
+      credentials: { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' },
+    })
+    expect(created.capacityBytes).toBe(1_000_000_000_000)
+
+    // Omitting capacityBytes preserves the existing value.
+    const renamed = await updateStorage(deps, SECRET, created.id, created.updatedAt, { name: 'Renamed Capped S3' })
+    expect(renamed?.capacityBytes).toBe(1_000_000_000_000)
+
+    // Updating capacityBytes replaces it.
+    const resized = await updateStorage(deps, SECRET, created.id, renamed!.updatedAt, {
+      capacityBytes: 2_000_000_000_000,
+    })
+    expect(resized?.capacityBytes).toBe(2_000_000_000_000)
+
+    // Passing null clears it back to unset.
+    const cleared = await updateStorage(deps, SECRET, created.id, resized!.updatedAt, { capacityBytes: null })
+    expect(cleared?.capacityBytes).toBeNull()
+
+    // Non-positive or non-integer values are rejected.
+    await expect(
+      createStorage(deps, SECRET, {
+        name: 'Invalid S3',
+        kind: 's3',
+        endpoint: 'https://s3.example.test',
+        bucket: 'media',
+        capacityBytes: 0,
+        credentials: { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' },
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError)
+
+    await expect(
+      updateStorage(deps, SECRET, created.id, cleared!.updatedAt, { capacityBytes: -100 }),
+    ).rejects.toBeInstanceOf(StorageValidationError)
+
+    // Non-S3 kinds reject non-null capacityBytes on create and update.
+    await expect(
+      createStorage(deps, SECRET, {
+        name: 'GDrive with limit',
+        kind: 'google_drive',
+        capacityBytes: 500_000_000_000,
+        credentials: { clientId: 'cid', clientSecret: 'csec', refreshToken: 'rtok' },
+      }),
+    ).rejects.toBeInstanceOf(StorageValidationError)
+
+    const gdrive = await createStorage(deps, SECRET, {
+      name: 'GDrive',
+      kind: 'google_drive',
+      credentials: { clientId: 'cid', clientSecret: 'csec', refreshToken: 'rtok' },
+    })
+    expect(gdrive.capacityBytes).toBeNull()
+
+    await expect(
+      updateStorage(deps, SECRET, gdrive.id, gdrive.updatedAt, { capacityBytes: 500_000_000_000 }),
+    ).rejects.toBeInstanceOf(StorageValidationError)
   })
 
   it('supports zpan, google_drive, and onedrive defaults, encrypted credentials, and merge-patch updates', async () => {

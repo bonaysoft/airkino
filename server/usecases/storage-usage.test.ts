@@ -7,7 +7,11 @@ import { storageUsage } from './storage-usage'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
-async function storage(id: string, kind: StorageRecord['kind']): Promise<StorageRecord> {
+async function storage(
+  id: string,
+  kind: StorageRecord['kind'],
+  capacityBytes: number | null = null,
+): Promise<StorageRecord> {
   return {
     id,
     name: id,
@@ -16,6 +20,7 @@ async function storage(id: string, kind: StorageRecord['kind']): Promise<Storage
     bucket: 'media',
     region: 'auto',
     prefix: null,
+    capacityBytes,
     credentialsEncrypted: await encryptConnectorPayload(SECRET, {
       clientId: 'id',
       clientSecret: 'secret',
@@ -74,6 +79,54 @@ describe('storageUsage', () => {
     })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('storage.quota.failed'))
     warn.mockRestore()
+  })
+
+  it('reports configured capacityBytes as totalBytes and sums media bytes as usedBytes for S3 storages', async () => {
+    const storages = [
+      await storage('s3-capped', 's3', 1_000_000_000_000),
+      await storage('s3-empty', 's3', 500_000_000_000),
+      await storage('s3-uncapped', 's3', null),
+    ]
+    const deps = {
+      storagesRepo: {
+        listEnabled: async () => storages,
+        getEnabled: async (id: string) => storages.find((entry) => entry.id === id) ?? null,
+      },
+      storageGateways: { s3: {} },
+      mediaServerCatalog: {
+        usage: async () => ({
+          storages: [
+            { storageId: 's3-capped', movie: 600_000_000_000, series: 300_000_000_000, unidentified: 20_000_000_000 },
+            { storageId: 's3-uncapped', movie: 100_000_000_000, series: 0, unidentified: 0 },
+          ],
+          library: { movies: 10, series: 2, episodes: 20 },
+        }),
+      },
+    } as unknown as Deps
+
+    expect(await storageUsage(deps, SECRET)).toEqual({
+      storages: [
+        {
+          storageId: 's3-capped',
+          totalBytes: 1_000_000_000_000,
+          usedBytes: 920_000_000_000,
+          byKind: { movie: 600_000_000_000, series: 300_000_000_000, unidentified: 20_000_000_000 },
+        },
+        {
+          storageId: 's3-empty',
+          totalBytes: 500_000_000_000,
+          usedBytes: 0,
+          byKind: { movie: 0, series: 0, unidentified: 0 },
+        },
+        {
+          storageId: 's3-uncapped',
+          totalBytes: null,
+          usedBytes: null,
+          byKind: { movie: 100_000_000_000, series: 0, unidentified: 0 },
+        },
+      ],
+      library: { movies: 10, series: 2, episodes: 20 },
+    })
   })
 
   it('needs the storages repository', async () => {

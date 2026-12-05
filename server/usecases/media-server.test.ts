@@ -22,6 +22,7 @@ async function storageRecord(kind: StorageRecord['kind'] = 's3'): Promise<Storag
     bucket: 'media',
     region: 'auto',
     prefix: 'library',
+    capacityBytes: null,
     credentialsEncrypted: await encryptConnectorPayload(SECRET, { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' }),
     options: { forcePathStyle: true },
     isDefault: true,

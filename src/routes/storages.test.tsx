@@ -25,6 +25,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'airkino-media',
     region: 'us-east-1',
     prefix: 'downloads',
+    capacityBytes: null,
     forcePathStyle: true,
     isDefault: true,
     isEnabled: true,
@@ -43,6 +44,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'default',
     region: 'auto',
     prefix: 'movies',
+    capacityBytes: null,
     forcePathStyle: true,
     isDefault: false,
     isEnabled: true,
@@ -61,6 +63,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'folder_root',
     region: 'auto',
     prefix: null,
+    capacityBytes: null,
     forcePathStyle: true,
     isDefault: false,
     isEnabled: true,
@@ -79,6 +82,7 @@ const sampleStorages: StorageSummary[] = [
     bucket: 'me/drive',
     region: 'auto',
     prefix: 'airkino',
+    capacityBytes: null,
     forcePathStyle: true,
     isDefault: false,
     isEnabled: true,
@@ -662,6 +666,7 @@ describe('StoragesPage', () => {
       bucket: 'airkino-media',
       region: 'auto',
       prefix: 'Airkino',
+      capacityBytes: null,
       forcePathStyle: true,
       isDefault: true,
       isEnabled: true,
@@ -761,5 +766,122 @@ describe('StoragesPage', () => {
     expect(await screen.findByText('Pre-filled from rclone remote "my-oss"')).toBeInTheDocument()
     expect(screen.getByDisplayValue('films')).toBeInTheDocument()
     expect(screen.getByDisplayValue('oss-ak')).toBeInTheDocument()
+  })
+
+  it('allows setting, updating, clearing, and displaying capacity limit on S3 storages [spec: storages/s3-capacity-limit-ui]', async () => {
+    const s3WithLimit: StorageSummary = {
+      ...sampleStorages[0]!,
+      capacityBytes: 1_000 * GB,
+    }
+    const patchBodies: Array<Record<string, unknown>> = []
+    let current = s3WithLimit
+
+    server.use(
+      ...storageExtras({
+        usage: {
+          storages: [
+            {
+              storageId: s3WithLimit.id,
+              totalBytes: 1_000 * GB,
+              usedBytes: 920 * GB,
+              byKind: { movie: 620 * GB, series: 300 * GB, unidentified: 0 },
+            },
+          ],
+          library: { movies: 12, series: 4, episodes: 40 },
+        },
+      }),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [current],
+          pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 },
+        }),
+      ),
+      http.get(`/api/storages/${s3WithLimit.id}`, () =>
+        HttpResponse.json(current, { headers: { ETag: `"storage-${current.id}-${current.updatedAt}"` } }),
+      ),
+      http.patch(`/api/storages/${s3WithLimit.id}`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        patchBodies.push(body)
+        current = {
+          ...current,
+          capacityBytes: (body.capacityBytes as number | null | undefined) ?? null,
+          updatedAt: current.updatedAt + 1,
+        }
+        return HttpResponse.json(current, { headers: { ETag: `"storage-${current.id}-${current.updatedAt}"` } })
+      }),
+    )
+
+    renderApp('/admin/storages')
+
+    // Card shows nearly-full badge and total/free space instead of "reports no total size".
+    const card = await screen.findByRole('article', { name: 'Primary S3' })
+    expect(await within(card).findByText('Nearly full')).toBeInTheDocument()
+    expect(within(card).getByText(/1 TB total/u)).toBeInTheDocument()
+    expect(within(card).getByText(/80 GB free/u)).toBeInTheDocument()
+    expect(within(card).queryByText('This storage reports no total size')).not.toBeInTheDocument()
+
+    // Open Edit drawer via card menu.
+    fireEvent.click(within(card).getByRole('button', { name: 'More for Primary S3' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
+
+    const capacityInput = await screen.findByLabelText('Capacity limit (optional)')
+    expect(capacityInput).toHaveValue(1)
+
+    // Invalid value (0) shows inline error and does not submit.
+    fireEvent.change(capacityInput, { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Enter a number greater than 0')).toBeInTheDocument()
+    expect(patchBodies).toHaveLength(0)
+
+    // Clear capacity limit to empty -> sends capacityBytes: null.
+    fireEvent.change(capacityInput, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(patchBodies).toHaveLength(1))
+    expect(patchBodies[0]?.capacityBytes).toBeNull()
+  })
+
+  it('sends optional capacityBytes when creating an S3 storage in the wizard', async () => {
+    let createdBody: Record<string, unknown> | null = null
+    const created: StorageSummary = {
+      ...sampleStorages[0]!,
+      id: '01950000-0000-7000-8000-0000000000cc',
+      name: 'Cloudflare R2',
+      capacityBytes: 500 * GB,
+    }
+
+    server.use(
+      ...storageExtras(),
+      http.get('/api/storages', () =>
+        HttpResponse.json({
+          items: [],
+          pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 },
+        }),
+      ),
+      http.post('/api/storages', async ({ request }) => {
+        createdBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(created, { status: 201 })
+      }),
+      http.get(`/api/storages/${created.id}/health`, () =>
+        HttpResponse.json({ status: 'online', message: 'OK', checkedAt: Date.now() }),
+      ),
+    )
+
+    renderApp('/admin/storages')
+    const [add] = await screen.findAllByRole('button', { name: 'Add storage' })
+    fireEvent.click(add!)
+    fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/ }))
+    fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
+    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    const capacityInput = await screen.findByLabelText('Capacity limit (optional)')
+    fireEvent.change(capacityInput, { target: { value: '500' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Finish & connect' }))
+
+    await waitFor(() => {
+      expect(createdBody?.capacityBytes).toBe(500 * GB)
+    })
   })
 })

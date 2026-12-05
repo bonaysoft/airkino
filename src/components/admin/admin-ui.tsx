@@ -157,7 +157,7 @@ export function CapacityBar({ usage, className }: { usage: StorageUsage | undefi
   const { t } = useTranslation()
   const capacity = storageCapacity(usage)
   const content = usage ? usage.byKind.movie + usage.byKind.series + usage.byKind.unidentified : 0
-  const scale = capacity.totalBytes ?? content
+  const scale = Math.max(capacity.totalBytes ?? 0, content)
   const label = CAPACITY_KINDS.filter(({ key }) => (usage?.byKind[key] ?? 0) > 0)
     .map(({ key }) => `${t(`capacityKind_${key}`)} ${formatSize(usage?.byKind[key] ?? 0)}`)
     .join(', ')

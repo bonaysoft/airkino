@@ -34,6 +34,7 @@ import {
   spokenDay,
   storageCapacity,
 } from '@/components/admin/admin-ui'
+import { type CapacityUnit, capacityBytesToInput, parseCapacityInput } from '@/components/admin/storage-presets'
 import { authorizeZpan, ZpanAuthorizationCancelled } from '@/components/admin/zpan-authorization'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Button } from '@/components/ui/button'
@@ -65,6 +66,8 @@ type StorageFormState = {
   bucket: string
   region: string
   prefix: string
+  capacityLimit: string
+  capacityUnit: CapacityUnit
   accessKeyId: string
   secretAccessKey: string
   /** ZPan: a sealed authorization from re-authorizing; empty keeps the stored one. */
@@ -94,6 +97,8 @@ function createInitialForm(kind: StorageKind = 's3'): StorageFormState {
     bucket: defaults.bucket,
     region: defaults.region,
     prefix: '',
+    capacityLimit: '',
+    capacityUnit: 'GB',
     accessKeyId: '',
     secretAccessKey: '',
     zpanAuthorization: '',
@@ -123,6 +128,7 @@ export function StoragesPage() {
   const [checkingId, setCheckingId] = useState<string | null>(null)
   const [scanning, setScanning] = useState<StorageSummary | null>(null)
   const [editForm, setEditForm] = useState<StorageFormState>(() => createInitialForm('s3'))
+  const [editCapacityError, setEditCapacityError] = useState<string | null>(null)
   const [searchParams] = useSearchParams()
   const matching = searchParams.get('match') === '1'
   const usage = useStorageUsage()
@@ -163,6 +169,16 @@ export function StoragesPage() {
   async function handleUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!selectedId || !selectedEtag) return
+    let capacityBytes: number | null | undefined
+    if (editForm.kind === 's3') {
+      const parsed = parseCapacityInput(editForm.capacityLimit, editForm.capacityUnit)
+      if (!parsed.valid) {
+        setEditCapacityError(t('storageCapacityLimitInvalid'))
+        return
+      }
+      capacityBytes = parsed.bytes
+    }
+    setEditCapacityError(null)
     setSaving(true)
     try {
       const credentials = buildCredentialsPatch(editForm)
@@ -172,6 +188,7 @@ export function StoragesPage() {
         ...(editForm.bucket.trim() ? { bucket: editForm.bucket.trim() } : {}),
         ...(editForm.kind === 's3' ? { region: editForm.region.trim() || 'auto' } : {}),
         prefix: editForm.prefix.trim() || null,
+        ...(editForm.kind === 's3' ? { capacityBytes } : {}),
         ...(editForm.kind === 's3' ? { forcePathStyle: editForm.forcePathStyle } : {}),
         isDefault: editForm.isDefault,
         isEnabled: editForm.isEnabled,
@@ -179,6 +196,7 @@ export function StoragesPage() {
       })
       setSelectedEtag(etag)
       await queryClient.invalidateQueries({ queryKey: queryKeys.storages })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.storageUsage })
       queryClient.setQueryData<StorageSummary[]>(queryKeys.storages, (current = []) =>
         current.map((entry) => (entry.id === item.id ? item : item.isDefault ? { ...entry, isDefault: false } : entry)),
       )
@@ -235,6 +253,7 @@ export function StoragesPage() {
     setSelectedId(item.id)
     setEditOpen(true)
     setEditing(true)
+    setEditCapacityError(null)
     setEditForm(fromSummary(item))
     try {
       const { item: latest, etag } = await getStorage(item.id)
@@ -291,8 +310,12 @@ export function StoragesPage() {
                 form={editForm}
                 saving={saving}
                 isEdit
+                capacityError={editCapacityError}
                 submitLabel={t('saveChanges')}
-                onChange={setEditForm}
+                onChange={(next) => {
+                  setEditCapacityError(null)
+                  setEditForm(next)
+                }}
                 onSubmit={handleUpdate}
                 footerExtra={
                   <ConfirmDeleteButton
@@ -584,6 +607,7 @@ function StorageForm({
   form,
   saving,
   isEdit,
+  capacityError,
   submitLabel,
   onChange,
   onSubmit,
@@ -592,6 +616,7 @@ function StorageForm({
   form: StorageFormState
   saving: boolean
   isEdit: boolean
+  capacityError?: string | null
   submitLabel: string
   onChange: (next: StorageFormState) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -710,6 +735,43 @@ function StorageForm({
             placeholder="media/"
           />
           <FieldHint>{t('storagePrefixHint')}</FieldHint>
+        </Field>
+      ) : null}
+
+      {form.kind === 's3' ? (
+        <Field label={t('storageCapacityLimit')}>
+          <div className="flex gap-2">
+            <Input
+              aria-label={t('storageCapacityLimit')}
+              type="number"
+              min="0"
+              step="any"
+              value={form.capacityLimit}
+              onChange={(event) => onChange({ ...form, capacityLimit: event.target.value })}
+              placeholder={t('storageCapacityLimitPlaceholder')}
+              className="flex-1"
+            />
+            <Select
+              value={form.capacityUnit}
+              onValueChange={(value) => {
+                if (value === 'GB' || value === 'TB') {
+                  onChange({ ...form, capacityUnit: value as CapacityUnit })
+                }
+              }}
+            >
+              <SelectTrigger aria-label={t('storageCapacityUnit')} className="w-24 shrink-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="GB">GB</SelectItem>
+                  <SelectItem value="TB">TB</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <FieldHint>{t('storageCapacityLimitHint')}</FieldHint>
+          {capacityError ? <p className="mt-1.5 text-destructive text-xs">{capacityError}</p> : null}
         </Field>
       ) : null}
 
@@ -925,6 +987,7 @@ function storageNamePlaceholder(kind: StorageKind): string {
 }
 
 function fromSummary(item: StorageSummary): StorageFormState {
+  const capacity = capacityBytesToInput(item.capacityBytes)
   return {
     ...createInitialForm(item.kind),
     name: item.name,
@@ -933,6 +996,8 @@ function fromSummary(item: StorageSummary): StorageFormState {
     bucket: item.bucket,
     region: item.region,
     prefix: item.prefix ?? '',
+    capacityLimit: capacity.value,
+    capacityUnit: capacity.unit,
     forcePathStyle: item.forcePathStyle,
     isDefault: item.isDefault,
     isEnabled: item.isEnabled,

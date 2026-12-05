@@ -26,6 +26,15 @@ const DEFAULT_BUCKETS: Partial<Record<StorageKind, string>> = {
   onedrive: 'me/drive',
 }
 
+export class StorageValidationError extends Error {
+  readonly field: string
+  constructor(field: string, message: string) {
+    super(message)
+    this.name = 'StorageValidationError'
+    this.field = field
+  }
+}
+
 export function storageEtag(record: Pick<StorageRecord, 'id' | 'updatedAt'>): string {
   return `"storage-${record.id}-${record.updatedAt}"`
 }
@@ -87,6 +96,7 @@ export async function createStorage(
     normalizeCredentials(input.kind, credentials),
   )
   const bucket = input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || ''
+  const capacityBytes = normalizeCapacityBytes(input.kind, input.capacityBytes)
   const record = await repo.create({
     id: generateUuidV7(now),
     name: input.name.trim(),
@@ -95,6 +105,7 @@ export async function createStorage(
     bucket,
     region: input.region?.trim() || 'auto',
     prefix: normalizePrefix(input.prefix),
+    capacityBytes,
     credentialsEncrypted,
     options: { forcePathStyle: input.forcePathStyle !== false },
     isDefault: input.isDefault ?? false,
@@ -135,12 +146,18 @@ export async function updateStorage(
     credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, merged)
   }
 
+  const capacityBytes =
+    patch.capacityBytes !== undefined
+      ? normalizeCapacityBytes(current.kind, patch.capacityBytes)
+      : current.capacityBytes
+
   const updated = await repo.update(storageId, expectedUpdatedAt, {
     name: patch.name !== undefined ? patch.name.trim() : current.name,
     endpoint,
     bucket: patch.bucket !== undefined ? patch.bucket.trim() : current.bucket,
     region: patch.region !== undefined ? patch.region.trim() || 'auto' : current.region,
     prefix: patch.prefix !== undefined ? normalizePrefix(patch.prefix) : current.prefix,
+    capacityBytes,
     credentialsEncrypted,
     options: {
       forcePathStyle: patch.forcePathStyle !== undefined ? patch.forcePathStyle : current.options.forcePathStyle,
@@ -327,6 +344,17 @@ function normalizePrefix(prefix: string | null | undefined): string | null {
   return trimmed || null
 }
 
+function normalizeCapacityBytes(kind: StorageKind, value: number | null | undefined): number | null {
+  if (value == null) return null
+  if (kind !== 's3') {
+    throw new StorageValidationError('capacityBytes', 'Capacity limit is only supported for S3 storages.')
+  }
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new StorageValidationError('capacityBytes', 'Capacity limit must be a positive integer in bytes.')
+  }
+  return value
+}
+
 function requireStoragesRepo(deps: Deps) {
   if (!deps.storagesRepo) throw new ResourceUnavailableError('Storage repository is not configured.')
   return deps.storagesRepo
@@ -352,6 +380,7 @@ function toSummary(record: StorageRecord): StorageSummary {
     bucket: record.bucket,
     region: record.region,
     prefix: record.prefix,
+    capacityBytes: record.capacityBytes,
     forcePathStyle: record.options.forcePathStyle,
     isDefault: record.isDefault,
     isEnabled: record.isEnabled,
