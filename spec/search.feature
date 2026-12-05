@@ -41,3 +41,14 @@ Feature: Global search
     Given the search palette shows a person
     When the user selects them and presses Enter
     Then the person's page opens
+
+  @search/progressive-groups @web
+  Scenario: Search results appear group by group
+    When a member searches across every kind
+    Then each kind's results appear as soon as they are found
+    And a slow kind does not hold back the others
+
+  @search/scope-only @api
+  Scenario: Searching within one kind looks only there
+    When a member searches within one kind
+    Then only that kind is searched

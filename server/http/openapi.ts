@@ -8,6 +8,7 @@ import {
   SUBTITLE_PREFERENCES,
   VIDEO_TIERS,
 } from '@shared/fulfilment-rules'
+import { SEARCH_STREAM_TYPE, searchLineSchema, searchQuerySchema } from '@shared/global-search'
 import {
   AVAILABILITY_STATES,
   CALENDAR_MAX_RANGE_DAYS,
@@ -149,6 +150,31 @@ export function openapiDocument(config: { resourceUrl: string }) {
     ],
     paths: {
       ...sessionPaths,
+      '/search': {
+        get: {
+          operationId: 'listSearchResults',
+          summary: 'Stream first-page results from the selected catalogs',
+          tags: ['catalog'],
+          security: sessionSecurity,
+          parameters: [
+            ...parameters,
+            ...Object.entries(searchQuerySchema.shape).map(([name, schema]) => ({
+              name,
+              in: 'query',
+              required: name === 'q',
+              schema: z.toJSONSchema(schema),
+            })),
+          ],
+          responses: {
+            '200': {
+              description:
+                'One newline-delimited JSON object per selected group, in completion order. Each line has items and a first-page count, or a failure marker for that group. The all scope shows up to four rows per group.',
+              content: { [SEARCH_STREAM_TYPE]: { schema: { $ref: '#/components/schemas/SearchResultLine' } } },
+            },
+            ...errors,
+          },
+        },
+      },
       '/music/tracks/{id}/content': musicContentPath(),
       '/book-covers/douban': doubanCoverPath(),
       '/downloaders': {
@@ -1552,6 +1578,7 @@ function schemas() {
     },
   }
   return {
+    SearchResultLine: z.toJSONSchema(searchLineSchema, { target: 'draft-2020-12' }),
     BackgroundTaskCollection: z.toJSONSchema(backgroundTaskCollectionSchema, { target: 'draft-2020-12' }),
     BackgroundTaskRun: z.toJSONSchema(backgroundTaskRunSchema, { target: 'draft-2020-12' }),
     Problem: {

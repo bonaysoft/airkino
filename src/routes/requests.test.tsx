@@ -2,6 +2,7 @@ import type { RequestRelease, RequestSummary } from '@shared/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { globalSearchHandler } from '@/test/global-search'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -197,13 +198,7 @@ describe('requests', () => {
     api.as('user')
     server.use(
       http.get('/api/catalog/movies/:id', () => HttpResponse.json(movieDetails())),
-      http.get('/api/catalog/items', () => HttpResponse.json({ items: [movieSummary()] })),
-      http.get('/api/catalog/albums', () =>
-        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
-      ),
-      http.get('/api/catalog/books', () =>
-        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
-      ),
+      globalSearchHandler({ media: [movieSummary()] }),
     )
     const { router } = renderApp('/movies/693134', { role: 'user' })
 

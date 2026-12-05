@@ -1,0 +1,141 @@
+import { z } from 'zod'
+import { NOVEL_PLATFORMS } from './types'
+
+export const SEARCH_GROUPS = ['media', 'people', 'music', 'artists', 'songs', 'books', 'novels'] as const
+export const SEARCH_SCOPES = ['all', ...SEARCH_GROUPS] as const
+export const SEARCH_PREVIEW_LIMIT = 4
+export const SEARCH_PAGE_SIZE = 20
+export const SEARCH_STREAM_TYPE = 'application/x-ndjson'
+
+export type SearchGroup = (typeof SEARCH_GROUPS)[number]
+export type SearchScope = (typeof SEARCH_SCOPES)[number]
+
+export function searchGroupsFor(scope: SearchScope): readonly SearchGroup[] {
+  return scope === 'all' ? SEARCH_GROUPS : [scope]
+}
+
+export const searchQuerySchema = z.strictObject({
+  q: z.string().trim().min(1).max(200),
+  scope: z.enum(SEARCH_SCOPES).default('all').describe('The catalog to search. The music scope searches albums.'),
+  language: z.string().trim().min(2).max(35).optional(),
+})
+
+const string = z.string()
+const nullableString = string.nullable()
+const strings = z.array(string)
+const media = z.object({
+  id: z.number().int().positive(),
+  kind: z.enum(['movie', 'tv']),
+  title: string,
+  originalTitle: string,
+  overview: string,
+  posterUrl: nullableString,
+  backdropUrl: nullableString,
+  releaseYear: nullableString,
+  rating: z.number().nullable(),
+  genres: strings,
+  held: z.boolean().optional(),
+})
+const people = z.object({
+  id: z.number().int().positive(),
+  name: string,
+  knownForDepartment: nullableString,
+  portraitUrl: nullableString,
+  knownFor: strings,
+})
+const music = z.object({
+  mediaKey: string,
+  provider: z.literal('musicbrainz'),
+  resourceType: z.enum(['release-group', 'release']),
+  mbid: string,
+  releaseGroupMbid: string,
+  title: string,
+  artist: nullableString,
+  artists: z.array(z.object({ id: nullableString, name: string, joinPhrase: string })),
+  firstReleaseDate: nullableString,
+  releaseYear: nullableString,
+  releaseDate: nullableString,
+  country: nullableString,
+  primaryType: nullableString,
+  secondaryTypes: strings,
+  disambiguation: nullableString,
+  coverArt: z.object({
+    frontUrl: nullableString,
+    frontThumbnailUrl: nullableString,
+    backUrl: nullableString,
+    backThumbnailUrl: nullableString,
+  }),
+  scoreLabel: nullableString.optional(),
+})
+const artists = z.object({
+  mediaKey: string,
+  name: string,
+  type: nullableString,
+  country: nullableString,
+  disambiguation: nullableString,
+  photoUrl: nullableString,
+})
+const songs = z.object({
+  mediaKey: string,
+  title: string,
+  artists: strings,
+  durationMs: z.number().nullable(),
+  disambiguation: nullableString,
+  album: z.object({ mediaKey: string, title: string, releaseYear: nullableString }).nullable(),
+  coverUrl: nullableString,
+})
+const books = z.object({
+  mediaKey: string,
+  title: string,
+  authors: strings,
+  languages: strings,
+  firstPublishYear: z.number().nullable(),
+  coverUrl: nullableString,
+  isbnCandidates: strings,
+  editionKeys: strings,
+  aliases: strings,
+  authorRefs: z.array(z.object({ name: string, id: nullableString })).optional(),
+})
+const novels = z.object({
+  mediaKey: string,
+  platform: z.enum(NOVEL_PLATFORMS),
+  id: string,
+  title: string,
+  author: string,
+  coverUrl: nullableString,
+  synopsis: string,
+  tags: strings,
+  status: z.enum(['serializing', 'finished']).nullable(),
+  words: z.number().nullable(),
+  url: string,
+  attributionUrl: string.optional(),
+})
+
+function groupLine<G extends SearchGroup, S extends z.ZodType>(group: G, item: S) {
+  return z.object({
+    group: z.literal(group),
+    items: z.array(item),
+    count: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe('Number of matches in the first page, including any hidden in the preview.'),
+  })
+}
+
+const searchSuccessSchema = z.discriminatedUnion('group', [
+  groupLine('media', media),
+  groupLine('people', people),
+  groupLine('music', music),
+  groupLine('artists', artists),
+  groupLine('songs', songs),
+  groupLine('books', books),
+  groupLine('novels', novels),
+])
+
+export const searchLineSchema = z.union([
+  searchSuccessSchema,
+  z.object({ group: z.enum(SEARCH_GROUPS), failed: z.literal(true) }),
+])
+export type SearchLine = z.infer<typeof searchLineSchema>
+export type SearchSuccess = z.infer<typeof searchSuccessSchema>

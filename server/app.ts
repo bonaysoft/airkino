@@ -43,6 +43,7 @@ import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
 import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
+import { registerSearchRoutes } from './http/search'
 import { registerStorageScanFileRoutes, registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
@@ -110,6 +111,7 @@ registerBookRoutes(catalog)
 registerMusicRoutes(catalog)
 registerNovelRoutes(catalog)
 routes.route('/catalog', catalog)
+registerSearchRoutes(routes)
 registerChartRoutes(routes)
 registerMusicLibraryRoutes(routes)
 registerBookLibraryRoutes(routes)

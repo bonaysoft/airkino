@@ -1,6 +1,10 @@
+import { SEARCH_GROUPS, SEARCH_STREAM_TYPE } from '@shared/global-search'
+import { buildTmdbMediaKey } from '@shared/media-key'
+import type { MediaSearchItem } from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { globalSearchHandler } from '@/test/global-search'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -102,23 +106,73 @@ describe('global search palette', () => {
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'View all 5' }))
-    expect(optionTitles(list)).toEqual(['Dune 1', 'Dune 2', 'Dune 3', 'Dune 4', 'Dune 5'])
+    await waitFor(() => expect(optionTitles(list)).toEqual(['Dune 1', 'Dune 2', 'Dune 3', 'Dune 4', 'Dune 5']))
     expect(screen.getByRole('button', { name: /^Film & TV/ })).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.keyDown(searchInput(), { key: 'Tab' })
     expect(screen.getByRole('button', { name: /^People/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(optionTitles(list)).toEqual(['Denis Villeneuve'])
+    await waitFor(() => expect(optionTitles(list)).toEqual(['Denis Villeneuve']))
     fireEvent.keyDown(searchInput(), { key: 'Tab' })
     expect(screen.getByRole('button', { name: /^Music/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(optionTitles(list)).toEqual(['Dune Soundtrack', 'Dune Remixes'])
+    await waitFor(() => expect(optionTitles(list)).toEqual(['Dune Soundtrack', 'Dune Remixes']))
 
     fireEvent.click(screen.getByRole('button', { name: /^Books/ }))
-    expect(optionTitles(list)).toEqual(['Dune'])
+    await waitFor(() => expect(optionTitles(list)).toEqual(['Dune']))
 
     fireEvent.click(screen.getByRole('button', { name: /^Novels/ }))
-    expect(optionTitles(list)).toEqual(['Dune Novel'])
+    await waitFor(() => expect(optionTitles(list)).toEqual(['Dune Novel']))
     fireEvent.click(within(list).getByText('Dune Novel'))
     await waitFor(() => expect(router.state.location.pathname).toBe('/novels/qidian-1010868264'))
+  })
+
+  it('renders each group as it arrives and makes one request [spec: search/progressive-groups]', async () => {
+    const requested: string[] = []
+    server.use(http.get('/api/config', () => HttpResponse.json({ novelsEnabled: true })))
+    let sendLine: (line: object) => void = () => undefined
+    let endStream: () => void = () => undefined
+    server.use(
+      http.get('/api/search', ({ request }) => {
+        requested.push(new URL(request.url).search)
+        const encoder = new TextEncoder()
+        const body = new ReadableStream({
+          start(controller) {
+            sendLine = (line) => {
+              const data = encoder.encode(`${JSON.stringify(line)}\n`)
+              // Network chunks need not end on line or character boundaries.
+              controller.enqueue(data.slice(0, data.length - 3))
+              controller.enqueue(data.slice(data.length - 3))
+            }
+            endStream = () => controller.close()
+            sendLine({ group: 'media', items: [{ ...movie(1, 'Dune'), held: false }], count: 1 })
+          },
+        })
+        return new HttpResponse(body, { headers: { 'Content-Type': SEARCH_STREAM_TYPE } })
+      }),
+    )
+    renderApp('/downloads')
+    await openPalette()
+    fireEvent.change(searchInput(), { target: { value: 'du' } })
+    fireEvent.change(searchInput(), { target: { value: 'dune' } })
+    const list = screen.getByRole('listbox')
+    expect(await within(list).findByText('Dune')).toBeVisible()
+    expect(within(list).getByText('Not in library')).toBeVisible()
+    expect(screen.getByRole('button', { name: /^People$/ })).toBeVisible()
+    expect(within(list).queryByText('Denis Villeneuve')).toBeNull()
+
+    sendLine({ group: 'books', failed: true })
+    await waitFor(() => expect(groupTitles(list)).toEqual(['Film & TV', 'Books']))
+    expect(within(list).getByText('Dune')).toBeVisible()
+    const failed = within(list).getByText("Couldn't load")
+    expect(failed.closest('[cmdk-group]')).toHaveTextContent('Books')
+
+    sendLine({ group: 'people', items: [person(137427, 'Denis Villeneuve')], count: 1 })
+    for (const group of SEARCH_GROUPS.filter((group) => !['media', 'people', 'books'].includes(group))) {
+      sendLine({ group, items: [], count: 0 })
+    }
+    endStream()
+    expect(await within(list).findByText('Denis Villeneuve')).toBeVisible()
+    expect(within(list).getAllByText("Couldn't load")).toHaveLength(1)
+    expect(requested).toEqual(['?q=dune&scope=all&language=en-US'])
   })
 
   it('opens the selected result and jumps to a page from the keyboard [spec: search/open-result]', async () => {
@@ -202,6 +256,8 @@ describe('global search palette', () => {
     // Typing leaves the recent list at once, before results arrive, so Enter cannot pick a stale row.
     fireEvent.change(searchInput(), { target: { value: 'arr' } })
     expect(screen.queryByText('Recent searches')).toBeNull()
+    fireEvent.keyDown(searchInput(), { key: 'Enter' })
+    expect(router.state.location.pathname).toBe('/downloads')
   })
 })
 
@@ -247,7 +303,7 @@ function scopeCounts() {
 }
 
 function serveCatalog(results: {
-  media: unknown[]
+  media: MediaSearchItem[]
   people?: unknown[]
   music: unknown[]
   artists?: unknown[]
@@ -257,38 +313,20 @@ function serveCatalog(results: {
   /** Media keys the library holds. */
   held?: string[]
 }) {
-  const page = (items: unknown[]) => ({
-    items,
-    pagination: { page: 1, pageSize: 20, totalItems: items.length, totalPages: 1 },
-  })
   server.use(
-    http.get('/api/catalog/items', () => HttpResponse.json({ items: results.media })),
-    http.get('/api/catalog/people', () => HttpResponse.json({ items: results.people ?? [] })),
-    http.get('/api/availability', ({ request }) => {
-      const keys = new URL(request.url).searchParams.get('mediaKeys')?.split(',') ?? []
-      return HttpResponse.json({
-        items: keys.map((mediaKey) => ({
-          mediaKey,
-          kind: 'movie',
-          state: results.held?.includes(mediaKey) ? 'available' : 'none',
-          versions: [],
-          seasons: [],
-          downloads: [],
-          requests: [],
-        })),
-      })
+    globalSearchHandler({
+      ...results,
+      media: results.media.map((item) => ({
+        ...item,
+        held: results.held?.includes(buildTmdbMediaKey(item.kind, item.id)) ?? false,
+      })),
     }),
-    http.get('/api/catalog/albums', () => HttpResponse.json(page(results.music))),
-    http.get('/api/catalog/artists', () => HttpResponse.json({ items: results.artists ?? [] })),
-    http.get('/api/catalog/songs', () => HttpResponse.json({ items: results.songs ?? [] })),
-    http.get('/api/catalog/books', () => HttpResponse.json(page(results.books))),
-    http.get('/api/catalog/novels', () => HttpResponse.json({ items: results.novels ?? [] })),
     // Detail pages are not under test here; they show their own error state.
     http.get('/api/catalog/movies/:id', () => HttpResponse.json({ title: 'Not Found', status: 404 }, { status: 404 })),
   )
 }
 
-function movie(id: number, title: string) {
+function movie(id: number, title: string): MediaSearchItem {
   return {
     id,
     kind: 'movie',

@@ -1,3 +1,4 @@
+import type { SearchScope } from '@shared/global-search'
 import type { BookDiscoveryInput, CalendarRange, LibraryPageInput, MediaDiscoverInput, MediaKind } from '@shared/types'
 
 export const queryKeys = {
@@ -142,11 +143,8 @@ export const queryKeys = {
     recording: (mediaKey: string) => ['music', 'recording', mediaKey] as const,
     sourceItem: (source: string, type: string, id: string) => ['music', 'source-item', source, type, id] as const,
   },
-  globalSearch: (
-    scope: 'people' | 'music' | 'artists' | 'songs' | 'books' | 'novels',
-    query: string,
-    language?: string,
-  ) => ['global-search', scope, query, language ?? null] as const,
+  globalSearch: (scope: SearchScope, query: string, language: string) =>
+    ['global-search', scope, query, language] as const,
   media: {
     trending: (language: string) => ['media', 'trending', language] as const,
     popular: (kind: MediaKind, language: string) => ['media', 'popular', kind, language] as const,

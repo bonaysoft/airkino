@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import { expect, type Locator, type Page, test } from '@playwright/test'
+import { createServer } from 'node:http'
+import { expect, type Locator, type Page, type Request, test } from '@playwright/test'
 import { signIn } from './support/auth'
 
 const DESKTOP_VIEWPORT = { width: 1280, height: 900 }
@@ -14,35 +15,65 @@ const BACKGROUND_TASK_VIEWPORTS = [
 ]
 const SEARCH_TRIGGER = /Search movies, series, music, books/
 const ALBUM_MBID = '8e8a594f-2175-38c0-a871-7ebda7a10ad8'
-const ALBUM_KEY = `musicbrainz:release-group:${ALBUM_MBID}`
 
 test.describe('mobile search regressions', () => {
   test('the search palette opens a result from the top bar on desktop and at 390px and 430px', async ({ page }) => {
     await signIn(page)
     await stubResourceSearchApis(page)
-    await stubGlobalSearchApis(page)
+    const outside = await startSearchCatalogs()
 
-    for (const viewport of [DESKTOP_VIEWPORT, ...MOBILE_VIEWPORTS]) {
-      await test.step(`opens a result at ${viewport.width}px`, async () => {
-        await page.setViewportSize(viewport)
-        await page.goto('/music')
-        // Music's top bar: its tabs show at every width, its title from 768px.
-        await expect(page.getByRole('navigation', { name: 'Music', exact: true })).toBeVisible()
-        if (viewport.width < 768) await expectNoHorizontalOverflow(page)
+    try {
+      for (const viewport of [DESKTOP_VIEWPORT, ...MOBILE_VIEWPORTS]) {
+        await test.step(`opens a result at ${viewport.width}px`, async () => {
+          await page.setViewportSize(viewport)
+          await page.goto('/music')
+          // Music's top bar: its tabs show at every width, its title from 768px.
+          await expect(page.getByRole('navigation', { name: 'Music', exact: true })).toBeVisible()
+          if (viewport.width < 768) await expectNoHorizontalOverflow(page)
 
-        // The top bar can render after its navigation, so wait for a visible trigger instead of checking once.
-        const trigger = page.getByRole('button', { name: SEARCH_TRIGGER }).filter({ visible: true }).first()
-        await expect(trigger).toBeVisible()
-        await trigger.click()
-        const palette = page.getByRole('dialog', { name: 'Search' })
-        await palette.getByRole('combobox').fill('Kind of Blue')
-        await expect(palette.getByRole('option', { name: /Kind of Blue.*Miles Davis/ })).toBeVisible()
-        await expectNoHorizontalOverflow(page)
+          // The top bar can render after its navigation, so wait for a visible trigger instead of checking once.
+          const trigger = page.getByRole('button', { name: SEARCH_TRIGGER }).filter({ visible: true }).first()
+          await expect(trigger).toBeVisible()
+          await trigger.click()
+          const palette = page.getByRole('dialog', { name: 'Search' })
+          const book = outside.pauseBooks()
+          const requests: string[] = []
+          const record = (request: Request) => {
+            const url = new URL(request.url())
+            if (
+              url.pathname === '/api/availability' ||
+              (url.pathname.startsWith('/api/') && url.searchParams.has('q'))
+            ) {
+              requests.push(url.pathname === '/api/search' ? (url.searchParams.get('scope') ?? '') : url.pathname)
+            }
+          }
+          page.on('request', record)
+          try {
+            await palette.getByRole('combobox').fill('Kind of Blue')
+            await book.started
+            await expect(palette.getByRole('option', { name: /Kind of Blue.*Miles Davis/ })).toBeVisible()
+            await expect(palette.getByText("Couldn't load")).toHaveCount(0)
+            expect(requests).toEqual(['all'])
+            book.finish()
+            await expect(palette.getByText("Couldn't load")).toBeVisible()
+            await expectNoHorizontalOverflow(page)
 
-        await palette.getByRole('combobox').press('Enter')
-        await page.waitForURL((url) => url.pathname === `/music/albums/${ALBUM_MBID}`)
-        await expect(palette).toHaveCount(0)
-      })
+            await palette.getByRole('button', { name: /^Music/ }).click()
+            await expect(palette.getByRole('option', { name: /Kind of Blue.*Miles Davis/ })).toBeVisible()
+            expect(requests).toEqual(['all', 'music'])
+            await expect(palette.getByText("Couldn't load")).toHaveCount(0)
+          } finally {
+            book.finish()
+            page.off('request', record)
+          }
+
+          await palette.getByRole('combobox').press('Enter')
+          await page.waitForURL((url) => url.pathname === `/music/albums/${ALBUM_MBID}`)
+          await expect(palette).toHaveCount(0)
+        })
+      }
+    } finally {
+      await outside.close()
     }
   })
 
@@ -311,40 +342,64 @@ async function stubReleaseSearchApis(page: Page, getSearchGate: () => Promise<vo
   })
 }
 
-async function stubGlobalSearchApis(page: Page) {
-  await page.route(/\/api\/catalog\/items(?:\?.*)?$/, async (route) => {
-    await route.fulfill({ json: { items: [] } })
+async function startSearchCatalogs() {
+  const providers = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary']
+  let holdBooks = () => Promise.resolve()
+  const server = createServer(async (request, response) => {
+    const path = new URL(request.url ?? '/', 'http://outside').pathname
+    const json = (status: number, payload: unknown) => {
+      response.writeHead(status, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify(payload))
+    }
+    switch (path) {
+      case '/v1/providers':
+        return json(200, { providers: providers.map((id) => ({ id, name: id, basePath: `/v1/${id}` })) })
+      case '/v1/tmdb/search/multi':
+        return json(200, { page: 1, total_pages: 0, total_results: 0, results: [] })
+      case '/v1/tmdb/search/person':
+        return json(200, { results: [] })
+      case '/v1/tmdb/genre/movie/list':
+      case '/v1/tmdb/genre/tv/list':
+        return json(200, { genres: [] })
+      case '/v1/musicbrainz/release-group':
+        return json(200, {
+          'release-groups': [
+            {
+              id: ALBUM_MBID,
+              title: 'Kind of Blue',
+              'primary-type': 'Album',
+              'first-release-date': '1959-08-17',
+              'artist-credit': [{ name: 'Miles Davis' }],
+            },
+          ],
+        })
+      case '/v1/musicbrainz/artist':
+        return json(200, { artists: [] })
+      case '/v1/musicbrainz/recording':
+        return json(200, { recordings: [] })
+      case '/v1/openlibrary/search.json':
+        await holdBooks()
+        return json(502, {})
+      default:
+        return json(404, {})
+    }
   })
-  await page.route(/\/api\/catalog\/books\?.*\bq=/, async (route) => {
-    await route.fulfill({ json: emptyResourcePage() })
-  })
-  await page.route(/\/api\/catalog\/albums\?.*\bq=/, async (route) => {
-    await route.fulfill({
-      json: {
-        items: [
-          {
-            mediaKey: ALBUM_KEY,
-            provider: 'musicbrainz',
-            resourceType: 'release-group',
-            mbid: ALBUM_MBID,
-            releaseGroupMbid: ALBUM_MBID,
-            title: 'Kind of Blue',
-            artist: 'Miles Davis',
-            artists: [],
-            firstReleaseDate: '1959-08-17',
-            releaseYear: '1959',
-            releaseDate: '1959-08-17',
-            country: null,
-            primaryType: 'Album',
-            secondaryTypes: [],
-            disambiguation: null,
-            coverArt: { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null },
-          },
-        ],
-        pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 },
-      },
-    })
-  })
+  await new Promise<void>((resolve) => server.listen(Number(process.env.E2E_OUTSIDE_PORT), '127.0.0.1', resolve))
+  return {
+    pauseBooks() {
+      const started = Promise.withResolvers<void>()
+      const released = Promise.withResolvers<void>()
+      holdBooks = () => {
+        started.resolve()
+        return released.promise
+      }
+      return { started: started.promise, finish: () => released.resolve() }
+    },
+    close() {
+      server.closeAllConnections()
+      return new Promise<void>((resolve) => server.close(() => resolve()))
+    },
+  }
 }
 
 async function expectNoHorizontalOverflow(page: Page) {

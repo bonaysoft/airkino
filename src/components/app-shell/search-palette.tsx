@@ -1,3 +1,4 @@
+import { SEARCH_GROUPS, SEARCH_PREVIEW_LIMIT, type SearchGroup, type SearchScope } from '@shared/global-search'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { novelPath } from '@shared/novels'
 import type {
@@ -9,7 +10,6 @@ import type {
   NovelSearchItem,
   PersonSearchItem,
   RequestKind,
-  TitleAvailability,
 } from '@shared/types'
 import { Command as CommandPrimitive } from 'cmdk'
 import { History, Search } from 'lucide-react'
@@ -34,7 +34,6 @@ import {
 import { Kbd } from '@/components/ui/kbd'
 import { useAuth } from '@/contexts/auth'
 import { useAppRuntimeConfig } from '@/hooks/use-admin-queries'
-import { useTitlesAvailability } from '@/hooks/use-availability-queries'
 import { useGlobalSearch } from '@/hooks/use-global-search'
 import { useCreateRequest } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -43,16 +42,11 @@ import { departmentLabel } from '@/lib/people'
 import { readRecentSearches, rememberRecentSearch } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
 
-type ResultGroup = 'media' | 'people' | 'music' | 'artists' | 'songs' | 'books' | 'novels'
-type Scope = 'all' | ResultGroup
-
-const RESULT_GROUPS: ResultGroup[] = ['media', 'people', 'music', 'artists', 'songs', 'books', 'novels']
 /**
  * A chooser picks catalog items to request, so it leaves people and artists (to follow, on their
  * page) out, and novels, which are read on their platform.
  */
-const PICK_GROUPS: ResultGroup[] = ['media', 'music', 'songs', 'books']
-const PREVIEW_LIMIT = 4
+const PICK_GROUPS: SearchGroup[] = ['media', 'music', 'songs', 'books']
 const QUERY_DELAY_MS = 250
 
 interface ResultRow {
@@ -119,17 +113,17 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const inputRef = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState('')
   const [selected, setSelected] = useState('')
-  const [scope, setScope] = useState<Scope>('all')
+  const [scope, setScope] = useState<SearchScope>('all')
   const novelsEnabled = useAppRuntimeConfig().data?.novelsEnabled === true
-  const groups = pick ? PICK_GROUPS : RESULT_GROUPS.filter((group) => group !== 'novels' || novelsEnabled)
-  const scopes: Scope[] = ['all', ...groups]
+  const groups = pick ? PICK_GROUPS : SEARCH_GROUPS.filter((group) => group !== 'novels' || novelsEnabled)
+  const scopes: SearchScope[] = ['all', ...groups]
   const [recent, setRecent] = useState(readRecentSearches)
   const create = useCreateRequest()
   const typed = value.trim()
   const query = useDelayedValue(typed, QUERY_DELAY_MS)
   // Results show only once they answer what is typed, so Enter never opens a stale row.
   const settled = query === typed
-  const results = useGlobalSearch(query, getTmdbLanguage(i18n.language), novelsEnabled && !pick)
+  const results = useGlobalSearch(settled ? query : '', getTmdbLanguage(i18n.language), scope)
   const pages = pick ? [] : visibleNavigationGroups(isAdmin, novelsEnabled).flatMap((group) => group.items)
   const actionLabel = pick ? t('requestPickerSelect') : t('searchHintOpen')
 
@@ -169,8 +163,9 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     setSelected('')
   }
 
-  function changeScope(next: Scope) {
+  function changeScope(next: SearchScope) {
     setScope(next)
+    setSelected('')
     inputRef.current?.focus()
   }
 
@@ -181,14 +176,9 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     changeScope(scopes[(scopes.indexOf(scope) + step) % scopes.length])
   }
 
-  const mediaItems = settled ? results.media.items : []
-  const held = useTitlesAvailability(
-    mediaItems.map((item) => buildTmdbMediaKey(item.kind, item.id)),
-    { enabled: !pick },
-  )
-  const rows: Record<ResultGroup, ResultRow[]> = settled
+  const rows: Record<SearchGroup, ResultRow[]> = settled
     ? {
-        media: mediaItems.map((item) => mediaRow(item, t, navigate, pick ? undefined : held.data)),
+        media: results.media.items.map((item) => mediaRow(item, t, navigate, pick ? undefined : item.held)),
         people: pick ? [] : results.people.items.map((item) => personRow(item, t, navigate)),
         music: results.music.items.map((item) => musicRow(item, t, navigate)),
         artists: pick ? [] : results.artists.items.map((item) => artistRow(item, t, navigate)),
@@ -197,36 +187,32 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
         novels: pick ? [] : results.novels.items.map((item) => novelRow(item, t, navigate)),
       }
     : { media: [], people: [], music: [], artists: [], songs: [], books: [], novels: [] }
-  const counts = {
-    all: groups.reduce((total, group) => total + rows[group].length, 0),
-    media: rows.media.length,
-    people: rows.people.length,
-    music: rows.music.length,
-    artists: rows.artists.length,
-    songs: rows.songs.length,
-    books: rows.books.length,
-    novels: rows.novels.length,
+  const count = (option: SearchScope) => {
+    if (option !== 'all') return results[option].count
+    if (scope === 'all' && groups.every((group) => !results[group].pending)) {
+      return groups.reduce((total, group) => total + (results[group].count ?? 0), 0)
+    }
+    if (scope !== 'all' && groups.every((group) => results[group].overviewCount !== undefined)) {
+      return groups.reduce((total, group) => total + (results[group].overviewCount ?? 0), 0)
+    }
   }
   const matchedPages =
     typed && scope === 'all'
       ? pages.filter((page) => t(page.labelKey).toLocaleLowerCase().includes(typed.toLocaleLowerCase()))
       : []
   const visibleGroups = groups.filter((group) => scope === 'all' || scope === group)
-  const isPending = (option: Scope) =>
-    !settled || (option === 'all' ? groups.some((group) => results[group].pending) : results[option].pending)
-  const failed = (group: ResultGroup) => settled && results[group].failed
-  const pending = visibleGroups.some((group) => isPending(group))
+  const failed = (group: SearchGroup) => settled && results[group].failed
+  const pending = !settled || visibleGroups.some((group) => results[group].pending)
   const hasResults = matchedPages.length > 0 || visibleGroups.some((group) => rows[group].length > 0)
-  const shownRows = (group: ResultGroup) => (scope === 'all' ? rows[group].slice(0, PREVIEW_LIMIT) : rows[group])
   // cmdk keeps a selection that has left the list, so the palette owns it and falls back to the first option.
   const optionValues = typed
     ? [
         ...matchedPages.map(pageValue),
-        ...visibleGroups.flatMap((group) => (failed(group) ? [] : shownRows(group).map((row) => row.key))),
+        ...visibleGroups.flatMap((group) => (failed(group) ? [] : rows[group].map((row) => row.key))),
       ]
     : [...recent.map(recentValue), ...pages.map(pageValue)]
   const activeValue = optionValues.includes(selected) ? selected : (optionValues[0] ?? '')
-  const groupLabels: Record<ResultGroup, string> = {
+  const groupLabels: Record<SearchGroup, string> = {
     media: t('filmAndTv'),
     people: t('searchPeople'),
     music: t('music'),
@@ -235,7 +221,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     books: t('books'),
     novels: t('novels'),
   }
-  const scopeLabels: Record<Scope, string> = { all: t('all'), ...groupLabels }
+  const scopeLabels: Record<SearchScope, string> = { all: t('all'), ...groupLabels }
 
   return (
     <Command
@@ -263,6 +249,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
         <legend className="sr-only">{t('searchScopes')}</legend>
         {scopes.map((option) => {
           const active = option === scope
+          const total = settled ? count(option) : undefined
           return (
             <button
               key={option}
@@ -275,8 +262,8 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
               )}
             >
               {scopeLabels[option]}
-              {typed && !isPending(option) ? (
-                <span className="text-[11.5px] tabular-nums opacity-70">{counts[option]}</span>
+              {typed && total !== undefined ? (
+                <span className="text-[11.5px] tabular-nums opacity-70">{total}</span>
               ) : null}
             </button>
           )
@@ -300,19 +287,20 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
               </CommandGroup>
             ) : null}
             {visibleGroups.map((group) => {
-              const items = shownRows(group)
+              const items = rows[group]
+              const total = results[group].count ?? 0
               if (!items.length && !failed(group)) return null
               return (
                 <CommandGroup key={group}>
                   <GroupHeading
                     action={
-                      scope === 'all' && rows[group].length > PREVIEW_LIMIT ? (
+                      scope === 'all' && total > SEARCH_PREVIEW_LIMIT ? (
                         <button
                           type="button"
                           onClick={() => changeScope(group)}
                           className="ml-auto rounded font-medium text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
                         >
-                          {t('searchViewAll', { count: rows[group].length })}
+                          {t('searchViewAll', { count: total })}
                         </button>
                       ) : null
                     }
@@ -525,12 +513,7 @@ function PaletteItem({
 type Translate = (key: string) => string
 type Navigate = ReturnType<typeof useNavigate>
 
-function mediaRow(
-  item: MediaSearchItem,
-  t: Translate,
-  navigate: Navigate,
-  availability?: Map<string, TitleAvailability>,
-): ResultRow {
+function mediaRow(item: MediaSearchItem, t: Translate, navigate: Navigate, held?: boolean): ResultRow {
   const path = item.kind === 'movie' ? `/movies/${item.id}` : `/series/${item.id}`
   const mediaKey = buildTmdbMediaKey(item.kind, item.id)
   return {
@@ -539,7 +522,7 @@ function mediaRow(
     meta: joinMeta(t(item.kind === 'movie' ? 'movie' : 'tv'), item.releaseYear),
     imageUrl: item.posterUrl,
     shape: 'poster',
-    held: availability ? availability.get(mediaKey)?.state === 'available' : undefined,
+    held,
     item: { mediaKey, kind: item.kind, title: item.title },
     open: () => navigate(path, { state: { media: item } }),
   }

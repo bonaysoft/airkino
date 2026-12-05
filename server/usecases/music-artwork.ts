@@ -26,8 +26,11 @@ const MAX_FANART_PHOTOS = 10
 export function findAlbumArtwork(
   deps: MusicArtworkDeps,
   albums: AlbumArtworkQuery[],
+  singleBatch = false,
 ): Promise<Map<string, MusicArtwork>> {
-  return findArtwork(deps, albums, (provider, queries) => provider.albumCovers(queries))
+  return findArtwork(deps, albums, (provider, queries) =>
+    singleBatch ? provider.albumCovers(queries, { singleBatch }) : provider.albumCovers(queries),
+  )
 }
 
 /** The Deezer photos of these artists, by key, likewise. */
@@ -116,11 +119,12 @@ function itemQuery(item: MusicSearchItem): AlbumArtworkQuery | null {
   return { key: item.mediaKey, title: item.title, artist: item.artist }
 }
 
-async function withCovers<T extends MusicSearchItem>(deps: MusicArtworkDeps, items: T[]): Promise<T[]> {
-  const queries = items.map(itemQuery)
+async function withCovers<T extends MusicSearchItem>(deps: MusicArtworkDeps, items: T[], limit?: number): Promise<T[]> {
+  const queries = items.slice(0, limit).map(itemQuery)
   const artwork = await findAlbumArtwork(
     deps,
     queries.filter((query): query is AlbumArtworkQuery => query !== null),
+    limit !== undefined,
   )
   if (artwork.size === 0) return items
   return items.map((item, index) => {
@@ -132,8 +136,9 @@ async function withCovers<T extends MusicSearchItem>(deps: MusicArtworkDeps, ite
 async function pageWithCovers<T extends MusicSearchItem>(
   deps: MusicArtworkDeps,
   page: ResourcePage<T>,
+  limit?: number,
 ): Promise<ResourcePage<T>> {
-  return { ...page, results: await withCovers(deps, page.results) }
+  return { ...page, results: await withCovers(deps, page.results, limit) }
 }
 
 /**
@@ -143,28 +148,31 @@ async function pageWithCovers<T extends MusicSearchItem>(
 const artistNameKey = (name: string) => `deezer:artist-name:${name.trim().toLowerCase()}`
 
 /** Found artists with their photos, Deezer's looked up by name in one batch, else fanart.tv's. */
-async function withArtistPhotos(deps: MusicArtworkDeps, artists: MusicArtistSearchItem[]) {
-  const photos = await findArtistPhotos(
-    deps,
-    artists.map((artist) => ({
-      key: artistNameKey(artist.name),
-      name: artist.name,
-      mbid: parseMusicBrainzArtistKey(artist.mediaKey),
-    })),
-  )
-  return artists.map((artist) => {
+async function withArtistPhotos(deps: MusicArtworkDeps, artists: MusicArtistSearchItem[], limit?: number) {
+  const queries = artists.slice(0, limit).map((artist) => ({
+    key: artistNameKey(artist.name),
+    name: artist.name,
+    mbid: parseMusicBrainzArtistKey(artist.mediaKey),
+  }))
+  // The palette resolves artwork with a single batch. Artist pages can read fanart.tv separately.
+  const photos = await (limit === undefined ? findArtistPhotos(deps, queries) : findArtistArtwork(deps, queries))
+  return artists.map((artist, index) => {
+    if (limit !== undefined && index >= limit) return artist
     const photo = photos.get(artistNameKey(artist.name))
     return photo ? { ...artist, photoUrl: photo.thumbnailUrl } : artist
   })
 }
 
 /** Found songs with their album's Deezer cover in front of the Cover Art Archive's, in one batch. */
-async function withSongCovers(deps: MusicArtworkDeps, songs: MusicSongSearchItem[]) {
-  const queries = songs.flatMap((song): AlbumArtworkQuery[] =>
-    song.album ? [{ key: song.album.mediaKey, title: song.album.title, artist: song.artists[0] ?? null }] : [],
-  )
-  const covers = await findAlbumArtwork(deps, queries)
-  return songs.map((song) => {
+async function withSongCovers(deps: MusicArtworkDeps, songs: MusicSongSearchItem[], limit?: number) {
+  const queries = songs
+    .slice(0, limit)
+    .flatMap((song): AlbumArtworkQuery[] =>
+      song.album ? [{ key: song.album.mediaKey, title: song.album.title, artist: song.artists[0] ?? null }] : [],
+    )
+  const covers = await findAlbumArtwork(deps, queries, limit !== undefined)
+  return songs.map((song, index) => {
+    if (limit !== undefined && index >= limit) return song
     const cover = song.album && covers.get(song.album.mediaKey)
     return cover ? { ...song, coverUrl: cover.thumbnailUrl } : song
   })
@@ -179,9 +187,10 @@ async function withSongCovers(deps: MusicArtworkDeps, songs: MusicSongSearchItem
 export function withMusicArtwork(provider: MusicProvider, deps: MusicArtworkDeps): MusicProvider {
   return {
     ...provider,
-    search: async (source, input) => pageWithCovers(deps, await provider.search(source, input)),
-    searchArtists: async (source, query) => withArtistPhotos(deps, await provider.searchArtists(source, query)),
-    searchSongs: async (source, query) => withSongCovers(deps, await provider.searchSongs(source, query)),
+    search: async (source, input, limit) => pageWithCovers(deps, await provider.search(source, input), limit),
+    searchArtists: async (source, query, limit) =>
+      withArtistPhotos(deps, await provider.searchArtists(source, query), limit),
+    searchSongs: async (source, query, limit) => withSongCovers(deps, await provider.searchSongs(source, query), limit),
     discover: async (source, input) => pageWithCovers(deps, await provider.discover(source, input)),
     async details(source, mediaKey) {
       const album = await provider.details(source, mediaKey)
