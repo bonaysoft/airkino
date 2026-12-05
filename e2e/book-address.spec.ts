@@ -53,17 +53,33 @@ function d1Execute(sql: string) {
 }
 
 /**
- * Takes the books this spec filed out of Books › Library again, so the specs after it find the
- * library as they would on a fresh instance (empty, so /books opens Discover).
+ * Undoes what this spec added: the saves, the request and its download, the filed books, the
+ * storage and the node. The specs after it, and this spec run again, find the store as it was
+ * (an empty Books › Library, so /books opens Discover).
  */
-function forgetFiledBooks() {
+function forgetSpecState(created: { storageId?: string; downloaderId?: string }) {
   const keys = `'openlibrary:work:${THREE_BODY}', '${LACKING_KEY}'`
   const books = `SELECT id FROM book_library_books WHERE book_key IN (${keys})`
   const files = `SELECT id FROM book_library_files WHERE book_id IN (${books})`
+  const storage = `'${created.storageId ?? ''}'`
+  const node = `'${created.downloaderId ?? ''}'`
   const result = d1Execute(
-    `DELETE FROM book_annotations WHERE file_id IN (${files}); DELETE FROM book_progress WHERE book_key IN (${keys}); DELETE FROM book_library_files WHERE book_id IN (${books}); DELETE FROM book_library_books WHERE book_key IN (${keys})`,
+    [
+      `DELETE FROM library WHERE media_key IN (${keys})`,
+      `DELETE FROM book_annotations WHERE file_id IN (${files})`,
+      `DELETE FROM book_progress WHERE book_key IN (${keys})`,
+      `DELETE FROM book_library_files WHERE book_id IN (${books}) OR storage_id = ${storage}`,
+      `DELETE FROM book_library_books WHERE book_key IN (${keys})`,
+      `DELETE FROM requests WHERE media_key IN (${keys})`,
+      `DELETE FROM media_files WHERE storage_id = ${storage}`,
+      `DELETE FROM storage_scans WHERE storage_id = ${storage}`,
+      `DELETE FROM download_uploads WHERE storage_id = ${storage}`,
+      `DELETE FROM downloads WHERE downloader_id = ${node} OR storage_id = ${storage}`,
+      `DELETE FROM downloaders WHERE id = ${node}`,
+      `DELETE FROM storages WHERE id = ${storage}`,
+    ].join('; '),
   )
-  if (result.status !== 0) console.error(`Filed books could not be removed: ${result.stderr}`)
+  if (result.status !== 0) console.error(`What the spec added could not be removed: ${result.stderr}`)
 }
 
 test('books have one clean address, and a book Open Library does not know is got and read at its ISBN [spec: books/clean-address, books/not-in-open-library]', async ({
@@ -74,6 +90,7 @@ test('books have one clean address, and a book Open Library does not know is got
   const seeder = await startSeeder(workDir, ebook, 16 * 1024, 8 * 1024 * 1024)
   const outside = await startOutsideServices(ebook, seeder)
   let agent: ChildProcess | null = null
+  const created: { storageId?: string; downloaderId?: string } = {}
   const agentLog: string[] = []
   try {
     await signIn(page)
@@ -100,11 +117,13 @@ test('books have one clean address, and a book Open Library does not know is got
     })
     expect(storage.status(), await storage.text()).toBe(201)
     const storageId = (await storage.json()).id as string
+    created.storageId = storageId
     const downloader = await api.post('/api/downloaders', {
       data: { description: 'Books E2E node', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true },
     })
     expect(downloader.status()).toBe(201)
     const downloaderId = (await downloader.json()).id as string
+    created.downloaderId = downloaderId
     const joinCode = await api.post(`/api/downloaders/${downloaderId}/join-codes`)
     expect(joinCode.status()).toBe(201)
     const { instanceUrl, joinCode: code } = await joinCode.json()
@@ -115,18 +134,11 @@ test('books have one clean address, and a book Open Library does not know is got
       })
       .toBe('online')
 
-    // An earlier spec may have left the Worker's cloud listing cached without Open Library, and
-    // meanwhile books are read from openlibrary.org itself, where this work is titled 三体. The
-    // listing expires within a minute; wait until the work is read from this spec's mirror.
-    await expect
-      .poll(
-        async () => {
-          const response = await api.get(`/api/catalog/books/${encodeURIComponent(`openlibrary:work:${THREE_BODY}`)}`)
-          return response.ok() ? ((await response.json()) as { title?: string }).title : response.status()
-        },
-        { timeout: 90_000, intervals: [3_000] },
-      )
-      .toBe('The Three-Body Problem')
+    // Books are read from this spec's mirror at once, not openlibrary.org (where this work is
+    // titled 三体), whichever spec ran before.
+    const work = await api.get(`/api/catalog/books/${encodeURIComponent(`openlibrary:work:${THREE_BODY}`)}`)
+    expect(work.status()).toBe(200)
+    expect((await work.json()).title).toBe('The Three-Body Problem')
 
     // 三体's ISBN and Douban addresses move to its Open Library work, in place.
     for (const address of [THREE_BODY_ISBN, 'douban-2567698']) {
@@ -239,7 +251,7 @@ test('books have one clean address, and a book Open Library does not know is got
     if (agentLog.length) console.error(`--- agent log ---\n${agentLog.join('')}`)
     throw error
   } finally {
-    forgetFiledBooks()
+    forgetSpecState(created)
     agent?.kill('SIGKILL')
     seeder.process.kill('SIGKILL')
     await outside.close()

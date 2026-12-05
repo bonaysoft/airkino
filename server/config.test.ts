@@ -51,4 +51,10 @@ describe('readConfig', () => {
   it('leaves AirMeta at its built-in origin when no stand-in is set', () => {
     expect(readConfig(validEnv as Env).metadataOrigin).toBeUndefined()
   })
+
+  it('caches the AirMeta listing unless AIRMETA_LISTING_CACHE is off', () => {
+    expect(readConfig(validEnv as Env).metadataListingCache).toBeUndefined()
+    expect(readConfig({ ...validEnv, AIRMETA_LISTING_CACHE: 'on' } as Env).metadataListingCache).toBeUndefined()
+    expect(readConfig({ ...validEnv, AIRMETA_LISTING_CACHE: ' off ' } as Env).metadataListingCache).toBe(false)
+  })
 })

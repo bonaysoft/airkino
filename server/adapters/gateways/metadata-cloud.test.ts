@@ -68,6 +68,26 @@ describe('AirMeta', () => {
     expect(fetch).toHaveBeenCalledTimes(4)
   })
 
+  it('asks again on every read when the listing is not cached, whether or not the cloud answered', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(async () => Response.json(listing))
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, () => 0, { cacheListing: false })
+
+    await expect(cloud.providers()).resolves.toEqual([])
+    await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
+    await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
+    expect(fetch).toHaveBeenCalledTimes(3)
+    // Nothing was kept for a cached reader of the same origin.
+    const cached = createMetadataCloud(
+      'https://metadata.airkino.test',
+      vi.fn(async () => Response.json({ providers: [] })),
+    )
+    await expect(cached.providers()).resolves.toEqual([])
+  })
+
   it('reads many paths in one batch per fifty, in order, and treats a missing answer as a failure', async () => {
     const bodies: unknown[] = []
     const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {

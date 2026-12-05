@@ -20,6 +20,9 @@ const e2eVars = {
   AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
   // The specs stand AirMeta (/v1/providers, /v1/tmdb/...) in on the outside port.
   AIRMETA_ORIGIN: `http://outside.localtest.me:${outsidePort}`,
+  // Each spec stands AirMeta in for itself, so its providers count from the spec's first read,
+  // whatever listing the spec before it left.
+  AIRMETA_LISTING_CACHE: 'off',
   CLOUD_ORIGIN: `http://localhost:${cloudPort}`,
 }
 

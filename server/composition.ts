@@ -142,7 +142,9 @@ export function createDeps(env: Env, trace?: TraceContext): Deps {
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
-  const metadataCloud = createMetadataCloud(config.metadataOrigin)
+  const metadataCloud = createMetadataCloud(config.metadataOrigin, fetch, Date.now, {
+    cacheListing: config.metadataListingCache !== false,
+  })
   const musicArtwork = createDeezerArtwork(metadataCloud)
   const metadataSettingsRepo = createMetadataSettingsRepo(db, env.connectorCredentialsSecret)
   const mailer =
