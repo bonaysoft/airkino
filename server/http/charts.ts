@@ -82,6 +82,8 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
       return problem(c, 422, 'validation-error', 'Music charts support a page size of up to 50')
     }
     let result: ResourcePage<MediaSearchItem | BookSearchItem | MusicSearchItem | MusicChartItem>
+    const pageSize =
+      chart.source === 'openlibrary' || chart.source === 'doubanbook' ? Math.min(input.pageSize, 40) : input.pageSize
     let ranks: number[] | undefined
     try {
       const deps = c.get('deps')
@@ -101,13 +103,13 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
           mode: 'trending',
           period: periods[period as keyof typeof periods],
           page: input.page,
-          pageSize: input.pageSize,
+          pageSize,
         })
       } else if (chart.source === 'doubanbook') {
         result = await readDoubanBookChart(deps, {
           list: chart.id === 'books-douban-top250' ? 'top250' : 'latest',
           page: input.page,
-          pageSize: input.pageSize,
+          pageSize,
         })
       } else if (chart.source === 'kworb') {
         if (!SPOTIFY_CHART_COUNTRIES.includes(input.country as (typeof SPOTIFY_CHART_COUNTRIES)[number])) {
@@ -147,13 +149,16 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
       if (error instanceof MusicProviderError && error.code === 'CHART_UNAVAILABLE') {
         return problem(c, 404, 'not-found', 'Chart not found')
       }
+      if (error instanceof BookProviderError && error.status === 404) {
+        return problem(c, 404, 'not-found', 'Book chart not found')
+      }
       if (error instanceof BookProviderError || error instanceof MusicProviderError) {
         return problem(c, error.status === 429 ? 429 : 502, 'upstream-unavailable', 'The chart provider is unavailable')
       }
       throw error
     }
     const items = result.results.map((item, index) => ({
-      rank: ranks?.[index] ?? ('rank' in item ? item.rank : undefined) ?? (input.page - 1) * input.pageSize + index + 1,
+      rank: ranks?.[index] ?? ('rank' in item ? item.rank : undefined) ?? (input.page - 1) * pageSize + index + 1,
       item: catalogItem(c, item),
     }))
     if (chart.source === 'tmdb') setPageLinks(c, { page: result.page, pageSize: input.pageSize }, result.totalResults)
@@ -162,12 +167,12 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
       !['tmdb', 'deezer', 'applemusic', 'kworb', 'doubanbook', 'listenbrainz'].includes(chart.source) ||
       chart.id === 'screen-trending'
     )
-      return c.json({ items, pagination: { page: input.page, pageSize: input.pageSize } })
+      return c.json({ items, pagination: { page: input.page, pageSize } })
     return c.json({
       items,
       pagination: {
         page: result.page,
-        pageSize: input.pageSize,
+        pageSize,
         totalItems: result.totalResults,
         totalPages: result.totalPages,
       },

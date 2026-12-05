@@ -96,8 +96,15 @@ export async function readBookPage(
   }
 }
 
-export function searchBooks(deps: Deps, q: string, page: number, pageSize: number, options?: MetadataReadOptions) {
-  return readBookPage(deps, 'search', page, Math.min(pageSize, 40), { q }, options)
+export function searchBooks(
+  deps: Deps,
+  q: string,
+  page: number,
+  pageSize: number,
+  options?: MetadataReadOptions,
+  language?: string,
+) {
+  return readBookPage(deps, 'search', page, Math.min(pageSize, 40), language ? { q, lang: language } : { q }, options)
 }
 
 export function readDoubanBookChart(deps: Deps, input: { list: DoubanBookList; page: number; pageSize: number }) {

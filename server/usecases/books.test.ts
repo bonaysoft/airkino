@@ -30,7 +30,9 @@ describe('composed books', () => {
       ],
       pagination: { page: 1, pageSize: 40, total: null, totalPages: null },
     })
-    expect((await searchBooks(deps, '沙丘', 1, 60, { signal: new AbortController().signal })).results).toMatchObject([
+    expect(
+      (await searchBooks(deps, '沙丘', 1, 60, { signal: new AbortController().signal }, 'zh')).results,
+    ).toMatchObject([
       {
         title: '沙丘',
         mediaKey: 'openlibrary:work:OL1W',
@@ -41,6 +43,7 @@ describe('composed books', () => {
     expect(fetcher).toHaveBeenCalledTimes(1)
     expect(url().pathname).toBe('/v1/books/search')
     expect(url().searchParams.get('q')).toBe('沙丘')
+    expect(url().searchParams.get('lang')).toBe('zh')
     expect(url().searchParams.get('pageSize')).toBe('40')
   })
 
@@ -127,6 +130,13 @@ describe('composed books', () => {
   ])('preserves book errors (%s)', async (status, mapped) => {
     const { deps, fetcher } = fixture(new Response('error', { status }))
     await expect(getBook(deps, 'openlibrary:work:OL1W')).rejects.toMatchObject({ status: mapped })
+    expect(fetcher).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports transport failures as book provider errors', async () => {
+    const { deps, fetcher } = fixture(null)
+    fetcher.mockRejectedValueOnce(new Error('connection lost'))
+    await expect(getBook(deps, 'openlibrary:work:OL1W')).rejects.toMatchObject({ status: 502 })
     expect(fetcher).toHaveBeenCalledTimes(1)
   })
 

@@ -71,6 +71,9 @@ export function createAirMetaBooks(origin = AIRMETA_ORIGIN, fetchImpl: typeof fe
       const response = await fetchImpl(url, {
         headers: { Accept: 'application/json' },
         signal: options?.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
+      }).catch(() => {
+        options?.signal?.throwIfAborted()
+        throw new BookProviderError('AirMeta books unavailable', 502)
       })
       await throwIfMetadataBusy(response, url, origin)
       if (!response.ok) {
