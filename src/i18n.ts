@@ -1435,7 +1435,6 @@ const resources = {
       musicPeriod: '时间',
       musicSearchResults: '“{{query}}” 的搜索结果',
       musicDiscoverFailed: '没能读取音乐目录。',
-      musicChartPreparing: '正在准备排行榜…',
       musicDiscoverNoMatch: '没有符合这些条件的音乐。',
       musicFromSource: '来自 {{source}}',
       musicChartGenre: {
@@ -4151,7 +4150,6 @@ const resources = {
       musicPeriod: 'Period',
       musicSearchResults: 'Results for “{{query}}”',
       musicDiscoverFailed: "The music catalogue couldn't be read.",
-      musicChartPreparing: 'Preparing chart…',
       musicDiscoverNoMatch: 'No music matches these filters.',
       musicFromSource: 'From {{source}}',
       musicChartGenre: {

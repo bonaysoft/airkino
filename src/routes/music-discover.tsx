@@ -310,9 +310,8 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
     { enabled: visible },
   )
   const items = query.data?.pages[0]?.results ?? []
-  const pending = query.data?.pages[0]?.pending
   if (visible && query.error && chart.fallback) return <ChartRail chart={chart.fallback} eager />
-  if (visible && !query.isPending && !query.error && !pending && items.length === 0) return null
+  if (visible && !query.isPending && !query.error && items.length === 0) return null
   const loading = !visible || query.isPending
   return (
     <div ref={containerRef}>
@@ -326,10 +325,6 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
       >
         {query.error ? (
           <ChartRetry retry={() => void query.refetch()} />
-        ) : pending ? (
-          <p role="status" className="py-6 text-sm text-ink-3">
-            {t('musicChartPreparing')}
-          </p>
         ) : loading ? (
           Array.from({ length: 8 }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
@@ -385,7 +380,6 @@ function ChartGrid({
   if (query.isPending) return <AlbumGridSkeleton count={18} />
   if (query.error && fallback) return <ChartGrid chartId={fallback} kind={kind} genre={genre} country={country} />
   if (query.error) return <ChartRetry retry={() => void query.refetch()} />
-  if (items.length === 0 && query.data?.pages[0]?.pending) return <EmptyList>{t('musicChartPreparing')}</EmptyList>
   if (items.length === 0) return <EmptyList>{t('musicDiscoverNoMatch')}</EmptyList>
   return (
     <>
@@ -395,13 +389,7 @@ function ChartGrid({
         ))}
       </AlbumGrid>
       <div ref={sentinel} className="flex min-h-10 items-center justify-center pb-10 text-[13px] text-ink-3">
-        {query.data?.pages.at(-1)?.pending
-          ? t('musicChartPreparing')
-          : isFetchingNextPage
-            ? t('loadingMore')
-            : hasNextPage
-              ? null
-              : t('noMoreMedia')}
+        {isFetchingNextPage ? t('loadingMore') : hasNextPage ? null : t('noMoreMedia')}
       </div>
     </>
   )

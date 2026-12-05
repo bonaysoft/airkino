@@ -1580,7 +1580,7 @@ export interface MusicIdMap {
    * Each item's match, in order: null where the service has no such item, undefined where AirMeta
    * could not answer for it. Throws when AirMeta cannot be reached.
    */
-  match(queries: MusicIdQuery[]): Promise<(MusicIdMatch | null | undefined)[]>
+  match(queries: MusicIdQuery[], options?: MetadataReadOptions): Promise<(MusicIdMatch | null | undefined)[]>
 }
 
 /** A book by its ISBN-13 or its Douban id, the ids AirMeta maps to Open Library. */

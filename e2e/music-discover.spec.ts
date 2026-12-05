@@ -2,17 +2,9 @@ import { createServer } from 'node:http'
 import { expect, test } from '@playwright/test'
 import { signIn } from './support/auth'
 
-test('shows a preparing rail and grid when a cold chart has to wait [spec: music/charts-from-snapshot]', async ({
-  page,
-}) => {
-  let markStarted!: () => void
-  let releaseBatch!: () => void
-  const started = new Promise<void>((resolve) => {
-    markStarted = resolve
-  })
-  const release = new Promise<void>((resolve) => {
-    releaseBatch = resolve
-  })
+test('opens a cold Discover chart with its titles and artwork [spec: music/charts-from-snapshot]', async ({ page }) => {
+  const upstream: string[] = []
+  const cover = 'https://covers.e2e.test/radiohead.jpg'
   const server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json')
     if (request.url === '/v1/providers') {
@@ -23,33 +15,30 @@ test('shows a preparing rail and grid when a cold chart has to wait [spec: music
       const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(chunk)
       const { requests } = JSON.parse(Buffer.concat(chunks).toString()) as { requests: { path: string }[] }
-      if (requests.some(({ path }) => path.startsWith('/v1/deezer/chart/152/albums'))) {
-        markStarted()
-        await release
-      }
-      response.end(JSON.stringify({ responses: requests.map(() => ({ status: 200, body: { data: [] } })) }))
+      upstream.push(...requests.map(({ path }) => path))
+      response.end(
+        JSON.stringify({
+          responses: requests.map(({ path }) =>
+            path.startsWith('/v1/deezer/chart/0/artists')
+              ? { status: 200, body: { data: [{ id: 399, name: 'Radiohead', type: 'artist', picture_big: cover }] } }
+              : { status: 429, body: null },
+          ),
+        }),
+      )
       return
     }
     response.writeHead(404).end()
   })
   await new Promise<void>((resolve) => server.listen(Number(process.env.E2E_OUTSIDE_PORT), '127.0.0.1', resolve))
-  let first: ReturnType<typeof page.request.get> | undefined
   try {
     await signIn(page)
-    first = page.request.get('/api/charts/albums-top/entries?genre=152&pageSize=20')
-    await started
-    expect(await (await first).json()).toMatchObject({ items: [], pending: true })
-    await page.goto('/music/discover?kind=artists')
-    await expect(page.getByRole('status').filter({ hasText: 'Preparing chart…' }).first()).toBeVisible()
     await page.goto('/music/discover?kind=artists&chart=top')
-    await expect(page.getByText('Preparing chart…', { exact: true })).toBeVisible()
+    const artist = page.getByRole('link', { name: 'Radiohead' })
+    await expect(artist).toHaveAttribute('href', '/music/artists/deezer-399')
+    await expect(artist.locator('img')).toHaveAttribute('src', cover)
+    expect(upstream).toHaveLength(1)
   } finally {
-    releaseBatch()
-    try {
-      if (first) expect((await first).status()).toBe(200)
-    } finally {
-      server.closeAllConnections()
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-    }
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })

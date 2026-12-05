@@ -95,8 +95,6 @@ export function useMusicChart(
     queryKey: queryKeys.music.chart(chartId, input),
     queryFn: async ({ pageParam }) => readMusicChart(chartId, { ...input, page: pageParam }),
     initialPageParam: 1,
-    refetchOnMount: (query) => (query.state.data?.pages.some((page) => page.pending) ? 'always' : true),
-    refetchOnWindowFocus: (query) => (query.state.data?.pages.some((page) => page.pending) ? 'always' : true),
     getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
     enabled: options?.enabled !== false,
   })

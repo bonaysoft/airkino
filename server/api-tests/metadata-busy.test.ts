@@ -1,10 +1,8 @@
 import { env } from 'cloudflare:test'
 import { createInstanceSettingsRepo } from '@server/adapters/repos/instance-settings'
 import { app } from '@server/app'
-import { createDeps } from '@server/composition'
 import { createDb } from '@server/db/client'
 import { holdMetadataCooldown, metadataCooldownUntil } from '@server/usecases/metadata-cooldown'
-import { refreshMusicChartSnapshots } from '@server/usecases/music-charts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -93,12 +91,7 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     { path: 'songs-country/entries?country=us', provider: 'applemusic', nested: false, retryAfter: '35' },
     { path: 'songs-top/entries', provider: 'deezer', nested: true, retryAfter: '60' },
     { path: 'songs-spotify/entries?country=us', provider: 'kworb', nested: false, retryAfter: '35' },
-  ])('returns a pending chart when AirMeta refuses a $provider chart read', async ({
-    path,
-    provider,
-    nested,
-    retryAfter,
-  }) => {
+  ])('backs off when AirMeta refuses a $provider chart read', async ({ path, provider, nested, retryAfter }) => {
     const cookie = await signInMember()
     const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = new URL(input.toString())
@@ -112,12 +105,11 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     vi.stubGlobal('fetch', fetch)
 
     const response = await request(`/api/charts/${path}`, cookie)
-    expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ items: [], pending: true })
-    expect(fetch).not.toHaveBeenCalled()
-    const deps = createDeps({ ...env, AIRMETA_ORIGIN: AIRMETA, AIRMETA_LISTING_CACHE: 'off' })
-    expect(await refreshMusicChartSnapshots(deps)).toMatchObject({ failed: 1, coolingDown: true })
+    expect(response.status).toBe(502)
+    expect(fetch).toHaveBeenCalled()
+    const reads = fetch.mock.calls.length
     expect((await request(`/api/charts/${path}`, cookie)).status).toBe(502)
+    expect(fetch).toHaveBeenCalledTimes(reads)
   })
 
   it('tells the member metadata is busy, with when to try again, after asking AirMeta once', async () => {

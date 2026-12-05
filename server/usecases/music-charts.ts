@@ -17,6 +17,7 @@ import {
   type MusicChartProvider,
   type MusicChartQuery,
   type MusicChartSnapshotKey,
+  type MusicChartSnapshotRecord,
   type MusicCountryChartQuery,
   type MusicIdMatch,
   type MusicIdQuery,
@@ -90,7 +91,7 @@ export async function readKeptChartSnapshot(
 
 type ChartPaging = { page: number; pageSize: number; snapshot?: 'kept' }
 
-/** One page of the kept Deezer chart. A cold chart is queued for background preparation. */
+/** One page of the Deezer chart. The first read keeps the provider’s rows and artwork. */
 export function readMusicChart(
   deps: MusicChartDeps,
   query: MusicChartQuery & ChartPaging,
@@ -144,7 +145,10 @@ export async function refreshMusicChartSnapshots(
   if (!lease.acquired) return idle
 
   let attempted = false
+  let releaseChart: (() => Promise<void>) | null = null
   try {
+    releaseChart = await claimChartBuild(deps, due)
+    if (!releaseChart) return { ...idle, acquired: true }
     const target = await repo.get(due)
     const claimedAt = now()
     if (
@@ -158,7 +162,7 @@ export async function refreshMusicChartSnapshots(
 
     try {
       attempted = true
-      const page = await buildChartSnapshot(deps, target)
+      const page = await buildChartSnapshot(deps, target, target.refreshedAt !== null)
       const refreshedAt = now()
       await repo.save({
         id: target.id,
@@ -177,30 +181,21 @@ export async function refreshMusicChartSnapshots(
         coolingDown: (await currentCooldownUntil(deps, now())) !== null,
       }
     } catch (error) {
-      const failedAt = now()
-      const busy = error instanceof MetadataBusyError
-      await repo.recordFailure({
-        id: target.id,
-        chartId: target.chartId,
-        scope: target.scope,
-        failedAt,
-        nextRefreshAt:
-          failedAt +
-          Math.max(failureBackoffMs(target.consecutiveFailures + 1), busy ? error.retryAfterSeconds * 1000 : 0),
-      })
-      if (busy && deps.instanceSettingsRepo) {
-        await noteMetadataBusy({ instanceSettingsRepo: deps.instanceSettingsRepo }, error, failedAt)
-      }
+      const busy = await recordBuildFailure(deps, repo, target, target, error, now())
       return { refreshed: 0, failed: 1, acquired: true, coolingDown: busy }
     }
   } finally {
-    const releasedAt = now()
-    await lanes.release(
-      REFRESH_LANE_KEY,
-      owner,
-      new Date(releasedAt + (attempted ? REFRESH_INTERVAL_MS : 0)).toISOString(),
-      new Date(releasedAt).toISOString(),
-    )
+    try {
+      await releaseChart?.()
+    } finally {
+      const releasedAt = now()
+      await lanes.release(
+        REFRESH_LANE_KEY,
+        owner,
+        new Date(releasedAt + (attempted ? REFRESH_INTERVAL_MS : 0)).toISOString(),
+        new Date(releasedAt).toISOString(),
+      )
+    }
   }
 }
 
@@ -229,30 +224,135 @@ async function readChartThroughSnapshot(
       : snapshotPage([], 0, paging)
   }
 
-  if (!existing) await repo.enqueue(snapshotKey, generateUuidV7(now), now)
-  else if (existing.lastReadAt === null || existing.lastReadAt < now - HOUR_MS) await repo.markRead(snapshotKey, now)
-
-  if (!existing || existing.nextRefreshAt <= now) {
-    deps.defer?.(async () => {
-      try {
-        await refreshMusicChartSnapshots(deps)
-      } catch (error) {
-        console.warn(
-          JSON.stringify({
-            event: 'music-charts.refresh.failed',
-            errorClass: error instanceof Error ? error.name : 'UnknownError',
-          }),
-        )
-      }
-    })
-  }
   if (existing?.refreshedAt != null) {
-    return snapshotPage(existing.entries.slice(offset, offset + paging.pageSize), existing.totalResults, paging)
+    if (existing.lastReadAt === null || existing.lastReadAt < now - HOUR_MS) await repo.markRead(snapshotKey, now)
+    if (existing.nextRefreshAt <= now) deferChartRefresh(deps)
+    return keptPage(existing, paging, offset)
   }
   if (existing?.lastErrorAt != null && existing.nextRefreshAt > now) {
-    throw new MusicProviderError('The chart could not be prepared.', 502, 'CHART_REFRESH_FAILED')
+    if (existing.lastReadAt === null || existing.lastReadAt < now - HOUR_MS) await repo.markRead(snapshotKey, now)
+    throw chartReadFailed()
   }
-  return { ...snapshotPage([], 0, paging), pending: true }
+  return readColdChart(deps, snapshotKey, paging, offset)
+}
+
+function chartReadFailed() {
+  return new MusicProviderError('The chart could not be read.', 502, 'CHART_REFRESH_FAILED')
+}
+
+function keptPage(snapshot: MusicChartSnapshotRecord, paging: ChartPaging, offset: number) {
+  return snapshotPage(snapshot.entries.slice(offset, offset + paging.pageSize), snapshot.totalResults, paging)
+}
+
+async function claimChartBuild(deps: MusicChartDeps, key: MusicChartSnapshotKey) {
+  const lanes = deps.dispatchLanesRepo
+  if (!lanes) throw chartReadFailed()
+  const laneKey = `chart-list:${key.chartId}:${key.scope}`
+  const now = Date.now()
+  const owner = generateUuidV7(now)
+  const lease = await lanes.acquire(
+    laneKey,
+    owner,
+    new Date(now).toISOString(),
+    new Date(now + REFRESH_LEASE_MS).toISOString(),
+  )
+  if (!lease.acquired) return null
+  return async () => {
+    const released = new Date().toISOString()
+    await lanes.release(laneKey, owner, released, released)
+  }
+}
+
+async function readColdChart(
+  deps: MusicChartDeps,
+  key: MusicChartSnapshotKey,
+  paging: ChartPaging,
+  offset: number,
+): Promise<ResourcePage<MusicChartItem>> {
+  const repo = deps.musicChartSnapshotsRepo
+  if (!repo) throw chartReadFailed()
+  const release = await claimChartBuild(deps, key)
+  if (!release) {
+    // Worker's network I/O belongs to its own request. Wait for the holder to publish to D1.
+    for (let delay = 125, attempt = 0; attempt < 13; attempt += 1, delay = Math.min(750, delay * 2)) {
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      const snapshot = await repo.get(key)
+      if (snapshot?.refreshedAt != null) return keptPage(snapshot, paging, offset)
+      if (snapshot?.lastErrorAt != null && snapshot.nextRefreshAt > Date.now()) throw chartReadFailed()
+    }
+    throw chartReadFailed()
+  }
+  try {
+    const latest = await repo.get(key)
+    if (latest?.refreshedAt != null) return keptPage(latest, paging, offset)
+    if (latest?.lastErrorAt != null && latest.nextRefreshAt > Date.now()) throw chartReadFailed()
+    const now = Date.now()
+    if ((await currentCooldownUntil(deps, now)) !== null) {
+      await repo.enqueue(key, generateUuidV7(now), now)
+      throw chartReadFailed()
+    }
+    let page: ResourcePage<MusicChartItem>
+    try {
+      page = await buildChartSnapshot(deps, key, false)
+    } catch (error) {
+      await recordBuildFailure(deps, repo, key, latest, error, Date.now(), now)
+      throw chartReadFailed()
+    }
+    const refreshedAt = Date.now()
+    await repo.save({
+      ...key,
+      id: latest?.id ?? generateUuidV7(now),
+      entries: page.results,
+      totalResults: page.totalResults,
+      refreshedAt,
+      lastReadAt: now,
+      now: refreshedAt,
+      nextRefreshAt: refreshedAt + MUSIC_CHART_FRESHNESS_MS[key.chartId],
+    })
+    return snapshotPage(page.results.slice(offset, offset + paging.pageSize), page.totalResults, paging)
+  } finally {
+    await release()
+  }
+}
+
+async function recordBuildFailure(
+  deps: MusicChartDeps,
+  repo: NonNullable<MusicChartDeps['musicChartSnapshotsRepo']>,
+  key: MusicChartSnapshotKey,
+  existing: MusicChartSnapshotRecord | null,
+  error: unknown,
+  failedAt: number,
+  lastReadAt?: number,
+) {
+  const busy = error instanceof MetadataBusyError
+  await repo.recordFailure({
+    chartId: key.chartId,
+    scope: key.scope,
+    id: existing?.id ?? generateUuidV7(failedAt),
+    failedAt,
+    lastReadAt,
+    nextRefreshAt:
+      failedAt +
+      Math.max(failureBackoffMs((existing?.consecutiveFailures ?? 0) + 1), busy ? error.retryAfterSeconds * 1000 : 0),
+  })
+  if (busy && deps.instanceSettingsRepo)
+    await noteMetadataBusy({ instanceSettingsRepo: deps.instanceSettingsRepo }, error, failedAt)
+  return busy
+}
+
+function deferChartRefresh(deps: MusicChartDeps) {
+  deps.defer?.(async () => {
+    try {
+      await refreshMusicChartSnapshots(deps)
+    } catch (error) {
+      console.warn(
+        JSON.stringify({
+          event: 'music-charts.refresh.failed',
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
+    }
+  })
 }
 
 function snapshotPage(
@@ -263,28 +363,45 @@ function snapshotPage(
   return { results, page, totalPages: Math.max(1, Math.ceil(totalResults / pageSize)), totalResults }
 }
 
-export function buildChartSnapshot(
-  deps: MusicChartDeps,
-  { chartId, scope: snapshotScope }: MusicChartSnapshotKey,
-): Promise<ResourcePage<MusicChartItem>> {
+function chartPaging(snapshotScope: string) {
   const [scope, page = '1', pageSize = String(MUSIC_CHART_SNAPSHOT_SIZE)] = snapshotScope.split(':')
-  const paging = { page: Number(page), pageSize: Number(pageSize) }
-  const limit = enrichmentLimit(chartId)
+  return { scope, paging: { page: Number(page), pageSize: Number(pageSize) } }
+}
+
+export async function buildChartSnapshot(deps: MusicChartDeps, key: MusicChartSnapshotKey, matchIds = true) {
+  return enrichChart(deps, key, await fetchChartList(deps, key), matchIds)
+}
+
+async function fetchChartList(deps: MusicChartDeps, { chartId, scope: snapshotScope }: MusicChartSnapshotKey) {
+  const { scope, paging } = chartPaging(snapshotScope)
   switch (chartId) {
     case 'albums-new':
-      return fetchNewMusicReleases(deps, paging, limit)
+      return read(deps, (charts) => charts.newReleases(paging))
     case 'albums-top':
-      return fetchMusicChart(deps, { kind: 'albums', genreId: Number(scope) || 0, ...paging }, limit)
     case 'songs-top':
-      return fetchMusicChart(deps, { kind: 'tracks', genreId: Number(scope) || 0, ...paging }, limit)
-    case 'artists-top':
-      return fetchMusicChart(deps, { kind: 'artists', genreId: Number(scope) || 0, ...paging }, limit)
+    case 'artists-top': {
+      const kind = chartId === 'albums-top' ? 'albums' : chartId === 'songs-top' ? 'tracks' : 'artists'
+      return read(deps, (charts) => charts.chart({ kind, genreId: Number(scope) || 0, ...paging }))
+    }
     case 'albums-country':
-      return fetchCountryMusicChart(deps, { country: scope, kind: 'albums', ...paging }, limit)
-    case 'songs-country':
-      return fetchCountryMusicChart(deps, { country: scope, kind: 'songs', ...paging }, limit)
-    case 'songs-spotify':
-      return fetchSpotifyChart(deps, { country: scope, ...paging }, limit)
+    case 'songs-country': {
+      const charts = deps.musicCountryCharts
+      if (!charts || !(await addonSources(deps, 'applemusic')))
+        throw new MusicProviderError('Apple Music cannot be read now.', 503, 'APPLE_MUSIC_UNAVAILABLE')
+      return guard('Apple Music', 'APPLE_MUSIC_FAILED', () =>
+        charts.chart({
+          ...paging,
+          country: scope,
+          kind: chartId === 'albums-country' ? 'albums' : 'songs',
+        }),
+      )
+    }
+    case 'songs-spotify': {
+      const charts = deps.spotifyCharts
+      if (!charts || !(await addonSources(deps, 'kworb')))
+        throw new MusicProviderError('kworb.net cannot be read now.', 503, 'KWORB_UNAVAILABLE')
+      return guard('kworb.net', 'KWORB_FAILED', () => charts.chart({ ...paging, country: scope }))
+    }
   }
 }
 
@@ -298,75 +415,51 @@ function currentCooldownUntil(deps: MusicChartDeps, now: number): Promise<number
     : Promise.resolve(null)
 }
 
-async function fetchMusicChart(
+async function enrichChart(
   deps: MusicChartDeps,
-  query: MusicChartQuery,
-  limit: number,
+  key: MusicChartSnapshotKey,
+  page: ResourcePage<MusicChartItem>,
+  matchIds: boolean,
 ): Promise<ResourcePage<MusicChartItem>> {
-  const page = await withPageKeys(deps, await read(deps, (charts) => charts.chart(query)), limit)
-  if (query.kind !== 'artists') return page
-  const missing = page.results.flatMap((item) => {
-    const mbid = item.resourceType === 'artist' && !item.thumbnailUrl ? parseMusicBrainzArtistKey(item.pageKey) : null
+  const limit = enrichmentLimit(key.chartId)
+  if (key.chartId === 'songs-spotify')
+    return enrichSpotifyChart(deps, chartPaging(key.scope).scope, page, matchIds ? limit : 8, matchIds)
+  if (!matchIds) return page
+  const resolved = await withPageKeys(deps, page, limit)
+  const results = resolved.results
+  if (key.chartId !== 'artists-top') return { ...resolved, results }
+  const missing = results.flatMap((item) => {
+    const mbid = !item.thumbnailUrl ? parseMusicBrainzArtistKey(item.pageKey) : null
     return mbid ? [{ key: item.pageKey, mbid }] : []
   })
   const photos = await findFanartArtistPhotos(deps, missing)
-  if (photos.size === 0) return page
-  return {
-    ...page,
-    results: page.results.map((item) => {
-      const photo = item.resourceType === 'artist' ? photos.get(item.pageKey) : undefined
-      return photo ? { ...item, imageUrl: photo.imageUrl, thumbnailUrl: photo.thumbnailUrl } : item
-    }),
-  }
+  return { ...resolved, results: results.map((item) => ({ ...item, ...photos.get(item.pageKey) })) }
 }
 
-async function fetchNewMusicReleases(
+async function enrichSpotifyChart(
   deps: MusicChartDeps,
-  input: { page: number; pageSize: number },
+  country: string,
+  page: ResourcePage<MusicChartItem>,
   limit: number,
+  matchIds: boolean,
 ): Promise<ResourcePage<MusicChartItem>> {
-  return withPageKeys(deps, await read(deps, (charts) => charts.newReleases(input)), limit)
-}
-
-async function fetchCountryMusicChart(
-  deps: MusicChartDeps,
-  query: MusicCountryChartQuery,
-  limit: number,
-): Promise<ResourcePage<MusicChartItem>> {
-  const charts = deps.musicCountryCharts
-  if (!charts || !(await addonSources(deps, 'applemusic'))) {
-    throw new MusicProviderError('Apple Music cannot be read now.', 503, 'APPLE_MUSIC_UNAVAILABLE')
-  }
-  return withPageKeys(deps, await guard('Apple Music', 'APPLE_MUSIC_FAILED', () => charts.chart(query)), limit)
-}
-
-async function fetchSpotifyChart(
-  deps: MusicChartDeps,
-  query: SpotifyChartQuery,
-  limit: number,
-): Promise<ResourcePage<MusicChartItem>> {
-  const charts = deps.spotifyCharts
-  if (!charts || !(await addonSources(deps, 'kworb'))) {
-    throw new MusicProviderError('kworb.net cannot be read now.', 503, 'KWORB_UNAVAILABLE')
-  }
-  const [page, deezer, appleMusic] = await Promise.all([
-    guard('kworb.net', 'KWORB_FAILED', () => charts.chart(query)),
+  if (!deps.spotifyCharts) return page
+  // Spend the enrichment budget on entries that do not already have an image.
+  const missing = page.results.filter((item) => !item.thumbnailUrl).slice(0, limit)
+  const [matches, deezer, appleMusic] = await Promise.all([
+    matchIds ? matchEntries(deps, missing) : [],
     addonSources(deps, 'deezer'),
     addonSources(deps, 'applemusic'),
   ])
-  const entries = page.results.slice(0, limit)
-  const matches = await matchEntries(deps, entries)
-  const songs = entries.map((item, index) => ({
+  const songs = missing.map((item, index) => ({
     item: withPageKey(item, matches[index]),
     releaseGroup: matches[index]?.musicbrainz?.releaseGroup ?? null,
   }))
-  const results = await charts
-    .covers({ country: query.country, songs, withDeezer: Boolean(deezer), withAppleMusic: Boolean(appleMusic) })
-    .catch((error) => {
-      if (error instanceof MetadataBusyError) throw error
-      return songs.map((song) => song.item)
-    })
-  return { ...page, results: [...results, ...page.results.slice(entries.length)] }
+  const results = await deps.spotifyCharts
+    .covers({ country, songs, withDeezer: Boolean(deezer), withAppleMusic: Boolean(appleMusic) })
+    .catch(() => songs.map((song) => song.item))
+  const resolved = new Map(results.map((item) => [item.mediaKey, item]))
+  return { ...page, results: page.results.map((item) => resolved.get(item.mediaKey) ?? item) }
 }
 
 /** The entry by its id on its source, as its page key names it before it is matched. */
@@ -386,10 +479,7 @@ async function matchEntries(deps: MusicChartDeps, items: MusicChartItem[]): Prom
   const queries = items.map(sourceOf)
   const asked = queries.filter((query): query is MusicIdQuery => query !== null)
   if (!deps.musicIds || asked.length === 0) return items.map(() => null)
-  const answers = await deps.musicIds.match(asked).catch((error) => {
-    if (error instanceof MetadataBusyError) throw error
-    return []
-  })
+  const answers = await deps.musicIds.match(asked, { onBusy: () => {} }).catch(() => [])
   let next = 0
   return queries.map((query) => (query ? (answers[next++] ?? null) : null))
 }

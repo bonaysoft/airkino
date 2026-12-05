@@ -7,6 +7,7 @@ import {
   type MusicChartDeps,
   readKeptChartSnapshot,
   readMusicChart,
+  readSpotifyChart,
   refreshMusicChartSnapshots,
 } from './music-charts'
 import {
@@ -198,13 +199,16 @@ describe('chart entries by their MusicBrainz ids [spec: music/chart-links-by-id]
     }
     const page = await buildDeezerChart(deps, query)
     expect(match).toHaveBeenCalledTimes(1)
-    expect(match).toHaveBeenCalledWith([
-      { source: 'deezer', type: 'track', id: '3135556', title: 'deezer:track:3135556 title', artist: 'Daft Punk' },
-      { source: 'deezer', type: 'album', id: '302127', title: 'deezer:album:302127 title', artist: 'Daft Punk' },
-      { source: 'deezer', type: 'artist', id: '27', title: 'deezer:artist:27 title' },
-      { source: 'deezer', type: 'track', id: '9', title: 'deezer:track:9 title', artist: 'Daft Punk' },
-      { source: 'deezer', type: 'album', id: '10', title: 'deezer:album:10 title', artist: 'Daft Punk' },
-    ])
+    expect(match).toHaveBeenCalledWith(
+      [
+        { source: 'deezer', type: 'track', id: '3135556', title: 'deezer:track:3135556 title', artist: 'Daft Punk' },
+        { source: 'deezer', type: 'album', id: '302127', title: 'deezer:album:302127 title', artist: 'Daft Punk' },
+        { source: 'deezer', type: 'artist', id: '27', title: 'deezer:artist:27 title' },
+        { source: 'deezer', type: 'track', id: '9', title: 'deezer:track:9 title', artist: 'Daft Punk' },
+        { source: 'deezer', type: 'album', id: '10', title: 'deezer:album:10 title', artist: 'Daft Punk' },
+      ],
+      { onBusy: expect.any(Function) },
+    )
     expect(page.results.map((item) => item.pageKey)).toEqual([
       `musicbrainz:recording:${MBID.recording}`,
       `musicbrainz:release-group:${MBID.releaseGroup}`,
@@ -408,29 +412,23 @@ function inMemorySettings(): InstanceSettingsRepo {
 }
 
 function inMemoryLanes(): DispatchLanesRepo {
-  let activeOwner: string | null = null
-  let expiresAt: string | null = null
-  let allowedAt: string | null = null
+  const lanes = new Map<string, Awaited<ReturnType<DispatchLanesRepo['acquire']>>['lane']>()
   return {
     async acquire(key, owner, acquiredAt, leaseExpiresAt) {
-      if ((activeOwner && expiresAt && expiresAt > acquiredAt) || (allowedAt && allowedAt > acquiredAt)) {
-        return {
-          acquired: false,
-          lane: { key, leaseOwner: activeOwner, leaseExpiresAt: expiresAt, nextAllowedAt: null, updatedAt: acquiredAt },
-        }
-      }
-      activeOwner = owner
-      expiresAt = leaseExpiresAt
-      return {
-        acquired: true,
-        lane: { key, leaseOwner: owner, leaseExpiresAt, nextAllowedAt: null, updatedAt: acquiredAt },
-      }
+      const active = lanes.get(key)
+      if (
+        active &&
+        ((active.leaseExpiresAt && active.leaseExpiresAt > acquiredAt) ||
+          (active.nextAllowedAt && active.nextAllowedAt > acquiredAt))
+      )
+        return { acquired: false, lane: active }
+      const lane = { key, leaseOwner: owner, leaseExpiresAt, nextAllowedAt: null, updatedAt: acquiredAt }
+      lanes.set(key, lane)
+      return { acquired: true, lane }
     },
-    async release(_key, owner, nextAllowedAt) {
-      if (activeOwner === owner) {
-        activeOwner = null
-        expiresAt = null
-        allowedAt = nextAllowedAt
+    async release(key, owner, nextAllowedAt, releasedAt) {
+      if (lanes.get(key)?.leaseOwner === owner) {
+        lanes.set(key, { key, leaseOwner: null, leaseExpiresAt: null, nextAllowedAt, updatedAt: releasedAt })
       }
     },
   }
@@ -470,15 +468,16 @@ describe('music chart snapshots and background refresh', () => {
     expect(chart).not.toHaveBeenCalled()
   })
 
-  it('queues the first read, defers one run, and later serves the same snapshot across page sizes', async () => {
+  it('returns chart data without matching IDs and later serves it across page sizes', async () => {
     const item = entry('deezer', 'album', 'deezer:album:1')
     const { options, repo, work, chart } = fixture(vi.fn(async () => pageOf([item])))
-    expect(await readKeptChartSnapshot(options, key)).toBeNull()
-    expect(await readMusicChart(options, query)).toMatchObject({ pending: true, results: [] })
-    expect(chart).not.toHaveBeenCalled()
-    expect(work).toHaveLength(1)
-    expect(await repo.get(key)).toMatchObject({ refreshedAt: null, lastReadAt: expect.any(Number) })
-    await work[0]()
+    const match = vi.fn(async () => [])
+    const deps = { ...options, musicIds: { match } }
+    expect(await readKeptChartSnapshot(deps, key)).toBeNull()
+    expect(await readMusicChart(deps, query)).toMatchObject({ results: [item] })
+    expect(match).not.toHaveBeenCalled()
+    expect(work).toHaveLength(0)
+    expect(await repo.get(key)).toMatchObject({ refreshedAt: expect.any(Number), lastReadAt: expect.any(Number) })
     expect(chart).toHaveBeenCalledOnce()
     expect(chart).toHaveBeenCalledWith({ ...query, pageSize: MUSIC_CHART_SNAPSHOT_SIZE })
     expect(await readMusicChart(options, { ...query, pageSize: 50 })).toMatchObject({ results: [item] })
@@ -487,13 +486,12 @@ describe('music chart snapshots and background refresh', () => {
 
   it('keeps the completed build when cooldown starts during the last read', async () => {
     const item = entry('deezer', 'album', 'deezer:album:1')
-    const { options, work, chart } = fixture()
+    const { options, chart } = fixture()
     chart.mockImplementation(async () => {
       await holdMetadataCooldown(options, 60, Date.now())
       return pageOf([item])
     })
-    await readMusicChart(options, query)
-    await work[0]()
+    expect(await readMusicChart(options, query)).toMatchObject({ results: [item] })
     expect(await readKeptChartSnapshot(options, key)).toEqual([item])
     expect(await readMusicChart(options, query)).toMatchObject({ results: [item] })
   })
@@ -512,7 +510,7 @@ describe('music chart snapshots and background refresh', () => {
     expect(await repo.get(key)).toMatchObject({ consecutiveFailures: 1, nextRefreshAt: now + 1 + 3_600_000 })
     await expect(readMusicChart(options, query)).rejects.toMatchObject({ code: 'CHART_REFRESH_FAILED' })
     expect(chart).toHaveBeenCalledOnce()
-    expect(release).toHaveBeenCalledOnce()
+    expect(release).toHaveBeenCalledTimes(2)
     chart.mockResolvedValueOnce(PAGE)
     expect(await refreshMusicChartSnapshots(options, { now: () => now + 60_002 })).toMatchObject({ refreshed: 1 })
   })
@@ -527,18 +525,42 @@ describe('music chart snapshots and background refresh', () => {
     await repo.enqueue(key, 'first', now)
     await repo.enqueue({ ...key, scope: '132' }, 'second', now + 1)
     expect(await refreshMusicChartSnapshots(options, { now: () => now + 1 })).toMatchObject({ failed: 1 })
-    expect(release).toHaveBeenCalledOnce()
+    expect(release).toHaveBeenCalledTimes(2)
     expect(await refreshMusicChartSnapshots(options, { now: () => now + 59_999 })).toMatchObject({ acquired: false })
     expect(chart).toHaveBeenCalledOnce()
     chart.mockResolvedValueOnce(PAGE)
     expect(await refreshMusicChartSnapshots(options, { now: () => now + 60_001 })).toMatchObject({ refreshed: 1 })
   })
 
+  it('returns the complete cold Spotify ranking when bounded artwork lookup is busy', async () => {
+    const { options } = fixture()
+    const songs = Array.from({ length: 50 }, (_, index) => entry('kworb', 'track', `spotify:track:${index}`))
+    const covers = vi.fn(async () => {
+      throw new MetadataBusyError(60)
+    })
+    const match = vi.fn(async () => [])
+    const deps = { ...options, musicIds: { match }, spotifyCharts: { chart: async () => pageOf(songs), covers } }
+    expect(await readSpotifyChart(deps, { country: 'jp', page: 1, pageSize: 50 })).toMatchObject({ results: songs })
+    expect(match).not.toHaveBeenCalled()
+    const [[input]] = covers.mock.calls as unknown as [[{ songs: MusicChartItem[]; withAppleMusic: boolean }]]
+    expect(input.songs).toHaveLength(8)
+    expect(input.withAppleMusic).toBe(true)
+  })
+
   it('caps Spotify enrichment at 50 reads while keeping all 50 ranked entries', async () => {
     const { options, repo } = fixture()
     const key = { chartId: 'songs-spotify', scope: 'jp' } as const
     const now = Date.now()
-    await repo.enqueue(key, 'spotify', now)
+    await repo.save({
+      ...key,
+      id: 'spotify',
+      refreshedAt: now - 1,
+      lastReadAt: now - 1,
+      now: now - 1,
+      nextRefreshAt: now - 1,
+      entries: [],
+      totalResults: 0,
+    })
     await repo.enqueue({ chartId: 'albums-top', scope: '0' }, 'album', now)
     const songs = Array.from({ length: 50 }, (_, index) => entry('kworb', 'track', `spotify:track:${index}`))
     let reads = 0
@@ -582,12 +604,11 @@ describe('music chart snapshots and background refresh', () => {
     expect(work).toHaveLength(0)
   })
 
-  it('queues and saves a page beyond the shared prefix at the requested offset', async () => {
+  it('reads and saves a page beyond the shared prefix at the requested offset', async () => {
     const item = entry('deezer', 'album', 'deezer:album:51')
-    const { options, work, chart } = fixture(vi.fn(async () => ({ ...pageOf([item]), page: 2, totalResults: 51 })))
+    const { options, chart } = fixture(vi.fn(async () => ({ ...pageOf([item]), page: 2, totalResults: 51 })))
     const input = { ...query, page: 2, pageSize: 50 }
-    expect(await readMusicChart(options, input)).toMatchObject({ pending: true })
-    await work[0]()
+    expect(await readMusicChart(options, input)).toMatchObject({ results: [item] })
     expect(chart).toHaveBeenCalledWith(input)
     expect(await readMusicChart(options, input)).toMatchObject({ results: [item], page: 2, totalResults: 51 })
   })
