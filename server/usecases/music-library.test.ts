@@ -203,7 +203,6 @@ describe('saving a music album', () => {
     expect(details).toHaveBeenCalledWith(
       {
         musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
-        coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
       },
       'musicbrainz:release-group:album',
     )

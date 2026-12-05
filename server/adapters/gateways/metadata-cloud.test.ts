@@ -34,7 +34,6 @@ describe('AirMeta', () => {
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
 
     expect(cloud.baseUrl('tmdb')).toBe('https://metadata.airkino.test/v1/tmdb')
-    expect(cloud.baseUrl('coverartarchive')).toBe('https://metadata.airkino.test/v1/coverartarchive')
     await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
     expect(fetch).toHaveBeenCalledWith('https://metadata.airkino.test/v1/providers', {
       headers: { Accept: 'application/json' },

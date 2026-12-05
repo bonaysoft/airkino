@@ -496,7 +496,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
         upstream.push(url)
         if (url.pathname === '/v1/providers') {
           return Response.json({
-            providers: ['tmdb', 'musicbrainz', 'coverartarchive', 'deezer'].map((id) => ({
+            providers: ['tmdb', 'musicbrainz', 'deezer'].map((id) => ({
               id,
               basePath: `/v1/${id}`,
             })),

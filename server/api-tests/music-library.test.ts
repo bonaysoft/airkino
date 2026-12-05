@@ -100,7 +100,6 @@ function stubUpstreams() {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
     if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
-    if (url.hostname.includes('coverartarchive')) return new Response('none', { status: 404 })
     if (url.hostname.includes('musicbrainz')) {
       musicbrainzRequests.push(url.pathname)
       if (url.pathname.endsWith(`/release-group/${RELEASE_GROUP}`)) {

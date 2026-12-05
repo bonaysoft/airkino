@@ -14,7 +14,6 @@ export const AIRMETA_ORIGIN = 'https://airmeta.tftt.cc'
 export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'tmdb',
   'musicbrainz',
-  'coverartarchive',
   'openlibrary',
   'omdb',
   'fanart',

@@ -343,7 +343,7 @@ async function stubReleaseSearchApis(page: Page, getSearchGate: () => Promise<vo
 }
 
 async function startSearchCatalogs() {
-  const providers = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary', 'deezer']
+  const providers = ['tmdb', 'musicbrainz', 'openlibrary', 'deezer']
   let holdBooks = () => Promise.resolve()
   const server = createServer(async (request, response) => {
     const path = new URL(request.url ?? '/', 'http://outside').pathname

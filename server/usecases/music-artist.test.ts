@@ -37,7 +37,7 @@ function fixture(providers: string[], managed = true) {
 
 describe('composed artist page', () => {
   it('uses the requested ID for the header and the canonical ID for both shelves [spec: music/artist-photo-deezer-first]', async () => {
-    const { deps, artist, similar, discography } = fixture(['musicbrainz', 'coverartarchive', 'fanart'])
+    const { deps, artist, similar, discography } = fixture(['musicbrainz', 'fanart'])
     const page = await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`, 'member')
     expect(artist).toHaveBeenCalledOnce()
     expect(artist).toHaveBeenCalledWith(requested, 'zh-CN')
@@ -53,7 +53,7 @@ describe('composed artist page', () => {
   })
 
   it('keeps composed artwork and biography when fanart.tv is unavailable', async () => {
-    const { deps, similar } = fixture(['musicbrainz', 'coverartarchive'])
+    const { deps, similar } = fixture(['musicbrainz'])
     await expect(getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)).resolves.toMatchObject({
       photoUrl: expect.any(String),
       backgroundUrl: null,

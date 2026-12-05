@@ -14,7 +14,7 @@ function fixture(mode: 'custom' | 'managed') {
     mediaSourcesRepo: { findEnabled: async () => ({ options: { mode }, credentials: {} }) },
     metadataCloud: {
       baseUrl: (id: string) => `https://airmeta.test/v1/${id}`,
-      providers: async () => ['musicbrainz', 'coverartarchive'],
+      providers: async () => ['musicbrainz'],
     },
     musicDetail: { album, recording },
     musicProvider: { details: legacyAlbum, recording: legacyRecording },

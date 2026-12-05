@@ -10,7 +10,6 @@ const editionId = '22345678-1234-4234-8234-123456789abc'
 const recordingId = '32345678-1234-4234-8234-123456789abc'
 const directMusic = {
   musicbrainz: { baseUrl: 'https://musicbrainz.org/ws/2', language: 'en-US' },
-  coverArt: { baseUrl: 'https://coverartarchive.org', language: 'en-US' },
   listenBrainzBaseUrl: 'https://api.listenbrainz.org/1',
 }
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
@@ -21,8 +20,7 @@ describe('catalog provider boundaries', () => {
   it('reads an album that exists independently of any release edition', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: URL) => {
-        if (input.hostname === 'coverartarchive.org') return new Response(null, { status: 404 })
+      vi.fn(async () => {
         return json({ id: albumId, title: 'Unreleased album', 'artist-credit': [], releases: [] })
       }),
     )

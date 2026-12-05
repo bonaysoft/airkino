@@ -1441,7 +1441,6 @@ export interface AnimeEpisodeProvider {
 export type MetadataProviderId =
   | 'tmdb'
   | 'musicbrainz'
-  | 'coverartarchive'
   | 'openlibrary'
   | 'omdb'
   | 'fanart'
@@ -1645,10 +1644,9 @@ export interface ArtistAlbumsProvider {
   read(mbid: string): Promise<{ photoUrl: string | null; albums: MusicArtistDetails['albums'] }>
 }
 
-/** The targets music catalog requests use: MusicBrainz, and Cover Art Archive for covers. */
+/** The MusicBrainz target music catalogue requests use. */
 export interface MusicSourceTargets {
   musicbrainz: SourceTarget
-  coverArt: SourceTarget
 }
 
 export interface MediaProvider {

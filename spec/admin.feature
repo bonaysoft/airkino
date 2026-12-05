@@ -46,7 +46,7 @@ Feature: Admin connectors
     Given an authenticated administrator and AirMeta, which lists the providers it mirrors
     When they choose the official mode for TMDB or MusicBrainz
     Then searches and details for that provider, and album covers for MusicBrainz, are read from AirMeta without credentials
-    And when they choose the custom mode, TMDB is read directly with their own key and MusicBrainz and Cover Art Archive are read directly without one
+    And when they choose the custom mode, TMDB is read directly with their own key and MusicBrainz is read directly without one
     And Open Library, while they have not chosen a mode for it, is read from AirMeta whenever AirMeta lists it
 
   @admin/metadata-source-official-only-listed @web

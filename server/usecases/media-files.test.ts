@@ -144,7 +144,7 @@ describe('media index', () => {
     Object.assign(deps, {
       metadataCloud: {
         baseUrl: () => 'https://mb.managed.test',
-        providers: async () => ['musicbrainz', 'coverartarchive'],
+        providers: async () => ['musicbrainz'],
       },
       musicLibraryRepo: {
         findAlbum: async () => ({ id: 'album-1', tracks: [{ discNumber: 1, trackNumber: 1, title: 'Airbag' }] }),

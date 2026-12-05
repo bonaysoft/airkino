@@ -88,7 +88,7 @@ function addonsProvider() {
   }
 }
 
-const MEDIA_PROVIDERS = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary']
+const MEDIA_PROVIDERS = ['tmdb', 'musicbrainz', 'openlibrary']
 
 function createDeps(
   addons: MetadataAddonRecord[] = [],

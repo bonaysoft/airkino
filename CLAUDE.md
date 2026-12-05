@@ -50,7 +50,9 @@ either is available. A source that needs no credentials stays on while available
 unless it changes what titles show:
 Bangumi starts off and Douban Book starts on when available. Both have switches.
 AirMeta has one row for its composed data. List upstreams used only by composed endpoints
-in the AirMeta row’s description.
+in the AirMeta row’s description. Image URLs in metadata answers, such as TMDB images,
+Cover Art Archive artwork and Open Library covers, need no separate declaration. Declare
+services Airkino’s server fetches itself, such as the Douban cover proxy.
 Before code reads a new one:
 
 1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`

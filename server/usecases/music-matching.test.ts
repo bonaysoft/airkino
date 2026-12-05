@@ -7,7 +7,7 @@ import { MusicProviderError, type MusicTrackRecord } from './ports'
 import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./media-sources', () => ({
-  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' }, coverArt: { baseUrl: 'caa' } }),
+  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 vi.mock('./media-subscriptions', () => ({ evaluateMusicCollectionSubscription: vi.fn(async () => undefined) }))
 

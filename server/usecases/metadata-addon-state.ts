@@ -10,8 +10,6 @@ import type { AddonTarget, BangumiTarget, MetadataAddonRecord, MetadataProviderI
 export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKind | MetadataAddonId> = {
   tmdb: 'tmdb',
   musicbrainz: 'musicbrainz',
-  // Covers keyed by MusicBrainz ids, set up with MusicBrainz.
-  coverartarchive: 'musicbrainz',
   openlibrary: 'openlibrary',
   omdb: 'omdb',
   fanart: 'fanart',

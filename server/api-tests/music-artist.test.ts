@@ -123,7 +123,7 @@ describe('artist page profile', () => {
   it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artist-profile] [spec: music/artist-discography] [spec: music/official-artwork]", async () => {
     const origin = 'https://airmeta-artist.airkino.test'
     const cookie = await signIn()
-    const fetch = airmeta(['musicbrainz', 'coverartarchive', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {
+    const fetch = airmeta(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {
       if (url.pathname === `/v1/artists/${MBID}`) {
         return Response.json({
           mbid: MBID,
@@ -203,7 +203,7 @@ describe('artist page profile', () => {
   it('opens the artist page without a photo or biography when the sources do not know the artist or AirMeta does not list them [spec: music/artist-profile-partial]', async () => {
     const cookie = await signIn()
     const knownNowhere = 'https://airmeta-unknown.airkino.test'
-    airmeta(['musicbrainz', 'coverartarchive', 'deezer', 'wikidata', 'wikipedia'], () => undefined)
+    airmeta(['musicbrainz', 'deezer', 'wikidata', 'wikipedia'], () => undefined)
     await useMusicBrainzThroughAirMeta(cookie, knownNowhere)
     const unknown = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, knownNowhere)
     expect(unknown.status).toBe(200)
@@ -215,7 +215,7 @@ describe('artist page profile', () => {
     })
 
     const unlisted = 'https://airmeta-unlisted.airkino.test'
-    airmeta(['musicbrainz', 'coverartarchive'], (url) => {
+    airmeta(['musicbrainz'], (url) => {
       if (url.pathname === ALBUMS_PATH || url.pathname === `/v1/artists/${MBID}`) return undefined
       throw new Error('a source AirMeta does not list was read')
     })
