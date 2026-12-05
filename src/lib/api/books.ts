@@ -1,7 +1,7 @@
 import { parseMediaKey } from '@shared/media-key'
 import type { BookDetails, BookDiscoveryInput, BookSearchItem } from '@shared/types'
 import { readChartEntries } from './charts'
-import { ApiError, apiRequest, apiResourcePage, query } from './client'
+import { apiRequest, apiResourcePage, query } from './client'
 
 export async function searchBooks(input: { query: string; page: number; pageSize?: number }) {
   return apiResourcePage<BookSearchItem>(
@@ -32,14 +32,6 @@ export async function discoverBooks(input: BookDiscoveryInput) {
 
 export async function getBookDetails(mediaKey: string, language?: string) {
   const key = parseMediaKey(mediaKey)
-  if (key?.provider === 'isbn') {
-    const response = await apiRequest<{ items: BookDetails[] }>(
-      `/api/catalog/book-editions${query({ isbn: key.id, language })}`,
-      'Failed to locate book edition.',
-    )
-    if (!response.items[0]) throw new ApiError('Book edition not found.', 404)
-    return response.items[0]
-  }
   return apiRequest<BookDetails>(
     `/api/catalog/${key?.resourceType === 'edition' ? 'book-editions' : 'books'}/${encodeURIComponent(mediaKey)}${query({ language })}`,
     'Failed to load book details.',

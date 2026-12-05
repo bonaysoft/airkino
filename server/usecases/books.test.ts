@@ -2,7 +2,13 @@ import type { BookDetails, BookSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import { discoverBooks, getBook, listBookEditions, readDoubanCover, searchBooks } from './books'
 import type { Deps } from './deps'
-import { BookProviderError, type DoubanBookEdition, type DoubanBookHit, type GoogleBooksVolume } from './ports'
+import {
+  type BookIdMatch,
+  BookProviderError,
+  type DoubanBookEdition,
+  type DoubanBookHit,
+  type GoogleBooksVolume,
+} from './ports'
 
 describe('book reads', () => {
   it('go through the Open Library source the admin chose', async () => {
@@ -76,7 +82,13 @@ const doubanEdition = (overrides: Partial<DoubanBookEdition> = {}): DoubanBookEd
 })
 
 function bookDeps(
-  options: { listed?: string[]; off?: string[]; details?: BookDetails; olSearch?: BookSearchItem[] } = {},
+  options: {
+    listed?: string[]
+    off?: string[]
+    details?: BookDetails
+    olSearch?: BookSearchItem[]
+    ids?: BookIdMatch | null
+  } = {},
 ) {
   const listed = options.listed ?? ['openlibrary', 'doubanbook', 'googlebooks']
   const bookAddons = {
@@ -108,6 +120,7 @@ function bookDeps(
     },
     bookProvider,
     bookAddons,
+    bookIds: 'ids' in options ? { match: vi.fn(async () => options.ids) } : undefined,
   } as never as Deps
   return { deps, bookAddons, bookProvider }
 }
@@ -216,7 +229,7 @@ describe('a book with what Douban Book and Google Books know of its editions', (
     })
   })
 
-  it("reads a Douban book through Open Library's edition of its ISBN, and goes by Open Library's work", async () => {
+  it("reads a Douban book through Open Library's edition of its ISBN while AirMeta cannot answer", async () => {
     const { deps, bookProvider, bookAddons } = bookDeps()
     const book = await getBook(deps, 'doubanbook:book:2567698', 'zh-CN')
     expect(bookProvider.details).toHaveBeenCalledWith(expect.anything(), 'isbn:book:9787536692930')
@@ -224,17 +237,98 @@ describe('a book with what Douban Book and Google Books know of its editions', (
     expect(book).toMatchObject({ mediaKey: 'openlibrary:work:OL17267881W', title: '三体' })
   })
 
-  it('reads a Douban book Open Library does not have from Douban alone', async () => {
+  it('reads a Douban book Open Library does not have from Douban alone, by its ISBN', async () => {
     const { deps, bookProvider } = bookDeps()
     bookProvider.details.mockRejectedValue(new BookProviderError('Book not found in Open Library.', 404))
     const book = await getBook(deps, 'doubanbook:book:2567698', 'zh-CN')
     expect(book).toMatchObject({
-      mediaKey: 'doubanbook:book:2567698',
+      mediaKey: 'isbn:book:9787536692930',
       title: '三体',
       isbnCandidates: ['9787536692930'],
       rating: { source: 'doubanbook', value: 8.9 },
       coverUrl: '/api/book-covers/douban?url=https%3A%2F%2Fimg.doubanio.test%2Fs2768378.jpg',
     })
+  })
+})
+
+describe('a book by its ISBN or Douban id', () => {
+  const matched: BookIdMatch = {
+    openLibraryWork: 'OL17267881W',
+    isbn13: ['9787536692930'],
+    title: '三体',
+    author: '刘慈欣',
+  }
+  const unmatched: BookIdMatch = {
+    openLibraryWork: null,
+    isbn13: ['9787309188189'],
+    title: '身体与命运',
+    author: '王兴',
+  }
+  const body = doubanEdition({ id: '38991222', title: '身体与命运', authors: ['王兴'], isbn: '9787309188189' })
+
+  it('goes by the Open Library work AirMeta maps its ISBN or Douban id to [spec: books/clean-address]', async () => {
+    const { deps, bookProvider } = bookDeps({ ids: matched })
+    for (const key of ['isbn:book:9787536692930', 'doubanbook:book:2567698']) {
+      bookProvider.details.mockClear()
+      const book = await getBook(deps, key, 'zh-CN')
+      expect(book.mediaKey).toBe('openlibrary:work:OL17267881W')
+      expect(bookProvider.details).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'openlibrary:work:OL17267881W')
+    }
+    expect(deps.bookIds?.match).toHaveBeenCalledWith({ source: 'isbn', id: '9787536692930' })
+    expect(deps.bookIds?.match).toHaveBeenCalledWith({ source: 'douban', id: '2567698' })
+    const { bookAddons } = bookDeps()
+    bookAddons.doubanBook.mockRejectedValue(new BookProviderError('Douban is down.', 502))
+    deps.bookAddons = bookAddons as never
+    expect((await getBook(deps, 'doubanbook:book:2567698')).mediaKey).toBe('openlibrary:work:OL17267881W')
+  })
+
+  it('reads a book Open Library lacks from Douban by its ISBN, under that ISBN [spec: books/not-in-open-library]', async () => {
+    const { deps, bookProvider, bookAddons } = bookDeps({ ids: unmatched })
+    bookAddons.doubanByIsbn.mockResolvedValue(body)
+    const book = await getBook(deps, 'isbn:book:9787309188189', 'zh-CN')
+    expect(bookProvider.details).not.toHaveBeenCalled()
+    expect(book).toMatchObject({ mediaKey: 'isbn:book:9787309188189', title: '身体与命运', authors: ['王兴'] })
+  })
+
+  it('moves a Douban book Open Library lacks to its ISBN, and keeps its Douban id when it has none', async () => {
+    const { deps, bookAddons } = bookDeps({ ids: unmatched })
+    bookAddons.doubanBook.mockResolvedValue(body)
+    expect((await getBook(deps, 'doubanbook:book:38991222')).mediaKey).toBe('isbn:book:9787309188189')
+    const noIsbn = bookDeps({ ids: { ...unmatched, isbn13: [] } })
+    noIsbn.bookAddons.doubanBook.mockResolvedValue({ ...body, isbn: null })
+    expect((await getBook(noIsbn.deps, 'doubanbook:book:38991222')).mediaKey).toBe('doubanbook:book:38991222')
+  })
+
+  it('reads a book Douban does not know from Google Books, and answers 404 for one nobody knows', async () => {
+    const { deps, bookAddons } = bookDeps({ ids: unmatched, off: ['doubanbook'] })
+    bookAddons.googleByIsbn.mockResolvedValue({
+      id: 'g1',
+      title: 'Body and Fate',
+      authors: ['Wang Xing'],
+      publisher: 'Fudan',
+      publishedDate: '2025-03',
+      description: 'A history.',
+      pageCount: 300,
+      averageRating: null,
+      ratingsCount: null,
+      isbns: ['9787309188189'],
+      language: 'zh',
+      coverUrl: 'https://books.google.test/cover.jpg',
+    })
+    expect(await getBook(deps, 'isbn:book:9787309188189')).toMatchObject({
+      mediaKey: 'isbn:book:9787309188189',
+      title: 'Body and Fate',
+      firstPublishYear: 2025,
+      coverUrl: 'https://books.google.test/cover.jpg',
+      pageCount: 300,
+    })
+    bookAddons.googleByIsbn.mockResolvedValue(null)
+    await expect(getBook(deps, 'isbn:book:9787309188189')).rejects.toMatchObject({ status: 404 })
+    await expect(getBook(bookDeps({ ids: null }).deps, 'isbn:book:9787309188189')).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(getBook(deps, 'isbn:book:9787309188180')).rejects.toMatchObject({ status: 400 })
+    await expect(getBook(deps, 'doubanbook:book:1')).rejects.toMatchObject({ status: 404 })
   })
 })
 

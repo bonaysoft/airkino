@@ -4,8 +4,8 @@
 
 import { compareParts, placeBookFile } from '@server/domain/book-file'
 import type { ArchivedFile } from '@server/domain/media-file'
+import { isBookMediaKey } from '@shared/book-address'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
-import { parseMediaKey } from '@shared/media-key'
 import type {
   BookDetails,
   BookFormat,
@@ -29,10 +29,12 @@ export interface BookLibraryLinks {
   fileDownload(fileId: string): string
 }
 
-/** Whether a download's media key is an Open Library work, which is what a book request names. */
+/**
+ * Whether a download's media key is a book a request names: an Open Library work, or a book Open
+ * Library does not know, by its ISBN-13 (`isbn:book:…`) or its Douban id (`doubanbook:book:…`).
+ */
 export function isBookKey(mediaKey: string): boolean {
-  const key = parseMediaKey(mediaKey)
-  return key?.provider === 'openlibrary' && key.resourceType === 'work'
+  return isBookMediaKey(mediaKey)
 }
 
 /** The format a book download fetches, read from its category; an uncategorised one is an ebook. */
@@ -53,7 +55,7 @@ export async function bookArchiveFolder(deps: Deps, mediaKey: string, format: Bo
 
 /**
  * Adds an archived file of a book download to the book index. Returns false for a file the
- * index does not hold (not an Open Library work, or a file of another kind than the request
+ * index does not hold (not a book, or a file of another kind than the request
  * asked for); indexing a file that is already indexed changes nothing.
  */
 export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now = Date.now()): Promise<boolean> {

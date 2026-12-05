@@ -18,7 +18,7 @@ import type {
   BookLibraryRepo,
   BookProgressRecord,
 } from '@server/usecases/ports'
-import { and, asc, desc, eq, isNull, like, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, like, or, type SQL } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -92,7 +92,11 @@ export function createBookLibraryRepo(db: Db): BookLibraryRepo {
             eq(downloadUploads.status, 'completed'),
             isNull(downloadUploads.deletedAt),
             eq(downloads.resourceKind, 'release'),
-            like(downloads.resourceKey, 'openlibrary:work:%'),
+            or(
+              like(downloads.resourceKey, 'openlibrary:work:%'),
+              like(downloads.resourceKey, 'isbn:book:%'),
+              like(downloads.resourceKey, 'doubanbook:book:%'),
+            ),
             isNull(bookLibraryFiles.id),
           ),
         )

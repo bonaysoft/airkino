@@ -380,7 +380,7 @@ function emptyResourcePage() {
 }
 
 const BOOK_RELEASE_KEY = 'openlibrary:work:OL45883W'
-const BOOK_DETAIL_PATH = `/books/${encodeURIComponent(BOOK_RELEASE_KEY)}`
+const BOOK_DETAIL_PATH = '/books/OL45883W'
 const BOOK_RELEASE_PATH = `${BOOK_DETAIL_PATH}/releases/ebook`
 const RELEASE_SEARCH_CONTEXT = 'Ebook / 1988 / Search query: Matilda Roald Dahl 1988 ebook'
 

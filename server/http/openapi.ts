@@ -3549,7 +3549,7 @@ function schemas() {
         'addedAt',
       ],
       properties: {
-        mediaKey: { type: 'string', pattern: '^openlibrary:work:' },
+        mediaKey: { type: 'string', pattern: '^(?:openlibrary:work:|isbn:book:|doubanbook:book:)' },
         title: { type: 'string' },
         authors: { type: 'array', items: { type: 'string' } },
         firstPublishYear: { type: ['integer', 'null'] },

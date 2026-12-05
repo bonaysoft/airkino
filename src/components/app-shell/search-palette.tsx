@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { type NavigationItem, visibleNavigationGroups } from '@/components/app-shell/navigation'
+import { bookPath } from '@/components/books/book-format'
 import { albumPath, artistPath, songPath } from '@/components/music/music-format'
 import { NovelAttribution } from '@/components/novels/novel-attribution'
 import { quotaRefusal } from '@/components/requests/request-status'
@@ -602,7 +603,7 @@ function bookRow(item: BookSearchItem, t: Translate, navigate: Navigate): Result
     imageUrl: item.coverUrl,
     shape: 'poster',
     item: { mediaKey: item.mediaKey, kind: 'book', title: item.title },
-    open: () => navigate(`/books/${encodeURIComponent(item.mediaKey)}`),
+    open: () => navigate(bookPath(item.mediaKey)),
   }
 }
 

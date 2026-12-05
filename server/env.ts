@@ -16,6 +16,8 @@ export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
   AIRKINO_SECRET?: string
   /** Tests only: where AirMeta stands in. Deployments always read the built-in AirMeta origin. */
   AIRMETA_ORIGIN?: string
+  /** Tests only: `off` reads a stand-in AirMeta's providers on every use instead of caching them. */
+  AIRMETA_LISTING_CACHE?: string
   AIRMETA_NOVELS?: Fetcher
   /** Tests only: where the cloud stands in. Deployments always use the built-in cloud origin. */
   CLOUD_ORIGIN?: string

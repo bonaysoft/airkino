@@ -1,3 +1,4 @@
+import { bookKeyFromAddress } from '@shared/book-address'
 import type { BookDetails, BookFormat, LibraryBookDetails, LibraryBookFile, RequestSummary } from '@shared/types'
 import {
   BookOpen,
@@ -48,16 +49,18 @@ const menuItemClassName = 'gap-2.5 rounded-lg px-2.5 py-2 text-[14px]'
  */
 export function BookPage() {
   const { t } = useTranslation()
-  const { key = '' } = useParams()
+  const { key: address = '' } = useParams()
+  const key = bookKeyFromAddress(address) ?? ''
   const [params, setParams] = useSearchParams()
   const format: BookFormat = params.get('f') === 'audio' ? 'audiobook' : 'ebook'
   const details = useBookDetails(key)
-  const book = details.data ?? null
+  // An address that names no book shows nothing, not the book shown before it.
+  const book = key ? (details.data ?? null) : null
   const navigate = useNavigate()
   const { search } = useLocation()
-  // A Douban book Open Library also has goes by Open Library's work, so requests and the library
-  // see one book.
-  const canonical = book && key.startsWith('doubanbook:') && book.mediaKey !== key ? book.mediaKey : null
+  // An ISBN or Douban address AirMeta maps to an Open Library work goes by that work, so requests
+  // and the library see one book.
+  const canonical = book && !details.isPlaceholderData && book.mediaKey !== key ? book.mediaKey : null
   useEffect(() => {
     if (canonical) navigate(`${bookPath(canonical)}${search}`, { replace: true })
   }, [canonical, navigate, search])
@@ -71,7 +74,7 @@ export function BookPage() {
   const held = library.data ?? null
   const files = held?.files.filter((file) => file.format === format) ?? []
 
-  if (details.isPending) return <BookSkeleton />
+  if (key && details.isPending) return <BookSkeleton />
   if (!book) {
     return (
       <>
@@ -427,7 +430,7 @@ function BookActions({
                   // Searches in the background; the results open from the notification when it ends.
                   startTask({
                     ...getBookReleaseSearchContext(book, target),
-                    resultPath: `/books/${encodeURIComponent(book.mediaKey)}/releases/${target}`,
+                    resultPath: `${bookPath(book.mediaKey)}/releases/${target}`,
                     originPath: `${location.pathname}${location.search}`,
                   })
                 }

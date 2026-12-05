@@ -48,10 +48,11 @@ export function createMetadataCloud(
   origin: string = AIRMETA_ORIGIN,
   fetchImpl: typeof fetch = fetch,
   now: () => number = Date.now,
+  { cacheListing = true }: { cacheListing?: boolean } = {},
 ): MetadataCloud {
   return {
     baseUrl: (provider) => `${origin}/v1/${provider}`,
-    providers: () => listProviders(origin, fetchImpl, now),
+    providers: () => listProviders(origin, fetchImpl, now, cacheListing),
     batch: (reads) => readBatches(origin, fetchImpl, reads),
   }
 }
@@ -113,8 +114,10 @@ async function listProviders(
   origin: string,
   fetchImpl: typeof fetch,
   now: () => number,
+  cache: boolean,
 ): Promise<MetadataProviderId[]> {
-  const cached = listings.get(origin)
+  // Uncached, every read asks AirMeta again: for a stand-in that comes and goes between tests.
+  const cached = cache ? listings.get(origin) : undefined
   if (cached && cached.expiresAt > now()) return cached.providers
   let providers: MetadataProviderId[] | null = null
   try {
@@ -124,10 +127,11 @@ async function listProviders(
   } catch (error) {
     console.warn(`AirMeta providers could not be read: ${String(error)}`)
   }
-  listings.set(origin, {
-    providers: providers ?? [],
-    expiresAt: now() + (providers ? LISTED_TTL_MS : UNREACHABLE_TTL_MS),
-  })
+  if (cache)
+    listings.set(origin, {
+      providers: providers ?? [],
+      expiresAt: now() + (providers ? LISTED_TTL_MS : UNREACHABLE_TTL_MS),
+    })
   return providers ?? []
 }
 

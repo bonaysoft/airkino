@@ -11,6 +11,8 @@ const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
 const MOCK_S3_ORIGIN = 'https://s3.book-index.test'
 const BOOK_KEY = 'openlibrary:work:OL17267881W'
+/** 王兴's 身体与命运 (2025), a book Open Library does not hold. */
+const LACKING_KEY = 'isbn:book:9787309188189'
 
 const testEnv = {
   ...env,
@@ -60,6 +62,32 @@ function stubUpstreams() {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
     if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
+    if (url.pathname === '/v1/batch') {
+      // AirMeta's id map: Open Library does not hold 身体与命运.
+      const { requests } = (await request.json()) as { requests: Array<{ path: string }> }
+      return Response.json({
+        responses: requests.map(({ path }) =>
+          path === '/v1/ids/isbn/work/9787309188189'
+            ? { status: 200, body: { openlibrary: null, isbn13: ['9787309188189'], title: null, author: null } }
+            : { status: 404, body: null },
+        ),
+      })
+    }
+    if (url.hostname === 'www.googleapis.com' && url.searchParams.get('q') === 'isbn:9787309188189') {
+      return Response.json({
+        items: [
+          {
+            id: 'body-and-fate',
+            volumeInfo: {
+              title: '身体与命运',
+              authors: ['王兴'],
+              publishedDate: '2025-03',
+              industryIdentifiers: [{ type: 'ISBN_13', identifier: '9787309188189' }],
+            },
+          },
+        ],
+      })
+    }
     if (url.hostname.includes('openlibrary')) {
       openLibraryRequests.push(url.pathname)
       if (url.pathname === '/works/OL17267881W.json') {
@@ -160,11 +188,12 @@ async function archiveBook(
   member: Awaited<ReturnType<typeof signIn>>,
   bookFormat: 'ebook' | 'audiobook',
   release: { title: string; hash: string; files: string[] },
+  mediaKey = BOOK_KEY,
 ) {
   const asked = await apiFetch('/api/requests', {
     method: 'POST',
     cookie: member.cookie,
-    body: JSON.stringify({ mediaKey: BOOK_KEY, bookFormat }),
+    body: JSON.stringify({ mediaKey, bookFormat }),
   })
   expect(asked.status).toBe(201)
   const request = (await asked.json()) as RequestSummary
@@ -397,6 +426,46 @@ describe('book library', { timeout: 30_000 }, () => {
     const unknownFile = `/api/book-library/files/${crypto.randomUUID()}/annotations`
     expect((await apiFetch(unknownFile, { cookie: reader.cookie })).status).toBe(404)
     expect((await apiFetch(annotations)).status).toBe(401)
+    instance.ws.close(1000, 'done')
+  })
+
+  it('gets, files and reads a book Open Library does not hold under its ISBN [spec: books/not-in-open-library]', async () => {
+    const { openLibraryRequests } = stubUpstreams()
+    const instance = await configureInstance()
+    const reader = await signIn('book-lacking', 'user')
+    const page = await read<{ mediaKey: string; title: string }>(
+      reader.cookie,
+      `/api/catalog/books/${encodeURIComponent(LACKING_KEY)}`,
+    )
+    expect(page).toMatchObject({ mediaKey: LACKING_KEY, title: '身体与命运' })
+    const saved = await apiFetch(`/api/library/items/${encodeURIComponent(LACKING_KEY)}`, {
+      method: 'PUT',
+      cookie: reader.cookie,
+      body: JSON.stringify({ status: 'saved' }),
+    })
+    expect(saved.status).toBe(200)
+    const ebook = await archiveBook(
+      instance,
+      reader,
+      'ebook',
+      { title: '王兴 - 身体与命运 EPUB', hash: '7777777777777777777777777777777777777777', files: ['身体与命运.epub'] },
+      LACKING_KEY,
+    )
+    expect(ebook.objectKeys).toEqual(['library/Ebooks/王兴/身体与命运 (2025)/身体与命运.epub'])
+    const books = await read<{ items: LibraryBook[] }>(reader.cookie, '/api/book-library/books')
+    expect(books.items).toContainEqual(
+      expect.objectContaining({ mediaKey: LACKING_KEY, title: '身体与命运', formats: ['ebook'] }),
+    )
+    const path = `/api/book-library/books/${encodeURIComponent(LACKING_KEY)}`
+    const [file] = (await read<LibraryBookDetails>(reader.cookie, path)).files
+    const progress = await apiFetch(`${path}/progress/ebook`, {
+      method: 'PUT',
+      cookie: reader.cookie,
+      body: JSON.stringify({ fileId: file.id, location: 'epubcfi(/6/2!/4/2:0)', fraction: 0.1 }),
+    })
+    expect(progress.status).toBe(200)
+    // Open Library is never asked for a book AirMeta says it does not hold.
+    expect(openLibraryRequests).toEqual([])
     instance.ws.close(1000, 'done')
   })
 
