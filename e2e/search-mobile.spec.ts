@@ -383,7 +383,7 @@ async function startSearchCatalogs() {
       case '/v1/search/artists':
       case '/v1/search/songs':
         return json(200, { items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 }, degraded: false })
-      case '/v1/openlibrary/search.json':
+      case '/v1/books/search':
         await holdBooks()
         return json(502, {})
       default:
