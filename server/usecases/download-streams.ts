@@ -312,6 +312,7 @@ async function ensurePiece(
     if (result === 'stored') return
     if (result === 'offline') throw new DownloadStreamError('agent-offline', 'The downloader is offline.')
     if (result !== 'timeout') throw new DownloadStreamError('not-streamable', 'The download stopped streaming.')
+    console.warn('stream wait timed out', download.id, piece, left())
     if (left()) throw new PlayerLeftError()
     if (Date.now() >= deadline) {
       throw new DownloadStreamError('piece-timeout', 'The downloader did not deliver the requested part in time.')
