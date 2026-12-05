@@ -9,54 +9,74 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources, enabledAddons } from './metadata-addon-state'
+import { noteMetadataBusy } from './metadata-cooldown'
 import type {
   AlbumArtworkQuery,
   ArtistArtworkQuery,
   MetadataReadOptions,
   MusicArtwork,
   MusicArtworkProvider,
+  MusicArtworkRecord,
   MusicProvider,
 } from './ports'
 
-// AirMeta keeps Deezer's answers and charges a client's budget only for the reads it has not kept,
-// so a page asks about every album or artist on it and Airkino keeps no copy of its own. A read
-// AirMeta refuses leaves that item on its Cover Art Archive cover until a later page asks again.
+// Resolved covers and photos are kept in D1 (music_artworks) so library lists, artist pages and
+// followed-artist checks read what the instance has already found without re-asking AirMeta.
+// A definitive "no artwork found" is remembered until its retry time; transient errors (429/502)
+// or single-batch palette previews that did not complete a plain search are never saved as missing.
+
+export const ARTWORK_FOUND_TTL_MS = 30 * 24 * 60 * 60 * 1000
+export const ARTWORK_MISSING_RETRY_MS = 7 * 24 * 60 * 60 * 1000
 
 export type MusicArtworkDeps = Partial<
-  Pick<Deps, 'metadataCloud' | 'musicArtwork' | 'metadataSettingsRepo' | 'metadataAddons'>
+  Pick<
+    Deps,
+    | 'metadataCloud'
+    | 'musicArtwork'
+    | 'musicArtworkRepo'
+    | 'metadataSettingsRepo'
+    | 'metadataAddons'
+    | 'instanceSettingsRepo'
+  >
 >
+
+export interface ArtworkReadOptions extends MetadataReadOptions {
+  now?: number
+}
 
 /** At most this many artists on one page are looked for on fanart.tv, one read each. */
 const MAX_FANART_PHOTOS = 10
 
-/** The Deezer covers of these albums, by key, asked through AirMeta when it lists Deezer. */
+/** The Deezer covers of these albums, by key, reading kept answers first and batching unknown ones. */
 export function findAlbumArtwork(
   deps: MusicArtworkDeps,
   albums: AlbumArtworkQuery[],
   singleBatch = false,
-  options?: MetadataReadOptions,
+  options?: ArtworkReadOptions,
 ): Promise<Map<string, MusicArtwork>> {
+  const readOptions = metadataReadOptions(options)
   return findArtwork(
     deps,
     albums,
     (provider, queries) =>
-      singleBatch || options
-        ? provider.albumCovers(queries, { ...options, singleBatch })
+      singleBatch || readOptions
+        ? provider.albumCovers(queries, { ...readOptions, singleBatch })
         : provider.albumCovers(queries),
     options,
   )
 }
 
-/** The Deezer photos of these artists, by key, likewise. */
+/** The Deezer photos of these artists, by key, reading kept answers first and batching unknown ones. */
 export function findArtistArtwork(
   deps: MusicArtworkDeps,
   artists: ArtistArtworkQuery[],
-  options?: MetadataReadOptions,
+  options?: ArtworkReadOptions,
 ): Promise<Map<string, MusicArtwork>> {
+  const readOptions = metadataReadOptions(options)
   return findArtwork(
     deps,
     artists,
-    (provider, queries) => (options ? provider.artistPhotos(queries, options) : provider.artistPhotos(queries)),
+    (provider, queries) => (readOptions ? provider.artistPhotos(queries, readOptions) : provider.artistPhotos(queries)),
     options,
   )
 }
@@ -69,61 +89,189 @@ export interface ArtistPhotoQuery extends ArtistArtworkQuery {
 /**
  * Every artist's photo, by key, by one rule wherever an artist is shown: Deezer's, and fanart.tv's
  * most liked `artistthumb` only for an artist Deezer has no photo of (no artist, or only its
- * placeholder), while fanart.tv is on.
+ * placeholder), while fanart.tv is on. Kept answers are read first; only unknown artists ask AirMeta.
  */
 export async function findArtistPhotos(
   deps: MusicArtworkDeps,
   artists: ArtistPhotoQuery[],
+  now = Date.now(),
 ): Promise<Map<string, MusicArtwork>> {
-  const photos = await findArtistArtwork(deps, artists)
-  const missing = artists.flatMap((artist) =>
-    artist.mbid && !photos.has(artist.key) ? [{ key: artist.key, mbid: artist.mbid }] : [],
+  const unique = [...new Map(artists.map((artist) => [artist.key, artist])).values()]
+  const found = new Map<string, MusicArtwork>()
+  if (unique.length === 0) return found
+
+  const { unknown } = await partitionKept(deps, unique, found, now)
+  if (unknown.length === 0) return found
+
+  const deezerAnswers = new Map<string, MusicArtwork | null | undefined>()
+  let deezerQueried = false
+  if (deps.musicArtwork && (await addonSources(deps, 'deezer'))) {
+    deezerQueried = true
+    try {
+      const answers = await deps.musicArtwork.artistPhotos(unknown)
+      unknown.forEach((artist, index) => {
+        const answer = answers[index]
+        deezerAnswers.set(artist.key, answer)
+        if (answer) found.set(artist.key, answer)
+      })
+    } catch (error) {
+      console.warn(`Music artwork could not be looked up: ${String(error)}`)
+    }
+  }
+
+  const fanartCandidates = unknown.flatMap((artist) =>
+    artist.mbid && !deezerAnswers.get(artist.key) ? [{ key: artist.key, mbid: artist.mbid }] : [],
   )
-  for (const [key, photo] of await findFanartArtistPhotos(deps, missing)) photos.set(key, photo)
-  return photos
+  const fanartResult = await lookupFanartArtistPhotos(deps, fanartCandidates, now)
+  for (const [key, photo] of fanartResult.found) found.set(key, photo)
+
+  if (deps.musicArtworkRepo) {
+    const toSave: MusicArtworkRecord[] = []
+    for (const artist of unknown) {
+      const deezerPhoto = deezerAnswers.get(artist.key)
+      const fanartPhoto = fanartResult.found.get(artist.key)
+      if (deezerPhoto) {
+        toSave.push(foundRecord(artist.key, deezerPhoto, now))
+      } else if (fanartPhoto) {
+        toSave.push(foundRecord(artist.key, fanartPhoto, now))
+      } else if (
+        deezerQueried &&
+        deezerPhoto === null &&
+        (!artist.mbid || !fanartResult.enabled || fanartResult.checked.has(artist.key))
+      ) {
+        found.delete(artist.key)
+        toSave.push(missingRecord(artist.key, now))
+      }
+    }
+    if (toSave.length > 0) await deps.musicArtworkRepo.save(toSave, now)
+  }
+
+  return found
 }
 
 /** fanart.tv's photo of each artist, by key, while fanart.tv is on; what it cannot answer is left out. */
 export async function findFanartArtistPhotos(
   deps: MusicArtworkDeps,
   artists: { key: string; mbid: string }[],
+  now = Date.now(),
 ): Promise<Map<string, MusicArtwork>> {
+  return (await lookupFanartArtistPhotos(deps, artists, now)).found
+}
+
+async function lookupFanartArtistPhotos(
+  deps: MusicArtworkDeps,
+  artists: { key: string; mbid: string }[],
+  now: number,
+): Promise<{ found: Map<string, MusicArtwork>; checked: Set<string>; enabled: boolean }> {
   const found = new Map<string, MusicArtwork>()
+  const checked = new Set<string>()
   const ask = [...new Map(artists.map((artist) => [artist.key, artist])).values()].slice(0, MAX_FANART_PHOTOS)
   const addons = deps.metadataAddons
-  if (ask.length === 0 || !addons || !deps.metadataSettingsRepo) return found
+  if (ask.length === 0 || !addons || !deps.metadataSettingsRepo) return { found, checked, enabled: false }
   const fanart = await enabledAddons(deps)
     .then((enabled) => enabled.targets.fanart ?? null)
     .catch(() => null)
-  if (!fanart) return found
+  if (!fanart) return { found, checked, enabled: false }
   await Promise.all(
     ask.map(async (artist) => {
-      const art = await addons.fanartArtist(fanart, artist.mbid).catch(() => null)
-      if (art?.photoUrl) found.set(artist.key, { imageUrl: art.photoUrl, thumbnailUrl: art.photoUrl })
+      try {
+        const art = await addons.fanartArtist(fanart, artist.mbid)
+        checked.add(artist.key)
+        if (art?.photoUrl) found.set(artist.key, { imageUrl: art.photoUrl, thumbnailUrl: art.photoUrl })
+      } catch (error) {
+        if (deps.instanceSettingsRepo) await noteMetadataBusy(deps as Pick<Deps, 'instanceSettingsRepo'>, error, now)
+      }
     }),
   )
-  return found
+  return { found, checked, enabled: true }
 }
 
 async function findArtwork<Q extends { key: string }>(
   deps: MusicArtworkDeps,
   queries: Q[],
   lookup: (provider: MusicArtworkProvider, queries: Q[]) => Promise<(MusicArtwork | null | undefined)[]>,
-  options?: MetadataReadOptions,
+  options?: ArtworkReadOptions,
 ): Promise<Map<string, MusicArtwork>> {
   const found = new Map<string, MusicArtwork>()
-  const ask = [...new Map(queries.map((query) => [query.key, query])).values()]
-  if (ask.length === 0 || !deps.musicArtwork || !(await addonSources(deps, 'deezer', options))) return found
+  const unique = [...new Map(queries.map((query) => [query.key, query])).values()]
+  if (unique.length === 0) return found
+
+  const now = options?.now ?? Date.now()
+  const { unknown } = await partitionKept(deps, unique, found, now)
+  if (unknown.length === 0) return found
+
+  const readOptions = metadataReadOptions(options)
+  if (!deps.musicArtwork || !(await addonSources(deps, 'deezer', readOptions))) return found
   try {
-    const answers = await lookup(deps.musicArtwork, ask)
-    ask.forEach((query, index) => {
+    const answers = await lookup(deps.musicArtwork, unknown)
+    const toSave: MusicArtworkRecord[] = []
+    unknown.forEach((query, index) => {
       const answer = answers[index]
-      if (answer) found.set(query.key, answer)
+      if (answer) {
+        found.set(query.key, answer)
+        toSave.push(foundRecord(query.key, answer, now))
+      } else if (answer === null) {
+        found.delete(query.key)
+        toSave.push(missingRecord(query.key, now))
+      }
     })
+    if (deps.musicArtworkRepo && toSave.length > 0) await deps.musicArtworkRepo.save(toSave, now)
   } catch (error) {
     if (!options?.signal?.aborted) console.warn(`Music artwork could not be looked up: ${String(error)}`)
   }
   return found
+}
+
+async function partitionKept<Q extends { key: string }>(
+  deps: MusicArtworkDeps,
+  unique: Q[],
+  found: Map<string, MusicArtwork>,
+  now: number,
+): Promise<{ unknown: Q[] }> {
+  if (!deps.musicArtworkRepo) return { unknown: unique }
+  const kept = await deps.musicArtworkRepo.find(unique.map((query) => query.key))
+  const unknown: Q[] = []
+  for (const query of unique) {
+    const record = kept.get(query.key)
+    if (record && record.expiresAt > now) {
+      if (record.status === 'found' && record.imageUrl && record.thumbnailUrl) {
+        found.set(query.key, { imageUrl: record.imageUrl, thumbnailUrl: record.thumbnailUrl })
+      }
+      continue
+    }
+    // Keep a stale found image as fallback in case the refresh cannot reach AirMeta.
+    if (record?.status === 'found' && record.imageUrl && record.thumbnailUrl) {
+      found.set(query.key, { imageUrl: record.imageUrl, thumbnailUrl: record.thumbnailUrl })
+    }
+    unknown.push(query)
+  }
+  return { unknown }
+}
+
+export function foundRecord(subjectKey: string, artwork: MusicArtwork, now: number): MusicArtworkRecord {
+  return {
+    subjectKey,
+    status: 'found',
+    imageUrl: artwork.imageUrl,
+    thumbnailUrl: artwork.thumbnailUrl,
+    checkedAt: now,
+    expiresAt: now + ARTWORK_FOUND_TTL_MS,
+  }
+}
+
+export function missingRecord(subjectKey: string, now: number): MusicArtworkRecord {
+  return {
+    subjectKey,
+    status: 'missing',
+    imageUrl: null,
+    thumbnailUrl: null,
+    checkedAt: now,
+    expiresAt: now + ARTWORK_MISSING_RETRY_MS,
+  }
+}
+
+function metadataReadOptions(options?: ArtworkReadOptions): MetadataReadOptions | undefined {
+  return options?.signal || options?.onBusy ? { signal: options.signal, onBusy: options.onBusy } : undefined
 }
 
 /** A cover with Deezer's art in front, the Cover Art Archive's kept for the back. */
@@ -242,8 +390,9 @@ export function withMusicArtwork(provider: MusicProvider, deps: MusicArtworkDeps
       const album = await provider.album(source, mediaKey)
       return (await withCovers(deps, [album]))[0] ?? album
     },
-    async artist(source, mediaKey) {
+    async artist(source, mediaKey, options) {
       const artist = await provider.artist(source, mediaKey)
+      if (options?.resolveCovers === false) return artist
       return { ...artist, albums: await withCovers<MusicAlbumSearchItem>(deps, artist.albums) }
     },
   }

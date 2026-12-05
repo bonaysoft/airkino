@@ -73,6 +73,7 @@ import type {
   MusicAlbumSearchItem,
   MusicArtistDetails,
   MusicArtistSearchItem,
+  MusicArtworkStatus,
   MusicAvailabilityReason,
   MusicChartItem,
   MusicCollectionDetails,
@@ -1646,6 +1647,39 @@ export interface MusicArtworkProvider {
   ): Promise<(MusicArtwork | null | undefined)[]>
 }
 
+/** A kept album cover or artist photo lookup result (`missing` remembers no artwork until `expiresAt`). */
+export interface MusicArtworkRecord {
+  subjectKey: string
+  status: MusicArtworkStatus
+  imageUrl: string | null
+  thumbnailUrl: string | null
+  checkedAt: number
+  expiresAt: number
+}
+
+/** Kept album covers and artist photos, keyed by subject key. */
+export interface MusicArtworkRepo {
+  find(keys: string[]): Promise<Map<string, MusicArtworkRecord>>
+  save(records: MusicArtworkRecord[], now: number): Promise<void>
+}
+
+/** Kept artist profile extras (wide background, fallback photo, biography) for one MusicBrainz artist. */
+export interface MusicArtistProfileRecord {
+  artistKey: string
+  status: MusicArtworkStatus
+  backgroundUrl: string | null
+  photoUrl: string | null
+  biography: MusicArtistDetails['biography']
+  checkedAt: number
+  expiresAt: number
+}
+
+/** Kept artist profiles (fanart.tv + Wikidata/Wikipedia), keyed by MusicBrainz artist key. */
+export interface MusicArtistProfilesRepo {
+  get(artistKey: string): Promise<MusicArtistProfileRecord | null>
+  save(record: MusicArtistProfileRecord, now: number): Promise<void>
+}
+
 /**
  * Which Deezer chart to read: what it ranks, in which genre (0 is every genre), and the page. A
  * genre's artists are the artists of its song chart, ranked by their best position.
@@ -2110,7 +2144,11 @@ export interface MusicProvider {
    */
   album(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumOverview>
   /** A MusicBrainz artist (`musicbrainz:artist:<mbid>`) with their albums. */
-  artist(source: MusicSourceTargets, mediaKey: string): Promise<MusicArtistLookup>
+  artist(
+    source: MusicSourceTargets,
+    mediaKey: string,
+    options?: { resolveCovers?: boolean },
+  ): Promise<MusicArtistLookup>
   editions(
     source: MusicSourceTargets,
     mediaKey: string,

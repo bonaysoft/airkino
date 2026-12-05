@@ -91,7 +91,7 @@ Feature: Music
     Given AirMeta lists Deezer, and Deezer has an album with the same title by the same artist
     When a member browses Music: Library, Discover, Saved, an album or an artist
     Then the album shows Deezer's cover, and an artist in Library shows their Deezer photo
-    And Airkino keeps no copy of the match: AirMeta keeps Deezer's answers, so later pages show it at once
+    And Airkino keeps the match it found, so later pages show it without asking AirMeta again
     And an album Deezer does not have keeps its Cover Art Archive cover
 
   @music/artist-profile-partial @api
@@ -283,3 +283,15 @@ Feature: Music
     When a member opens its address, such as /music/songs/spotify-<id>
     Then the page shows its title and artist, says MusicBrainz does not know it yet, and links to it at its source
     And once AirMeta has matched it, the same address opens the MusicBrainz page at its own address
+
+  @music/artwork-kept @usecase
+  Scenario: Album covers and artist photos are looked up once
+    Given albums and artists whose artwork the instance has found before
+    When a member opens their music library or an artist
+    Then the artwork shows without asking the metadata service
+
+  @music/followed-artist-quiet @usecase
+  Scenario: Checking a followed artist does not re-read artwork it has
+    Given a followed artist checked before
+    When the artist is checked again
+    Then no cover is read again

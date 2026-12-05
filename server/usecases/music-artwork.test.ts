@@ -1,7 +1,14 @@
 import type { MusicAlbumSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { findAlbumArtwork, findArtistPhotos, withMusicArtwork } from './music-artwork'
-import type { MusicProvider } from './ports'
+import {
+  ARTWORK_FOUND_TTL_MS,
+  ARTWORK_MISSING_RETRY_MS,
+  findAlbumArtwork,
+  findArtistPhotos,
+  withMusicArtwork,
+} from './music-artwork'
+import type { InstanceSettingsRepo, MusicArtworkRecord, MusicArtworkRepo, MusicProvider } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 const ART = { imageUrl: 'https://cdn/ok-1000.jpg', thumbnailUrl: 'https://cdn/ok-500.jpg' }
 
@@ -249,4 +256,202 @@ it('limits artwork reads to displayed music results', async () => {
   ])
   expect(albumCovers.mock.calls.map(([items]) => items.length)).toEqual([1, 1])
   expect(artistPhotos).toHaveBeenCalledWith([{ name: 'Radiohead', key: 'deezer:artist-name:radiohead', mbid: null }])
+})
+
+function memoryArtworkRepo(seed: MusicArtworkRecord[] = []): {
+  repo: MusicArtworkRepo
+  rows: Map<string, MusicArtworkRecord>
+} {
+  const rows = new Map(seed.map((record) => [record.subjectKey, record]))
+  return {
+    rows,
+    repo: {
+      async find(keys) {
+        const result = new Map<string, MusicArtworkRecord>()
+        for (const key of keys) {
+          const row = rows.get(key)
+          if (row) result.set(key, row)
+        }
+        return result
+      },
+      async save(records) {
+        for (const record of records) rows.set(record.subjectKey, record)
+      },
+    },
+  }
+}
+
+describe('kept music artwork [spec: music/artwork-kept]', () => {
+  const NOW = Date.UTC(2026, 11, 5, 12)
+  const okKey = 'musicbrainz:release-group:ok'
+  const kidKey = 'musicbrainz:release-group:kid'
+  const noneKey = 'musicbrainz:release-group:none'
+  const kidArt = { imageUrl: 'https://cdn/kid-1000.jpg', thumbnailUrl: 'https://cdn/kid-500.jpg' }
+
+  it('serves kept album covers with 0 AirMeta reads and resolves only unknown ones in one batch', async () => {
+    const { repo, rows } = memoryArtworkRepo([
+      {
+        subjectKey: okKey,
+        status: 'found',
+        imageUrl: ART.imageUrl,
+        thumbnailUrl: ART.thumbnailUrl,
+        checkedAt: NOW - 1000,
+        expiresAt: NOW + ARTWORK_FOUND_TTL_MS,
+      },
+    ])
+    const albumCovers = vi.fn(async (albums: { key: string }[]) =>
+      albums.map((album) => (album.key === kidKey ? kidArt : null)),
+    )
+    const providers = vi.fn(async () => ['deezer'])
+    const deps = {
+      musicArtworkRepo: repo,
+      musicArtwork: { albumCovers, artistPhotos: vi.fn() } as never,
+      metadataCloud: { baseUrl: (p: string) => `https://airmeta/v1/${p}`, providers, batch: async () => [] } as never,
+    }
+    const albums = [
+      { key: okKey, title: 'OK Computer', artist: 'Radiohead' },
+      { key: kidKey, title: 'Kid A', artist: 'Radiohead' },
+      { key: noneKey, title: 'No Cover', artist: 'Radiohead' },
+    ]
+
+    const first = await findAlbumArtwork(deps, albums, false, { now: NOW })
+    expect(first).toEqual(
+      new Map([
+        [okKey, ART],
+        [kidKey, kidArt],
+      ]),
+    )
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toEqual([albums[1], albums[2]])
+    expect(rows.get(kidKey)).toMatchObject({ status: 'found', imageUrl: kidArt.imageUrl })
+    expect(rows.get(noneKey)).toMatchObject({
+      status: 'missing',
+      imageUrl: null,
+      expiresAt: NOW + ARTWORK_MISSING_RETRY_MS,
+    })
+
+    // Second read: every item (found and missing) is kept, so AirMeta is not even asked for providers.
+    albumCovers.mockClear()
+    providers.mockClear()
+    const second = await findAlbumArtwork(deps, albums, false, { now: NOW + 60_000 })
+    expect(second).toEqual(first)
+    expect(albumCovers).not.toHaveBeenCalled()
+    expect(providers).not.toHaveBeenCalled()
+
+    // Once the missing item's retry time passes, only that item is checked again.
+    albumCovers.mockResolvedValueOnce([kidArt])
+    const retried = await findAlbumArtwork(deps, albums, false, { now: NOW + ARTWORK_MISSING_RETRY_MS })
+    expect(albumCovers).toHaveBeenCalledTimes(1)
+    expect(albumCovers.mock.calls[0]?.[0]).toEqual([albums[2]])
+    expect(retried.get(noneKey)).toEqual(kidArt)
+  })
+
+  it('does not save transient failures as missing and keeps stale artwork when a refresh fails', async () => {
+    const staleKey = 'musicbrainz:release-group:stale'
+    const transientKey = 'musicbrainz:release-group:transient'
+    const { repo, rows } = memoryArtworkRepo([
+      {
+        subjectKey: staleKey,
+        status: 'found',
+        imageUrl: ART.imageUrl,
+        thumbnailUrl: ART.thumbnailUrl,
+        checkedAt: NOW - ARTWORK_FOUND_TTL_MS - 1000,
+        expiresAt: NOW - 1000,
+      },
+    ])
+    const albumCovers = vi.fn(async () => [undefined, undefined])
+    const deps = {
+      musicArtworkRepo: repo,
+      musicArtwork: { albumCovers, artistPhotos: vi.fn() } as never,
+      metadataCloud: {
+        baseUrl: (p: string) => `https://airmeta/v1/${p}`,
+        providers: async () => ['deezer'],
+        batch: async () => [],
+      } as never,
+    }
+    const found = await findAlbumArtwork(
+      deps,
+      [
+        { key: staleKey, title: 'Stale', artist: 'Radiohead' },
+        { key: transientKey, title: 'Busy', artist: 'Radiohead' },
+      ],
+      false,
+      { now: NOW },
+    )
+    expect(found.get(staleKey)).toEqual(ART)
+    expect(rows.has(transientKey)).toBe(false)
+  })
+
+  it('keeps resolved artist photos (Deezer, fanart fallback, and missing) and records cooldown on fanart 429', async () => {
+    const { repo, rows } = memoryArtworkRepo()
+    const artistPhotos = vi.fn(async (artists: { key: string }[]) =>
+      artists.map((artist) => (artist.key === 'musicbrainz:artist:deezer' ? ART : null)),
+    )
+    const fanartArtist = vi.fn(async (_target: unknown, mbid: string) => {
+      if (mbid === 'fanart') return { backgroundUrl: null, photoUrl: 'https://fanart/fanart.jpg' }
+      if (mbid === 'busy') throw new MetadataBusyError(90)
+      return { backgroundUrl: null, photoUrl: null }
+    })
+    const extendMetadataCooldown = vi.fn(async () => undefined)
+    const deps = {
+      musicArtworkRepo: repo,
+      musicArtwork: { albumCovers: vi.fn(), artistPhotos } as never,
+      metadataCloud: {
+        baseUrl: (p: string) => `https://airmeta/v1/${p}`,
+        providers: async () => ['deezer', 'fanart'],
+        batch: async () => [],
+      } as never,
+      metadataSettingsRepo: { listAddons: async () => [] } as never,
+      metadataAddons: { fanartArtist } as never,
+      instanceSettingsRepo: { extendMetadataCooldown } as unknown as InstanceSettingsRepo,
+    }
+    const artists = [
+      { key: 'musicbrainz:artist:deezer', name: 'Deezer Artist', mbid: 'deezer' },
+      { key: 'musicbrainz:artist:fanart', name: 'Fanart Artist', mbid: 'fanart' },
+      { key: 'musicbrainz:artist:nobody', name: 'Nobody', mbid: 'nobody' },
+      { key: 'musicbrainz:artist:busy', name: 'Busy', mbid: 'busy' },
+    ]
+
+    const first = await findArtistPhotos(deps, artists, NOW)
+    expect(first.get('musicbrainz:artist:deezer')).toEqual(ART)
+    expect(first.get('musicbrainz:artist:fanart')).toEqual({
+      imageUrl: 'https://fanart/fanart.jpg',
+      thumbnailUrl: 'https://fanart/fanart.jpg',
+    })
+    expect(first.has('musicbrainz:artist:nobody')).toBe(false)
+    expect(rows.get('musicbrainz:artist:nobody')).toMatchObject({
+      status: 'missing',
+      expiresAt: NOW + ARTWORK_MISSING_RETRY_MS,
+    })
+    // Fanart 429 must record cooldown and must NOT falsely remember the artist as missing.
+    expect(extendMetadataCooldown).toHaveBeenCalledWith(NOW + 90_000, NOW)
+    expect(rows.has('musicbrainz:artist:busy')).toBe(false)
+
+    // Repeat for the three kept artists: 0 Deezer reads and 0 fanart reads.
+    artistPhotos.mockClear()
+    fanartArtist.mockClear()
+    const second = await findArtistPhotos(deps, artists.slice(0, 3), NOW + 1000)
+    expect(second.get('musicbrainz:artist:deezer')).toEqual(ART)
+    expect(second.get('musicbrainz:artist:fanart')?.imageUrl).toBe('https://fanart/fanart.jpg')
+    expect(second.has('musicbrainz:artist:nobody')).toBe(false)
+    expect(artistPhotos).not.toHaveBeenCalled()
+    expect(fanartArtist).not.toHaveBeenCalled()
+  })
+
+  it('skips album cover lookups on artist() when resolveCovers is false', async () => {
+    const album = {
+      mediaKey: okKey,
+      resourceType: 'release-group',
+      releaseGroupMbid: 'ok',
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      coverArt: { frontUrl: 'caa', frontThumbnailUrl: 'caa-500', backUrl: null, backThumbnailUrl: null },
+    } as MusicAlbumSearchItem
+    const inner = { artist: async () => ({ name: 'Radiohead', albums: [album] }) } as unknown as MusicProvider
+    const { deps, albumCovers } = depsWith(['deezer'], [ART])
+    const provider = withMusicArtwork(inner, deps)
+    const artist = await provider.artist({} as never, 'musicbrainz:artist:rh', { resolveCovers: false })
+    expect(artist.albums[0]?.coverArt.frontUrl).toBe('caa')
+    expect(albumCovers).not.toHaveBeenCalled()
+  })
 })
