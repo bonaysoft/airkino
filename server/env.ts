@@ -1,6 +1,6 @@
 // Bindings are generated from wrangler.toml and .dev.vars.example. Every variable is optional:
 // the generated types are overridden here so code never assumes one is set.
-type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'AIRKINO_SECRET' | 'EMAIL' | 'AIRMETA_NOVELS'
+type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'AIRKINO_SECRET' | 'EMAIL'
 
 /** The environment as Cloudflare passes it to the Worker. */
 export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
@@ -18,7 +18,6 @@ export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
   AIRMETA_ORIGIN?: string
   /** Tests only: `off` reads a stand-in AirMeta's providers on every use instead of caching them. */
   AIRMETA_LISTING_CACHE?: string
-  AIRMETA_NOVELS?: Fetcher
   /** Tests only: where the cloud stands in. Deployments always use the built-in cloud origin. */
   CLOUD_ORIGIN?: string
   /** Cloudflare Email Service; mail goes out once Admin › Instance names the sender. */

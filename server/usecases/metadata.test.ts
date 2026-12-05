@@ -162,8 +162,8 @@ describe('metadata add-ons', () => {
     await expect(readMetadataSample(deps, 'daosearch')).resolves.toMatchObject({ ok: false })
     const proxy = {
       ...deps,
+      metadataCloud: { ...deps.metadataCloud!, providers: async () => ['daosearch' as const] },
       novelCatalogue: {
-        proxyAvailable: async () => true,
         chart: async () => [],
         novel: async () => ({
           mediaKey: 'qidian:novel:1010868264',

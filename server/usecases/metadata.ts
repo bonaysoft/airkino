@@ -327,7 +327,7 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
     case 'daosearch': {
       const access = await novelCatalogueAccess(deps)
       if (!access) throw new Error('DaoSearch is unavailable.')
-      const novel = await access.catalogue.novel('qidian', SAMPLE_NOVEL_IDS.qidian, access.key, language)
+      const novel = await access.catalogue.novel('qidian', SAMPLE_NOVEL_IDS.qidian, access.target, language)
       return {
         ...plainSample(novel.title, novel.author || null, novel.coverUrl, 'poster'),
         attributionUrl: novel.attributionUrl,

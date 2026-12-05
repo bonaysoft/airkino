@@ -270,7 +270,7 @@ const resources = {
       metadataAddonProvides_tvmaze: '日历里剧集的播出时间',
       metadataAddonProvides_anizip: '动画按总集数对应季和集',
       metadataAddonProvides_daosearch: '中文网文的作品、题材和分类书库',
-      metadataKeyAbout_daosearch: '可以使用 AirMeta 托管访问，也可以在 DaoSearch 申请自己的 API 密钥。',
+      metadataKeyAbout_daosearch: '通过 AirMeta 代理无需密钥。使用自己的 API 密钥可直连 DaoSearch。',
       metadataAddonProvides_qidian: '起点小说的分卷章节目录',
       metadataAddonProvides_jjwxc: '晋江小说的章节目录',
       metadataAddonProvides_doubanbook: '书籍的中文书名、简介、评分、页数、出版社、译者和丛书；用中文搜书',
@@ -2929,7 +2929,8 @@ const resources = {
       metadataAddonProvides_tvmaze: 'Air times of episodes in the calendar',
       metadataAddonProvides_anizip: 'Places anime episodes numbered from the start by season',
       metadataAddonProvides_daosearch: 'Chinese web novel metadata, genres and catalogue browsing',
-      metadataKeyAbout_daosearch: 'Use the AirMeta proxy or create your own API key at DaoSearch.',
+      metadataKeyAbout_daosearch:
+        'Proxy through AirMeta without a key, or connect directly to DaoSearch with your own API key.',
       metadataAddonProvides_qidian: 'Chapter lists by volume for Qidian novels',
       metadataAddonProvides_jjwxc: 'Chapter lists for JJWXC novels',
       metadataAddonProvides_doubanbook:

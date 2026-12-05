@@ -1,28 +1,26 @@
 import { type NovelChartId, parseNovelMediaKey } from '@shared/novels'
 import type { NovelCatalogueInput, NovelChapter, NovelDetails, NovelPlatform, NovelSearchItem } from '@shared/types'
 import type { Deps } from './deps'
-import { addonRecords, addonSources } from './metadata-addon-state'
+import { addonSources, enabledAddons } from './metadata-addon-state'
 import { type MetadataReadOptions, NovelProviderError } from './ports'
 
 export async function novelCatalogueAccess(deps: Deps, options?: MetadataReadOptions) {
   const catalogue = deps.novelCatalogue
   if (!catalogue) return null
-  const record = (await addonRecords(deps)).get('daosearch')
-  if (!record?.enabled) return null
-  if (record?.apiKey) return { catalogue, key: record.apiKey }
-  return (await catalogue.proxyAvailable(options)) ? { catalogue, key: null } : null
+  const { targets } = await enabledAddons(deps, options)
+  return targets.daosearch ? { catalogue, target: targets.daosearch } : null
 }
 
 export async function listNovelGenres(deps: Deps, platform: NovelPlatform) {
   const access = await novelCatalogueAccess(deps)
   if (!access) return null
-  const genres = await access.catalogue.genres(platform, access.key)
+  const genres = await access.catalogue.genres(platform, access.target)
   return [...new Map(genres.filter((genre) => genre.zh).map((genre) => [genre.zh, genre])).values()]
 }
 
 export async function browseNovels(deps: Deps, input: NovelCatalogueInput, language?: string) {
   const access = await novelCatalogueAccess(deps)
-  return access ? access.catalogue.browse(input, access.key, language) : null
+  return access ? access.catalogue.browse(input, access.target, language) : null
 }
 
 const chartSources: Record<NovelChartId, { platform: NovelPlatform; name: string }> = {
@@ -42,8 +40,8 @@ async function requiredCatalogue(deps: Deps, options?: MetadataReadOptions) {
 
 export async function getNovelChart(deps: Deps, chart: NovelChartId, language?: string): Promise<NovelSearchItem[]> {
   const { platform, name } = chartSources[chart]
-  const { catalogue, key } = await requiredCatalogue(deps)
-  return catalogue.chart(platform, name, key, language)
+  const { catalogue, target } = await requiredCatalogue(deps)
+  return catalogue.chart(platform, name, target, language)
 }
 
 /** Where a platform's novels are read: AirMeta's mirror, while it serves that platform. */
@@ -62,8 +60,8 @@ async function novelSource(deps: Deps, mediaKey: string) {
 export async function getNovel(deps: Deps, mediaKey: string, language?: string): Promise<NovelDetails> {
   const identity = parseNovelMediaKey(mediaKey)
   if (!identity) throw new NovelProviderError('Novel not found.', 404)
-  const { catalogue, key } = await requiredCatalogue(deps)
-  const details = await catalogue.novel(identity.platform, identity.id, key, language)
+  const { catalogue, target } = await requiredCatalogue(deps)
+  const details = await catalogue.novel(identity.platform, identity.id, target, language)
   return { ...details, mediaKey, id: identity.id, platform: identity.platform }
 }
 
@@ -78,6 +76,6 @@ export async function searchNovels(
   language?: string,
   options?: MetadataReadOptions,
 ): Promise<NovelSearchItem[]> {
-  const { catalogue, key } = await requiredCatalogue(deps, options)
-  return catalogue.search(query, key, language, options)
+  const { catalogue, target } = await requiredCatalogue(deps, options)
+  return catalogue.search(query, target, language, options)
 }

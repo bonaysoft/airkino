@@ -8,6 +8,7 @@ import {
   searchNovels,
 } from '@server/usecases/novels'
 import { NovelProviderError } from '@server/usecases/ports'
+import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { NOVEL_CHART_IDS } from '@shared/novels'
 import { NOVEL_PLATFORMS, type NovelSearchItem } from '@shared/types'
 import type { Context, Hono } from 'hono'
@@ -116,6 +117,10 @@ function novelRepresentation<T extends NovelSearchItem>(c: Context<AppEnv>, item
 }
 
 function novelProviderErrorResponse(c: Context<AppEnv>, error: unknown) {
+  if (error instanceof MetadataBusyError) {
+    c.header('Retry-After', String(error.retryAfterSeconds))
+    return problem(c, 429, 'rate-limited', error.message)
+  }
   if (!(error instanceof NovelProviderError)) throw error
   if (error.status === 404) return problem(c, 404, 'not-found', 'Novel not found')
   if (error.status === 429) return problem(c, 429, 'rate-limited', 'The novel catalogue rate limit has been reached')

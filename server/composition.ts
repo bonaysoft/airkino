@@ -289,7 +289,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicIds: createAirMetaMusicIds(metadataCloud),
     airTimes: createTvmazeAirTimes(config.metadataOrigin),
     novelProvider: createAirMetaNovels(config.metadataOrigin),
-    novelCatalogue: createNovelCatalogue(env.AIRMETA_NOVELS),
+    novelCatalogue: createNovelCatalogue(),
     novelChapterLists: createAirMetaNovelChapterLists(metadataCloud),
     novelFollowsRepo: createNovelFollowsRepo(db),
     animeEpisodes: aniZipEpisodes,

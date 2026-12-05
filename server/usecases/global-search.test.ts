@@ -23,7 +23,7 @@ it('enriches only preview rows with availability in the all stream and preserves
   const mediaSource = vi.fn(async (_kind: string) => null)
   const media = vi.fn(async () => ({ results: titles }))
   const countSeriesEpisodes = vi.fn(async () => [])
-  const catalog = { proxyAvailable: async () => false, search: vi.fn(async () => []) }
+  const catalog = { search: vi.fn(async () => []) }
   const deps = {
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/${provider}`,
@@ -65,7 +65,12 @@ it('enriches only preview rows with availability in the all stream and preserves
   const rows = await searches[0].answer
   expect(rows.items.slice(4).every((item) => !('held' in item))).toBe(true)
   expect(mediaSource.mock.calls.filter(([kind]) => kind === 'tmdb')).toHaveLength(1)
-  expect(catalog.search).toHaveBeenCalledWith('dune', 'configured', 'en-US', { signal })
+  expect(catalog.search).toHaveBeenCalledWith(
+    'dune',
+    { baseUrl: 'https://daosearch.io/api/v1', apiKey: 'configured' },
+    'en-US',
+    { signal },
+  )
 
   const picking = startGlobalSearch(deps, { q: 'dune', scope: 'pick' }, viewer, links)
   expect(await Promise.all(picking.map(({ answer }) => answer))).toEqual([

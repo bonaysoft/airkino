@@ -242,7 +242,9 @@ function SourceSettingsDialog({
   onRemoveKey?: () => void
 }) {
   const { t } = useTranslation()
-  const [choice, setChoice] = useState<ReadWay>(current ?? options[0]?.way ?? 'airmeta')
+  const [choice, setChoice] = useState<ReadWay>(
+    current ?? options.find((option) => !option.unavailable)?.way ?? 'airmeta',
+  )
   const [draft, setDraft] = useState('')
   const key = draft.trim()
   const onlyKey = options.length === 1 && options[0]?.way === 'key'
@@ -491,7 +493,11 @@ function AddonCard({
     addon?.connection === 'proxy' ? 'airmeta' : addon?.connection === 'direct' ? (hasKey ? 'key' : 'direct') : null
   const configurable = Boolean(addon?.takesKey)
   const switchable = addon?.switchable ?? true
-  const options: ReadWayOption[] = addon?.servedByAirMeta ? [{ way: 'airmeta' }, { way: 'key' }] : [{ way: 'key' }]
+  const options: ReadWayOption[] = addon?.servedByAirMeta
+    ? [{ way: 'airmeta' }, { way: 'key' }]
+    : id === 'daosearch'
+      ? [{ way: 'airmeta', unavailable: t('metadataWayUnavailable_airmeta') }, { way: 'key' }]
+      : [{ way: 'key' }]
 
   return (
     <SourceCardShell
@@ -535,7 +541,9 @@ function AddonCard({
                   aria-label={t('metadataAddonToggle', { provider: name })}
                   checked={enabled}
                   disabled={!addon || save.isPending || (!available && !enabled)}
-                  onCheckedChange={(checked) => (needsKey ? setOpen(true) : save.mutate({ enabled: checked }))}
+                  onCheckedChange={(checked) =>
+                    checked && needsKey ? setOpen(true) : save.mutate({ enabled: checked })
+                  }
                 />
               )
             }
@@ -553,11 +561,14 @@ function AddonCard({
               pending={save.isPending}
               onOpenChange={setOpen}
               onSave={(next, apiKey) =>
-                // Back to AirMeta drops the key; a key saved for a source that is off turns it on.
+                // DaoSearch is enabled separately with its switch.
                 save.mutate(
                   next === 'airmeta'
                     ? { apiKey: '' }
-                    : { apiKey: apiKey ?? '', ...(switchable && !enabled ? { enabled: true } : {}) },
+                    : {
+                        apiKey: apiKey ?? '',
+                        ...(id !== 'daosearch' && switchable && !enabled ? { enabled: true } : {}),
+                      },
                 )
               }
               onRemoveKey={

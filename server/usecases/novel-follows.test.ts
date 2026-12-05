@@ -120,7 +120,6 @@ function setup(listed: string[] = ['qidian', 'jjwxc']) {
   const described = (platform: NovelPlatform, id: string) =>
     source.details.get(`${platform}:novel:${id}`) ?? details(platform, id)
   const novelCatalogue = {
-    proxyAvailable: vi.fn(async () => true),
     novel: vi.fn(async (platform: NovelPlatform, id: string) => {
       if (source.undescribed.has(`${platform}:novel:${id}`)) throw new Error('DaoSearch is down')
       return described(platform, id)
@@ -143,7 +142,7 @@ function setup(listed: string[] = ['qidian', 'jjwxc']) {
   const deps = {
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => listed,
+      providers: async () => [...listed, 'daosearch'],
     },
     metadataSettingsRepo: { listAddons: async () => addons },
     novelProvider,
@@ -280,7 +279,10 @@ describe('the follow check', () => {
     await followNovel(deps, 'alice', 'qidian:novel:1', T0)
     await followNovel(deps, 'alice', 'jjwxc:novel:2', T0)
     source.unreadable.add('qidian:novel:1')
-    const served = { ...deps, metadataCloud: { ...deps.metadataCloud, providers: async () => ['qidian'] } } as Deps
+    const served = {
+      ...deps,
+      metadataCloud: { ...deps.metadataCloud, providers: async () => ['qidian', 'daosearch'] },
+    } as Deps
     await checkFollowedNovels(served, 'https://airkino.test', T0 + HOUR)
     expect(novelChapterLists.read).toHaveBeenCalledWith([{ platform: 'qidian', id: '1' }])
     expect(watches.get('qidian:novel:1')?.checkedAt).toBe(T0 + HOUR)

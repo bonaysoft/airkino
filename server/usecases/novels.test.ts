@@ -22,7 +22,7 @@ function fixture() {
   const chapter = vi.fn(async () => [])
   const browse = vi.fn(async () => ({ items: [item('qidian', '1')], page: 1, totalPages: 1 }))
   const chart = vi.fn(async () => [item('qidian', '1')])
-  const proxyAvailable = vi.fn(async () => true)
+  const providers = vi.fn(async () => ['qidian', 'jjwxc', 'daosearch'])
   const novel = vi.fn(async () => ({
     ...item('qidian', '1'),
     status: 'finished' as const,
@@ -36,12 +36,12 @@ function fixture() {
     { zh: '玄幻', en: 'Fantasy' },
     { zh: '', en: null },
   ])
-  const catalogue = { proxyAvailable, browse, chart, genres, novel, search }
+  const catalogue = { browse, chart, genres, novel, search }
   const records: { id: 'daosearch'; enabled: boolean; apiKey: string | null; updatedAt: string }[] = []
   const deps = {
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['qidian', 'jjwxc'],
+      providers,
     },
     metadataSettingsRepo: { listAddons: async () => records },
     novelProvider: { chapters: chapter },
@@ -50,30 +50,47 @@ function fixture() {
   function configure(enabled: boolean, apiKey: string | null = null) {
     records[0] = { id: 'daosearch', enabled, apiKey, updatedAt: '' }
   }
-  return { deps, catalogue, chapter, configure }
+  return { deps, catalogue, chapter, configure, providers }
 }
 
 describe('novels', () => {
   it('requires opt-in and lets a saved key override proxy access [spec: novels/daosearch-access]', async () => {
-    const { deps, catalogue, configure, chapter } = fixture()
+    const { deps, catalogue, configure, chapter, providers } = fixture()
     const query = { platform: 'qidian' as const, genre: '玄幻' }
     await expect(browseNovels(deps, query)).resolves.toBeNull()
     await expect(getNovelChart(deps, 'qidian-monthly-tickets')).rejects.toMatchObject({ status: 503 })
-    expect(catalogue.proxyAvailable).not.toHaveBeenCalled()
     expect(catalogue.chart).not.toHaveBeenCalled()
     configure(true)
     await expect(browseNovels(deps, query, 'en-US')).resolves.toMatchObject({ page: 1 })
-    expect(catalogue.browse).toHaveBeenLastCalledWith(query, null, 'en-US')
+    expect(catalogue.browse).toHaveBeenLastCalledWith(
+      query,
+      { baseUrl: 'https://airmeta.test/v1/daosearch', apiKey: null },
+      'en-US',
+    )
     await expect(listNovelGenres(deps, 'qidian')).resolves.toEqual([{ zh: '玄幻', en: 'Fantasy' }])
     await expect(getNovel(deps, 'qidian:novel:1', 'en-US')).resolves.toMatchObject({ chapterCount: 1 })
-    expect(catalogue.novel).toHaveBeenCalledWith('qidian', '1', null, 'en-US')
+    expect(catalogue.novel).toHaveBeenCalledWith(
+      'qidian',
+      '1',
+      { baseUrl: 'https://airmeta.test/v1/daosearch', apiKey: null },
+      'en-US',
+    )
     configure(true, 'project-test-key')
     await getNovelChart(deps, 'jjwxc-all-time', 'en-US')
-    expect(catalogue.chart).toHaveBeenCalledWith('jjwxc', 'totalscore', 'project-test-key', 'en-US')
+    expect(catalogue.chart).toHaveBeenCalledWith(
+      'jjwxc',
+      'totalscore',
+      { baseUrl: 'https://daosearch.io/api/v1', apiKey: 'project-test-key' },
+      'en-US',
+    )
     configure(true)
     await browseNovels(deps, query)
-    expect(catalogue.browse).toHaveBeenLastCalledWith(query, null, undefined)
-    catalogue.proxyAvailable.mockResolvedValue(false)
+    expect(catalogue.browse).toHaveBeenLastCalledWith(
+      query,
+      { baseUrl: 'https://airmeta.test/v1/daosearch', apiKey: null },
+      undefined,
+    )
+    providers.mockResolvedValue(['qidian', 'jjwxc'])
     await expect(listNovelGenres(deps, 'qidian')).resolves.toBeNull()
     await listNovelChapters(deps, 'jjwxc:novel:4472787')
     expect(chapter).toHaveBeenCalledWith('https://airmeta.test/v1/jjwxc', 'jjwxc', '4472787')

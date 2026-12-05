@@ -20,6 +20,7 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
   qidian: 'qidian',
   jjwxc: 'jjwxc',
   doubanbook: 'doubanbook',
+  daosearch: 'daosearch',
 }
 
 /**
@@ -76,18 +77,19 @@ export function isSwitchable(id: MetadataAddonId): boolean {
 
 const BANGUMI_DIRECT_API_BASE = 'https://api.bgm.tv'
 
-export type KeyedAddonId = 'omdb' | 'fanart' | 'mdblist'
-export const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist']
+export type KeyedAddonId = 'omdb' | 'fanart' | 'mdblist' | 'daosearch'
+export const KEYED_ADDON_IDS: readonly KeyedAddonId[] = ['omdb', 'fanart', 'mdblist', 'daosearch']
 
 /** Each keyed add-on's own API, read with the administrator's key. */
 const DIRECT_ADDON_BASE: Record<KeyedAddonId, string> = {
   omdb: 'https://www.omdbapi.com',
   fanart: 'https://webservice.fanart.tv/v3',
   mdblist: 'https://api.mdblist.com',
+  daosearch: 'https://daosearch.io/api/v1',
 }
 
 /** What reading the add-ons' state needs. */
-type AddonDeps = Partial<Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo' | 'novelCatalogue'>>
+type AddonDeps = Partial<Pick<Deps, 'metadataCloud' | 'metadataSettingsRepo'>>
 
 const addonProviders = (id: MetadataAddonId) =>
   (Object.keys(METADATA_PROVIDER_SOURCES) as MetadataProviderId[]).filter(
@@ -100,11 +102,8 @@ export async function addonRecords(deps: AddonDeps): Promise<Map<MetadataAddonId
 }
 
 /** The add-ons AirMeta serves: it lists every provider the add-on reads. */
-export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddonId>> {
-  const [providers, proxyCatalogue] = await Promise.all([
-    deps.metadataCloud?.providers(),
-    deps.novelCatalogue?.proxyAvailable(),
-  ])
+export async function servedByAirMeta(deps: AddonDeps, options?: MetadataReadOptions): Promise<Set<MetadataAddonId>> {
+  const providers = await deps.metadataCloud?.providers(options)
   const listed = new Set<MetadataProviderId>(providers ?? [])
   const served = new Set(
     METADATA_ADDON_IDS.filter((id) => {
@@ -113,7 +112,6 @@ export async function servedByAirMeta(deps: AddonDeps): Promise<Set<MetadataAddo
     }),
   )
   if (listed.size > 0) served.add('airmeta')
-  if (proxyCatalogue) served.add('daosearch')
   return served
 }
 
@@ -183,8 +181,9 @@ export function addonTarget(
 /** Where each turned-on keyed add-on reads; one with neither a key nor AirMeta counts as off. */
 export async function enabledAddons(
   deps: AddonDeps,
+  options?: MetadataReadOptions,
 ): Promise<{ targets: Partial<Record<KeyedAddonId, AddonTarget>>; bangumi: BangumiTarget | null }> {
-  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
+  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps, options)])
   const targets: Partial<Record<KeyedAddonId, AddonTarget>> = {}
   for (const id of KEYED_ADDON_IDS) {
     const record = records.get(id)
@@ -209,7 +208,7 @@ function bangumiTarget(deps: AddonDeps, served: boolean): BangumiTarget {
   return baseUrl ? { baseUrl, viaAirMeta: true } : { baseUrl: BANGUMI_DIRECT_API_BASE, viaAirMeta: false }
 }
 
-export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi' | 'daosearch' | 'airmeta'>
+export type KeylessAddonId = Exclude<MetadataAddonId, KeyedAddonId | 'bangumi' | 'airmeta'>
 
 /**
  * Where a keyless add-on's providers are read: AirMeta's mirror of each. Null while it cannot be read, or while the administrator has turned off one that has

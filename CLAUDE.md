@@ -51,7 +51,7 @@ and has its own direct row. List upstreams used only by composed endpoints there
 A source that requires an instance key has a switch and a key setting.
 TMDB and fanart.tv stay on while a connection is available.
 Sources that need no credentials stay on while available unless they change what titles show.
-Bangumi starts off and Douban Book starts on when available. Both have switches.
+Bangumi and DaoSearch start off. Douban Book starts on when available. All three have switches.
 Image URLs in metadata answers, such as TMDB images,
 Cover Art Archive artwork and Open Library covers, need no separate declaration. Declare
 services Airkino’s server fetches itself, such as the Douban cover proxy.
