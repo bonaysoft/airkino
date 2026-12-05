@@ -38,12 +38,14 @@ export type MusicArtworkDeps = Partial<
     | 'metadataSettingsRepo'
     | 'metadataAddons'
     | 'instanceSettingsRepo'
+    | 'defer'
   >
 >
 
 export interface ArtworkReadOptions extends MetadataReadOptions {
   now?: number
   maxUnknown?: number
+  deferDue?: boolean
 }
 
 /** At most this many artists on one page are looked for on fanart.tv, one read each. */
@@ -70,22 +72,19 @@ export function findAlbumArtwork(
   )
 }
 
-/** Resolves a bounded batch beyond the visible albums when no drive backfill covers them. */
-export function deferAlbumArtwork(deps: MusicArtworkDeps & Pick<Deps, 'defer'>, albums: AlbumArtworkQuery[]) {
-  if (!deps.defer || !deps.musicArtworkRepo || albums.length <= MUSIC_ARTWORK_VIEW_LIMIT) return
-  const candidates = albums.slice(MUSIC_ARTWORK_VIEW_LIMIT)
-  const repo = deps.musicArtworkRepo
-  deps.defer(async () => {
-    if (
-      deps.instanceSettingsRepo &&
-      (await metadataCooldownUntil({ instanceSettingsRepo: deps.instanceSettingsRepo }, Date.now()))
-    )
-      return
-    const kept = await repo.find(candidates.map(({ key }) => key))
-    const now = Date.now()
-    const due = candidates.filter(({ key }) => (kept.get(key)?.expiresAt ?? 0) <= now)
-    await findAlbumArtwork(deps, due.slice(0, MUSIC_ARTWORK_VIEW_LIMIT), false, { now })
-  })
+function deferDueArtwork<Q extends { key: string }>(
+  deps: MusicArtworkDeps,
+  due: Q[],
+  foreground: Q[],
+  lookup: (queries: Q[]) => Promise<unknown>,
+): void {
+  if (!deps.defer || !deps.musicArtworkRepo || due.length === 0) return
+  const visible = new Set(foreground.map(({ key }) => key))
+  const pending = due.filter(({ key }) => !visible.has(key)).slice(0, MUSIC_ARTWORK_VIEW_LIMIT)
+  if (pending.length)
+    deps.defer(async () => {
+      await lookup(pending)
+    })
 }
 
 /** The Deezer photos of these artists, by key, reading kept answers first and batching unknown ones. */
@@ -120,18 +119,28 @@ export async function findArtistPhotos(
   artists: ArtistPhotoQuery[],
   now = Date.now(),
   maxUnknown?: number,
+  deferDue = false,
 ): Promise<Map<string, MusicArtwork>> {
   const unique = [...new Map(artists.map((artist) => [artist.key, artist])).values()]
   const found = new Map<string, MusicArtwork>()
   if (unique.length === 0) return found
 
-  const freshnessClock = maxUnknown === undefined ? now : Number.NEGATIVE_INFINITY
-  let { unknown } = await partitionKept(deps, unique, found, freshnessClock)
+  const keepExpired = maxUnknown !== undefined
+  const { due, unknown: initialUnknown } = await partitionKept(deps, unique, found, now, keepExpired)
+  let unknown = initialUnknown
   if (maxUnknown !== undefined) {
     const visible = new Set(unique.slice(0, maxUnknown).map(({ key }) => key))
     unknown = unknown.filter(({ key }) => visible.has(key))
   }
-  if (unknown.length === 0) return found
+  const foreground = unknown
+  const queue = () => {
+    if (deferDue)
+      deferDueArtwork(deps, due, foreground, (queries) => findArtistPhotos(deps, queries, Math.max(now, Date.now())))
+  }
+  if (unknown.length === 0) {
+    queue()
+    return found
+  }
   const release = await claimMetadataRead(deps.dispatchLanesRepo, 'music-artwork')
   if (!release) return found
   try {
@@ -141,7 +150,7 @@ export async function findArtistPhotos(
     )
       return found
     if (deps.dispatchLanesRepo) {
-      unknown = (await partitionKept(deps, unknown, found, freshnessClock)).unknown
+      unknown = (await partitionKept(deps, unknown, found, now, keepExpired)).unknown
       if (unknown.length === 0) return found
     }
 
@@ -157,10 +166,20 @@ export async function findArtistPhotos(
           if (answer) found.set(artist.key, answer)
         })
       } catch (error) {
+        if (
+          deps.instanceSettingsRepo &&
+          (await noteMetadataBusy({ instanceSettingsRepo: deps.instanceSettingsRepo }, error, Date.now()))
+        )
+          return found
         console.warn(`Music artwork could not be looked up: ${String(error)}`)
       }
     }
 
+    if (
+      deps.instanceSettingsRepo &&
+      (await metadataCooldownUntil({ instanceSettingsRepo: deps.instanceSettingsRepo }, Date.now()))
+    )
+      return found
     const fanartCandidates = unknown.flatMap((artist) =>
       artist.mbid && !deezerAnswers.get(artist.key) ? [{ key: artist.key, mbid: artist.mbid }] : [],
     )
@@ -191,6 +210,7 @@ export async function findArtistPhotos(
     return found
   } finally {
     await release()
+    queue()
   }
 }
 
@@ -234,13 +254,24 @@ async function findArtwork<Q extends { key: string }>(
   if (unique.length === 0) return found
 
   const now = options?.now ?? Date.now()
-  const freshnessClock = options?.maxUnknown === undefined ? now : Number.NEGATIVE_INFINITY
-  let { unknown } = await partitionKept(deps, unique, found, freshnessClock)
+  const keepExpired = options?.maxUnknown !== undefined
+  const { due, unknown: initialUnknown } = await partitionKept(deps, unique, found, now, keepExpired)
+  let unknown = initialUnknown
   if (options?.maxUnknown !== undefined) {
     const visible = new Set(unique.slice(0, options.maxUnknown).map(({ key }) => key))
     unknown = unknown.filter(({ key }) => visible.has(key))
   }
-  if (unknown.length === 0) return found
+  const foreground = unknown
+  const queue = () => {
+    if (options?.deferDue)
+      deferDueArtwork(deps, due, foreground, (queries) =>
+        findArtwork(deps, queries, lookup, { now: Math.max(now, Date.now()) }),
+      )
+  }
+  if (unknown.length === 0) {
+    queue()
+    return found
+  }
   const lanes = boundedPreview ? undefined : deps.dispatchLanesRepo
   const release = await claimMetadataRead(lanes, 'music-artwork')
   if (!release) return found
@@ -251,7 +282,7 @@ async function findArtwork<Q extends { key: string }>(
     )
       return found
     if (lanes) {
-      unknown = (await partitionKept(deps, unknown, found, freshnessClock)).unknown
+      unknown = (await partitionKept(deps, unknown, found, now, keepExpired)).unknown
       if (unknown.length === 0) return found
     }
 
@@ -272,11 +303,17 @@ async function findArtwork<Q extends { key: string }>(
       })
       if (deps.musicArtworkRepo && toSave.length > 0) await deps.musicArtworkRepo.save(toSave, now)
     } catch (error) {
+      if (
+        deps.instanceSettingsRepo &&
+        (await noteMetadataBusy({ instanceSettingsRepo: deps.instanceSettingsRepo }, error, Date.now()))
+      )
+        return found
       if (!options?.signal?.aborted) console.warn(`Music artwork could not be looked up: ${String(error)}`)
     }
     return found
   } finally {
     await release()
+    queue()
   }
 }
 
@@ -285,25 +322,23 @@ async function partitionKept<Q extends { key: string }>(
   unique: Q[],
   found: Map<string, MusicArtwork>,
   now: number,
-): Promise<{ unknown: Q[] }> {
-  if (!deps.musicArtworkRepo) return { unknown: unique }
+  keepExpired: boolean,
+): Promise<{ unknown: Q[]; due: Q[] }> {
+  if (!deps.musicArtworkRepo) return { unknown: unique, due: [] }
   const kept = await deps.musicArtworkRepo.find(unique.map((query) => query.key))
   const unknown: Q[] = []
+  const due: Q[] = []
   for (const query of unique) {
     const record = kept.get(query.key)
-    if (record && record.expiresAt > now) {
-      if (record.status === 'found' && record.imageUrl && record.thumbnailUrl) {
-        found.set(query.key, { imageUrl: record.imageUrl, thumbnailUrl: record.thumbnailUrl })
-      }
-      continue
-    }
-    // Keep a stale found image as fallback in case the refresh cannot reach AirMeta.
     if (record?.status === 'found' && record.imageUrl && record.thumbnailUrl) {
       found.set(query.key, { imageUrl: record.imageUrl, thumbnailUrl: record.thumbnailUrl })
     }
-    unknown.push(query)
+    if (!record || record.expiresAt <= now) {
+      due.push(query)
+      if (!record || !keepExpired) unknown.push(query)
+    }
   }
-  return { unknown }
+  return { unknown, due }
 }
 
 export function foundRecord(subjectKey: string, artwork: MusicArtwork, now: number): MusicArtworkRecord {
@@ -338,24 +373,19 @@ export function withDeezerCover(coverArt: MusicCoverArt, artwork: MusicArtwork |
 }
 
 /** What a catalogue item's cover is looked for under. */
-export function itemQuery(item: MusicSearchItem): AlbumArtworkQuery | null {
+function itemQuery(item: MusicSearchItem): AlbumArtworkQuery | null {
   if (item.resourceType === 'recording') {
     if (!item.albumTitle || !item.releaseMbid) return null
     return { key: `musicbrainz:release:${item.releaseMbid}`, title: item.albumTitle, artist: item.artist }
   }
-  return {
-    key: item.mediaKey,
-    title: item.title,
-    artist: item.artist,
-    ...(item.deezerAlbumId ? { deezerAlbumId: item.deezerAlbumId } : {}),
-  }
+  return { key: item.mediaKey, title: item.title, artist: item.artist }
 }
 
 async function withCovers<T extends MusicSearchItem>(
   deps: MusicArtworkDeps,
   items: T[],
   limit?: number,
-  options?: ArtworkReadOptions,
+  options?: MetadataReadOptions,
 ): Promise<T[]> {
   const queries = items.slice(0, limit).map(itemQuery)
   const artwork = await findAlbumArtwork(

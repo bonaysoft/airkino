@@ -8,7 +8,7 @@ import type {
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { getMusicCollectionWithSubscription } from './media-subscriptions'
-import { deferAlbumArtwork, findAlbumArtwork, MUSIC_ARTWORK_VIEW_LIMIT } from './music-artwork'
+import { findAlbumArtwork, MUSIC_ARTWORK_VIEW_LIMIT } from './music-artwork'
 import type { MusicTrackInput } from './ports'
 
 /** The member's playlists or saved albums; a saved MusicBrainz album shows Deezer's cover when it has one. */
@@ -21,8 +21,7 @@ export async function listMusicCollections(
   const albums = collections.filter((item) => item.kind === 'album' && item.provider === 'musicbrainz')
   if (albums.length === 0) return collections
   const queries = albums.map((album) => ({ key: album.externalId, title: album.title, artist: album.ownerName }))
-  const covers = await findAlbumArtwork(deps, queries, false, { maxUnknown: MUSIC_ARTWORK_VIEW_LIMIT })
-  deferAlbumArtwork(deps, queries)
+  const covers = await findAlbumArtwork(deps, queries, false, { maxUnknown: MUSIC_ARTWORK_VIEW_LIMIT, deferDue: true })
   return collections.map((item) => {
     const cover = item.kind === 'album' && item.provider === 'musicbrainz' ? covers.get(item.externalId) : undefined
     return cover ? { ...item, coverUrl: cover.thumbnailUrl } : item

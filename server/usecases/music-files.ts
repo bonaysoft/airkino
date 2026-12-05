@@ -254,19 +254,10 @@ function albumRecord(details: MusicAlbumDetails): Omit<MusicLibraryAlbumRecord, 
 
 // ─── Listing ────────────────────────────────────────────────────────────────
 
-function deferLibraryArtworkBackfill(deps: Deps, rows: number) {
-  if (rows <= MUSIC_ARTWORK_VIEW_LIMIT || !deps.musicArtworkRepo) return
-  deps.defer?.(async () => {
-    await backfillMusicArtwork(deps)
-  })
-}
-
 /** Every album the drive holds, newest addition first, with Deezer's cover when it has one. */
 export async function listLibraryAlbums(deps: Deps, now = Date.now()): Promise<LibraryAlbum[]> {
   const albums = groupAlbums(await deps.musicLibraryRepo.listTracks())
-  const result = await withAlbumCovers(deps, albums, now)
-  deferLibraryArtworkBackfill(deps, albums.length)
-  return result
+  return withAlbumCovers(deps, albums, now)
 }
 
 async function withAlbumCovers(deps: Deps, albums: LibraryAlbum[], now: number): Promise<LibraryAlbum[]> {
@@ -285,7 +276,7 @@ async function libraryCovers(
     deps,
     albums.map((album) => ({ key: album.mediaKey, title: album.title, artist: album.artist })),
     false,
-    { now, maxUnknown },
+    { now, maxUnknown, deferDue: maxUnknown > 0 },
   )
   return new Map([...artwork].map(([key, art]) => [key, art.thumbnailUrl]))
 }
@@ -323,13 +314,13 @@ export async function listLibraryArtists(deps: Deps, now = Date.now()): Promise<
     ),
     now,
     MUSIC_ARTWORK_VIEW_LIMIT,
+    true,
   )
   const needsFallbackCover = listed
     .filter((artist) => !artist.artistKey || !photos.has(artist.artistKey))
     .map((artist) => artist.album)
   const covers =
     needsFallbackCover.length > 0 ? await libraryCovers(deps, needsFallbackCover, now, 0) : new Map<string, string>()
-  deferLibraryArtworkBackfill(deps, listed.length)
   return listed.map(({ album, ...artist }) => {
     const photo = artist.artistKey ? photos.get(artist.artistKey) : undefined
     return { ...artist, coverUrl: photo?.thumbnailUrl ?? covers.get(album.mediaKey) ?? artist.coverUrl }
@@ -345,7 +336,6 @@ export async function listLibraryTracks(
   const rows = await deps.musicLibraryRepo.listTracks()
   const albums = groupAlbums(rows)
   const covers = await libraryCovers(deps, albums, now)
-  deferLibraryArtworkBackfill(deps, albums.length)
   return rows.map((row) => toTrack(row, links, covers))
 }
 

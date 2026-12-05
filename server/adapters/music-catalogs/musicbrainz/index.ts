@@ -44,7 +44,6 @@ interface MusicBrainzReleaseGroup {
   releases?: MusicBrainzRelease[]
   aliases?: MusicBrainzAlias[]
   genres?: MusicBrainzGenre[]
-  relations?: MusicBrainzArtist['relations']
 }
 
 interface MusicBrainzGenre {

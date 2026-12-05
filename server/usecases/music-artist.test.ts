@@ -85,50 +85,6 @@ describe('artist page', () => {
     ])
   })
 
-  it('backfills one batch of albums beyond the first screen and pauses during cooldown', async () => {
-    const { deps } = depsWith(['musicbrainz', 'deezer'])
-    const albums = Array.from({ length: 60 }, (_, index) => ({
-      mediaKey: `musicbrainz:release-group:${index}`,
-      resourceType: 'release-group',
-      title: `Album ${index}`,
-      artist: 'Radiohead',
-      deezerAlbumId: String(index + 100),
-    }))
-    const jobs: (() => Promise<void>)[] = []
-    const kept = new Map<string, MusicArtworkRecord>()
-    let coolingDown = true
-    const albumCovers = vi.fn(async (queries: unknown[]) => queries.map(() => null))
-    const withBackfill = {
-      ...deps,
-      defer: (job: () => Promise<void>) => jobs.push(job),
-      musicProvider: { artist: async () => ({ ...lookup, albums }) },
-      musicArtwork: { ...deps.musicArtwork, albumCovers },
-      musicArtworkRepo: {
-        find: async (keys: string[]) => new Map([...kept].filter(([key]) => keys.includes(key))),
-        save: async (records: MusicArtworkRecord[]) => {
-          for (const record of records) kept.set(record.subjectKey, record)
-        },
-      },
-      instanceSettingsRepo: {
-        getMany: async () => (coolingDown ? { metadata_busy_until: String(Date.now() + 60_000) } : {}),
-      },
-    } as unknown as Deps
-    const first = await getMusicArtistPage(withBackfill, lookup.mediaKey)
-    expect(first.albums[0]).not.toHaveProperty('deezerAlbumId')
-    await jobs.shift()?.()
-    expect(albumCovers).not.toHaveBeenCalled()
-
-    coolingDown = false
-    await getMusicArtistPage(withBackfill, lookup.mediaKey)
-    expect(albumCovers).not.toHaveBeenCalled()
-    await jobs.shift()?.()
-    expect(albumCovers.mock.calls[0]?.[0]).toHaveLength(24)
-    expect(albumCovers.mock.calls[0]?.[0][0]).toMatchObject({ deezerAlbumId: '124' })
-    await getMusicArtistPage(withBackfill, lookup.mediaKey)
-    await jobs.shift()?.()
-    expect(albumCovers.mock.calls[1]?.[0]).toHaveLength(12)
-  })
-
   it("shows Deezer's photo of the artist even when fanart.tv has one, as the Discover card does [spec: music/artist-photo-deezer-first]", async () => {
     const { deps } = depsWith(['musicbrainz', 'deezer', 'fanart'], {
       fanart: { backgroundUrl: 'https://fanart/radiohead-wide.jpg', photoUrl: 'https://fanart/radiohead-thumb.jpg' },

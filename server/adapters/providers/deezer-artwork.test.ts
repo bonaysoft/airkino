@@ -44,16 +44,6 @@ describe('Deezer artwork', () => {
     expect(query(batches[0]?.[0] as MetadataRead)).toBe('artist:"Radiohead" album:"ok computer"')
   })
 
-  it('reads a linked Deezer album directly in one request', async () => {
-    const { cloud, batches } = cloudWith(({ path }) => (path === 'album/123' ? ok(OK_COMPUTER) : ok({ data: [] })))
-    await expect(
-      createDeezerArtwork(cloud).albumCovers([
-        { key: 'a', title: 'Different catalogue title', artist: null, deezerAlbumId: '123' },
-      ]),
-    ).resolves.toEqual([{ imageUrl: OK_COMPUTER.cover_xl, thumbnailUrl: OK_COMPUTER.cover_big }])
-    expect(batches).toEqual([[{ provider: 'deezer', path: 'album/123' }]])
-  })
-
   it('searches plainly when the advanced search misses, and gives up on another artist or a placeholder', async () => {
     const { cloud, batches } = cloudWith((read) => {
       const q = query(read) ?? ''
@@ -80,6 +70,17 @@ describe('Deezer artwork', () => {
     ])
     expect(batches.map((batch) => batch.length)).toEqual([3, 3])
     expect(query(batches[1]?.[0] as MetadataRead)).toBe('Radiohead OK Computer')
+  })
+
+  it('skips the second search round when the first batch was rate limited', async () => {
+    const { cloud, batches } = cloudWith((read) =>
+      query(read)?.includes('One') ? { status: 429, body: null, retryAfterSeconds: 60 } : ok({ data: [] }),
+    )
+    await createDeezerArtwork(cloud).albumCovers([
+      { key: 'one', title: 'One', artist: 'Artist' },
+      { key: 'two', title: 'Two', artist: 'Artist' },
+    ])
+    expect(batches).toHaveLength(1)
   })
 
   it('leaves an album unknown when Deezer answers with an error', async () => {

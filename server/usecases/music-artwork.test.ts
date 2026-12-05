@@ -84,21 +84,6 @@ describe('music artwork', () => {
     expect(page.results[1]?.coverArt.frontUrl).toBe('caa')
   })
 
-  it('only requests covers for the first 24 albums on an artist page', async () => {
-    const { deps, albumCovers } = depsWith()
-    const albums = Array.from({ length: 100 }, (_, index) => ({
-      mediaKey: `musicbrainz:release-group:${index}`,
-      resourceType: 'release-group',
-      title: `Album ${index}`,
-      artist: 'Radiohead',
-      coverArt: { frontUrl: null, frontThumbnailUrl: null },
-    }))
-    const provider = withMusicArtwork({ artist: async () => ({ albums }) } as unknown as MusicProvider, deps)
-    expect((await provider.artist({} as never, 'musicbrainz:artist:rh')).albums).toHaveLength(100)
-    expect(albumCovers).toHaveBeenCalledTimes(1)
-    expect(albumCovers.mock.calls[0]?.[0]).toHaveLength(24)
-  })
-
   it("covers search results, an album, an artist's albums, and a song by its release", async () => {
     const album = {
       mediaKey: query.key,

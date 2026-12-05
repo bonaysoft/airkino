@@ -161,6 +161,70 @@ vi.mock('./media-sources', () => ({
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' }, coverArt: { baseUrl: 'caa' } }),
 }))
 
+async function artworkFixture(NOW: number, total = ARTWORK_BACKFILL_ALBUM_LIMIT + 5) {
+  const artworkRows = new Map<string, MusicArtworkRecord>()
+  const musicArtworkRepo: MusicArtworkRepo = {
+    async find(keys) {
+      return new Map(
+        keys.flatMap((key) => (artworkRows.has(key) ? [[key, artworkRows.get(key) as MusicArtworkRecord]] : [])),
+      )
+    },
+    async save(records) {
+      for (const record of records) artworkRows.set(record.subjectKey, record)
+    },
+  }
+  const settings = new Map<string, string>()
+  const instanceSettingsRepo = {
+    async getMany(keys: string[]) {
+      return Object.fromEntries(keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key) as string]] : [])))
+    },
+    async extendMetadataCooldown(until: number) {
+      settings.set('metadata_busy_until', String(until))
+    },
+  } as unknown as InstanceSettingsRepo
+
+  const base = fakeDeps(async (key) => {
+    const mbid = key.split(':').pop() ?? '00000000-0000-4000-8000-000000000000'
+    const idx = Number(mbid.split('-').pop())
+    return album({
+      mediaKey: key,
+      mbid,
+      releaseGroupMbid: mbid,
+      title: `Album ${idx}`,
+      artist: `Artist ${idx}`,
+      artists: [
+        { id: `11111111-1111-4111-8111-${String(idx).padStart(12, '0')}`, name: `Artist ${idx}`, joinPhrase: '' },
+      ],
+    })
+  })
+  for (let i = 0; i < total; i += 1) {
+    const mbid = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+    const key = `musicbrainz:release-group:${mbid}`
+    await indexArchivedMusicFile(base.deps, archived({ mediaKey: key, objectKey: `f/${i}.flac` }), NOW)
+  }
+
+  const albumCovers = vi.fn(async (items: { key: string }[]): Promise<(null | undefined)[]> => items.map(() => null))
+  const artistPhotos = vi.fn(async (items: { key: string }[]) =>
+    items.map((item) => ({
+      imageUrl: `https://cdn/${item.key}.jpg`,
+      thumbnailUrl: `https://cdn/${item.key}-500.jpg`,
+    })),
+  )
+  const deps = {
+    ...base.deps,
+    musicArtworkRepo,
+    musicArtwork: { albumCovers, artistPhotos },
+    metadataCloud: {
+      baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+      providers: async () => ['deezer'],
+      batch: async () => [],
+    },
+    instanceSettingsRepo,
+  } as unknown as Deps
+
+  return { deps, total, artworkRows, settings, albumCovers, artistPhotos }
+}
+
 describe('music index', () => {
   it('places an album file on its track and reads MusicBrainz once per album [spec: music/album-auto-library]', async () => {
     const { deps, files, detailsSpy } = fakeDeps()
@@ -436,68 +500,7 @@ describe('music index', () => {
 
   it('bounds artwork backfill per run, skips fresh missing items, and yields to AirMeta cooldown', async () => {
     const NOW = Date.UTC(2026, 11, 5, 12)
-    const artworkRows = new Map<string, MusicArtworkRecord>()
-    const musicArtworkRepo: MusicArtworkRepo = {
-      async find(keys) {
-        return new Map(
-          keys.flatMap((key) => (artworkRows.has(key) ? [[key, artworkRows.get(key) as MusicArtworkRecord]] : [])),
-        )
-      },
-      async save(records) {
-        for (const record of records) artworkRows.set(record.subjectKey, record)
-      },
-    }
-    const settings = new Map<string, string>()
-    const instanceSettingsRepo = {
-      async getMany(keys: string[]) {
-        return Object.fromEntries(
-          keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key) as string]] : [])),
-        )
-      },
-      async extendMetadataCooldown(until: number) {
-        settings.set('metadata_busy_until', String(until))
-      },
-    } as unknown as InstanceSettingsRepo
-
-    const total = ARTWORK_BACKFILL_ALBUM_LIMIT + 5
-    const base = fakeDeps(async (key) => {
-      const mbid = key.split(':').pop() ?? '00000000-0000-4000-8000-000000000000'
-      const idx = Number(mbid.split('-').pop())
-      return album({
-        mediaKey: key,
-        mbid,
-        releaseGroupMbid: mbid,
-        title: `Album ${idx}`,
-        artist: `Artist ${idx}`,
-        artists: [
-          { id: `11111111-1111-4111-8111-${String(idx).padStart(12, '0')}`, name: `Artist ${idx}`, joinPhrase: '' },
-        ],
-      })
-    })
-    for (let i = 0; i < total; i += 1) {
-      const mbid = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
-      const key = `musicbrainz:release-group:${mbid}`
-      await indexArchivedMusicFile(base.deps, archived({ mediaKey: key, objectKey: `f/${i}.flac` }), NOW)
-    }
-
-    const albumCovers = vi.fn(async (items: { key: string }[]): Promise<(null | undefined)[]> => items.map(() => null))
-    const artistPhotos = vi.fn(async (items: { key: string }[]) =>
-      items.map((item) => ({
-        imageUrl: `https://cdn/${item.key}.jpg`,
-        thumbnailUrl: `https://cdn/${item.key}-500.jpg`,
-      })),
-    )
-    const deps = {
-      ...base.deps,
-      musicArtworkRepo,
-      musicArtwork: { albumCovers, artistPhotos },
-      metadataCloud: {
-        baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-        providers: async () => ['deezer'],
-        batch: async () => [],
-      },
-      instanceSettingsRepo,
-    } as unknown as Deps
+    const { deps, artworkRows, settings, albumCovers, artistPhotos } = await artworkFixture(NOW)
 
     // During cooldown: 0 reads.
     settings.set('metadata_busy_until', String(NOW + 60_000))
@@ -544,26 +547,73 @@ describe('music index', () => {
     artistPhotos.mockClear()
     expect(await backfillMusicArtwork(deps, NOW)).toEqual({ albums: ARTWORK_BACKFILL_ALBUM_LIMIT, artists: 0 })
     expect(artistPhotos).not.toHaveBeenCalled()
+  })
 
-    // A large library view also advances the backfill without waiting for the next indexing job.
-    settings.clear()
-    artworkRows.clear()
-    albumCovers.mockClear()
-    artistPhotos.mockClear()
+  it.each([
+    ['albums', (deps: Deps) => listLibraryAlbums(deps), 'albumCovers'],
+    ['artists', (deps: Deps) => listLibraryArtists(deps), 'artistPhotos'],
+    ['tracks', (deps: Deps) => listLibraryTracks(deps, links), 'albumCovers'],
+  ] as const)('fills artwork beyond the %s view cap in a deferred batch', async (_view, list, provider) => {
+    const fixture = await artworkFixture(Date.now())
+    const { deps, total } = fixture
+    const reads = fixture[provider]
     const jobs: (() => Promise<void>)[] = []
     const viewDeps = { ...deps, defer: (job: () => Promise<void>) => jobs.push(job) }
-    await listLibraryAlbums(viewDeps)
-    await listLibraryArtists(viewDeps)
-    expect(albumCovers.mock.calls.map(([items]) => items.length)).toEqual([24])
-    expect(artistPhotos.mock.calls.map(([items]) => items.length)).toEqual([24])
-    expect(jobs).toHaveLength(2)
-    for (const job of jobs) await job()
-    expect(albumCovers.mock.calls.map(([items]) => items.length)).toEqual([24, total - 24])
-    expect(artistPhotos.mock.calls.map(([items]) => items.length)).toEqual([24, total - 24])
-    await listLibraryAlbums(viewDeps)
-    await listLibraryArtists(viewDeps)
+
+    await list(viewDeps)
+    expect(reads.mock.calls.map(([items]) => items.length)).toEqual([24])
+    expect(jobs).toHaveLength(1)
+    await jobs.shift()?.()
+    expect(reads.mock.calls.map(([items]) => items.length)).toEqual([24, total - 24])
+    await list(viewDeps)
+    expect(reads).toHaveBeenCalledTimes(2)
+    expect(jobs).toHaveLength(0)
+  })
+
+  it('refreshes an expired album-detail cover in deferred work and queues nothing while fresh or before retry time', async () => {
+    const now = Date.now()
+    const { deps, artworkRows, albumCovers } = await artworkFixture(now, 1)
+    const key = 'musicbrainz:release-group:00000000-0000-4000-8000-000000000000'
+    const jobs: (() => Promise<void>)[] = []
+    const viewDeps = { ...deps, defer: (job: () => Promise<void>) => jobs.push(job) }
+    artworkRows.set(key, {
+      subjectKey: key,
+      status: 'found',
+      imageUrl: 'https://covers/old.jpg',
+      thumbnailUrl: 'https://covers/old.jpg',
+      checkedAt: now - 5000,
+      expiresAt: now - 1,
+    })
+    expect((await getLibraryAlbum(viewDeps, key, links))?.album.coverUrl).toBe('https://covers/old.jpg')
+    expect(albumCovers).not.toHaveBeenCalled()
+    expect(jobs).toHaveLength(1)
+    await jobs.shift()?.()
+    expect(albumCovers).toHaveBeenCalledOnce()
+    await getLibraryAlbum(viewDeps, key, links)
+    expect(albumCovers).toHaveBeenCalledOnce()
+    expect(jobs).toHaveLength(0)
+    await getLibraryAlbum(viewDeps, key, links, Date.now() + ARTWORK_MISSING_RETRY_MS + 1000)
+    expect(jobs).toHaveLength(1)
+    await jobs.shift()?.()
     expect(albumCovers).toHaveBeenCalledTimes(2)
-    expect(artistPhotos).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['covers', (deps: Deps) => listLibraryAlbums(deps), 'albumCovers'],
+    ['photos', (deps: Deps) => listLibraryArtists(deps), 'artistPhotos'],
+  ] as const)('records AirMeta cooldown from deferred %s', async (_view, list, provider) => {
+    const fixture = await artworkFixture(Date.now())
+    const { deps, settings } = fixture
+    const reads = fixture[provider]
+    const jobs: (() => Promise<void>)[] = []
+    const viewDeps = { ...deps, defer: (job: () => Promise<void>) => jobs.push(job) }
+    await list(viewDeps)
+    reads.mockRejectedValueOnce(new MetadataBusyError(60))
+    await jobs.shift()?.()
+    expect(Number(settings.get('metadata_busy_until'))).toBeGreaterThan(Date.now())
+    await list(viewDeps)
+    await jobs.shift()?.()
+    expect(reads).toHaveBeenCalledTimes(2)
   })
 
   it('skips backfillMusicFiles during cooldown and stops immediately on MetadataBusyError', async () => {
