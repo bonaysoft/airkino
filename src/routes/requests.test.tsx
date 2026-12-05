@@ -196,9 +196,10 @@ describe('requests', () => {
   it('a user requests a film from its detail page and from New request; a repeat is refused [spec: requests/create]', async () => {
     const api = serveRequests([])
     api.as('user')
+    const searchScopes: string[] = []
     server.use(
       http.get('/api/catalog/movies/:id', () => HttpResponse.json(movieDetails())),
-      globalSearchHandler({ media: [movieSummary()] }),
+      globalSearchHandler({ media: [movieSummary()] }, (scope) => searchScopes.push(scope)),
     )
     const { router } = renderApp('/movies/693134', { role: 'user' })
 
@@ -216,7 +217,10 @@ describe('requests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New request' }))
     const dialog = await screen.findByRole('dialog', { name: 'Search' })
     fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dune' } })
-    fireEvent.click(await within(dialog).findByRole('option', { name: /Dune: Part Two/ }))
+    const movie = await within(dialog).findByRole('option', { name: /Dune: Part Two/ })
+    expect(searchScopes).toEqual(['pick'])
+    expect(within(dialog).queryByRole('button', { name: /^People|^Artists|^Novels/ })).toBeNull()
+    fireEvent.click(movie)
     expect(await screen.findByText('You have already requested this. It is waiting to be handled.')).toBeInTheDocument()
     expect(api.writes).toHaveLength(2)
   })

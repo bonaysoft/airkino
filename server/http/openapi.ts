@@ -169,7 +169,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
           responses: {
             '200': {
               description:
-                'One newline-delimited JSON object per selected group, in completion order. Each line has items and a first-page count, or a failure marker for that group. The all scope shows up to four rows per group.',
+                'One newline-delimited JSON object per selected group, in completion order. Each line has items and a first-page count, or a failure marker for that group. Both all and pick return each selected group’s first page.',
               content: { [SEARCH_STREAM_TYPE]: { schema: { $ref: '#/components/schemas/SearchResultLine' } } },
             },
             ...errors,

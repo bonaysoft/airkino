@@ -60,7 +60,7 @@ test.describe('mobile search regressions', () => {
 
             await palette.getByRole('button', { name: /^Music/ }).click()
             await expect(palette.getByRole('option', { name: /Kind of Blue.*Miles Davis/ })).toBeVisible()
-            expect(requests).toEqual(['all', 'music'])
+            expect(requests).toEqual(['all'])
             await expect(palette.getByText("Couldn't load")).toHaveCount(0)
           } finally {
             book.finish()

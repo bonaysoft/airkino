@@ -18,7 +18,9 @@ import {
   type DoubanBookHit,
   type DoubanBookList,
   type GoogleBooksVolume,
+  type MetadataReadOptions,
 } from './ports'
+import { MetadataBusyError } from './resource-errors'
 
 /** How many of a book's Chinese ISBNs are looked up on Douban. */
 const DOUBAN_ISBN_LOOKUPS = 3
@@ -58,17 +60,21 @@ export async function searchBooks(
   query: string,
   page: number,
   pageSize: number,
+  options?: MetadataReadOptions,
 ): Promise<ResourcePage<BookSearchItem>> {
-  const openLibrary = deps.bookProvider.search(await resolveSourceTarget(deps, 'openlibrary'), query, page, pageSize)
+  const source = await resolveSourceTarget(deps, 'openlibrary', undefined, options)
+  const openLibrary = deps.bookProvider.search(source, query, page, pageSize)
   if (page !== 1 || !CJK.test(query)) return dedupeByIsbn(await openLibrary)
-  const { douban } = await bookAddonBases(deps)
-  if (!douban || !deps.bookAddons) return dedupeByIsbn(await openLibrary)
-  const [found, hits] = await Promise.all([
-    openLibrary.catch((error: unknown) => ({ error })),
-    deps.bookAddons.doubanSearch(douban, query),
-  ])
+  const [found, hits] = await Promise.all([openLibrary.catch((error: unknown) => ({ error })), searchDouban()])
+  async function searchDouban() {
+    const base = (await addonSources(deps, 'doubanbook', options))?.doubanbook
+    if (!base || !deps.bookAddons) return []
+    return options ? deps.bookAddons.doubanSearch(base, query, options) : deps.bookAddons.doubanSearch(base, query)
+  }
+  options?.signal?.throwIfAborted()
   if ('error' in found) {
     if (hits.length === 0) throw found.error
+    if (found.error instanceof MetadataBusyError) options?.onBusy?.(found.error.retryAfterSeconds)
     const results = mergeSearch([], hits)
     return { results, page, totalPages: 1, totalResults: results.length }
   }

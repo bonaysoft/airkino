@@ -87,6 +87,7 @@ export function createDeezerArtwork(cloud: Pick<MetadataCloud, 'batch'>): MusicA
           const album = albums[index] as AlbumArtworkQuery
           return searchRead('album', `artist:${quoted(album.artist ?? '')} album:${quoted(album.title)}`)
         }),
+        options,
       )
       const retry: number[] = []
       askable.forEach((index, position) => {
@@ -110,14 +111,14 @@ export function createDeezerArtwork(cloud: Pick<MetadataCloud, 'batch'>): MusicA
       return results
     },
 
-    async artistPhotos(artists) {
+    async artistPhotos(artists, options) {
       const reads = artists.map((artist) => {
         const ids = (artist.deezerIds ?? []).filter((id) => /^\d+$/.test(id)).slice(0, MAX_DEEZER_CANDIDATES)
         return ids.length
           ? ids.map((id): MetadataRead => ({ provider: 'deezer', path: `artist/${id}` }))
           : [searchRead('artist', artist.name, 5)]
       })
-      const answers = await cloud.batch(reads.flat())
+      const answers = await cloud.batch(reads.flat(), options)
       let offset = 0
       return artists.map((artist: ArtistArtworkQuery, index) => {
         const count = (reads[index] as MetadataRead[]).length

@@ -1,3 +1,4 @@
+import { metadataBusyError } from '@server/adapters/gateways/metadata-cloud'
 import {
   type BookAddonsProvider,
   BookProviderError,
@@ -5,6 +6,7 @@ import {
   type DoubanBookEdition,
   type DoubanBookHit,
   type GoogleBooksVolume,
+  type MetadataReadOptions,
 } from '@server/usecases/ports'
 
 // Both add to a book page or a search; a slow answer is skipped rather than waited on.
@@ -88,18 +90,24 @@ interface GoogleVolume {
   }
 }
 
-async function readJson<T>(url: string): Promise<{ status: number; body: T | null }> {
+async function readJson<T>(url: string, options?: MetadataReadOptions): Promise<{ status: number; body: T | null }> {
   try {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS)
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     })
     if (!response.ok) {
       await response.body?.cancel()
+      options?.signal?.throwIfAborted()
+      const fromAirMeta = !response.url || new URL(response.url).origin === new URL(url).origin
+      const busy = fromAirMeta ? metadataBusyError(response) : null
+      if (busy) options?.onBusy?.(busy.retryAfterSeconds)
       return { status: response.status, body: null }
     }
     return { status: response.status, body: (await response.json()) as T }
   } catch {
+    options?.signal?.throwIfAborted()
     return { status: 502, body: null }
   }
 }
@@ -263,8 +271,8 @@ export const bookAddonsProvider: BookAddonsProvider = {
     if (!edition) throw new BookProviderError(`Douban Book request failed: ${status}`, 502)
     return edition
   },
-  async doubanSearch(baseUrl, query) {
-    const { body } = await readJson<DoubanListResponse>(`${baseUrl}/search?q=${encodeURIComponent(query)}`)
+  async doubanSearch(baseUrl, query, options) {
+    const { body } = await readJson<DoubanListResponse>(`${baseUrl}/search?q=${encodeURIComponent(query)}`, options)
     return toDoubanHits(body)
   },
   async doubanList(baseUrl, list, start) {

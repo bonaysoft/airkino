@@ -9,7 +9,14 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources, enabledAddons } from './metadata-addon-state'
-import type { AlbumArtworkQuery, ArtistArtworkQuery, MusicArtwork, MusicArtworkProvider, MusicProvider } from './ports'
+import type {
+  AlbumArtworkQuery,
+  ArtistArtworkQuery,
+  MetadataReadOptions,
+  MusicArtwork,
+  MusicArtworkProvider,
+  MusicProvider,
+} from './ports'
 
 // AirMeta keeps Deezer's answers and charges a client's budget only for the reads it has not kept,
 // so a page asks about every album or artist on it and Airkino keeps no copy of its own. A read
@@ -27,9 +34,16 @@ export function findAlbumArtwork(
   deps: MusicArtworkDeps,
   albums: AlbumArtworkQuery[],
   singleBatch = false,
+  options?: MetadataReadOptions,
 ): Promise<Map<string, MusicArtwork>> {
-  return findArtwork(deps, albums, (provider, queries) =>
-    singleBatch ? provider.albumCovers(queries, { singleBatch }) : provider.albumCovers(queries),
+  return findArtwork(
+    deps,
+    albums,
+    (provider, queries) =>
+      singleBatch || options
+        ? provider.albumCovers(queries, { ...options, singleBatch })
+        : provider.albumCovers(queries),
+    options,
   )
 }
 
@@ -37,8 +51,14 @@ export function findAlbumArtwork(
 export function findArtistArtwork(
   deps: MusicArtworkDeps,
   artists: ArtistArtworkQuery[],
+  options?: MetadataReadOptions,
 ): Promise<Map<string, MusicArtwork>> {
-  return findArtwork(deps, artists, (provider, queries) => provider.artistPhotos(queries))
+  return findArtwork(
+    deps,
+    artists,
+    (provider, queries) => (options ? provider.artistPhotos(queries, options) : provider.artistPhotos(queries)),
+    options,
+  )
 }
 
 /** An artist whose photo is looked for, with their MusicBrainz id for fanart.tv. */
@@ -89,10 +109,11 @@ async function findArtwork<Q extends { key: string }>(
   deps: MusicArtworkDeps,
   queries: Q[],
   lookup: (provider: MusicArtworkProvider, queries: Q[]) => Promise<(MusicArtwork | null | undefined)[]>,
+  options?: MetadataReadOptions,
 ): Promise<Map<string, MusicArtwork>> {
   const found = new Map<string, MusicArtwork>()
   const ask = [...new Map(queries.map((query) => [query.key, query])).values()]
-  if (ask.length === 0 || !deps.musicArtwork || !(await addonSources(deps, 'deezer'))) return found
+  if (ask.length === 0 || !deps.musicArtwork || !(await addonSources(deps, 'deezer', options))) return found
   try {
     const answers = await lookup(deps.musicArtwork, ask)
     ask.forEach((query, index) => {
@@ -100,7 +121,7 @@ async function findArtwork<Q extends { key: string }>(
       if (answer) found.set(query.key, answer)
     })
   } catch (error) {
-    console.warn(`Music artwork could not be looked up: ${String(error)}`)
+    if (!options?.signal?.aborted) console.warn(`Music artwork could not be looked up: ${String(error)}`)
   }
   return found
 }
@@ -119,12 +140,18 @@ function itemQuery(item: MusicSearchItem): AlbumArtworkQuery | null {
   return { key: item.mediaKey, title: item.title, artist: item.artist }
 }
 
-async function withCovers<T extends MusicSearchItem>(deps: MusicArtworkDeps, items: T[], limit?: number): Promise<T[]> {
+async function withCovers<T extends MusicSearchItem>(
+  deps: MusicArtworkDeps,
+  items: T[],
+  limit?: number,
+  options?: MetadataReadOptions,
+): Promise<T[]> {
   const queries = items.slice(0, limit).map(itemQuery)
   const artwork = await findAlbumArtwork(
     deps,
     queries.filter((query): query is AlbumArtworkQuery => query !== null),
     limit !== undefined,
+    options,
   )
   if (artwork.size === 0) return items
   return items.map((item, index) => {
@@ -137,8 +164,9 @@ async function pageWithCovers<T extends MusicSearchItem>(
   deps: MusicArtworkDeps,
   page: ResourcePage<T>,
   limit?: number,
+  options?: MetadataReadOptions,
 ): Promise<ResourcePage<T>> {
-  return { ...page, results: await withCovers(deps, page.results, limit) }
+  return { ...page, results: await withCovers(deps, page.results, limit, options) }
 }
 
 /**
@@ -148,14 +176,21 @@ async function pageWithCovers<T extends MusicSearchItem>(
 const artistNameKey = (name: string) => `deezer:artist-name:${name.trim().toLowerCase()}`
 
 /** Found artists with their photos, Deezer's looked up by name in one batch, else fanart.tv's. */
-async function withArtistPhotos(deps: MusicArtworkDeps, artists: MusicArtistSearchItem[], limit?: number) {
+async function withArtistPhotos(
+  deps: MusicArtworkDeps,
+  artists: MusicArtistSearchItem[],
+  limit?: number,
+  options?: MetadataReadOptions,
+) {
   const queries = artists.slice(0, limit).map((artist) => ({
     key: artistNameKey(artist.name),
     name: artist.name,
     mbid: parseMusicBrainzArtistKey(artist.mediaKey),
   }))
   // The palette resolves artwork with a single batch. Artist pages can read fanart.tv separately.
-  const photos = await (limit === undefined ? findArtistPhotos(deps, queries) : findArtistArtwork(deps, queries))
+  const photos = await (limit === undefined
+    ? findArtistPhotos(deps, queries)
+    : findArtistArtwork(deps, queries, options))
   return artists.map((artist, index) => {
     if (limit !== undefined && index >= limit) return artist
     const photo = photos.get(artistNameKey(artist.name))
@@ -164,13 +199,18 @@ async function withArtistPhotos(deps: MusicArtworkDeps, artists: MusicArtistSear
 }
 
 /** Found songs with their album's Deezer cover in front of the Cover Art Archive's, in one batch. */
-async function withSongCovers(deps: MusicArtworkDeps, songs: MusicSongSearchItem[], limit?: number) {
+async function withSongCovers(
+  deps: MusicArtworkDeps,
+  songs: MusicSongSearchItem[],
+  limit?: number,
+  options?: MetadataReadOptions,
+) {
   const queries = songs
     .slice(0, limit)
     .flatMap((song): AlbumArtworkQuery[] =>
       song.album ? [{ key: song.album.mediaKey, title: song.album.title, artist: song.artists[0] ?? null }] : [],
     )
-  const covers = await findAlbumArtwork(deps, queries, limit !== undefined)
+  const covers = await findAlbumArtwork(deps, queries, limit !== undefined, options)
   return songs.map((song, index) => {
     if (limit !== undefined && index >= limit) return song
     const cover = song.album && covers.get(song.album.mediaKey)
@@ -187,10 +227,12 @@ async function withSongCovers(deps: MusicArtworkDeps, songs: MusicSongSearchItem
 export function withMusicArtwork(provider: MusicProvider, deps: MusicArtworkDeps): MusicProvider {
   return {
     ...provider,
-    search: async (source, input, limit) => pageWithCovers(deps, await provider.search(source, input), limit),
-    searchArtists: async (source, query, limit) =>
-      withArtistPhotos(deps, await provider.searchArtists(source, query), limit),
-    searchSongs: async (source, query, limit) => withSongCovers(deps, await provider.searchSongs(source, query), limit),
+    search: async (source, input, limit, options) =>
+      pageWithCovers(deps, await provider.search(source, input), limit, options),
+    searchArtists: async (source, query, limit, options) =>
+      withArtistPhotos(deps, await provider.searchArtists(source, query), limit, options),
+    searchSongs: async (source, query, limit, options) =>
+      withSongCovers(deps, await provider.searchSongs(source, query), limit, options),
     discover: async (source, input) => pageWithCovers(deps, await provider.discover(source, input)),
     async details(source, mediaKey) {
       const album = await provider.details(source, mediaKey)

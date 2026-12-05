@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { NOVEL_PLATFORMS } from './types'
 
 export const SEARCH_GROUPS = ['media', 'people', 'music', 'artists', 'songs', 'books', 'novels'] as const
-export const SEARCH_SCOPES = ['all', ...SEARCH_GROUPS] as const
+const PICK_GROUPS = ['media', 'music', 'songs', 'books'] as const
+export const SEARCH_SCOPES = ['all', 'pick', ...SEARCH_GROUPS] as const
 export const SEARCH_PREVIEW_LIMIT = 4
 export const SEARCH_PAGE_SIZE = 20
 export const SEARCH_STREAM_TYPE = 'application/x-ndjson'
@@ -11,12 +12,19 @@ export type SearchGroup = (typeof SEARCH_GROUPS)[number]
 export type SearchScope = (typeof SEARCH_SCOPES)[number]
 
 export function searchGroupsFor(scope: SearchScope): readonly SearchGroup[] {
-  return scope === 'all' ? SEARCH_GROUPS : [scope]
+  if (scope === 'all') return SEARCH_GROUPS
+  if (scope === 'pick') return PICK_GROUPS
+  return [scope]
 }
 
 export const searchQuerySchema = z.strictObject({
   q: z.string().trim().min(1).max(200),
-  scope: z.enum(SEARCH_SCOPES).default('all').describe('The catalog to search. The music scope searches albums.'),
+  scope: z
+    .enum(SEARCH_SCOPES)
+    .default('all')
+    .describe(
+      'The catalog to search. Music searches albums. Pick searches media, albums, songs and books without library availability.',
+    ),
   language: z.string().trim().min(2).max(35).optional(),
 })
 
@@ -115,11 +123,7 @@ function groupLine<G extends SearchGroup, S extends z.ZodType>(group: G, item: S
   return z.object({
     group: z.literal(group),
     items: z.array(item),
-    count: z
-      .number()
-      .int()
-      .nonnegative()
-      .describe('Number of matches in the first page, including any hidden in the preview.'),
+    count: z.number().int().nonnegative().describe('Number of matches in this group’s first page.'),
   })
 }
 
