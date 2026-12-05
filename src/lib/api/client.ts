@@ -31,7 +31,7 @@ async function apiError(response: Response, fallbackMessage: string): Promise<Ap
   }
 }
 
-export async function apiRequest<T>(path: string, fallbackMessage: string, init?: RequestInit): Promise<T> {
+export async function apiResponse(path: string, fallbackMessage: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(path, {
     ...init,
     credentials: 'include',
@@ -45,6 +45,11 @@ export async function apiRequest<T>(path: string, fallbackMessage: string, init?
     throw await apiError(response, fallbackMessage)
   }
 
+  return response
+}
+
+export async function apiRequest<T>(path: string, fallbackMessage: string, init?: RequestInit): Promise<T> {
+  const response = await apiResponse(path, fallbackMessage, init)
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }

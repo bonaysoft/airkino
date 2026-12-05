@@ -11,6 +11,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localChartCountry } from '@/routes/music-discover'
+import { globalSearchHandler } from '@/test/global-search'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -634,44 +635,38 @@ describe('Music', () => {
     const asked: unknown[] = []
     const recording = 'musicbrainz:recording:9a1c0ef2-0000-4000-8000-000000000001'
     server.use(
-      http.get('/api/catalog/artists', () =>
-        HttpResponse.json({
-          items: [
-            {
-              mediaKey: RADIOHEAD,
-              name: 'Radiohead',
-              type: 'Group',
-              country: 'GB',
-              disambiguation: null,
-              photoUrl: 'https://cdn/radiohead.jpg',
-            },
-          ],
-        }),
-      ),
-      http.get('/api/catalog/songs', () =>
-        HttpResponse.json({
-          items: [
-            {
-              mediaKey: recording,
-              title: 'Karma Police',
-              artists: ['Radiohead'],
-              durationMs: 264000,
-              disambiguation: null,
-              album: { mediaKey: okKey, title: 'OK Computer', releaseYear: '1997' },
-              coverUrl: 'https://cdn/ok-computer.jpg',
-            },
-            {
-              mediaKey: 'musicbrainz:recording:9a1c0ef2-0000-4000-8000-000000000002',
-              title: 'Unfiled Demo',
-              artists: ['Radiohead'],
-              durationMs: null,
-              disambiguation: null,
-              album: null,
-              coverUrl: null,
-            },
-          ],
-        }),
-      ),
+      globalSearchHandler({
+        artists: [
+          {
+            mediaKey: RADIOHEAD,
+            name: 'Radiohead',
+            type: 'Group',
+            country: 'GB',
+            disambiguation: null,
+            photoUrl: 'https://cdn/radiohead.jpg',
+          },
+        ],
+        songs: [
+          {
+            mediaKey: recording,
+            title: 'Karma Police',
+            artists: ['Radiohead'],
+            durationMs: 264000,
+            disambiguation: null,
+            album: { mediaKey: okKey, title: 'OK Computer', releaseYear: '1997' },
+            coverUrl: 'https://cdn/ok-computer.jpg',
+          },
+          {
+            mediaKey: 'musicbrainz:recording:9a1c0ef2-0000-4000-8000-000000000002',
+            title: 'Unfiled Demo',
+            artists: ['Radiohead'],
+            durationMs: null,
+            disambiguation: null,
+            album: null,
+            coverUrl: null,
+          },
+        ],
+      }),
       http.post('/api/requests', async ({ request }) => {
         asked.push(await request.json())
         return HttpResponse.json({ id: 'r1' }, { status: 201 })
@@ -1084,20 +1079,19 @@ describe('Music addresses', () => {
     serveLibrary()
     const { asked } = serveSongs()
     server.use(
-      http.get('/api/catalog/songs', () =>
-        HttpResponse.json({
-          items: [
-            {
-              mediaKey: luckyKey,
-              title: 'Lucky',
-              artists: ['Radiohead'],
-              durationMs: 259000,
-              disambiguation: null,
-              album: { mediaKey: okKey, title: 'OK Computer', releaseYear: '1997' },
-            },
-          ],
-        }),
-      ),
+      globalSearchHandler({
+        songs: [
+          {
+            mediaKey: luckyKey,
+            title: 'Lucky',
+            artists: ['Radiohead'],
+            durationMs: 259000,
+            disambiguation: null,
+            album: { mediaKey: okKey, title: 'OK Computer', releaseYear: '1997' },
+            coverUrl: null,
+          },
+        ],
+      }),
     )
 
     // Music › Songs: a song opens its page and its album the album's.

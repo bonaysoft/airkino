@@ -216,3 +216,37 @@ describe('music artwork', () => {
     expect(fanartArtist).not.toHaveBeenCalled()
   })
 })
+
+it('limits artwork reads to displayed music results', async () => {
+  const coverArt = { frontUrl: null, frontThumbnailUrl: null, backUrl: null, backThumbnailUrl: null }
+  const albums = ['OK Computer', 'The Bends'].map((title) => ({
+    mediaKey: title,
+    resourceType: 'release-group',
+    title,
+    artist: 'Radiohead',
+    coverArt,
+  }))
+  const artists = ['Radiohead', 'Other'].map((name) => ({ mediaKey: name, name, photoUrl: null }))
+  const songs = albums.map((album) => ({ album, artists: ['Radiohead'], coverUrl: null }))
+  const inner = {
+    search: async () => ({ results: albums, totalResults: albums.length }),
+    searchArtists: async () => artists,
+    searchSongs: async () => songs,
+  } as unknown as MusicProvider
+  const { deps, albumCovers } = depsWith()
+  const artistPhotos = vi.fn(async () => [ART])
+  const provider = withMusicArtwork(inner, { ...deps, musicArtwork: { albumCovers, artistPhotos } as never })
+
+  const albumPage = await provider.search({} as never, { q: 'radiohead', page: 1, pageSize: 20 }, 1)
+  expect(albumPage.results.map((item) => item.coverArt.frontUrl)).toEqual([ART.imageUrl, null])
+  expect((await provider.searchArtists({} as never, 'radiohead', 1)).map((item) => item.photoUrl)).toEqual([
+    ART.thumbnailUrl,
+    null,
+  ])
+  expect((await provider.searchSongs({} as never, 'radiohead', 1)).map((item) => item.coverUrl)).toEqual([
+    ART.thumbnailUrl,
+    null,
+  ])
+  expect(albumCovers.mock.calls.map(([items]) => items.length)).toEqual([1, 1])
+  expect(artistPhotos).toHaveBeenCalledWith([{ name: 'Radiohead', key: 'deezer:artist-name:radiohead', mbid: null }])
+})

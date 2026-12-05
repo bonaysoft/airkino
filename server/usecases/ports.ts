@@ -1590,7 +1590,10 @@ export interface MusicArtworkProvider {
    * Each album's cover, in order: null where Deezer has no album with that title by that artist,
    * undefined where Deezer could not be read. Throws when AirMeta cannot be reached.
    */
-  albumCovers(albums: AlbumArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
+  albumCovers(
+    albums: AlbumArtworkQuery[],
+    options?: { singleBatch: boolean },
+  ): Promise<(MusicArtwork | null | undefined)[]>
   /** Each artist's photo, in order, likewise: null where Deezer has no photo of an artist of that name. */
   artistPhotos(artists: ArtistArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
 }
@@ -1998,7 +2001,11 @@ export interface MusicSearchInput {
 }
 
 export interface MusicProvider {
-  search(source: MusicSourceTargets, input: MusicSearchInput): Promise<ResourcePage<MusicAlbumSearchItem>>
+  search(
+    source: MusicSourceTargets,
+    input: MusicSearchInput,
+    artworkLimit?: number,
+  ): Promise<ResourcePage<MusicAlbumSearchItem>>
   discover(source: MusicSourceTargets, input: MusicDiscoveryInput): Promise<ResourcePage<MusicSearchItem>>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
   /**
@@ -2023,9 +2030,9 @@ export interface MusicProvider {
   /** Throws when MusicBrainz is unreachable through this target. */
   probe(target: SourceTarget): Promise<void>
   /** Artists MusicBrainz finds by name, most relevant first. */
-  searchArtists(source: MusicSourceTargets, query: string): Promise<MusicArtistSearchItem[]>
+  searchArtists(source: MusicSourceTargets, query: string, artworkLimit?: number): Promise<MusicArtistSearchItem[]>
   /** Songs MusicBrainz finds for a search such as "title artist", most relevant first. */
-  searchSongs(source: MusicSourceTargets, query: string): Promise<MusicSongSearchItem[]>
+  searchSongs(source: MusicSourceTargets, query: string, artworkLimit?: number): Promise<MusicSongSearchItem[]>
 }
 
 export interface ImportedLibraryEntry {

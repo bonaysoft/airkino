@@ -31,7 +31,12 @@ const seasonParamsSchema = z.object({
 export function registerAvailabilityRoutes(routes: Hono<AppEnv>) {
   routes.get('/availability', zValidator('query', titlesQuerySchema), async (c) => {
     try {
-      const items = await getTitleAvailability(c.get('deps'), viewer(c), c.req.valid('query').mediaKeys, links(c))
+      const items = await getTitleAvailability(
+        c.get('deps'),
+        viewer(c),
+        c.req.valid('query').mediaKeys,
+        availabilityLinks(c),
+      )
       c.header('Cache-Control', 'private, no-store')
       return c.json({ items })
     } catch (error) {
@@ -44,14 +49,14 @@ export function registerAvailabilityRoutes(routes: Hono<AppEnv>) {
     '/availability/series/:tmdbId/seasons/:seasonNumber',
     zValidator('param', seasonParamsSchema),
     async (c) => {
-      const season = await getSeasonAvailability(c.get('deps'), viewer(c), c.req.valid('param'), links(c))
+      const season = await getSeasonAvailability(c.get('deps'), viewer(c), c.req.valid('param'), availabilityLinks(c))
       c.header('Cache-Control', 'private, no-store')
       return c.json(season)
     },
   )
 }
 
-function links(c: Context<AppEnv>): AvailabilityLinks {
+export function availabilityLinks(c: Context<AppEnv>): AvailabilityLinks {
   const api = `${new URL(c.req.url).origin}/api`
   return {
     mediaFileStream: (fileId) => `${api}/media-files/${fileId}/stream`,

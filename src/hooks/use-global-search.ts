@@ -1,92 +1,46 @@
-import type {
-  BookSearchItem,
-  MediaSearchItem,
-  MusicAlbumSearchItem,
-  MusicArtistSearchItem,
-  MusicSongSearchItem,
-  NovelSearchItem,
-  PersonSearchItem,
-} from '@shared/types'
-import { useQuery } from '@tanstack/react-query'
-import {
-  searchBooks,
-  searchMedia,
-  searchMusicAlbums,
-  searchMusicArtists,
-  searchMusicSongs,
-  searchNovels,
-  searchPeople,
-} from '@/lib/api'
+import type { SearchGroup, SearchLine, SearchScope, SearchSuccess } from '@shared/global-search'
+import { experimental_streamedQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { streamSearch } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-/** How many results the palette asks each catalog for. */
-export const GLOBAL_SEARCH_PAGE_SIZE = 20
+/** Each group gets its own rows and status from one scope's stream. */
+export function useGlobalSearch(query: string, language: string, scope: SearchScope) {
+  const client = useQueryClient()
+  const search = useQuery({
+    queryKey: queryKeys.globalSearch(scope, query, language),
+    queryFn: experimental_streamedQuery({ streamFn: ({ signal }) => streamSearch(query, scope, language, signal) }),
+    enabled: query.length > 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+  const overview = client.getQueryData<SearchLine[]>(queryKeys.globalSearch('all', query, language))
 
-export interface GlobalSearchGroup<T> {
-  items: T[]
-  pending: boolean
-  failed: boolean
-}
+  function findResult<G extends SearchGroup>(name: G, lines = search.data) {
+    return lines?.find((line): line is Extract<SearchSuccess, { group: G }> => line.group === name && 'items' in line)
+  }
 
-export interface GlobalSearchResults {
-  media: GlobalSearchGroup<MediaSearchItem>
-  people: GlobalSearchGroup<PersonSearchItem>
-  music: GlobalSearchGroup<MusicAlbumSearchItem>
-  artists: GlobalSearchGroup<MusicArtistSearchItem>
-  songs: GlobalSearchGroup<MusicSongSearchItem>
-  books: GlobalSearchGroup<BookSearchItem>
-  novels: GlobalSearchGroup<NovelSearchItem>
-}
+  function group<T>(name: SearchGroup, result?: { items: T[]; count: number }) {
+    const requested = scope === 'all' || scope === name
+    const seen = search.data?.some((line) => line.group === name)
+    const overviewCount = overview && findResult(name, overview)?.count
+    const failed = requested && !result && Boolean(seen || search.isError)
+    return {
+      items: result?.items ?? [],
+      count: failed ? 0 : (result?.count ?? overviewCount),
+      overviewCount,
+      pending: requested && query.length > 0 && !seen && !search.isError,
+      failed,
+    }
+  }
 
-/** Searches the film & TV, people, music (albums, artists, songs), book and novel catalogs for one query at once. */
-export function useGlobalSearch(query: string, language: string, novelsEnabled: boolean): GlobalSearchResults {
-  const enabled = query.length > 0
-  const media = useQuery({
-    queryKey: queryKeys.media.search(query, language),
-    queryFn: async () => (await searchMedia(query, language)).results,
-    enabled,
-  })
-  const people = useQuery({
-    queryKey: queryKeys.globalSearch('people', query, language),
-    queryFn: () => searchPeople(query, language),
-    enabled,
-  })
-  const music = useQuery({
-    queryKey: queryKeys.globalSearch('music', query),
-    queryFn: async () => (await searchMusicAlbums({ query, page: 1, pageSize: GLOBAL_SEARCH_PAGE_SIZE })).results,
-    enabled,
-  })
-  const artists = useQuery({
-    queryKey: queryKeys.globalSearch('artists', query),
-    queryFn: () => searchMusicArtists(query),
-    enabled,
-  })
-  const songs = useQuery({
-    queryKey: queryKeys.globalSearch('songs', query),
-    queryFn: () => searchMusicSongs(query),
-    enabled,
-  })
-  const books = useQuery({
-    queryKey: queryKeys.globalSearch('books', query),
-    queryFn: async () => (await searchBooks({ query, page: 1, pageSize: GLOBAL_SEARCH_PAGE_SIZE })).results,
-    enabled,
-  })
-  const novels = useQuery({
-    queryKey: queryKeys.globalSearch('novels', query, language),
-    queryFn: () => searchNovels(query, language),
-    enabled: enabled && novelsEnabled,
-  })
   return {
-    media: { items: media.data ?? [], pending: enabled && media.isPending, failed: media.isError },
-    people: { items: people.data ?? [], pending: enabled && people.isPending, failed: people.isError },
-    music: { items: music.data ?? [], pending: enabled && music.isPending, failed: music.isError },
-    artists: { items: artists.data ?? [], pending: enabled && artists.isPending, failed: artists.isError },
-    songs: { items: songs.data ?? [], pending: enabled && songs.isPending, failed: songs.isError },
-    books: { items: books.data ?? [], pending: enabled && books.isPending, failed: books.isError },
-    novels: {
-      items: novelsEnabled ? (novels.data ?? []) : [],
-      pending: enabled && novelsEnabled && novels.isPending,
-      failed: novelsEnabled && novels.isError,
-    },
+    media: group('media', findResult('media')),
+    people: group('people', findResult('people')),
+    music: group('music', findResult('music')),
+    artists: group('artists', findResult('artists')),
+    songs: group('songs', findResult('songs')),
+    books: group('books', findResult('books')),
+    novels: group('novels', findResult('novels')),
   }
 }

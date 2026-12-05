@@ -76,7 +76,7 @@ function matchArtist(name: string, found: DeezerArtist[]): MusicArtwork | null {
  */
 export function createDeezerArtwork(cloud: Pick<MetadataCloud, 'batch'>): MusicArtworkProvider {
   return {
-    async albumCovers(albums) {
+    async albumCovers(albums, options) {
       const results: (MusicArtwork | null | undefined)[] = albums.map(() => undefined)
       const askable = albums.flatMap((album, index) => (album.artist && album.title ? [index] : []))
       for (const index of albums.keys()) if (!askable.includes(index)) results[index] = null
@@ -95,7 +95,7 @@ export function createDeezerArtwork(cloud: Pick<MetadataCloud, 'batch'>): MusicA
         if (match) results[index] = match
         else if (found) retry.push(index)
       })
-      if (retry.length === 0) return results
+      if (options?.singleBatch || retry.length === 0) return results
 
       const plain = await cloud.batch(
         retry.map((index) => {
