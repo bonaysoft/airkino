@@ -5,16 +5,17 @@ Airkino's own interaction rules. Every page follows them. The visual system is i
 ## Structure
 
 - The sidebar holds content first, then **Mine**, then **Admin**, which only administrators see. The [navigation scenarios](spec/navigation.feature) define the menu order. Settings opens from the user at the bottom of the sidebar.
-- Each content kind has the same three tabs in the top bar: **Library** (what is in the drive), **Discover** (the catalogue), **Saved** (want to watch / watched). Admin pages with more than one view use tabs in the top bar the same way.
+- Each content kind has the same three tabs in the top bar: **Library** (what is in the drive), **Discover** (the catalogue), **Saved** (want to watch / watched, liked, and what the member follows). Admin pages with more than one view use tabs in the top bar the same way.
 - Search is the ⌘K palette, reachable from every page. Activity is a pill in the top bar that appears only while something is in flight; it opens a panel that links to My requests.
 - Pages have no headline or description block under the top bar. The title lives in the top bar; content starts immediately.
 - A settings page is rows grouped under short section headings. Each row names the setting and explains it on the left, and shows its current value and action on the right; editing opens inline beneath the row. A value that is not set reads as muted text, so nothing that is not a control looks like one.
 
 ## Titles and playing
 
-- A title page has one primary action, and it carries the state on its own: Play, Play in <external player>, Resume · N left, Play now · N% (while downloading), Waiting for approval, Waiting for release, Get it. There is no separate status line.
+- A work page (film, series, album, song, book) has one primary action, and it carries the state on its own: Play, Play in <external player>, Resume · N left, Play now · N% (while downloading), Waiting for approval, Waiting for release, Request. There is no separate status line. The state is the library's, so every member sees the same one.
 - The caret beside Play switches the default player (browser, IINA, VLC, Infuse). The checked one is what Play does, and the choice is remembered per user. A version the browser cannot play disables the browser entry and falls back to the first external player.
-- Get it creates a request. A film is requested directly; a series opens a season picker, with Follow on by default for airing series.
+- Request (请求入库) asks the library to hold the work and marks it wanted, or liked for music, on the requester's own list. A film is requested directly; a series opens a season picker, with Follow on by default for airing series; a book asks for its format. The rules are in [ADR 0022](docs/adr/0022-requests-are-per-item-and-follows-are-subscriptions.md).
+- Follow (关注) is the only action of an artist, author or novel page, and sits beside Request on a series. On an artist, author or series it opens a choice between being told of new works, the default, and requesting them, with how far back and, for an author, which formats; a novel is only ever told of.
 - Several files of one title are versions; identical copies in different storages are one version with several locations, chosen by the system.
 
 ## Cards and lists
