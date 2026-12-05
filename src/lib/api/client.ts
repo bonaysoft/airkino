@@ -56,6 +56,7 @@ export async function apiRequest<T>(path: string, fallbackMessage: string, init?
 
 export interface ApiPage<T> {
   items: T[]
+  degraded?: boolean
   pagination: { page: number; pageSize: number; totalItems?: number; totalPages?: number }
 }
 
@@ -63,6 +64,7 @@ export async function apiResourcePage<T>(path: string, message: string) {
   const response = await apiRequest<ApiPage<T>>(path, message)
   return {
     results: response.items,
+    ...(response.degraded !== undefined && { degraded: response.degraded }),
     page: response.pagination.page,
     totalPages:
       response.pagination.totalPages ??

@@ -5,6 +5,7 @@ import { createAirMetaArtistAlbums } from './adapters/gateways/airmeta-artist-al
 import { createAirMetaBookIds } from './adapters/gateways/airmeta-book-ids'
 import { createAirMetaMusicCharts } from './adapters/gateways/airmeta-music-charts'
 import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
+import { createAirMetaMusicSearch } from './adapters/gateways/airmeta-music-search'
 import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
@@ -33,7 +34,6 @@ import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { createDeezerArtwork } from './adapters/providers/deezer-artwork'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
-import { createKworbCharts } from './adapters/providers/kworb-charts'
 import { createMetadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { createAirMetaNovelChapterLists, createAirMetaNovels } from './adapters/providers/novels'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
@@ -78,7 +78,6 @@ import { createMediaSubscriptionsRepo } from './adapters/repos/media-subscriptio
 import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicArtistProfilesRepo } from './adapters/repos/music-artist-profiles'
 import { createMusicArtworkRepo } from './adapters/repos/music-artwork'
-import { createMusicChartSnapshotsRepo } from './adapters/repos/music-chart-snapshots'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
@@ -114,6 +113,7 @@ import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStora
 import { resolveSourceTarget } from './usecases/media-sources'
 import { holdMetadataCooldown } from './usecases/metadata-cooldown'
 import { withMusicArtwork } from './usecases/music-artwork'
+import { withComposedMusicSearch } from './usecases/music-search'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 import { ResourceUnavailableError } from './usecases/resource-errors'
@@ -287,15 +287,23 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     mediaProvider: createTmdbMediaProvider(metadataCloud, config.metadataOrigin),
     bookProvider: createOpenLibraryBookProvider(config.metadataOrigin),
     bookAddons: bookAddonsProvider,
-    musicProvider: withMusicArtwork(createMusicBrainzMusicProvider(config.metadataOrigin), {
-      metadataCloud,
-      musicArtwork,
-      musicArtworkRepo,
-      dispatchLanesRepo,
-      metadataSettingsRepo,
-      metadataAddons,
-      instanceSettingsRepo,
-    }),
+    musicProvider: withMusicArtwork(
+      withComposedMusicSearch(
+        createMusicBrainzMusicProvider(config.metadataOrigin),
+        createAirMetaMusicSearch(config.metadataOrigin),
+        { metadataCloud, metadataSettingsRepo },
+        metadataCloud.baseUrl('musicbrainz'),
+      ),
+      {
+        metadataCloud,
+        musicArtwork,
+        musicArtworkRepo,
+        dispatchLanesRepo,
+        metadataSettingsRepo,
+        metadataAddons,
+        instanceSettingsRepo,
+      },
+    ),
     artistProfile: artistProfileProvider,
     musicArtistProfilesRepo,
     musicArtwork,
@@ -303,8 +311,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     artistAlbums: createAirMetaArtistAlbums(config.metadataOrigin),
     musicCharts: charts.deezer,
     musicCountryCharts: charts.appleMusic,
-    spotifyCharts: createKworbCharts(metadataCloud),
-    musicChartSnapshotsRepo: createMusicChartSnapshotsRepo(db),
+    spotifyCharts: charts.spotify,
+    listenBrainzCharts: charts.listenBrainz,
     musicIds: createAirMetaMusicIds(metadataCloud),
     bookIds: createAirMetaBookIds(metadataCloud),
     airTimes: createTvmazeAirTimes(config.metadataOrigin),

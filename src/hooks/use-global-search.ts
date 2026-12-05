@@ -20,8 +20,8 @@ export function useGlobalSearch(
     refetchOnReconnect: false,
   })
 
-  const canEnrich =
-    visibleScope === 'media' || visibleScope === 'music' || visibleScope === 'artists' || visibleScope === 'songs'
+  // Music groups arrive with their artwork. Only screen results need a second pass for availability.
+  const canEnrich = visibleScope === 'media'
   const preview = search.data?.find((line) => line.group === visibleScope)
   const needsEnrichment =
     scope === 'all' && canEnrich && preview && 'items' in preview && preview.items.length > SEARCH_PREVIEW_LIMIT
@@ -43,12 +43,13 @@ export function useGlobalSearch(
     return lines?.find((line): line is Extract<SearchSuccess, { group: G }> => line.group === name && 'items' in line)
   }
 
-  function group<T>(name: SearchGroup, result?: { items: T[]; count: number }) {
+  function group<T>(name: SearchGroup, result?: { items: T[]; count: number; degraded?: boolean }) {
     const seen = search.data?.some((line) => line.group === name)
     const failed = requested.includes(name) && !result && Boolean(seen || search.isError)
     return {
       items: result?.items ?? [],
       count: failed ? 0 : result?.count,
+      degraded: result?.degraded,
       pending: requested.includes(name) && query.length > 0 && !seen && !search.isError,
       failed,
     }

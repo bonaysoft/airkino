@@ -43,18 +43,32 @@ export function startGlobalSearch(
     },
     people: async () => result('people', await deps.mediaProvider.searchPeople(await screenTarget(), q)),
     music: async () => {
-      const { results } = await deps.musicProvider.search(
+      const { results, degraded } = await deps.musicProvider.search(
         await musicTargets(),
         { q, page: 1, pageSize: SEARCH_PAGE_SIZE, releaseType: 'album' },
         enrichmentLimit,
         options,
       )
-      return result('music', results)
+      return { ...result('music', results), degraded }
     },
-    artists: async () =>
-      result('artists', await deps.musicProvider.searchArtists(await musicTargets(), q, enrichmentLimit, options)),
-    songs: async () =>
-      result('songs', await deps.musicProvider.searchSongs(await musicTargets(), q, enrichmentLimit, options)),
+    artists: async () => {
+      const { items, degraded } = await deps.musicProvider.searchArtists(
+        await musicTargets(),
+        q,
+        enrichmentLimit,
+        options,
+      )
+      return { ...result('artists', items), degraded }
+    },
+    songs: async () => {
+      const { items, degraded } = await deps.musicProvider.searchSongs(
+        await musicTargets(),
+        q,
+        enrichmentLimit,
+        options,
+      )
+      return { ...result('songs', items), degraded }
+    },
     books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options)).results),
     novels: async () => {
       const enabled = (await addonRecords(deps)).get('daosearch')?.enabled

@@ -1,11 +1,23 @@
-import { type MusicChartProvider, type MusicCountryChartProvider, MusicProviderError } from '@server/usecases/ports'
+import {
+  type ListenBrainzChartProvider,
+  type MusicChartProvider,
+  type MusicCountryChartProvider,
+  MusicProviderError,
+  type SpotifyChartProvider,
+} from '@server/usecases/ports'
 import type { MusicChartItem, ResourcePage } from '@shared/types'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
 
-type Source = 'deezer' | 'applemusic'
-type Chart = 'tracks' | 'albums' | 'artists' | 'new-releases'
+type Source = 'deezer' | 'applemusic' | 'spotify' | 'listenbrainz'
+type Chart = 'tracks' | 'albums' | 'artists' | 'new-releases' | 'songs'
 type Paging = { page: number; pageSize: number }
 interface ChartEntry {
+  rank: number
+  releaseDate?: string | null
+  releaseType?: MusicChartItem['releaseType']
+  standing?: MusicChartItem['standing']
+  releaseMbid?: string | null
+  listenCount?: number | null
   source: Source
   type: MusicChartItem['resourceType']
   id: string
@@ -25,7 +37,12 @@ const mbField = { track: 'recording', album: 'releaseGroup', artist: 'artist' } 
 
 function toItem(entry: ChartEntry): MusicChartItem {
   const { source, type, id, artist, musicbrainz } = entry
-  const mediaKey = `${source}:${type}:${id}`
+  const provider = source === 'spotify' ? 'kworb' : source
+  const mediaKey = `${provider}:${type}:${id}`
+  const fallbackKey =
+    source === 'listenbrainz'
+      ? `musicbrainz:${type === 'album' ? 'release' : 'recording'}:${id}`
+      : `${source}:${type}:${id}`
   const mbid = musicbrainz?.[mbField[type]]
   const title = (type === 'artist' ? artist : entry.title) ?? id
   const apple = source === 'applemusic'
@@ -33,18 +50,30 @@ function toItem(entry: ChartEntry): MusicChartItem {
   const imageUrl = /\/images\/(cover|artist)\/\//.test(entry.imageUrl ?? '') ? null : entry.imageUrl
   return {
     mediaKey,
-    provider: source,
+    provider,
+    rank: entry.rank,
+    releaseMbid: entry.releaseMbid,
+    listenCount: entry.listenCount,
     resourceType: type,
-    pageKey: mbid ? `musicbrainz:${mbType[type]}:${mbid}` : mediaKey,
+    pageKey: mbid ? `musicbrainz:${mbType[type]}:${mbid}` : fallbackKey,
     title: suffix ? title.slice(0, suffix.index) : title,
     artist: type === 'artist' ? null : artist,
     albumTitle: null,
-    releaseType: type === 'album' ? (suffix?.[1] === 'EP' ? 'ep' : suffix ? 'single' : 'album') : null,
-    releaseDate: null,
+    releaseType:
+      entry.releaseType === undefined
+        ? type === 'album'
+          ? suffix?.[1] === 'EP'
+            ? 'ep'
+            : suffix
+              ? 'single'
+              : 'album'
+          : null
+        : entry.releaseType,
+    releaseDate: entry.releaseDate ?? null,
     explicit: false,
     imageUrl: apple ? artworkAt(imageUrl, 1000) : imageUrl,
     thumbnailUrl: apple ? artworkAt(imageUrl, 400) : imageUrl,
-    standing: null,
+    standing: entry.standing ?? null,
   }
 }
 
@@ -54,6 +83,8 @@ export function createAirMetaMusicCharts(
 ): {
   deezer: MusicChartProvider
   appleMusic: MusicCountryChartProvider
+  spotify: SpotifyChartProvider
+  listenBrainz: ListenBrainzChartProvider
 } {
   async function read(source: Source, chart: Chart, selector: Record<string, string>, paging: Paging) {
     const query = new URLSearchParams({ ...selector, page: String(paging.page), pageSize: String(paging.pageSize) })
@@ -65,7 +96,7 @@ export function createAirMetaMusicCharts(
     await throwIfMetadataBusy(response, url, origin)
     if (!response.ok) {
       await response.body?.cancel()
-      const code = source === 'deezer' ? 'DEEZER_FAILED' : 'APPLE_MUSIC_FAILED'
+      const code = source === 'applemusic' ? 'APPLE_MUSIC_FAILED' : `${source.toUpperCase()}_FAILED`
       throw new MusicProviderError(`Chart could not be read (${response.status})`, 502, code)
     }
     const { items, pagination } = (await response.json()) as {
@@ -80,34 +111,20 @@ export function createAirMetaMusicCharts(
     } satisfies ResourcePage<MusicChartItem>
   }
 
-  async function chartPage(source: Source, chart: Chart, selector: Record<string, string>, paging: Paging) {
-    if (paging.pageSize <= 50) return read(source, chart, selector, paging)
-
-    // Airkino also accepts page sizes 51–60. Read the AirMeta pages that overlap that range.
-    const start = (paging.page - 1) * paging.pageSize
-    const firstPage = Math.floor(start / 50) + 1
-    const first = await read(source, chart, selector, { page: firstPage, pageSize: 50 })
-    const end = Math.min(start + paging.pageSize, first.totalResults)
-    const entries =
-      end > firstPage * 50
-        ? first.results.concat((await read(source, chart, selector, { page: firstPage + 1, pageSize: 50 })).results)
-        : first.results
-    return {
-      results: entries.slice(start % 50, (start % 50) + paging.pageSize),
-      page: paging.page,
-      totalResults: first.totalResults,
-      totalPages: Math.max(1, Math.ceil(first.totalResults / paging.pageSize)),
-    }
-  }
-
   return {
     deezer: {
-      chart: ({ kind, genreId, ...paging }) => chartPage('deezer', kind, { genre: String(genreId) }, paging),
-      newReleases: (paging) => chartPage('deezer', 'new-releases', { genre: '0' }, paging),
+      chart: ({ kind, genreId, ...paging }) => read('deezer', kind, { genre: String(genreId) }, paging),
+      newReleases: (paging) => read('deezer', 'new-releases', { genre: '0' }, paging),
+    },
+    spotify: {
+      chart: ({ country, ...paging }) => read('spotify', 'songs', { country }, paging),
+    },
+    listenBrainz: {
+      chart: ({ kind, range, ...paging }) => read('listenbrainz', kind, { range }, paging),
     },
     appleMusic: {
       chart: ({ country, kind, ...paging }) =>
-        chartPage('applemusic', kind === 'songs' ? 'tracks' : 'albums', { country: country.toLowerCase() }, paging),
+        read('applemusic', kind === 'songs' ? 'tracks' : 'albums', { country: country.toLowerCase() }, paging),
     },
   }
 }

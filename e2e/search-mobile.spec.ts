@@ -343,7 +343,7 @@ async function stubReleaseSearchApis(page: Page, getSearchGate: () => Promise<vo
 }
 
 async function startSearchCatalogs() {
-  const providers = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary']
+  const providers = ['tmdb', 'musicbrainz', 'coverartarchive', 'openlibrary', 'deezer']
   let holdBooks = () => Promise.resolve()
   const server = createServer(async (request, response) => {
     const path = new URL(request.url ?? '/', 'http://outside').pathname
@@ -361,22 +361,28 @@ async function startSearchCatalogs() {
       case '/v1/tmdb/genre/movie/list':
       case '/v1/tmdb/genre/tv/list':
         return json(200, { genres: [] })
-      case '/v1/musicbrainz/release-group':
+      case '/v1/search/albums':
         return json(200, {
-          'release-groups': [
+          items: [
             {
-              id: ALBUM_MBID,
+              releaseGroup: ALBUM_MBID,
               title: 'Kind of Blue',
-              'primary-type': 'Album',
-              'first-release-date': '1959-08-17',
-              'artist-credit': [{ name: 'Miles Davis' }],
+              primaryType: 'album',
+              firstReleaseDate: '1959-08-17',
+              secondaryTypes: [],
+              artist: 'Miles Davis',
+              artists: [],
+              imageUrl: null,
+              thumbnailUrl: null,
+              fallbackImageUrl: null,
             },
           ],
+          pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+          degraded: false,
         })
-      case '/v1/musicbrainz/artist':
-        return json(200, { artists: [] })
-      case '/v1/musicbrainz/recording':
-        return json(200, { recordings: [] })
+      case '/v1/search/artists':
+      case '/v1/search/songs':
+        return json(200, { items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 }, degraded: false })
       case '/v1/openlibrary/search.json':
         await holdBooks()
         return json(502, {})

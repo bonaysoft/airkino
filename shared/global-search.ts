@@ -124,6 +124,7 @@ function groupLine<G extends SearchGroup, S extends z.ZodType>(group: G, item: S
     group: z.literal(group),
     items: z.array(item),
     count: z.number().int().nonnegative().describe('Number of matches in this group’s first page.'),
+    degraded: z.boolean().optional(),
   })
 }
 

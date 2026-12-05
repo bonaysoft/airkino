@@ -123,14 +123,14 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
     return [query('isbn', { type: 'string', pattern: '^(?:[0-9]{9}[0-9Xx]|[0-9]{13})$' }, true), language]
   if (operationId === 'listAlbums')
     return [
-      q,
-      query('artist', { type: 'string', minLength: 1 }),
-      query('title', { type: 'string', minLength: 1 }),
+      query('q', { type: 'string', minLength: 1, maxLength: 256 }),
+      query('artist', { type: 'string', minLength: 1, maxLength: 256 }),
+      query('title', { type: 'string', minLength: 1, maxLength: 256 }),
       query('genre', { type: 'string', enum: ['rock', 'jazz', 'electronic', 'hip-hop', 'classical', 'pop', 'metal'] }),
       query('releaseType', { type: 'string', enum: ['album', 'ep', 'single'], default: 'album' }),
       query('year', { type: 'string', pattern: '^(19|20)\\d{2}$' }),
       page,
-      pageSize,
+      query('pageSize', { type: 'integer', minimum: 1, maximum: 25, default: 20 }),
     ]
   if (
     operationId === 'listBookEditions' ||
@@ -153,14 +153,15 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       query('period', { type: 'string', enum: ['day', 'week', 'month', 'year', 'all'] }),
       query('genre', { type: 'integer', enum: [0, ...MUSIC_CHART_GENRE_IDS] }),
       query('country', { type: 'string', enum: [...MUSIC_CHART_COUNTRIES] }),
-      query('snapshot', {
-        type: 'string',
-        enum: ['kept'],
-        description: 'For Deezer, Apple Music, and Spotify charts, read a kept snapshot without queuing a refresh.',
-      }),
       language,
       page,
-      pageSize,
+      query('pageSize', {
+        type: 'integer',
+        minimum: 1,
+        maximum: 60,
+        default: 20,
+        description: 'Music charts support at most 50 entries per page.',
+      }),
     ]
   if (['getMovie', 'getSeries', 'listMovieWatchLinks', 'listSeriesWatchLinks'].includes(operationId)) {
     return [language, query('watchRegion', { type: 'string', pattern: '^[A-Z]{2}$', default: 'US' })]
@@ -194,6 +195,16 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
 
 function list(name: string) {
   return { type: 'object', required: ['items'], properties: { items: { type: 'array', items: ref(name) } } }
+}
+
+function musicSearch<T extends { properties: object }>(schema: T) {
+  return {
+    ...schema,
+    properties: {
+      ...schema.properties,
+      degraded: { type: 'boolean', description: 'Some optional upstream search or artwork data could not be read.' },
+    },
+  }
 }
 
 function paginated(name: string) {
@@ -512,7 +523,7 @@ export function catalogSchemas() {
         type: { type: ['string', 'null'] },
       },
     },
-    AlbumPage: paginated('AlbumSummary'),
+    AlbumPage: musicSearch(paginated('AlbumSummary')),
     AlbumEditionReference: {
       type: 'object',
       required: ['mediaKey', 'mbid', 'title', 'date', 'country', 'status', 'barcode', 'formats'],
@@ -557,7 +568,7 @@ export function catalogSchemas() {
     },
     AlbumDiscCollection: list('MusicMedium'),
     AlbumTrackCollection: list('MusicTrack'),
-    MusicArtistSearchCollection: list('MusicArtistSearchItem'),
+    MusicArtistSearchCollection: musicSearch(list('MusicArtistSearchItem')),
     MusicArtistSearchItem: {
       type: 'object',
       additionalProperties: false,
@@ -575,7 +586,7 @@ export function catalogSchemas() {
         },
       },
     },
-    SongSearchCollection: list('SongSearchItem'),
+    SongSearchCollection: musicSearch(list('SongSearchItem')),
     SongSearchItem: {
       type: 'object',
       additionalProperties: false,
@@ -768,7 +779,7 @@ export function catalogSchemas() {
     MusicChartItem: {
       type: 'object',
       description:
-        'A Deezer, Apple Music or Spotify (kworb.net) chart entry. pageKey names its MusicBrainz recording, release group or artist when AirMeta has matched it, else its id on its source (see /music-source-items).',
+        'A Deezer, Apple Music, Spotify (kworb.net) or ListenBrainz chart entry. pageKey names its MusicBrainz recording, release group or artist when AirMeta has matched it, else its id on its source (see /music-source-items).',
       required: [
         'mediaKey',
         'provider',
@@ -788,22 +799,26 @@ export function catalogSchemas() {
       properties: {
         mediaKey: {
           type: 'string',
-          pattern: '^(deezer:(album|track|artist):\\d+|applemusic:(album|track):\\d+|kworb:track:[A-Za-z0-9]+)$',
+          pattern:
+            '^(deezer:(album|track|artist):\\d+|applemusic:(album|track):\\d+|kworb:track:[A-Za-z0-9]+|listenbrainz:(album|track):[0-9a-f-]+)$',
         },
-        provider: { type: 'string', enum: ['deezer', 'applemusic', 'kworb'] },
+        provider: { type: 'string', enum: ['deezer', 'applemusic', 'kworb', 'listenbrainz'] },
         resourceType: { type: 'string', enum: ['album', 'track', 'artist'] },
         pageKey: {
           type: 'string',
           description:
-            'The MusicBrainz key of what the entry is (a song’s recording, an album’s release group, an artist), or its source’s key while AirMeta has not matched it.',
+            'The MusicBrainz key of what the entry is (a song’s recording, an album’s release group, an artist), or its source’s key while AirMeta has not matched it. Unmatched ListenBrainz albums link to their MusicBrainz release.',
           pattern:
-            '^(musicbrainz:(recording|release-group|artist):[0-9a-f-]{36}|(deezer|applemusic):(album|track|artist):\\d+|spotify:track:[A-Za-z0-9]{22})$',
+            '^(musicbrainz:(recording|release|release-group|artist):[0-9a-f-]{36}|(deezer|applemusic):(album|track|artist):\\d+|spotify:track:[A-Za-z0-9]{22})$',
         },
         title: string,
         artist: { type: ['string', 'null'] },
         albumTitle: { type: ['string', 'null'] },
         releaseType: { type: ['string', 'null'], enum: ['album', 'ep', 'single', null] },
         releaseDate: { type: ['string', 'null'], format: 'date' },
+        rank: { type: 'integer', minimum: 1 },
+        releaseMbid: { type: ['string', 'null'], format: 'uuid' },
+        listenCount: { type: ['integer', 'null'], minimum: 0 },
         explicit: { type: 'boolean' },
         imageUrl: { type: ['string', 'null'], format: 'uri' },
         thumbnailUrl: { type: ['string', 'null'], format: 'uri' },

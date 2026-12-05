@@ -20,6 +20,6 @@ ADR 0020's other decisions stand: a page renders from one to three API calls, a 
 ## Consequences
 
 - An Airkino view of public data costs one Worker subrequest to AirMeta; the upstream budget for it is paid once for all instances.
-- Charts are composed by AirMeta (AirMeta #40) and an artist's albums with covers by AirMeta #43; the artist page moves to the latter. `music_chart_snapshots` and the `music_artworks` rows of items outside any library are to be removed; `music_artworks` rows of held items stay.
+- Charts are composed by AirMeta (AirMeta #40) and an artist's albums with covers by AirMeta #43; the artist page moves to the latter. Airkino reads charts directly from AirMeta and drops `music_chart_snapshots`. Only held items keep `music_artworks` rows.
 - `music_artist_profiles` stays until AirMeta composes artist profiles, whose fanart.tv background needs a design for keys, since fanart.tv takes the instance's own key.
 - AirMeta carries more of the product: each composed endpoint needs its own bounds, cache lifetime and behaviour when one upstream fails, recorded in AirMeta's ADRs.

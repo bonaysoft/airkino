@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryAlbums } from '@/hooks/use-music-queries'
 import { useMusicChart } from '@/hooks/use-resource-queries'
-import type { MusicChartId } from '@/lib/api'
+import { ApiError, type MusicChartId } from '@/lib/api'
 import { usePlayAlbum } from '@/routes/music'
 
 const DISCOVER_KINDS = ['all', 'albums', 'songs', 'artists'] as const
@@ -111,7 +111,11 @@ export function MusicDiscoverPage() {
   const spotify = countryChart === 'songs-country' && isSpotifyCountry(region)
   // The same read the grid makes, so the bar names the chart the grid shows, Apple's when Spotify's fails.
   const spotifyChart = useMusicChart('songs-spotify', { country: region, pageSize: GRID_SIZE }, { enabled: spotify })
-  const source = !countryChart ? 'Deezer' : spotify && !spotifyChart.error ? 'Spotify' : 'Apple Music'
+  const source = !countryChart
+    ? 'Deezer'
+    : spotify && (!spotifyChart.error || metadataBusy(spotifyChart.error))
+      ? 'Spotify'
+      : 'Apple Music'
 
   return (
     <>
@@ -310,7 +314,8 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
     { enabled: visible },
   )
   const items = query.data?.pages[0]?.results ?? []
-  if (visible && query.error && chart.fallback) return <ChartRail chart={chart.fallback} eager />
+  if (visible && query.error && chart.fallback && !metadataBusy(query.error))
+    return <ChartRail chart={chart.fallback} eager />
   if (visible && !query.isPending && !query.error && items.length === 0) return null
   const loading = !visible || query.isPending
   return (
@@ -363,10 +368,11 @@ function ChartGrid({
   const items = query.data?.pages.flatMap((page) => page.results) ?? []
   const sentinel = useRef<HTMLDivElement | null>(null)
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query
+  const busy = metadataBusy(query.error)
 
   useEffect(() => {
     const node = sentinel.current
-    if (!node || !hasNextPage) return
+    if (!node || !hasNextPage || busy) return
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry?.isIntersecting && !isFetchingNextPage) void fetchNextPage()
@@ -375,10 +381,11 @@ function ChartGrid({
     )
     observer.observe(node)
     return () => observer.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, busy])
 
   if (query.isPending) return <AlbumGridSkeleton count={18} />
-  if (query.error && fallback) return <ChartGrid chartId={fallback} kind={kind} genre={genre} country={country} />
+  if (query.error && fallback && !metadataBusy(query.error))
+    return <ChartGrid chartId={fallback} kind={kind} genre={genre} country={country} />
   if (query.error) return <ChartRetry retry={() => void query.refetch()} />
   if (items.length === 0) return <EmptyList>{t('musicDiscoverNoMatch')}</EmptyList>
   return (
@@ -393,6 +400,10 @@ function ChartGrid({
       </div>
     </>
   )
+}
+
+function metadataBusy(error: unknown) {
+  return error instanceof ApiError && error.status === 503 && error.problemType === 'metadata-busy'
 }
 
 function ChartRetry({ retry }: { retry: () => void }) {

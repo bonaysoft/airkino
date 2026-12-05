@@ -9,7 +9,6 @@ export async function readChartEntries<T>(
     language?: string
     page?: number
     pageSize?: number
-    snapshot?: 'kept'
   },
 ) {
   const page = await apiResourcePage<{ rank: number; item: T }>(

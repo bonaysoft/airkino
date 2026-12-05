@@ -478,10 +478,6 @@ const resources = {
           name: '检查追更小说',
           description: '每小时最多读一次追更小说的目录，有新章节或完本时通知追更的人。',
         },
-        'refresh-music-charts': {
-          name: '更新音乐榜单快照',
-          description: '按各榜单周期分批刷新已保存的音乐榜单及封面，浏览时直接读取本地快照。',
-        },
         'match-music': {
           name: '匹配歌单歌曲',
           description: '为待匹配的歌单歌曲识别曲目和专辑，并处理这些歌单的自动请求。',
@@ -3153,10 +3149,6 @@ const resources = {
           name: 'Check followed novels',
           description:
             "Reads each followed novel's chapters at most once an hour, and tells its followers of new chapters or that it is finished.",
-        },
-        'refresh-music-charts': {
-          name: 'Refresh music chart snapshots',
-          description: 'Refreshes kept music charts and their covers in bounded batches on each chart’s cadence.',
         },
         'match-music': {
           name: 'Match playlist songs',

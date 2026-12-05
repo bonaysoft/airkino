@@ -1,14 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  addonSources,
-  GOOGLE_BOOKS_DIRECT_API_BASE,
-  isOn,
-  LISTENBRAINZ_DIRECT_API_BASE,
-  servedByAirMeta,
-  toAddon,
-} from './metadata-addon-state'
+import { addonSources, GOOGLE_BOOKS_DIRECT_API_BASE, isOn, servedByAirMeta, toAddon } from './metadata-addon-state'
 import type { MetadataAddonRecord } from './ports'
 
 const SERVER = join(import.meta.dirname, '..')
@@ -67,7 +60,7 @@ describe('add-on state', () => {
     // A choice stored before the switch went away does not turn it off.
     expect(isOn('deezer', record('deezer', false), true)).toBe(true)
     expect(toAddon('deezer', undefined, false)).toMatchObject({ enabled: false, available: false })
-    expect(toAddon('listenbrainz', undefined, false)).toMatchObject({ enabled: true, switchable: false })
+    expect(toAddon('listenbrainz', undefined, false)).toMatchObject({ enabled: false, switchable: false })
     expect(toAddon('fanart', record('fanart', false), true)).toMatchObject({ enabled: true, switchable: false })
     expect(toAddon('bangumi', undefined, false)).toMatchObject({ enabled: false, switchable: true })
   })
@@ -102,9 +95,10 @@ describe('add-on state', () => {
     await expect(addonSources(depsWith(null, [record('googlebooks', false)]), 'googlebooks')).resolves.toBeNull()
   })
 
-  it("reads ListenBrainz's public API when AirMeta does not serve it", async () => {
-    await expect(addonSources(depsWith(null), 'listenbrainz')).resolves.toEqual({
-      listenbrainz: LISTENBRAINZ_DIRECT_API_BASE,
+  it('requires AirMeta for ListenBrainz charts [spec: music/charts-through-airmeta]', async () => {
+    await expect(addonSources(depsWith(null), 'listenbrainz')).resolves.toBeNull()
+    await expect(addonSources(depsWith(['listenbrainz']), 'listenbrainz')).resolves.toEqual({
+      listenbrainz: 'https://airmeta.test/v1/listenbrainz',
     })
   })
 

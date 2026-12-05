@@ -190,7 +190,13 @@ describe('global search palette', () => {
     expect(failed.closest('[cmdk-group]')).toHaveTextContent('Books')
 
     sendLine({ group: 'people', items: [person(137427, 'Denis Villeneuve')], count: 1 })
-    for (const group of SEARCH_GROUPS.filter((group) => !['media', 'people', 'books'].includes(group))) {
+    sendLine({
+      group: 'music',
+      items: [1, 2, 3, 4, 5].map((i) => album(`mbid-${i}`, `Dune album ${i}`)),
+      count: 5,
+      degraded: true,
+    })
+    for (const group of SEARCH_GROUPS.filter((group) => !['media', 'people', 'music', 'books'].includes(group))) {
       sendLine({ group, items: [], count: 0 })
     }
     endStream()
@@ -201,6 +207,7 @@ describe('global search palette', () => {
       fireEvent.click(tab)
       expect(tab).toHaveAttribute('aria-pressed', 'true')
       if (label.source === '^People') expect(within(list).getByText('Denis Villeneuve')).toBeVisible()
+      if (label.source === '^Music') expect(within(list).getByText('Dune album 5')).toBeVisible()
       if (label.source === '^Books') expect(within(list).getByText("Couldn't load")).toBeVisible()
     }
     expect(requested).toEqual(['?q=dune&scope=all&language=en-US', '?q=dune&scope=media&language=en-US'])

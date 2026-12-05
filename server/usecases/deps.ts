@@ -44,6 +44,7 @@ import type {
   LibraryEntryImporter,
   LibraryRepo,
   Licensing,
+  ListenBrainzChartProvider,
   MediaFilesRepo,
   MediaProvider,
   MediaSegmentsGateway,
@@ -59,7 +60,6 @@ import type {
   MusicArtworkProvider,
   MusicArtworkRepo,
   MusicChartProvider,
-  MusicChartSnapshotsRepo,
   MusicCollectionsRepo,
   MusicCountryChartProvider,
   MusicDownloadKeysRepo,
@@ -202,15 +202,14 @@ export interface Deps {
   musicArtwork?: MusicArtworkProvider
   /** Kept album covers and artist photos, keyed by subject key. */
   musicArtworkRepo?: MusicArtworkRepo
-  /** Deezer's music charts, read through AirMeta. */
   artistAlbums?: ArtistAlbumsProvider
+  /** Deezer's music charts, read through AirMeta. */
   musicCharts?: MusicChartProvider
   /** Apple Music's country charts, read through AirMeta. */
   musicCountryCharts?: MusicCountryChartProvider
   /** Spotify's country song charts from kworb.net, read through AirMeta. */
   spotifyCharts?: SpotifyChartProvider
-  /** Kept music chart snapshots in D1, refreshed in the background. */
-  musicChartSnapshotsRepo?: MusicChartSnapshotsRepo
+  listenBrainzCharts?: ListenBrainzChartProvider
   /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
   musicIds?: MusicIdMap
   /** AirMeta's map of ISBNs and Douban books to Open Library works. */

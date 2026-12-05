@@ -3624,7 +3624,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 256
             }
           },
           {
@@ -3633,7 +3633,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 256
             }
           },
           {
@@ -3642,7 +3643,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 256
             }
           },
           {
@@ -3702,7 +3704,7 @@
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 60,
+              "maximum": 25,
               "default": 20
             }
           }
@@ -5183,18 +5185,6 @@
             }
           },
           {
-            "name": "snapshot",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "kept"
-              ],
-              "description": "For Deezer, Apple Music, and Spotify charts, read a kept snapshot without queuing a refresh."
-            }
-          },
-          {
             "name": "language",
             "in": "query",
             "required": false,
@@ -5222,7 +5212,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 60,
-              "default": 20
+              "default": 20,
+              "description": "Music charts support at most 50 entries per page."
             }
           }
         ],
@@ -25838,6 +25829,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -25909,6 +25903,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26148,6 +26145,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26232,6 +26232,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26347,6 +26350,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26470,6 +26476,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26581,6 +26590,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -28071,6 +28083,10 @@
                 "minimum": 0
               }
             }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Some optional upstream search or artwork data could not be read."
           }
         }
       },
@@ -28319,6 +28335,10 @@
             "items": {
               "$ref": "#/components/schemas/MusicArtistSearchItem"
             }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Some optional upstream search or artwork data could not be read."
           }
         }
       },
@@ -28380,6 +28400,10 @@
             "items": {
               "$ref": "#/components/schemas/SongSearchItem"
             }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Some optional upstream search or artwork data could not be read."
           }
         }
       },
@@ -29010,7 +29034,7 @@
       },
       "MusicChartItem": {
         "type": "object",
-        "description": "A Deezer, Apple Music or Spotify (kworb.net) chart entry. pageKey names its MusicBrainz recording, release group or artist when AirMeta has matched it, else its id on its source (see /music-source-items).",
+        "description": "A Deezer, Apple Music, Spotify (kworb.net) or ListenBrainz chart entry. pageKey names its MusicBrainz recording, release group or artist when AirMeta has matched it, else its id on its source (see /music-source-items).",
         "required": [
           "mediaKey",
           "provider",
@@ -29030,14 +29054,15 @@
         "properties": {
           "mediaKey": {
             "type": "string",
-            "pattern": "^(deezer:(album|track|artist):\\d+|applemusic:(album|track):\\d+|kworb:track:[A-Za-z0-9]+)$"
+            "pattern": "^(deezer:(album|track|artist):\\d+|applemusic:(album|track):\\d+|kworb:track:[A-Za-z0-9]+|listenbrainz:(album|track):[0-9a-f-]+)$"
           },
           "provider": {
             "type": "string",
             "enum": [
               "deezer",
               "applemusic",
-              "kworb"
+              "kworb",
+              "listenbrainz"
             ]
           },
           "resourceType": {
@@ -29050,8 +29075,8 @@
           },
           "pageKey": {
             "type": "string",
-            "description": "The MusicBrainz key of what the entry is (a song’s recording, an album’s release group, an artist), or its source’s key while AirMeta has not matched it.",
-            "pattern": "^(musicbrainz:(recording|release-group|artist):[0-9a-f-]{36}|(deezer|applemusic):(album|track|artist):\\d+|spotify:track:[A-Za-z0-9]{22})$"
+            "description": "The MusicBrainz key of what the entry is (a song’s recording, an album’s release group, an artist), or its source’s key while AirMeta has not matched it. Unmatched ListenBrainz albums link to their MusicBrainz release.",
+            "pattern": "^(musicbrainz:(recording|release|release-group|artist):[0-9a-f-]{36}|(deezer|applemusic):(album|track|artist):\\d+|spotify:track:[A-Za-z0-9]{22})$"
           },
           "title": {
             "type": "string"
@@ -29086,6 +29111,24 @@
               "null"
             ],
             "format": "date"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "releaseMbid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "listenCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
           },
           "explicit": {
             "type": "boolean"

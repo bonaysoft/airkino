@@ -15,7 +15,6 @@ import { backfillMediaFiles } from './usecases/media-files'
 import { backfillMediaServerCatalog } from './usecases/media-server'
 import { purgeRemovedMembers } from './usecases/members'
 import { refreshLibraryMetadata } from './usecases/metadata'
-import { refreshMusicChartSnapshots } from './usecases/music-charts'
 import { backfillMusicFiles } from './usecases/music-files'
 import { matchMusicTracks } from './usecases/music-matching'
 import { checkInstanceHealth, deliverDueNotifications } from './usecases/notifications'
@@ -38,7 +37,6 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'reroute-downloads': ({ deps, env }) => rerouteQueuedDownloads(deps, env),
   'match-music': ({ deps }) => matchMusicTracks(deps),
   'check-followed-novels': ({ deps, env }) => checkFollowedNovels(deps, env.PUBLIC_APP_ORIGIN),
-  'refresh-music-charts': ({ deps }) => refreshMusicChartSnapshots(deps),
   'purge-removed-members': ({ deps }) => purgeRemovedMembers(deps, Date.now()),
   'recover-connector-syncs': ({ deps }) => recoverQueuedConnectorSyncJobs(deps),
   'sync-connectors': ({ deps, env }) => syncEnabledConnectors(deps, env),

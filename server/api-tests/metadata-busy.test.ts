@@ -93,25 +93,38 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     { path: 'songs-spotify/entries?country=us', provider: 'kworb' },
   ])('backs off when AirMeta refuses a $provider chart read', async ({ path, provider }) => {
     const cookie = await signInMember()
-    const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
+    const fetch = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
       if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: provider }] })
-      if (provider === 'kworb') {
-        expect(url.pathname).toBe('/v1/batch')
-        expect(init?.body).toContain('/v1/kworb/')
-      } else {
-        expect(url.pathname).toBe(`/v1/charts/${provider}/tracks`)
-      }
+      const chart = provider === 'kworb' ? 'spotify/songs' : `${provider}/tracks`
+      expect(url.pathname).toBe(`/v1/charts/${chart}`)
       return new Response(null, { status: 429, headers: { 'Retry-After': '35' } })
     })
     vi.stubGlobal('fetch', fetch)
 
     const response = await request(`/api/charts/${path}`, cookie)
-    expect(response.status).toBe(502)
-    expect(fetch).toHaveBeenCalled()
-    const reads = fetch.mock.calls.length
-    expect((await request(`/api/charts/${path}`, cookie)).status).toBe(502)
-    expect(fetch).toHaveBeenCalledTimes(reads)
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('35')
+    expect(fetch.mock.calls.filter(([input]) => new URL(input).pathname.startsWith('/v1/charts/'))).toHaveLength(1)
+  })
+
+  it('returns metadata-busy and records the cooldown for an admin chart sample', async () => {
+    const cookie = await signInMember('admin')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(input.toString())
+        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'deezer' }] })
+        expect(url.pathname).toBe('/v1/charts/deezer/albums')
+        return new Response(null, { status: 429, headers: { 'Retry-After': '35' } })
+      }),
+    )
+    const response = await request('/api/metadata/samples/deezer', cookie)
+    expect(response.status).toBe(503)
+    expect(response.headers.get('Retry-After')).toBe('35')
+    expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
+    const deps = { instanceSettingsRepo: createInstanceSettingsRepo(createDb(env)) }
+    expect(await metadataCooldownUntil(deps, Date.now())).toBeGreaterThan(Date.now())
   })
 
   it('tells the member metadata is busy, with when to try again, after asking AirMeta once', async () => {

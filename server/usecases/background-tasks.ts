@@ -13,7 +13,6 @@ type TaskDefinition<Step extends string> = {
   canRunManually: boolean
   frequent?: readonly Step[]
   maintenance?: readonly Step[]
-  directSchedule?: boolean
   maintenanceRunKey?: string
 }
 
@@ -38,13 +37,6 @@ const tasks = {
     area: 'discovery',
     canRunManually: true,
     frequent: ['check-followed-novels'],
-  },
-  // The Worker checks for due charts directly, so an idle pass does not claim a task.
-  'refresh-music-charts': {
-    area: 'discovery',
-    canRunManually: true,
-    frequent: ['refresh-music-charts'],
-    directSchedule: true,
   },
   'deliver-notifications': {
     area: 'system',
@@ -112,7 +104,6 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'rebuild-collections',
   'match-music',
   'check-followed-novels',
-  'refresh-music-charts',
   'sync-connectors',
   'sync-import-lists',
   'backfill-media-files',
@@ -244,7 +235,6 @@ export async function runCronTasks(
     }
   }
   for (const [taskId, task] of definitions) {
-    if (task.directSchedule) continue
     const maintenanceKey = task.maintenanceRunKey ?? taskId
     const previousRunId = cadence === 'frequent' && !task.frequent ? deferred.get(maintenanceKey) : undefined
     const mode = previousRunId ? 'maintenance' : cadence

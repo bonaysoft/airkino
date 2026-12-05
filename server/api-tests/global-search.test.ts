@@ -59,7 +59,7 @@ const tmdbSearch = {
 }
 
 it('contacts only the selected catalog and its dependencies [spec: search/scope-only]', async () => {
-  const { reads, batches } = stubCatalogs()
+  const { reads } = stubCatalogs()
   const availabilityStatements: string[] = []
   const response = await search('media', { statements: availabilityStatements })
   expect(response.status).toBe(200)
@@ -76,14 +76,13 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
 
   for (const [scope, upstream] of [
     ['people', ['/v1/tmdb/search/person']],
-    ['music', ['/v1/providers', '/v1/musicbrainz/release-group', '/v1/batch']],
+    ['music', ['/v1/providers', '/v1/search/albums']],
     ['books', ['/v1/providers', '/v1/openlibrary/search.json']],
   ] as const) {
     resetMetadataCloudListings()
     expect(await readGroups(await search(scope))).toMatchObject([{ group: scope, items: expect.any(Array) }])
     expect(reads.splice(0).sort()).toEqual([...upstream].sort())
   }
-  expect(batches.splice(0).map((batch) => batch.length)).toEqual([6])
 
   resetMetadataCloudListings()
   const statements: string[] = []
@@ -95,30 +94,32 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   expect(media && 'items' in media && media.items[0]).not.toHaveProperty('held')
   expect(statements.some((sql) => sql.includes('from "media_files"'))).toBe(false)
   expect(reads.sort()).toEqual([
-    '/v1/batch',
-    '/v1/batch',
-    '/v1/musicbrainz/recording',
-    '/v1/musicbrainz/release-group',
     '/v1/openlibrary/search.json',
     '/v1/providers',
+    '/v1/search/albums',
+    '/v1/search/songs',
     '/v1/tmdb/search/multi',
   ])
-  expect(batches.flat().some((path) => path.includes('search/artist?'))).toBe(false)
 })
 
-it('searches every group with shared reference reads and one artwork batch per music group', async () => {
-  const { reads, batches } = stubCatalogs(undefined, 20)
+it('searches every group with shared reference reads and one composed read per music group', async () => {
+  const { reads } = stubCatalogs(undefined, 20)
   const groups = await readGroups(await search('all'))
   expect(groups.map((line) => line.group).sort()).toEqual([...SEARCH_GROUPS].sort())
   expect(groups.every((line) => 'items' in line)).toBe(true)
   for (const group of ['music', 'artists', 'songs']) {
     expect(groups.find((line) => line.group === group)).toMatchObject({
       count: 20,
+      degraded: true,
       items: Array(20).fill(expect.any(Object)),
     })
   }
-  expect(batches.map((batch) => batch.length)).toEqual([4, 4, 4])
-  expect(batches.flat().filter((path) => path.includes('search/artist?'))).toHaveLength(4)
+  expect(reads.filter((path) => path.startsWith('/v1/search/')).sort()).toEqual([
+    '/v1/search/albums',
+    '/v1/search/artists',
+    '/v1/search/songs',
+  ])
+  expect(reads).not.toContain('/v1/batch')
   expect(reads.filter((path) => path === '/v1/providers')).toHaveLength(1)
   for (const kind of ['movie', 'tv']) {
     expect(reads.filter((path) => path === `/v1/tmdb/genre/${kind}/list`)).toHaveLength(1)
@@ -159,7 +160,7 @@ it('records the longest cooldown once when multiple catalog reads are busy', asy
   stubCatalogs((path) => {
     if (path === '/v1/tmdb/search/multi') return new Response(null, { status: 429, headers: { 'Retry-After': '90' } })
     if (path === '/v1/tmdb/search/person') return new Response(null, { status: 429, headers: { 'Retry-After': '120' } })
-    if (path === '/v1/batch') return new Response(null, { status: 429, headers: { 'Retry-After': '180' } })
+    if (path === '/v1/search/albums') return new Response(null, { status: 429, headers: { 'Retry-After': '180' } })
   })
   const statements: string[] = []
   const now = Date.now()
@@ -168,6 +169,7 @@ it('records the longest cooldown once when multiple catalog reads are busy', asy
     expect.arrayContaining([
       { group: 'media', failed: true },
       { group: 'people', failed: true },
+      { group: 'music', failed: true },
     ]),
   )
   expect(statements.filter((sql) => sql.startsWith('insert into "instance_settings"'))).toHaveLength(1)
@@ -179,17 +181,20 @@ it('records the longest cooldown once when multiple catalog reads are busy', asy
 
 function stubCatalogs(override?: (path: string) => Response | undefined, rowCount = 6) {
   const reads: string[] = []
-  const batches: string[][] = []
   const mbid = (id: number) => `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`
   const albums = Array.from({ length: rowCount }, (_, i) => ({
-    id: mbid(i + 1),
+    releaseGroup: mbid(i + 1),
     title: `Album ${i}`,
-    'primary-type': 'Album',
-    'artist-credit': [{ name: 'Example' }],
+    primaryType: 'album',
+    secondaryTypes: [],
+    firstReleaseDate: '2020',
+    artists: [{ name: 'Example', mbid: mbid(999) }],
+    artist: 'Example',
+    imageUrl: 'https://img.test/cover.jpg',
   }))
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: string | URL, init?: RequestInit) => {
+    vi.fn(async (input: string | URL) => {
       const path = new URL(input.toString()).pathname
       reads.push(path)
       const response = override?.(path)
@@ -210,34 +215,46 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
           return Response.json({ genres: [{ id: 12, name: 'Adventure' }] })
         case '/v1/tmdb/search/person':
           return Response.json({ results: [] })
-        case '/v1/musicbrainz/release-group':
-          return Response.json({ 'release-groups': albums })
-        case '/v1/musicbrainz/artist':
-          return Response.json({ artists: albums.map((album) => ({ id: album.id, name: album.title })) })
-        case '/v1/musicbrainz/recording':
+        case '/v1/search/albums':
           return Response.json({
-            recordings: albums.map((album) => ({
-              id: album.id,
+            items: albums,
+            degraded: true,
+            pagination: { page: 1, total: rowCount, totalPages: 1 },
+          })
+        case '/v1/search/artists':
+          return Response.json({
+            degraded: true,
+            items: albums.map((album) => ({
+              mbid: album.releaseGroup,
+              name: album.title,
+              imageUrl: album.imageUrl,
+              type: null,
+              country: null,
+              disambiguation: null,
+            })),
+          })
+        case '/v1/search/songs':
+          return Response.json({
+            degraded: true,
+            items: albums.map((album) => ({
+              recording: album.releaseGroup,
               title: album.title,
-              'artist-credit': [{ name: 'Example' }],
-              releases: [{ id: album.id, title: album.title, 'release-group': album }],
+              artists: album.artists,
+              imageUrl: album.imageUrl,
+              length: null,
+              disambiguation: null,
+              album: { ...album, year: null },
             })),
           })
         case '/v1/openlibrary/search.json':
           return Response.json({ numFound: 0, docs: [] })
-        case '/v1/batch': {
-          const { requests } = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
-          batches.push(requests.map((read) => read.path))
-          // A miss in the advanced album search must not trigger another batch.
-          return Response.json({ responses: requests.map(() => ({ status: 200, body: { data: [] } })) })
-        }
         default:
           throw new Error(`Unexpected upstream request ${path}`)
       }
     }),
   )
 
-  return { reads, batches }
+  return { reads }
 }
 
 async function readGroups(response: Response) {

@@ -64,23 +64,43 @@ describe('AirMeta charts', () => {
     )
   })
 
-  it('joins two upstream pages when an Airkino page needs more than 50 rows', async () => {
-    const fetch = vi.fn(async (url: URL) => {
-      const page = Number(url.searchParams.get('page'))
-      return Response.json({
-        items: Array.from({ length: 50 }, (_, index) => ({ ...artist, id: String((page - 1) * 50 + index + 1) })),
-        pagination: { page, pageSize: 50, total: 100, totalPages: 2 },
-      })
+  it('reads Spotify standings and ListenBrainz releases with one request per list', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        items: [
+          { ...artist, source: 'spotify', type: 'track', standing: { days: 2 }, musicbrainz: null },
+          {
+            ...artist,
+            source: 'listenbrainz',
+            type: 'album',
+            musicbrainz: null,
+            releaseDate: '2025-03-01',
+            releaseType: 'ep',
+            releaseMbid: '399',
+            listenCount: 24,
+          },
+        ],
+        pagination: { page: 1, total: 2, totalPages: 1 },
+      }),
+    )
+    const { spotify, listenBrainz } = createAirMetaMusicCharts(origin, fetch)
+    expect(await spotify.chart({ country: 'jp', page: 1, pageSize: 20 })).toMatchObject({
+      results: [
+        { rank: 1, mediaKey: 'kworb:track:399', pageKey: 'spotify:track:399', standing: { days: 2 } },
+        {
+          pageKey: 'musicbrainz:release:399',
+          releaseDate: '2025-03-01',
+          releaseType: 'ep',
+          releaseMbid: '399',
+          listenCount: 24,
+        },
+      ],
     })
-    const { deezer } = createAirMetaMusicCharts(origin, fetch as typeof globalThis.fetch)
-    const first = await deezer.chart({ kind: 'artists', genreId: 0, page: 1, pageSize: 60 })
-    const second = await deezer.chart({ kind: 'artists', genreId: 0, page: 2, pageSize: 60 })
-    expect(first.results).toHaveLength(60)
-    expect(first.results.at(-1)?.mediaKey).toBe('deezer:artist:60')
-    expect(second.results).toHaveLength(40)
-    expect(second.results[0]?.mediaKey).toBe('deezer:artist:61')
-    expect(second.totalPages).toBe(2)
-    expect(fetch).toHaveBeenCalledTimes(3)
+    await listenBrainz.chart({ range: 'all_time', kind: 'albums', page: 1, pageSize: 20 })
+    expect(fetch.mock.calls).toEqual([
+      [new URL('/v1/charts/spotify/songs?country=jp&page=1&pageSize=20', origin), expect.any(Object)],
+      [new URL('/v1/charts/listenbrainz/albums?range=all_time&page=1&pageSize=20', origin), expect.any(Object)],
+    ])
   })
 
   it('maps Apple album names and Deezer placeholders', async () => {
