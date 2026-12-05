@@ -62,6 +62,5 @@ export function useGlobalSearch(
     artists: group('artists', findResult('artists')),
     songs: group('songs', findResult('songs')),
     books: group('books', findResult('books')),
-    novels: group('novels', findResult('novels')),
   }
 }

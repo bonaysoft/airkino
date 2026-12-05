@@ -46,18 +46,11 @@ async function signIn(role: 'admin' | 'user'): Promise<string> {
 }
 
 describe('Admin › Metadata', () => {
-  it('uses AirMeta for novels without per-platform sources or a local key', async () => {
+  it('lists AirMeta without per-platform sources and refuses the retired web novel add-ons', async () => {
     const cookie = await signIn('admin')
-    const member = await signIn('user')
-    let servesCatalogue = true
-    const outgoing = vi.fn<typeof fetch>(async (url, options) => {
-      if (String(url) === `${cloudEnv.AIRMETA_ORIGIN}/v1/providers`) {
-        const ids = servesCatalogue ? ['novels', 'qidian', 'jjwxc', 'daosearch'] : ['qidian', 'jjwxc', 'daosearch']
-        return Response.json({ providers: ids.map((id) => ({ id })) })
-      }
-      expect(String(url)).toBe(`${cloudEnv.AIRMETA_ORIGIN}/v1/novels/qidian/genres`)
-      expect(new Headers(options?.headers).get('Authorization')).toBeNull()
-      return Response.json({ items: [{ zh: '玄幻', en: 'Fantasy' }] })
+    const outgoing = vi.fn<typeof fetch>(async (url) => {
+      expect(String(url)).toBe(`${cloudEnv.AIRMETA_ORIGIN}/v1/providers`)
+      return Response.json({ providers: ['tmdb', 'qidian', 'jjwxc', 'daosearch'].map((id) => ({ id })) })
     })
     vi.stubGlobal('fetch', outgoing)
 
@@ -73,21 +66,6 @@ describe('Admin › Metadata', () => {
       })
       expect(refused.status).toBe(422)
     }
-    expect(await (await request('/api/config', { cookie: member })).json()).toMatchObject({ novelsEnabled: true })
-    const genres = await request('/api/catalog/novel-genres?platform=qidian', { cookie: member })
-    expect(genres.status).toBe(200)
-    expect(await genres.json()).toEqual({ available: true, items: [{ zh: '玄幻', en: 'Fantasy' }] })
-    expect((await request('/api/catalog/novel-genres?platform=qidian')).status).toBe(401)
-
-    servesCatalogue = false
-    resetMetadataCloudListings()
-    expect(await (await request('/api/catalog/novel-genres?platform=qidian', { cookie: member })).json()).toEqual({
-      available: false,
-      items: [],
-    })
-    expect(await (await request('/api/config', { cookie: member })).json()).toMatchObject({ novelsEnabled: false })
-    expect((await request('/api/catalog/novel-charts/qidian-monthly-tickets', { cookie: member })).status).toBe(503)
-    expect((await request('/api/catalog/novels?q=test', { cookie: member })).status).toBe(503)
   })
 
   it('keeps the extra sources and preferences, and only administrators reach them', async () => {

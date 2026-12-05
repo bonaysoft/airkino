@@ -32,7 +32,6 @@ import {
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
-  NOVEL_PLATFORMS,
   REJECTION_REASONS,
   REQUEST_LIST_GROUPS,
   REQUEST_STAGES,
@@ -139,7 +138,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       {
         name: 'subscriptions',
         description:
-          "The caller's follows of artists, authors, series and web novels (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under never-get, approval and the weekly quota; a web novel is only told of. Ending a follow withdraws its requests that have not started downloading.",
+          "The caller's follows of artists, authors and series (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under never-get, approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading.",
       },
       {
         name: 'app-passwords',
@@ -1188,7 +1187,7 @@ function sessionQueryParameters(operationId: string): object[] {
       language,
       queryParameter('kind', {
         type: 'string',
-        enum: ['all', 'movie', 'tv', 'music', 'book', 'novel'],
+        enum: ['all', 'movie', 'tv', 'music', 'book'],
         default: 'all',
       }),
       queryParameter('status', { type: 'string', enum: ['all', 'saved', 'unwatched', 'watched'], default: 'all' }),
@@ -2122,7 +2121,7 @@ function schemas() {
       properties: {
         mediaKey: { type: 'string' },
         id: { type: ['integer', 'null'] },
-        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book', 'novel'] },
+        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book'] },
         savedAt: nullableDateTime,
         watchedAt: nullableDateTime,
         updatedAt: dateTime,
@@ -2149,19 +2148,6 @@ function schemas() {
               },
             },
             firstPublishYear: { type: ['integer', 'null'] },
-          },
-        },
-        {
-          type: 'object',
-          required: ['kind', 'title', 'coverUrl', 'author', 'platform', 'status'],
-          properties: {
-            kind: { const: 'novel' },
-            title: { type: 'string' },
-            coverUrl: nullableString,
-            author: { type: 'string' },
-            platform: { type: 'string', enum: [...NOVEL_PLATFORMS] },
-            status: { type: ['string', 'null'], enum: ['serializing', 'finished', null] },
-            attributionUrl: { type: 'string' },
           },
         },
       ],
@@ -2254,7 +2240,7 @@ function schemas() {
       required: ['mediaKey', 'kind'],
       properties: {
         mediaKey: { type: 'string' },
-        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book', 'novel'] },
+        kind: { type: 'string', enum: ['movie', 'tv', 'music', 'book'] },
       },
     },
     MusicCollection: {
@@ -2932,9 +2918,8 @@ function schemas() {
     AppRuntimeConfig: {
       type: 'object',
       additionalProperties: false,
-      required: ['tmdb', 'musicbrainz', 'openlibrary', 'novelsEnabled'],
+      required: ['tmdb', 'musicbrainz', 'openlibrary'],
       properties: {
-        novelsEnabled: { type: 'boolean' },
         tmdb: {
           type: 'object',
           additionalProperties: false,
@@ -5518,7 +5503,7 @@ function schemas() {
     Subscription: {
       type: 'object',
       additionalProperties: false,
-      description: 'An artist, an author, a series or a web novel the caller follows for its new works.',
+      description: 'An artist, an author or a series the caller follows for its new works.',
       required: [
         'id',
         'subject',
@@ -5554,16 +5539,16 @@ function schemas() {
           description: 'An author follow: the formats each book is got in.',
         },
         title: { type: 'string' },
-        subtitle: { ...nullableString, description: "A web novel's author." },
+        subtitle: nullableString,
         imageUrl: { type: ['string', 'null'], format: 'uri' },
         newCount: {
           type: 'integer',
           minimum: 0,
-          description: "New works (a web novel's chapters) since the caller last looked.",
+          description: 'New works since the caller last looked.',
         },
         endedAt: {
           ...nullableDateTime,
-          description: 'When the subject ended (a web novel turned finished), which ended the follow.',
+          description: 'When the follow ended; null while it is followed.',
         },
         createdAt: dateTime,
       },
@@ -7111,7 +7096,7 @@ function subscriptionPaths() {
     in: 'path',
     required: true,
     description:
-      'The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, `tmdb:tv:*`, or a web novel.',
+      'The followed media key: `musicbrainz:artist:*`, `openlibrary:author:*`, `doubanbook:author:*`, or `tmdb:tv:*`.',
     schema: { type: 'string', minLength: 1, maxLength: 300 },
   }
   const common = { tags: ['subscriptions'], security: sessionSecurity }
@@ -7141,7 +7126,7 @@ function subscriptionPaths() {
       put: {
         ...common,
         operationId: 'replaceSubscription',
-        summary: 'Follow an artist, an author, a series or a web novel, or change how it is followed',
+        summary: 'Follow an artist, an author or a series, or change how it is followed',
         parameters: [...parameters, subjectKey],
         requestBody: { ...input, required: false },
         responses: { '200': success('#/components/schemas/Subscription'), ...errors },

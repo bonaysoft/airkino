@@ -1,13 +1,11 @@
 import { SEARCH_PREVIEW_LIMIT, type SearchGroup, searchGroupsFor } from '@shared/global-search'
 import { buildTmdbMediaKey } from '@shared/media-key'
-import { novelPath } from '@shared/novels'
 import type {
   BookSearchItem,
   MediaSearchItem,
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
   MusicSongSearchItem,
-  NovelSearchItem,
   PersonSearchItem,
   RequestKind,
 } from '@shared/types'
@@ -21,7 +19,6 @@ import { toast } from 'sonner'
 import { type NavigationItem, visibleNavigationGroups } from '@/components/app-shell/navigation'
 import { bookPath } from '@/components/books/book-format'
 import { albumPath, artistPath, songPath } from '@/components/music/music-format'
-import { NovelAttribution } from '@/components/novels/novel-attribution'
 import { quotaRefusal } from '@/components/requests/request-status'
 import {
   Command,
@@ -33,7 +30,6 @@ import {
 } from '@/components/ui/command'
 import { Kbd } from '@/components/ui/kbd'
 import { useAuth } from '@/contexts/auth'
-import { useAppRuntimeConfig } from '@/hooks/use-admin-queries'
 import { useGlobalSearch } from '@/hooks/use-global-search'
 import { useCreateRequest } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
@@ -53,7 +49,6 @@ interface ResultRow {
   /** A poster is 2:3, an album cover square, a person's portrait round. */
   shape: 'poster' | 'square' | 'round'
   /** Whether the library holds it, for films and series. */
-  attributionUrl?: string
   held?: boolean
   /** What a chooser hands over; null for a result that cannot be requested, such as a person. */
   item: PickedItem | null
@@ -78,7 +73,7 @@ export function shortcutLabel() {
   return /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'
 }
 
-/** The ⌘K palette: one search over film & TV, music, books and novels, plus page jumps. */
+/** The ⌘K palette: one search over film & TV, music and books, plus page jumps. */
 export function SearchPalette({
   open,
   onOpenChange,
@@ -110,9 +105,8 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const [value, setValue] = useState('')
   const [selected, setSelected] = useState('')
   const [scope, setScope] = useState<PaletteScope>('all')
-  const novelsEnabled = useAppRuntimeConfig().data?.novelsEnabled === true
   const searchScope = pick ? 'pick' : 'all'
-  const groups = searchGroupsFor(searchScope).filter((group) => group !== 'novels' || novelsEnabled)
+  const groups = searchGroupsFor(searchScope)
   const scopes: PaletteScope[] = ['all', ...groups]
   const [recent, setRecent] = useState(readRecentSearches)
   const create = useCreateRequest()
@@ -122,7 +116,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const settled = query === typed
   const results = useGlobalSearch(settled ? query : '', getTmdbLanguage(i18n.language), searchScope, scope)
   const shownRows = <T,>(items: T[]) => (scope === 'all' ? items.slice(0, SEARCH_PREVIEW_LIMIT) : items)
-  const pages = pick ? [] : visibleNavigationGroups(isAdmin, novelsEnabled).flatMap((group) => group.items)
+  const pages = pick ? [] : visibleNavigationGroups(isAdmin).flatMap((group) => group.items)
   const actionLabel = pick ? t('requestPickerSelect') : t('searchHintOpen')
 
   function openAndRemember(open: () => void) {
@@ -182,9 +176,8 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
         artists: shownRows(results.artists.items).map((item) => artistRow(item, t, navigate)),
         songs: shownRows(results.songs.items).map((item) => songRow(item, navigate)),
         books: shownRows(results.books.items).map((item) => bookRow(item, t, navigate)),
-        novels: shownRows(results.novels.items).map((item) => novelRow(item, t, navigate)),
       }
-    : { media: [], people: [], music: [], artists: [], songs: [], books: [], novels: [] }
+    : { media: [], people: [], music: [], artists: [], songs: [], books: [] }
   const count = (option: PaletteScope) => {
     if (option !== 'all') return results[option].count
     if (groups.every((group) => !results[group].pending)) {
@@ -214,7 +207,6 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
     artists: t('musicViewArtists'),
     songs: t('musicViewSongs'),
     books: t('books'),
-    novels: t('novels'),
   }
   const scopeLabels: Record<PaletteScope, string> = { all: t('all'), ...groupLabels }
 
@@ -431,7 +423,7 @@ function ResultItem({
             row.shape === 'round' && 'size-11 rounded-full',
           )}
         >
-          {/* Some image hosts, such as 晋江's, refuse an image asked for from another site's page. */}
+          {/* Some image hosts refuse an image asked for from another site's page. */}
           {row.imageUrl ? (
             <img src={row.imageUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
           ) : null}
@@ -452,8 +444,6 @@ function ResultItem({
           >
             {t('titleGet')}
           </button>
-        ) : row.attributionUrl ? (
-          <NovelAttribution href={row.attributionUrl} />
         ) : row.held === undefined ? undefined : (
           <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-[12px] text-ink-2">
             <i aria-hidden="true" className={cn('size-1.5 rounded-full', row.held ? 'bg-ready' : 'bg-ink-3')} />
@@ -582,19 +572,6 @@ function bookRow(item: BookSearchItem, t: Translate, navigate: Navigate): Result
     shape: 'poster',
     item: { mediaKey: item.mediaKey, kind: 'book', title: item.title },
     open: () => navigate(bookPath(item.mediaKey)),
-  }
-}
-
-function novelRow(item: NovelSearchItem, t: Translate, navigate: Navigate): ResultRow {
-  return {
-    key: `novels:${item.mediaKey}`,
-    attributionUrl: item.attributionUrl,
-    title: item.title,
-    meta: joinMeta(t(`novelPlatform.${item.platform}`), item.author),
-    imageUrl: item.coverUrl,
-    shape: 'poster',
-    item: null,
-    open: () => navigate(novelPath(item.mediaKey)),
   }
 }
 

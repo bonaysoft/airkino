@@ -1,8 +1,6 @@
 import type { Env } from '@server/env'
 import { bookWork } from '@server/test-support/composed-books'
 import type { Deps } from '@server/usecases/deps'
-import { NovelProviderError } from '@server/usecases/ports'
-import { MetadataBusyError } from '@server/usecases/resource-errors'
 import type { BookDetails, MediaDetails, MusicAlbumDetails, MusicAlbumSearchItem } from '@shared/types'
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +9,6 @@ import { registerChartRoutes } from './charts'
 import type { AppEnv } from './context'
 import { registerMediaRoutes } from './media'
 import { registerMusicRoutes } from './music'
-import { registerNovelRoutes } from './novels'
 import { normalizeProblemMiddleware, requestBoundaryMiddleware } from './protocol'
 import { registerResourceApiRoutes } from './resource-api'
 
@@ -126,19 +123,7 @@ const albumDetails: MusicAlbumDetails = {
   ],
 }
 
-function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>> = {}) {
-  const novelCatalogue = {
-    chart: vi.fn(async () => [novelItem]),
-    novel: vi.fn(async (platform: string, id: string) => {
-      if (id === '404') throw new NovelProviderError('Novel not found.', 404)
-      if (id === '502') throw new NovelProviderError('down', 502)
-      return { ...novelItem, platform, id, mediaKey: `${platform}:novel:${id}`, chapterCount: 1 }
-    }),
-    genres: async () => [],
-    browse: async () => ({ items: [], page: 1, totalPages: 0 }),
-    search: vi.fn(async () => [novelItem]),
-    ...catalogueOverrides,
-  }
+function fixture() {
   const deps = {
     mediaSourcesRepo: {
       findEnabled: vi.fn(async () => ({ credentials: { apiKey: 'fixture' }, options: { language: 'en-US' } })),
@@ -300,27 +285,13 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
     },
     metadataCloud: {
       baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
-      providers: async () => ['musicbrainz', 'novels'],
+      providers: async () => ['musicbrainz'],
       batch: async () => [],
     },
-    novelCatalogue,
     metadataSettingsRepo: {
       listAddons: async () => [],
       getPreferences: async () => ({ language: null, localizedArtwork: true }),
       getMemberLanguage: async () => null,
-    },
-    novelProvider: {
-      chapters: vi.fn(async () => [
-        {
-          id: '1',
-          volume: null,
-          title: '第一章',
-          words: 1,
-          publishedAt: null,
-          vip: false,
-          url: 'https://www.qidian.com/chapter/1010868264/1/',
-        },
-      ]),
     },
   }
   const app = new Hono<AppEnv>()
@@ -336,26 +307,11 @@ function fixture(catalogueOverrides: Partial<NonNullable<Deps['novelCatalogue']>
   registerMediaRoutes(catalog)
   registerBookRoutes(catalog)
   registerMusicRoutes(catalog)
-  registerNovelRoutes(catalog)
   app.route('/api/catalog', catalog)
   registerChartRoutes(app)
   const request = (path: string) =>
     app.fetch(new Request(`https://airkino.test${path}`), { PUBLIC_APP_ORIGIN: 'https://airkino.test' } as Env)
   return { deps, request }
-}
-
-const novelItem = {
-  mediaKey: 'qidian:novel:1010868264',
-  platform: 'qidian',
-  id: '1010868264',
-  title: '诡秘之主',
-  author: '爱潜水的乌贼',
-  coverUrl: null,
-  synopsis: '',
-  tags: [],
-  status: 'finished',
-  words: 4467719,
-  url: 'https://www.qidian.com/book/1010868264/',
 }
 
 const deezerAlbum = {
@@ -376,32 +332,6 @@ const deezerAlbum = {
 describe('catalog resources and parent relationships', () => {
   beforeEach(() => vi.restoreAllMocks())
 
-  it('searches novels and addresses each by its platform key, with its chapters beneath it', async () => {
-    const { request, deps } = fixture()
-    const search = await request(`/api/catalog/novels?q=${encodeURIComponent('诡秘')}`)
-    expect(search.status).toBe(200)
-    const self = `https://airkino.test/api/catalog/novels/${encodeURIComponent('qidian:novel:1010868264')}`
-    expect(await search.json()).toEqual({ items: [{ ...novelItem, links: { self, chapters: `${self}/chapters` } }] })
-    expect(deps.novelCatalogue.search).toHaveBeenCalledWith(
-      '诡秘',
-      'https://airmeta.test/v1/novels',
-      undefined,
-      undefined,
-    )
-    expect((await request('/api/catalog/novels')).status).toBe(422)
-
-    const novel = await request('/api/catalog/novels/qidian:novel:1010868264')
-    expect(await novel.json()).toMatchObject({ title: '诡秘之主', chapterCount: 1, links: { self } })
-    const chapters = await request('/api/catalog/novels/qidian:novel:1010868264/chapters')
-    expect(await chapters.json()).toMatchObject({ items: [{ id: '1', title: '第一章' }] })
-
-    expect((await request('/api/catalog/novels/fanqie:novel:1')).status).toBe(422)
-    expect((await request('/api/catalog/novels/qidian:novel:404')).status).toBe(404)
-    const down = await request('/api/catalog/novels/qidian:novel:502')
-    expect(down.status).toBe(502)
-    expect(await down.json()).toMatchObject({ title: 'The novel platform is unavailable' })
-  })
-
   it('queries movie collections without exposing upstream sort names or ignoring filters', async () => {
     const { request, deps } = fixture()
     const response = await request('/api/catalog/movies?year=2020&orderBy=rating%20desc')
@@ -417,48 +347,6 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/api/catalog/movies?q=Film&year=2020')).status).toBe(422)
     expect((await request('/api/catalog/movies?sortBy=vote_average.desc')).status).toBe(422)
     expect((await request('/api/catalog/movies?pageSize=25')).status).toBe(422)
-  })
-
-  it('reads a novel chart through the configured provider and validates the chart id', async () => {
-    const { request, deps } = fixture()
-    const response = await request('/api/catalog/novel-charts/qidian-monthly-tickets')
-    expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ items: [novelItem] })
-    expect(deps.novelCatalogue.chart).toHaveBeenCalledWith(
-      'qidian',
-      'yuepiao',
-      'https://airmeta.test/v1/novels',
-      undefined,
-    )
-    expect((await request('/api/catalog/novel-charts/unknown')).status).toBe(422)
-    expect(deps.novelCatalogue.chart).toHaveBeenCalledTimes(1)
-  })
-
-  it('returns a retry interval when the AirMeta catalogue is throttled', async () => {
-    const { request } = fixture({
-      genres: async () => {
-        throw new MetadataBusyError(15)
-      },
-    })
-    const response = await request('/api/catalog/novel-genres?platform=qidian')
-    expect(response.status).toBe(429)
-    expect(response.headers.get('Retry-After')).toBe('15')
-  })
-
-  it('passes the requested page to the novel catalogue beyond page 50', async () => {
-    const browse = vi.fn(async () => ({ items: [], page: 51, totalPages: 51 }))
-    const { request } = fixture({
-      browse,
-      genres: async () => [],
-      search: async () => [],
-      novel: async () => {
-        throw new Error('unexpected novel detail read')
-      },
-    })
-    const result = await request('/api/catalog/novel-catalogue?platform=qidian&page=51')
-    expect(result.status).toBe(200)
-    expect(await result.json()).toEqual({ items: [], page: 51, totalPages: 51 })
-    expect(browse).toHaveBeenCalledWith({ platform: 'qidian', page: 51 }, 'https://airmeta.test/v1/novels', undefined)
   })
 
   it('keeps mixed search results as projections pointing to canonical resources', async () => {

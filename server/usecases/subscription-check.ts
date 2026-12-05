@@ -1,7 +1,7 @@
 // The subscription check (ADR 0022): one scheduled pass reads each followed subject that is due
 // once, finds the works its follows have not handled, and either tells the follower (`notify`) or
 // requests each one as the follower through createRequest (`auto`), under never-get, approval and
-// quota. Web novels are checked by their chapter watch (novel-follows.ts).
+// quota.
 
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { parseTmdbMediaKey } from '@shared/media-key'
@@ -10,7 +10,6 @@ import { followFormats, readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { notify } from './notifications'
-import { checkFollowedNovels } from './novel-follows'
 import type { DueSubscriptionRecord, RequestDisplay } from './ports'
 import {
   createRequest,
@@ -44,8 +43,7 @@ export interface FollowedWork {
   isNew: (follow: DueSubscriptionRecord) => boolean
 }
 
-export async function checkSubscriptions(deps: Deps, origin: string | undefined, now = Date.now()): Promise<void> {
-  await checkFollowedNovels(deps, origin, now)
+export async function checkSubscriptions(deps: Deps, now = Date.now()): Promise<void> {
   const due = await deps.subscriptionsRepo.listDue(now, CHECK_LIMIT)
   const bySubject = new Map<string, DueSubscriptionRecord[]>()
   for (const follow of due) bySubject.set(follow.subjectKey, [...(bySubject.get(follow.subjectKey) ?? []), follow])

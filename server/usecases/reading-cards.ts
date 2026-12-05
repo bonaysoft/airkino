@@ -1,10 +1,8 @@
-import { parseNovelMediaKey } from '@shared/novels'
 import type { BookDetails, ReadingCard, ReadingPreview } from '@shared/types'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
-import { getNovel } from './novels'
 import type { LibraryRecord, ReadingCardRecord } from './ports'
 
 const HOUR_MS = 3_600_000
@@ -25,7 +23,7 @@ export function readingBookCard({
 export async function listReadingCards(deps: Deps, rows: LibraryRecord[]) {
   return listKeptReadingCards(
     deps,
-    rows.filter(({ kind, savedAt }) => savedAt && (kind === 'book' || kind === 'novel')),
+    rows.filter(({ kind, savedAt }) => savedAt && kind === 'book'),
   )
 }
 
@@ -68,14 +66,11 @@ export function warmReadingCards(deps: Deps, rows: ReadingCardTitle[], held = fa
 }
 
 export async function fillSavedReadingCard(deps: Deps, row: LibraryRecord, preview?: ReadingPreview) {
-  if (!row.savedAt || (row.kind !== 'book' && row.kind !== 'novel')) return undefined
+  if (!row.savedAt || row.kind !== 'book') return undefined
   const now = Date.now()
   const title = preview?.title ?? row.mediaKey.split(':').at(-1) ?? row.mediaKey
   const coverUrl = preview?.coverUrl ?? null
-  const novel = parseNovelMediaKey(row.mediaKey)
-  const fallback: ReadingCard = novel
-    ? { kind: 'novel', platform: novel.platform, title, coverUrl, author: '', status: null }
-    : { kind: 'book', title, coverUrl, authors: [], firstPublishYear: null }
+  const fallback: ReadingCard = { kind: 'book', title, coverUrl, authors: [], firstPublishYear: null }
   await refreshReadingCards(deps, [row], false, fallback)
   const repo = deps.readingCardsRepo
   const [kept] = (await repo?.list([row.mediaKey])) ?? []
@@ -101,20 +96,15 @@ export async function refreshReadingCards(
     const kept = new Map(
       (await repo.list(selected.map(({ mediaKey }) => mediaKey))).map((record) => [record.mediaKey, record]),
     )
-    for (const { kind, mediaKey } of selected) {
+    for (const { mediaKey } of selected) {
       if (await metadataCooldownUntil(deps, Date.now())) break
       const previous = kept.get(mediaKey)
       if (!cardDue(previous, now, held)) continue
       let card: ReadingCard
       try {
-        if (kind === 'book') {
-          const book = await getBook(deps, mediaKey)
-          if (book.degraded) throw new Error('Incomplete AirMeta book record')
-          card = readingBookCard(book)
-        } else {
-          const { title, coverUrl, author, platform, status, attributionUrl } = await getNovel(deps, mediaKey)
-          card = { kind: 'novel', title, coverUrl, author, platform, status, attributionUrl }
-        }
+        const book = await getBook(deps, mediaKey)
+        if (book.degraded) throw new Error('Incomplete AirMeta book record')
+        card = readingBookCard(book)
       } catch (error) {
         const busy = await noteMetadataBusy(deps, error, Date.now())
         await repo.save(

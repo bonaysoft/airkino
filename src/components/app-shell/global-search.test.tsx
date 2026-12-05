@@ -3,7 +3,7 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaSearchItem } from '@shared/types'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { globalSearchHandler } from '@/test/global-search'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
@@ -47,42 +47,21 @@ describe('global search palette', () => {
     }
   })
 
-  it('only exposes Novels when DaoSearch is enabled [spec: novels/visibility]', async () => {
-    serveCatalog({ media: [], people: [], music: [], books: [] })
-    let enabled = false
-    const config = vi.fn(() => HttpResponse.json({ novelsEnabled: enabled }))
-    server.use(http.get('/api/config', config))
-    const { queryClient } = renderApp('/downloads')
-    await waitFor(() => expect(config).toHaveBeenCalled())
-    expect(screen.queryByRole('link', { name: 'Novels' })).not.toBeInTheDocument()
-    await openPalette()
-    expect(screen.queryByRole('button', { name: /^Novels/ })).not.toBeInTheDocument()
-    fireEvent.keyDown(searchInput(), { key: 'Escape' })
-    enabled = true
-    await queryClient.invalidateQueries({ queryKey: ['app-config'] })
-    expect(await screen.findByRole('link', { name: 'Novels' })).toHaveAttribute('href', '/novels/discover')
-    await openPalette()
-    expect(await screen.findByRole('button', { name: /^Novels/ })).toBeInTheDocument()
-  })
-
-  it('groups results by kind with counts and narrows to one scope [spec: search/grouped-results, novels/search-palette]', async () => {
+  it('groups results by kind with counts and narrows to one scope [spec: search/grouped-results]', async () => {
     serveCatalog({
       media: [1, 2, 3, 4, 5].map((id) => movie(id, `Dune ${id}`)),
       people: [person(137427, 'Denis Villeneuve')],
       music: [album('mbid-1', 'Dune Soundtrack'), album('mbid-2', 'Dune Remixes')],
       books: [book('OL1W', 'Dune')],
-      novels: [novel('1010868264', 'Dune Novel')],
     })
-    server.use(http.get('/api/config', () => HttpResponse.json({ novelsEnabled: true })))
-    const { router } = renderApp('/downloads')
+    renderApp('/downloads')
     await openPalette()
 
     fireEvent.change(searchInput(), { target: { value: 'dune' } })
     const list = await screen.findByRole('listbox')
     await within(list).findByText('Dune Soundtrack')
-    await within(list).findByText('Dune Novel')
 
-    expect(groupTitles(list)).toEqual(['Film & TV', 'People', 'Music', 'Books', 'Novels'])
+    expect(groupTitles(list)).toEqual(['Film & TV', 'People', 'Music', 'Books'])
     expect(optionTitles(list)).toEqual([
       'Dune 1',
       'Dune 2',
@@ -92,17 +71,15 @@ describe('global search palette', () => {
       'Dune Soundtrack',
       'Dune Remixes',
       'Dune',
-      'Dune Novel',
     ])
     expect(scopeCounts()).toEqual({
-      All: '10',
+      All: '9',
       'Film & TV': '5',
       People: '1',
       Music: '2',
       Artists: '0',
       Songs: '0',
       Books: '1',
-      Novels: '1',
     })
 
     fireEvent.click(screen.getByRole('button', { name: 'View all 5' }))
@@ -118,16 +95,10 @@ describe('global search palette', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Books/ }))
     await waitFor(() => expect(optionTitles(list)).toEqual(['Dune']))
-
-    fireEvent.click(screen.getByRole('button', { name: /^Novels/ }))
-    await waitFor(() => expect(optionTitles(list)).toEqual(['Dune Novel']))
-    fireEvent.click(within(list).getByText('Dune Novel'))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/novels/qidian-1010868264'))
   })
 
   it('reuses streamed results and enriches a longer group on demand [spec: search/progressive-groups]', async () => {
     const requested: string[] = []
-    server.use(http.get('/api/config', () => HttpResponse.json({ novelsEnabled: true })))
     let sendLine: (line: object) => void = () => undefined
     let endStream: () => void = () => undefined
     server.use(
@@ -202,7 +173,7 @@ describe('global search palette', () => {
     endStream()
     expect(await within(list).findByText('Denis Villeneuve')).toBeVisible()
     expect(within(list).getAllByText("Couldn't load")).toHaveLength(1)
-    for (const label of [/^People/, /^Music/, /^Artists/, /^Songs/, /^Books/, /^Novels/, /^Film & TV/, /^All/]) {
+    for (const label of [/^People/, /^Music/, /^Artists/, /^Songs/, /^Books/, /^Film & TV/, /^All/]) {
       const tab = screen.getByRole('button', { name: label })
       fireEvent.click(tab)
       expect(tab).toHaveAttribute('aria-pressed', 'true')
@@ -347,7 +318,6 @@ function serveCatalog(results: {
   artists?: unknown[]
   songs?: unknown[]
   books: unknown[]
-  novels?: unknown[]
   /** Media keys the library holds. */
   held?: string[]
 }) {
@@ -415,21 +385,5 @@ function book(id: string, title: string) {
     isbnCandidates: [],
     editionKeys: [],
     aliases: [],
-  }
-}
-
-function novel(id: string, title: string) {
-  return {
-    mediaKey: `qidian:novel:${id}`,
-    platform: 'qidian',
-    id,
-    title,
-    author: 'Frank Herbert',
-    coverUrl: null,
-    synopsis: '',
-    tags: [],
-    status: 'finished',
-    words: 1000,
-    url: `https://www.qidian.com/book/${id}/`,
   }
 }

@@ -34,8 +34,6 @@ import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createMetadataAddonsProvider } from './adapters/providers/metadata-addons'
-import { createNovelCatalogue } from './adapters/providers/novel-catalogue'
-import { createAirMetaNovelChapterLists, createAirMetaNovels } from './adapters/providers/novels'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
@@ -291,9 +289,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     listenBrainzCharts: charts.listenBrainz,
     musicIds: createAirMetaMusicIds(metadataCloud),
     airTimes: createTvmazeAirTimes(metadata),
-    novelProvider: createAirMetaNovels(metadata),
-    novelCatalogue: createNovelCatalogue(metadata.fetch),
-    novelChapterLists: createAirMetaNovelChapterLists(metadataCloud),
     subscriptionsRepo: createSubscriptionsRepo(db),
     animeEpisodes: createAniZipEpisodes(metadata),
     libraryImporters: { douban: doubanLibraryImporter },

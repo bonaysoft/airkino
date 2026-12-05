@@ -9,7 +9,6 @@ import { checkSubscriptions, SUBSCRIPTION_CHECK_MS } from './subscription-check'
 const notify = vi.hoisted(() => vi.fn(async () => {}))
 const notifyRequest = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('./notifications', () => ({ notify, notifyRequest, notifyDownloadCompleted: vi.fn() }))
-vi.mock('./novel-follows', () => ({ checkFollowedNovels: vi.fn(async () => {}) }))
 vi.mock('./media-sources', () => ({ resolveMusicTargets: vi.fn(async () => ({})) }))
 vi.mock('./title-summaries', async (original) => ({
   ...(await original<typeof import('./title-summaries')>()),
@@ -181,12 +180,12 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     f.albums.value = [album('old', '2001-05-01')]
     await f.follow({ subject: 'artist', subjectKey: ARTIST })
 
-    await checkSubscriptions(f.deps, undefined, FOLLOWED)
+    await checkSubscriptions(f.deps, FOLLOWED)
     expect(notify).not.toHaveBeenCalled()
     expect(f.subscriptions.follows[0]).toMatchObject({ known: [], nextCheckAt: FOLLOWED + SUBSCRIPTION_CHECK_MS })
 
     f.albums.value = [album('new', '2026-06-20'), album('ep', '2026-06-21'), album('old', '2001-05-01')]
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect(notify).toHaveBeenCalledTimes(1)
     expect(notify).toHaveBeenCalledWith(
       f.deps,
@@ -201,7 +200,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     expect(f.requests.rows).toEqual([])
 
     // The next check finds nothing new and tells nobody.
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + 2 * SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, FOLLOWED + 2 * SUBSCRIPTION_CHECK_MS)
     expect(notify).toHaveBeenCalledTimes(1)
     expect(f.subscriptions.follows[0]?.newCount).toBe(2)
   })
@@ -227,7 +226,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     })
     await f.follow({ subject: 'artist', subjectKey: ARTIST, mode: 'auto', scope: 'new' })
 
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + DAY)
+    await checkSubscriptions(f.deps, FOLLOWED + DAY)
 
     const made = f.requests.rows.filter((row) => row.requestedByUserId === 'alice')
     expect(made).toEqual([
@@ -254,7 +253,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     // Requests are stamped, and the quota counted, by the clock.
     vi.useFakeTimers({ toFake: ['Date'], now: FOLLOWED })
 
-    await checkSubscriptions(f.deps, undefined, FOLLOWED)
+    await checkSubscriptions(f.deps, FOLLOWED)
     expect(f.requests.rows.map((row) => [row.mediaKey, row.status, row.nextSearchAt])).toEqual([
       [album('b', '').mediaKey, 'approved', FOLLOWED],
     ])
@@ -265,7 +264,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
 
     // A week on, the quota has room again.
     vi.setSystemTime(FOLLOWED + 8 * DAY)
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + 8 * DAY)
+    await checkSubscriptions(f.deps, FOLLOWED + 8 * DAY)
     vi.useRealTimers()
     expect(f.requests.rows.map((row) => row.mediaKey)).toEqual([album('b', '').mediaKey, album('a', '').mediaKey])
   })
@@ -293,7 +292,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     if (withdrawn) Object.assign(withdrawn, { deleted: true })
     await f.follow({ subject: 'artist', subjectKey: ARTIST, mode: 'auto', scope: 'new' })
 
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + DAY)
+    await checkSubscriptions(f.deps, FOLLOWED + DAY)
     expect(asked?.subscriptionId).toBe('follow-1')
     // An administrator's request starts at once.
     expect(f.requests.rows.filter((row) => !row.deleted).map((row) => [row.mediaKey, row.status])).toEqual([
@@ -317,13 +316,13 @@ describe('an author follow [spec: books/author-follow]', () => {
     })
 
     // The first check only records the books of the follow's year already out.
-    await checkSubscriptions(f.deps, undefined, FOLLOWED)
+    await checkSubscriptions(f.deps, FOLLOWED)
     expect(f.requests.rows).toEqual([])
     expect(f.subscriptions.follows[0]?.known).toEqual(['openlibrary:work:OL3W'])
 
     authorWorks.value = [book('OL4W', 2026), ...authorWorks.value]
     f.heldBooks.push({ book: { bookKey: 'openlibrary:work:OL4W' }, format: 'audiobook' })
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect(f.requests.rows.map((row) => [row.mediaKey, row.bookFormat, row.subscriptionId])).toEqual([
       ['openlibrary:work:OL4W', null, 'follow-1'],
     ])
@@ -343,7 +342,7 @@ describe('an author follow [spec: books/author-follow]', () => {
     await f.follow({ subject: 'author', subjectKey: AUTHOR, mode: 'auto', scope: 'all', bookFormats: 'audiobook' })
 
     // Douban Book is off: nothing is read or known, and the follow is read again a day later.
-    await checkSubscriptions(f.deps, undefined, FOLLOWED)
+    await checkSubscriptions(f.deps, FOLLOWED)
     expect(f.subscriptions.follows[0]).toMatchObject({
       known: null,
       checkedAt: null,
@@ -351,7 +350,7 @@ describe('an author follow [spec: books/author-follow]', () => {
     })
 
     authorWorks.value = [book('OL3W', 2026), book('OL1W', 1968)]
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect(f.requests.rows.map((row) => [row.mediaKey, row.bookFormat])).toEqual([
       ['openlibrary:work:OL3W', 'audiobook'],
       ['openlibrary:work:OL1W', 'audiobook'],
@@ -367,11 +366,11 @@ describe('a series follow [spec: series/follow-new-seasons]', () => {
     series.seasons = [season(0, '2021-01-01'), season(1, '2022-02-18'), season(2, '2025-01-17'), season(3, null)]
     await f.follow({ subject: 'series', subjectKey: SERIES, mode: 'auto', known: ['1', '2'] })
 
-    await checkSubscriptions(f.deps, undefined, FOLLOWED)
+    await checkSubscriptions(f.deps, FOLLOWED)
     expect(f.requests.rows).toEqual([])
 
     series.seasons = [...series.seasons.slice(0, 3), season(3, '2026-06-02')]
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect(f.requests.rows.map((row) => [row.mediaKey, row.seasonNumber, row.subscriptionId])).toEqual([
       [SERIES, 3, 'follow-1'],
     ])
@@ -387,7 +386,7 @@ describe('a series follow [spec: series/follow-new-seasons]', () => {
       known: ['1'],
       display: { title: 'Severance', subtitle: null, imageUrl: null },
     })
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + DAY)
+    await checkSubscriptions(f.deps, FOLLOWED + DAY)
     expect(notify).toHaveBeenCalledWith(
       f.deps,
       {
@@ -407,17 +406,17 @@ describe('the check', () => {
     const f = setup()
     await f.follow({ subject: 'artist', subjectKey: ARTIST })
     f.artist.mockRejectedValueOnce(new MetadataBusyError(60))
-    await expect(checkSubscriptions(f.deps, undefined, FOLLOWED)).rejects.toBeInstanceOf(MetadataBusyError)
+    await expect(checkSubscriptions(f.deps, FOLLOWED)).rejects.toBeInstanceOf(MetadataBusyError)
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     f.artist.mockRejectedValueOnce(new Error('MusicBrainz is down'))
-    await checkSubscriptions(f.deps, undefined, FOLLOWED)
+    await checkSubscriptions(f.deps, FOLLOWED)
     expect(f.subscriptions.follows[0]).toMatchObject({ known: null, nextCheckAt: FOLLOWED + 60 * 60 * 1000 })
     warn.mockRestore()
 
     // A follow not yet due is not read.
     f.artist.mockClear()
-    await checkSubscriptions(f.deps, undefined, FOLLOWED + 1)
+    await checkSubscriptions(f.deps, FOLLOWED + 1)
     expect(f.artist).not.toHaveBeenCalled()
   })
 })

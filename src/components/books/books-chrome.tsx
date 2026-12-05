@@ -43,7 +43,7 @@ export function BookCover({ url, className }: { url: string | null; className?: 
     <img
       src={url}
       alt=""
-      // Some cover hosts, such as 晋江's, refuse an image asked for from another site's page.
+      // Some cover hosts refuse an image asked for from another site's page.
       referrerPolicy="no-referrer"
       loading="lazy"
       className={cn('object-cover', className)}
@@ -66,14 +66,11 @@ export function BookPoster({
   coverUrl,
   sub,
   authorId,
-  kind = 'book',
 }: {
   to: string
   mediaKey: string
   /** The author's page id; their name links there when it is known. */
   authorId?: string | null
-  /** A web novel is saved as its own kind; it shows the same as a book. */
-  kind?: 'book' | 'novel'
   title: string
   author: string | null
   coverUrl: string | null
@@ -81,7 +78,7 @@ export function BookPoster({
 }) {
   const { t } = useTranslation()
   const library = useLibrary()
-  const input = { mediaKey, kind, readingPreview: { title, coverUrl } }
+  const input = { mediaKey, kind: 'book' as const, readingPreview: { title, coverUrl } }
   const status = library.getResourceStatus(input)
   const next: MediaStatus = status === 'none' ? 'saved' : 'none'
   const linked = author && authorId ? { name: author, id: authorId } : null

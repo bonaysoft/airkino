@@ -2,13 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { deleteLibraryState, listLibraryStates, saveLibraryState } from './library'
-import { getNovel } from './novels'
 import type { LibraryRecord, ReadingCardRecord } from './ports'
 import { fillSavedReadingCard, listHeldReadingCards, refreshReadingCards } from './reading-cards'
 import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./books', () => ({ getBook: vi.fn() }))
-vi.mock('./novels', () => ({ getNovel: vi.fn() }))
 
 function fixture() {
   const cards = new Map<string, ReadingCardRecord>()
@@ -47,49 +45,33 @@ function fixture() {
 }
 
 describe('saved reading cards', () => {
-  it('keeps book and novel display fields on save and makes zero provider reads from subsequent list views', async () => {
+  it('keeps book display fields on save and makes zero provider reads from subsequent list views', async () => {
     const { deps, jobs } = fixture()
     vi.mocked(getBook)
       .mockReset()
       .mockResolvedValue({ title: 'Book', authors: ['Author'], coverUrl: null, firstPublishYear: 1986 } as Awaited<
         ReturnType<typeof getBook>
       >)
-    vi.mocked(getNovel)
-      .mockReset()
-      .mockResolvedValue({
-        title: 'Novel',
-        author: 'Writer',
-        coverUrl: null,
-        platform: 'qidian',
-        status: 'finished',
-      } as Awaited<ReturnType<typeof getNovel>>)
 
     await saveLibraryState(deps, 'member', { kind: 'book', mediaKey: 'openlibrary:work:OL1W' })
-    await saveLibraryState(deps, 'member', { kind: 'novel', mediaKey: 'qidian:novel:1' })
     for (const job of jobs.splice(0)) await job()
     expect(getBook).toHaveBeenCalledTimes(1)
-    expect(getNovel).toHaveBeenCalledTimes(1)
     vi.mocked(getBook).mockClear()
-    vi.mocked(getNovel).mockClear()
 
     const list = () => listLibraryStates(deps, 'member')
     const first = await list()
     expect(first).toMatchObject([
       { readingCard: { kind: 'book', title: 'Book', authors: ['Author'], firstPublishYear: 1986 } },
-      { readingCard: { kind: 'novel', title: 'Novel', author: 'Writer', platform: 'qidian' } },
     ])
     expect(await list()).toEqual(first)
     expect(jobs).toHaveLength(0)
     expect(getBook).not.toHaveBeenCalled()
-    expect(getNovel).not.toHaveBeenCalled()
   })
 
   it('returns a saved card immediately, keeps a failed preview, and refills on re-save', async () => {
     const { deps, jobs } = fixture()
     const book = { kind: 'book', mediaKey: 'openlibrary:work:OL1W' } as const
-    const novel = { kind: 'novel', mediaKey: 'qidian:novel:1' } as const
-    const save = (input: typeof book | typeof novel) =>
-      saveLibraryState(deps, 'member', input, undefined, { fillReadingCard: false })
+    const save = (input: typeof book) => saveLibraryState(deps, 'member', input, undefined, { fillReadingCard: false })
     const get = vi.mocked(getBook).mockReset().mockRejectedValueOnce(new Error('unavailable'))
     expect(await fillSavedReadingCard(deps, await save(book), { title: 'Preview', coverUrl: null })).toMatchObject({
       title: 'Preview',
@@ -104,8 +86,9 @@ describe('saved reading cards', () => {
     expect(await fillSavedReadingCard(deps, await save(book))).toMatchObject({ title: 'Refilled' })
     expect(get).toHaveBeenCalledTimes(2)
 
-    vi.mocked(getNovel).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
-    expect(await fillSavedReadingCard(deps, await save(novel))).toMatchObject({ kind: 'novel', title: '1' })
+    get.mockRejectedValueOnce(new MetadataBusyError(60))
+    expect(await deleteLibraryState(deps, 'member', book)).toBe(true)
+    expect(await fillSavedReadingCard(deps, await save(book))).toMatchObject({ kind: 'book', title: 'OL1W' })
     expect(jobs).toHaveLength(0)
   })
 
@@ -160,19 +143,19 @@ describe('saved reading cards', () => {
   it('keeps failures and pauses legacy backfill while AirMeta is cooling down', async () => {
     const { deps, rows, cards, jobs } = fixture()
     for (let index = 1; index <= 7; index++) {
-      const mediaKey = `qidian:novel:${index}`
-      rows.set(mediaKey, { mediaKey, kind: 'novel', savedAt: '2026-12-05T00:00:00Z' } as LibraryRecord)
+      const mediaKey = `openlibrary:work:OL${index}W`
+      rows.set(mediaKey, { mediaKey, kind: 'book', savedAt: '2026-12-05T00:00:00Z' } as LibraryRecord)
     }
-    vi.mocked(getNovel).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
+    vi.mocked(getBook).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
 
     await listLibraryStates(deps, 'member')
-    expect(getNovel).not.toHaveBeenCalled()
+    expect(getBook).not.toHaveBeenCalled()
     await jobs.shift()?.()
-    expect(getNovel).toHaveBeenCalledTimes(1)
-    expect(cards.get('qidian:novel:1')).toMatchObject({ card: null, retryAt: expect.any(Number) })
+    expect(getBook).toHaveBeenCalledTimes(1)
+    expect(cards.get('openlibrary:work:OL1W')).toMatchObject({ card: null, retryAt: expect.any(Number) })
 
     await listLibraryStates(deps, 'member')
     await jobs.shift()?.()
-    expect(getNovel).toHaveBeenCalledTimes(1)
+    expect(getBook).toHaveBeenCalledTimes(1)
   })
 })

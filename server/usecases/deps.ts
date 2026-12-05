@@ -68,9 +68,6 @@ import type {
   NotificationQueue,
   NotificationsRepo,
   NotifierGateway,
-  NovelCatalogueProvider,
-  NovelChapterListsReader,
-  NovelProvider,
   PlayerPreferencesRepo,
   PlaylistsRepo,
   PlayStateRepo,
@@ -203,12 +200,7 @@ export interface Deps {
   musicIds?: MusicIdMap
   /** AirMeta's map of ISBNs and Douban books to Open Library works. */
   airTimes: AirTimeProvider
-  /** Web novels from 起点 and 晋江, read through AirMeta. */
-  novelProvider: NovelProvider
-  novelCatalogue?: NovelCatalogueProvider
-  /** Many followed novels' chapter directories at once, through AirMeta's batch endpoint. */
-  novelChapterLists?: NovelChapterListsReader
-  /** Members' follows of artists, authors, series and web novels, and what the check last saw of each novel. */
+  /** Members' follows of artists, authors and series. */
   subscriptionsRepo: SubscriptionsRepo
   animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }

@@ -1,16 +1,8 @@
-import type {
-  DueSubscriptionRecord,
-  NovelWatchRecord,
-  SubscriptionRecord,
-  SubscriptionsRepo,
-} from '@server/usecases/ports'
+import type { DueSubscriptionRecord, SubscriptionRecord, SubscriptionsRepo } from '@server/usecases/ports'
 
 /** The subscriptions repository's rules, kept in memory for use-case tests. */
 export function memorySubscriptions(admins: ReadonlySet<string> = new Set()) {
   const follows: SubscriptionRecord[] = []
-  const watches = new Map<string, NovelWatchRecord>()
-  const liveNovel = (key: string) =>
-    follows.filter((item) => item.subjectKey === key && item.subject === 'novel' && item.endedAt === null)
   const find = (userId: string, subjectKey: string) =>
     follows.find((item) => item.userId === userId && item.subjectKey === subjectKey)
   const copy = (record: SubscriptionRecord) => ({ ...record, display: { ...record.display } })
@@ -66,10 +58,7 @@ export function memorySubscriptions(admins: ReadonlySet<string> = new Set()) {
     },
     async listDue(now, limit) {
       return follows
-        .filter(
-          (item) =>
-            item.endedAt === null && item.subject !== 'novel' && item.nextCheckAt !== null && item.nextCheckAt <= now,
-        )
+        .filter((item) => item.endedAt === null && item.nextCheckAt !== null && item.nextCheckAt <= now)
         .sort((a, b) => (a.nextCheckAt ?? 0) - (b.nextCheckAt ?? 0))
         .slice(0, limit)
         .map((item): DueSubscriptionRecord => ({ ...copy(item), followerIsAdmin: admins.has(item.userId) }))
@@ -84,32 +73,6 @@ export function memorySubscriptions(admins: ReadonlySet<string> = new Set()) {
         nextCheckAt: check.nextCheckAt,
       })
     },
-    async listFollowers(subjectKey) {
-      return liveNovel(subjectKey).map((item) => item.userId)
-    },
-    async getWatch(mediaKey) {
-      return watches.get(mediaKey) ?? null
-    },
-    async startWatch(record) {
-      if (!watches.has(record.mediaKey)) watches.set(record.mediaKey, { ...record })
-    },
-    async listDueWatches(before, limit) {
-      return [...watches.values()].filter((watch) => watch.checkedAt <= before).slice(0, limit)
-    },
-    async recordNovelCheck(watch, added, novel) {
-      watches.set(watch.mediaKey, { ...watch })
-      for (const item of liveNovel(watch.mediaKey)) {
-        if (novel) item.display = { title: novel.title, subtitle: novel.author, imageUrl: novel.coverUrl }
-        item.newCount += added
-      }
-    },
-    async endNovelFollows(mediaKey, added, now) {
-      for (const item of liveNovel(mediaKey)) Object.assign(item, { endedAt: now, newCount: item.newCount + added })
-      watches.delete(mediaKey)
-    },
-    async dropWatchIfUnfollowed(mediaKey) {
-      if (liveNovel(mediaKey).length === 0) watches.delete(mediaKey)
-    },
   }
-  return { repo, follows, watches }
+  return { repo, follows }
 }

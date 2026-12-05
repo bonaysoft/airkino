@@ -1,4 +1,4 @@
-// A member's follows (ADR 0022): an artist, an author, a series or a web novel. A follow tells
+// A member's follows (ADR 0022): an artist, an author or a series. A follow tells
 // the member of new works (`notify`, the default) or requests them as the member (`auto`); the
 // check that does so is in subscription-check.ts. Ending a follow withdraws the requests it made
 // that have not started downloading.
@@ -6,13 +6,11 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
-import { parseNovelMediaKey } from '@shared/novels'
 import type { MediaSeasonSummary, Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types'
 import { getBookAuthor } from './book-authors'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { getMusicArtistPage } from './music-artist'
-import { startNovelWatch } from './novel-follows'
 import type { SubscriptionDisplay, SubscriptionRecord } from './ports'
 import { ResourceNotFoundError } from './resource-errors'
 import { readTitleSummary } from './title-summaries'
@@ -25,7 +23,6 @@ export function subscriptionSubject(subjectKey: string): SubscriptionSubject | n
   if (musicRequestTarget(subjectKey) === 'artist') return 'artist'
   if (bookAuthorIdFromKey(subjectKey)) return 'author'
   if (parseTmdbMediaKey(subjectKey)?.kind === 'tv') return 'series'
-  if (parseNovelMediaKey(subjectKey)) return 'novel'
   return null
 }
 
@@ -55,7 +52,7 @@ export async function listSubscriptions(
 }
 
 /**
- * Follows a subject, or changes how a followed one is followed. A novel is only told of. A
+ * Follows a subject, or changes how a followed one is followed. A
  * series knows the seasons aired when it is followed, so only later ones are new. The check
  * reads every other subject at its next run.
  */
@@ -73,10 +70,7 @@ export async function followSubject(
   const settings = followSettings(subject, input, existing?.endedAt === null ? existing : null)
   let display: SubscriptionDisplay
   let known: string[] | null = null
-  if (subject === 'novel') {
-    const novel = await startNovelWatch(deps, subjectKey, now)
-    display = { title: novel.title, subtitle: novel.author, imageUrl: novel.coverUrl }
-  } else if (subject === 'series') {
+  if (subject === 'series') {
     const series = await readSeries(deps, subjectKey, userId, language)
     display = series.display
     known = airedSeasons(series.seasons, now).map(String)
@@ -96,8 +90,7 @@ export async function followSubject(
     known,
     newCount: 0,
     display,
-    // A novel is checked by its watch; anything else at the check's next run.
-    nextCheckAt: subject === 'novel' ? null : now,
+    nextCheckAt: now,
     checkedAt: null,
     createdAt: now,
     endedAt: null,
@@ -119,7 +112,7 @@ export async function changeSubscription(
   const updated = await deps.subscriptionsRepo.update(current.id, {
     ...settings,
     // Turning requests on reads the subject at the next run.
-    ...(settings.mode === 'auto' && current.mode !== 'auto' && current.subject !== 'novel' ? { nextCheckAt: now } : {}),
+    ...(settings.mode === 'auto' && current.mode !== 'auto' ? { nextCheckAt: now } : {}),
   })
   if (!updated) throw new ResourceNotFoundError('It is not followed.')
   return toSubscription(updated)
@@ -139,7 +132,6 @@ export async function unfollowSubject(
   if (!current) throw new ResourceNotFoundError('It is not followed.')
   const withdrawn = await deps.requestsRepo.withdrawForSubscription(current.id, now)
   await deps.subscriptionsRepo.remove(userId, subjectKey)
-  if (current.subject === 'novel') await deps.subscriptionsRepo.dropWatchIfUnfollowed(subjectKey)
   return withdrawn
 }
 
@@ -159,9 +151,6 @@ function followSettings(
   current: FollowSettings | null,
 ): FollowSettings {
   const mode = input.mode ?? current?.mode ?? 'notify'
-  if (subject === 'novel' && mode === 'auto') {
-    throw new SubscriptionInvalidError('A web novel is read on its platform, so it is only told of.')
-  }
   const takesScope = subject === 'artist' || subject === 'author'
   if (input.scope && !takesScope) throw new SubscriptionInvalidError('Only an artist or an author takes a scope.')
   if (input.bookFormats && subject !== 'author') throw new SubscriptionInvalidError('Only an author takes formats.')

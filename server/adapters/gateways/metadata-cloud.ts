@@ -21,7 +21,6 @@ export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'tvmaze',
   'anizip',
   'bangumi',
-  'novels',
   'doubanbook',
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000

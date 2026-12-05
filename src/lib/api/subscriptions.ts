@@ -13,7 +13,7 @@ export async function listSubscriptions(subject: SubscriptionSubject) {
   ).items
 }
 
-/** Follows an artist, an author, a series or a novel, or changes how it is followed. */
+/** Follows an artist, an author or a series, or changes how it is followed. */
 export function followSubject(subjectKey: string, input: SubscriptionInput = {}) {
   return apiRequest<Subscription>(path(subjectKey), 'Failed to follow.', {
     method: 'PUT',

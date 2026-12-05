@@ -32,7 +32,6 @@ export function renderApp(
           tmdb: { ...source, language: 'en-US' },
           musicbrainz: source,
           openlibrary: source,
-          novelsEnabled: false,
         }),
       ),
     )

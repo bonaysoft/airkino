@@ -165,34 +165,16 @@ describe('resolveSourceTarget', () => {
 })
 
 describe('getAppRuntimeConfig', () => {
-  it('exposes novels when AirMeta lists the unified catalogue', async () => {
-    const deps = depsWith({}, cloud())
-    deps.novelCatalogue = {
-      chart: vi.fn(),
-      genres: vi.fn(),
-      browse: vi.fn(),
-      search: vi.fn(),
-      novel: vi.fn(),
-    }
-    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: false })
-    deps.metadataCloud = cloud(['novels'])
-    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: true })
-    deps.metadataCloud = cloud([])
-    await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({ novelsEnabled: false })
-  })
-
   it('offers the proxy connection only for providers the cloud lists', async () => {
     await expect(getAppRuntimeConfig(depsWith({}))).resolves.toEqual({
       tmdb: { connection: 'proxy', proxyAvailable: false, configured: false, language: 'en-US' },
       musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
-      novelsEnabled: false,
     })
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['tmdb'])))).resolves.toEqual({
       tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },
       musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
-      novelsEnabled: false,
     })
     await expect(getAppRuntimeConfig(depsWith({}, cloud(['musicbrainz'])))).resolves.toMatchObject({
       musicbrainz: { connection: 'proxy', proxyAvailable: true, configured: true },
@@ -206,7 +188,6 @@ describe('getAppRuntimeConfig', () => {
       tmdb: { connection: 'direct', proxyAvailable: false, configured: true, language: 'zh-CN' },
       musicbrainz: { connection: 'direct', proxyAvailable: false, configured: true },
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
-      novelsEnabled: false,
     })
   })
 })

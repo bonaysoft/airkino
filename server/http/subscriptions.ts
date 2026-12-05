@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { BookProviderError, MusicProviderError, NovelProviderError } from '@server/usecases/ports'
+import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import {
   changeSubscription,
@@ -26,7 +26,7 @@ const settings = z
   .strict()
 
 /**
- * The caller's follows (ADR 0022): artists, authors, series and web novels, each telling them of
+ * The caller's follows (ADR 0022): artists, authors and series, each telling them of
  * new works or requesting them.
  */
 export function registerSubscriptionRoutes(routes: Hono<AppEnv>) {
@@ -97,10 +97,6 @@ function subscriptionError(c: Context<AppEnv>, error: unknown): Response {
   }
   if ((error instanceof BookProviderError || error instanceof MusicProviderError) && error.status === 404) {
     return problem(c, 404, 'not-found', 'Resource not found', 'The followed subject was not found.')
-  }
-  if (error instanceof NovelProviderError) {
-    if (error.status === 404) return problem(c, 404, 'not-found', 'Novel not found')
-    return problem(c, 502, 'upstream-unavailable', 'The novel platform is unavailable')
   }
   throw error
 }

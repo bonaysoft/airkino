@@ -50,7 +50,7 @@ describe('following', () => {
     expect(subscriptionSubject(AUTHOR)).toBe('author')
     expect(subscriptionSubject('doubanbook:author:4561353')).toBe('author')
     expect(subscriptionSubject(SERIES)).toBe('series')
-    expect(subscriptionSubject('qidian:novel:1')).toBe('novel')
+    expect(subscriptionSubject('qidian:novel:1')).toBeNull()
     expect(subscriptionSubject('tmdb:movie:1')).toBeNull()
   })
 

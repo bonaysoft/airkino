@@ -13,7 +13,6 @@ import { searchBooks } from './books'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { musicSearch } from './music-search'
-import { novelCatalogueAccess } from './novels'
 import type { MetadataReadOptions } from './ports'
 
 /** Starts only the requested catalogs. Related catalogs share target and provider reads. */
@@ -54,10 +53,6 @@ export function startGlobalSearch(
       return { ...result('songs', items), degraded }
     },
     books: async () => result('books', (await searchBooks(deps, q, 1, SEARCH_PAGE_SIZE, options, language)).results),
-    novels: async () => {
-      const access = await novelCatalogueAccess(deps, options)
-      return result('novels', access ? await access.catalogue.search(q, access.baseUrl, language, options) : [])
-    },
   }
 
   return groups.map((group) => ({ group, answer: searches[group]() }))
