@@ -151,6 +151,9 @@ function useRequestMutation<T, R = unknown>(mutationFn: (input: T) => Promise<R>
         // A request changes where its title stands.
         queryClient.invalidateQueries({ queryKey: queryKeys.availability.root }),
         queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
+        // Requesting marks the work wanted, or liked for music, on the member's list (ADR 0022).
+        queryClient.invalidateQueries({ queryKey: queryKeys.library.root }),
+        queryClient.invalidateQueries({ queryKey: ['music', 'library'] }),
       ]),
   })
 }

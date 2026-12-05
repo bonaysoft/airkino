@@ -360,9 +360,10 @@ describe('availability', () => {
     expect(new Uint8Array(await ranged.arrayBuffer())).toEqual(FILM.slice(20, 46))
 
     const [theirs] = await availability(other.cookie, 'tmdb:movie:45745')
+    // The request is the library's, so every member sees where it stands (ADR 0022).
     expect(theirs).toMatchObject({
       state: 'downloading',
-      requests: [],
+      requests: [{ id: requestId, status: 'approved', seasonNumber: null }],
       downloads: [{ id: downloadId, playable: false, links: null }],
     })
     expect((await apiFetch(`/api/downloads/${downloadId}/files`, { cookie: other.cookie })).status).toBe(404)

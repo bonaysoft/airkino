@@ -204,7 +204,7 @@ describe('requests', () => {
     const { router } = renderApp('/movies/693134', { role: 'user' })
 
     // A film that is not in the library offers Get it, which is a request.
-    fireEvent.click(await screen.findByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     expect(await screen.findByText('Requested Dune: Part Two')).toBeInTheDocument()
     expect(api.writes).toEqual([{ method: 'POST', path: '/api/requests', body: { mediaKey: 'tmdb:movie:693134' } }])
 

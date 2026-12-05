@@ -16,7 +16,8 @@ export async function readMusicPageState(
   const album = !artist && !song
   const keys = [mediaKey, ...(requestedKey ? [requestedKey] : [])]
   const [requests, held, recordings, artistAlbums, savedAlbums, favorites] = await Promise.all([
-    deps.requestsRepo.listForRequester(userId, keys),
+    // An artist's follow is the member's own; an album's or a song's request is the library's (ADR 0022).
+    artist ? deps.requestsRepo.listForRequester(userId, keys) : deps.requestsRepo.listForItems(userId, keys),
     album ? getLibraryAlbum(deps, mediaKey, links) : null,
     song ? listLibraryTracks(deps, links, mediaKey) : [],
     artist || artistKey ? listLibraryAlbums(deps) : [],

@@ -161,6 +161,12 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
       return record
     }),
     get: vi.fn(async (id: string) => rows.get(id) ?? null),
+    transition: vi.fn(async (id: string, from: string, patch: Partial<RequestRecord>, now: number) => {
+      const row = rows.get(id)
+      if (row?.status !== from) return null
+      Object.assign(row, patch, { updatedAt: now })
+      return row
+    }),
     list: vi.fn(async () => ({ items: [...rows.values()], total: rows.size })),
     attachDownload: vi.fn(async (id: string, downloadId: string, now: number, release) => {
       const row = rows.get(id)
@@ -426,14 +432,14 @@ describe('automatic fulfilment', () => {
     ])
   })
 
-  it('fetches a followed season episode by episode as they air [spec: requests/follow]', async () => {
+  it('fetches a season episode by episode as they air, followed or not [spec: requests/season-airs]', async () => {
     const { deps, rows, searches } = createDeps({
       releases: {
         'Severance S03E01': [release('Severance.S03E01.1080p.WEB-DL.H.264')],
         'Severance S03E02': [release('Severance.S03E02.1080p.WEB-DL.H.264')],
       },
     })
-    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3, follow: true }))
+    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3, follow: false }))
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }] as never)
 
     const outcome = await fulfilRequest(deps, env, 'request-1')
@@ -447,11 +453,11 @@ describe('automatic fulfilment', () => {
     expect(searches).toHaveLength(1)
   })
 
-  it('a followed season that has not aired waits, and a finished one is fetched as a pack', async () => {
+  it('a season that has not aired waits, and a finished one is fetched as a pack', async () => {
     const { deps, rows } = createDeps({
       releases: { 'Severance S03': [release('Severance.S03.1080p.WEB-DL.H.264', { size: 12 * GB })] },
     })
-    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3, follow: true }))
+    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaProvider.season).mockResolvedValueOnce({
       seasonNumber: 3,
       episodeCount: 2,
@@ -473,6 +479,29 @@ describe('automatic fulfilment', () => {
     } as never)
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['download-1'] })
     expect(rows.get('request-1')?.release?.title).toBe('Severance.S03.1080p.WEB-DL.H.264')
+  })
+
+  it('a season request stays open while the season airs and completes once it has ended and is held [spec: requests/season-airs]', async () => {
+    const { deps, rows, searches } = createDeps()
+    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3, follow: false }))
+    vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }, { episodeNumber: 2 }] as never)
+
+    // Every aired episode is held, but episode 3 airs next week: the request stays open.
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
+    expect(rows.get('request-1')).toMatchObject({
+      status: 'approved',
+      nextAirDate: '2026-12-11',
+      nextSearchAt: NOW + DAY,
+    })
+
+    // The season has ended and the library holds every episode: the request completes.
+    vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue(
+      [1, 2, 3].map((episodeNumber) => ({ episodeNumber })) as never,
+    )
+    const later = Date.parse('2026-12-12T00:00:00Z')
+    expect(await fulfilRequest(deps, env, 'request-1', later)).toEqual({ kind: 'skipped' })
+    expect(rows.get('request-1')).toMatchObject({ status: 'completed', nextAirDate: null })
+    expect(searches).toEqual([])
   })
 
   it('upgrades a completed title up to the ceiling, and never past it [spec: requests/upgrade]', async () => {

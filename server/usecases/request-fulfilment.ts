@@ -30,7 +30,7 @@ import { assertProFeature, isPro } from './editions'
 import { type FulfilmentSearchOutcome, searchIndexersInPriority } from './indexers'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilFollowedArtist, fulfilSongRequest } from './music-fulfilment'
-import { notifyRequest } from './notifications'
+import { notifyRequest, notifyRequestCompleted } from './notifications'
 import { IndexerNotConfiguredError, IndexerSearchError, type IndexerSearchInput, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError, requestKind } from './requests'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
@@ -227,8 +227,8 @@ export async function scheduleFulfilment(deps: Deps, env: Env, requestId: string
 
 /**
  * Searches for and starts what an approved request still needs. A request whose download is
- * running is left alone; a followed season fetches missing aired episodes; a completed title
- * is upgraded when the rules allow.
+ * running is left alone; a season fetches its missing aired episodes until it has ended (ADR 0022);
+ * a completed title is upgraded when the rules allow.
  */
 export async function fulfilRequest(
   deps: Deps,
@@ -244,8 +244,8 @@ export async function fulfilRequest(
     return settle(deps, request, now, { kind: 'waiting', message: 'never-get' }, null)
   }
   try {
-    if (request.follow && requestKind(request.mediaKey) === 'tv') {
-      return await fulfilFollowedSeason(deps, env, request, rules, now)
+    if (request.status === 'approved' && request.seasonNumber !== null && requestKind(request.mediaKey) === 'tv') {
+      return await fulfilSeason(deps, env, request, rules, now)
     }
     if (bookAuthorIdFromKey(request.mediaKey)) {
       if (request.status !== 'approved') return { kind: 'skipped' }
@@ -396,7 +396,10 @@ export async function fulfilWithRelease(
       title: item.title,
       indexerId: null,
       grade: null,
-      nextSearchAt: request.follow ? now + RETRY_INTERVAL_MS[(await getFulfilmentRules(deps)).video.retryEvery] : null,
+      nextSearchAt:
+        request.seasonNumber !== null
+          ? now + RETRY_INTERVAL_MS[(await getFulfilmentRules(deps)).video.retryEvery]
+          : null,
     })
   } catch (error) {
     if (error instanceof DownloadStreamError) throw new ResourceConflictError(error.message, { cause: error })
@@ -430,7 +433,12 @@ export async function retryFulfilment(
 
 // ─── Following and upgrades ─────────────────────────────────────────────────
 
-async function fulfilFollowedSeason(
+/**
+ * A season request (ADR 0022): a finished season with nothing held is fetched as one pack when
+ * the rules find one, otherwise its aired episodes one by one, newly aired ones as they appear.
+ * It completes once the season has ended and every episode is held.
+ */
+async function fulfilSeason(
   deps: Deps,
   env: Env,
   request: RequestRecord,
@@ -470,6 +478,8 @@ async function fulfilFollowedSeason(
   }
   const coming = new Set(inFlight.flatMap((download) => readEpisode(download.spec.title ?? '')?.episodeNumber ?? []))
   const missing = aired.filter((episode) => !held.has(episode.episodeNumber) && !coming.has(episode.episodeNumber))
+  const ended = season.episodes.length > 0 && aired.length === season.episodes.length
+  if (ended && missing.length === 0 && inFlight.length === 0) return completeSeason(deps, request, rules, now)
   if (missing.length === 0) {
     const nothingYet = aired.length === 0 && !request.downloadId
     await deps.requestsRepo.setFulfilment(
@@ -544,6 +554,32 @@ async function fulfilFollowedSeason(
   return request.downloadId ? { kind: 'skipped' } : { kind: 'waiting', message: 'no-release' }
 }
 
+/** The season has ended and the library holds every episode: the request is complete. */
+async function completeSeason(
+  deps: Deps,
+  request: RequestRecord,
+  rules: FulfilmentRules,
+  now: number,
+): Promise<FulfilmentOutcome> {
+  const completed = await deps.requestsRepo.transition(request.id, 'approved', { status: 'completed' }, now)
+  const upgrade =
+    rules.video.upgrade &&
+    isUpgrade(rules.video, (request.release?.grade ?? null) as VideoTier | null, rules.video.upgradeCeiling)
+  await deps.requestsRepo.setFulfilment(
+    request.id,
+    {
+      fulfilment: null,
+      fulfilmentMessage: null,
+      lastSearchedAt: now,
+      nextSearchAt: upgrade ? now + RETRY_INTERVAL_MS[rules.video.retryEvery] : null,
+      nextAirDate: null,
+    },
+    now,
+  )
+  if (completed) await notifyRequestCompleted(deps, completed)
+  return { kind: 'skipped' }
+}
+
 async function upgradeRequest(
   deps: Deps,
   env: Env,
@@ -602,7 +638,7 @@ export async function scheduleUpgradeSearch(deps: Deps, downloadId: string): Pro
   const rules = await getFulfilmentRules(deps)
   if (!rules.video.upgrade) return
   for (const request of await deps.requestsRepo.listByDownloads([downloadId])) {
-    if (request.status !== 'completed' || request.follow) continue
+    if (request.status !== 'completed') continue
     const kind = requestKind(request.mediaKey)
     if (kind !== 'movie' && kind !== 'tv') continue
     if (!isUpgrade(rules.video, (request.release?.grade ?? null) as VideoTier | null, rules.video.upgradeCeiling))

@@ -48,7 +48,8 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       const open = [...rows.values()].some(
         (row) =>
           !row.deleted &&
-          row.requestedByUserId === input.requestedByUserId &&
+          // One open request per work (ADR 0022); an artist or author follow is still per member.
+          (input.followScope ? row.requestedByUserId === input.requestedByUserId : !row.followScope) &&
           row.mediaKey === input.mediaKey &&
           row.seasonNumber === input.seasonNumber &&
           row.bookFormat === (input.bookFormat ?? null) &&
@@ -133,7 +134,7 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
     async completeForDownload(downloadId, now) {
       const completed: string[] = []
       for (const row of rows.values()) {
-        if (!row.deleted && row.downloadId === downloadId && row.status === 'approved') {
+        if (!row.deleted && row.downloadId === downloadId && row.status === 'approved' && row.seasonNumber === null) {
           Object.assign(row, { status: 'completed', updatedAt: now })
           completed.push(row.id)
         }
@@ -171,6 +172,17 @@ function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, Reques
       return [...rows.values()]
         .filter(
           (row) => !row.deleted && row.requestedByUserId === requestedByUserId && mediaKeys.includes(row.mediaKey),
+        )
+        .map(strip)
+    },
+    async listForItems(viewerUserId, mediaKeys) {
+      return [...rows.values()]
+        .filter(
+          (row) =>
+            !row.deleted &&
+            !row.followScope &&
+            mediaKeys.includes(row.mediaKey) &&
+            (row.status === 'pending' || row.status === 'approved' || row.requestedByUserId === viewerUserId),
         )
         .map(strip)
     },
@@ -315,7 +327,7 @@ describe('requests', () => {
     })
   })
 
-  it('a user requests a film and sees it as pending; a second open request is refused [spec: requests/create]', async () => {
+  it('a user requests a film and sees it as pending; a second open request for it is refused [spec: requests/one-per-work]', async () => {
     const { deps } = createDeps()
     const created = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' }, 'en-US')
     expect(created).toMatchObject({
@@ -331,10 +343,23 @@ describe('requests', () => {
     await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' })).rejects.toBeInstanceOf(
       RequestAlreadyOpenError,
     )
-    // Another user may still ask for the same film.
+    // The request is the library's: another member cannot open a second one (ADR 0022)...
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).rejects.toBeInstanceOf(
+      RequestAlreadyOpenError,
+    )
+    // ...until it closes.
+    await withdrawRequest(deps, alice, created.id)
     await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).resolves.toMatchObject({
+      requestedByUserId: 'bob',
       status: 'pending',
     })
+  })
+
+  it('keeps an artist follow per member while a work has one request', async () => {
+    const { deps } = createDeps()
+    const artist = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    await createRequest(deps, alice, { mediaKey: artist })
+    await expect(createRequest(deps, bob, { mediaKey: artist })).resolves.toMatchObject({ requestedByUserId: 'bob' })
   })
 
   it('requests a series one season at a time with the season poster', async () => {
@@ -648,6 +673,16 @@ describe('requests', () => {
 
     await settleRequestForDownload(deps, { id: 'download-1', status: 'completed', idempotencyKey: 'k' })
     expect((await getRequest(deps, alice, request.id)).status).toBe('completed')
+  })
+
+  it('a season stays open when its download completes, and is checked again at once [spec: requests/season-airs]', async () => {
+    const { deps } = createDeps()
+    const request = await createRequest(deps, admin, { mediaKey: 'tmdb:tv:81723', seasonNumber: 3 })
+    await attachRequestDownload(deps, request.id, 'download-1')
+    await settleRequestForDownload(deps, { id: 'download-1', status: 'completed', idempotencyKey: 'k' })
+    const after = await getRequest(deps, admin, request.id)
+    expect(after.status).toBe('approved')
+    expect(after.nextSearchAt).toBeLessThanOrEqual(Date.now())
   })
 
   it('a season request is fulfilled only by a release for that season [spec: requests/fulfil]', async () => {

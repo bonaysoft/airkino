@@ -185,7 +185,7 @@ test('books have one clean address, and a book Open Library does not know is got
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Remove from Saved' })).toBeVisible()
     await shot(page, 'not-in-open-library')
-    await page.getByRole('button', { name: 'Get the ebook' }).click()
+    await page.getByRole('button', { name: 'Request the ebook', exact: true }).click()
     await expect
       .poll(
         async () => {

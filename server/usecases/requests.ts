@@ -7,6 +7,7 @@ import {
   type ArtistFollowScope,
   type AuthorFollowFormat,
   type BookFormat,
+  type MusicRecordingDetails,
   type OwnRequestPolicy,
   REQUEST_KINDS,
   type RequestKind,
@@ -44,7 +45,7 @@ export interface CreateRequestInput {
 
 /** The item cannot be requested: unknown kind, or a series without a season (or a season on anything else). */
 export class RequestItemInvalidError extends Error {}
-/** The requester already has a pending or approved request for this item. */
+/** The work already has a pending or approved request, whoever made it (ADR 0022). */
 export class RequestAlreadyOpenError extends ResourceConflictError {}
 /** The request is not in a state that allows this change. */
 export class RequestStateConflictError extends ResourceConflictError {}
@@ -127,7 +128,7 @@ export async function createRequest(
     followScope: followed ? (input.followScope ?? 'new') : null,
     followFormat: author ? (input.followFormat ?? 'ebook') : null,
   })
-  if (!created) throw new RequestAlreadyOpenError('You already have an open request for this item.')
+  if (!created) throw new RequestAlreadyOpenError('This item has already been requested.')
   if (known) {
     const title = parseTmdbMediaKey(created.mediaKey)
     if (title) warmTitleSummaries(deps, [title], { userId: actor.userId, language })
@@ -345,13 +346,33 @@ export async function attachRequestDownload(deps: Deps, id: string, downloadId: 
   }
 }
 
-/** A request is completed by the download that fulfils it, and its requester is told. */
+/**
+ * A request is completed by the download that fulfils it, and its requester is told. A season
+ * request is checked again at the next scheduled run, which completes it once the season has
+ * ended and every episode is held (ADR 0022).
+ */
 export async function settleRequestForDownload(
   deps: Deps,
   download: { id: string; status: string; idempotencyKey: string } | null,
 ): Promise<void> {
   if (download?.status !== 'completed') return
-  const completed = await deps.requestsRepo.completeForDownload(download.id, Date.now())
+  const now = Date.now()
+  const completed = await deps.requestsRepo.completeForDownload(download.id, now)
+  for (const request of await deps.requestsRepo.listByDownloads([download.id])) {
+    if (request.status !== 'approved' || request.seasonNumber === null) continue
+    await deps.requestsRepo.setFulfilment(
+      request.id,
+      {
+        fulfilment: request.fulfilment,
+        fulfilmentMessage: request.fulfilmentMessage,
+        fulfilmentDetail: request.fulfilmentDetail,
+        lastSearchedAt: request.lastSearchedAt,
+        nextSearchAt: now,
+        nextAirDate: request.nextAirDate,
+      },
+      now,
+    )
+  }
   await notifyDownloadCompleted(deps, download, completed)
 }
 
@@ -414,15 +435,17 @@ async function describeItem(
     const artist = await getMusicArtistPage(deps, mediaKey)
     return { title: artist.name, year: null, imageUrl: artist.photoUrl }
   }
-  if (target === 'song') {
-    const song = await deps.musicProvider.recording(targets, mediaKey)
-    const by = song.artists.map((artist) => artist.name).join(', ')
-    return { title: by ? `${song.title} · ${by}` : song.title, year: null, imageUrl: null }
-  }
+  if (target === 'song') return songDisplay(await deps.musicProvider.recording(targets, mediaKey))
   const album = await deps.musicProvider.details(targets, mediaKey)
   return {
     title: album.title,
     year: album.releaseYear,
     imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
   }
+}
+
+/** How a requested song is shown: its title and who sings it. */
+export function songDisplay(song: MusicRecordingDetails): RequestDisplay {
+  const by = song.artists.map((artist) => artist.name).join(', ')
+  return { title: by ? `${song.title} · ${by}` : song.title, year: null, imageUrl: null }
 }

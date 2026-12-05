@@ -28,7 +28,7 @@ Feature: Collections
   @collections/get-missing @web
   Scenario: The missing parts of a series can be got from its page
     Given a film series with parts the library does not hold
-    When a member chooses "Get the missing ones", or Get beside one part
+    When a member chooses "Get the missing ones", or Request beside one part
     Then a request is made for each missing released part, and the page says they are on the way
 
   @collections/title-series-row @web

@@ -27,7 +27,7 @@ Feature: Music
   @music/get-album-plays @e2e
   Scenario: A member gets an album, and it plays from the library once it downloads
     Given an instance with a download node, a storage and an indexer that lists the album
-    When a member chooses Get it on the album page
+    When a member chooses Request on the album page
     Then the request is fulfilled on its own, and the album's track is filed in the storage
     And the album page plays it in the mini player, which keeps playing on another page
 
@@ -36,7 +36,7 @@ Feature: Music
     Given an album in the library and one that is not
     When a member opens each album page
     Then the held album offers Play and Shuffle and shows each held track's quality, and a track the drive does not hold cannot play
-    And the other offers Get it, which asks for the album, and then says how far the request has come
+    And the other offers Request, which asks for the album, and then says how far the request has come, to every member
     And both list the artist's other albums
 
   @music/album-page-tracks-after @web
@@ -130,8 +130,8 @@ Feature: Music
   @music/song-requested @usecase
   Scenario: A song is got by requesting its MusicBrainz recording
     Given a song on MusicBrainz, found by search, on an album page or in a synced playlist
-    When a member chooses Get it
-    Then a request for the song's MusicBrainz recording is made
+    When a member chooses Request
+    Then a request for the song's MusicBrainz recording is made, and the song is liked on their list
     And a connector's song is never downloaded directly, outside a request
 
   @music/sources-admin @web
@@ -184,7 +184,7 @@ Feature: Music
     Given MusicBrainz knows an artist and their songs
     When a member searches Music
     Then the results list albums, artists and songs
-    And an artist page offers Follow, and a song offers Get it
+    And an artist page offers Follow, and a song offers Request
     And each artist shows their photo and each song the cover of its album, where one is known
 
   @music/playlist-song-in-library @api
@@ -200,7 +200,7 @@ Feature: Music
     Given a synced playlist with a song MusicBrainz does not know
     When a member opens the playlist
     Then that song is marked as not on MusicBrainz and cannot be requested
-    And a matched song offers Get it, or shows where its request stands
+    And a matched song offers Request, or shows where its request stands
 
   @music/discover-charts-and-grid @web
   Scenario: Discover shows Deezer's charts as rails, and becomes a grid once a genre is chosen
@@ -278,7 +278,7 @@ Feature: Music
     When a member opens each from Music, search, a playlist or the player
     Then the address is /music/albums/<id>, /music/songs/<id> or /music/artists/<id>, with the MusicBrainz id
     And an address in an older form opens the same page at its new address
-    And a song page shows the song, its artists and the album it is filed under, and plays it from the library or offers Get it
+    And a song page shows the song, its artists and the album it is filed under, and plays it from the library or offers Request
 
   @music/not-yet-in-musicbrainz @web
   Scenario: Music MusicBrainz does not know yet opens by its source's id

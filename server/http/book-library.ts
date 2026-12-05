@@ -98,7 +98,7 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
     const { mediaKey } = c.req.valid('param')
     const details = getLibraryBook(deps, userId, mediaKey, libraryLinks(c))
     if (c.req.query('include') === 'requests') {
-      const [held, requests] = await Promise.all([details, deps.requestsRepo.listForRequester(userId, [mediaKey])])
+      const [held, requests] = await Promise.all([details, deps.requestsRepo.listForItems(userId, [mediaKey])])
       return c.json({
         ...held,
         requests: requests

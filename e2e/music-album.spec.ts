@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test'
 import { ensurePro } from './support/pro'
 import { addKnabenIndexer, type Seeder, signIn, startAgent, startSeeder, type Video } from './support/stream-fixtures'
 
-// The real chain for music: Get it on an album page makes a request that fulfils itself; the
+// The real chain for music: Request on an album page makes a request that fulfils itself; the
 // real node built from downloader/ fetches the release from a loopback seeder; the Worker files
 // the track under Music/Artist/Album (Year) and indexes it; the album then plays in the persistent
 // mini player, which keeps playing on another page. Stood in for: the indexer, AirMeta's
@@ -77,14 +77,14 @@ test('a member gets an album, it downloads into the library and plays in the min
       })
       .toBe(200)
 
-    // Get it on the album page: the request is fulfilled automatically.
+    // Request on the album page: the request is fulfilled automatically.
     // The stub cloud listing can drop a connection; the page then says the provider is
     // unavailable until the listing is read again, so load it until it shows the album.
     await expect(async () => {
       await page.goto(`/music/albums/${RELEASE_GROUP}`)
       await expect(page.getByRole('heading', { level: 1, name: 'OK Computer' })).toBeVisible({ timeout: 5_000 })
     }).toPass({ timeout: 90_000, intervals: [3_000] })
-    await page.getByRole('button', { name: 'Get it' }).click()
+    await page.getByRole('button', { name: 'Request', exact: true }).click()
     await expect
       .poll(
         async () => {

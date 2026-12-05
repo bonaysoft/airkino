@@ -560,9 +560,18 @@ export async function notifyRequest(
   })
 }
 
+/** A request is complete: everything it asked for is in the library. */
+export async function notifyRequestCompleted(deps: Deps, request: RequestRecord): Promise<void> {
+  await notify(deps, {
+    event: 'request-completed',
+    requesterId: request.requestedByUserId,
+    payload: requestPayload(request),
+  })
+}
+
 /**
- * A download finished: each request it completed is ready. An episode of a followed season that
- * arrives later is a new episode; those of one season within the hour go out as one message.
+ * A download finished: each request it completed is ready. An episode of a season request is a
+ * new episode; those of one season within the hour go out as one message.
  */
 export async function notifyDownloadCompleted(
   deps: Deps,
@@ -572,19 +581,13 @@ export async function notifyDownloadCompleted(
   if (!deps.notificationsRepo) return
   for (const id of completedRequestIds) {
     const request = await deps.requestsRepo.get(id)
-    if (request) {
-      await notify(deps, {
-        event: 'request-completed',
-        requesterId: request.requestedByUserId,
-        payload: requestPayload(request),
-      })
-    }
+    if (request) await notifyRequestCompleted(deps, request)
   }
   if (completedRequestIds.length > 0) return
   const episode = /^request:([^:]+):.*:e(\d+)$/.exec(download.idempotencyKey)
   if (!episode) return
   const request = await deps.requestsRepo.get(episode[1] as string)
-  if (!request?.follow) return
+  if (!request) return
   await notify(deps, {
     event: 'new-episode',
     requesterId: request.requestedByUserId,

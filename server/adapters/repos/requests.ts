@@ -212,7 +212,14 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       const rows = await db
         .update(requests)
         .set({ status: 'completed', updatedAt: now })
-        .where(and(eq(requests.downloadId, downloadId), eq(requests.status, 'approved'), isNull(requests.deletedAt)))
+        .where(
+          and(
+            eq(requests.downloadId, downloadId),
+            eq(requests.status, 'approved'),
+            isNull(requests.seasonNumber),
+            isNull(requests.deletedAt),
+          ),
+        )
         .returning({ id: requests.id })
       return rows.map((row) => row.id)
     },
@@ -242,6 +249,25 @@ export function createRequestsRepo(db: Db): RequestsRepo {
         found.push(...rows.map(toRecord))
       }
       return found.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
+    },
+
+    async listForItems(viewerUserId, mediaKeys) {
+      if (mediaKeys.length === 0) return []
+      const found: RequestRecord[] = []
+      const keys = [...new Set(mediaKeys)]
+      for (let start = 0; start < keys.length; start += MEDIA_KEY_CHUNK) {
+        const rows = await selectRequests().where(
+          and(
+            inArray(requests.mediaKey, keys.slice(start, start + MEDIA_KEY_CHUNK)),
+            isNull(requests.deletedAt),
+            isNull(requests.followScope),
+            or(inArray(requests.status, ['pending', 'approved']), eq(requests.requestedByUserId, viewerUserId)),
+          ),
+        )
+        found.push(...rows.map(toRecord))
+      }
+      const closed = (request: RequestRecord) => (request.status === 'pending' || request.status === 'approved' ? 0 : 1)
+      return found.sort((a, b) => closed(a) - closed(b) || b.createdAt - a.createdAt || b.id.localeCompare(a.id))
     },
 
     async listByDownloads(downloadIds) {

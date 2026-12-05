@@ -89,7 +89,16 @@ export async function removeFavoriteSong(deps: Deps, userId: string, mediaKey: s
 }
 
 export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: string): Promise<MusicCollectionDetails> {
-  const album = await readMusicAlbum(deps, mediaKey)
+  return saveReadMusicAlbum(deps, userId, mediaKey, await readMusicAlbum(deps, mediaKey))
+}
+
+/** Saves an album to the member's albums from details already read. */
+export async function saveReadMusicAlbum(
+  deps: Deps,
+  userId: string,
+  mediaKey: string,
+  album: MusicAlbumDetails & { degraded: boolean },
+): Promise<MusicCollectionDetails> {
   if (album.degraded || !album.preferredRelease) {
     const existing = await deps.musicCollectionsRepo.find(userId, 'musicbrainz', mediaKey)
     const details = existing && (await getMusicCollectionWithSubscription(deps, userId, existing.id))
