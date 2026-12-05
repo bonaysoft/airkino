@@ -1,3 +1,4 @@
+import { fetchMetadata, type MetadataDestination } from '@server/adapters/gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type { MetadataCloud, NovelChapterListsReader, NovelProvider } from '@server/usecases/ports'
 import { NovelProviderError } from '@server/usecases/ports'
@@ -17,8 +18,8 @@ interface AirMetaChapter {
   vip?: boolean
 }
 
-async function read<T>(url: string, metadataOrigin?: string): Promise<T> {
-  const response = await fetch(url, {
+async function read<T>(url: string, metadataOrigin?: MetadataDestination): Promise<T> {
+  const response = await fetchMetadata(metadataOrigin, url, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null)
@@ -51,7 +52,7 @@ export function toNovelChapters(platform: NovelPlatform, novelId: string, chapte
   )
 }
 
-export function createAirMetaNovels(metadataOrigin?: string): NovelProvider {
+export function createAirMetaNovels(metadataOrigin?: MetadataDestination): NovelProvider {
   return {
     async chapters(baseUrl, platform, id) {
       const list = await read<{ chapters?: AirMetaChapter[] }>(

@@ -7,6 +7,7 @@ import { createAirMetaMusicCharts } from './adapters/gateways/airmeta-music-char
 import { createAirMetaMusicDetail } from './adapters/gateways/airmeta-music-detail'
 import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
 import { createAirMetaMusicSearch } from './adapters/gateways/airmeta-music-search'
+import { createAirMetaTransport } from './adapters/gateways/airmeta-transport'
 import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
 import { readDoubanCoverImage } from './adapters/gateways/douban-cover'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
@@ -16,7 +17,7 @@ import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createLiveHubGateway } from './adapters/gateways/live-hub'
 import { createCloudflareMailer } from './adapters/gateways/mailer'
-import { createMetadataCloud } from './adapters/gateways/metadata-cloud'
+import { AIRMETA_ORIGIN, createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { createNotifier } from './adapters/gateways/notifiers'
 import { createSecretSealer } from './adapters/gateways/secret-sealer'
@@ -28,7 +29,7 @@ import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-transla
 import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
 import { createMusicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
-import { aniZipEpisodes } from './adapters/providers/anizip'
+import { createAniZipEpisodes } from './adapters/providers/anizip'
 import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { createNovelCatalogue } from './adapters/providers/daosearch'
 import { doubanLibraryImporter } from './adapters/providers/douban'
@@ -144,12 +145,14 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
   const instanceSettingsRepo = createInstanceSettingsRepo(db)
-  const metadataCloud = createMetadataCloud(config.metadataOrigin, fetch, Date.now, {
+  const instanceRegistrationsRepo = createInstanceRegistrationsRepo(db)
+  const metadata = createAirMetaTransport(config.metadataOrigin ?? AIRMETA_ORIGIN, instanceRegistrationsRepo.get)
+  const metadataCloud = createMetadataCloud(metadata.origin, metadata.fetch, Date.now, {
     cacheListing: config.metadataListingCache !== false,
     onBusy: (seconds) => holdMetadataCooldown({ instanceSettingsRepo }, seconds, Date.now()),
   })
-  const metadataAddons = createMetadataAddonsProvider(config.metadataOrigin)
-  const charts = createAirMetaMusicCharts(config.metadataOrigin)
+  const metadataAddons = createMetadataAddonsProvider(metadata)
+  const charts = createAirMetaMusicCharts(metadata.origin, metadata.fetch)
   const metadataSettingsRepo = createMetadataSettingsRepo(db, env.connectorCredentialsSecret)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
@@ -220,7 +223,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     },
     dispatchLanesRepo,
     downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
-    instanceRegistrationsRepo: createInstanceRegistrationsRepo(db),
+    instanceRegistrationsRepo,
     instanceSettingsRepo,
     hostedUsageRepo: createHostedUsageRepo(db),
     licensing: {
@@ -234,7 +237,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicLibraryRepo: createMusicLibraryRepo(db),
     bookLibraryRepo: createBookLibraryRepo(db),
     bookAnnotationsRepo: createBookAnnotationsRepo(db),
-    mediaServerCatalog: createMediaServerCatalog(db),
+    mediaServerCatalog: createMediaServerCatalog(db, metadata.fetch),
     playStateRepo: createPlayStateRepo(db),
     collectionsRepo: createCollectionsRepo(db),
     playlistsRepo: createPlaylistsRepo(db),
@@ -274,25 +277,25 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     metadataCloud,
     downloaderGateways,
     indexerGateways,
-    mediaProvider: createTmdbMediaProvider(metadataCloud, config.metadataOrigin),
-    composedBooks: createAirMetaBooks(config.metadataOrigin),
+    mediaProvider: createTmdbMediaProvider(metadataCloud, metadata),
+    composedBooks: createAirMetaBooks(metadata.origin, metadata.fetch),
     doubanCover: readDoubanCoverImage,
-    bookProvider: createOpenLibraryBookProvider(config.metadataOrigin),
-    musicProvider: createMusicBrainzMusicProvider(config.metadataOrigin),
-    composedMusicSearch: createAirMetaMusicSearch(config.metadataOrigin),
-    musicDetail: createAirMetaMusicDetail(config.metadataOrigin),
-    artistAlbums: createAirMetaArtistAlbums(config.metadataOrigin),
+    bookProvider: createOpenLibraryBookProvider(metadata),
+    musicProvider: createMusicBrainzMusicProvider(metadata),
+    composedMusicSearch: createAirMetaMusicSearch(metadata.origin, metadata.fetch),
+    musicDetail: createAirMetaMusicDetail(metadata.origin, metadata.fetch),
+    artistAlbums: createAirMetaArtistAlbums(metadata.origin, metadata.fetch),
     musicCharts: charts.deezer,
     musicCountryCharts: charts.appleMusic,
     spotifyCharts: charts.spotify,
     listenBrainzCharts: charts.listenBrainz,
     musicIds: createAirMetaMusicIds(metadataCloud),
-    airTimes: createTvmazeAirTimes(config.metadataOrigin),
-    novelProvider: createAirMetaNovels(config.metadataOrigin),
-    novelCatalogue: createNovelCatalogue(),
+    airTimes: createTvmazeAirTimes(metadata),
+    novelProvider: createAirMetaNovels(metadata),
+    novelCatalogue: createNovelCatalogue(metadata.origin, metadata.fetch),
     novelChapterLists: createAirMetaNovelChapterLists(metadataCloud),
     novelFollowsRepo: createNovelFollowsRepo(db),
-    animeEpisodes: aniZipEpisodes,
+    animeEpisodes: createAniZipEpisodes(metadata),
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),
     importListsRepo: createImportListsRepo(db),
@@ -333,22 +336,36 @@ export function storageCredentialsSecret(env: Env): string {
 export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
   const deps = createDeps(env)
   const cache = new MemoryCache()
+  const metadata = createAirMetaTransport(
+    readConfig(env).metadataOrigin ?? AIRMETA_ORIGIN,
+    deps.instanceRegistrationsRepo.get,
+  )
   return {
     db: createDb(env),
     auth: createJellyfinAuth(deps),
     storage: createJellyfinStorageRegistry(deps, storageCredentialsSecret(env)),
     cache,
-    tmdb: await jellyfinTmdbClient(deps, cache),
+    tmdb: await jellyfinTmdbClient(deps, cache, metadata.fetch),
     server: { id: await jellyfinServerId(env), name: 'Airkino', language: 'zh-CN' },
   }
 }
 
 // TMDB is optional to the Jellyfin server: without a source it serves the libraries and only
 // skips person details and TMDB-based plugins.
-async function jellyfinTmdbClient(deps: ReturnType<typeof createDeps>, cache: MemoryCache): Promise<TmdbClient> {
+async function jellyfinTmdbClient(
+  deps: ReturnType<typeof createDeps>,
+  cache: MemoryCache,
+  fetchFn: typeof fetch,
+): Promise<TmdbClient> {
   try {
     const source = await resolveSourceTarget(deps, 'tmdb')
-    return new TmdbClient({ apiKey: source.auth?.apiKey, baseUrl: source.baseUrl, language: source.language, cache })
+    return new TmdbClient({
+      apiKey: source.auth?.apiKey,
+      baseUrl: source.baseUrl,
+      language: source.language,
+      cache,
+      fetchFn,
+    })
   } catch (error) {
     if (error instanceof ResourceUnavailableError) return new TmdbClient({ cache })
     throw error

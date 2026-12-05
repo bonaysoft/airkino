@@ -1,3 +1,4 @@
+import { fetchMetadata, type MetadataDestination } from '@server/adapters/gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import { type BookProvider, BookProviderError } from '@server/usecases/ports'
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
@@ -51,7 +52,7 @@ const OPEN_LIBRARY_COVER_BASE = 'https://covers.openlibrary.org/b'
 export async function getBookDetails(
   mediaKey: string,
   base = OPEN_LIBRARY_DIRECT_BASE,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<BookDetails> {
   const parts = parseMediaKey(mediaKey)
   const id =
@@ -66,7 +67,7 @@ export async function getBookDetails(
 async function toBookDetailsFromEdition(
   base: string,
   edition: OpenLibraryEditionResponse,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<BookDetails> {
   const editionId = parseOpenLibraryId(edition.key, 'edition')
   if (!editionId || !edition.title)
@@ -123,7 +124,7 @@ function workSubjects(work: OpenLibraryWorkResponse | null): string[] {
 async function listWorkEditions(
   base: string,
   workId: string,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<OpenLibraryEditionResponse[]> {
   const url = new URL(`${base}/works/${workId}/editions.json`)
   url.searchParams.set('limit', '20')
@@ -138,7 +139,7 @@ async function listWorkEditions(
 async function listAuthors(
   base: string,
   keys: Array<string | undefined>,
-  metadataOrigin?: string,
+  metadataOrigin?: MetadataDestination,
 ): Promise<BookAuthorRef[]> {
   const authorIds = uniqueStrings(keys.map((key) => parseOpenLibraryId(key, 'author') ?? ''))
   const authors = await Promise.all(
@@ -157,11 +158,14 @@ async function listAuthors(
 
 async function fetchOpenLibraryJson<T>(
   input: URL | string,
-  options: { notFoundStatus?: 404 | 502; metadataOrigin?: string; signal?: AbortSignal } = {},
+  options: { notFoundStatus?: 404 | 502; metadataOrigin?: MetadataDestination; signal?: AbortSignal } = {},
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch(input, { headers: { Accept: 'application/json' }, signal: options.signal })
+    response = await fetchMetadata(options.metadataOrigin, input, {
+      headers: { Accept: 'application/json' },
+      signal: options.signal,
+    })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Network request failed.'
     throw new BookProviderError(`Open Library request failed: ${message}`, 502)
@@ -274,7 +278,7 @@ function uniqueStrings(values: Array<string | null | undefined>): string[] {
   return [...new Set(values.map((value) => value?.trim()).filter((value): value is string => Boolean(value)))]
 }
 
-export function createOpenLibraryBookProvider(metadataOrigin?: string): BookProvider {
+export function createOpenLibraryBookProvider(metadataOrigin?: MetadataDestination): BookProvider {
   return {
     details: (source, mediaKey) => getBookDetails(mediaKey, source.baseUrl, metadataOrigin),
     async editions(source, mediaKey, page, pageSize) {

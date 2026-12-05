@@ -1,3 +1,4 @@
+import { fetchMetadata, type MetadataDestination } from '@server/adapters/gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type { MediaSchedule } from '@server/domain/calendar'
 import type {
@@ -258,7 +259,7 @@ type GenreReads = Map<string, Promise<MediaGenre[]>>
 
 type TmdbClientTarget = Pick<SourceTarget, 'baseUrl' | 'auth' | 'signal'> & {
   [GENRE_READS]?: GenreReads
-  metadataOrigin?: string
+  metadataOrigin?: MetadataDestination
 }
 
 function toTarget(input: TmdbClientTarget): TmdbClientTarget {
@@ -718,7 +719,7 @@ export async function getCollection(
   url.searchParams.set('language', language)
   let response: Response
   try {
-    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey))
+    response = await fetchMetadata(target.metadataOrigin, url, tmdbRequestOptions(target.auth?.apiKey))
   } catch (cause) {
     target.signal?.throwIfAborted()
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
@@ -800,7 +801,7 @@ export async function getList(
     url.searchParams.set('page', String(page))
     let response: Response
     try {
-      response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey))
+      response = await fetchMetadata(target.metadataOrigin, url, tmdbRequestOptions(target.auth?.apiKey))
     } catch (cause) {
       throw new ResourceUpstreamError('TMDB request failed.', { cause })
     }
@@ -1354,7 +1355,7 @@ async function readScheduledEpisodes(
 async function fetchTmdb(target: TmdbClientTarget, url: URL): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(url, tmdbRequestOptions(target.auth?.apiKey, target.signal))
+    response = await fetchMetadata(target.metadataOrigin, url, tmdbRequestOptions(target.auth?.apiKey, target.signal))
   } catch (cause) {
     target.signal?.throwIfAborted()
     throw new ResourceUpstreamError('TMDB request failed.', { cause })
@@ -1855,7 +1856,10 @@ function formatRuntime(minutes: number): string {
  * TMDB for one request's dependencies: its callers share the genre-list reads under way, so a page
  * of results asks for each list once.
  */
-export function createTmdbMediaProvider(metadataCloud?: MetadataCloud, metadataOrigin?: string): MediaProvider {
+export function createTmdbMediaProvider(
+  metadataCloud?: MetadataCloud,
+  metadataOrigin?: MetadataDestination,
+): MediaProvider {
   const genreReads: GenreReads = new Map()
   const withReads = <T extends TmdbClientTarget>(source: T): T => ({
     ...source,
@@ -1915,7 +1919,7 @@ export const tmdbMediaProvider: MediaProvider = {
   async probe(target) {
     const { baseUrl, auth, metadataOrigin } = toTarget(target)
     const url = `${baseUrl}/configuration`
-    const response = await fetch(url, tmdbRequestOptions(auth?.apiKey))
+    const response = await fetchMetadata(metadataOrigin, url, tmdbRequestOptions(auth?.apiKey))
     await throwIfMetadataBusy(response, url, metadataOrigin)
     if (!response.ok) throw new Error(`TMDB request failed: ${response.status}`)
   },

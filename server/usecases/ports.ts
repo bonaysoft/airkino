@@ -664,6 +664,7 @@ export interface DownloadersRepo {
 
 /** This instance's registration with the cloud (ADR 0008 Contract 5). */
 export interface InstanceRegistrationRecord {
+  metadataCredential?: string
   id: string
   keyThumbprint: string
   /** The private JWK, encrypted with the connector credentials secret. */
@@ -738,6 +739,7 @@ export interface HostedUsageRepo {
 
 /** The instance, its account, the services the account may use and its license, as the cloud's sync returns them (ADR 0011). */
 export interface CloudSync {
+  metadataCredential?: string
   instanceId: string
   account: CloudAccount | null
   services: CloudService[]
