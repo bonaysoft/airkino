@@ -146,7 +146,9 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
   const instanceSettingsRepo = createInstanceSettingsRepo(db)
   const instanceRegistrationsRepo = createInstanceRegistrationsRepo(db)
-  const metadata = createAirMetaTransport(config.metadataOrigin ?? AIRMETA_ORIGIN, instanceRegistrationsRepo.get)
+  const metadata = createAirMetaTransport(config.metadataOrigin ?? AIRMETA_ORIGIN, instanceRegistrationsRepo.get, {
+    credentialsSecret: () => storageCredentialsSecret(env),
+  })
   const metadataCloud = createMetadataCloud(metadata.origin, metadata.fetch, Date.now, {
     cacheListing: config.metadataListingCache !== false,
     onBusy: (seconds) => holdMetadataCooldown({ instanceSettingsRepo }, seconds, Date.now()),
@@ -339,6 +341,7 @@ export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
   const metadata = createAirMetaTransport(
     readConfig(env).metadataOrigin ?? AIRMETA_ORIGIN,
     deps.instanceRegistrationsRepo.get,
+    { credentialsSecret: () => storageCredentialsSecret(env) },
   )
   return {
     db: createDb(env),

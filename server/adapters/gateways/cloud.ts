@@ -95,7 +95,10 @@ const REFUSALS: Readonly<Record<CloudRefusal, number>> = {
  */
 export function createCloud(origin: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Cloud {
   async function send(key: InstanceKey, method: 'POST' | 'DELETE', url: string, body?: unknown): Promise<unknown> {
-    const headers = new Headers({ Accept: 'application/json', DPoP: await dpopProof(key, method, url) })
+    const headers = new Headers({
+      Accept: 'application/json',
+      DPoP: await signInstanceProof(key.privateJwk, method, url),
+    })
     if (body !== undefined) headers.set('Content-Type', 'application/json')
     let response: Response
     try {
@@ -172,11 +175,12 @@ function tasksUrl(task: HostedTaskRef): string {
   return `${task.serviceEndpoint.replace(/\/+$/u, '')}/attachments/${encodeURIComponent(task.attachmentId)}/tasks`
 }
 
-async function dpopProof(key: InstanceKey, method: string, url: string): Promise<string> {
-  return new SignJWT({ htm: method, htu: url, jti: crypto.randomUUID() })
-    .setProtectedHeader({ typ: 'dpop+jwt', alg: 'EdDSA', jwk: publicJwk(key.privateJwk) })
+export async function signInstanceProof(privateJwk: JsonWebKey, method: string, url: URL | string): Promise<string> {
+  const { origin, pathname } = new URL(url)
+  return new SignJWT({ htm: method.toUpperCase(), htu: origin + pathname, jti: crypto.randomUUID() })
+    .setProtectedHeader({ typ: 'dpop+jwt', alg: 'EdDSA', jwk: publicJwk(privateJwk) })
     .setIssuedAt()
-    .sign(await importJWK(key.privateJwk, 'EdDSA'))
+    .sign(await importJWK(privateJwk, 'EdDSA'))
 }
 
 function publicJwk(privateJwk: JsonWebKey) {

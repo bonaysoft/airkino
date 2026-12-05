@@ -1,4 +1,5 @@
-import { SignJWT } from 'jose'
+import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose'
 import { expect, it, vi } from 'vitest'
 import { createTvmazeAirTimes } from '../providers/tvmaze'
 import { AIRMETA_ORIGIN, createAirMetaTransport } from './airmeta-transport'
@@ -28,7 +29,7 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: airmeta-ra
     return Response.json({ id: 2 })
   })
   const registration = vi.fn(async () => ({ instanceId, license: license(credential) }))
-  const transport = createAirMetaTransport(origin, registration, send, () => 1_000_000)
+  const transport = createAirMetaTransport(origin, registration, { send, now: () => 1_000_000 })
   const cloud = createMetadataCloud(origin, transport.fetch)
   await cloud.batch([{ provider: 'tvmaze', path: 'shows/2' }])
   const airTimes = createTvmazeAirTimes(transport)
@@ -46,18 +47,20 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: airmeta-ra
   }
   expect(registration).toHaveBeenCalledTimes(1)
 
-  const expired = createAirMetaTransport(origin, registration, send, () => 2_000_000)
+  const expired = createAirMetaTransport(origin, registration, { send, now: () => 2_000_000 })
   await expired.fetch(`${origin}/v1/providers`)
   const expiredHeaders = new Headers(send.mock.lastCall?.[1]?.headers)
   expect(expiredHeaders.get('X-Airkino-Instance-Id')).toBe(instanceId)
   expect(expiredHeaders.get('Authorization')).toBeNull()
 
-  const fresh = createAirMetaTransport(origin, async () => null, send)
+  const fresh = createAirMetaTransport(origin, async () => null, { send })
   await fresh.fetch(`${origin}/v1/providers`)
   expect(send.mock.lastCall?.[1]).toBeUndefined()
 
   const alternate = 'https://airmeta.test'
-  await createAirMetaTransport(alternate, registration, send, () => 1_000_000).fetch(`${alternate}/v1/providers`)
+  await createAirMetaTransport(alternate, registration, { send, now: () => 1_000_000 }).fetch(
+    `${alternate}/v1/providers`,
+  )
   expect(new Headers(send.mock.lastCall?.[1]?.headers).get('Authorization')).toBeNull()
 })
 
@@ -86,7 +89,69 @@ it('keeps the instance ID on AirMeta redirects and drops malformed credentials',
 it('stops an AirMeta redirect loop', async () => {
   const url = `${origin}/v1/redirect-loop`
   const send = vi.fn<typeof fetch>(async () => Response.redirect(url))
-  const transport = createAirMetaTransport(origin, async () => ({ instanceId, license: null }), send)
+  const transport = createAirMetaTransport(origin, async () => ({ instanceId, license: null }), { send })
   await expect(transport.fetch(url)).rejects.toThrow('Too many AirMeta redirects.')
   expect(send).toHaveBeenCalledTimes(21)
+})
+
+it('signs requests and same-origin redirects using the stored key without a license [spec: airmeta-rate-limit/signed-request]', async () => {
+  const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true })
+  const secret = 'test-credentials-secret-0123456789abcdef'
+  const privateKeyEncrypted = await encryptConnectorPayload(secret, await exportJWK(privateKey))
+  const signouts = [
+    new Response(null, { status: 302, headers: { Location: '/v1/books/redirected' } }),
+    Response.redirect('https://upstream.test/book'),
+    new Response(null),
+    new Response(null),
+  ]
+  const send = vi.fn<typeof fetch>(async () => signouts.shift() ?? new Response(null))
+  const registration = async () => ({ instanceId, license: null, privateKeyEncrypted })
+  const transport = createAirMetaTransport(origin, registration, { send, credentialsSecret: () => secret })
+  await transport.fetch(`${origin}/v1/books/search?q=example`)
+  await transport.fetch(`${origin}/v1/batch`, { method: 'POST' })
+
+  const headers = send.mock.calls.map(([, options]) => new Headers(options?.headers))
+  const proofs = []
+  for (const [index, path, method] of [
+    [0, '/v1/books/search', 'GET'],
+    [1, '/v1/books/redirected', 'GET'],
+    [3, '/v1/batch', 'POST'],
+  ] as const) {
+    const proof = headers[index].get('DPoP') ?? ''
+    const { jwk, typ } = decodeProtectedHeader(proof)
+    expect(typ).toBe('dpop+jwt')
+    expect(jwk).toEqual(await exportJWK(publicKey))
+    expect(jwk).not.toHaveProperty('d')
+    await expect(jwtVerify(proof, await importJWK(jwk ?? {}, 'EdDSA'))).resolves.toMatchObject({
+      payload: { htu: origin + path, htm: method, jti: expect.any(String), iat: expect.any(Number) },
+    })
+    proofs.push(decodeJwt(proof).jti)
+    expect(headers[index].get('Authorization')).toBeNull()
+    expect(headers[index].get('X-Airkino-Instance-Id')).toBe(instanceId)
+  }
+  expect(new Set(proofs).size).toBe(3)
+  expect(headers[2].get('DPoP')).toBeNull()
+  expect(headers[2].get('X-Airkino-Instance-Id')).toBeNull()
+
+  const certificate = await new SignJWT({ exp: Math.floor(Date.now() / 1000) + 60 })
+    .setProtectedHeader({ alg: 'HS256' })
+    .sign(new Uint8Array(32))
+  const licensed = createAirMetaTransport(
+    origin,
+    async () => ({ ...(await registration()), license: license(certificate) }),
+    { send, credentialsSecret: () => secret },
+  )
+  await licensed.fetch(`${origin}/v1/providers`)
+  const licensedHeaders = new Headers(send.mock.lastCall?.[1]?.headers)
+  expect(licensedHeaders.get('DPoP')).toBeTruthy()
+  expect(licensedHeaders.get('Authorization')).toBeNull()
+
+  const unreadable = createAirMetaTransport(origin, registration, {
+    send,
+    credentialsSecret: () => secret + '-changed',
+  })
+  await unreadable.fetch(`${origin}/v1/providers`)
+  const fallback = new Headers(send.mock.lastCall?.[1]?.headers)
+  expect(fallback.get('DPoP')).toBeNull()
+  expect(fallback.get('X-Airkino-Instance-Id')).toBe(instanceId)
 })
