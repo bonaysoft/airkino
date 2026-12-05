@@ -888,11 +888,14 @@ describe('enrichMediaExtras', () => {
     let busyUntil = 0
     const instanceSettingsRepo = {
       getMany: vi.fn(async () => ({ metadata_busy_until: String(busyUntil) })),
+      getOrInsert: vi.fn(),
+      set: vi.fn(),
+      delete: vi.fn(),
       extendMetadataCooldown: vi.fn(async (until: number) => {
         busyUntil = until
       }),
     }
-    const runtime = { ...deps, instanceSettingsRepo } as Deps
+    const runtime: Deps = { ...deps, instanceSettingsRepo }
     metadataAddons.fanartLogo.mockRejectedValueOnce(new MetadataBusyError(60))
 
     await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
