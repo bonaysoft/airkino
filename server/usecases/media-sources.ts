@@ -81,14 +81,7 @@ export async function deleteMediaSource(deps: Deps, id: string): Promise<boolean
   return deleted
 }
 
-/** The providers governed by the primary source settings. */
 type SourceProviderId = Extract<MetadataProviderId, 'tmdb' | 'musicbrainz' | 'openlibrary'>
-
-const SOURCE_PROVIDERS: Record<MediaSourceKind, readonly SourceProviderId[]> = {
-  tmdb: ['tmdb'],
-  musicbrainz: ['musicbrainz'],
-  openlibrary: ['openlibrary'],
-}
 
 const DIRECT_API_BASE: Record<SourceProviderId, string> = {
   tmdb: TMDB_DIRECT_API_BASE,
@@ -129,8 +122,10 @@ export async function resolveSourceTarget(
   const wanted = displayLanguage(memberLanguage, preferences, interfaceLanguage, record?.options.language)
   const original = wanted === 'original'
   const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
-  const connection = record ? resolveMediaSourceConnection(record) : await defaultConnection(deps, kind, options)
-  const target = targetFor(deps, kind, connection, record?.credentials ?? {}, language)
+  const configured = record && resolveMediaSourceConnection(record)
+  const proxy = configured === 'direct' ? undefined : await proxyBaseUrl(deps, kind, options)
+  const connection = configured ?? defaultConnection(kind, Boolean(proxy))
+  const target = targetFor(kind, connection, record?.credentials ?? {}, language, proxy)
   if (preferences && !preferences.localizedArtwork) target.localizedArtwork = false
   if (original) target.originalLanguage = true
   if (options?.signal) target.signal = options.signal
@@ -169,33 +164,24 @@ export async function resolveMusicTargets(deps: Deps, options?: MetadataReadOpti
   return { musicbrainz: await resolveSourceTarget(deps, 'musicbrainz', undefined, options) }
 }
 
-async function defaultConnection(
-  deps: Deps,
-  kind: MediaSourceKind,
-  options?: MetadataReadOptions,
-): Promise<MediaSourceConnection> {
-  if (NEEDS_CREDENTIALS[kind]) {
-    if (SOURCE_PROVIDERS[kind].every((provider) => deps.metadataCloud?.baseUrl(provider))) return 'proxy'
-    throw new ResourceUnavailableError(`${PROVIDER_NAMES[kind]} media source is not configured.`)
-  }
-  return (await isProxyAvailable(deps, kind, options)) ? 'proxy' : 'direct'
+function defaultConnection(kind: MediaSourceKind, proxyAvailable: boolean): MediaSourceConnection {
+  return proxyAvailable || NEEDS_CREDENTIALS[kind] ? 'proxy' : 'direct'
 }
 
 function targetFor(
-  deps: Deps,
   kind: MediaSourceKind,
   connection: MediaSourceConnection,
   credentials: Record<string, string>,
   language: string,
+  proxy?: string,
 ): SourceTarget {
   if (connection === 'proxy') {
-    const baseUrl = deps.metadataCloud?.baseUrl(kind)
-    if (!baseUrl) {
+    if (!proxy) {
       throw new ResourceUnavailableError(
         `The proxy ${PROVIDER_NAMES[kind]} source is not available. Switch it to your own configuration.`,
       )
     }
-    return { baseUrl, language }
+    return { baseUrl: proxy, language }
   }
   if (!NEEDS_CREDENTIALS[kind]) return { baseUrl: DIRECT_API_BASE[kind], language }
   const apiKey = credentials.apiKey?.trim()
@@ -203,12 +189,14 @@ function targetFor(
   return { baseUrl: DIRECT_API_BASE[kind], auth: { apiKey }, language }
 }
 
-/** AirMeta mirrors every provider this source kind governs. */
-async function isProxyAvailable(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<boolean> {
+async function proxyBaseUrl(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions) {
   const cloud = deps.metadataCloud
-  if (!cloud) return false
-  const listed = new Set(await cloud.providers(options))
-  return SOURCE_PROVIDERS[kind].every((provider) => listed.has(provider) && cloud.baseUrl(provider))
+  if (!cloud || !(await cloud.providers(options)).includes(kind)) return undefined
+  return cloud.baseUrl(kind)
+}
+
+async function isProxyAvailable(deps: Deps, kind: MediaSourceKind, options?: MetadataReadOptions): Promise<boolean> {
+  return Boolean(await proxyBaseUrl(deps, kind, options))
 }
 
 export async function getAppRuntimeConfig(deps: Deps): Promise<AppRuntimeConfig> {
@@ -234,15 +222,9 @@ async function runtimeConfigFor(deps: Deps, kind: MediaSourceKind): Promise<Tmdb
     isProxyAvailable(deps, kind),
   ])
   const language = record?.options.language || DEFAULT_METADATA_LANGUAGE
-  if (!record) {
-    const connection = proxyAvailable || NEEDS_CREDENTIALS[kind] ? 'proxy' : 'direct'
-    return { connection, proxyAvailable, configured: connection === 'direct' || proxyAvailable, language }
-  }
-  const connection = resolveMediaSourceConnection(record)
+  const connection = record ? resolveMediaSourceConnection(record) : defaultConnection(kind, proxyAvailable)
   const configured =
-    connection === 'proxy'
-      ? Boolean(deps.metadataCloud?.baseUrl(SOURCE_PROVIDERS[kind][0]))
-      : !NEEDS_CREDENTIALS[kind] || Boolean(record.credentials.apiKey?.trim())
+    connection === 'proxy' ? proxyAvailable : !NEEDS_CREDENTIALS[kind] || Boolean(record?.credentials.apiKey?.trim())
   return { connection, proxyAvailable, configured, language }
 }
 
@@ -267,12 +249,13 @@ async function probeMediaSource(
   record: MediaSourceRecord,
 ): Promise<{ status: 'online' | 'offline'; message: string }> {
   try {
+    const connection = resolveMediaSourceConnection(record)
     const target = targetFor(
-      deps,
       record.kind,
-      resolveMediaSourceConnection(record),
+      connection,
       record.credentials,
       record.options.language || DEFAULT_METADATA_LANGUAGE,
+      connection === 'proxy' ? await proxyBaseUrl(deps, record.kind) : undefined,
     )
     if (record.kind === 'musicbrainz') await deps.musicProvider.probe(target)
     else if (record.kind === 'openlibrary') await deps.bookProvider.probe(target)
@@ -297,6 +280,8 @@ function resolveConnectionFromMaps(
   credentials: Record<string, string>,
 ): MediaSourceConnection {
   if (options.connection === 'proxy' || options.connection === 'direct') return options.connection
+  if (options.mode === 'managed') return 'proxy'
+  if (options.mode === 'custom') return 'direct'
   if (credentials.apiKey?.trim()) return 'direct'
   return 'proxy'
 }
@@ -331,6 +316,6 @@ function toDetails(record: MediaSourceRecord): MediaSourceDetails {
   return {
     ...toSummary(record),
     credentials: record.credentials,
-    options: record.options,
+    options: Object.fromEntries(Object.entries(record.options).filter(([key]) => key !== 'mode')),
   }
 }

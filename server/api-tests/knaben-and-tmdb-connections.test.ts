@@ -422,6 +422,41 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     })
   })
 
+  it('keeps legacy Worker writes and rollback compatible for a keyless source', async () => {
+    const cookie = await setupAdmin()
+    const now = new Date().toISOString()
+    await env.DB.prepare(
+      `INSERT INTO media_sources (id, kind, options_json, created_at, updated_at)
+       VALUES ('legacy-music-source', 'musicbrainz', '{"mode":"custom","language":"en-US"}', ?, ?)`,
+    )
+      .bind(now, now)
+      .run()
+
+    const path = '/api/media-sources/legacy-music-source'
+    expect(await (await request(path, { cookie })).json()).toMatchObject({ connection: 'direct' })
+    const switched = await request(path, {
+      method: 'PATCH',
+      cookie,
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      body: JSON.stringify({ connection: 'proxy' }),
+    })
+    expect(switched.status).toBe(200)
+    const stored = () =>
+      env.DB.prepare("SELECT options_json FROM media_sources WHERE id = 'legacy-music-source'").first<string>(
+        'options_json',
+      )
+    expect(JSON.parse((await stored()) ?? '{}')).toEqual({ mode: 'managed', connection: 'proxy', language: 'en-US' })
+
+    await env.DB.prepare(
+      `UPDATE media_sources SET options_json = json_set(options_json, '$.mode', 'custom')
+       WHERE id = 'legacy-music-source'`,
+    ).run()
+    expect(JSON.parse((await stored()) ?? '{}')).toEqual({ mode: 'custom', connection: 'direct', language: 'en-US' })
+    const read = await (await request(path, { cookie })).json<{ connection: string; options: Record<string, string> }>()
+    expect(read.connection).toBe('direct')
+    expect(read.options).toEqual({ connection: 'direct', language: 'en-US' })
+  })
+
   it('reads TMDB through the cloud mirror when the proxy connection is chosen, and only offers it for listed providers [spec: admin/metadata-source-connections]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-tmdb.airkino.test' }

@@ -694,6 +694,13 @@
       "when": 1796479800535,
       "tag": "20261205141000_media_source_connection_constraint",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "6",
+      "when": 1796480745208,
+      "tag": "20261205142545_sync_legacy_media_source_connection",
+      "breakpoints": true
     }
   ]
 }

@@ -121,6 +121,7 @@ async function decode<T>(
 }
 
 /** Use the private AirMeta binding for proxy requests and never forward an instance's key to it. */
+// The private binding and DaoSearch HTTP API use different wire formats for the same catalogue operations.
 export function createNovelCatalogue(binding?: Pick<Fetcher, 'fetch'>, fetchImpl = fetch): NovelCatalogueProvider {
   function throughAirMeta<T>(path: string, schema: z.ZodType<T>, options?: MetadataReadOptions) {
     return decode(binding?.fetch(`https://airmeta.internal${path}`, { signal: options?.signal }), schema, options)

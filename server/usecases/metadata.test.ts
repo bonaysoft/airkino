@@ -133,6 +133,9 @@ function createDeps(
     mediaProvider,
     titleSummariesRepo: memoryTitleSummaries(),
     musicProvider,
+    bookProvider: {
+      details: vi.fn(async () => ({ title: "Harry Potter and the Philosopher's Stone", authors: [] })),
+    },
     composedBooks,
     mediaServerCatalog,
   } as never as Deps
@@ -520,6 +523,20 @@ describe('metadata preferences', () => {
 })
 
 describe('readMetadataSample', () => {
+  it.each([
+    ['proxy', 'https://metadata.airkino.test/v1/openlibrary'],
+    ['direct', 'https://openlibrary.org'],
+  ] as const)('checks Open Library through its %s connection', async (connection, baseUrl) => {
+    const listed = connection === 'proxy' ? MEDIA_PROVIDERS : ['tmdb', 'musicbrainz']
+    const { deps, composedBooks } = createDeps([], {}, listed)
+    await expect(readMetadataSample(deps, 'openlibrary')).resolves.toMatchObject({ ok: true, connection })
+    expect(deps.bookProvider.details).toHaveBeenCalledWith(
+      expect.objectContaining({ baseUrl }),
+      'openlibrary:edition:OL7353617M',
+    )
+    expect(composedBooks.read).not.toHaveBeenCalled()
+  })
+
   it('reads each provider through its current settings', async () => {
     const { deps } = createDeps([
       { id: 'mdblist', enabled: true, apiKey: 'mdblist-key', updatedAt: null },

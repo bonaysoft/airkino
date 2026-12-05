@@ -1,10 +1,8 @@
 UPDATE media_sources
-SET options_json = json_remove(
-  CASE json_extract(options_json, '$.mode')
-    WHEN 'managed' THEN json_set(options_json, '$.connection', 'proxy')
-    WHEN 'custom' THEN json_set(options_json, '$.connection', 'direct')
-    ELSE options_json
-  END,
-  '$.mode'
+SET options_json = json_set(
+  options_json,
+  '$.connection',
+  CASE json_extract(options_json, '$.mode') WHEN 'managed' THEN 'proxy' ELSE 'direct' END
 )
-WHERE json_valid(options_json) AND json_type(options_json, '$.mode') IS NOT NULL;
+WHERE json_extract(options_json, '$.connection') IS NULL
+  AND json_extract(options_json, '$.mode') IN ('managed', 'custom');

@@ -42,7 +42,7 @@ import { MetadataBusyError, ResourceConflictError } from './resource-errors'
 // Potter and the Philosopher's Stone, and Frieren.
 const SAMPLE_MOVIE = { tmdbId: 693134, imdbId: 'tt15239678' }
 const SAMPLE_ALBUM_KEY = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
-const SAMPLE_BOOK_KEY = 'openlibrary:work:OL82563W'
+const SAMPLE_BOOK_KEY = 'openlibrary:edition:OL7353617M'
 const SAMPLE_BANGUMI_ID = 400602
 // Severance on TVmaze (by IMDb id), and Frieren's first episode on ani.zip (by TMDB id).
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
@@ -244,7 +244,8 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
       }
     }
     case 'openlibrary': {
-      const book = await getBook(deps, SAMPLE_BOOK_KEY)
+      const source = await resolveSourceTarget(deps, 'openlibrary', language)
+      const book = await deps.bookProvider.details(source, SAMPLE_BOOK_KEY)
       return {
         title: book.title,
         subtitle: book.authors.join(', ') || null,

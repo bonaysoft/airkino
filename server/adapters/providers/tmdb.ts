@@ -1133,6 +1133,7 @@ async function runSequentialBatches(cloud: MetadataCloud, reads: Array<{ provide
   return answers
 }
 
+// The AirMeta batch saves Worker subrequests while both connections share the same reads and parsing.
 function tmdbReads(target: TmdbClientTarget, cloud?: MetadataCloud): TmdbReads {
   const mirror = cloud?.baseUrl('tmdb')
   if (cloud && mirror && !target.auth?.apiKey && normalizeBaseUrl(target.baseUrl) === normalizeBaseUrl(mirror)) {

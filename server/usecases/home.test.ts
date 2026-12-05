@@ -7,7 +7,7 @@ import { memoryTitleSummaries } from './testing/title-summaries'
 const unavailableMetadata = {
   instanceSettingsRepo: { getMany: async () => ({}) },
   mediaSourcesRepo: { findEnabled: async () => null },
-  metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb' },
+  metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
   titleSummariesRepo: memoryTitleSummaries(),
   mediaProvider: {
     summary: async () => {

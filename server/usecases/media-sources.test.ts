@@ -49,13 +49,33 @@ function depsWith(records: Partial<Record<MediaSourceKind, MediaSourceRecord>>, 
 
 describe('resolveSourceTarget', () => {
   it('fails for TMDB when no source and no cloud are configured', async () => {
-    await expect(resolveSourceTarget(depsWith({}), 'tmdb')).rejects.toThrow('TMDB media source is not configured.')
+    await expect(resolveSourceTarget(depsWith({}), 'tmdb')).rejects.toThrow('The proxy TMDB source is not available.')
   })
 
-  it('reads the TMDB cloud mirror without a source row, even while the cloud listing cannot be read', async () => {
-    await expect(resolveSourceTarget(depsWith({}, cloud([])), 'tmdb', 'fr-FR')).resolves.toEqual({
+  it('reads the TMDB cloud mirror without a source row when AirMeta lists it', async () => {
+    await expect(resolveSourceTarget(depsWith({}, cloud()), 'tmdb', 'fr-FR')).resolves.toEqual({
       baseUrl: 'https://metadata.airkino.test/v1/tmdb',
       language: 'fr-FR',
+    })
+  })
+
+  it('rejects an unlisted proxy with or without a saved source', async () => {
+    const saved = sourceRecord({ credentials: {}, options: { connection: 'proxy' } })
+    for (const deps of [depsWith({}, cloud([])), depsWith({ tmdb: saved }, cloud([]))]) {
+      await expect(resolveSourceTarget(deps, 'tmdb')).rejects.toThrow('The proxy TMDB source is not available.')
+      await expect(getAppRuntimeConfig(deps)).resolves.toMatchObject({
+        tmdb: { connection: 'proxy', proxyAvailable: false, configured: false },
+      })
+    }
+  })
+
+  it.each([
+    ['managed', 'proxy'],
+    ['custom', 'direct'],
+  ] as const)('reads a legacy %s record as %s', async (mode, connection) => {
+    const musicbrainz = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { mode } })
+    await expect(getAppRuntimeConfig(depsWith({ musicbrainz }, cloud()))).resolves.toMatchObject({
+      musicbrainz: { connection },
     })
   })
 
@@ -63,7 +83,7 @@ describe('resolveSourceTarget', () => {
     const members: Record<string, string> = { 'u-own': 'original' }
     const deps = (instanceLanguage: string | null) =>
       ({
-        ...depsWith({}, cloud([])),
+        ...depsWith({}, cloud()),
         metadataSettingsRepo: {
           getPreferences: async () => ({ language: instanceLanguage, localizedArtwork: true }),
           getMemberLanguage: async (userId: string) => members[userId] ?? null,

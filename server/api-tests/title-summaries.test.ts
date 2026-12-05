@@ -43,6 +43,7 @@ function mockAirMeta(statusFor = (_id: number) => 200) {
     'fetch',
     vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = new URL(input.toString())
+      if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
       const body = init?.body ? (JSON.parse(String(init.body)) as { requests: Array<{ path: string }> }) : undefined
       requests.push({ path: url.pathname, size: body?.requests.length ?? 0 })
       if (url.pathname !== '/v1/batch' || !body || init?.method !== 'POST') return new Response(null, { status: 500 })
