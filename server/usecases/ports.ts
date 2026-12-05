@@ -1565,7 +1565,10 @@ export interface MusicArtworkProvider {
   artistPhotos(artists: ArtistArtworkQuery[]): Promise<(MusicArtwork | null | undefined)[]>
 }
 
-/** Which Deezer chart to read: what it ranks, in which genre (0 is every genre), and the page. */
+/**
+ * Which Deezer chart to read: what it ranks, in which genre (0 is every genre), and the page. A
+ * genre's artists are the artists of its song chart, ranked by their best position.
+ */
 export interface MusicChartQuery {
   kind: 'albums' | 'tracks' | 'artists'
   genreId: number

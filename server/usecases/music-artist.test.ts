@@ -20,7 +20,10 @@ const lookup = {
 
 function depsWith(
   listed: string[] | null,
-  options: { fanart?: { backgroundUrl: string | null; photoUrl: string | null } } = {},
+  options: {
+    fanart?: { backgroundUrl: string | null; photoUrl: string | null }
+    deezer?: { imageUrl: string; thumbnailUrl: string } | null
+  } = {},
 ) {
   const asked: unknown[] = []
   const photosAsked: unknown[] = []
@@ -36,7 +39,11 @@ function depsWith(
     musicArtwork: {
       artistPhotos: async (artists: unknown[]) => {
         photosAsked.push(...artists)
-        return [{ imageUrl: 'https://cdn/radiohead.jpg', thumbnailUrl: 'https://cdn/radiohead-500.jpg' }]
+        return [
+          options.deezer === undefined
+            ? { imageUrl: 'https://cdn/radiohead.jpg', thumbnailUrl: 'https://cdn/radiohead-500.jpg' }
+            : options.deezer,
+        ]
       },
     },
     metadataAddons: {
@@ -75,8 +82,20 @@ describe('artist page', () => {
     ])
   })
 
-  it("prefers fanart.tv's photo of the artist to Deezer's", async () => {
+  it("shows Deezer's photo of the artist even when fanart.tv has one, as the Discover card does [spec: music/artist-photo-deezer-first]", async () => {
     const { deps } = depsWith(['musicbrainz', 'deezer', 'fanart'], {
+      fanart: { backgroundUrl: 'https://fanart/radiohead-wide.jpg', photoUrl: 'https://fanart/radiohead-thumb.jpg' },
+    })
+    const page = await getMusicArtistPage(deps, lookup.mediaKey)
+    expect(page).toMatchObject({
+      photoUrl: 'https://cdn/radiohead.jpg',
+      backgroundUrl: 'https://fanart/radiohead-wide.jpg',
+    })
+  })
+
+  it("shows fanart.tv's photo only when Deezer has none of the artist [spec: music/artist-photo-deezer-first]", async () => {
+    const { deps } = depsWith(['musicbrainz', 'deezer', 'fanart'], {
+      deezer: null,
       fanart: { backgroundUrl: null, photoUrl: 'https://fanart/radiohead-thumb.jpg' },
     })
     const page = await getMusicArtistPage(deps, lookup.mediaKey)

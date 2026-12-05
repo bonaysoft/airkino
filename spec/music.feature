@@ -71,6 +71,14 @@ Feature: Music
     When a member opens the artist page
     Then it shows the artist's Deezer photo, their wide fanart.tv photo across the top, and a short biography with a link to the full Wikipedia article
 
+  @music/artist-photo-deezer-first @usecase
+  Scenario: An artist's photo is Deezer's everywhere, and fanart.tv's only when Deezer has none
+    Given an artist Deezer and fanart.tv both have a photo of
+    When the artist is shown on a Discover chart, their page, a search, the Library or a request
+    Then each shows the same Deezer photo
+    And fanart.tv's most liked photo shows only for an artist Deezer has no photo of, or only its placeholder, while fanart.tv is on
+    And fanart.tv still gives the artist page its wide photo across the top
+
   @music/official-artwork @api
   Scenario: Albums and artists show Deezer's official covers and photos
     Given AirMeta lists Deezer, and Deezer has an album with the same title by the same artist
@@ -204,6 +212,14 @@ Feature: Music
     Given AirMeta lists Deezer
     When a member opens a music chart
     Then the albums, songs or artists of that genre are read from Deezer through AirMeta, with Deezer's own covers and photos
+    And the top artists are Deezer's artist chart
+
+  @music/genre-artists-from-songs @usecase
+  Scenario: A genre's artists are the artists of that genre's song chart
+    Given AirMeta lists Deezer, whose artist chart is the same for every genre
+    When a member looks at the artists of a genre on Music Discover
+    Then they are the main artists of the genre's top 100 songs, each once, ranked by their best position
+    And each shows the photo Deezer gives with the song, and links to their page as any chart entry does
     And when AirMeta does not list Deezer, no chart is read from it
 
   @music/charts-by-country @usecase

@@ -1,4 +1,4 @@
-import { parseMediaKey } from '@shared/media-key'
+import { parseMediaKey, parseMusicBrainzArtistKey } from '@shared/media-key'
 import {
   MUSIC_ID_SOURCES,
   MUSIC_ID_TYPES,
@@ -9,6 +9,7 @@ import {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
+import { findFanartArtistPhotos } from './music-artwork'
 import {
   type MusicChartProvider,
   type MusicChartQuery,
@@ -22,16 +23,38 @@ import {
 export type MusicChartDeps = Partial<
   Pick<
     Deps,
-    'metadataCloud' | 'metadataSettingsRepo' | 'musicCharts' | 'musicCountryCharts' | 'spotifyCharts' | 'musicIds'
+    | 'metadataCloud'
+    | 'metadataSettingsRepo'
+    | 'metadataAddons'
+    | 'musicCharts'
+    | 'musicCountryCharts'
+    | 'spotifyCharts'
+    | 'musicIds'
   >
 >
 
-/** One page of a Deezer chart, while Deezer is on and AirMeta serves it. */
+/**
+ * One page of a Deezer chart, while Deezer is on and AirMeta serves it. An artist shows Deezer's
+ * photo, and fanart.tv's only when Deezer has none and AirMeta has matched them to MusicBrainz.
+ */
 export async function readMusicChart(
   deps: MusicChartDeps,
   query: MusicChartQuery,
 ): Promise<ResourcePage<MusicChartItem>> {
-  return withPageKeys(deps, await read(deps, (charts) => charts.chart(query)))
+  const page = await withPageKeys(deps, await read(deps, (charts) => charts.chart(query)))
+  const missing = page.results.flatMap((item) => {
+    const mbid = item.resourceType === 'artist' && !item.thumbnailUrl ? parseMusicBrainzArtistKey(item.pageKey) : null
+    return mbid ? [{ key: item.pageKey, mbid }] : []
+  })
+  const photos = await findFanartArtistPhotos(deps, missing)
+  if (photos.size === 0) return page
+  return {
+    ...page,
+    results: page.results.map((item) => {
+      const photo = item.resourceType === 'artist' ? photos.get(item.pageKey) : undefined
+      return photo ? { ...item, imageUrl: photo.imageUrl, thumbnailUrl: photo.thumbnailUrl } : item
+    }),
+  }
 }
 
 /** One page of Deezer's newest releases, likewise. */
