@@ -24,6 +24,16 @@ const testEnv = {
   ...env,
   connectorCredentialsSecret: CREDENTIALS_SECRET,
   downloadResourceRefSecret: RESOURCE_REF_SECRET,
+  MEDIA_DOWNLOAD_DISPATCH: {
+    ...env.MEDIA_DOWNLOAD_DISPATCH,
+    async send(message: { type?: string }, options?: QueueSendOptions) {
+      // These tests pick the album manually. Automatic fulfilment can read the same album during archiving.
+      if (message.type === 'request_fulfilment') {
+        return { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } }
+      }
+      return env.MEDIA_DOWNLOAD_DISPATCH.send(message, options)
+    },
+  },
 }
 
 afterEach(() => vi.unstubAllGlobals())
