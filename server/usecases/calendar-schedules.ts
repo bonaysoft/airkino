@@ -6,15 +6,22 @@ import { resolveSourceTarget } from './media-sources'
 import { addonSources } from './metadata-addon-state'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import type { CalendarScheduleRecord, SourceTarget } from './ports'
+import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
 
 const FRESH_MS = 6 * 60 * 60 * 1000
-const ENDED_FRESH_MS = 7 * 24 * 60 * 60 * 1000
-const RETAIN_MS = 30 * 24 * 60 * 60 * 1000
+const BASE_BACKOFF_MS = 60 * 60 * 1000
+const MAX_BACKOFF_MS = 24 * 60 * 60 * 1000
+// Bounded synchronous batch used only on first use when D1 holds no schedule for the period.
+const FIRST_USE_LIMIT = 50
+const CUSTOM_FIRST_USE_LIMIT = 150
 // Refresh or backfill a bounded number of titles within the Worker's post-response window
 // (one AirMeta batch of 50, avoiding burst rate limits).
 const REFRESH_LIMIT = 50
 // Warm a bounded number of titles per scheduled metadata refresh pass.
 const WARM_LIMIT = 100
+// One instance-wide calendar refresher runs at a time, held in `dispatch_lanes`.
+const CALENDAR_REFRESH_LANE = 'calendar:refresh'
+const REFRESH_LEASE_MS = 2 * 60 * 1000
 // At most this many series look up TVmaze air times in one fetch batch.
 const MAX_AIR_TIME_SERIES = 15
 const MAX_FOLLOWED_REQUESTS = 500
@@ -30,7 +37,14 @@ interface ScheduleRead extends ScheduleTitle {
   period: CalendarRange | null
 }
 
+type StoredScheduleRecord = CalendarScheduleRecord & { schedule: MediaSchedule }
+
 export type DeferCalendarRefresh = (refresh: () => Promise<void>) => void
+
+/** Language-independent key for a schedule row in `calendar_schedule_snapshots`. */
+export function calendarScheduleKey(baseUrl: string, mediaKey: string, period: CalendarRange | null): string {
+  return JSON.stringify([baseUrl, mediaKey, period])
+}
 
 export async function readCalendarSchedules(
   deps: Deps,
@@ -42,76 +56,77 @@ export async function readCalendarSchedules(
 ): Promise<Map<string, MediaSchedule>> {
   const periods = seriesPeriods(range)
   const requests = buildScheduleReads(source, titles, periods)
-  const oldest = now - RETAIN_MS
-  const cached = await deps.calendarSchedulesRepo
-    .list(
-      requests.map(({ key }) => key),
-      oldest,
-    )
-    .catch((error: unknown) => {
-      logCacheFailure('read', error)
-      return []
-    })
+  const today = isoDate(now)
+  const cached = await listCachedSchedules(deps, requests)
   const byKey = new Map(cached.map((record) => [record.key, record]))
+  const hasAnyRecord = byKey.size > 0
+
+  const missing = requests.filter(({ key }) => !byKey.has(key))
+  const dueRetry = requests.filter(({ key, period }) => {
+    const record = byKey.get(key)
+    return Boolean(record && record.schedule === null && record.retryAt <= now && !isEndedPeriod(period, today))
+  })
   const stale = requests
-    .filter(({ key }) => {
+    .filter(({ key, period }) => {
       const record = byKey.get(key)
-      return record ? isStale(record, now) : false
+      return Boolean(record?.schedule && record.retryAt <= now && !isEndedPeriod(period, today) && isStale(record, now))
     })
     .sort((a, b) => (byKey.get(a.key)?.updatedAt ?? now) - (byKey.get(b.key)?.updatedAt ?? now))
-    .slice(0, REFRESH_LIMIT)
-  const missing = requests.filter(({ key }) => !byKey.has(key))
-  const deferMissing = Boolean(defer && byKey.size > 0)
-  const syncMissing = deferMissing ? [] : missing
-  const missingKeys = new Set(syncMissing.map(({ key }) => key))
-  const { records, failures, airTimeLookups } = await fetchAndSaveSchedules(
-    deps,
-    source,
-    syncMissing,
-    range,
-    now,
-    oldest,
-  )
-  for (const record of records) byKey.set(record.key, record)
-  if (byKey.size === 0 && failures.length > 0) throw failures[0].reason
 
-  // Legacy cached rows written before airTimes caching: fill once and persist within the per-request cap.
-  const remainingAirTimeBudget = MAX_AIR_TIME_SERIES - airTimeLookups
-  const needsAirTimes =
-    remainingAirTimeBudget > 0
-      ? requests
-          .flatMap(({ key, kind }) => {
-            if (kind !== 'tv' || missingKeys.has(key)) return []
-            const record = byKey.get(key)
-            if (!record || record.schedule.airTimes !== undefined) return []
-            if (!record.schedule.externalIds || record.schedule.episodes.length === 0) return []
-            return [record]
-          })
-          .slice(0, remainingAirTimeBudget)
-      : []
-  if (needsAirTimes.length > 0 && !deferMissing) {
-    const filled = await attachAirTimes(deps, needsAirTimes, remainingAirTimeBudget)
-    if (filled.changed.length > 0) {
-      for (const record of filled.changed) byKey.set(record.key, record)
-      await deps.calendarSchedulesRepo
-        .save(filled.changed, oldest)
-        .catch((error: unknown) => logCacheFailure('write', error))
+  const firstUseLimit = source.auth?.apiKey ? CUSTOM_FIRST_USE_LIMIT : FIRST_USE_LIMIT
+  const syncBatch = hasAnyRecord ? [] : missing.slice(0, firstUseLimit)
+  const syncKeys = new Set(syncBatch.map(({ key }) => key))
+  if (syncBatch.length > 0 && (await metadataCooldownUntil(deps, now)) === null) {
+    const owner = await acquireCalendarRefreshLease(deps, now)
+    if (owner) {
+      try {
+        const latest = await listCachedSchedules(deps, requests)
+        for (const record of latest) byKey.set(record.key, record)
+        if (latest.length === 0) {
+          const { records, failures } = await fetchAndSaveSchedules(deps, source, syncBatch, range, now, byKey)
+          for (const record of records) byKey.set(record.key, record)
+          if (!records.some((record) => record.schedule) && failures.length > 0) throw failures[0].reason
+        }
+      } finally {
+        await releaseCalendarRefreshLease(deps, owner, now)
+      }
     }
   }
 
-  const backgroundReads = deferMissing ? [...missing, ...stale].slice(0, REFRESH_LIMIT) : stale
-  if (defer && (backgroundReads.length > 0 || (deferMissing && needsAirTimes.length > 0))) {
-    defer(async () => {
-      const bgNow = Date.now()
-      const bgOldest = bgNow - RETAIN_MS
-      if (backgroundReads.length > 0) {
-        await fetchAndSaveSchedules(deps, source, backgroundReads, range, bgNow, bgOldest)
-      }
-      if (deferMissing && needsAirTimes.length > 0) {
-        const filled = await attachAirTimes(deps, needsAirTimes, remainingAirTimeBudget)
+  const needsAirTimes: StoredScheduleRecord[] = requests
+    .flatMap(({ key, kind, period }) => {
+      if (kind !== 'tv' || syncKeys.has(key) || isEndedPeriod(period, today)) return []
+      const record = byKey.get(key)
+      if (!record?.schedule || record.retryAt > now || record.schedule.airTimes !== undefined) return []
+      if (!record.schedule.externalIds || record.schedule.episodes.length === 0) return []
+      return [record as StoredScheduleRecord]
+    })
+    .slice(0, MAX_AIR_TIME_SERIES)
+
+  const backgroundReads = (hasAnyRecord ? [...missing, ...dueRetry, ...stale] : missing.slice(firstUseLimit)).slice(
+    0,
+    REFRESH_LIMIT,
+  )
+
+  if (defer && (backgroundReads.length > 0 || needsAirTimes.length > 0)) {
+    await scheduleLeasedRefresh(deps, defer, now, async () => {
+      if ((await metadataCooldownUntil(deps, now)) !== null) return
+      const latest = await listCachedSchedules(deps, backgroundReads)
+      const current = new Map(latest.map((record) => [record.key, record]))
+      const due = backgroundReads.filter(({ key, period }) => {
+        const record = current.get(key)
+        return !record || (!isEndedPeriod(period, today) && record.retryAt <= now && isStale(record, now))
+      })
+      await fetchAndSaveSchedules(deps, source, due, range, now, current)
+      if (needsAirTimes.length > 0 && (await metadataCooldownUntil(deps, now)) === null) {
+        const latest = await deps.calendarSchedulesRepo.list(needsAirTimes.map(({ key }) => key))
+        const eligible = latest.filter((record): record is StoredScheduleRecord =>
+          Boolean(record.schedule && record.retryAt <= now && record.schedule.airTimes === undefined),
+        )
+        const filled = await attachAirTimes(deps, eligible, MAX_AIR_TIME_SERIES, now)
         if (filled.changed.length > 0) {
           await deps.calendarSchedulesRepo
-            .save(filled.changed, bgOldest)
+            .save(filled.changed)
             .catch((error: unknown) => logCacheFailure('write', error))
         }
       }
@@ -122,7 +137,7 @@ export async function readCalendarSchedules(
 }
 
 /**
- * Pre-warms and refreshes `calendar_schedules` for every saved, watched, or followed film and
+ * Pre-warms and refreshes `calendar_schedule_snapshots` for every saved, watched, or followed film and
  * series across the instance (current and next quarter), called during `refreshLibraryMetadata`.
  */
 export async function warmCalendarSchedules(
@@ -148,6 +163,9 @@ export async function warmCalendarSchedules(
   const titles = [...byMediaKey.values()]
   if (titles.length === 0) return { warmed: 0, failed: 0 }
 
+  const now = nowDate.getTime()
+  if ((await metadataCooldownUntil(deps, now)) !== null) return { warmed: 0, failed: 0 }
+
   let source: SourceTarget
   try {
     source = await resolveSourceTarget(deps, 'tmdb')
@@ -155,65 +173,129 @@ export async function warmCalendarSchedules(
     return { warmed: 0, failed: 0 }
   }
 
-  const now = nowDate.getTime()
-  const today = nowDate.toISOString().slice(0, 10)
-  const current = quarterContaining(today)
-  const next = nextQuarter(current)
-  const oldest = now - RETAIN_MS
-  const seenLanguages = (await deps.calendarSchedulesRepo.listLanguages?.().catch(() => [])) ?? []
-  const languages = [...new Set([...seenLanguages, source.language])]
+  const owner = await acquireCalendarRefreshLease(deps, now)
+  if (!owner) return { warmed: 0, failed: 0 }
 
-  let remaining = WARM_LIMIT
-  let warmed = 0
-  let failed = 0
-  for (const language of languages) {
-    if (remaining <= 0) break
-    // A batch AirMeta refused for budget holds the cooldown; the next pass warms the rest.
-    if ((await metadataCooldownUntil(deps, Date.now())) !== null) break
-    const langSource = language === source.language ? source : { ...source, language }
-    const requests = buildScheduleReads(langSource, titles, [current, next])
-    const cached = await deps.calendarSchedulesRepo
-      .list(
-        requests.map(({ key }) => key),
-        oldest,
-      )
-      .catch((error: unknown) => {
-        logCacheFailure('read', error)
-        return []
-      })
+  try {
+    const today = isoDate(now)
+    const current = quarterContaining(today)
+    const next = nextQuarter(current)
+    const requests = buildScheduleReads(source, titles, [current, next])
+    const cached = await listCachedSchedules(deps, requests)
     const byKey = new Map(cached.map((record) => [record.key, record]))
     const missing = requests.filter(({ key }) => !byKey.has(key))
+    const dueRetry = requests.filter(({ key, period }) => {
+      const record = byKey.get(key)
+      return Boolean(record && record.schedule === null && record.retryAt <= now && !isEndedPeriod(period, today))
+    })
     const stale = requests
-      .filter(({ key }) => {
+      .filter(({ key, period }) => {
         const record = byKey.get(key)
-        return record ? isStale(record, now) : false
+        return Boolean(
+          record?.schedule && record.retryAt <= now && !isEndedPeriod(period, today) && isStale(record, now),
+        )
       })
       .sort((a, b) => (byKey.get(a.key)?.updatedAt ?? now) - (byKey.get(b.key)?.updatedAt ?? now))
-    const batch = [...missing, ...stale].slice(0, remaining)
-    if (batch.length === 0) continue
-    const result = await fetchAndSaveSchedules(deps, langSource, batch, current, now, oldest)
-    warmed += result.records.length
-    failed += result.failures.length
-    remaining -= batch.length
+
+    const due = [...missing, ...dueRetry, ...stale].slice(0, WARM_LIMIT)
+    let warmed = 0
+    let failed = 0
+    for (let start = 0; start < due.length; start += REFRESH_LIMIT) {
+      if ((await metadataCooldownUntil(deps, now)) !== null) break
+      const chunk = due.slice(start, start + REFRESH_LIMIT)
+      const result = await fetchAndSaveSchedules(deps, source, chunk, current, now, byKey)
+      warmed += chunk.length - result.failures.length
+      failed += result.failures.length
+    }
+    return { warmed, failed }
+  } finally {
+    await releaseCalendarRefreshLease(deps, owner, now)
   }
-  return { warmed, failed }
 }
 
 /** Pre-warms a single title's schedule for the current quarter after a save or follow action. */
-export async function warmCalendarTitle(deps: Deps, userId: string, title: ScheduleTitle): Promise<void> {
+export async function warmCalendarTitle(
+  deps: Deps,
+  userId: string,
+  title: ScheduleTitle,
+  now = Date.now(),
+): Promise<void> {
   if (!deps.calendarSchedulesRepo) return
+  let owner: string | null = null
   try {
     // Background work: it leaves AirMeta alone while it is cooling down.
-    if ((await metadataCooldownUntil(deps, Date.now())) !== null) return
+    if ((await metadataCooldownUntil(deps, now)) !== null) return
     const source = await resolveSourceTarget(deps, 'tmdb', { userId })
-    const now = Date.now()
-    const current = quarterContaining(new Date(now).toISOString().slice(0, 10))
+    owner = await acquireCalendarRefreshLease(deps, now)
+    if (!owner) return
+    const current = quarterContaining(isoDate(now))
     const reads = buildScheduleReads(source, [title], [current])
-    await fetchAndSaveSchedules(deps, source, reads, current, now, now - RETAIN_MS)
+    const cached = await listCachedSchedules(deps, reads)
+    const byKey = new Map(cached.map((record) => [record.key, record]))
+    const due = reads.filter(({ key }) => {
+      const record = byKey.get(key)
+      if (!record) return true
+      if (record.retryAt > now) return false
+      return !record.schedule || isStale(record, now)
+    })
+    if (due.length === 0) return
+    await fetchAndSaveSchedules(deps, source, due, current, now, byKey)
   } catch (error) {
-    if (await noteMetadataBusy(deps, error, Date.now())) return
+    if (await noteMetadataBusy(deps, error, now)) return
     logCacheFailure('write', error)
+  } finally {
+    if (owner) await releaseCalendarRefreshLease(deps, owner, now)
   }
+}
+
+async function listCachedSchedules(deps: Deps, reads: ScheduleRead[]): Promise<CalendarScheduleRecord[]> {
+  return deps.calendarSchedulesRepo.list(reads.map(({ key }) => key)).catch((error: unknown) => {
+    logCacheFailure('read', error)
+    return []
+  })
+}
+
+async function scheduleLeasedRefresh(
+  deps: Deps,
+  defer: DeferCalendarRefresh,
+  now: number,
+  work: () => Promise<void>,
+): Promise<void> {
+  if ((await metadataCooldownUntil(deps, now)) !== null) return
+  const owner = await acquireCalendarRefreshLease(deps, now)
+  if (!owner) return
+  try {
+    defer(async () => {
+      try {
+        await work()
+      } finally {
+        await releaseCalendarRefreshLease(deps, owner, now)
+      }
+    })
+  } catch (error) {
+    await releaseCalendarRefreshLease(deps, owner, now)
+    throw error
+  }
+}
+
+async function acquireCalendarRefreshLease(deps: Deps, now: number): Promise<string | null> {
+  const owner = crypto.randomUUID()
+  const acquiredAt = new Date(now).toISOString()
+  const leaseExpiresAt = new Date(now + REFRESH_LEASE_MS).toISOString()
+  try {
+    const { acquired } = await deps.dispatchLanesRepo.acquire(CALENDAR_REFRESH_LANE, owner, acquiredAt, leaseExpiresAt)
+    return acquired ? owner : null
+  } catch (error) {
+    logCacheFailure('write', error)
+    return null
+  }
+}
+
+async function releaseCalendarRefreshLease(deps: Deps, owner: string, now: number): Promise<void> {
+  const releasedAt = new Date(now).toISOString()
+  await deps.dispatchLanesRepo
+    .release(CALENDAR_REFRESH_LANE, owner, releasedAt, releasedAt)
+    .catch((error: unknown) => logCacheFailure('write', error))
 }
 
 async function fetchAndSaveSchedules(
@@ -222,31 +304,47 @@ async function fetchAndSaveSchedules(
   reads: ScheduleRead[],
   fallbackRange: CalendarRange,
   now: number,
-  oldest: number,
+  existingByKey: ReadonlyMap<string, CalendarScheduleRecord>,
 ): Promise<{
   records: CalendarScheduleRecord[]
   failures: Array<{ mediaKey: string; reason: unknown }>
-  airTimeLookups: number
 }> {
-  if (reads.length === 0) return { records: [], failures: [], airTimeLookups: 0 }
-  const settled = deps.mediaProvider.schedules
-    ? await deps.mediaProvider.schedules(
-        source,
-        reads.map(({ kind, tmdbId, period }) => ({ kind, id: tmdbId, range: period ?? fallbackRange })),
-      )
-    : await Promise.allSettled(
-        reads.map(({ kind, tmdbId, period }) =>
-          deps.mediaProvider.schedule(source, kind, tmdbId, period ?? fallbackRange),
-        ),
-      )
+  if (reads.length === 0) return { records: [], failures: [] }
+  let settled: Array<PromiseSettledResult<MediaSchedule>>
+  try {
+    settled = deps.mediaProvider.schedules
+      ? await deps.mediaProvider.schedules(
+          source,
+          reads.map(({ kind, tmdbId, period }) => ({ kind, id: tmdbId, range: period ?? fallbackRange })),
+        )
+      : await Promise.allSettled(
+          reads.map(({ kind, tmdbId, period }) =>
+            deps.mediaProvider.schedule(source, kind, tmdbId, period ?? fallbackRange),
+          ),
+        )
+  } catch (reason) {
+    settled = reads.map((): PromiseRejectedResult => ({ status: 'rejected', reason }))
+  }
 
-  const records: CalendarScheduleRecord[] = []
+  const succeeded: StoredScheduleRecord[] = []
+  const failedRecords: CalendarScheduleRecord[] = []
   const failures: Array<{ mediaKey: string; reason: unknown }> = []
+  let busy: MetadataBusyError | undefined
+
   for (let index = 0; index < settled.length; index += 1) {
     const result = settled[index]
     const read = reads[index]
     if (result.status === 'rejected') {
-      failures.push({ mediaKey: read.mediaKey, reason: result.reason as unknown })
+      const reason = result.reason as unknown
+      failures.push({ mediaKey: read.mediaKey, reason })
+      if (reason instanceof MetadataBusyError && reason.retryAfterSeconds > (busy?.retryAfterSeconds ?? 0)) {
+        busy = reason
+      }
+      const previous = existingByKey.get(read.key)
+      const failureCount = (previous?.failureCount ?? 0) + 1
+      const retryAt = now + failureBackoffMs(failureCount, reason)
+      const updatedAt = previous?.schedule ? previous.updatedAt : now
+      failedRecords.push({ key: read.key, schedule: previous?.schedule ?? null, updatedAt, retryAt, failureCount })
       continue
     }
     const mediaSchedule = result.value
@@ -260,7 +358,7 @@ async function fetchAndSaveSchedules(
             ),
           }
         : mediaSchedule
-    records.push({ key: read.key, schedule, updatedAt: now })
+    succeeded.push({ key: read.key, schedule, updatedAt: now, retryAt: 0, failureCount: 0 })
   }
 
   if (failures.length > 0) {
@@ -275,20 +373,28 @@ async function fetchAndSaveSchedules(
     )
   }
 
-  const withTimes = await attachAirTimes(deps, records, MAX_AIR_TIME_SERIES)
-  if (withTimes.records.length > 0) {
-    await deps.calendarSchedulesRepo
-      .save(withTimes.records, oldest)
-      .catch((error: unknown) => logCacheFailure('write', error))
+  if (busy) await noteMetadataBusy(deps, busy, now)
+
+  const withTimes = busy
+    ? { records: succeeded, changed: [] }
+    : await attachAirTimes(deps, succeeded, MAX_AIR_TIME_SERIES, now)
+
+  const toSave = [...withTimes.records, ...failedRecords.map((record) => ({ ...record, schedule: null }))]
+  if (toSave.length > 0) {
+    await deps.calendarSchedulesRepo.save(toSave).catch((error: unknown) => logCacheFailure('write', error))
   }
-  return { records: withTimes.records, failures, airTimeLookups: withTimes.changed.length }
+  return {
+    records: [...withTimes.records, ...failedRecords],
+    failures,
+  }
 }
 
 async function attachAirTimes(
   deps: Deps,
-  records: CalendarScheduleRecord[],
+  records: StoredScheduleRecord[],
   limit = MAX_AIR_TIME_SERIES,
-): Promise<{ records: CalendarScheduleRecord[]; changed: CalendarScheduleRecord[] }> {
+  now = Date.now(),
+): Promise<{ records: StoredScheduleRecord[]; changed: StoredScheduleRecord[] }> {
   const candidates = records
     .filter((record) => record.schedule.episodes.length > 0 && Boolean(record.schedule.externalIds))
     .slice(0, limit)
@@ -297,7 +403,7 @@ async function attachAirTimes(
   const baseUrl = (await addonSources(deps, 'tvmaze'))?.tvmaze
   if (!baseUrl) return { records, changed: [] }
 
-  const updated = new Map<string, CalendarScheduleRecord>()
+  const updated = new Map<string, StoredScheduleRecord>()
   await Promise.all(
     candidates.map(async (record) => {
       const ids = record.schedule.externalIds
@@ -307,7 +413,7 @@ async function attachAirTimes(
         allTimes = await deps.airTimes.airTimes(baseUrl, ids)
       } catch (error) {
         // Air times are an extra: while AirMeta is busy the schedule shows without them.
-        if (await noteMetadataBusy(deps, error, Date.now())) return
+        if (await noteMetadataBusy(deps, error, now)) return
         throw error
       }
       const airTimes: Record<string, string> = {}
@@ -335,7 +441,7 @@ function buildScheduleReads(source: SourceTarget, titles: ScheduleTitle[], perio
       reads.push({
         ...title,
         period: null,
-        key: JSON.stringify([source.baseUrl, source.language, title.mediaKey, null]),
+        key: calendarScheduleKey(source.baseUrl, title.mediaKey, null),
       })
       continue
     }
@@ -343,7 +449,7 @@ function buildScheduleReads(source: SourceTarget, titles: ScheduleTitle[], perio
       reads.push({
         ...title,
         period,
-        key: JSON.stringify([source.baseUrl, source.language, title.mediaKey, period]),
+        key: calendarScheduleKey(source.baseUrl, title.mediaKey, period),
       })
     }
   }
@@ -365,7 +471,7 @@ function mergeSchedulesByTitle(
   for (const title of titles) {
     const records = (keysByMedia.get(title.mediaKey) ?? [])
       .map((key) => byKey.get(key))
-      .filter((record): record is CalendarScheduleRecord => Boolean(record))
+      .filter((record): record is StoredScheduleRecord => Boolean(record?.schedule))
     if (records.length === 0) continue
     if (records.length === 1) {
       merged.set(title.mediaKey, records[0].schedule)
@@ -396,8 +502,26 @@ function mergeSchedulesByTitle(
   return merged
 }
 
+function failureBackoffMs(failureCount: number, reason: unknown): number {
+  if (reason instanceof UpstreamNotFoundError) return MAX_BACKOFF_MS
+  const exponential = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** Math.max(0, failureCount - 1))
+  if (reason instanceof MetadataBusyError) {
+    return Math.max(exponential, reason.retryAfterSeconds * 1000)
+  }
+  return exponential
+}
+
+function isEndedPeriod(period: CalendarRange | null, today: string): boolean {
+  return period !== null && period.to < today
+}
+
 function isStale(record: CalendarScheduleRecord, now: number): boolean {
-  return record.updatedAt <= now - (record.schedule.ended ? ENDED_FRESH_MS : FRESH_MS)
+  if (!record.schedule) return record.retryAt <= now
+  return !record.schedule.ended && record.updatedAt <= now - FRESH_MS
+}
+
+function isoDate(now: number): string {
+  return new Date(now).toISOString().slice(0, 10)
 }
 
 /** Calendar quarter containing `date` (`YYYY-MM-DD`). */

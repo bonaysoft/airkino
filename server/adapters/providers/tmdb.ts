@@ -5,6 +5,7 @@ import type {
   MediaDetailsCoreFacts,
   MediaProvider,
   MetadataCloud,
+  MetadataReadResult,
   SourceTarget,
   TmdbCollection,
   TmdbTitleExtras,
@@ -1123,10 +1124,24 @@ export async function getMediaSchedule(
 
 const SCHEDULE_BATCH_CHUNK = 50
 
+function scheduleBatchError(answer: MetadataReadResult | undefined): Error {
+  if (answer?.retryAfterSeconds !== undefined) return new MetadataBusyError(answer.retryAfterSeconds)
+  if (answer?.status === 404) return new UpstreamNotFoundError('TMDB request failed: 404')
+  return new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`)
+}
+
 async function runSequentialBatches(cloud: MetadataCloud, reads: Array<{ provider: 'tmdb'; path: string }>) {
-  const answers = []
+  const answers: MetadataReadResult[] = []
   for (let start = 0; start < reads.length; start += SCHEDULE_BATCH_CHUNK) {
-    answers.push(...(await cloud.batch(reads.slice(start, start + SCHEDULE_BATCH_CHUNK))))
+    const chunk = await cloud.batch(reads.slice(start, start + SCHEDULE_BATCH_CHUNK))
+    answers.push(...chunk)
+    const busy = chunk.find((answer) => answer.retryAfterSeconds !== undefined)
+    if (busy) {
+      for (let rest = start + SCHEDULE_BATCH_CHUNK; rest < reads.length; rest += 1) {
+        answers.push({ status: 429, body: null, retryAfterSeconds: busy.retryAfterSeconds })
+      }
+      break
+    }
   }
   return answers
 }
@@ -1169,7 +1184,7 @@ export async function getMediaSchedulesBatch(
     if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
       results[index] = {
         status: 'rejected',
-        reason: new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`),
+        reason: scheduleBatchError(answer),
       }
       continue
     }
@@ -1217,7 +1232,13 @@ export async function getMediaSchedulesBatch(
     }
   }
 
-  if (seasonPending.length > 0) {
+  const busyAfterFirst = firstRound.reduce((max, answer) => Math.max(max, answer.retryAfterSeconds ?? 0), 0)
+  if (seasonPending.length > 0 && busyAfterFirst > 0) {
+    const busyError = new MetadataBusyError(busyAfterFirst)
+    for (const item of seasonPending) {
+      results[item.index] = { status: 'rejected', reason: busyError }
+    }
+  } else if (seasonPending.length > 0) {
     const secondRound = await runSequentialBatches(
       cloud,
       seasonPending.map(({ id, seasonNumbers }) => ({
@@ -1233,7 +1254,7 @@ export async function getMediaSchedulesBatch(
       if (!answer || answer.status < 200 || answer.status >= 300 || !answer.body || typeof answer.body !== 'object') {
         results[item.index] = {
           status: 'rejected',
-          reason: new ResourceUpstreamError(`TMDB request failed: ${answer?.status ?? 502}`),
+          reason: scheduleBatchError(answer),
         }
         continue
       }
