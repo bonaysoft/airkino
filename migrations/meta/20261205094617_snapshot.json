@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "16cdec80-2c73-425f-bf31-bf50a92e9e0d",
-  "prevId": "4a1ab2ca-b9df-4bac-a1ff-419fc7843ff2",
+  "id": "bedb464b-7828-448a-a616-35c94fbd5397",
+  "prevId": "e166e022-3a67-4389-9e87-53f4188ceee5",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -549,65 +549,6 @@
           "value": "\"book_annotations\".\"color\" IN ('yellow', 'green', 'blue', 'pink', 'purple')"
         }
       }
-    },
-    "book_identities": {
-      "name": "book_identities",
-      "columns": {
-        "media_key": {
-          "name": "media_key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "work_key": {
-          "name": "work_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "douban_author_ids": {
-          "name": "douban_author_ids",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "retry_at": {
-          "name": "retry_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     },
     "book_library_books": {
       "name": "book_library_books",
