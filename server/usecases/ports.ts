@@ -1511,14 +1511,18 @@ export interface TitleSummariesRepo {
 
 export interface CalendarScheduleRecord {
   key: string
-  schedule: MediaSchedule
+  /** Null when the last read failed and no previous schedule was kept. */
+  schedule: MediaSchedule | null
   updatedAt: number
+  /** Epoch ms before which a failed schedule is not read again; 0 after a successful read. */
+  retryAt: number
+  /** Consecutive failed reads since the last success; 0 after a successful read. */
+  failureCount: number
 }
 
 export interface CalendarSchedulesRepo {
-  list(keys: string[], oldest: number): Promise<CalendarScheduleRecord[]>
-  save(records: CalendarScheduleRecord[], oldest: number): Promise<void>
-  listLanguages?(): Promise<string[]>
+  list(keys: string[]): Promise<CalendarScheduleRecord[]>
+  save(records: CalendarScheduleRecord[]): Promise<void>
 }
 
 export interface MetadataReadOptions {

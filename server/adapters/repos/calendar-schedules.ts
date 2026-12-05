@@ -1,27 +1,22 @@
 import type { createDb } from '@server/db/client'
 import { calendarSchedules } from '@server/db/schema'
 import type { CalendarSchedulesRepo } from '@server/usecases/ports'
-import { and, gte, lt, sql } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 
-// Three bindings per row, below D1's 100 bindings per statement.
-const WRITE_BATCH_SIZE = 30
+// Five bindings per row, below D1's 100 bindings per statement.
+const WRITE_BATCH_SIZE = 18
 
 export function createCalendarSchedulesRepo(db: ReturnType<typeof createDb>): CalendarSchedulesRepo {
   return {
-    async list(keys, oldest) {
+    async list(keys) {
       if (keys.length === 0) return []
       return db
         .select()
         .from(calendarSchedules)
-        .where(
-          and(
-            sql`${calendarSchedules.key} IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`,
-            gte(calendarSchedules.updatedAt, oldest),
-          ),
-        )
+        .where(sql`${calendarSchedules.key} IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`)
     },
 
-    async save(records, oldest) {
+    async save(records) {
       const writes = []
       for (let start = 0; start < records.length; start += WRITE_BATCH_SIZE) {
         writes.push(
@@ -30,23 +25,18 @@ export function createCalendarSchedulesRepo(db: ReturnType<typeof createDb>): Ca
             .values(records.slice(start, start + WRITE_BATCH_SIZE))
             .onConflictDoUpdate({
               target: calendarSchedules.key,
-              set: { schedule: sql`excluded.schedule`, updatedAt: sql`excluded.updated_at` },
-              setWhere: sql`excluded.updated_at >= ${calendarSchedules.updatedAt}`,
+              set: {
+                schedule: sql`coalesce(excluded.schedule, ${calendarSchedules.schedule})`,
+                updatedAt: sql`CASE WHEN excluded.schedule IS NOT NULL THEN excluded.updated_at ELSE ${calendarSchedules.updatedAt} END`,
+                retryAt: sql`excluded.retry_at`,
+                failureCount: sql`excluded.failure_count`,
+              },
+              setWhere: sql`(excluded.schedule IS NOT NULL AND (excluded.updated_at >= ${calendarSchedules.updatedAt} OR ${calendarSchedules.schedule} IS NULL)) OR (excluded.schedule IS NULL AND excluded.retry_at >= ${calendarSchedules.retryAt})`,
             }),
         )
       }
       const [first, ...rest] = writes
-      if (first)
-        await db.batch([first, ...rest, db.delete(calendarSchedules).where(lt(calendarSchedules.updatedAt, oldest))])
-    },
-
-    async listLanguages() {
-      const rows = await db
-        .selectDistinct({ language: sql<string>`json_extract(${calendarSchedules.key}, '$[1]')` })
-        .from(calendarSchedules)
-      return rows
-        .map((row) => row.language)
-        .filter((lang): lang is string => typeof lang === 'string' && lang.length > 0)
+      if (first) await db.batch([first, ...rest])
     },
   }
 }

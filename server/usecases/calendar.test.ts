@@ -1,11 +1,12 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import type { CalendarRange, MediaKind } from '@shared/types'
+import type { CalendarRange, MediaKind, MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'
-import { warmCalendarTitle } from './calendar-schedules'
+import { calendarScheduleKey, warmCalendarSchedules, warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
-import type { CalendarScheduleRecord, LibraryRecord, MediaFileRecord, RequestRecord } from './ports'
-import { MetadataBusyError } from './resource-errors'
+import type { CalendarScheduleRecord, DispatchLaneRecord, LibraryRecord, MediaFileRecord, RequestRecord } from './ports'
+import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
 
@@ -269,12 +270,10 @@ describe('calendar entries', () => {
         episodes: [episode('2026-12-02', 1, 1)],
       }),
     })
-    const key = JSON.stringify([
-      'https://cloud.airkino.test/tmdb/3',
-      'en-US',
-      'tmdb:tv:1',
-      { from: '2026-10-01', to: '2026-12-31' },
-    ])
+    const key = calendarScheduleKey('https://cloud.airkino.test/tmdb/3', 'tmdb:tv:1', {
+      from: '2026-10-01',
+      to: '2026-12-31',
+    })
     cache.set(key, {
       key,
       schedule: schedule({
@@ -283,6 +282,8 @@ describe('calendar entries', () => {
         episodes: [episode('2026-12-02', 1, 1)],
       }),
       updatedAt: Date.now(),
+      retryAt: 0,
+      failureCount: 0,
     })
     let airTimeCalls = 0
     const withTvmaze = {
@@ -299,10 +300,13 @@ describe('calendar entries', () => {
       },
     } as never as Deps
 
-    expect(await listCalendarEntries(withTvmaze, 'user-1', december)).toMatchObject([
-      { id: 'tmdb:tv:1:s1e1', airTime: '2026-12-02T02:00:00.000Z' },
+    const pending: Array<() => Promise<void>> = []
+    expect(await listCalendarEntries(withTvmaze, 'user-1', december, (work) => pending.push(work))).toMatchObject([
+      { id: 'tmdb:tv:1:s1e1', airTime: null },
     ])
-    expect(await listCalendarEntries(withTvmaze, 'user-1', december)).toMatchObject([
+    expect(pending).toHaveLength(1)
+    await pending[0]()
+    expect(await listCalendarEntries(withTvmaze, 'user-1', december, (work) => pending.push(work))).toMatchObject([
       { id: 'tmdb:tv:1:s1e1', airTime: '2026-12-02T02:00:00.000Z' },
     ])
     expect(airTimeCalls).toBe(1)
@@ -332,6 +336,9 @@ describe('calendar entries', () => {
     await warmCalendarTitle(withBatch, 'user-1', { mediaKey: 'tmdb:movie:2', kind: 'movie', tmdbId: 2 })
     expect(batched).toBe(1)
     expect(cache.size).toBe(1)
+    // Calling warmCalendarTitle again for a fresh cached title does not re-read AirMeta.
+    await warmCalendarTitle(withBatch, 'user-1', { mediaKey: 'tmdb:movie:2', kind: 'movie', tmdbId: 2 })
+    expect(batched).toBe(1)
   })
 
   it('leaves AirMeta alone while it is busy, and shows schedules without air times then [spec: admin/background-yields-when-busy]', async () => {
@@ -402,18 +409,18 @@ describe('calendar entries', () => {
         'movie:2': schedule({ title: 'Missing Film', releases: [{ date: '2026-12-10', release: 'theatrical' }] }),
       },
     )
-    const key1 = JSON.stringify(['https://airmeta.test/v1/tmdb', 'en-US', 'tmdb:movie:1', null])
+    const key1 = calendarScheduleKey('https://airmeta.test/v1/tmdb', 'tmdb:movie:1', null)
     cache.set(key1, {
       key: key1,
       schedule: schedule({ title: 'Cached Film', releases: [{ date: '2026-12-02', release: 'theatrical' }] }),
       updatedAt: Date.now(),
+      retryAt: 0,
+      failureCount: 0,
     })
-    const key3 = JSON.stringify([
-      'https://airmeta.test/v1/tmdb',
-      'en-US',
-      'tmdb:tv:3',
-      { from: '2026-10-01', to: '2026-12-31' },
-    ])
+    const key3 = calendarScheduleKey('https://airmeta.test/v1/tmdb', 'tmdb:tv:3', {
+      from: '2026-10-01',
+      to: '2026-12-31',
+    })
     cache.set(key3, {
       key: key3,
       schedule: schedule({
@@ -422,6 +429,8 @@ describe('calendar entries', () => {
         episodes: [episode('2026-12-05', 1, 1)],
       }),
       updatedAt: Date.now(),
+      retryAt: 0,
+      failureCount: 0,
     })
     let airTimeCalls = 0
     const withTvmaze = {
@@ -455,7 +464,191 @@ describe('calendar entries', () => {
       ['tmdb:movie:2:theatrical', null],
     ])
   })
+
+  it('backs off failed titles so they are not re-read before their retry time while others render [spec: calendar/failed-title-backoff]', async () => {
+    const t0 = Date.parse('2026-12-04T12:00:00.000Z')
+    const { deps, calls, cache } = depsWith([record('tmdb:movie:404', 'movie', 404), record('tmdb:movie:2', 'movie', 2)], {
+      'movie:2': schedule({ title: 'Film', releases: [{ date: '2026-12-02', release: 'theatrical' }] }),
+    })
+    const deferred: Array<() => Promise<void>> = []
+    const providerReads = () => calls.filter((call) => 'kind' in (call as object))
+
+    // First use: movie:404 fails (recorded with 1h backoff), movie:2 renders normally.
+    const first = await listCalendarEntries(deps, 'user-1', december, (work) => deferred.push(work), t0)
+    expect(first.map((entry) => entry.id)).toEqual(['tmdb:movie:2:theatrical'])
+    expect(providerReads()).toHaveLength(2)
+    const failedKey = calendarScheduleKey('https://cloud.airkino.test/tmdb/3', 'tmdb:movie:404', null)
+    expect(cache.get(failedKey)).toMatchObject({
+      schedule: null,
+      failureCount: 1,
+      retryAt: t0 + 60 * 60 * 1000,
+    })
+
+    // Re-opening 30 minutes later (before retryAt): zero provider reads, no refresh scheduled, movie:2 still renders.
+    const second = await listCalendarEntries(
+      deps,
+      'user-1',
+      december,
+      (work) => deferred.push(work),
+      t0 + 30 * 60 * 1000,
+    )
+    expect(second.map((entry) => entry.id)).toEqual(['tmdb:movie:2:theatrical'])
+    expect(providerReads()).toHaveLength(2)
+    expect(deferred).toHaveLength(0)
+
+    // After 1 hour (at retryAt): deferred refresh retries movie:404 once and doubles backoff to 2 hours.
+    await listCalendarEntries(deps, 'user-1', december, (work) => deferred.push(work), t0 + 60 * 60 * 1000)
+    expect(providerReads()).toHaveLength(2)
+    expect(deferred).toHaveLength(1)
+    await deferred[0]()
+    expect(providerReads()).toHaveLength(3)
+    expect(cache.get(failedKey)).toMatchObject({
+      schedule: null,
+      failureCount: 2,
+      retryAt: t0 + 3 * 60 * 60 * 1000,
+    })
+
+    // 404 (UpstreamNotFoundError) backs off immediately for 1 day.
+    const notFoundDeps = {
+      ...deps,
+      mediaProvider: {
+        ...deps.mediaProvider,
+        schedule: async () => {
+          throw new UpstreamNotFoundError('TMDB request failed: 404')
+        },
+      },
+    } as never as Deps
+    await listCalendarEntries(notFoundDeps, 'user-1', december, (work) => deferred.push(work), t0 + 3 * 60 * 60 * 1000)
+    await deferred[1]()
+    expect(cache.get(failedKey)).toMatchObject({
+      schedule: null,
+      failureCount: 3,
+      retryAt: t0 + 27 * 60 * 60 * 1000,
+    })
+  })
+
+  it('reuses a schedule across languages and displays localized titles from title summaries [spec: calendar/language-shared]', async () => {
+    const t0 = Date.parse('2026-12-04T12:00:00.000Z')
+    const { deps, calls, titleSummariesRepo } = depsWith(
+      [record('tmdb:movie:2', 'movie', 2), record('tmdb:tv:1', 'tv', 1)],
+      {
+        'movie:2': schedule({
+          title: 'Dune: Part Three',
+          posterUrl: 'https://image.tmdb.org/t/p/w154/dune-en.jpg',
+          releases: [{ date: '2026-12-11', release: 'theatrical' }],
+        }),
+        'tv:1': schedule({
+          title: 'Severance',
+          posterUrl: 'https://image.tmdb.org/t/p/w154/sev-en.jpg',
+          episodes: [episode('2026-12-08', 2, 4)],
+        }),
+      },
+    )
+    await titleSummariesRepo.save([
+      summaryRecord('tmdb:movie:2', 'en-US', 'Dune: Part Three', 'https://image.tmdb.org/t/p/w342/dune-en.jpg'),
+      summaryRecord('tmdb:movie:2', 'zh-CN', '沙丘3', 'https://image.tmdb.org/t/p/w342/dune-zh.jpg'),
+      summaryRecord('tmdb:tv:1', 'en-US', 'Severance', 'https://image.tmdb.org/t/p/w342/sev-en.jpg'),
+      summaryRecord('tmdb:tv:1', 'zh-CN', '人生切割术', 'https://image.tmdb.org/t/p/w342/sev-zh.jpg'),
+    ])
+
+    const providerReads = () => calls.filter((call) => 'kind' in (call as object))
+    const english = await listCalendarEntries(deps, 'user-1', { ...december, language: 'en-US' }, undefined, t0)
+    expect(english.map((entry) => [entry.mediaKey, entry.title, entry.posterUrl])).toEqual([
+      ['tmdb:tv:1', 'Severance', 'https://image.tmdb.org/t/p/w342/sev-en.jpg'],
+      ['tmdb:movie:2', 'Dune: Part Three', 'https://image.tmdb.org/t/p/w342/dune-en.jpg'],
+    ])
+    expect(providerReads()).toHaveLength(2)
+
+    const chinese = await listCalendarEntries(deps, 'user-1', { ...december, language: 'zh-CN' }, undefined, t0)
+    expect(chinese.map((entry) => [entry.mediaKey, entry.title, entry.posterUrl])).toEqual([
+      ['tmdb:tv:1', '人生切割术', 'https://image.tmdb.org/t/p/w342/sev-zh.jpg'],
+      ['tmdb:movie:2', '沙丘3', 'https://image.tmdb.org/t/p/w342/dune-zh.jpg'],
+    ])
+    expect(providerReads()).toHaveLength(2)
+  })
+
+  it('never refreshes ended series periods and skips refreshers while the AC1 cooldown holds', async () => {
+    const now = Date.parse('2026-12-04T12:00:00.000Z')
+    const { deps, calls, cache, settings } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
+      'tv:1': schedule({
+        title: 'Show',
+        episodes: [episode('2026-08-15', 1, 1), episode('2026-12-05', 2, 1)],
+      }),
+    })
+    const q3 = { from: '2026-07-01', to: '2026-09-30' }
+    const q4 = { from: '2026-10-01', to: '2026-12-31' }
+    const q3Key = calendarScheduleKey('https://cloud.airkino.test/tmdb/3', 'tmdb:tv:1', q3)
+    const q4Key = calendarScheduleKey('https://cloud.airkino.test/tmdb/3', 'tmdb:tv:1', q4)
+    // Ended quarter read 60 days ago: must never be re-read.
+    cache.set(q3Key, {
+      key: q3Key,
+      schedule: schedule({ title: 'Show', episodes: [episode('2026-08-15', 1, 1)] }),
+      updatedAt: now - 60 * 24 * 60 * 60 * 1000,
+      retryAt: 0,
+      failureCount: 0,
+    })
+    // Current quarter read 7 hours ago: stale, eligible when not cooling down.
+    cache.set(q4Key, {
+      key: q4Key,
+      schedule: schedule({ title: 'Show', episodes: [episode('2026-12-05', 2, 1)] }),
+      updatedAt: now - 7 * 60 * 60 * 1000,
+      retryAt: 0,
+      failureCount: 0,
+    })
+
+    const deferred: Array<() => Promise<void>> = []
+    const august = await listCalendarEntries(
+      deps,
+      'user-1',
+      { from: '2026-08-01', to: '2026-08-31' },
+      (work) => deferred.push(work),
+      now,
+    )
+    expect(august).toMatchObject([{ id: 'tmdb:tv:1:s1e1', date: '2026-08-15' }])
+    expect(deferred).toHaveLength(0)
+    expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(0)
+
+    // While AC1 cooldown holds, neither the view refresher nor warmCalendarSchedules calls AirMeta.
+    settings.set('metadata_busy_until', String(now + 60_000))
+    const decWhileBusy = await listCalendarEntries(deps, 'user-1', december, (work) => deferred.push(work), now)
+    expect(decWhileBusy).toMatchObject([{ id: 'tmdb:tv:1:s2e1', date: '2026-12-05' }])
+    expect(deferred).toHaveLength(0)
+
+    const warmDeps = {
+      ...deps,
+      libraryRepo: {
+        ...deps.libraryRepo,
+        listAllActiveCalendarTitles: async () => [{ mediaKey: 'tmdb:tv:1', kind: 'tv', tmdbId: 1 }],
+      },
+    } as never as Deps
+    await expect(warmCalendarSchedules(warmDeps, new Date(now))).resolves.toEqual({ warmed: 0, failed: 0 })
+    expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(0)
+
+    // Once cooldown expires, the stale current quarter schedules one refresh.
+    await listCalendarEntries(deps, 'user-1', december, (work) => deferred.push(work), now + 61_000)
+    expect(deferred).toHaveLength(1)
+    await deferred[0]()
+    expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(1)
+  })
 })
+
+function summaryRecord(mediaKey: string, language: string, title: string, posterUrl: string) {
+  const kind = mediaKey.startsWith('tmdb:tv:') ? 'tv' : 'movie'
+  const id = Number(mediaKey.split(':')[2])
+  const summary: MediaSearchItem = {
+    id,
+    kind,
+    title,
+    originalTitle: title,
+    overview: '',
+    posterUrl,
+    backdropUrl: null,
+    releaseYear: '2026',
+    rating: null,
+    genres: [],
+  }
+  return { mediaKey, language, isArtworkLocalized: true, summary, readAt: Date.now(), retryAt: 0 }
+}
 
 function record(mediaKey: string, kind: LibraryRecord['kind'], tmdbId: number | null): LibraryRecord {
   return {
@@ -486,12 +679,56 @@ function depsWith(
 ) {
   const calls: unknown[] = []
   const cache = new Map<string, CalendarScheduleRecord>()
+  const settings = new Map<string, string>()
+  const lanes = new Map<string, DispatchLaneRecord>()
+  const titleSummariesRepo = memoryTitleSummaries()
   const deps = {
     calendarSchedulesRepo: {
-      list: async (keys: string[], oldest: number) =>
-        [...cache.values()].filter((record) => keys.includes(record.key) && record.updatedAt >= oldest),
+      list: async (keys: string[]) => [...cache.values()].filter((record) => keys.includes(record.key)),
       save: async (records: CalendarScheduleRecord[]) => {
-        for (const entry of records) cache.set(entry.key, entry)
+        for (const entry of records) {
+          const prev = cache.get(entry.key)
+          cache.set(entry.key, {
+            ...entry,
+            schedule: entry.schedule ?? prev?.schedule ?? null,
+            updatedAt: entry.schedule ? entry.updatedAt : (prev?.updatedAt ?? entry.updatedAt),
+          })
+        }
+      },
+    },
+    titleSummariesRepo,
+    instanceSettingsRepo: {
+      getMany: async (keys: string[]) =>
+        Object.fromEntries(keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key)]] : []))),
+      extendMetadataCooldown: async (until: number) => {
+        const current = Number(settings.get('metadata_busy_until') ?? 0)
+        if (until > current) settings.set('metadata_busy_until', String(until))
+      },
+    },
+    dispatchLanesRepo: {
+      acquire: async (key: string, owner: string, acquiredAt: string, leaseExpiresAt: string) => {
+        const current = lanes.get(key)
+        if (
+          current &&
+          ((current.leaseExpiresAt && current.leaseExpiresAt > acquiredAt) ||
+            (current.nextAllowedAt && current.nextAllowedAt > acquiredAt))
+        ) {
+          return { lane: current, acquired: false }
+        }
+        const lane: DispatchLaneRecord = {
+          key,
+          leaseOwner: owner,
+          leaseExpiresAt,
+          nextAllowedAt: current?.nextAllowedAt ?? null,
+          updatedAt: acquiredAt,
+        }
+        lanes.set(key, lane)
+        return { lane, acquired: true }
+      },
+      release: async (key: string, owner: string, nextAllowedAt: string, releasedAt: string) => {
+        const current = lanes.get(key)
+        if (current?.leaseOwner !== owner) return
+        lanes.set(key, { key, leaseOwner: null, leaseExpiresAt: null, nextAllowedAt, updatedAt: releasedAt })
       },
     },
     libraryRepo: {
@@ -501,8 +738,10 @@ function depsWith(
       },
     },
     requestsRepo: {
-      list: async (input: { requestedByUserId: string; group: string }) => {
-        expect(input).toMatchObject({ requestedByUserId: 'user-1', group: 'following' })
+      list: async (input: { requestedByUserId?: string; group: string }) => {
+        if (input.requestedByUserId) {
+          expect(input).toMatchObject({ requestedByUserId: 'user-1', group: 'following' })
+        }
         return { items: extra.following ?? [], total: extra.following?.length ?? 0 }
       },
     },
@@ -523,5 +762,5 @@ function depsWith(
       },
     },
   }
-  return { deps: deps as never as Deps, calls, cache }
+  return { deps: deps as never as Deps, calls, cache, settings, lanes, titleSummariesRepo }
 }

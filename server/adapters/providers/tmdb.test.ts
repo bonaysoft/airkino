@@ -886,6 +886,37 @@ describe('TMDB release schedule', () => {
       value: { title: 'Batched Ended Show', episodes: [], ended: true },
     })
     expect(results?.[3]?.status).toBe('rejected')
+    expect((results?.[3] as PromiseRejectedResult).reason).toBeInstanceOf(UpstreamNotFoundError)
+  })
+
+  it('stops batched schedule reads on AirMeta 429 and rejects with MetadataBusyError', async () => {
+    const batch = vi.fn().mockResolvedValueOnce([
+      {
+        status: 200,
+        body: {
+          id: 201,
+          name: 'Show',
+          seasons: [{ season_number: 1, air_date: '2026-11-01' }],
+        },
+      },
+      { status: 429, body: null, retryAfterSeconds: 75 },
+    ])
+    const provider = createTmdbMediaProvider({
+      baseUrl: (id) => `https://airmeta.test/v1/${id}`,
+      providers: async () => ['tmdb'],
+      batch,
+    })
+    const managed = { baseUrl: 'https://airmeta.test/v1/tmdb', language: 'en-US' }
+    const results = await provider.schedules?.(managed, [
+      { kind: 'tv', id: 201, range: december },
+      { kind: 'movie', id: 101, range: december },
+    ])
+    // Second season round is skipped once AirMeta reports busy.
+    expect(batch).toHaveBeenCalledTimes(1)
+    expect(results?.[0]?.status).toBe('rejected')
+    expect((results?.[0] as PromiseRejectedResult).reason).toBeInstanceOf(MetadataBusyError)
+    expect(results?.[1]?.status).toBe('rejected')
+    expect((results?.[1] as PromiseRejectedResult).reason).toBeInstanceOf(MetadataBusyError)
   })
 })
 
