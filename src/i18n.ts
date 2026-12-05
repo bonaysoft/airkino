@@ -314,7 +314,7 @@ const resources = {
       metadataKeyReplace: '当前 ••••{{hint}}，粘贴新的 Key 替换',
       metadataKeyRemove: '移除 Key',
       metadataKeyAbout_omdb: '开启后补充 IMDb、烂番茄、Metacritic 评分。Key 免费申请，每天可读 1000 次。',
-      metadataKeyAbout_fanart: '用你自己的 fanart.tv Key 读取，额度不和别人共用。',
+      metadataKeyAbout_fanart: '默认使用 AirMeta 的 Key。填写自己的 Key 后，直接从 fanart.tv 读取。',
       metadataKeyAbout_mdblist: '开启后补充 Letterboxd、Trakt 等站点的汇总评分。Key 在 mdblist.com 免费申请。',
       metadataKeyGet: '去申请',
       metadataKeySaved: 'API Key 已保存',
@@ -2980,7 +2980,7 @@ const resources = {
       metadataKeyReplace: 'Current ••••{{hint}}; paste a new key to replace it',
       metadataKeyRemove: 'Remove key',
       metadataKeyAbout_omdb: 'Adds IMDb, Rotten Tomatoes and Metacritic scores. The key is free, 1,000 reads a day.',
-      metadataKeyAbout_fanart: 'Read fanart.tv with your own key, so its limit is yours alone.',
+      metadataKeyAbout_fanart: 'AirMeta supplies the default key. Enter your own key to read fanart.tv directly.',
       metadataKeyAbout_mdblist:
         'Adds scores gathered from Letterboxd, Trakt and more. The key is free from mdblist.com.',
       metadataKeyGet: 'Get a key',

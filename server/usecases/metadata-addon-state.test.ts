@@ -68,7 +68,7 @@ describe('add-on state', () => {
     expect(isOn('deezer', record('deezer', false), true)).toBe(true)
     expect(toAddon('deezer', undefined, false)).toMatchObject({ enabled: false, available: false })
     expect(toAddon('listenbrainz', undefined, false)).toMatchObject({ enabled: true, switchable: false })
-    expect(toAddon('fanart', record('fanart', false), true)).toMatchObject({ enabled: false, switchable: true })
+    expect(toAddon('fanart', record('fanart', false), true)).toMatchObject({ enabled: true, switchable: false })
     expect(toAddon('bangumi', undefined, false)).toMatchObject({ enabled: false, switchable: true })
   })
 

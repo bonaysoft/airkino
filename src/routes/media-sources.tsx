@@ -539,7 +539,7 @@ function AddonCard({
             configurable={configurable}
             onOpen={() => setOpen(true)}
             toggle={
-              addon && !switchable ? (
+              addon && !switchable && configurable ? null : addon && !switchable ? (
                 // A source that needs no credentials is always on; its switch says so.
                 <span className="flex" title={t('metadataAddonAlwaysOn')}>
                   <Switch aria-label={t('metadataAddonAlwaysOnLabel', { provider: name })} checked={enabled} disabled />
@@ -570,11 +570,16 @@ function AddonCard({
               onSave={(next, apiKey) =>
                 // Back to AirMeta drops the key; a key saved for a source that is off turns it on.
                 save.mutate(
-                  next === 'airmeta' ? { apiKey: '' } : { apiKey: apiKey ?? '', ...(enabled ? {} : { enabled: true }) },
+                  next === 'airmeta'
+                    ? { apiKey: '' }
+                    : { apiKey: apiKey ?? '', ...(switchable && !enabled ? { enabled: true } : {}) },
                 )
               }
-              // Without its key, a source that needs one cannot stay on.
-              onRemoveKey={addon.requiresKey ? () => save.mutate({ apiKey: '', enabled: false }) : undefined}
+              onRemoveKey={
+                !addon.servedByAirMeta
+                  ? () => save.mutate({ apiKey: '', ...(switchable ? { enabled: false } : {}) })
+                  : undefined
+              }
             />
           ) : null}
         </>

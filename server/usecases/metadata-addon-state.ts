@@ -35,12 +35,13 @@ export const METADATA_PROVIDER_SOURCES: Record<MetadataProviderId, MediaSourceKi
 /**
  * How an add-on is read: `key` with the administrator's API key or through AirMeta, `public` from
  * its public API (through AirMeta when AirMeta serves it), `airmeta` only through AirMeta.
+ * `optional-key` uses the same targets as `key` with no switch.
  */
-type AddonAccess = 'key' | 'public' | 'airmeta'
+type AddonAccess = 'key' | 'optional-key' | 'public' | 'airmeta'
 
 const ADDON_ACCESS: Record<MetadataAddonId, AddonAccess> = {
   omdb: 'key',
-  fanart: 'key',
+  fanart: 'optional-key',
   mdblist: 'key',
   bangumi: 'public',
   listenbrainz: 'public',
@@ -147,9 +148,11 @@ export function needsOwnKey(id: MetadataAddonId, served: boolean): boolean {
   return ADDON_ACCESS[id] === 'key' && !served
 }
 
-/** Whether the add-on can be read at all: one read only through AirMeta needs AirMeta to serve it. */
-function isAvailable(id: MetadataAddonId, served: boolean): boolean {
-  return ADDON_ACCESS[id] !== 'airmeta' || served
+/** Whether the add-on has a route to its upstream. Key-required add-ons prompt for a missing key. */
+function isAvailable(id: MetadataAddonId, served: boolean, apiKey?: string | null): boolean {
+  const access = ADDON_ACCESS[id]
+  if (access === 'optional-key') return served || Boolean(apiKey)
+  return access !== 'airmeta' || served
 }
 
 /**
@@ -157,7 +160,7 @@ function isAvailable(id: MetadataAddonId, served: boolean): boolean {
  * and before that on while it can be read without a key.
  */
 export function isOn(id: MetadataAddonId, record: MetadataAddonRecord | undefined, served: boolean): boolean {
-  if (!isAvailable(id, served)) return false
+  if (!isAvailable(id, served, record?.apiKey)) return false
   if (!isSwitchable(id)) return true
   if (record) return record.enabled
   return !OFF_UNTIL_TURNED_ON.has(id) && !needsOwnKey(id, served)
@@ -167,10 +170,10 @@ export function toAddon(id: MetadataAddonId, record: MetadataAddonRecord | undef
   return {
     id,
     enabled: isOn(id, record, served),
-    takesKey: ADDON_ACCESS[id] === 'key',
+    takesKey: ADDON_ACCESS[id] === 'key' || ADDON_ACCESS[id] === 'optional-key',
     switchable: isSwitchable(id),
     requiresKey: needsOwnKey(id, served),
-    available: isAvailable(id, served),
+    available: isAvailable(id, served, record?.apiKey),
     servedByAirMeta: served,
     keyHint: record?.apiKey ? record.apiKey.slice(-4) : null,
     updatedAt: record?.updatedAt ?? null,

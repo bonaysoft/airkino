@@ -14,6 +14,7 @@ import {
   updateMetadataPreferences,
 } from './metadata'
 import type { MediaFileRecord, MetadataAddonRecord, SourceTarget } from './ports'
+import { MetadataBusyError } from './resource-errors'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const cloudTarget = { baseUrl: 'https://metadata.airkino.test/v1/tmdb', language: 'zh-CN' }
@@ -219,7 +220,7 @@ describe('metadata add-ons', () => {
         keyHint: 'abcd',
         updatedAt: '2026-12-01T00:00:00.000Z',
       },
-      { id: 'fanart', enabled: false, ...keyed, ...off },
+      { id: 'fanart', ...unserved, takesKey: true },
       { id: 'mdblist', enabled: false, ...keyed, ...off },
       { id: 'bangumi', enabled: false, takesKey: false, switchable: true, available: true, requiresKey: false, ...off },
       { id: 'deezer', ...unserved },
@@ -256,10 +257,10 @@ describe('metadata add-ons', () => {
       'Deezer is read only through AirMeta, which does not serve it now.',
     )
     await expect(updateMetadataAddon(deps, 'listenbrainz', { enabled: false })).rejects.toThrow(
-      'ListenBrainz needs no credentials and is always on.',
+      'ListenBrainz is always on when available.',
     )
     await expect(updateMetadataAddon(deps, 'fanart', { enabled: true })).rejects.toThrow(
-      'fanart.tv needs an API key before it can be turned on.',
+      'AirMeta does not serve fanart.tv and no instance key is set.',
     )
     await expect(updateMetadataAddon(deps, 'fanart', { apiKey: ' key-1234 ', enabled: true })).resolves.toMatchObject({
       enabled: true,
@@ -300,8 +301,8 @@ describe('metadata add-ons', () => {
       { id: 'doubanbook', enabled: false, requiresKey: false, servedByAirMeta: false },
       { id: 'googlebooks', enabled: true, requiresKey: false, servedByAirMeta: false },
     ])
-    await updateMetadataAddon(deps, 'fanart', { enabled: false })
-    expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'fanart')?.enabled).toBe(false)
+    await updateMetadataAddon(deps, 'omdb', { enabled: false })
+    expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'omdb')?.enabled).toBe(false)
 
     // An add-on that needs a key and that AirMeta does not list stays off until it gets one.
     const { deps: withoutOmdb } = createDeps([], {}, [...MEDIA_PROVIDERS, 'fanart', 'mdblist'])
@@ -312,6 +313,47 @@ describe('metadata add-ons', () => {
     await expect(updateMetadataAddon(withoutOmdb, 'omdb', { enabled: true })).rejects.toThrow(
       'OMDb needs an API key before it can be turned on.',
     )
+  })
+
+  it('shows fanart.tv as always on and switches between AirMeta and the saved key [spec: admin/fanart-source]', async () => {
+    const { deps, metadataAddons } = createDeps([{ id: 'fanart', enabled: false, apiKey: null, updatedAt: null }], {}, [
+      ...MEDIA_PROVIDERS,
+      'fanart',
+    ])
+    expect((await listMetadataAddons(deps)).find(({ id }) => id === 'fanart')).toMatchObject({
+      enabled: true,
+      switchable: false,
+      takesKey: true,
+      available: true,
+      servedByAirMeta: true,
+      keyHint: null,
+    })
+    await expect(readMetadataSample(deps, 'fanart')).resolves.toMatchObject({ ok: true })
+    expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith(
+      {
+        baseUrl: 'https://metadata.airkino.test/v1/fanart',
+        apiKey: null,
+      },
+      { kind: 'movie', tmdbId: 693134 },
+      'en',
+    )
+    await expect(updateMetadataAddon(deps, 'fanart', { apiKey: 'own-key' })).resolves.toMatchObject({
+      enabled: true,
+      keyHint: '-key',
+    })
+    await expect(readMetadataSample(deps, 'fanart')).resolves.toMatchObject({ ok: true })
+    expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith(
+      {
+        baseUrl: 'https://webservice.fanart.tv/v3',
+        apiKey: 'own-key',
+      },
+      { kind: 'movie', tmdbId: 693134 },
+      'en',
+    )
+    await expect(updateMetadataAddon(deps, 'fanart', { apiKey: '' })).resolves.toMatchObject({
+      enabled: true,
+      keyHint: null,
+    })
   })
 
   it('reads AirMeta without a key, and the provider itself once the administrator saves their own [spec: admin/metadata-addons-through-airmeta]', async () => {
@@ -839,6 +881,33 @@ describe('enrichMediaExtras', () => {
       logoUrl: 'https://tmdb/ja.png',
     })
     expect(metadataAddons.fanartLogo).not.toHaveBeenCalled()
+  })
+
+  it('records AirMeta backoff for fanart logos and skips reads until it expires', async () => {
+    const { deps, metadataAddons } = createDeps([], {}, [...MEDIA_PROVIDERS, 'fanart'])
+    let busyUntil = 0
+    const instanceSettingsRepo = {
+      getMany: vi.fn(async () => ({ metadata_busy_until: String(busyUntil) })),
+      getOrInsert: vi.fn(),
+      set: vi.fn(),
+      delete: vi.fn(),
+      extendMetadataCooldown: vi.fn(async (until: number) => {
+        busyUntil = until
+      }),
+    }
+    const runtime: Deps = { ...deps, instanceSettingsRepo }
+    metadataAddons.fanartLogo.mockRejectedValueOnce(new MetadataBusyError(60))
+
+    await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
+    expect(instanceSettingsRepo.extendMetadataCooldown).toHaveBeenCalledWith(busyUntil, busyUntil - 60_000)
+    await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
+    expect(metadataAddons.fanartLogo).toHaveBeenCalledTimes(1)
+
+    busyUntil = Date.now()
+    await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({
+      logoUrl: 'https://assets.fanart.tv/logo.png',
+    })
+    expect(metadataAddons.fanartLogo).toHaveBeenCalledTimes(2)
   })
 
   it('adds each score once, OMDb first, and MDBList for the sources OMDb does not have', async () => {

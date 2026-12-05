@@ -44,15 +44,16 @@ are in [ADR 0020](docs/adr/0020-views-read-what-the-instance-keeps.md) and
 
 Airkino reads no outside metadata service (metadata, artwork, charts, schedules) that
 is not listed on Admin › Metadata › Sources, because the administrator must see every
-outside service their instance uses. A source that takes a key has a switch and its key
-setting; one that needs no credentials is on by default and cannot be turned off (it
-shows as unavailable while AirMeta does not serve it), unless it changes what titles show:
+outside service their instance uses. A source that requires an instance key has a switch and a key
+setting. TMDB and fanart.tv use AirMeta or an optional instance key and stay on while
+either is available. A source that needs no credentials stays on while available,
+unless it changes what titles show:
 Bangumi (off by default), Douban Book and Google Books (on by default) keep a switch.
 Before code reads a new one:
 
 1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`
    (`server/usecases/metadata-addon-state.ts`) to the row that controls it: a primary
-   source, or an add-on in `METADATA_ADDON_IDS` with its access (`key`, `public`, `airmeta`).
+   source, or an add-on in `METADATA_ADDON_IDS` with its access (`key`, `optional-key`, `public`, `airmeta`).
 2. Give the add-on a row in `ADDON_ROWS` (`src/routes/media-sources.tsx`), its copy in
    `src/i18n.ts`, and a sample in `readMetadataSample`.
 3. Read it only through `addonSources` / `enabledAddons`, which honour the switch and
