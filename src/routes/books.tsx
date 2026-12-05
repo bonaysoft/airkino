@@ -22,7 +22,6 @@ import {
   PosterGridSkeleton,
   Segments,
 } from '@/components/title/films-chrome'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useLibrary } from '@/contexts/library'
 import { useLibraryBooks } from '@/hooks/use-book-queries'
 
@@ -346,23 +345,16 @@ function AuthorAvatar({ url }: { url: string | null }) {
 
 /** A saved book the drive does not hold: its details are read from Open Library first. */
 function SavedBookPoster({ item }: { item: LibraryStateItem }) {
-  const { mediaKey, readingCard: book } = item
-  if (book?.kind !== 'book') {
-    return (
-      <div aria-busy="true">
-        <Skeleton className="aspect-[2/3] w-full rounded-[10px] bg-glass" />
-        <Skeleton className="mt-2.5 h-4 w-3/4 bg-glass" />
-      </div>
-    )
-  }
+  const { mediaKey, readingCard } = item
+  const book = readingCard?.kind === 'book' ? readingCard : null
   return (
     <BookPoster
       to={bookPath(mediaKey)}
       mediaKey={mediaKey}
-      title={book.title}
-      {...leadAuthor(book)}
-      coverUrl={book.coverUrl}
-      sub={book.firstPublishYear ? String(book.firstPublishYear) : null}
+      title={book?.title ?? mediaKey.split(':').at(-1) ?? mediaKey}
+      {...(book ? leadAuthor(book) : { author: null })}
+      coverUrl={book?.coverUrl ?? null}
+      sub={book?.firstPublishYear ? String(book.firstPublishYear) : null}
     />
   )
 }

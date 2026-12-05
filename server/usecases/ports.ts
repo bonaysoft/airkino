@@ -3816,7 +3816,8 @@ export interface ReadingCardRecord {
 
 export interface ReadingCardsRepo {
   list(keys: string[]): Promise<ReadingCardRecord[]>
-  save(record: ReadingCardRecord): Promise<void>
+  save(record: ReadingCardRecord, savedOnly?: boolean): Promise<void>
+  deleteUnsaved(mediaKey: string, now: number): Promise<void>
 }
 
 export interface BookIdentityRecord {
@@ -3830,4 +3831,5 @@ export interface BookIdentityRecord {
 export interface BookIdentitiesRepo {
   list(keys: string[]): Promise<BookIdentityRecord[]>
   save(record: BookIdentityRecord): Promise<void>
+  deleteUnheld(now: number): Promise<void>
 }

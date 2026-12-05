@@ -12,6 +12,7 @@ import {
 } from '@server/usecases/library'
 import { listLibraryTitles } from '@server/usecases/library-titles'
 import type { LibraryRecord } from '@server/usecases/ports'
+import { fillSavedReadingCard } from '@server/usecases/reading-cards'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
 import { CALENDAR_MAX_RANGE_DAYS, LIBRARY_MARK_ORDERS, LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
 import type { Context, Hono } from 'hono'
@@ -65,6 +66,9 @@ const calendarQuerySchema = z
 const libraryResourceStateSchema = z.object({
   status: z.enum(['saved', 'watched']).default('saved'),
   language: z.string().trim().min(2).optional(),
+  readingPreview: z
+    .object({ title: z.string().trim().min(1).max(500), coverUrl: z.string().max(2048).nullable() })
+    .optional(),
 })
 export function registerLibraryRoutes(routes: Hono<AppEnv>) {
   // What the drive holds: every member browses the household's films and series.
@@ -110,7 +114,7 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
       const input = { mediaKey, kind, ...c.req.valid('json') }
       const deps = c.get('deps')
       const userId = c.get('user').id
-      const options = { language: input.language }
+      const options = { language: input.language, fillReadingCard: false as const }
       const row =
         input.status === 'watched'
           ? await setWatchedState(deps, userId, input, true, undefined, options)
@@ -129,7 +133,10 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
         )
       }
 
-      return c.json(toLibraryStateResponse(row))
+      return c.json({
+        ...toLibraryStateResponse(row),
+        readingCard: await fillSavedReadingCard(deps, row, input.readingPreview),
+      })
     },
   )
 

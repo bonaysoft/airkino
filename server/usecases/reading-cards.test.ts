@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getBook } from './books'
 import type { Deps } from './deps'
-import { listLibraryStates, saveLibraryState } from './library'
+import { deleteLibraryState, listLibraryStates, saveLibraryState } from './library'
 import { getNovel } from './novels'
 import type { LibraryRecord, ReadingCardRecord } from './ports'
+import { fillSavedReadingCard } from './reading-cards'
 import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./books', () => ({ getBook: vi.fn() }))
@@ -17,12 +18,16 @@ function fixture() {
   const deps = {
     readingCardsRepo: {
       list: async (keys: string[]) => [...cards.values()].filter(({ mediaKey }) => keys.includes(mediaKey)),
+      deleteUnsaved: async (key: string) => {
+        cards.delete(key)
+      },
       save: async (record: ReadingCardRecord) => {
         cards.set(record.mediaKey, record)
       },
     },
     libraryRepo: {
       listAll: async () => [...rows.values()],
+      delete: async (_member: string, key: string) => rows.delete(key),
       get: async (_member: string, key: string) => rows.get(key) ?? null,
       insert: async (row: LibraryRecord) => {
         rows.set(row.mediaKey, row)
@@ -77,6 +82,31 @@ describe('saved reading cards', () => {
     expect(jobs).toHaveLength(0)
     expect(getBook).not.toHaveBeenCalled()
     expect(getNovel).not.toHaveBeenCalled()
+  })
+
+  it('returns a saved card immediately, keeps a failed preview, and refills on re-save', async () => {
+    const { deps, jobs } = fixture()
+    const book = { kind: 'book', mediaKey: 'openlibrary:work:OL1W' } as const
+    const novel = { kind: 'novel', mediaKey: 'qidian:novel:1' } as const
+    const save = (input: typeof book | typeof novel) =>
+      saveLibraryState(deps, 'member', input, undefined, { fillReadingCard: false })
+    const get = vi.mocked(getBook).mockReset().mockRejectedValueOnce(new Error('unavailable'))
+    expect(await fillSavedReadingCard(deps, await save(book), { title: 'Preview', coverUrl: null })).toMatchObject({
+      title: 'Preview',
+    })
+    expect(await deleteLibraryState(deps, 'member', book)).toBe(true)
+    get.mockResolvedValueOnce({
+      title: 'Refilled',
+      authors: ['Author'],
+      coverUrl: null,
+      firstPublishYear: 1986,
+    } as Awaited<ReturnType<typeof getBook>>)
+    expect(await fillSavedReadingCard(deps, await save(book))).toMatchObject({ title: 'Refilled' })
+    expect(get).toHaveBeenCalledTimes(2)
+
+    vi.mocked(getNovel).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
+    expect(await fillSavedReadingCard(deps, await save(novel))).toMatchObject({ kind: 'novel', title: '1' })
+    expect(jobs).toHaveLength(0)
   })
 
   it('keeps failures and pauses legacy backfill while AirMeta is cooling down', async () => {

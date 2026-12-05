@@ -87,6 +87,31 @@ describe('library resources', () => {
     expect(after.items).toEqual([])
   })
 
+  it('returns a fallback card on save and refills it after the last unsave', async () => {
+    const cookie = await setupAdmin()
+    const mediaKey = 'openlibrary:work:OL17267881W'
+    const path = `/api/library/items/${encodeURIComponent(mediaKey)}`
+    vi.stubGlobal('fetch', async () => new Response('unavailable', { status: 503 }))
+    const save = (title: string) =>
+      request(path, {
+        method: 'PUT',
+        cookie,
+        body: JSON.stringify({ readingPreview: { title, coverUrl: 'https://covers.test/book.jpg' } }),
+      })
+    const first = await save('Original saved title')
+    expect(first.status).toBe(200)
+    expect(await first.json()).toMatchObject({
+      readingCard: { kind: 'book', title: 'Original saved title', coverUrl: 'https://covers.test/book.jpg' },
+    })
+    expect((await request(path, { method: 'DELETE', cookie })).status).toBe(200)
+    const row = await env.DB.prepare('SELECT deleted_at FROM reading_cards WHERE media_key = ?').bind(mediaKey).first()
+    expect(row?.deleted_at).toEqual(expect.any(Number))
+    const again = await save('New saved title')
+    expect(await again.json()).toMatchObject({ readingCard: { title: 'New saved title' } })
+    const states = await request('/api/library/states', { cookie })
+    expect(await states.json()).toMatchObject({ items: [{ readingCard: { title: 'New saved title' } }] })
+  })
+
   it('rejects a media key that is not a library resource identity', async () => {
     const cookie = await setupAdmin()
     const response = await request('/api/library/items/not-a-media-key', {

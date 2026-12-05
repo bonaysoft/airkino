@@ -2072,6 +2072,14 @@ function schemas() {
       properties: {
         status: { type: 'string', enum: ['saved', 'watched'], default: 'saved' },
         language: { type: 'string', minLength: 2 },
+        readingPreview: {
+          type: 'object',
+          required: ['title', 'coverUrl'],
+          properties: {
+            title: { type: 'string', minLength: 1, maxLength: 500 },
+            coverUrl: { type: ['string', 'null'], maxLength: 2048 },
+          },
+        },
       },
     },
     LibraryState: {

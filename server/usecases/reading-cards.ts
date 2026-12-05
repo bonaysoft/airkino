@@ -1,4 +1,5 @@
-import type { BookDetails, ReadingCard } from '@shared/types'
+import { parseNovelMediaKey } from '@shared/novels'
+import type { BookDetails, ReadingCard, ReadingPreview } from '@shared/types'
 import { keepBookIdentities, needsBookIdentity } from './book-identities'
 import { getBook } from './books'
 import type { Deps } from './deps'
@@ -24,7 +25,9 @@ export async function listReadingCards(deps: Deps, rows: LibraryRecord[]) {
     deps,
     titles.filter(({ mediaKey }) => {
       const record = byKey.get(mediaKey)
-      return !record || (record.retryAt <= now && (!record.card || record.updatedAt <= now - FRESH_MS))
+      return (
+        !record || (record.retryAt <= now && (!record.card || record.retryAt > 0 || record.updatedAt <= now - FRESH_MS))
+      )
     }),
   )
   return byKey
@@ -37,7 +40,29 @@ export function warmReadingCards(deps: Deps, rows: ReadingCardTitle[], held = fa
   deps.defer?.(() => refreshReadingCards(deps, rows, held))
 }
 
-export async function refreshReadingCards(deps: Deps, rows: ReadingCardTitle[], held = false): Promise<void> {
+export async function fillSavedReadingCard(deps: Deps, row: LibraryRecord, preview?: ReadingPreview) {
+  if (!row.savedAt || (row.kind !== 'book' && row.kind !== 'novel')) return undefined
+  const now = Date.now()
+  const title = preview?.title ?? row.mediaKey.split(':').at(-1) ?? row.mediaKey
+  const coverUrl = preview?.coverUrl ?? null
+  const novel = parseNovelMediaKey(row.mediaKey)
+  const fallback: ReadingCard = novel
+    ? { kind: 'novel', platform: novel.platform, title, coverUrl, author: '', status: null }
+    : { kind: 'book', title, coverUrl, authors: [], firstPublishYear: null }
+  await refreshReadingCards(deps, [row], false, fallback)
+  const repo = deps.readingCardsRepo
+  const [kept] = (await repo?.list([row.mediaKey])) ?? []
+  if (kept?.card) return kept.card
+  await repo?.save({ mediaKey: row.mediaKey, card: fallback, updatedAt: now, retryAt: now + HOUR_MS }, true)
+  return fallback
+}
+
+export async function refreshReadingCards(
+  deps: Deps,
+  rows: ReadingCardTitle[],
+  held = false,
+  fallback?: ReadingCard,
+): Promise<void> {
   const repo = deps.readingCardsRepo
   if (!repo || !rows.length) return
   const now = Date.now()
@@ -52,7 +77,11 @@ export async function refreshReadingCards(deps: Deps, rows: ReadingCardTitle[], 
     for (const { kind, mediaKey } of selected) {
       if (await metadataCooldownUntil(deps, Date.now())) break
       const previous = kept.get(mediaKey)
-      if (previous && (previous.retryAt > now || (previous.card && previous.updatedAt > now - FRESH_MS))) continue
+      if (
+        previous &&
+        (previous.retryAt > now || (previous.card && previous.retryAt === 0 && previous.updatedAt > now - FRESH_MS))
+      )
+        continue
       let card: ReadingCard
       try {
         if (kind === 'book') {
@@ -63,16 +92,19 @@ export async function refreshReadingCards(deps: Deps, rows: ReadingCardTitle[], 
         }
       } catch (error) {
         const busy = await noteMetadataBusy(deps, error, Date.now())
-        await repo.save({
-          mediaKey,
-          card: previous?.card ?? null,
-          updatedAt: previous?.updatedAt ?? now,
-          retryAt: now + HOUR_MS,
-        })
+        await repo.save(
+          {
+            mediaKey,
+            card: previous?.card ?? fallback ?? null,
+            updatedAt: previous?.updatedAt ?? now,
+            retryAt: now + HOUR_MS,
+          },
+          !held,
+        )
         if (busy) break
         continue
       }
-      await repo.save({ mediaKey, card, updatedAt: Date.now(), retryAt: 0 })
+      await repo.save({ mediaKey, card, updatedAt: now, retryAt: 0 }, !held)
     }
     if (held) {
       await keepBookIdentities(deps, selected.map(({ mediaKey }) => mediaKey).filter(needsBookIdentity), new Map())

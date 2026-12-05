@@ -151,6 +151,39 @@ describe('Novels', () => {
     expect(await screen.findByText('Media not found.')).toBeInTheDocument()
   })
 
+  it('renders the saved response on Saved without requesting another details response', async () => {
+    serveNovel()
+    const details = vi.fn(() => HttpResponse.json(novel))
+    let saved: unknown[] = []
+    server.use(
+      http.get('/api/catalog/novels/:mediaKey', details),
+      http.get('/api/library/states', () => HttpResponse.json({ items: saved })),
+      http.put('/api/library/items/:mediaKey', async ({ request }) => {
+        const { readingPreview } = (await request.json()) as { readingPreview?: { title: string; coverUrl: string } }
+        expect(readingPreview).toEqual({ title: novel.title, coverUrl: novel.coverUrl })
+        const row = {
+          mediaKey: KEY,
+          id: null,
+          kind: 'novel',
+          watchedAt: null,
+          savedAt: '2026-12-05T00:00:00Z',
+          updatedAt: '2026-12-05T00:00:00Z',
+          readingCard: { ...readingPreview, kind: 'novel', author: '', status: null, platform: 'qidian' },
+        }
+        saved = [row]
+        return HttpResponse.json(row)
+      }),
+    )
+    const { router } = renderApp('/novels/qidian-1010868264')
+    await screen.findByRole('heading', { name: novel.title })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByRole('button', { name: 'Remove from Saved' })
+    details.mockClear()
+    await router.navigate('/novels/saved')
+    expect(await screen.findByRole('link', { name: new RegExp(novel.title) })).toBeInTheDocument()
+    expect(details).not.toHaveBeenCalled()
+  })
+
   it('lists the saved novels in Saved', async () => {
     serveNovel([KEY])
     const detail = vi.fn(() => HttpResponse.json(novel))

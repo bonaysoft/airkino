@@ -670,9 +670,15 @@ export interface MediaGenre {
 
 export type LibraryMediaInput = Pick<MediaSearchItem, 'id' | 'kind'>
 
+export interface ReadingPreview {
+  title: string
+  coverUrl: string | null
+}
+
 export interface LibraryResourceInput {
   mediaKey: string
   kind: LibraryKind
+  readingPreview?: ReadingPreview
 }
 
 export type LibraryResourceStatus = 'saved' | 'watched'

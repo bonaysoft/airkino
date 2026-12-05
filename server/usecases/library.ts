@@ -125,6 +125,9 @@ export async function deleteLibraryState(deps: Deps, userId: string, input: Libr
   const resource = toLibraryResource(input)
   const existing = await deps.libraryRepo.get(userId, resource.mediaKey)
   const deleted = await deps.libraryRepo.delete(userId, resource.mediaKey)
+  if (deleted && (resource.kind === 'book' || resource.kind === 'novel')) {
+    await deps.readingCardsRepo?.deleteUnsaved(resource.mediaKey, Date.now())
+  }
   if (existing?.watchedAt && resource.tmdbId && (resource.kind === 'movie' || resource.kind === 'tv')) {
     await markTitlePlayed(deps, userId, resource.kind, resource.tmdbId, false, new Date().toISOString())
   }
@@ -265,10 +268,12 @@ function titleRef(row: LibraryRecord): TmdbTitleRef {
   return { kind: row.kind, tmdbId: row.tmdbId }
 }
 
-type WarmOptions = { language?: string; prefetch?: false }
+type WarmOptions = { language?: string; prefetch?: false; fillReadingCard?: false }
 
 function warmLibraryTitle(deps: Deps, userId: string, row: LibraryRecord, options: WarmOptions) {
-  if (row.savedAt && (row.kind === 'book' || row.kind === 'novel')) warmReadingCards(deps, [row])
+  if (options.fillReadingCard !== false && row.savedAt && (row.kind === 'book' || row.kind === 'novel')) {
+    warmReadingCards(deps, [row])
+  }
   if (options.prefetch !== false && (row.kind === 'movie' || row.kind === 'tv') && row.tmdbId) {
     warmTitleSummaries(deps, [titleRef(row)], { userId, language: options.language })
   }

@@ -81,6 +81,7 @@ export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now 
 
 /** Indexes book uploads that have no book index entry yet, such as those Open Library failed for. */
 export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
+  await deps.bookIdentitiesRepo?.deleteUnheld(Date.now())
   let indexed = 0
   let failed = 0
   const indexedKeys = new Set<string>()
