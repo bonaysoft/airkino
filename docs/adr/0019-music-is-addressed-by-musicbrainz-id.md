@@ -1,6 +1,6 @@
 # ADR 0019: Songs, albums and artists are addressed by their MusicBrainz id
 
-- Status: accepted; the "keeps no copy" rule of decision 4 now holds only for public music data: Airkino keeps the artwork of what members hold ([ADR 0020](0020-views-read-what-the-instance-keeps.md), [ADR 0021](0021-airmeta-composes-public-metadata.md))
+- Status: accepted; the "keeps no copy" rule of decision 4 superseded for held items by [ADR 0020](0020-views-read-what-the-instance-keeps.md) (Airkino keeps the artwork of what members hold) and kept for public music data by [ADR 0021](0021-airmeta-composes-public-metadata.md)
 - Date: 2026-12-04
 
 ## Context
