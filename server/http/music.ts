@@ -77,7 +77,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
 
   routes.get(
     '/albums',
-    zValidator('query', albumQuery, (result, c) => {
+    zValidator('query', albumQuery, (result, c: Context<AppEnv>) => {
       if (
         !result.success &&
         result.error.issues.some((issue) => issue.code === 'too_big' && issue.origin === 'string')
