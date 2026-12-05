@@ -39,6 +39,36 @@ export interface BookSearchItem {
   isbnCandidates: string[]
   editionKeys: string[]
   aliases: string[]
+  /**
+   * The authors with the id of their page (`OL23919A`, or `douban-<id>` for a Douban author Open
+   * Library does not hold), in `authors`' order; an author whose id the source does not give has null.
+   */
+  authorRefs?: BookAuthorRef[]
+}
+
+/** A book's author as a page names them, and the id of their author page when it is known. */
+export interface BookAuthorRef {
+  name: string
+  id: string | null
+}
+
+/** An author page (`/books/authors/:id`): who they are; their works are read page by page. */
+export interface BookAuthorDetails {
+  /** `OL23919A`, or `douban-<id>` for a Douban author Open Library does not hold. */
+  id: string
+  name: string
+  /** Other names they go by (a Latin spelling, a pen name), to tell them apart. */
+  alternateNames: string[]
+  photoUrl: string | null
+  birthYear: number | null
+  deathYear: number | null
+  biography: BookAuthorBiography | null
+}
+
+export interface BookAuthorBiography {
+  text: string
+  source: 'wikipedia' | 'doubanbook' | 'openlibrary'
+  url: string | null
 }
 
 export type BookDiscoveryMode = 'trending' | 'subject' | 'author'

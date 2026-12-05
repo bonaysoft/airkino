@@ -99,6 +99,7 @@ function catalogBook(mediaKey = KEY): BookDetails & { links: Record<string, stri
     mediaKey,
     title: 'The Three-Body Problem',
     authors: ['Liu Cixin'],
+    authorRefs: [{ name: 'Liu Cixin', id: 'OL7044246A' }],
     languages: ['eng'],
     firstPublishYear: 2008,
     coverUrl: 'https://covers.test/tbp.jpg',
@@ -311,13 +312,14 @@ describe('books', () => {
     expect(within(chapters).getByRole('button', { current: true })).toHaveTextContent('Three Body')
   })
 
-  it("lists the author's other works under the book, marking the ones the drive holds", async () => {
+  it("lists the author's other works under the book by the author's id, marking the ones the drive holds [spec: books/author-by-id]", async () => {
     serveBook()
-    const authors: Array<string | null> = []
+    const asked: string[] = []
     const work = (id: string, title: string, year: number) => ({
       mediaKey: `openlibrary:work:${id}`,
       title,
       authors: ['Liu Cixin'],
+      authorRefs: [{ name: 'Liu Cixin', id: 'OL7044246A' }],
       languages: ['eng'],
       firstPublishYear: year,
       coverUrl: null,
@@ -326,8 +328,11 @@ describe('books', () => {
       aliases: [],
     })
     server.use(
-      http.get('/api/catalog/books', ({ request }) => {
-        authors.push(new URL(request.url).searchParams.get('author'))
+      http.get('/api/catalog/books', () => {
+        throw new Error('An author is never looked up by name.')
+      }),
+      http.get('/api/catalog/book-authors/:id/works', ({ params }) => {
+        asked.push(String(params.id))
         return HttpResponse.json({
           items: [
             work('OL17267881W', 'The Three-Body Problem', 2008),
@@ -341,15 +346,83 @@ describe('books', () => {
         HttpResponse.json({ items: [heldBook([]), { ...heldBook([]), mediaKey: 'openlibrary:work:OL1W' }] }),
       ),
     )
-    renderApp(path, { role: 'user' })
+    const { router } = renderApp(path, { role: 'user' })
     const more = await screen.findByRole('region', { name: 'More by Liu Cixin' })
-    expect(authors).toContain('Liu Cixin')
-    const posters = await within(more).findAllByRole('link')
+    expect(asked).toContain('OL7044246A')
+    const posters = await within(more).findAllByRole('link', { name: /Dark Forest|Ball Lightning/ })
     // The book itself is left out; a held work says so, the others show their year.
     expect(posters.map((poster) => poster.textContent)).toEqual([
       'The Dark ForestLiu CixinIn library',
       'Ball LightningLiu Cixin2004',
     ])
+
+    // The author's name under the title opens their page, by their id.
+    const heading = screen.getByRole('heading', { level: 1, name: 'The Three-Body Problem' })
+    fireEvent.click(within(heading.parentElement as HTMLElement).getByRole('link', { name: 'Liu Cixin' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/books/authors/OL7044246A'))
+  })
+
+  it("shows an author's photo, biography and their held books before their other works [spec: books/author-page]", async () => {
+    const work = (id: string, title: string) => ({
+      mediaKey: `openlibrary:work:${id}`,
+      title,
+      authors: ['Liu Cixin'],
+      authorRefs: [{ name: 'Liu Cixin', id: 'OL7044246A' }],
+      languages: ['eng'],
+      firstPublishYear: 2008,
+      coverUrl: null,
+      isbnCandidates: [],
+      editionKeys: [],
+      aliases: [],
+    })
+    const heldAsked: Array<string | null> = []
+    server.use(
+      http.get('/api/catalog/book-authors/:id', () =>
+        HttpResponse.json({
+          id: 'OL7044246A',
+          name: '刘慈欣',
+          alternateNames: ['Cixin Liu'],
+          photoUrl: 'https://covers.test/a.jpg',
+          birthYear: 1963,
+          deathYear: null,
+          biography: {
+            text: 'Liu Cixin is a Chinese science fiction writer.',
+            source: 'wikipedia',
+            url: 'https://en.wikipedia.org/wiki/Liu_Cixin',
+          },
+          links: {},
+        }),
+      ),
+      http.get('/api/catalog/book-authors/:id/works', () =>
+        HttpResponse.json({
+          items: [work('OL17267881W', 'The Three-Body Problem'), work('OL2W', 'Ball Lightning')],
+          pagination: { page: 1, pageSize: 24, totalItems: 2 },
+        }),
+      ),
+      http.get('/api/book-library/books', ({ request }) => {
+        heldAsked.push(new URL(request.url).searchParams.get('author'))
+        return HttpResponse.json({ items: [heldBook([])] })
+      }),
+    )
+    const { router } = renderApp('/books/authors/douban-4561353', { role: 'user' })
+    // The Douban address moves to the Open Library author it maps to.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/books/authors/OL7044246A'))
+    expect(await screen.findByRole('heading', { level: 1, name: '刘慈欣' })).toBeInTheDocument()
+    expect(screen.getByText('1963– · Cixin Liu')).toBeInTheDocument()
+    expect(screen.getByText('Liu Cixin is a Chinese science fiction writer.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Wikipedia' })).toHaveAttribute(
+      'href',
+      'https://en.wikipedia.org/wiki/Liu_Cixin',
+    )
+    const held = await screen.findByRole('region', { name: 'In the library · 1' })
+    expect(within(held).getByRole('link', { name: /Three-Body/ })).toBeInTheDocument()
+    const others = await screen.findByRole('region', { name: 'More books' })
+    expect(
+      within(others)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Ball LightningLiu Cixin2008'])
+    expect(heldAsked).toContain('OL7044246A')
   })
 
   it('reads the ebook in the browser from where the member stopped, and keeps the new place [spec: books/read-in-browser]', async () => {

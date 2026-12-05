@@ -5,6 +5,7 @@ import {
   listBookAnnotations,
   updateBookAnnotation,
 } from '@server/usecases/book-annotations'
+import { listHeldBooksByAuthor } from '@server/usecases/book-authors'
 import {
   type BookLibraryLinks,
   getLibraryBook,
@@ -13,6 +14,7 @@ import {
   openLibraryBookFile,
   saveBookProgress,
 } from '@server/usecases/book-files'
+import { BookProviderError } from '@server/usecases/ports'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
 import type { Context, Hono } from 'hono'
@@ -34,6 +36,15 @@ const progressSchema = z
   })
   .strict()
 const fileParamsSchema = z.object({ fileId: z.string().uuid() })
+/** `?author=<id>`: only the books by that author (`OL23919A` or `douban-<id>`), matched by id, never by name. */
+const booksQuerySchema = z
+  .object({
+    author: z
+      .string()
+      .regex(/^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$/)
+      .optional(),
+  })
+  .strict()
 const annotationParamsSchema = fileParamsSchema.extend({ annotationId: z.string().uuid() })
 const noteSchema = z.string().max(5000).nullable()
 const annotationInputSchema = z
@@ -59,9 +70,17 @@ function libraryLinks(c: Context<AppEnv>): BookLibraryLinks {
 
 /** Books → Library: the books the drive holds, reading and listening to them, and where each member is. */
 export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
-  routes.get('/book-library/books', async (c) =>
-    c.json({ items: await listLibraryBooks(c.get('deps'), c.get('user').id) }),
-  )
+  routes.get('/book-library/books', zValidator('query', booksQuerySchema), async (c) => {
+    const { author } = c.req.valid('query')
+    if (!author) return c.json({ items: await listLibraryBooks(c.get('deps'), c.get('user').id) })
+    try {
+      return c.json({ items: await listHeldBooksByAuthor(c.get('deps'), c.get('user').id, author) })
+    } catch (error) {
+      if (!(error instanceof BookProviderError)) throw error
+      if (error.status === 404) return problem(c, 404, 'not-found', 'Author not found')
+      return problem(c, 502, 'upstream-unavailable', 'The book provider is unavailable')
+    }
+  })
 
   routes.get('/book-library/books/:mediaKey', zValidator('param', bookKeyParamsSchema), async (c) => {
     const book = await getLibraryBook(c.get('deps'), c.get('user').id, c.req.valid('param').mediaKey, libraryLinks(c))

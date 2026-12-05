@@ -1150,6 +1150,12 @@ function sessionQueryParameters(operationId: string): object[] {
       }),
       queryParameter('status', { type: 'string', enum: ['all', 'unwatched', 'watched'], default: 'all' }),
     ],
+    listLibraryBooks: [
+      {
+        ...queryParameter('author', { type: 'string', pattern: '^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$' }),
+        description: 'Only the books by this author, matched by the author id (never by name).',
+      },
+    ],
     listCalendarEntries: [
       queryParameter('from', { type: 'string', format: 'date' }, true),
       queryParameter('to', { type: 'string', format: 'date' }, true),
@@ -1903,6 +1909,20 @@ function schemas() {
         isbnCandidates: { type: 'array', items: { type: 'string' } },
         editionKeys: { type: 'array', items: { type: 'string' } },
         aliases: { type: 'array', items: { type: 'string' } },
+        authorRefs: {
+          type: 'array',
+          description:
+            'The authors in `authors` order, each with their author page id (null when the source gives none).',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['name', 'id'],
+            properties: {
+              name: { type: 'string' },
+              id: { type: ['string', 'null'], pattern: '^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$' },
+            },
+          },
+        },
         description: nullableString,
         covers: { type: 'array', items: { $ref: '#/components/schemas/BookCover' } },
         workKey: nullableString,

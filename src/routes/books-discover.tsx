@@ -14,7 +14,7 @@ import {
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { bookPath, isFinished, lastFormat, progressPercent } from '@/components/books/book-format'
+import { bookPath, isFinished, lastFormat, leadAuthor, progressPercent } from '@/components/books/book-format'
 import { BookPoster, BooksHeader, booksTabPaths } from '@/components/books/books-chrome'
 import {
   ClearFilters,
@@ -455,7 +455,7 @@ function DiscoverPoster({ item, held }: { item: BookSearchItem; held: HeldBooks 
       to={own ? bookPath(own.mediaKey, lastFormat(own)) : bookPath(item.mediaKey)}
       mediaKey={own?.mediaKey ?? item.mediaKey}
       title={item.title}
-      author={item.authors[0] ?? null}
+      {...leadAuthor(item)}
       coverUrl={item.coverUrl}
       sub={own ? libraryLine(own, null, t) : item.firstPublishYear ? String(item.firstPublishYear) : null}
     />

@@ -5,7 +5,13 @@ import type { MusicArtistDetails } from '@shared/types'
 const TIMEOUT_MS = 4000
 
 interface WikidataEntity {
-  entities?: Record<string, { sitelinks?: { enwiki?: { title?: string } } }>
+  entities?: Record<
+    string,
+    {
+      sitelinks?: { enwiki?: { title?: string } }
+      claims?: Record<string, Array<{ mainsnak?: { datavalue?: { value?: unknown } } }>>
+    }
+  >
 }
 
 interface WikipediaSummary {
@@ -37,8 +43,14 @@ async function wikipediaBiography(
 ): Promise<MusicArtistDetails['biography']> {
   if (!sources.wikidata || !sources.wikipedia || !wikidataId) return null
   const entity = await readJson<WikidataEntity>(`${sources.wikidata}/wiki/Special:EntityData/${wikidataId}.json`)
-  const title = entity?.entities?.[wikidataId]?.sitelinks?.enwiki?.title
-  if (!title) return null
+  return summaryOf(sources, entity?.entities?.[wikidataId]?.sitelinks?.enwiki?.title)
+}
+
+async function summaryOf(
+  sources: ArtistProfileSources,
+  title: string | undefined,
+): Promise<MusicArtistDetails['biography']> {
+  if (!title || !sources.wikipedia) return null
   const summary = await readJson<WikipediaSummary>(
     `${sources.wikipedia}/page/summary/${encodeURIComponent(title.replaceAll(' ', '_'))}`,
   )
@@ -53,5 +65,15 @@ async function wikipediaBiography(
 export const artistProfileProvider: ArtistProfileProvider = {
   async profile(sources, artist) {
     return { biography: await wikipediaBiography(sources, artist.wikidataId) }
+  },
+  async person(sources, wikidataId) {
+    if (!sources.wikidata) return { biography: null, doubanIds: [] }
+    const entity = (await readJson<WikidataEntity>(`${sources.wikidata}/wiki/Special:EntityData/${wikidataId}.json`))
+      ?.entities?.[wikidataId]
+    // P6441, Douban author ID: Wikidata keeps both the book-author id and the person id there.
+    const doubanIds = (entity?.claims?.P6441 ?? [])
+      .map((claim) => claim.mainsnak?.datavalue?.value)
+      .filter((value): value is string => typeof value === 'string' && /^\d+$/.test(value))
+    return { biography: await summaryOf(sources, entity?.sitelinks?.enwiki?.title), doubanIds }
   },
 }

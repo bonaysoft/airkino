@@ -39,7 +39,7 @@ export async function readDoubanCover(deps: Deps, url: string): Promise<Response
 }
 
 /** Where Douban Book and Google Books are read; null for one that is off or cannot be read. */
-async function bookAddonBases(deps: Deps): Promise<{ douban: string | null; google: string | null }> {
+export async function bookAddonBases(deps: Deps): Promise<{ douban: string | null; google: string | null }> {
   if (!deps.bookAddons) return { douban: null, google: null }
   const [douban, google] = await Promise.all([
     addonSources(deps, 'doubanbook').catch(() => null),
@@ -134,9 +134,9 @@ const normalizeTitle = (value: string) =>
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[\s\p{P}\p{S}]+/gu, '')
-const normalizeName = (value: string) => normalizeTitle(value.replace(/^[[(（【][^\])）】]*[\])）】]/u, ''))
+export const normalizeName = (value: string) => normalizeTitle(value.replace(/^[[(（【][^\])）】]*[\])）】]/u, ''))
 
-function doubanSearchItem(hit: DoubanBookHit): BookSearchItem {
+export function doubanSearchItem(hit: DoubanBookHit): BookSearchItem {
   return {
     mediaKey: buildMediaKey({ provider: 'doubanbook', resourceType: 'book', id: hit.id }),
     title: hit.title,
@@ -304,6 +304,7 @@ function doubanBookDetails(mediaKey: string, edition: DoubanBookEdition): BookDe
     mediaKey,
     title: edition.title,
     authors: edition.authors,
+    authorRefs: edition.authorRefs,
     languages: [],
     firstPublishYear: yearOf(edition.publishDate),
     coverUrl: cover,

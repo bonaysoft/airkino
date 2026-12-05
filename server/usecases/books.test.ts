@@ -68,6 +68,7 @@ const doubanEdition = (overrides: Partial<DoubanBookEdition> = {}): DoubanBookEd
   subtitle: null,
   originalTitle: null,
   authors: ['刘慈欣'],
+  authorRefs: [{ name: '刘慈欣', id: 'douban-4561353' }],
   translators: [],
   publisher: '重庆出版社',
   publishDate: '2008-1',

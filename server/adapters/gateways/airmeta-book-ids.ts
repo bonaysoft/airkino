@@ -1,7 +1,7 @@
 import type { BookIdMap, BookIdMatch, MetadataCloud } from '@server/usecases/ports'
 
 interface IdsAnswer {
-  openlibrary?: { work?: unknown } | null
+  openlibrary?: { work?: unknown; author?: unknown } | null
   isbn13?: unknown
   title?: unknown
   author?: unknown
@@ -21,8 +21,9 @@ function toMatch(body: IdsAnswer | null): BookIdMatch | undefined {
 }
 
 /**
- * AirMeta's `GET /v1/ids/{isbn|douban}/work/{id}`, read through its batch endpoint: which Open
- * Library work an ISBN or a Douban book is. Airkino matches no names itself.
+ * AirMeta's `GET /v1/ids/{isbn|douban}/{work|author}/{id}`, read through its batch endpoint: which
+ * Open Library work an ISBN or a Douban book is, and which Open Library author a Douban author is.
+ * Airkino matches no names itself.
  */
 export function createAirMetaBookIds(cloud: Pick<MetadataCloud, 'batch'>): BookIdMap {
   return {
@@ -33,6 +34,17 @@ export function createAirMetaBookIds(cloud: Pick<MetadataCloud, 'batch'>): BookI
       if (!result || result.status === 404 || result.status === 400) return result ? null : undefined
       if (result.status !== 200) return undefined
       return toMatch(result.body as IdsAnswer | null)
+    },
+    async matchAuthor(query) {
+      const [result] = await cloud.batch([
+        { provider: 'ids', path: `${query.source}/author/${encodeURIComponent(query.id)}` },
+      ])
+      if (!result || result.status === 404 || result.status === 400) return result ? null : undefined
+      if (result.status !== 200) return undefined
+      const body = result.body as IdsAnswer | null
+      if (!body || typeof body !== 'object') return undefined
+      const author = text(body.openlibrary?.author)
+      return author && /^OL[0-9]+A$/.test(author) ? author : null
     },
   }
 }

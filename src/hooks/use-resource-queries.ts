@@ -8,10 +8,12 @@ import {
   albumDetails,
   type DoubanBookChart,
   discoverBooks,
+  getBookAuthor,
   getBookDetails,
   getMusicAlbum,
   getMusicAlbumDetails,
   getMusicAlbumEdition,
+  listBookAuthorWorks,
   type MusicChartId,
   preferredEditionKey,
   readDoubanBookChart,
@@ -56,6 +58,30 @@ export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }
     queryFn: async () => await getBookDetails(mediaKey, language),
     enabled: mediaKey.length > 0 && options?.enabled !== false,
     placeholderData: keepPreviousData,
+  })
+}
+
+/** An author page, with the biography in the reader's language when one is known. */
+export function useBookAuthor(id: string) {
+  const { i18n } = useTranslation()
+  const language = getTmdbLanguage(i18n.language)
+  return useQuery({
+    queryKey: [...queryKeys.books.author(id), language],
+    queryFn: async () => await getBookAuthor(id, language),
+    enabled: id.length > 0,
+    // A Douban address moving to its Open Library author keeps the page up instead of flashing.
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** An author's works, one page after another, by the author's id. */
+export function useBookAuthorWorks(id: string | null, pageSize = 24) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.books.authorWorks(id ?? '', pageSize),
+    queryFn: async ({ pageParam }) => listBookAuthorWorks(id ?? '', { page: pageParam, pageSize }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
+    enabled: Boolean(id),
   })
 }
 

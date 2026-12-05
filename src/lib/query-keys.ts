@@ -114,9 +114,12 @@ export const queryKeys = {
     search: (query: string) => ['books', 'search', query] as const,
     douban: (chart: string, pageSize: number) => ['books', 'douban', chart, pageSize] as const,
     details: (mediaKey: string) => ['books', 'details', mediaKey] as const,
+    author: (id: string) => ['books', 'author', id] as const,
+    authorWorks: (id: string, pageSize: number) => ['books', 'author', id, 'works', pageSize] as const,
     drive: {
       books: ['books', 'drive', 'books'] as const,
       book: (bookKey: string) => ['books', 'drive', 'book', bookKey] as const,
+      byAuthor: (authorId: string) => ['books', 'drive', 'books', 'author', authorId] as const,
       annotations: (fileId: string) => ['books', 'drive', 'annotations', fileId] as const,
     },
   },

@@ -9,6 +9,7 @@ import { AdminOverviewPage } from '@/routes/admin-overview'
 import { AdminRequestsPage } from '@/routes/admin-requests'
 import { AdminSitePage } from '@/routes/admin-site'
 import { AuthGate } from '@/routes/auth-gate'
+import { BookAuthorPage } from '@/routes/book-author'
 import { BookPage } from '@/routes/book-page'
 import { BookReaderPage } from '@/routes/book-reader'
 import { BooksLibraryPage, BooksSavedPage } from '@/routes/books'
@@ -173,6 +174,11 @@ export const appRoutes: RouteObject[] = [
             path: 'books/saved',
             handle: pageHeaderRoute,
             element: <BooksSavedPage />,
+          },
+          {
+            path: 'books/authors/:id',
+            handle: pageHeaderRoute,
+            element: <BookAuthorPage />,
           },
           {
             path: 'books/:key',

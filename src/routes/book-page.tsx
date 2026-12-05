@@ -12,11 +12,11 @@ import {
   Play,
   Search,
 } from 'lucide-react'
-import { type ReactNode, useEffect } from 'react'
+import { Fragment, type ReactNode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { bookPath, formatSize, readerPath } from '@/components/books/book-format'
+import { authorPath, bookPath, formatSize, readerPath } from '@/components/books/book-format'
 import { BookCover, BookMarkIcon, BookPoster } from '@/components/books/books-chrome'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { EmptyList } from '@/components/title/films-chrome'
@@ -35,7 +35,7 @@ import {
   usePlayAudiobook,
 } from '@/hooks/use-book-queries'
 import { isRequestDownloadActive, requestProgress, useActivityRequests } from '@/hooks/use-request-queries'
-import { useBookDetails, useBookSearch } from '@/hooks/use-resource-queries'
+import { useBookAuthorWorks, useBookDetails } from '@/hooks/use-resource-queries'
 import { getBookReleaseSearchContext } from '@/lib/release-search-context'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
@@ -111,13 +111,10 @@ export function BookPage() {
   ]
     .filter(Boolean)
     .join(' · ')
-  const author = book.authors[0] ?? null
-  const credits = [
-    author ?? t('unknown'),
-    book.translators?.length ? t('bookTranslatedBy', { names: book.translators.join(', ') }) : null,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  // Each author links to their page when the source names them by id.
+  const authors = book.authorRefs?.length ? book.authorRefs : book.authors.map((name) => ({ name, id: null }))
+  const lead = authors[0] ?? null
+  const translators = book.translators?.length ? t('bookTranslatedBy', { names: book.translators.join(', ') }) : null
 
   return (
     <div className="relative">
@@ -143,7 +140,23 @@ export function BookPage() {
             {book.title}
           </h1>
           {book.originalTitle ? <div className="mt-2 text-[15px] text-ink-3">{book.originalTitle}</div> : null}
-          <div className="mt-2.5 font-semibold text-[17px] text-ink">{credits}</div>
+          <div className="mt-2.5 font-semibold text-[17px] text-ink">
+            {authors.length === 0
+              ? t('unknown')
+              : authors.slice(0, 3).map((author, index) => (
+                  <Fragment key={`${author.id ?? ''}${author.name}`}>
+                    {index > 0 ? ', ' : null}
+                    {author.id ? (
+                      <Link to={authorPath(author.id)} className="hover:underline">
+                        {author.name}
+                      </Link>
+                    ) : (
+                      author.name
+                    )}
+                  </Fragment>
+                ))}
+            {translators ? ` · ${translators}` : null}
+          </div>
           <fieldset aria-label={t('bookFormat')} className="mt-4 inline-flex rounded-[10px] border-0 bg-glass p-[3px]">
             {(['ebook', 'audiobook'] as const).map((value) => (
               <button
@@ -200,7 +213,7 @@ export function BookPage() {
         </div>
       </div>
       {format === 'audiobook' && held && files.length > 0 ? <ChapterList details={held} /> : null}
-      {author ? <MoreByAuthor author={author} current={book.mediaKey} /> : null}
+      {lead?.id ? <MoreByAuthor author={lead.name} authorId={lead.id} current={book.mediaKey} /> : null}
     </div>
   )
 }
@@ -591,16 +604,21 @@ function lastChapterBefore(chapters: ReturnType<typeof audiobookChapters>, part:
 }
 
 /** Other works by the author (book.html "more"), from Open Library; the ones the drive holds say so. */
-function MoreByAuthor({ author, current }: { author: string; current: string }) {
+/** The author's other works, read by the author's id so that another author with the same name is not mixed in. */
+function MoreByAuthor({ author, authorId, current }: { author: string; authorId: string; current: string }) {
   const { t } = useTranslation()
-  const search = useBookSearch('', { mode: 'author', author, period: 'weekly', pageSize: 12 })
+  const works = useBookAuthorWorks(authorId, 12)
   const library = useLibraryBooks()
   const held = new Set((library.data ?? []).map((book) => book.mediaKey))
-  const items = (search.data?.pages[0]?.results ?? []).filter((item) => item.mediaKey !== current)
+  const items = (works.data?.pages[0]?.results ?? []).filter((item) => item.mediaKey !== current)
   if (items.length === 0) return null
   return (
     <section aria-label={t('bookMoreBy', { author })} className="pb-12">
-      <h2 className="px-4 font-bold text-[20px] text-ink sm:px-[56px]">{t('bookMoreBy', { author })}</h2>
+      <h2 className="px-4 font-bold text-[20px] text-ink sm:px-[56px]">
+        <Link to={authorPath(authorId)} className="hover:underline">
+          {t('bookMoreBy', { author })}
+        </Link>
+      </h2>
       <div className="grid grid-cols-3 gap-x-2.5 gap-y-[18px] px-4 pt-3 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] sm:gap-x-[18px] sm:px-[56px]">
         {items.slice(0, 8).map((item) => (
           <BookPoster

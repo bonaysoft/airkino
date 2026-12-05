@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { getBookAuthor, listBookAuthorWorks } from '@server/usecases/book-authors'
 import {
   discoverBooks,
   getBook,
@@ -39,6 +40,8 @@ const bookParams = z.object({
 /** The reader's language: a Chinese reader sees a book's Chinese title when Douban Book knows it. */
 const readerQuery = z.object({ language: z.string().trim().min(2).max(35).optional() }).strict()
 const editionParams = z.object({ mediaKey: z.string().regex(/^openlibrary:edition:OL[0-9]+M$/) })
+/** An author page's id: an Open Library author, or a Douban author Open Library may not hold. */
+export const authorParams = z.object({ id: z.string().regex(/^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$/) })
 
 export function registerBookRoutes(routes: Hono<AppEnv>) {
   routes.get('/books', zValidator('query', bookQuery), async (c) => {
@@ -93,6 +96,38 @@ export function registerBookRoutes(routes: Hono<AppEnv>) {
       return bookProviderErrorResponse(c, error)
     }
   })
+
+  routes.get('/book-authors/:id', zValidator('param', authorParams), zValidator('query', readerQuery), async (c) => {
+    try {
+      const { language } = c.req.valid('query')
+      const author = await getBookAuthor(c.get('deps'), c.req.valid('param').id, language)
+      return c.json({
+        ...author,
+        links: {
+          self: catalogHref(c, `/book-authors/${author.id}`),
+          works: catalogHref(c, `/book-authors/${author.id}/works`),
+        },
+      })
+    } catch (error) {
+      return bookProviderErrorResponse(c, error, 'Author not found')
+    }
+  })
+
+  routes.get(
+    '/book-authors/:id/works',
+    zValidator('param', authorParams),
+    zValidator('query', paging.strict()),
+    async (c) => {
+      const { page, pageSize } = c.req.valid('query')
+      try {
+        const result = await listBookAuthorWorks(c.get('deps'), c.req.valid('param').id, page, pageSize)
+        // A Douban author's books come in Douban's own page size.
+        return c.json(catalogPage(c, result, result.pageSize))
+      } catch (error) {
+        return bookProviderErrorResponse(c, error, 'Author not found')
+      }
+    },
+  )
 
   routes.get(
     '/book-editions',
@@ -156,13 +191,13 @@ function bookRepresentation(c: Context<AppEnv>, item: BookDetails) {
   return result
 }
 
-function bookProviderErrorResponse(c: Context<AppEnv>, error: unknown) {
+function bookProviderErrorResponse(c: Context<AppEnv>, error: unknown, notFound = 'Book not found') {
   if (!(error instanceof BookProviderError)) throw error
   const status = error.status === 400 || error.status === 404 ? error.status : 502
   return problem(
     c,
     status,
     status === 404 ? 'not-found' : status === 400 ? 'validation-error' : 'upstream-unavailable',
-    status === 404 ? 'Book not found' : status === 400 ? error.message : 'The book provider is unavailable',
+    status === 404 ? notFound : status === 400 ? error.message : 'The book provider is unavailable',
   )
 }

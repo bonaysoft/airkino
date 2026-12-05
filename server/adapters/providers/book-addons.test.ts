@@ -40,6 +40,7 @@ describe('Douban Book', () => {
       subtitle: null,
       originalTitle: null,
       authors: ['刘慈欣'],
+      authorRefs: [{ name: '刘慈欣', id: 'douban-4561353' }],
       translators: [],
       publisher: '重庆出版社',
       publishDate: '2008-1',
@@ -233,5 +234,93 @@ describe('Douban covers', () => {
   it('answers null when Douban refuses', async () => {
     stubFetch(() => new Response('teapot', { status: 418 }))
     await expect(bookAddonsProvider.doubanCover(cover)).resolves.toBeNull()
+  })
+})
+
+describe('Douban authors', () => {
+  it("reads a page of an author's books, with Douban's own page size", async () => {
+    const fetch = stubFetch(() =>
+      Response.json({
+        id: '4561353',
+        personageId: '27484095',
+        name: '刘慈欣 Cixin Liu',
+        total: 139,
+        items: [
+          {
+            id: '3066477',
+            title: '三体Ⅱ',
+            cover: 'https://img3.doubanio.com/view/subject/l/public/s3078482.jpg',
+            rating: 9.3,
+            votes: 320054,
+            info: '刘慈欣 / 重庆出版社 / 2008',
+          },
+        ],
+      }),
+    )
+    const works = await bookAddonsProvider.doubanAuthorWorks(DOUBAN, '4561353', 2)
+    expect(fetch.mock.calls[0][0]).toBe(`${DOUBAN}/author/4561353/books?start=10`)
+    expect(works).toEqual({
+      id: '4561353',
+      personageId: '27484095',
+      name: '刘慈欣 Cixin Liu',
+      total: 139,
+      pageSize: 10,
+      items: [
+        {
+          id: '3066477',
+          title: '三体Ⅱ',
+          authors: ['刘慈欣'],
+          year: 2008,
+          coverUrl: 'https://img3.doubanio.com/view/subject/l/public/s3078482.jpg',
+          rating: 9.3,
+          votes: 320054,
+        },
+      ],
+    })
+  })
+
+  it('throws not found for an author Douban does not have', async () => {
+    stubFetch(() => new Response('', { status: 404 }))
+    await expect(bookAddonsProvider.doubanAuthorWorks(DOUBAN, '1', 1)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it("reads a person's photo, biography and birth year", async () => {
+    stubFetch(() =>
+      Response.json({
+        id: '27484095',
+        name: '刘慈欣',
+        latinName: 'Cixin Liu',
+        photo: 'https://img3.doubanio.com/view/personage/l/public/b0abd4f5c19e302e1080e5ef3356be1b.jpg',
+        bio: '中国当代科幻小说的主要代表作家。',
+        facts: [
+          ['性别', '男'],
+          ['出生日期', '1963年6月23日'],
+        ],
+      }),
+    )
+    await expect(bookAddonsProvider.doubanPersonage(DOUBAN, '27484095')).resolves.toEqual({
+      id: '27484095',
+      name: '刘慈欣',
+      latinName: 'Cixin Liu',
+      photoUrl: 'https://img3.doubanio.com/view/personage/l/public/b0abd4f5c19e302e1080e5ef3356be1b.jpg',
+      bio: '中国当代科幻小说的主要代表作家。',
+      birthYear: 1963,
+    })
+    stubFetch(() => new Response('', { status: 404 }))
+    await expect(bookAddonsProvider.doubanPersonage(DOUBAN, '1')).resolves.toBeNull()
+  })
+
+  it("credits a book's authors by their Douban author ids", async () => {
+    stubFetch(() => Response.json(threeBody))
+    const edition = await bookAddonsProvider.doubanBook(DOUBAN, '2567698')
+    expect(edition.authorRefs).toEqual([{ name: '刘慈欣', id: 'douban-4561353' }])
+  })
+
+  it('reads a person photo through the cover proxy', async () => {
+    stubFetch(() => new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } }))
+    const photo = await bookAddonsProvider.doubanCover(
+      'https://img3.doubanio.com/view/personage/l/public/b0abd4f5c19e302e1080e5ef3356be1b.jpg',
+    )
+    expect(photo?.status).toBe(200)
   })
 })

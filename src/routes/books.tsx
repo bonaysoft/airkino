@@ -2,7 +2,7 @@ import type { BookFormat, LibraryBook } from '@shared/types'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
-import { bookPath, isFinished, lastFormat, progressPercent } from '@/components/books/book-format'
+import { bookPath, isFinished, lastFormat, leadAuthor, progressPercent } from '@/components/books/book-format'
 import { BookPoster, BooksHeader, booksTabPaths } from '@/components/books/books-chrome'
 import {
   EmptyList,
@@ -224,7 +224,7 @@ export function SavedBookPoster({ mediaKey }: { mediaKey: string }) {
       to={bookPath(mediaKey)}
       mediaKey={mediaKey}
       title={book.title}
-      author={book.authors[0] ?? null}
+      {...leadAuthor(book)}
       coverUrl={book.coverUrl}
       sub={book.firstPublishYear ? String(book.firstPublishYear) : null}
     />
