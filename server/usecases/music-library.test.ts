@@ -2,6 +2,7 @@ import type { MusicCollectionDetails, MusicFavoriteTrackInput } from '@shared/ty
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
+  getMusicCollection,
   listMusicCollections,
   removeFavoriteSong,
   removeMusicCollection,
@@ -116,6 +117,16 @@ describe('Favorite Songs', () => {
 
     expect(result).toMatchObject({ kind: 'favorites', trackCount: 0 })
     expect(result?.tracks).toEqual([])
+  })
+
+  it('opens a collection with each song request', async () => {
+    const { deps } = createDeps()
+    await setFavoriteSong(deps, 'user-1', track, true)
+
+    const details = await getMusicCollection(deps, 'user-1', 'favorites-1')
+
+    expect(details?.tracks.map((item) => [item.mediaKey, item.request])).toEqual([[track.mediaKey, null]])
+    expect(details?.automaticRequests).toEqual({ enabled: false, checkedAt: null })
   })
 
   it('removes an owned favorite by media key and permits repeated removal', async () => {
