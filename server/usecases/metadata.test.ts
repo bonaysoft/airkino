@@ -573,6 +573,7 @@ describe('readMetadataSample', () => {
     for (const source of ['deezer', 'applemusic', 'kworb'] as const) {
       await expect(readMetadataSample(deps, source)).resolves.toMatchObject({
         ok: false,
+        pending: true,
         message: 'No chart sample has been refreshed yet.',
       })
     }

@@ -1755,7 +1755,8 @@ export interface MusicChartSnapshotRecord extends MusicChartSnapshotKey {
   id: string
   entries: MusicChartItem[]
   totalResults: number
-  refreshedAt: number
+  refreshedAt: number | null
+  lastReadAt: number | null
   nextRefreshAt: number
   lastErrorAt: number | null
   consecutiveFailures: number
@@ -1764,8 +1765,13 @@ export interface MusicChartSnapshotRecord extends MusicChartSnapshotKey {
 /** Kept snapshots of resolved music charts in D1, so views read locally without asking AirMeta. */
 export interface MusicChartSnapshotsRepo {
   get(key: MusicChartSnapshotKey): Promise<MusicChartSnapshotRecord | null>
-  listKeys(): Promise<MusicChartSnapshotKey[]>
-  listDue(now: number, limit: number): Promise<MusicChartSnapshotRecord[]>
+  listDue(
+    now: number,
+    limit: number,
+    readSince: number,
+    core: readonly MusicChartSnapshotKey[],
+  ): Promise<MusicChartSnapshotRecord[]>
+  markRead(key: MusicChartSnapshotKey, now: number): Promise<void>
   save(input: {
     id: string
     chartId: MusicChartId
@@ -1774,9 +1780,12 @@ export interface MusicChartSnapshotsRepo {
     totalResults: number
     refreshedAt: number
     nextRefreshAt: number
+    lastReadAt?: number
     now: number
   }): Promise<void>
-  recordFailure(input: { chartId: MusicChartId; scope: string; nextRefreshAt: number; failedAt: number }): Promise<void>
+  recordFailure(
+    input: MusicChartSnapshotKey & { id: string; nextRefreshAt: number; failedAt: number; lastReadAt?: number },
+  ): Promise<void>
 }
 
 /** A MusicBrainz artist, with the ids other sites know them by, before their photo and biography are added. */

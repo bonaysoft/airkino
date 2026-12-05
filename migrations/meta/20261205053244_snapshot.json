@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d46f1c98-d005-4a75-86fb-31a966f19995",
-  "prevId": "d670b28b-4132-4f45-b142-7063e780b7a3",
+  "id": "6a7965e6-4b88-4886-8bf0-cca2b3030294",
+  "prevId": "7ce18724-c6a4-43c7-a606-891412ad45b0",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -891,8 +891,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "calendar_schedules": {
-      "name": "calendar_schedules",
+    "calendar_schedule_snapshots": {
+      "name": "calendar_schedule_snapshots",
       "columns": {
         "key": {
           "name": "key",
@@ -905,7 +905,7 @@
           "name": "schedule",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "updated_at": {
@@ -914,17 +914,25 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "retry_at": {
+          "name": "retry_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "failure_count": {
+          "name": "failure_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
-      "indexes": {
-        "calendar_schedules_updated_at_idx": {
-          "name": "calendar_schedules_updated_at_idx",
-          "columns": [
-            "updated_at"
-          ],
-          "isUnique": false
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -5588,7 +5596,14 @@
           "name": "refreshed_at",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_read_at": {
+          "name": "last_read_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "next_refresh_at": {

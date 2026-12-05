@@ -311,17 +311,22 @@ function inMemorySnapshots(): MusicChartSnapshotsRepo & { store: Map<string, Mus
     async get({ chartId, scope }) {
       return store.get(k(chartId, scope)) ?? null
     },
-    async listKeys() {
-      return [...store.values()].map(({ chartId, scope }) => ({ chartId, scope }))
-    },
-    async listDue(now, limit) {
-      if (limit <= 0) return []
+    async listDue(now, limit, readSince, core) {
+      const coreKeys = new Set(core.map(({ chartId, scope }) => k(chartId, scope)))
       return [...store.values()]
-        .filter((row) => row.nextRefreshAt <= now)
+        .filter(
+          (row) =>
+            row.nextRefreshAt <= now &&
+            ((row.lastReadAt ?? -Infinity) >= readSince || coreKeys.has(k(row.chartId, row.scope))),
+        )
         .sort((a, b) => a.nextRefreshAt - b.nextRefreshAt)
         .slice(0, limit)
     },
-    async save({ id, chartId, scope, entries, totalResults, refreshedAt, nextRefreshAt }) {
+    async markRead({ chartId, scope }, now) {
+      const row = store.get(k(chartId, scope))
+      if (row) row.lastReadAt = now
+    },
+    async save({ id, chartId, scope, entries, totalResults, refreshedAt, nextRefreshAt, lastReadAt }) {
       store.set(k(chartId, scope), {
         id,
         chartId,
@@ -329,18 +334,19 @@ function inMemorySnapshots(): MusicChartSnapshotsRepo & { store: Map<string, Mus
         entries,
         totalResults,
         refreshedAt,
+        lastReadAt: lastReadAt ?? store.get(k(chartId, scope))?.lastReadAt ?? null,
         nextRefreshAt,
         lastErrorAt: null,
         consecutiveFailures: 0,
       })
     },
-    async recordFailure({ chartId, scope, nextRefreshAt, failedAt }) {
+    async recordFailure({ id, chartId, scope, nextRefreshAt, failedAt, lastReadAt }) {
       const current = store.get(k(chartId, scope))
-      if (!current) return
       store.set(k(chartId, scope), {
-        ...current,
+        ...(current ?? { id, chartId, scope, refreshedAt: null, entries: [], totalResults: 0 }),
+        lastReadAt: lastReadAt ?? current?.lastReadAt ?? null,
         lastErrorAt: failedAt,
-        consecutiveFailures: current.consecutiveFailures + 1,
+        consecutiveFailures: (current?.consecutiveFailures ?? 0) + 1,
         nextRefreshAt,
       })
     },
@@ -483,6 +489,71 @@ describe('music chart snapshots and background refresh', () => {
     expect(first.results.map((item) => item.mediaKey)).toEqual(albums.slice(40, 60).map((item) => item.mediaKey))
     expect(await readMusicChart(chartDeps, thirdPage)).toEqual(first)
     expect(chart).toHaveBeenCalledTimes(2)
+  })
+
+  it('retains only supported in-range deep pages and refreshes them only after recent reads', async () => {
+    const repo = inMemorySnapshots()
+    const chart = vi.fn(async () => ({ ...PAGE, totalResults: 100 }))
+    const { deps } = depsWith(['deezer'], chart)
+    const chartDeps = { ...deps, musicChartSnapshotsRepo: repo }
+    const deepPage = { ...query, page: 3 }
+    const before = Date.now()
+    await readMusicChart(chartDeps, { ...deepPage, page: 100 })
+    await readMusicChart(chartDeps, { ...deepPage, pageSize: 21 })
+    expect(repo.store.size).toBe(0)
+    await readMusicChart(chartDeps, deepPage)
+    await readMusicChart(chartDeps, deepPage)
+    expect(repo.store.size).toBe(1)
+    expect(chart).toHaveBeenCalledTimes(3)
+
+    const recent = await refreshMusicChartSnapshots(chartDeps, { now: () => before + 2 * 86_400_000, core: [] })
+    expect(recent.refreshed).toBe(1)
+    const inactive = await refreshMusicChartSnapshots(chartDeps, { now: () => before + 15 * 86_400_000, core: [] })
+    expect(inactive.refreshed).toBe(0)
+    expect(chart).toHaveBeenCalledTimes(4)
+  })
+
+  it('remembers a failed first view and retries after the window', async () => {
+    const chart = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const { deps } = depsWith(['deezer'], chart)
+    const repo = inMemorySnapshots()
+    const chartDeps = { ...deps, musicChartSnapshotsRepo: repo }
+    await expect(readMusicChart(chartDeps, query)).rejects.toThrow('offline')
+    await expect(readMusicChart(chartDeps, query)).resolves.toMatchObject({ results: [], totalResults: 0 })
+    expect(chart).toHaveBeenCalledTimes(1)
+    const retry = repo.store.get('albums-top:0')?.nextRefreshAt ?? 0
+    const result = await refreshMusicChartSnapshots(chartDeps, { now: () => retry, core: [] })
+    expect(result.failed).toBe(1)
+    expect(repo.store.get('albums-top:0')?.nextRefreshAt).toBe(retry + 2 * 3_600_000)
+    expect(chart).toHaveBeenCalledTimes(2)
+  })
+
+  it('backs off a failed cold chart and lets the next core chart refresh', async () => {
+    const chart = vi.fn(async ({ genreId }: { genreId: number }) => {
+      if (genreId === 0) throw new Error('offline')
+      return PAGE
+    })
+    const { deps } = depsWith(['deezer'])
+    const chartDeps = {
+      ...deps,
+      musicCharts: { ...deps.musicCharts, chart },
+      musicChartSnapshotsRepo: inMemorySnapshots(),
+    }
+    const now = Date.now()
+    const options = {
+      now: () => now,
+      limit: 1,
+      core: [
+        { chartId: 'albums-top' as const, scope: '0' },
+        { chartId: 'albums-top' as const, scope: '1' },
+      ],
+    }
+    expect((await refreshMusicChartSnapshots(chartDeps, options)).failed).toBe(1)
+    expect((await refreshMusicChartSnapshots(chartDeps, options)).refreshed).toBe(1)
+    expect((await readMusicChart(chartDeps, query)).results).toEqual([])
+    expect(chart.mock.calls.map(([input]) => input.genreId)).toEqual([0, 1])
   })
 
   it('bounds each refresh run, orders oldest due first, and follows each chart cadence', async () => {
@@ -686,6 +757,7 @@ describe('music chart snapshots and background refresh', () => {
     // Non-busy failure on an existing due snapshot records backoff and continues to the next chart.
     await repo.save({
       id: 'existing-3',
+      lastReadAt: NOW,
       chartId: 'albums-top',
       scope: '3',
       entries: [entry('deezer', 'album', 'deezer:album:old')],

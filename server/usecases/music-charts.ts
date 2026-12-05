@@ -45,6 +45,8 @@ export type MusicChartDeps = Partial<
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 const WEEK_MS = 7 * DAY_MS
+export const MUSIC_CHART_RECENT_READ_MS = 2 * WEEK_MS
+const RETAINED_PAGE_SIZES = new Set([20, 50])
 
 /** How long each chart's snapshot stays fresh before the background job refreshes it. */
 export const MUSIC_CHART_FRESHNESS_MS: Record<MusicChartId, number> = {
@@ -227,15 +229,7 @@ export async function refreshMusicChartSnapshots(
           break
         }
         failed += 1
-        if (target.existing) {
-          const failedAt = now()
-          await repo.recordFailure({
-            chartId: target.chartId,
-            scope: target.scope,
-            failedAt,
-            nextRefreshAt: failedAt + failureBackoffMs(target.existing.consecutiveFailures + 1),
-          })
-        }
+        await recordChartFailure(repo, target, target.existing, now())
       }
     }
   } finally {
@@ -252,21 +246,29 @@ async function pickRefreshTargets(
   core: readonly MusicChartSnapshotKey[],
 ): Promise<Array<MusicChartSnapshotKey & { existing: MusicChartSnapshotRecord | null }>> {
   if (limit <= 0) return []
-  const due = await repo.listDue(now, limit)
-  const targets: Array<MusicChartSnapshotKey & { existing: MusicChartSnapshotRecord | null }> = due.map((record) => ({
-    chartId: record.chartId,
-    scope: record.scope,
-    existing: record,
-  }))
-  if (targets.length >= limit || core.length === 0) return targets
-  const kept = new Set((await repo.listKeys()).map((key) => `${key.chartId}:${key.scope}`))
-  for (const key of core) {
-    if (targets.length >= limit) break
-    if (kept.has(`${key.chartId}:${key.scope}`)) continue
-    kept.add(`${key.chartId}:${key.scope}`)
-    targets.push({ ...key, existing: null })
-  }
-  return targets
+  const missing = (await Promise.all(core.map(async (key) => ((await repo.get(key)) ? null : key))))
+    .filter((key) => key !== null)
+    .slice(0, limit)
+    .map((key) => ({ ...key, existing: null }))
+  const due = await repo.listDue(now, limit - missing.length, now - MUSIC_CHART_RECENT_READ_MS, core)
+  return [...missing, ...due.map((record) => ({ chartId: record.chartId, scope: record.scope, existing: record }))]
+}
+
+async function recordChartFailure(
+  repo: NonNullable<MusicChartDeps['musicChartSnapshotsRepo']>,
+  key: MusicChartSnapshotKey,
+  existing: MusicChartSnapshotRecord | null,
+  failedAt: number,
+  lastReadAt?: number,
+): Promise<void> {
+  await repo.recordFailure({
+    chartId: key.chartId,
+    scope: key.scope,
+    id: generateUuidV7(failedAt),
+    failedAt,
+    lastReadAt,
+    nextRefreshAt: failedAt + failureBackoffMs((existing?.consecutiveFailures ?? 0) + 1),
+  })
 }
 
 async function readChartThroughSnapshot(
@@ -277,32 +279,55 @@ async function readChartThroughSnapshot(
 ): Promise<ResourcePage<MusicChartItem>> {
   const repo = deps.musicChartSnapshotsRepo
   if (!repo) return buildLive(paging.page, paging.pageSize)
+  const now = Date.now()
   const start = (paging.page - 1) * paging.pageSize
   const prefix = await repo.get(key)
+  if (prefix?.refreshedAt != null && start >= prefix.totalResults) {
+    return snapshotPage([], prefix.totalResults, paging)
+  }
+  if (prefix?.refreshedAt === null && prefix.nextRefreshAt > now) {
+    if (prefix.lastReadAt === null || prefix.lastReadAt < now - HOUR_MS) await repo.markRead(key, now)
+    return snapshotPage([], 0, paging)
+  }
   const usePrefix =
     start + paging.pageSize <= MUSIC_CHART_SNAPSHOT_SIZE ||
-    (prefix !== null && prefix.totalResults <= MUSIC_CHART_SNAPSHOT_SIZE)
+    (prefix?.refreshedAt != null && prefix.totalResults <= MUSIC_CHART_SNAPSHOT_SIZE)
+  const retain = usePrefix || RETAINED_PAGE_SIZES.has(paging.pageSize)
   const snapshotKey = usePrefix ? key : { ...key, scope: `${key.scope}:${paging.page}:${paging.pageSize}` }
-  const existing = usePrefix ? prefix : await repo.get(snapshotKey)
+  const existing = usePrefix ? prefix : retain ? await repo.get(snapshotKey) : null
   const offset = usePrefix ? start : 0
-  if (existing)
+  if (existing && (existing.refreshedAt !== null || existing.nextRefreshAt > now)) {
+    if (existing.lastReadAt === null || existing.lastReadAt < now - HOUR_MS) await repo.markRead(snapshotKey, now)
     return snapshotPage(existing.entries.slice(offset, offset + paging.pageSize), existing.totalResults, paging)
-  const now = Date.now()
+  }
   const until = await currentCooldownUntil(deps, now)
   if (until !== null) throw new MetadataBusyError(Math.ceil((until - now) / 1000))
-  const built = await buildLive(usePrefix ? 1 : paging.page, usePrefix ? MUSIC_CHART_SNAPSHOT_SIZE : paging.pageSize)
+  let built: ResourcePage<MusicChartItem>
+  try {
+    built = await buildLive(usePrefix ? 1 : paging.page, usePrefix ? MUSIC_CHART_SNAPSHOT_SIZE : paging.pageSize)
+  } catch (error) {
+    if (error instanceof MetadataBusyError) throw error
+    // A failed out-of-range request must not create a refresh target.
+    if (retain && (usePrefix || existing || (prefix && start < prefix.totalResults))) {
+      await recordChartFailure(repo, snapshotKey, existing, Date.now(), now)
+    }
+    throw error
+  }
   const refreshedAt = Date.now()
   const busyUntil = await currentCooldownUntil(deps, refreshedAt)
   if (busyUntil !== null) throw new MetadataBusyError(Math.ceil((busyUntil - refreshedAt) / 1000))
-  await repo.save({
-    id: generateUuidV7(refreshedAt),
-    ...snapshotKey,
-    entries: built.results,
-    totalResults: built.totalResults,
-    refreshedAt,
-    nextRefreshAt: refreshedAt + MUSIC_CHART_FRESHNESS_MS[key.chartId],
-    now: refreshedAt,
-  })
+  if (retain && (usePrefix || start < built.totalResults)) {
+    await repo.save({
+      id: generateUuidV7(refreshedAt),
+      ...snapshotKey,
+      entries: built.results,
+      totalResults: built.totalResults,
+      refreshedAt,
+      nextRefreshAt: refreshedAt + MUSIC_CHART_FRESHNESS_MS[key.chartId],
+      lastReadAt: now,
+      now: refreshedAt,
+    })
+  }
   return snapshotPage(built.results.slice(offset, offset + paging.pageSize), built.totalResults, paging)
 }
 

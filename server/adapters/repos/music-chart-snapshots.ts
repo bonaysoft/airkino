@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { type MusicChartSnapshotRow, musicChartSnapshots } from '@server/db/schema'
 import type { MusicChartSnapshotRecord, MusicChartSnapshotsRepo } from '@server/usecases/ports'
-import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNull, lt, lte, or, sql } from 'drizzle-orm'
 
 const live = isNull(musicChartSnapshots.deletedAt)
 
@@ -14,6 +14,7 @@ function toRecord(row: MusicChartSnapshotRow): MusicChartSnapshotRecord {
     totalResults: row.totalResults,
     refreshedAt: row.refreshedAt,
     nextRefreshAt: row.nextRefreshAt,
+    lastReadAt: row.lastReadAt,
     lastErrorAt: row.lastErrorAt,
     consecutiveFailures: row.consecutiveFailures,
   }
@@ -30,25 +31,41 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
       return row ? toRecord(row) : null
     },
 
-    async listKeys() {
-      return db
-        .select({ chartId: musicChartSnapshots.chartId, scope: musicChartSnapshots.scope })
-        .from(musicChartSnapshots)
-        .where(live)
-    },
-
-    async listDue(now, limit) {
+    async listDue(now, limit, readSince, core) {
       if (limit <= 0) return []
+      const keepWarm = core.map(({ chartId, scope }) =>
+        and(eq(musicChartSnapshots.chartId, chartId), eq(musicChartSnapshots.scope, scope)),
+      )
       const rows = await db
         .select()
         .from(musicChartSnapshots)
-        .where(and(lte(musicChartSnapshots.nextRefreshAt, now), live))
+        .where(
+          and(
+            lte(musicChartSnapshots.nextRefreshAt, now),
+            live,
+            or(gte(musicChartSnapshots.lastReadAt, readSince), ...keepWarm),
+          ),
+        )
         .orderBy(asc(musicChartSnapshots.nextRefreshAt))
         .limit(limit)
       return rows.map(toRecord)
     },
 
-    async save({ id, chartId, scope, entries, totalResults, refreshedAt, nextRefreshAt, now }) {
+    async markRead({ chartId, scope }, now) {
+      await db
+        .update(musicChartSnapshots)
+        .set({ lastReadAt: now })
+        .where(
+          and(
+            eq(musicChartSnapshots.chartId, chartId),
+            eq(musicChartSnapshots.scope, scope),
+            live,
+            or(isNull(musicChartSnapshots.lastReadAt), lt(musicChartSnapshots.lastReadAt, now)),
+          ),
+        )
+    },
+
+    async save({ id, chartId, scope, entries, totalResults, refreshedAt, nextRefreshAt, lastReadAt, now }) {
       await db
         .insert(musicChartSnapshots)
         .values({
@@ -58,6 +75,7 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
           entriesJson: entries,
           totalResults,
           refreshedAt,
+          lastReadAt,
           nextRefreshAt,
           lastErrorAt: null,
           consecutiveFailures: 0,
@@ -72,6 +90,10 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
             entriesJson: entries,
             totalResults,
             refreshedAt,
+            lastReadAt:
+              lastReadAt === undefined
+                ? undefined
+                : sql`max(coalesce(${musicChartSnapshots.lastReadAt}, 0), ${lastReadAt})`,
             nextRefreshAt,
             lastErrorAt: null,
             consecutiveFailures: 0,
@@ -80,16 +102,38 @@ export function createMusicChartSnapshotsRepo(db: ReturnType<typeof createDb>): 
         })
     },
 
-    async recordFailure({ chartId, scope, nextRefreshAt, failedAt }) {
+    async recordFailure({ id, chartId, scope, nextRefreshAt, failedAt, lastReadAt }) {
       await db
-        .update(musicChartSnapshots)
-        .set({
-          lastErrorAt: failedAt,
-          consecutiveFailures: sql`${musicChartSnapshots.consecutiveFailures} + 1`,
+        .insert(musicChartSnapshots)
+        .values({
+          id,
+          chartId,
+          scope,
           nextRefreshAt,
+          lastReadAt,
+          entriesJson: [],
+          totalResults: 0,
+          refreshedAt: null,
+          lastErrorAt: failedAt,
+          consecutiveFailures: 1,
+          createdAt: failedAt,
           updatedAt: failedAt,
         })
-        .where(and(eq(musicChartSnapshots.chartId, chartId), eq(musicChartSnapshots.scope, scope), live))
+        .onConflictDoUpdate({
+          target: [musicChartSnapshots.chartId, musicChartSnapshots.scope],
+          targetWhere: live,
+          set: {
+            lastErrorAt: failedAt,
+            consecutiveFailures: sql`${musicChartSnapshots.consecutiveFailures} + 1`,
+            nextRefreshAt,
+            updatedAt: failedAt,
+            lastReadAt:
+              lastReadAt === undefined
+                ? undefined
+                : sql`max(coalesce(${musicChartSnapshots.lastReadAt}, 0), ${lastReadAt})`,
+          },
+          setWhere: lte(musicChartSnapshots.updatedAt, failedAt),
+        })
     },
   }
 }

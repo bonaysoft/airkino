@@ -198,7 +198,10 @@ export async function readMetadataSample(
   const started = Date.now()
   try {
     const sample = await readSample(deps, provider, language)
-    return { ok: true, provider, ...sample, latencyMs: Date.now() - started }
+    const latencyMs = Date.now() - started
+    return sample
+      ? { ok: true, provider, ...sample, latencyMs }
+      : { ok: false, pending: true, provider, message: 'No chart sample has been refreshed yet.', latencyMs }
   } catch (error) {
     return {
       ok: false,
@@ -211,7 +214,7 @@ export async function readMetadataSample(
 
 type SampleBody = Omit<Extract<MetadataSample, { ok: true }>, 'ok' | 'provider' | 'latencyMs'>
 
-async function readSample(deps: Deps, provider: MetadataSampleProvider, language?: string): Promise<SampleBody> {
+async function readSample(deps: Deps, provider: MetadataSampleProvider, language?: string): Promise<SampleBody | null> {
   switch (provider) {
     case 'tmdb': {
       const source = await resolveSourceTarget(deps, 'tmdb', language)
@@ -293,8 +296,10 @@ async function readSample(deps: Deps, provider: MetadataSampleProvider, language
         applemusic: { chartId: 'albums-country', scope: 'us' },
         kworb: { chartId: 'songs-spotify', scope: 'jp' },
       } as const
-      const top = (await readKeptChartSnapshot(deps, chart[provider]))?.[0]
-      if (!top) throw new Error('No chart sample has been refreshed yet.')
+      const entries = await readKeptChartSnapshot(deps, chart[provider])
+      if (!entries) return null
+      const top = entries[0]
+      if (!top) throw new Error('The chart sample has no entries.')
       return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
     }
     case 'listenbrainz': {

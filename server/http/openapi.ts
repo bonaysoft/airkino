@@ -2920,12 +2920,13 @@ function schemas() {
     MetadataSample: {
       type: 'object',
       required: ['ok', 'provider', 'latencyMs'],
-      description: 'One item read just now through the provider, or `message` saying why the read failed.',
+      description: 'A provider sample, a pending chart refresh, or a message describing a failed read.',
       properties: {
         ok: { type: 'boolean' },
         provider: { type: 'string', enum: METADATA_SAMPLE_PROVIDERS },
         latencyMs: { type: 'integer' },
         message: { type: 'string' },
+        pending: { type: 'boolean', const: true },
         title: { type: 'string' },
         subtitle: nullableString,
         imageUrl: { type: ['string', 'null'], format: 'uri' },

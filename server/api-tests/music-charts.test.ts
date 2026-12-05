@@ -246,6 +246,31 @@ describe('music charts served from kept snapshots [spec: music/charts-from-snaps
     expect(airMetaReads).toEqual([])
   })
 
+  it('keeps cold refresh failures in D1 so the next run can warm another chart', async () => {
+    const member = await signIn('user')
+    const reads: string[] = []
+    stubAirMeta(reads)
+    const deps = createDeps(testEnv())
+    const now = Date.now()
+    const options = {
+      now: () => now,
+      limit: 1,
+      core: [
+        { chartId: 'artists-top' as const, scope: '0' },
+        { chartId: 'albums-top' as const, scope: '0' },
+      ],
+    }
+    expect((await refreshMusicChartSnapshots(deps, options)).failed).toBe(1)
+    expect((await refreshMusicChartSnapshots(deps, options)).refreshed).toBe(1)
+    const failed = await deps.musicChartSnapshotsRepo?.get(options.core[0])
+    expect(failed).toMatchObject({ consecutiveFailures: 1, refreshedAt: null, nextRefreshAt: now + 3_600_000 })
+    reads.length = 0
+    const result = await request('/api/charts/artists-top/entries', member)
+    expect(result.status).toBe(200)
+    expect(await result.json()).toMatchObject({ items: [] })
+    expect(reads).toEqual([])
+  })
+
   it('builds a never-read chart on first request in one bounded pass and keeps it for later views', async () => {
     const member = await signIn('user')
     const airMetaReads: string[] = []
