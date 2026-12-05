@@ -110,6 +110,7 @@ it('searches every group with shared reference reads and one composed read per m
   for (const group of ['music', 'artists', 'songs']) {
     expect(groups.find((line) => line.group === group)).toMatchObject({
       count: 20,
+      degraded: true,
       items: Array(20).fill(expect.any(Object)),
     })
   }
@@ -215,9 +216,14 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
         case '/v1/tmdb/search/person':
           return Response.json({ results: [] })
         case '/v1/search/albums':
-          return Response.json({ items: albums, pagination: { page: 1, total: rowCount, totalPages: 1 } })
+          return Response.json({
+            items: albums,
+            degraded: true,
+            pagination: { page: 1, total: rowCount, totalPages: 1 },
+          })
         case '/v1/search/artists':
           return Response.json({
+            degraded: true,
             items: albums.map((album) => ({
               mbid: album.releaseGroup,
               name: album.title,
@@ -229,6 +235,7 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
           })
         case '/v1/search/songs':
           return Response.json({
+            degraded: true,
             items: albums.map((album) => ({
               recording: album.releaseGroup,
               title: album.title,

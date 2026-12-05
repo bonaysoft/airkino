@@ -3624,7 +3624,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 200
+              "maxLength": 256
             }
           },
           {
@@ -3633,7 +3633,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 256
             }
           },
           {
@@ -3642,7 +3643,8 @@
             "required": false,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 256
             }
           },
           {
@@ -25827,6 +25829,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -25898,6 +25903,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26137,6 +26145,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26221,6 +26232,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26336,6 +26350,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26459,6 +26476,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -26570,6 +26590,9 @@
                     "minimum": 0,
                     "maximum": 9007199254740991,
                     "description": "Number of matches in this group’s first page."
+                  },
+                  "degraded": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -28060,6 +28083,10 @@
                 "minimum": 0
               }
             }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Some optional upstream search or artwork data could not be read."
           }
         }
       },
@@ -28308,6 +28335,10 @@
             "items": {
               "$ref": "#/components/schemas/MusicArtistSearchItem"
             }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Some optional upstream search or artwork data could not be read."
           }
         }
       },
@@ -28369,6 +28400,10 @@
             "items": {
               "$ref": "#/components/schemas/SongSearchItem"
             }
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Some optional upstream search or artwork data could not be read."
           }
         }
       },

@@ -809,7 +809,7 @@ export const musicBrainzMusicProvider = {
     _artworkLimit?: number,
     _options?: MetadataReadOptions,
     metadataOrigin?: string,
-  ): Promise<MusicArtistSearchItem[]> {
+  ): Promise<{ items: MusicArtistSearchItem[] }> {
     const url = new URL(`${targets.musicbrainz.baseUrl}/artist`)
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('limit', String(CATALOG_SEARCH_LIMIT))
@@ -820,7 +820,7 @@ export const musicBrainzMusicProvider = {
     const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as {
       artists?: MusicBrainzArtist[]
     }
-    return (payload.artists ?? []).flatMap((artist) =>
+    const items = (payload.artists ?? []).flatMap((artist) =>
       artist.id && artist.name
         ? [
             {
@@ -834,6 +834,7 @@ export const musicBrainzMusicProvider = {
           ]
         : [],
     )
+    return { items }
   },
   async searchSongs(
     targets,
@@ -841,7 +842,7 @@ export const musicBrainzMusicProvider = {
     _artworkLimit?: number,
     _options?: MetadataReadOptions,
     metadataOrigin?: string,
-  ): Promise<MusicSongSearchItem[]> {
+  ): Promise<{ items: MusicSongSearchItem[] }> {
     const url = new URL(`${targets.musicbrainz.baseUrl}/recording`)
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('limit', String(CATALOG_SEARCH_LIMIT))
@@ -849,7 +850,7 @@ export const musicBrainzMusicProvider = {
     const payload = (await fetchMusicBrainzJson(url, metadataOrigin, targets.musicbrainz.signal)) as {
       recordings?: MusicBrainzRecordingSearchItem[]
     }
-    return (payload.recordings ?? []).flatMap((recording) => {
+    const items = (payload.recordings ?? []).flatMap((recording) => {
       if (!recording.id || !recording.title) return []
       const candidate = toRecordingCandidate(recording)
       const albumMbid = pickAlbum(candidate, null)
@@ -873,6 +874,7 @@ export const musicBrainzMusicProvider = {
         },
       ]
     })
+    return { items }
   },
   async probe(target, metadataOrigin?: string) {
     // A cheap read every MusicBrainz API answers: one release group of a well-known artist search.

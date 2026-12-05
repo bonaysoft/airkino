@@ -48,6 +48,8 @@ export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typ
     await throwIfMetadataBusy(response, url, origin)
     if (!response.ok) {
       await response.body?.cancel()
+      if (response.status === 422)
+        throw new MusicProviderError('Invalid music search query.', 400, 'INVALID_SEARCH_QUERY')
       throw new MusicProviderError(`Music search could not be read (${response.status})`, 502, 'MUSIC_SEARCH_FAILED')
     }
     return (await response.json()) as {
@@ -102,17 +104,18 @@ export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typ
         degraded,
       }
     },
-    async artists(q: string, options?: MetadataReadOptions): Promise<MusicArtistSearchItem[]> {
-      const { items } = await read<Artist>('artists', new URLSearchParams({ q, pageSize: '20' }), options)
-      return items.map(({ mbid, imageUrl, thumbnailUrl, ...artist }) => ({
+    async artists(q: string, options?: MetadataReadOptions) {
+      const { items, degraded } = await read<Artist>('artists', new URLSearchParams({ q, pageSize: '20' }), options)
+      const results: MusicArtistSearchItem[] = items.map(({ mbid, imageUrl, thumbnailUrl, ...artist }) => ({
         ...artist,
         mediaKey: `musicbrainz:artist:${mbid}`,
         photoUrl: thumbnailUrl ?? imageUrl,
       }))
+      return { items: results, degraded }
     },
-    async songs(q: string, options?: MetadataReadOptions): Promise<MusicSongSearchItem[]> {
-      const { items } = await read<Song>('songs', new URLSearchParams({ q, pageSize: '20' }), options)
-      return items.map((item) => ({
+    async songs(q: string, options?: MetadataReadOptions) {
+      const { items, degraded } = await read<Song>('songs', new URLSearchParams({ q, pageSize: '20' }), options)
+      const results: MusicSongSearchItem[] = items.map((item) => ({
         mediaKey: `musicbrainz:recording:${item.recording}`,
         title: item.title,
         artists: item.artists.map(({ name }) => name),
@@ -123,6 +126,7 @@ export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typ
           : null,
         coverUrl: item.thumbnailUrl ?? item.imageUrl ?? item.fallbackImageUrl,
       }))
+      return { items: results, degraded }
     },
   }
 }

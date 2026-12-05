@@ -1,4 +1,4 @@
-import type { MusicAlbumSearchItem, MusicArtistSearchItem, MusicSongSearchItem, ResourcePage } from '@shared/types'
+import type { MusicArtistSearchItem, MusicSongSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
 import {
@@ -6,13 +6,15 @@ import {
   type MusicProvider,
   MusicProviderError,
   type MusicSearchInput,
+  type MusicSearchPage,
+  type MusicSearchResults,
   type MusicSourceTargets,
 } from './ports'
 
 interface ComposedMusicSearch {
-  albums(input: MusicSearchInput, options?: MetadataReadOptions): Promise<ResourcePage<MusicAlbumSearchItem>>
-  artists(q: string, options?: MetadataReadOptions): Promise<MusicArtistSearchItem[]>
-  songs(q: string, options?: MetadataReadOptions): Promise<MusicSongSearchItem[]>
+  albums(input: MusicSearchInput, options?: MetadataReadOptions): Promise<MusicSearchPage>
+  artists(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicArtistSearchItem>>
+  songs(q: string, options?: MetadataReadOptions): Promise<MusicSearchResults<MusicSongSearchItem>>
 }
 
 export function withComposedMusicSearch(
@@ -25,8 +27,10 @@ export function withComposedMusicSearch(
     targets: MusicSourceTargets,
     options: MetadataReadOptions | undefined,
     load: () => Promise<T>,
+    custom: () => Promise<T>,
   ) {
-    if (targets.musicbrainz.baseUrl !== managedMusicBrainzUrl || !(await addonSources(deps, 'deezer', options))) {
+    if (targets.musicbrainz.baseUrl !== managedMusicBrainzUrl) return custom()
+    if (!(await addonSources(deps, 'deezer', options))) {
       throw new MusicProviderError('Composed music search is unavailable.', 503, 'MUSIC_SEARCH_UNAVAILABLE')
     }
     return load()
@@ -34,8 +38,26 @@ export function withComposedMusicSearch(
 
   return {
     ...provider,
-    search: (targets, input, _limit, options) => read(targets, options, () => search.albums(input, options)),
-    searchArtists: (targets, q, _limit, options) => read(targets, options, () => search.artists(q, options)),
-    searchSongs: (targets, q, _limit, options) => read(targets, options, () => search.songs(q, options)),
+    search: (targets, input, limit, options) =>
+      read(
+        targets,
+        options,
+        () => search.albums(input, options),
+        () => provider.search(targets, input, limit, options),
+      ),
+    searchArtists: (targets, q, limit, options) =>
+      read(
+        targets,
+        options,
+        () => search.artists(q, options),
+        () => provider.searchArtists(targets, q, limit, options),
+      ),
+    searchSongs: (targets, q, limit, options) =>
+      read(
+        targets,
+        options,
+        () => search.songs(q, options),
+        () => provider.searchSongs(targets, q, limit, options),
+      ),
   }
 }

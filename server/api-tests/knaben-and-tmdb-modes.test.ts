@@ -483,7 +483,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
-  it('reads composed music search in the managed mode [spec: admin/metadata-source-modes]', async () => {
+  it('uses composed music search in managed mode and MusicBrainz search in custom mode [spec: admin/metadata-source-modes]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.airkino.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
@@ -501,6 +501,13 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
             })),
           })
         }
+        if (url.hostname === 'musicbrainz.org') {
+          if (url.pathname === '/ws/2/release-group') {
+            return Response.json({ 'release-groups': [{ id: releaseGroup, title: 'Kind of Blue', releases: [] }] })
+          }
+          if (url.pathname === '/ws/2/artist') return Response.json({ artists: [] })
+          if (url.pathname === '/ws/2/recording') return Response.json({ recordings: [] })
+        }
         if (url.pathname === '/v1/search/albums') {
           return Response.json({
             items: [
@@ -514,6 +521,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
               },
             ],
             pagination: { page: 1, total: 1, totalPages: 1 },
+            degraded: true,
           })
         }
         return new Response('not found', { status: 404 })
@@ -535,6 +543,7 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
 
     const official = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
     expect(official.status).toBe(200)
+    expect(await official.json()).toMatchObject({ degraded: true })
     const officialReads = upstream.filter((url) => url.pathname !== '/v1/providers')
     expect(officialReads.map((url) => url.origin)).toEqual(
       officialReads.map(() => 'https://metadata-music.airkino.test'),
@@ -550,9 +559,16 @@ describe('Knaben indexer and TMDB dual-mode configuration', () => {
     })
     expect(switched.status).toBe(200)
     upstream.length = 0
-    const own = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
-    expect(own.status).toBe(503)
-    expect(upstream.filter((url) => url.pathname !== '/v1/providers')).toEqual([])
+    for (const group of ['albums', 'artists', 'songs']) {
+      const own = await request(`/api/catalog/${group}?q=Kind%20of%20Blue`, { cookie, env: cloudEnv })
+      expect(own.status).toBe(200)
+      expect(await own.json()).toMatchObject({ items: expect.any(Array) })
+    }
+    expect(upstream.map((url) => `${url.hostname}${url.pathname}`)).toEqual([
+      'musicbrainz.org/ws/2/release-group',
+      'musicbrainz.org/ws/2/artist',
+      'musicbrainz.org/ws/2/recording',
+    ])
   })
 
   it('reads Open Library through AirMeta by default once AirMeta lists it [spec: admin/metadata-source-modes]', async () => {

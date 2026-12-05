@@ -2128,13 +2128,20 @@ export interface MusicSearchInput {
   pageSize: number
 }
 
+export interface MusicSearchResults<T> {
+  items: T[]
+  degraded?: boolean
+}
+
+export type MusicSearchPage = ResourcePage<MusicAlbumSearchItem> & Pick<MusicSearchResults<never>, 'degraded'>
+
 export interface MusicProvider {
   search(
     source: MusicSourceTargets,
     input: MusicSearchInput,
     artworkLimit?: number,
     options?: MetadataReadOptions,
-  ): Promise<ResourcePage<MusicAlbumSearchItem>>
+  ): Promise<MusicSearchPage>
   details(source: MusicSourceTargets, mediaKey: string): Promise<MusicAlbumDetails>
   /**
    * An album (`musicbrainz:release-group:<mbid>`) from one read, without tracks: `details` less the
@@ -2167,14 +2174,14 @@ export interface MusicProvider {
     query: string,
     artworkLimit?: number,
     options?: MetadataReadOptions,
-  ): Promise<MusicArtistSearchItem[]>
+  ): Promise<MusicSearchResults<MusicArtistSearchItem>>
   /** Songs MusicBrainz finds for a search such as "title artist", most relevant first. */
   searchSongs(
     source: MusicSourceTargets,
     query: string,
     artworkLimit?: number,
     options?: MetadataReadOptions,
-  ): Promise<MusicSongSearchItem[]>
+  ): Promise<MusicSearchResults<MusicSongSearchItem>>
 }
 
 export interface ImportedLibraryEntry {

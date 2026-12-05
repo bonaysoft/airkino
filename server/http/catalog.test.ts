@@ -641,6 +641,24 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/api/catalog/albums?mode=popular')).status).toBe(422)
   })
 
+  it('does not publish chart links for music sources AirMeta does not list', async () => {
+    const { request, deps } = fixture()
+    deps.metadataCloud.providers = async () => ['deezer']
+    const response = await request('/charts')
+    const { items } = (await response.json()) as { items: { source: string }[] }
+    expect(items.map(({ source }) => source)).toContain('deezer')
+    expect(items.map(({ source }) => source)).not.toContain('listenbrainz')
+    expect((await request('/charts/album-editions-popular')).status).toBe(404)
+    expect((await request('/charts/album-editions-popular/entries')).status).toBe(404)
+    expect(deps.listenBrainzCharts.chart).not.toHaveBeenCalled()
+  })
+
+  it('rejects a 257-character album query before calling the provider', async () => {
+    const { request, deps } = fixture()
+    expect((await request(`/api/catalog/albums?q=${'a'.repeat(257)}`)).status).toBe(400)
+    expect(deps.musicProvider.search).not.toHaveBeenCalled()
+  })
+
   it('publishes chart definitions and validates their periods and entry types', async () => {
     const { request } = fixture()
     const definitions = await request('/charts')

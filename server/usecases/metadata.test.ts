@@ -575,6 +575,13 @@ describe('readMetadataSample', () => {
     await expect(readMetadataSample(deps, 'bangumi')).resolves.toMatchObject({ ok: false, message: 'The read failed.' })
   })
 
+  it('propagates a busy chart sample to the shared HTTP error handler', async () => {
+    const { deps } = createDeps([], {}, ['deezer'])
+    const busy = new MetadataBusyError(35)
+    const chartDeps = { ...deps, musicCharts: { chart: vi.fn().mockRejectedValue(busy), newReleases: vi.fn() } }
+    await expect(readMetadataSample(chartDeps, 'deezer')).rejects.toBe(busy)
+  })
+
   it('reads a sample from each keyless outside source, and says when AirMeta does not serve one', async () => {
     const { deps: base } = createDeps([], {}, [
       ...MEDIA_PROVIDERS,

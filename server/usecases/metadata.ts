@@ -36,7 +36,7 @@ import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { readCountryMusicChart, readListenBrainzChart, readMusicChart, readSpotifyChart } from './music-charts'
 import { novelCatalogueAccess } from './novels'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
-import { ResourceConflictError } from './resource-errors'
+import { MetadataBusyError, ResourceConflictError } from './resource-errors'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
 // Potter and the Philosopher's Stone, and Frieren.
@@ -207,6 +207,7 @@ export async function readMetadataSample(
     const latencyMs = Date.now() - started
     return { ok: true, provider, ...sample, latencyMs }
   } catch (error) {
+    if (error instanceof MetadataBusyError) throw error
     return {
       ok: false,
       provider,

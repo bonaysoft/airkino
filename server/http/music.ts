@@ -17,12 +17,13 @@ const paging = z.object({
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(60).default(20),
 })
+const musicSearchText = z.string().trim().min(1).max(256)
 const albumQuery = paging
   .extend({
     pageSize: z.coerce.number().int().min(1).max(25).default(20),
-    q: z.string().trim().min(1).optional(),
-    artist: z.string().trim().min(1).optional(),
-    title: z.string().trim().min(1).optional(),
+    q: musicSearchText.optional(),
+    artist: musicSearchText.optional(),
+    title: musicSearchText.optional(),
     genre: z.enum(['rock', 'jazz', 'electronic', 'hip-hop', 'classical', 'pop', 'metal']).optional(),
     releaseType: z.enum(['album', 'ep', 'single']).default('album'),
     year: z
@@ -59,9 +60,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/artists', zValidator('query', nameQuery), async (c) => {
     try {
       const deps = c.get('deps')
-      return c.json({
-        items: await deps.musicProvider.searchArtists(await resolveMusicTargets(deps), c.req.valid('query').q),
-      })
+      return c.json(await deps.musicProvider.searchArtists(await resolveMusicTargets(deps), c.req.valid('query').q))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -70,28 +69,33 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
   routes.get('/songs', zValidator('query', nameQuery), async (c) => {
     try {
       const deps = c.get('deps')
-      return c.json({
-        items: await deps.musicProvider.searchSongs(await resolveMusicTargets(deps), c.req.valid('query').q),
-      })
+      return c.json(await deps.musicProvider.searchSongs(await resolveMusicTargets(deps), c.req.valid('query').q))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
   })
 
-  routes.get('/albums', zValidator('query', albumQuery), async (c) => {
-    try {
-      const input = c.req.valid('query')
-      return c.json(
-        catalogPage(
-          c,
-          await c.get('deps').musicProvider.search(await resolveMusicTargets(c.get('deps')), input),
-          input.pageSize,
-        ),
-      )
-    } catch (error) {
-      return musicProviderErrorResponse(c, error)
-    }
-  })
+  routes.get(
+    '/albums',
+    zValidator('query', albumQuery, (result, c) => {
+      if (
+        !result.success &&
+        result.error.issues.some((issue) => issue.code === 'too_big' && issue.origin === 'string')
+      ) {
+        return problem(c, 400, 'validation-error', 'Album search text must be at most 256 characters')
+      }
+    }),
+    async (c) => {
+      try {
+        const input = c.req.valid('query')
+        const deps = c.get('deps')
+        const page = await deps.musicProvider.search(await resolveMusicTargets(deps), input)
+        return c.json({ ...catalogPage(c, page, input.pageSize), degraded: page.degraded })
+      } catch (error) {
+        return musicProviderErrorResponse(c, error)
+      }
+    },
+  )
 
   routes.get('/albums/:mediaKey', zValidator('param', albumParams), zValidator('query', albumView), async (c) => {
     try {

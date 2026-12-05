@@ -14,6 +14,25 @@ describe('music provider', () => {
     vi.unstubAllGlobals()
   })
 
+  it('returns artist and song collections from the selected MusicBrainz target', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ artists: [{ id: releaseMbid, name: 'John Coltrane' }] }))
+      .mockResolvedValueOnce(jsonResponse({ recordings: [{ id: recordingMbid, title: 'Blue Train' }] }))
+    vi.stubGlobal('fetch', fetch)
+    const custom = {
+      ...directMusic,
+      musicbrainz: { ...directMusic.musicbrainz, baseUrl: 'https://music.example.test/ws/2' },
+    }
+    await expect(musicBrainzMusicProvider.searchArtists(custom, 'John Coltrane')).resolves.toMatchObject({
+      items: [{ name: 'John Coltrane', photoUrl: null }],
+    })
+    await expect(musicBrainzMusicProvider.searchSongs(custom, 'Blue Train')).resolves.toMatchObject({
+      items: [{ mediaKey: `musicbrainz:recording:${recordingMbid}`, title: 'Blue Train', album: null }],
+    })
+    expect(fetch.mock.calls.map(([url]) => url.pathname)).toEqual(['/ws/2/artist', '/ws/2/recording'])
+  })
+
   it('searches MusicBrainz release groups as normalized music albums [spec: music/pages-read-airmeta-at-once]', async () => {
     const fetch = vi.fn().mockImplementation(() =>
       jsonResponse({

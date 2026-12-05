@@ -3,6 +3,8 @@ import { discoverBooks, readDoubanBookChart } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveSourceTarget } from '@server/usecases/media-sources'
 import {
+  isMusicChartSource,
+  musicChartSourceAvailable,
   readCountryMusicChart,
   readListenBrainzChart,
   readMusicChart,
@@ -34,10 +36,25 @@ const entriesQuery = z
   .strict()
 
 export function registerChartRoutes(routes: Hono<AppEnv>) {
-  routes.get('/charts', (c) => c.json({ items: chartDefinitions.map((chart) => representation(c, chart)) }))
-  routes.get('/charts/:chartId', (c) => {
+  routes.get('/charts', async (c) => {
+    const deps = c.get('deps')
+    const sources = [...new Set(chartDefinitions.map(({ source }) => source).filter(isMusicChartSource))]
+    const available = await Promise.all(sources.map((source) => musicChartSourceAvailable(deps, source)))
+    const hidden = new Set(sources.filter((_, index) => !available[index]))
+    const items = chartDefinitions
+      .filter(({ source }) => !isMusicChartSource(source) || !hidden.has(source))
+      .map((chart) => representation(c, chart))
+    return c.json({ items })
+  })
+  routes.get('/charts/:chartId', async (c) => {
     const chart = chartDefinitions.find(({ id }) => id === c.req.param('chartId'))
-    return chart ? c.json(representation(c, chart)) : problem(c, 404, 'not-found', 'Chart not found')
+    if (
+      !chart ||
+      (isMusicChartSource(chart.source) && !(await musicChartSourceAvailable(c.get('deps'), chart.source)))
+    ) {
+      return problem(c, 404, 'not-found', 'Chart not found')
+    }
+    return c.json(representation(c, chart))
   })
   routes.get('/charts/:chartId/entries', zValidator('query', entriesQuery), async (c) => {
     const chart = chartDefinitions.find(({ id }) => id === c.req.param('chartId'))
@@ -61,7 +78,7 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
     if (chart.source === 'tmdb' && input.pageSize !== 20) {
       return problem(c, 422, 'validation-error', 'Screen charts use a page size of 20')
     }
-    if (['deezer', 'applemusic', 'kworb', 'listenbrainz'].includes(chart.source) && input.pageSize > 50) {
+    if (isMusicChartSource(chart.source) && input.pageSize > 50) {
       return problem(c, 422, 'validation-error', 'Music charts support a page size of up to 50')
     }
     let result: ResourcePage<MediaSearchItem | BookSearchItem | MusicSearchItem | MusicChartItem>
@@ -127,6 +144,9 @@ export function registerChartRoutes(routes: Hono<AppEnv>) {
         })
       }
     } catch (error) {
+      if (error instanceof MusicProviderError && error.code === 'CHART_UNAVAILABLE') {
+        return problem(c, 404, 'not-found', 'Chart not found')
+      }
       if (error instanceof BookProviderError || error instanceof MusicProviderError) {
         return problem(c, error.status === 429 ? 429 : 502, 'upstream-unavailable', 'The chart provider is unavailable')
       }

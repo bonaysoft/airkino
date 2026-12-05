@@ -36,8 +36,8 @@ it('enriches only preview rows with availability in the all stream and preserves
     mediaProvider: { searchPage: media, searchPeople: async () => [] },
     musicProvider: {
       search: async () => ({ results: [] }),
-      searchArtists: async () => [],
-      searchSongs: async () => [],
+      searchArtists: async () => ({ items: [] }),
+      searchSongs: async () => ({ items: [] }),
     },
     bookProvider: { search: async () => ({ results: [] }) },
     mediaFilesRepo: { listByTitles: async () => [], countSeriesEpisodes },

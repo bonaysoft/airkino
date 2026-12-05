@@ -18,15 +18,27 @@ type ChartDeps = Pick<
   | 'spotifyCharts'
   | 'listenBrainzCharts'
 >
+const chartProviders = {
+  deezer: 'musicCharts',
+  applemusic: 'musicCountryCharts',
+  kworb: 'spotifyCharts',
+  listenbrainz: 'listenBrainzCharts',
+} as const
+
+export type MusicChartSource = keyof typeof chartProviders
+
+export function isMusicChartSource(source: string): source is MusicChartSource {
+  return Object.hasOwn(chartProviders, source)
+}
+
+export async function musicChartSourceAvailable(deps: ChartDeps, source: MusicChartSource): Promise<boolean> {
+  return Boolean(deps[chartProviders[source]] && (await addonSources(deps, source)))
+}
+
 type ChartPage = Promise<ResourcePage<MusicChartItem>>
 
-async function read(
-  deps: ChartDeps,
-  source: 'deezer' | 'applemusic' | 'kworb' | 'listenbrainz',
-  load: () => ChartPage | undefined,
-): ChartPage {
-  const sources = await addonSources(deps, source)
-  const page = sources && load()
+async function read(deps: ChartDeps, source: MusicChartSource, load: () => ChartPage | undefined): ChartPage {
+  const page = (await musicChartSourceAvailable(deps, source)) && load()
   if (!page) throw new MusicProviderError(`The ${source} chart is unavailable.`, 503, 'CHART_UNAVAILABLE')
   return page
 }

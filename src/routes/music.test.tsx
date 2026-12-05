@@ -1060,6 +1060,34 @@ describe('Music → Discover', () => {
     }
   })
 
+  it.each([
+    ['/music/discover?kind=songs&region=us', false],
+    ['/music/discover?kind=songs', true],
+  ])('does not fall back to Apple Music after an AirMeta busy response (%s)', async (path, rail) => {
+    const observer = stubRailObserver({ autoIntersect: true })
+    const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+    try {
+      serveLibrary()
+      const asked = serveCharts()
+      const busy = vi.fn(() =>
+        HttpResponse.json({ type: 'https://airkino.test/problems/metadata-busy' }, { status: 503 }),
+      )
+      server.use(http.get('/api/charts/songs-spotify/entries', busy))
+      renderApp(path, { role: 'user' })
+      if (rail) {
+        const local = await screen.findByRole('region', { name: 'Top songs in United States · Spotify' })
+        expect(await within(local).findByRole('button', { name: /retry|try again/i })).toBeInTheDocument()
+      } else {
+        expect(await screen.findByRole('button', { name: /retry|try again/i })).toBeInTheDocument()
+      }
+      expect(busy).toHaveBeenCalledTimes(1)
+      expect(asked.some(({ pathname }) => pathname === '/api/charts/songs-country/entries')).toBe(false)
+    } finally {
+      languages.mockRestore()
+      observer.restore()
+    }
+  })
+
   it("opens with the songs most played in the browser's country, Spotify's or else Apple Music's [spec: music/charts-spotify-by-country]", async () => {
     const observer = stubRailObserver({ autoIntersect: true })
     try {
