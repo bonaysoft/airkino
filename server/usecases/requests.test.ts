@@ -209,6 +209,16 @@ function createDeps() {
       firstPublishYear: 1969,
       coverUrl: 'https://img.test/book.jpg',
     })),
+    author: vi.fn(async (_source: unknown, id: string) => ({
+      id,
+      name: 'Ursula K. Le Guin',
+      alternateNames: [],
+      photoUrl: 'https://img.test/le-guin.jpg',
+      birthYear: 1929,
+      deathYear: 2018,
+      bio: null,
+      wikidataId: null,
+    })),
   }
   const musicProvider = {
     artist: vi.fn(async (mediaKey: string) => ({ mediaKey, name: 'Radiohead', deezerIds: [], albums: [] })),
@@ -392,9 +402,16 @@ describe('requests', () => {
   it('follows an author as a book request, for new books as ebooks unless asked otherwise [spec: books/author-follow]', async () => {
     const { deps } = createDeps()
     const shown = { title: 'Ursula K. Le Guin', year: null, imageUrl: null }
-    const author = await createRequest(deps, alice, { mediaKey: 'openlibrary:author:OL31353A' }, 'en', shown)
+    // The author is shown by their name and photo.
+    const author = await createRequest(deps, alice, { mediaKey: 'openlibrary:author:OL31353A' }, 'en')
     expect(requestKind(author.mediaKey)).toBe('book')
-    expect(author).toMatchObject({ follow: true, followScope: 'new', followFormat: 'ebook', bookFormat: null })
+    expect(author).toMatchObject({
+      follow: true,
+      followScope: 'new',
+      followFormat: 'ebook',
+      bookFormat: null,
+      display: { title: 'Ursula K. Le Guin', year: null, imageUrl: 'https://img.test/le-guin.jpg' },
+    })
     await expect(
       createRequest(
         deps,
@@ -412,6 +429,9 @@ describe('requests', () => {
       createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W', followFormat: 'both' }, 'en', shown),
     ).rejects.toThrow('Only an author takes a follow format.')
     // Stopping the follow withdraws the author request.
+    expect(await setRequestFollow(deps, alice, author.id, true)).toMatchObject({ follow: true })
+    vi.spyOn(deps.requestsRepo, 'withdraw').mockResolvedValueOnce(false)
+    await expect(setRequestFollow(deps, alice, author.id, false)).rejects.toThrow('They are no longer followed.')
     expect(await setRequestFollow(deps, alice, author.id, false)).toMatchObject({ follow: false })
     await expect(getRequest(deps, alice, author.id)).rejects.toThrow()
   })
