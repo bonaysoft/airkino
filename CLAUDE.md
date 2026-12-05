@@ -29,12 +29,16 @@ same-directory siblings.
 Every request spends two quotas: a self-hosted owner's Workers and D1 usage, and
 AirMeta's upstream budget, which the AirMeta operator pays. So a page renders from one
 to three API calls composed on the server, and a list never requests details per item.
-What Airkino reads from AirMeta is kept in D1 and views read the kept copy; a view calls
-AirMeta only for what was never read, in one capped batch. Background refreshers keep
-failures with a retry time, run one at a time under a D1 lease, are capped per run, and
-stop while `metadataCooldownUntil` holds. A 429 from AirMeta becomes `MetadataBusyError`
-(503 `metadata-busy`), never a retry. The reasons and the stores are in
-[ADR 0020](docs/adr/0020-views-read-what-the-instance-keeps.md).
+Airkino keeps a copy in D1 only of what members hold in their library, scraped when added;
+its background refreshers keep failures with a retry time, run one at a time under a D1
+lease, are capped per run, and stop while `metadataCooldownUntil` holds. Public metadata
+(charts, discographies, artist profiles, covers of items nobody holds, id matching) comes
+from one composed AirMeta endpoint per need, which reads its upstreams a fixed number of
+times and shares its cache across instances; Airkino keeps no copy of it, and public data
+AirMeta does not compose yet calls for a new AirMeta endpoint, not a table here. A 429
+from AirMeta becomes `MetadataBusyError` (503 `metadata-busy`), never a retry. The reasons
+are in [ADR 0020](docs/adr/0020-views-read-what-the-instance-keeps.md) and
+[ADR 0021](docs/adr/0021-airmeta-composes-public-metadata.md).
 
 ## Outside sources
 

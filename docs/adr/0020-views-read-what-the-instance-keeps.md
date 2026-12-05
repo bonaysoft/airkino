@@ -1,6 +1,6 @@
 # ADR 0020: Views read what the instance keeps; AirMeta is read once, in bounded background work
 
-- Status: accepted
+- Status: accepted; decision 2 narrowed by [ADR 0021](0021-airmeta-composes-public-metadata.md) to what members hold: chart snapshots, artist profiles and artwork of items nobody holds come composed from AirMeta and are not kept
 - Date: 2026-12-05
 
 ## Context
