@@ -6,10 +6,11 @@ import type {
   ImportListRecord,
   ImportListsRepo,
   ImportRefCache,
+  ImportRefResolution,
   ImportSource,
 } from '@server/usecases/ports'
 import type { ImportListSyncResult } from '@shared/types'
-import { and, count, eq, inArray } from 'drizzle-orm'
+import { and, count, eq, inArray, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -179,28 +180,41 @@ export function createImportListsRepo(db: Db): ImportListsRepo {
 export function createImportRefCache(db: Db): ImportRefCache {
   return {
     async get(refs) {
-      const found = new Map<string, string | null>()
+      const found = new Map<string, ImportRefResolution>()
       for (let start = 0; start < refs.length; start += KEY_CHUNK) {
         const rows = await db
-          .select({ ref: importRefCache.ref, mediaKey: importRefCache.mediaKey })
+          .select({ ref: importRefCache.ref, mediaKey: importRefCache.mediaKey, resolvedAt: importRefCache.resolvedAt })
           .from(importRefCache)
           .where(inArray(importRefCache.ref, refs.slice(start, start + KEY_CHUNK)))
-        for (const row of rows) found.set(row.ref, row.mediaKey)
+        for (const { ref, ...resolution } of rows) found.set(ref, resolution)
       }
       return found
     },
 
     async put(entries, now) {
+      const saved = new Map<string, ImportRefResolution>()
       const statements = entries.map((entry) =>
         db
           .insert(importRefCache)
           .values({ ref: entry.ref, mediaKey: entry.mediaKey, resolvedAt: now })
-          .onConflictDoUpdate({ target: importRefCache.ref, set: { mediaKey: entry.mediaKey, resolvedAt: now } }),
+          .onConflictDoUpdate({
+            target: importRefCache.ref,
+            set: {
+              mediaKey: sql`coalesce(${importRefCache.mediaKey}, excluded.media_key)`,
+              resolvedAt: sql`case when ${importRefCache.mediaKey} is null then excluded.resolved_at else ${importRefCache.resolvedAt} end`,
+            },
+          })
+          .returning(),
       )
       for (let start = 0; start < statements.length; start += BATCH_CHUNK) {
         const [first, ...rest] = statements.slice(start, start + BATCH_CHUNK)
-        if (first) await db.batch([first, ...rest])
+        if (first) {
+          for (const rows of await db.batch([first, ...rest])) {
+            for (const { ref, ...resolution } of rows) saved.set(ref, resolution)
+          }
+        }
       }
+      return saved
     },
   }
 }

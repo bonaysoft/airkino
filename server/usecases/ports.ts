@@ -1210,6 +1210,7 @@ export interface ConnectorSyncJobsRepo {
   get(userId: string, id: string): Promise<ConnectorSyncJobRecord | null>
   claim(id: string, leaseOwner: string, now: string, leaseExpiresAt: string): Promise<boolean>
   renew(id: string, leaseOwner: string, now: string, leaseExpiresAt: string): Promise<boolean>
+  requeue(id: string, leaseOwner: string): Promise<void>
   complete(id: string, leaseOwner: string, result: ConnectorSyncResult, completedAt: string): Promise<boolean>
   fail(id: string, leaseOwner: string, error: string, completedAt: string): Promise<boolean>
 }
@@ -3550,10 +3551,15 @@ export interface ImportListsRepo {
 }
 
 /** Earlier TMDB look-ups of Letterboxd films, by `ref` (`letterboxd:<slug>`). */
+export interface ImportRefResolution {
+  mediaKey: string | null
+  resolvedAt: string
+}
+
 export interface ImportRefCache {
-  /** Cached refs only; a null value means TMDB knows no such title. */
-  get(refs: readonly string[]): Promise<Map<string, string | null>>
-  put(entries: Array<{ ref: string; mediaKey: string | null }>, now: string): Promise<void>
+  /** Missing refs are omitted; a null media key records a completed lookup with no match. */
+  get(refs: readonly string[]): Promise<Map<string, ImportRefResolution>>
+  put(entries: Array<{ ref: string; mediaKey: string | null }>, now: string): Promise<Map<string, ImportRefResolution>>
 }
 
 /** One title of a fetched list, as the list's site identifies it. */

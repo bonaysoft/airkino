@@ -13,7 +13,7 @@ import {
   updateImportList,
 } from './import-lists'
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
-import type { ImportListEntry, ImportListRecord, LibraryRecord, RequestRecord } from './ports'
+import type { ImportListEntry, ImportListRecord, ImportRefResolution, LibraryRecord, RequestRecord } from './ports'
 import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 const env = {} as Env
@@ -264,7 +264,7 @@ function listDeps(
   const base = importDeps({ neverGet: options.neverGet, heldMovies: options.heldMovies, role: 'admin' })
   const lists = new Map<string, ImportListRecord>()
   const queued: Array<{ userId: string; listId: string }> = []
-  const cache = new Map<string, string | null>()
+  const cache = new Map<string, ImportRefResolution>()
   const lookups: string[] = []
   const deps = Object.assign(base.deps, {
     // Pro, as the last license sync left it: these tests follow several lists (ADR 0010).
@@ -310,9 +310,20 @@ function listDeps(
     importListSyncQueue: { enqueue: async (input: { userId: string; listId: string }) => void queued.push(input) },
     importRefCache: {
       get: async (refs: readonly string[]) =>
-        new Map(refs.filter((ref) => cache.has(ref)).map((ref) => [ref, cache.get(ref) ?? null])),
-      put: async (entries: Array<{ ref: string; mediaKey: string | null }>) => {
-        for (const entry of entries) cache.set(entry.ref, entry.mediaKey)
+        new Map(
+          refs.flatMap((ref) => {
+            const resolution = cache.get(ref)
+            return resolution ? [[ref, resolution]] : []
+          }),
+        ),
+      put: async (entries: Array<{ ref: string; mediaKey: string | null }>, resolvedAt: string) => {
+        const saved = new Map<string, ImportRefResolution>()
+        for (const { ref, mediaKey } of entries) {
+          const resolution = { mediaKey, resolvedAt }
+          cache.set(ref, resolution)
+          saved.set(ref, resolution)
+        }
+        return saved
       },
     },
     importListFetcher: {

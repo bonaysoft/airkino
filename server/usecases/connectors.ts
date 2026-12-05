@@ -1,6 +1,7 @@
 import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
 import { chooseBestMatch } from '@server/domain/douban-match'
 import type { Env } from '@server/env'
+import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import {
   type ConnectorSummary,
   type ConnectorSyncJobSummary,
@@ -18,6 +19,7 @@ import { hashSecret } from './identity'
 import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import { evaluateMusicCollectionSubscription } from './media-subscriptions'
+import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
 import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
 import {
@@ -31,7 +33,7 @@ import {
   type SourceTarget,
   StaleWriteError,
 } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { syncTraktConnector } from './trakt'
 
 const CONNECTOR_DEFINITIONS = {
@@ -49,6 +51,8 @@ export function connectorPolicy(record: Pick<ConnectorRecord, 'kind' | 'settings
   return (IMPORT_POLICIES as readonly string[]).includes(value ?? '') ? (value as ImportPolicy) : 'save'
 }
 const MUSIC_RELEASE_METADATA_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const DOUBAN_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const DOUBAN_MATCH_BUDGET = 50
 const CONNECTOR_SYNC_LEASE_MS = 5 * 60_000
 const CONNECTOR_SYNC_HEARTBEAT_MS = 60_000
 
@@ -137,6 +141,7 @@ export async function syncConnector(
     await deps.connectorsRepo.markSynced(connector.id, result, null)
     return result
   } catch (error) {
+    if (await noteMetadataBusy(deps, error, Date.now())) throw error
     const providerMessage = error instanceof Error ? error.message : 'Connector sync failed.'
     await deps.connectorsRepo.markSynced(
       connector.id,
@@ -250,11 +255,15 @@ export async function processConnectorSyncJob(
   }
   const stopHeartbeat = startConnectorSyncLeaseHeartbeat(deps, message.jobId, leaseOwner)
   try {
-    const result = await syncConnector(deps, env, message.userId, message.connectorId, 'manual')
+    const result = await syncConnector(deps, env, message.userId, message.connectorId, 'manual').finally(stopHeartbeat)
     return (await deps.connectorSyncJobsRepo.complete(message.jobId, leaseOwner, result, new Date().toISOString()))
       ? null
       : 60
   } catch (error) {
+    if (error instanceof MetadataBusyError) {
+      await deps.connectorSyncJobsRepo.requeue(message.jobId, leaseOwner)
+      throw error
+    }
     console.warn(
       JSON.stringify({
         event: 'connector.sync.failed',
@@ -271,8 +280,6 @@ export async function processConnectorSyncJob(
     ))
       ? null
       : 60
-  } finally {
-    await stopHeartbeat()
   }
 }
 
@@ -304,6 +311,7 @@ export async function syncEnabledConnectors(deps: Deps, env: Env): Promise<void>
     try {
       await syncConnector(deps, env, connector.userId, connector.id, 'scheduled')
     } catch (error) {
+      if (error instanceof MetadataBusyError) throw error
       console.error(
         JSON.stringify({
           event: 'connector.sync.failed',
@@ -552,17 +560,40 @@ async function importLibraryEntries(
   entries: ImportedLibraryEntry[],
   tmdb: SourceTarget,
 ): Promise<LibraryImportSyncResult> {
+  const refOf = (entry: ImportedLibraryEntry) => `douban:${entry.sourceId}`
+  const refs = [...new Set(entries.map(refOf))]
+  const resolutions = await deps.importRefCache.get(refs)
+  const retryBefore = new Date(Date.now() - DOUBAN_MISS_TTL_MS).toISOString()
   const titles: ImportedTitle[] = []
+  let budget = DOUBAN_MATCH_BUDGET
+  let unseen = refs.filter((ref) => !resolutions.has(ref)).length
+  let pending = false
   let unmatched = 0
   for (const entry of entries) {
-    const item = await matchImportedEntry(deps, entry, tmdb)
-    if (!item) {
+    const ref = refOf(entry)
+    let resolution = resolutions.get(ref)
+    if (!resolution || (resolution.mediaKey === null && resolution.resolvedAt <= retryBefore)) {
+      // An old miss can wait until the new subjects have had a turn.
+      if (budget === 0 || (resolution && budget <= unseen)) {
+        pending = true
+        continue
+      }
+      budget -= 1
+      if (!resolution) unseen -= 1
+      const match = await matchImportedEntry(deps, entry, tmdb)
+      const mediaKey = match ? buildTmdbMediaKey(match.kind, match.id) : null
+      const saved = await deps.importRefCache.put([{ ref, mediaKey }], new Date().toISOString())
+      resolution = saved.get(ref)
+      if (!resolution) throw new Error(`Import resolution for ${ref} was not saved.`)
+      resolutions.set(ref, resolution)
+    }
+    const title = resolution.mediaKey && parseTmdbMediaKey(resolution.mediaKey)
+    if (!title) {
       unmatched += 1
       continue
     }
     titles.push({
-      kind: item.kind,
-      tmdbId: item.id,
+      ...title,
       status: entry.status === 'collect' ? 'watched' : 'saved',
       at: entry.markedAt,
     })
@@ -574,7 +605,7 @@ async function importLibraryEntries(
     { connectorId: connector.id },
     titles,
     connectorPolicy(connector) ?? 'save',
-    { prune: true },
+    { prune: !pending },
   )
   return {
     capability: 'library.import',
@@ -594,6 +625,9 @@ async function matchImportedEntry(
   tmdb: SourceTarget,
 ): Promise<MediaSearchItem | null> {
   for (const query of [entry.title, ...entry.aliases].filter(Boolean)) {
+    const now = Date.now()
+    const until = await metadataCooldownUntil(deps, now)
+    if (until !== null) throw new MetadataBusyError(Math.ceil((until - now) / 1000))
     const match = chooseBestMatch(entry, query, await deps.mediaProvider.search(tmdb, query))
     if (match) return match
   }
