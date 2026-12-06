@@ -435,6 +435,7 @@ const resources = {
       backgroundTaskAlreadyActive: '任务已在排队或运行。',
       backgroundTaskSubmitFailed: '暂时无法启动任务。',
       backgroundTaskAutomaticOnly: '仅自动运行',
+      backgroundTaskRecentRuns: '最近运行',
       backgroundTaskUnnamed: '后台任务',
       backgroundTaskAreas: {
         discovery: '搜索与请求',
@@ -3063,6 +3064,7 @@ const resources = {
       backgroundTaskAlreadyActive: 'This task is already queued or running.',
       backgroundTaskSubmitFailed: 'Could not start the task.',
       backgroundTaskAutomaticOnly: 'Automatic only',
+      backgroundTaskRecentRuns: 'Recent runs',
       backgroundTaskUnnamed: 'Background task',
       backgroundTaskAreas: {
         discovery: 'Search and requests',

@@ -5,14 +5,13 @@ import type { AppEnv } from './context'
 
 export function registerBackgroundTaskRoutes(routes: Hono<AppEnv>) {
   routes.get('/background-tasks', requireAdminMiddleware, async (c) => {
-    const items = await listBackgroundTasks(c.get('deps').backgroundTasksRepo)
+    const items = await listBackgroundTasks(c.get('deps'))
     c.header('Cache-Control', 'no-store')
     return c.json({ items })
   })
 
   routes.post('/background-tasks/:taskId/runs', requireAdminMiddleware, async (c) => {
-    const { backgroundTasksRepo, backgroundTaskQueue } = c.get('deps')
-    const result = await queueBackgroundTask(backgroundTasksRepo, backgroundTaskQueue, c.req.param('taskId'))
+    const result = await queueBackgroundTask(c.get('deps'), c.req.param('taskId'))
     switch (result.kind) {
       case 'accepted':
         return c.json(result.run, 202)

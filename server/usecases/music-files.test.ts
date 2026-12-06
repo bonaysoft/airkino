@@ -373,13 +373,13 @@ describe('held album cover refresh', () => {
     const read = vi.fn(async () => ({ ...album(), degraded: false }))
     const siteSettings = createMemorySiteSettings()
     const raise = vi.spyOn(siteSettings, 'raise')
-    const acquire = vi.fn(async (): Promise<{ acquired: boolean }> => ({ acquired: true }))
+    const acquire = vi.fn(async () => true)
     const release = vi.fn(async () => {})
     Object.assign(deps, {
       musicDetail: { album: read },
       metadataCloud: { baseUrl: () => 'mb', providers: async () => ['deezer'] },
       siteSettings,
-      dispatchLanesRepo: { acquire, release },
+      leases: { acquire, release },
     })
     Object.assign(deps.musicLibraryRepo, { listAlbumsDueForCover, updateAlbumCover })
     return { deps, read, acquire, release, listAlbumsDueForCover, updateAlbumCover, raise }
@@ -418,7 +418,7 @@ describe('held album cover refresh', () => {
 
   it('stops when the lease is held or AirMeta asks for a cooldown', async () => {
     const { deps, read, listAlbumsDueForCover, updateAlbumCover, acquire, raise } = fixture()
-    acquire.mockResolvedValueOnce({ acquired: false })
+    acquire.mockResolvedValueOnce(false)
     await backfillMusicArtwork(deps, 100)
     expect(listAlbumsDueForCover).not.toHaveBeenCalled()
     listAlbumsDueForCover.mockResolvedValueOnce([

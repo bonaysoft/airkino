@@ -1,17 +1,13 @@
-import type { DispatchLanesRepo } from './ports'
+import type { Leases } from '@server/modules/platform'
 
-/** Claims a D1 lane for optional enrichment shared across Worker isolates. */
+/** Claims a lease for optional enrichment shared across Worker isolates. */
 export async function claimMetadataRead(
-  lanes: DispatchLanesRepo | undefined,
+  leases: Leases | undefined,
   key: string,
 ): Promise<(() => Promise<void>) | null> {
-  if (!lanes) return async () => {}
+  if (!leases) return async () => {}
   const now = Date.now()
   const owner = crypto.randomUUID()
-  const lease = await lanes.acquire(key, owner, new Date(now).toISOString(), new Date(now + 120_000).toISOString())
-  if (!lease.acquired) return null
-  return async () => {
-    const released = new Date().toISOString()
-    await lanes.release(key, owner, released, released)
-  }
+  if (!(await leases.acquire(key, owner, now, now + 120_000))) return null
+  return () => leases.release(key, owner, Date.now())
 }

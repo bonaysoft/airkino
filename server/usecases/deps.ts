@@ -4,17 +4,12 @@ import type { Notifications } from '@server/modules/notifications'
 import type { Platform } from '@server/modules/platform'
 import type { DownloaderKind, IndexerKind, StorageKind, SubtitleSourceId } from '@shared/types'
 import type {
-  BackgroundTaskQueue,
-  BackgroundTasksRepo,
   BookAnnotationsRepo,
   BookLibraryRepo,
   CalendarSchedulesRepo,
   CollectionsRepo,
   ConnectorLoginAttemptsRepo,
-  ConnectorSyncJobsRepo,
-  ConnectorSyncQueue,
   ConnectorsRepo,
-  DispatchLanesRepo,
   DownloaderGateway,
   DownloaderHubGateway,
   DownloadersRepo,
@@ -45,13 +40,9 @@ import type {
   NodeProofVerifier,
   PlaylistsRepo,
   PlayStateRepo,
-  ProofReplayRepo,
   ReadingCardsRepo,
   RequestsRepo,
   StorageGateway,
-  StorageScanFilesRepo,
-  StorageScanQueue,
-  StorageScansRepo,
   StoragesRepo,
   StoredFileAccessCache,
   StoredFileProxy,
@@ -63,6 +54,7 @@ import type {
   TitleSummariesRepo,
   TorrentSnapshotsRepo,
   TraktGateway,
+  UnidentifiedFilesRepo,
   ZpanOAuth,
 } from './ports'
 
@@ -71,12 +63,9 @@ import type {
  * ports of the code that has not moved into a module yet.
  */
 export interface Deps extends Platform, Identity, Metadata, Notifications {
-  backgroundTasksRepo: BackgroundTasksRepo
-  backgroundTaskQueue: BackgroundTaskQueue
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
   nodeProofVerifier: NodeProofVerifier
-  proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
   readingCardsRepo?: ReadingCardsRepo
   titleSummariesRepo: TitleSummariesRepo
@@ -85,15 +74,11 @@ export interface Deps extends Platform, Identity, Metadata, Notifications {
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo
   musicSourcesRepo: MusicSourcesRepo
-  connectorSyncJobsRepo: ConnectorSyncJobsRepo
-  connectorSyncQueue: ConnectorSyncQueue
   musicCollectionsRepo: MusicCollectionsRepo
   musicDownloadKeysRepo: MusicDownloadKeysRepo
   downloadsRepo: DownloadsRepo
   requestsRepo: RequestsRepo
   downloadReconciliationQueue?: DownloadReconciliationQueue
-  /** Leases that keep one worker at a time on a connector login, a sync or a storage's token refresh. */
-  dispatchLanesRepo: DispatchLanesRepo
   downloadersRepo: DownloadersRepo
   /** Hosted-download traffic per month; absent in tests that do not meter it. */
   hostedUsageRepo?: HostedUsageRepo
@@ -117,9 +102,7 @@ export interface Deps extends Platform, Identity, Metadata, Notifications {
   fetchedSubtitlesRepo: FetchedSubtitlesRepo
   subtitleProviders: Record<SubtitleSourceId, SubtitleProvider>
   subtitleTranslator: SubtitleTranslator
-  storageScansRepo: StorageScansRepo
-  storageScanFilesRepo: StorageScanFilesRepo
-  storageScanQueue: StorageScanQueue
+  unidentifiedFilesRepo: UnidentifiedFilesRepo
   storageGateways?: Record<StorageKind, StorageGateway>
   zpanOAuth?: ZpanOAuth
   storedFileProxy: StoredFileProxy
@@ -141,8 +124,6 @@ export interface Deps extends Platform, Identity, Metadata, Notifications {
   importListsRepo: ImportListsRepo
   importRefCache: ImportRefCache
   importListFetcher: ImportListFetcher
-  /** Syncs a followed list in the background. */
-  importListSyncQueue: { enqueue(input: { userId: string; listId: string }, delaySeconds?: number): Promise<void> }
   /** Trakt with this instance's Trakt app; absent until Admin › Instance sets the Trakt app. */
   trakt?: TraktGateway
   musicPlatforms: ReadonlyMap<string, MusicPlatform>

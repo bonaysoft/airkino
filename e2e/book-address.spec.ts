@@ -73,7 +73,7 @@ function forgetSpecState(created: { storageId?: string; downloaderId?: string })
       `DELETE FROM book_library_books WHERE book_key IN (${keys})`,
       `DELETE FROM requests WHERE media_key IN (${keys})`,
       `DELETE FROM media_files WHERE storage_id = ${storage}`,
-      `DELETE FROM storage_scans WHERE storage_id = ${storage}`,
+      `DELETE FROM jobs WHERE kind = 'storage_scan' AND json_extract(payload, '$.storageId') = ${storage}`,
       `DELETE FROM download_uploads WHERE storage_id = ${storage}`,
       `DELETE FROM downloads WHERE downloader_id = ${node} OR storage_id = ${storage}`,
       `DELETE FROM downloaders WHERE id = ${node}`,

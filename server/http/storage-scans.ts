@@ -1,8 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem, requireAdminMiddleware } from '@server/kernel/http'
-import type { StorageScanFileRecord, StorageScanRecord } from '@server/usecases/ports'
+import type { StorageScanFileRecord } from '@server/usecases/ports'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from '@server/usecases/scan-matches'
-import { createStorageScan, getStorageScan, listStorageScans } from '@server/usecases/storage-scans'
+import {
+  createStorageScan,
+  getStorageScan,
+  listStorageScans,
+  type StorageScanRecord,
+} from '@server/usecases/storage-scans'
 import { storageUsage } from '@server/usecases/storage-usage'
 import { STORAGE_SCAN_COLLECTION_TYPES, type StorageScan, type StorageScanFile } from '@shared/types'
 import type { Hono } from 'hono'

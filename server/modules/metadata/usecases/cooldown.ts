@@ -1,5 +1,5 @@
 import { MetadataBusyError } from '@server/kernel/errors'
-import type { SiteSettings } from '@server/modules/platform'
+import type { JobHandler, SiteSettings } from '@server/modules/platform'
 
 interface CooldownDeps {
   siteSettings: SiteSettings
@@ -32,5 +32,22 @@ export function metadataCooldownGate(deps: CooldownDeps, now: () => number = Dat
   return {
     until: () => metadataCooldownUntil(deps, now()),
     note: (error: unknown) => noteMetadataBusy(deps, error, now()),
+  }
+}
+
+/**
+ * A job handler that reads AirMeta only while it is not cooling down: during the cooldown, and
+ * when the handler is told AirMeta is busy, the job goes back in the queue for when it ends.
+ */
+export function whileMetadataIdle(cooldown: ReturnType<typeof metadataCooldownGate>, handler: JobHandler): JobHandler {
+  return async (job) => {
+    const until = await cooldown.until()
+    if (until !== null) return { status: 'queued', runAfter: until }
+    try {
+      return await handler(job)
+    } catch (error) {
+      if (!(await cooldown.note(error))) throw error
+      return { status: 'queued', runAfter: (await cooldown.until()) ?? undefined }
+    }
   }
 }

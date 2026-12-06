@@ -1,46 +1,41 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { holdMetadataCooldown, metadataCooldownGate } from '@server/modules/metadata'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import {
+  createMemoryJobQueue,
+  createMemoryJobsRepo,
+  createMemorySiteSettings,
+  JOB_LEASE_MS,
+  type JobHandlers,
+  runJob,
+} from '@server/modules/platform'
 import { continueTrace } from '@server/observability/trace'
-import type { BackgroundTaskRun } from '@shared/background-tasks'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  backgroundTaskHandler,
   listBackgroundTasks,
   type MetadataCooldownGate,
   queueBackgroundTask,
   runCronTasks,
-  runManualTask,
 } from './background-tasks'
-import type { BackgroundTasksRepo } from './ports'
 
 // AirMeta is not cooling down.
 const idle: MetadataCooldownGate = { until: async () => null, note: async () => false }
 
-function repository() {
-  return {
-    list: vi.fn<BackgroundTasksRepo['list']>().mockResolvedValue([]),
-    claim: vi.fn<BackgroundTasksRepo['claim']>().mockResolvedValue(true),
-    start: vi.fn<BackgroundTasksRepo['start']>().mockResolvedValue(true),
-    finish: vi.fn<BackgroundTasksRepo['finish']>().mockResolvedValue(undefined),
-  }
+/** The job store and queue in memory, and the steps `execute` was asked to run. */
+function fixture(cooldown: MetadataCooldownGate = idle) {
+  const deps = { jobsRepo: createMemoryJobsRepo(), jobQueue: createMemoryJobQueue() }
+  const execute = vi.fn(async (_step: string, _mode: string, _trace: unknown): Promise<unknown> => undefined)
+  const handlers = { background_task: backgroundTaskHandler(execute, cooldown) } as JobHandlers
+  const task = async (id: string, now?: number) => (await listBackgroundTasks(deps, now)).find((item) => item.id === id)
+  const steps = () => execute.mock.calls.map(([step]) => step)
+  return { deps, execute, handlers, task, steps }
 }
 
-it('lists both schedules for a shared task and marks an abandoned run interrupted', async () => {
-  const repo = repository()
+it('lists both schedules for a shared task with its latest runs', async () => {
+  const { deps, handlers, task } = fixture()
   const now = Date.UTC(2026, 11, 4, 7, 10)
-  const run: BackgroundTaskRun = {
-    id: 'run',
-    status: 'running',
-    trigger: 'scheduled',
-    queuedAt: now - 31 * 60_000,
-    startedAt: now - 30 * 60_000,
-    finishedAt: null,
-    failure: null,
-  }
-  repo.list.mockResolvedValue([{ taskId: 'rebuild-collections', ...run }])
-  const tasks = await listBackgroundTasks(repo, now)
-  expect(tasks).toHaveLength(13)
-  expect(tasks.find(({ id }) => id === 'rebuild-collections')).toEqual({
+  expect(await listBackgroundTasks(deps, now)).toHaveLength(13)
+  expect(await task('rebuild-collections', now)).toEqual({
     id: 'rebuild-collections',
     area: 'library',
     canRunManually: true,
@@ -48,144 +43,166 @@ it('lists both schedules for a shared task and marks an abandoned run interrupte
       { intervalMinutes: 30, nextAt: Date.UTC(2026, 11, 4, 7, 30) },
       { intervalMinutes: 360, nextAt: Date.UTC(2026, 11, 4, 12) },
     ],
-    run: { ...run, status: 'failed', failure: 'interrupted' },
+    run: null,
+    runs: [],
   })
-  expect((await listBackgroundTasks(repo, now - 1)).find(({ id }) => id === 'rebuild-collections')?.run).toEqual(run)
+
+  let clock = now
+  for (let pass = 0; pass < 7; pass += 1) {
+    clock += 30 * 60_000
+    await runCronTasks(deps, handlers, 'frequent', () => clock)
+  }
+  const listed = await task('rebuild-collections', clock)
+  // The page keeps the five latest runs, newest first.
+  expect(listed?.runs).toHaveLength(5)
+  expect(listed?.runs.map((run) => run.queuedAt)).toEqual([0, 1, 2, 3, 4].map((ago) => clock - ago * 30 * 60_000))
+  expect(listed?.run).toEqual(listed?.runs[0])
+  expect(listed?.run).toMatchObject({ status: 'succeeded', trigger: 'scheduled', failure: null, finishedAt: clock })
 })
 
 it('queues known tasks once and records a dispatch failure', async () => {
-  const repo = repository()
-  const queue = { enqueue: vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(new Error('unavailable')) }
-  expect(await queueBackgroundTask(repo, queue, 'missing')).toEqual({ kind: 'missing' })
-  expect(await queueBackgroundTask(repo, queue, 'clean-expired-data')).toEqual({ kind: 'automatic' })
-  expect(repo.claim).not.toHaveBeenCalled()
-  repo.claim.mockResolvedValueOnce(false)
-  expect(await queueBackgroundTask(repo, queue, 'check-service-health')).toEqual({ kind: 'busy' })
-  expect(queue.enqueue).not.toHaveBeenCalled()
-  expect(await queueBackgroundTask(repo, queue, 'check-service-health')).toMatchObject({
-    kind: 'accepted',
-    run: { status: 'queued', trigger: 'manual' },
-  })
-  expect(await queueBackgroundTask(repo, queue, 'check-service-health')).toEqual({ kind: 'unavailable' })
-  expect(repo.finish).toHaveBeenCalledWith(
-    'check-service-health',
-    queue.enqueue.mock.calls[1][1],
-    'queued',
-    expect.any(Number),
-    { status: 'failed', failure: 'dispatch' },
-  )
+  const { deps, task } = fixture()
+  const send = vi.spyOn(deps.jobQueue, 'send')
+  expect(await queueBackgroundTask(deps, 'missing')).toEqual({ kind: 'missing' })
+  expect(await queueBackgroundTask(deps, 'clean-expired-data')).toEqual({ kind: 'automatic' })
+  expect(deps.jobsRepo.rows.size).toBe(0)
+
+  const accepted = await queueBackgroundTask(deps, 'check-service-health')
+  expect(accepted).toMatchObject({ kind: 'accepted', run: { status: 'queued', trigger: 'manual', failure: null } })
+  expect(send).toHaveBeenCalledExactlyOnceWith(accepted.kind === 'accepted' ? accepted.run.id : '', undefined)
+  // A task already waiting cannot be started again.
+  expect(await queueBackgroundTask(deps, 'check-service-health')).toEqual({ kind: 'busy' })
+  expect(send).toHaveBeenCalledOnce()
+
+  send.mockRejectedValueOnce(new Error('unavailable'))
+  expect(await queueBackgroundTask(deps, 'search-subtitles')).toEqual({ kind: 'unavailable' })
+  expect((await task('search-subtitles'))?.run).toMatchObject({ status: 'failed', failure: 'dispatch' })
+  // The failed attempt does not hold the task.
+  expect(await queueBackgroundTask(deps, 'search-subtitles')).toMatchObject({ kind: 'accepted' })
 })
 
-it('starts a queued run only while it can acquire it', async () => {
-  const repo = repository()
-  const execute = vi.fn()
+it('runs a queued run once, however often its message is delivered', async () => {
+  const { deps, execute, handlers, task } = fixture()
   const trace = continueTrace({})
-  const task = { type: 'background_task', taskId: 'probe-indexers', runId: 'run' } as const
-  repo.start.mockResolvedValueOnce(false)
-  await runManualTask(repo, execute, idle, task, trace)
-  await runManualTask(repo, execute, idle, task, trace)
-  await runManualTask(repo, execute, idle, { ...task, taskId: 'missing' }, trace)
-  expect(execute).toHaveBeenCalledExactlyOnceWith(task.taskId, 'manual', trace)
-  expect(repo.finish).toHaveBeenCalledExactlyOnceWith(task.taskId, task.runId, 'running', expect.any(Number), {
+  const traced = { background_task: backgroundTaskHandler(execute, idle, trace) } as JobHandlers
+  const accepted = await queueBackgroundTask(deps, 'check-service-health')
+  if (accepted.kind !== 'accepted') throw new Error('The run was not accepted.')
+
+  await runJob(deps, accepted.run.id, traced)
+  await runJob(deps, accepted.run.id, traced)
+  await runJob(deps, 'missing', handlers)
+
+  expect(execute.mock.calls).toEqual([
+    ['probe-indexers', 'manual', trace],
+    ['check-instance-health', 'manual', trace],
+  ])
+  expect((await task('check-service-health'))?.run).toMatchObject({
+    id: accepted.run.id,
     status: 'succeeded',
+    trigger: 'manual',
     failure: null,
   })
 })
 
 it('continues sibling steps and later tasks after a scheduled failure', async () => {
-  const repo = repository()
-  const execute = vi.fn().mockRejectedValueOnce(new TypeError('upstream failed')).mockResolvedValue(undefined)
-  await runCronTasks(repo, execute, idle, 'frequent')
+  const { deps, execute, handlers, task } = fixture()
+  execute.mockRejectedValueOnce(new TypeError('upstream failed'))
+  await runCronTasks(deps, handlers, 'frequent')
   expect(execute).toHaveBeenCalledTimes(10)
   expect(execute).toHaveBeenNthCalledWith(1, 'probe-indexers', 'frequent', expect.any(Object))
   expect(execute).toHaveBeenNthCalledWith(2, 'check-instance-health', 'frequent', expect.any(Object))
-  expect(repo.finish).toHaveBeenNthCalledWith(
-    1,
-    'check-service-health',
-    expect.any(String),
-    'running',
-    expect.any(Number),
-    { status: 'failed', failure: 'execution' },
-  )
-  expect(repo.finish).toHaveBeenLastCalledWith('match-music', expect.any(String), 'running', expect.any(Number), {
-    status: 'succeeded',
-    failure: null,
+  expect((await task('check-service-health'))?.run).toMatchObject({
+    status: 'failed',
+    trigger: 'scheduled',
+    failure: 'execution',
   })
-  expect(repo.claim.mock.calls[0][1]).toMatchObject({ status: 'running', trigger: 'scheduled' })
+  expect((await task('match-music'))?.run).toMatchObject({ status: 'succeeded', failure: null })
 })
 
 it('runs one repair job for the library, including unfinished scans', async () => {
-  const repo = repository()
-  const execute = vi.fn()
-  const trace = continueTrace({})
-  await runManualTask(
-    repo,
-    execute,
-    idle,
-    { type: 'background_task', taskId: 'repair-library-index', runId: 'run' },
-    trace,
-  )
-  expect(execute.mock.calls.map(([step]) => step)).toEqual([
+  const { deps, handlers, steps, task } = fixture()
+  const accepted = await queueBackgroundTask(deps, 'repair-library-index')
+  if (accepted.kind !== 'accepted') throw new Error('The run was not accepted.')
+  await runJob(deps, accepted.run.id, handlers)
+  expect(steps()).toEqual([
     'backfill-media-files',
     'backfill-music-files',
     'backfill-book-files',
     'backfill-media-server-catalog',
     'recover-storage-scans',
   ])
-  expect(repo.finish).toHaveBeenCalledExactlyOnceWith('repair-library-index', 'run', 'running', expect.any(Number), {
-    status: 'succeeded',
-    failure: null,
-  })
+  expect((await task('repair-library-index'))?.runs).toEqual([
+    expect.objectContaining({ id: accepted.run.id, status: 'succeeded', failure: null }),
+  ])
 })
 
 it('runs the recovery pass for the download queue on the maintenance schedule', async () => {
-  const repo = repository()
-  const execute = vi.fn()
-  await runCronTasks(repo, execute, idle, 'maintenance')
+  const { deps, execute, handlers } = fixture()
+  await runCronTasks(deps, handlers, 'maintenance')
   expect(execute).toHaveBeenCalledWith('recover-download-reconciliations', 'maintenance', expect.any(Object))
   expect(execute).not.toHaveBeenCalledWith('cancel-paused-downloads', expect.any(String), expect.any(Object))
-  expect(repo.finish).toHaveBeenCalledWith(
-    'maintain-download-queue:recovery',
-    expect.any(String),
-    'running',
-    expect.any(Number),
-    { status: 'succeeded', failure: null },
-  )
+  expect(
+    [...deps.jobsRepo.rows.values()].find((job) => job.dedupeKey === 'maintain-download-queue:recovery'),
+  ).toMatchObject({ status: 'succeeded', payload: { taskId: 'maintain-download-queue', mode: 'maintenance' } })
+})
+
+it('removes expired leases and old finished jobs with the other expired data', async () => {
+  const { deps, handlers, steps } = fixture()
+  await runCronTasks(deps, handlers, 'maintenance')
+  expect(steps()).toEqual(expect.arrayContaining(['purge-finished-jobs', 'purge-expired-leases']))
 })
 
 it('shows download maintenance as running whenever either pass is still active', async () => {
-  const repo = repository()
   const now = Date.UTC(2026, 11, 4, 12)
-  const run: BackgroundTaskRun = {
-    id: 'pass',
-    status: 'running',
-    trigger: 'scheduled',
-    queuedAt: now - 200,
-    startedAt: now - 200,
-    finishedAt: null,
-    failure: null,
+  const task = 'maintain-download-queue'
+  for (const stillRunning of [task, `${task}:recovery`]) {
+    const { deps, handlers } = fixture()
+    await runCronTasks(deps, handlers, 'frequent', () => now)
+    await runCronTasks(deps, handlers, 'maintenance', () => now + 100)
+    const listed = async () => (await listBackgroundTasks(deps, now + 200)).find(({ id }) => id === task)
+    // Both passes finished: the later one is the task's state.
+    expect((await listed())?.run).toMatchObject({ status: 'succeeded', queuedAt: now + 100 })
+    expect((await listed())?.runs.map((run) => run.queuedAt)).toEqual([now + 100, now])
+
+    const pass = [...deps.jobsRepo.rows.values()].find((job) => job.dedupeKey === stillRunning)
+    if (!pass) throw new Error('The pass did not run.')
+    deps.jobsRepo.rows.set(pass.id, { ...pass, status: 'running', finishedAt: null })
+    expect((await listed())?.run).toMatchObject({ id: pass.id, status: 'running' })
   }
-  const done: BackgroundTaskRun = { ...run, id: 'done', status: 'succeeded', queuedAt: now - 100, finishedAt: now }
-  const first = 'maintain-download-queue'
-  const second = 'maintain-download-queue:recovery'
-  for (const rows of [
-    [
-      { taskId: first, ...run },
-      { taskId: second, ...done },
-    ],
-    [
-      { taskId: first, ...done },
-      { taskId: second, ...run },
-    ],
-  ]) {
-    repo.list.mockResolvedValueOnce(rows)
-    expect((await listBackgroundTasks(repo, now)).find(({ id }) => id === first)?.run).toEqual(run)
+})
+
+it('leaves a task whose run still holds its lease, and takes the run over once the lease expired', async () => {
+  const { deps, execute, handlers, task } = fixture()
+  const started = Date.UTC(2026, 11, 4, 12)
+  // The worker of this pass stalls while it probes indexers: it stores nothing after its claim.
+  let resume!: () => void
+  execute.mockImplementationOnce(() => new Promise<void>((resolve) => (resume = resolve)))
+  const stalled = runCronTasks(deps, handlers, 'frequent', () => started)
+  await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+  const interrupted = (await task('check-service-health', started))?.run
+  expect(interrupted).toMatchObject({ status: 'running' })
+
+  // The next pass finds the lease still held and leaves the task alone.
+  execute.mockClear()
+  await runCronTasks(deps, handlers, 'frequent', () => started + JOB_LEASE_MS)
+  expect(execute).not.toHaveBeenCalledWith('probe-indexers', expect.anything(), expect.anything())
+  expect((await task('check-service-health', started))?.run).toMatchObject({ id: interrupted?.id, status: 'running' })
+
+  // Once it expired, the same run is taken over and finished.
+  await runCronTasks(deps, handlers, 'frequent', () => started + JOB_LEASE_MS + 1)
+  expect(execute).toHaveBeenCalledWith('probe-indexers', 'frequent', expect.any(Object))
+  const takenOver = {
+    id: interrupted?.id,
+    status: 'succeeded',
+    startedAt: started,
+    finishedAt: started + JOB_LEASE_MS + 1,
   }
-  repo.list.mockResolvedValueOnce([
-    { taskId: first, ...done, id: 'earlier', queuedAt: now - 200 },
-    { taskId: second, ...done },
-  ])
-  expect((await listBackgroundTasks(repo, now)).find(({ id }) => id === first)?.run).toEqual(done)
+  expect((await task('check-service-health'))?.runs).toEqual([expect.objectContaining(takenOver)])
+
+  // The stalled worker comes back after all: what it would store about the run is dropped.
+  resume()
+  await stalled
+  expect((await task('check-service-health'))?.runs).toEqual([expect.objectContaining(takenOver)])
 })
 
 const METADATA_STEPS = [
@@ -206,78 +223,71 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
   it('skips every step that reads AirMeta until the cooldown ends, then runs them again', async () => {
     const settings = { siteSettings: createMemorySiteSettings() }
     let now = Date.UTC(2026, 11, 5, 8)
-    const gate = metadataCooldownGate(settings, () => now)
+    const { deps, execute, handlers, task } = fixture(metadataCooldownGate(settings, () => now))
     // The steps that would read AirMeta, as the requests they would send it.
     const airMetaReads: string[] = []
-    const execute = vi.fn(async (step: string) => {
+    execute.mockImplementation(async (step: string) => {
       if (METADATA_STEPS.includes(step)) airMetaReads.push(step)
     })
 
     await holdMetadataCooldown(settings, 60, now)
-    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
-    for (const taskId of ['refresh-library-metadata', 'sync-external-libraries', 'match-music']) {
-      const repo = repository()
-      await runManualTask(repo, execute, gate, { type: 'background_task', taskId, runId: 'run' }, trace())
-      expect(repo.finish).toHaveBeenCalledWith(taskId, 'run', 'running', expect.any(Number), {
-        status: 'deferred',
-        failure: null,
-      })
-    }
+    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(deps, handlers, cadence, () => now)
     expect(airMetaReads).toEqual([])
     // Work that does not read AirMeta goes on.
     expect(execute).toHaveBeenCalledWith('probe-indexers', 'frequent', expect.any(Object))
-    expect(execute).toHaveBeenCalledWith('recover-connector-syncs', 'manual', expect.any(Object))
+    expect(execute).toHaveBeenCalledWith('recover-connector-syncs', 'maintenance', expect.any(Object))
+    // A run that skipped steps waits for the cooldown to end, and holds its task until then.
+    for (const taskId of ['refresh-library-metadata', 'sync-external-libraries', 'match-music']) {
+      expect((await task(taskId, now))?.run).toMatchObject({ status: 'deferred', failure: null, finishedAt: null })
+      expect(await queueBackgroundTask(deps, taskId, now)).toEqual({ kind: 'busy' })
+    }
+    expect(deps.jobQueue.sent).toContainEqual({
+      jobId: (await task('refresh-library-metadata', now))?.run?.id,
+      delaySeconds: 60,
+    })
 
-    now += 60_000
-    for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(repository(), execute, gate, cadence)
+    // A pass within the minute still reads nothing.
+    now += 30_000
+    await runCronTasks(deps, handlers, 'frequent', () => now)
+    expect(airMetaReads).toEqual([])
+
+    now += 30_000
+    await runCronTasks(deps, handlers, 'frequent', () => now)
     expect(new Set(airMetaReads)).toEqual(new Set(METADATA_STEPS))
+    expect((await task('refresh-library-metadata', now))?.run).toMatchObject({ status: 'succeeded' })
   })
 
   it('revisits a deferred maintenance task on the next frequent pass', async () => {
-    const repo = repository()
-    const now = Date.now()
-    repo.list.mockResolvedValue([
-      {
-        taskId: 'refresh-library-metadata',
-        id: 'previous',
-        status: 'deferred',
-        trigger: 'scheduled',
-        queuedAt: now - 30 * 60_000,
-        startedAt: now - 30 * 60_000,
-        finishedAt: now - 29 * 60_000,
-        failure: null,
-      },
-    ])
-    const execute = vi.fn()
-    await runCronTasks(repo, execute, idle, 'frequent')
+    let busy = true
+    const { deps, execute, handlers } = fixture({
+      until: async () => (busy ? Date.now() + 60_000 : null),
+      note: async () => false,
+    })
+    await runCronTasks(deps, handlers, 'maintenance')
+    expect(execute).not.toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.any(Object))
+
+    busy = false
+    execute.mockClear()
+    await runCronTasks(deps, handlers, 'frequent', () => Date.now() + 60_000)
     expect(execute).toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.any(Object))
-    expect(execute).not.toHaveBeenCalledWith('sync-connectors', 'maintenance', expect.any(Object))
+    // A maintenance task that finished is not run again by the frequent pass.
+    expect(execute).not.toHaveBeenCalledWith('refresh-zpan-sessions', 'maintenance', expect.any(Object))
   })
 
   it('stops reading AirMeta for the rest of a run once a step is told it is busy', async () => {
     const settings = { siteSettings: createMemorySiteSettings() }
     const now = Date.UTC(2026, 11, 5, 8)
     const gate = metadataCooldownGate(settings, () => now)
-    const execute = vi.fn(async (step: string) => {
+    const { deps, execute, handlers, steps, task } = fixture(gate)
+    execute.mockImplementation(async (step: string) => {
       if (step === 'backfill-media-files') throw new MetadataBusyError(120)
     })
-    const repo = repository()
-    await runManualTask(
-      repo,
-      execute,
-      gate,
-      { type: 'background_task', taskId: 'repair-library-index', runId: 'run' },
-      trace(),
-    )
-    expect(execute.mock.calls.map(([step]) => step)).toEqual(['backfill-media-files', 'recover-storage-scans'])
+    const accepted = await queueBackgroundTask(deps, 'repair-library-index', now)
+    if (accepted.kind !== 'accepted') throw new Error('The run was not accepted.')
+    await runJob(deps, accepted.run.id, handlers, () => now)
+    expect(steps()).toEqual(['backfill-media-files', 'recover-storage-scans'])
     expect(await gate.until()).toBe(now + 120_000)
-    expect(repo.finish).toHaveBeenCalledWith('repair-library-index', 'run', 'running', expect.any(Number), {
-      status: 'deferred',
-      failure: null,
-    })
+    expect((await task('repair-library-index', now))?.run).toMatchObject({ status: 'deferred', failure: null })
+    expect(deps.jobsRepo.rows.get(accepted.run.id)).toMatchObject({ status: 'queued', runAfter: now + 120_000 })
   })
 })
-
-function trace() {
-  return continueTrace({})
-}

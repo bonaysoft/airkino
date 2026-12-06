@@ -89,7 +89,7 @@ export async function refreshReadingCards(
   if (!repo || !rows.length) return
   const now = Date.now()
   if (await metadataCooldownUntil(deps, now)) return
-  const release = await claimMetadataRead(deps.dispatchLanesRepo, 'reading-cards')
+  const release = await claimMetadataRead(deps.leases, 'reading-cards')
   if (!release) return
   try {
     const selected = rows.slice(0, MAX_REFRESH)

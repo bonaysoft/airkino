@@ -22,8 +22,15 @@ test('an administrator runs a task and sees its result [spec: admin/background-t
   await expect(task.getByText('Every 30 min', { exact: false })).toBeVisible()
   await task.getByRole('button', { name: 'Run now: Check service health' }).click()
 
-  await expect(task.getByText('Succeeded')).toBeVisible({ timeout: 15_000 })
-  await expect(task.getByText('Manual', { exact: false })).toBeVisible()
+  const status = task.getByText('Succeeded', { exact: true }).first()
+  await expect(status).toBeVisible({ timeout: 15_000 })
+  await expect(task.getByText('Manual', { exact: false }).first()).toBeVisible()
   await page.reload()
-  await expect(task.getByText('Succeeded')).toBeVisible()
+  await expect(status).toBeVisible()
+
+  // Each run is kept, so a second run joins the first in the task's recent runs.
+  await task.getByRole('button', { name: 'Run now: Check service health' }).click()
+  await expect(task.getByRole('button', { name: 'Run now: Check service health' })).toBeEnabled({ timeout: 15_000 })
+  await task.getByText('Recent runs').click()
+  await expect(task.getByRole('list', { name: 'Recent runs' }).getByRole('listitem')).toHaveCount(2)
 })

@@ -112,19 +112,14 @@ export async function submitConnectorChallengeResponse(
 async function withLoginLease<T>(deps: Deps, attemptId: string, work: () => Promise<T>): Promise<T> {
   const laneKey = `connector-login:${attemptId}`
   const owner = crypto.randomUUID()
-  const now = new Date()
-  const lease = await deps.dispatchLanesRepo.acquire(
-    laneKey,
-    owner,
-    now.toISOString(),
-    new Date(now.getTime() + 60_000).toISOString(),
-  )
-  if (!lease.acquired) throw new ResourceConflictError('The login attempt is already being updated.')
+  const now = Date.now()
+  if (!(await deps.leases.acquire(laneKey, owner, now, now + 60_000))) {
+    throw new ResourceConflictError('The login attempt is already being updated.')
+  }
   try {
     return await work()
   } finally {
-    const releasedAt = new Date().toISOString()
-    await deps.dispatchLanesRepo.release(laneKey, owner, releasedAt, releasedAt)
+    await deps.leases.release(laneKey, owner, Date.now())
   }
 }
 

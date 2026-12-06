@@ -5,7 +5,6 @@ import type { ArchivedFile } from '@server/domain/media-file'
 import type { AlbumTrack } from '@server/domain/music-file'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { SourceTarget, SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
-import type { BackgroundTaskRun } from '@shared/background-tasks'
 import type { RejectionSummary } from '@shared/fulfilment-rules'
 import type { CloudAccount, CloudLicense, CloudLinks, CloudRegistrationKey, CloudService } from '@shared/settings'
 import type {
@@ -17,7 +16,6 @@ import type {
   ConnectorKind,
   ConnectorLoginPurpose,
   ConnectorStatus,
-  ConnectorSyncJobStatus,
   ConnectorSyncResult,
   CreateDownloadInput,
   DownloaderInput,
@@ -68,7 +66,6 @@ import type {
   StorageScanFileMatch,
   StorageScanFileMedia,
   StorageScanFileStatus,
-  StorageScanStatus,
   SubscriptionMode,
   SubscriptionScope,
   SubscriptionSubject,
@@ -694,12 +691,6 @@ export interface NodeProofVerifier {
   verify(proof: string | undefined, request: { method: string; url: string }): Promise<NodeProof>
 }
 
-/** Remembers each accepted DPoP proof until it expires, so none is accepted twice. */
-export interface ProofReplayRepo {
-  /** False when this issuer already accepted the proof's jti for this key. */
-  record(issuer: string, proofJti: string, keyThumbprint: string, expiresAt: string, now: string): Promise<boolean>
-}
-
 export class InvalidNodeProofError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options)
@@ -898,34 +889,6 @@ export interface MusicSourcesRepo {
   delete(id: string, now: number): Promise<boolean>
 }
 
-export interface ConnectorSyncJobRecord {
-  id: string
-  userId: string
-  connectorId: string
-  idempotencyKey: string
-  requestHash: string
-  status: ConnectorSyncJobStatus
-  result: ConnectorSyncResult | null
-  error: string | null
-  leaseOwner: string | null
-  leaseExpiresAt: string | null
-  createdAt: string
-  startedAt: string | null
-  completedAt: string | null
-}
-
-export interface ConnectorSyncJobsRepo {
-  findByIdempotency(userId: string, key: string): Promise<ConnectorSyncJobRecord | null>
-  listQueued(limit: number): Promise<ConnectorSyncJobRecord[]>
-  create(record: ConnectorSyncJobRecord): Promise<boolean>
-  get(userId: string, id: string): Promise<ConnectorSyncJobRecord | null>
-  claim(id: string, leaseOwner: string, now: string, leaseExpiresAt: string): Promise<boolean>
-  renew(id: string, leaseOwner: string, now: string, leaseExpiresAt: string): Promise<boolean>
-  requeue(id: string, leaseOwner: string): Promise<void>
-  complete(id: string, leaseOwner: string, result: ConnectorSyncResult, completedAt: string): Promise<boolean>
-  fail(id: string, leaseOwner: string, error: string, completedAt: string): Promise<boolean>
-}
-
 export interface MusicCollectionRecord extends MusicCollectionSummary {
   userId: string
   connectorId: string | null
@@ -1082,30 +1045,8 @@ export interface MusicDownloadKeyRecord {
   createdAt: string
 }
 
-export interface DispatchLaneRecord {
-  key: string
-  leaseOwner: string | null
-  leaseExpiresAt: string | null
-  nextAllowedAt: string | null
-  updatedAt: string
-}
-
-export interface DispatchLanesRepo {
-  acquire(
-    key: string,
-    owner: string,
-    acquiredAt: string,
-    leaseExpiresAt: string,
-  ): Promise<{ lane: DispatchLaneRecord; acquired: boolean }>
-  release(key: string, owner: string, nextAllowedAt: string, releasedAt: string): Promise<void>
-}
-
 export interface DownloadReconciliationQueue {
   enqueue(input: { userId: string; downloadId: string }, delaySeconds?: number): Promise<void>
-}
-
-export interface ConnectorSyncQueue {
-  enqueue(input: { userId: string; connectorId: string; jobId: string }): Promise<void>
 }
 
 export interface MusicDownloadKeysRepo {
@@ -2107,47 +2048,6 @@ export interface PlaylistsRepo {
   findTitleItems(title: PlaylistTitle): Promise<string[]>
 }
 
-export interface StorageScanRecord {
-  id: string
-  storageId: string
-  requestedByUserId: string | null
-  path: string
-  collectionType: StorageScanCollectionType
-  status: StorageScanStatus
-  cursor: string | null
-  addedCount: number
-  updatedCount: number
-  failedCount: number
-  unidentifiedCount: number
-  lastError: string | null
-  finishedAt: number | null
-  createdAt: number
-  updatedAt: number
-}
-
-export type StorageScanPatch = Pick<
-  StorageScanRecord,
-  | 'status'
-  | 'cursor'
-  | 'addedCount'
-  | 'updatedCount'
-  | 'failedCount'
-  | 'unidentifiedCount'
-  | 'lastError'
-  | 'finishedAt'
-  | 'updatedAt'
->
-
-export interface StorageScansRepo {
-  create(record: StorageScanRecord): Promise<void>
-  get(id: string): Promise<StorageScanRecord | null>
-  list(input: { page: number; pageSize: number }): Promise<{ items: StorageScanRecord[]; total: number }>
-  /** Writes the patch when the scan is unchanged since `expectedUpdatedAt`; null when it changed. */
-  update(id: string, expectedUpdatedAt: number, patch: StorageScanPatch): Promise<StorageScanRecord | null>
-  /** Queued or running scans last changed before `before`, oldest first. */
-  listStalled(before: number, limit: number): Promise<StorageScanRecord[]>
-}
-
 export interface StorageScanFileRecord {
   id: string
   scanId: string
@@ -2169,7 +2069,7 @@ export interface StorageScanFileRecord {
   updatedAt: number
 }
 
-export interface StorageScanFilesRepo {
+export interface UnidentifiedFilesRepo {
   /**
    * Records an unidentified file a scan found. A file already recorded keeps its id; an
    * unidentified one takes the new scan's details, a skipped or matched one is left alone.
@@ -2184,10 +2084,6 @@ export interface StorageScanFilesRepo {
     id: string,
     patch: { status: 'matched' | 'skipped'; match: StorageScanFileMatch | null; updatedAt: number },
   ): Promise<boolean>
-}
-
-export interface StorageScanQueue {
-  enqueue(input: { scanId: string }): Promise<void>
 }
 
 // ─── Play state (the built-in Jellyfin server's, shared with every Jellyfin client) ───
@@ -2563,23 +2459,6 @@ export interface TraktGateway {
   /** The account's username and display name. */
   account(accessToken: string): Promise<{ username: string; name: string; avatarUrl: string | null }>
   library(accessToken: string): Promise<TraktLibrary>
-}
-
-export interface BackgroundTasksRepo {
-  list(): Promise<(BackgroundTaskRun & { taskId: string })[]>
-  claim(taskId: string, run: BackgroundTaskRun, staleBefore: number, previousRunId?: string): Promise<boolean>
-  start(taskId: string, runId: string, now: number, staleBefore: number): Promise<boolean>
-  finish(
-    taskId: string,
-    runId: string,
-    expected: 'queued' | 'running',
-    finishedAt: number,
-    outcome: { status: 'succeeded' | 'failed' | 'deferred'; failure: BackgroundTaskRun['failure'] },
-  ): Promise<void>
-}
-
-export interface BackgroundTaskQueue {
-  enqueue(taskId: string, runId: string): Promise<void>
 }
 
 export interface ReadingCardRecord {

@@ -1,10 +1,11 @@
 import { createExecutionContext, env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { jobHandlers } from '@server/job-handlers'
+import { runJob } from '@server/modules/platform'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { reconcileCollections } from '@server/usecases/collections'
 import { backfillMediaFiles } from '@server/usecases/media-files'
-import { processStorageScan } from '@server/usecases/storage-scans'
 import { searchSubtitles } from '@server/usecases/subtitles'
 import worker from '@server/worker'
 import type { CreatedAppPassword } from '@shared/identity'
@@ -39,6 +40,17 @@ const testEnv = {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+/** Runs a storage scan's job page by page, as the queue consumer does, until it finishes. */
+async function runStorageScan(jobId: string) {
+  const deps = createDeps(testEnv)
+  for (let page = 0; page < 20; page += 1) {
+    await runJob(deps, jobId, jobHandlers(testEnv, deps))
+    const job = await deps.jobsRepo.get(jobId)
+    if (job?.status !== 'queued') return
+  }
+  throw new Error('The storage scan did not finish.')
+}
 
 function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
@@ -667,9 +679,7 @@ describe('built-in Jellyfin server', () => {
     expect(created.status).toBe(201)
     const scan = (await created.json()) as StorageScan
     expect(scan).toMatchObject({ path: 'Uploads/Movies', status: 'queued' })
-    while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
-      // One page per call, as the queue consumer does.
-    }
+    await runStorageScan(scan.id)
     const finished = (await (
       await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
     ).json()) as StorageScan
@@ -708,9 +718,7 @@ describe('built-in Jellyfin server', () => {
         { ...testEnv, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } },
       )
       const scan = (await created.json()) as StorageScan
-      while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
-        // One page per call, as the queue consumer does.
-      }
+      await runStorageScan(scan.id)
       return (await (
         await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
       ).json()) as StorageScan
@@ -867,9 +875,7 @@ describe('built-in Jellyfin server', () => {
       body: JSON.stringify({ storageId: drive.id, path: 'Movies', collectionType: 'movies' }),
     })
     const scan = (await created.json()) as StorageScan
-    while (await processStorageScan(createDeps(testEnv), CREDENTIALS_SECRET, scan.id)) {
-      // One page per call, as the queue consumer does.
-    }
+    await runStorageScan(scan.id)
 
     const appPassword = await createAppPassword(instance.admin.cookie)
     const client = jellyfinClient('drive-tv')

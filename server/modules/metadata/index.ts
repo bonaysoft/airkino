@@ -23,6 +23,7 @@ export {
   metadataCooldownGate,
   metadataCooldownUntil,
   noteMetadataBusy,
+  whileMetadataIdle,
 } from './usecases/cooldown'
 export {
   getAppRuntimeConfig,

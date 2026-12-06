@@ -44,10 +44,14 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** Runs the queued messages of one type through the Worker's queue handler. */
-async function drain(type: string) {
-  const messages = sent.filter((message) => message.type === type)
-  sent.splice(0, sent.length, ...sent.filter((message) => message.type !== type))
+/** Runs the queued messages for jobs of one kind through the Worker's queue handler. */
+async function drain(kind: string) {
+  const ofKind = async (message: (typeof sent)[number]) =>
+    message.type === 'job' &&
+    (await env.DB.prepare('SELECT kind FROM jobs WHERE id = ?').bind(message.jobId).first('kind')) === kind
+  const matches = await Promise.all(sent.map(ofKind))
+  const messages = sent.filter((_, index) => matches[index])
+  sent.splice(0, sent.length, ...sent.filter((_, index) => !matches[index]))
   for (const body of messages) {
     await worker.queue(
       { messages: [{ body, ack: vi.fn(), retry: vi.fn() }] } as unknown as MessageBatch<never>,

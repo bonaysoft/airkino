@@ -1,6 +1,7 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
 import { ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryJobsRepo } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ConnectorPolicyUnsupportedError,
@@ -31,6 +32,7 @@ function traktDeps(trakt: Partial<TraktGateway> | null, library: TraktLibrary = 
   const connectors = new Map<string, ConnectorRecord>()
   const saved = new Map<string, LibraryRecord>()
   const syncs: string[] = []
+  const jobsRepo = createMemoryJobsRepo()
   const polls: TraktDevicePoll[] = []
   const gateway: TraktGateway = {
     startDeviceLogin: async () => ({
@@ -102,11 +104,11 @@ function traktDeps(trakt: Partial<TraktGateway> | null, library: TraktLibrary = 
       },
       markSynced: async () => {},
     },
-    connectorSyncJobsRepo: {
-      findByIdempotency: async () => null,
-      create: async () => true,
+    jobsRepo,
+    jobQueue: {
+      send: async (jobId: string) =>
+        void syncs.push((jobsRepo.rows.get(jobId)?.payload as { connectorId: string }).connectorId),
     },
-    connectorSyncQueue: { enqueue: async (input: { connectorId: string }) => void syncs.push(input.connectorId) },
     importItemsRepo: {
       count: async () => ({ saved: 3, watched: 4 }),
       list: async () => new Map(),

@@ -12,6 +12,11 @@ function isActive(task: BackgroundTask) {
   return task.run?.status === 'running' || task.run?.status === 'queued'
 }
 
+/** A run that waits for AirMeta's cooldown holds the task as one that is queued does. */
+function isUnfinished(task: BackgroundTask) {
+  return isActive(task) || task.run?.status === 'deferred'
+}
+
 export function BackgroundTasksPage() {
   const { t } = useTranslation()
   const tasks = useQuery({
@@ -99,6 +104,25 @@ function TaskRow({ task }: { task: BackgroundTask }) {
           </p>
         )}
         {run?.failure && <p className="mt-1 text-ink-2">{t(`backgroundTaskFailure_${run.failure}`)}</p>}
+        {task.runs.length > 1 && (
+          <details className="mt-2 text-ink-2">
+            <summary className="cursor-pointer font-medium text-ink-3">{t('backgroundTaskRecentRuns')}</summary>
+            <ul className="mt-1 space-y-0.5" aria-label={t('backgroundTaskRecentRuns')}>
+              {task.runs.map((item) => {
+                const at = item.startedAt ?? item.queuedAt
+                return (
+                  <li key={item.id}>
+                    <time dateTime={new Date(at).toISOString()}>{date.format(at)}</time>
+                    {' · '}
+                    {t(`backgroundTaskTrigger_${item.trigger}`)}
+                    {' · '}
+                    {t(`backgroundTaskStatus_${item.status}`)}
+                  </li>
+                )
+              })}
+            </ul>
+          </details>
+        )}
         {submit.isError && (
           <p className="mt-1 text-ink-2" role="alert">
             {submitMessage}
@@ -110,7 +134,7 @@ function TaskRow({ task }: { task: BackgroundTask }) {
           type="button"
           className={`${adminButtonClass} col-start-2 row-start-1 justify-self-end lg:col-start-4`}
           aria-label={t('backgroundTaskRunNamed', { name })}
-          disabled={submit.isPending || isActive(task)}
+          disabled={submit.isPending || isUnfinished(task)}
           onClick={() => submit.mutate()}
         >
           {submit.isPending ? <LoaderCircle className="animate-spin" /> : <Play />}

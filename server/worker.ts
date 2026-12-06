@@ -1,38 +1,27 @@
 import { app } from '@server/app'
-import { backgroundTaskAction } from '@server/background-task-actions'
-import { createDeps, resolveRuntimeEnv, storageCredentialsSecret } from '@server/composition'
+import { createDeps, resolveRuntimeEnv } from '@server/composition'
 import { DownloaderHub } from '@server/durable-objects/downloader-hub'
 import { LiveHub } from '@server/durable-objects/live-hub'
 import type { Env, RawEnv } from '@server/env'
 import { isJellyfinPath, jellyfinApp, jellyfinWebResponse } from '@server/http/jellyfin'
-import { metadataCooldownGate, metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
+import { jobHandlers } from '@server/job-handlers'
+import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import { deliverNotification, type NotificationDeliveryMessage } from '@server/modules/notifications'
+import { type JobMessage, runJob } from '@server/modules/platform'
 import { continueTrace } from '@server/observability/trace'
-import {
-  type BackgroundTaskMessage,
-  FREQUENT_CRON,
-  runCronTasks,
-  runManualTask,
-} from '@server/usecases/background-tasks'
-import { reconcileCollections } from '@server/usecases/collections'
+import { FREQUENT_CRON, runCronTasks } from '@server/usecases/background-tasks'
 import { type ConnectorLoginPollMessage, processConnectorLoginPoll } from '@server/usecases/connector-auth'
-import { type ConnectorSyncMessage, processConnectorSyncJob } from '@server/usecases/connectors'
 import { type DownloadReconciliationMessage, processDownloadReconciliation } from '@server/usecases/downloads'
-import { type ImportListSyncMessage, syncImportList } from '@server/usecases/import-lists'
 import { fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
-import { processStorageScan, type StorageScanMessage } from '@server/usecases/storage-scans'
 
 export { DownloaderHub, LiveHub }
 
 type QueueMessage =
-  | ConnectorSyncMessage
+  | JobMessage
   | DownloadReconciliationMessage
   | ConnectorLoginPollMessage
-  | StorageScanMessage
   | RequestFulfilmentMessage
   | NotificationDeliveryMessage
-  | ImportListSyncMessage
-  | BackgroundTaskMessage
 
 export default {
   async fetch(request: Request, env: RawEnv, ctx: ExecutionContext): Promise<Response> {
@@ -59,12 +48,7 @@ export default {
         if (!env) return
         const deps = createDeps(env)
         const frequent = controller.cron === FREQUENT_CRON
-        return runCronTasks(
-          deps.backgroundTasksRepo,
-          backgroundTaskAction(env),
-          metadataCooldownGate(deps),
-          frequent ? 'frequent' : 'maintenance',
-        )
+        return runCronTasks(deps, jobHandlers(env, deps), frequent ? 'frequent' : 'maintenance')
       }),
     )
   },
@@ -77,18 +61,26 @@ export default {
     for (const message of batch.messages) {
       const trace = continueTrace(message.body)
       const tracedDeps = createDeps(env, trace, ctx && ((work) => ctx.waitUntil(work())))
-      if (readsMetadata(message.body) && (await deferWhileMetadataBusy(env, tracedDeps, message))) continue
-      if ('type' in message.body && message.body.type === 'background_task') {
-        await runManualTask(
-          tracedDeps.backgroundTasksRepo,
-          backgroundTaskAction(env),
-          metadataCooldownGate(tracedDeps),
-          message.body,
-          trace,
-        )
-        message.ack()
+      if (message.body.type === 'job') {
+        try {
+          await runJob(tracedDeps, message.body.jobId, jobHandlers(env, tracedDeps, trace))
+          message.ack()
+        } catch (error) {
+          // The job's own state could not be read or written; the queue delivers the message again.
+          console.error(
+            JSON.stringify({
+              event: 'job.run.failed',
+              jobId: message.body.jobId,
+              errorClass: error instanceof Error ? error.name : 'UnknownError',
+              traceId: trace.traceId,
+              spanId: trace.spanId,
+            }),
+          )
+          message.retry({ delaySeconds: 60 })
+        }
         continue
       }
+      if (readsMetadata(message.body) && (await deferWhileMetadataBusy(env, tracedDeps, message))) continue
       if ('type' in message.body && message.body.type === 'connector_login_poll') {
         const delay = await processConnectorLoginPoll(tracedDeps, env, message.body)
         if (delay)
@@ -137,66 +129,6 @@ export default {
         }
         continue
       }
-      if ('type' in message.body && message.body.type === 'import_list_sync') {
-        try {
-          // A long Letterboxd list is looked up over several runs.
-          const more = await syncImportList(tracedDeps, env, message.body.userId, message.body.listId)
-          if (more)
-            await tracedDeps.importListSyncQueue.enqueue(
-              { userId: message.body.userId, listId: message.body.listId },
-              5,
-            )
-          message.ack()
-        } catch (error) {
-          if (await deferWhileMetadataBusy(env, tracedDeps, message, error)) continue
-          console.error(
-            JSON.stringify({
-              event: 'import_list.sync.failed',
-              listId: message.body.listId,
-              errorClass: error instanceof Error ? error.name : 'UnknownError',
-              traceId: trace.traceId,
-              spanId: trace.spanId,
-            }),
-          )
-          message.retry({ delaySeconds: 300 })
-        }
-        continue
-      }
-      if ('type' in message.body && message.body.type === 'storage_scan') {
-        try {
-          const more = await processStorageScan(tracedDeps, storageCredentialsSecret(env), message.body.scanId)
-          if (more) await tracedDeps.storageScanQueue.enqueue({ scanId: message.body.scanId })
-          // A finished scan can bring whole film series at once.
-          else {
-            try {
-              await reconcileCollections(tracedDeps, { onlyWhenChanged: true })
-            } catch (error) {
-              console.error(
-                JSON.stringify({
-                  event: 'collections.rebuild.failed',
-                  errorClass: error instanceof Error ? error.name : 'UnknownError',
-                  traceId: trace.traceId,
-                  spanId: trace.spanId,
-                }),
-              )
-            }
-          }
-          message.ack()
-        } catch (error) {
-          if (await deferWhileMetadataBusy(env, tracedDeps, message, error)) continue
-          console.error(
-            JSON.stringify({
-              event: 'storage.scan.failed',
-              scanId: message.body.scanId,
-              errorClass: error instanceof Error ? error.name : 'UnknownError',
-              traceId: trace.traceId,
-              spanId: trace.spanId,
-            }),
-          )
-          message.retry({ delaySeconds: 60 })
-        }
-        continue
-      }
       if (isDownloadReconciliationMessage(message.body)) {
         try {
           const delaySeconds = await processDownloadReconciliation(tracedDeps, env, message.body)
@@ -221,27 +153,7 @@ export default {
         }
         continue
       }
-      if (isConnectorSyncMessage(message.body)) {
-        try {
-          const retryAfterSeconds = await processConnectorSyncJob(tracedDeps, env, message.body)
-          if (retryAfterSeconds) message.retry({ delaySeconds: retryAfterSeconds })
-          else message.ack()
-        } catch (error) {
-          if (await deferWhileMetadataBusy(env, tracedDeps, message, error)) continue
-          console.error(
-            JSON.stringify({
-              event: 'connector.sync.job.failed',
-              jobId: message.body.jobId,
-              errorClass: error instanceof Error ? error.name : 'UnknownError',
-              traceId: trace.traceId,
-              spanId: trace.spanId,
-            }),
-          )
-          message.retry({ delaySeconds: 60 })
-        }
-        continue
-      }
-      // A wake-up of a music download lane, which ADR 0016 removed, has nothing left to do.
+      // A message of a kind an earlier release sent has nothing left to do.
       message.ack()
     }
   },
@@ -259,7 +171,7 @@ async function resolveBackgroundEnv(rawEnv: RawEnv): Promise<Env | undefined> {
 }
 
 // The messages whose work reads AirMeta.
-const METADATA_MESSAGES = new Set<string>(['request_fulfilment', 'import_list_sync', 'storage_scan', 'connector_sync'])
+const METADATA_MESSAGES = new Set<string>(['request_fulfilment'])
 
 function readsMetadata(message: QueueMessage) {
   return 'type' in message && METADATA_MESSAGES.has(message.type)
@@ -295,10 +207,6 @@ async function deferWhileMetadataBusy(
     message.retry({ delaySeconds })
   }
   return true
-}
-
-function isConnectorSyncMessage(message: QueueMessage): message is ConnectorSyncMessage {
-  return 'type' in message && message.type === 'connector_sync'
 }
 
 function isDownloadReconciliationMessage(message: QueueMessage): message is DownloadReconciliationMessage {

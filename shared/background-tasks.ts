@@ -25,7 +25,9 @@ export const backgroundTaskCollectionSchema = z.object({
       area: z.enum(BACKGROUND_TASK_AREAS),
       canRunManually: z.boolean(),
       schedules: z.array(z.object({ intervalMinutes: z.int().positive(), nextAt: epochMillis })).min(1),
+      // The run to show as the task's state, and its latest runs, newest first.
       run: backgroundTaskRunSchema.nullable(),
+      runs: z.array(backgroundTaskRunSchema),
     }),
   ),
 })

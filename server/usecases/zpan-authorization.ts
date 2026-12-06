@@ -158,7 +158,7 @@ const pendingRefreshes = new Map<string, Promise<string>>()
 
 /** The session that hands the ZPan gateway an access token for a storage. */
 export function createZpanSession(
-  deps: Pick<Deps, 'zpanOAuth' | 'storagesRepo' | 'dispatchLanesRepo'>,
+  deps: Pick<Deps, 'zpanOAuth' | 'storagesRepo' | 'leases'>,
   secret: string,
   storageId: string,
   credentials: StorageCredentialsInput,
@@ -184,7 +184,7 @@ export function createZpanSession(
 
 /** Keeps every ZPan storage's refresh token from lapsing while nothing uses the storage. */
 export async function refreshZpanSessions(
-  deps: Pick<Deps, 'zpanOAuth' | 'storagesRepo' | 'dispatchLanesRepo'>,
+  deps: Pick<Deps, 'zpanOAuth' | 'storagesRepo' | 'leases'>,
   secret: string,
 ): Promise<void> {
   if (!deps.storagesRepo || !deps.zpanOAuth) return
@@ -211,7 +211,7 @@ export async function refreshZpanSessions(
  * isolate may have rotated it.
  */
 async function refreshZpanSession(
-  deps: Pick<Deps, 'zpanOAuth' | 'storagesRepo' | 'dispatchLanesRepo'>,
+  deps: Pick<Deps, 'zpanOAuth' | 'storagesRepo' | 'leases'>,
   secret: string,
   storageId: string,
 ): Promise<string> {
@@ -222,13 +222,7 @@ async function refreshZpanSession(
   for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt += 1) {
     const owner = crypto.randomUUID()
     const startedAt = Date.now()
-    const lease = await deps.dispatchLanesRepo.acquire(
-      laneKey,
-      owner,
-      new Date(startedAt).toISOString(),
-      new Date(startedAt + REFRESH_LEASE_MS).toISOString(),
-    )
-    if (!lease.acquired) {
+    if (!(await deps.leases.acquire(laneKey, owner, startedAt, startedAt + REFRESH_LEASE_MS))) {
       await new Promise((resolve) => setTimeout(resolve, REFRESH_WAIT_MS))
       continue
     }
@@ -262,8 +256,7 @@ async function refreshZpanSession(
       })
       return tokens.accessToken
     } finally {
-      const releasedAt = new Date().toISOString()
-      await deps.dispatchLanesRepo.release(laneKey, owner, releasedAt, releasedAt)
+      await deps.leases.release(laneKey, owner, Date.now())
     }
   }
   throw new ZpanAuthorizationError('Another request is still refreshing the ZPan session; try again shortly.')

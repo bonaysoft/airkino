@@ -4,7 +4,7 @@ import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import type { MediaFileRecord, StorageScanFileRecord, StorageScanFilesRepo } from './ports'
+import type { MediaFileRecord, StorageScanFileRecord, UnidentifiedFilesRepo } from './ports'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from './scan-matches'
 
 function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFileRecord {
@@ -32,7 +32,7 @@ function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFi
 
 function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []) {
   const rows = new Map(files.map((file) => [file.id, file]))
-  const repo: StorageScanFilesRepo = {
+  const repo: UnidentifiedFilesRepo = {
     record: vi.fn(async () => true),
     get: async (id) => rows.get(id) ?? null,
     list: vi.fn(async ({ status }) => [...rows.values()].filter((file) => file.status === status)),
@@ -55,7 +55,7 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
   const deps = {
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
-    storageScanFilesRepo: repo,
+    unidentifiedFilesRepo: repo,
     mediaServerCatalog: catalog,
     mediaProvider: provider,
     mediaFilesRepo: {

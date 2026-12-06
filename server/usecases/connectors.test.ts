@@ -1,17 +1,28 @@
 import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
-import { createMemoryUserSettings, hashSecret } from '@server/modules/identity'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { metadataCooldownGate, whileMetadataIdle } from '@server/modules/metadata'
+import {
+  createMemoryJobQueue,
+  createMemoryJobsRepo,
+  createMemoryLeases,
+  createMemorySiteSettings,
+  enqueueJob,
+  type JobHandlers,
+  recoverJobs,
+  runJob,
+} from '@server/modules/platform'
 import type { MediaSearchItem, MusicCollectionSummary } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  ConnectorSyncIdempotencyConflictError,
+  ConnectorSyncQueueError,
   deleteConnector,
   enqueueConnectorSync,
   getConnectorPlaylistSelection,
   getConnectorSyncJob,
-  processConnectorSyncJob,
-  recoverQueuedConnectorSyncJobs,
+  runConnectorSyncJob,
   saveConnectorPlaylistSelection,
   syncConnector,
   syncEnabledConnectors,
@@ -20,7 +31,6 @@ import {
 import type { Deps } from './deps'
 import type {
   ConnectorRecord,
-  ConnectorSyncJobRecord,
   ImportedLibraryEntry,
   ImportRefCache,
   ImportRefResolution,
@@ -313,13 +323,7 @@ describe('syncConnector', () => {
       [{ sourceId: 'd1', status: 'wish', title: 'Film', aliases: [], year: '2020', markedAt: null }],
       { Film: [mediaItem(22, 'Film')] },
     )
-    deps.dispatchLanesRepo = {
-      acquire: vi.fn(async (key: string, leaseOwner: string, updatedAt: string, leaseExpiresAt: string) => ({
-        acquired: false,
-        lane: { key, leaseOwner, updatedAt, leaseExpiresAt, nextAllowedAt: null },
-      })),
-      release: vi.fn(),
-    }
+    deps.leases = { ...createMemoryLeases(), acquire: vi.fn(async () => false) }
     await expect(syncConnector(deps, env, 'user-1', 'connector-1')).resolves.toMatchObject({ imported: 0 })
     expect(search).not.toHaveBeenCalled()
   })
@@ -715,6 +719,19 @@ describe('syncConnector', () => {
   })
 })
 
+/** The job store, the queue and the leases a sync stands on, in memory. */
+function memoryJobs() {
+  return { jobsRepo: createMemoryJobsRepo(), jobQueue: createMemoryJobQueue(), leases: createMemoryLeases() }
+}
+
+/** Runs the job as the queue consumer does, waiting out AirMeta's cooldown. */
+function runSync(deps: Deps, jobId: string) {
+  const handlers = {
+    connector_sync: whileMetadataIdle(metadataCooldownGate(deps), (job) => runConnectorSyncJob(deps, env, job)),
+  } as JobHandlers
+  return runJob(deps, jobId, handlers)
+}
+
 describe('saveConnectorPlaylistSelection', () => {
   it('reads only selected owned playlists and rejects a missing music connector', async () => {
     const deps = {
@@ -729,6 +746,7 @@ describe('saveConnectorPlaylistSelection', () => {
           { id: 'b', libraryAddedAt: null },
         ],
       },
+      ...memoryJobs(),
     } as unknown as Deps
     await expect(getConnectorPlaylistSelection(deps, 'user-1', 'connector-1')).resolves.toEqual({
       selectedPlaylistIds: ['a', 'z'],
@@ -737,18 +755,14 @@ describe('saveConnectorPlaylistSelection', () => {
     await expect(getConnectorPlaylistSelection(deps, 'user-1', 'connector-1')).rejects.toThrow(
       'Music connector was not found',
     )
-    const unlocked = {
-      ...deps,
-      dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
-    } as unknown as Deps
-    await expect(saveConnectorPlaylistSelection(unlocked, 'user-1', 'missing', [])).rejects.toThrow(
+    await expect(saveConnectorPlaylistSelection(deps, 'user-1', 'missing', [])).rejects.toThrow(
       'Music connector was not found',
     )
   })
+
   it('reuses an unchanged policy revision and creates a new sync when selection changes back', async () => {
     let connector = { ...connectorRecord, kind: 'netease' as const }
-    const jobs = new Map<string, ConnectorSyncJobRecord>()
-    const enqueue = vi.fn(async () => undefined)
+    const jobs = memoryJobs()
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
@@ -764,24 +778,16 @@ describe('saveConnectorPlaylistSelection', () => {
         setLibrarySelections: async () => undefined,
       },
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
-      connectorSyncJobsRepo: {
-        findByIdempotency: async (_user: string, key: string) => jobs.get(key) ?? null,
-        create: async (job: ConnectorSyncJobRecord) => {
-          jobs.set(job.idempotencyKey, job)
-          return true
-        },
-      },
-      connectorSyncQueue: { enqueue },
-      dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
+      ...jobs,
     } as unknown as Deps
     const first = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, ['playlist-1'])
     const repeated = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, ['playlist-1'])
     expect(repeated.syncJob.id).toBe(first.syncJob.id)
-    expect(jobs.size).toBe(1)
+    expect(jobs.jobsRepo.rows.size).toBe(1)
     await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, [])
     const restored = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, ['playlist-1'])
     expect(restored.syncJob.id).not.toBe(first.syncJob.id)
-    expect(jobs.size).toBe(3)
+    expect(jobs.jobsRepo.rows.size).toBe(3)
   })
 
   it('saves the complete selection once and queues one background sync', async () => {
@@ -802,7 +808,7 @@ describe('saveConnectorPlaylistSelection', () => {
       updatedAt: '2026-07-20T00:00:00.000Z',
     }
     const savedSelections: string[][] = []
-    const enqueue = vi.fn(async () => undefined)
+    const jobs = memoryJobs()
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
@@ -819,185 +825,127 @@ describe('saveConnectorPlaylistSelection', () => {
         },
       },
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
-      connectorSyncJobsRepo: { findByIdempotency: async () => null, create: async () => true },
-      connectorSyncQueue: { enqueue },
-      dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
+      ...jobs,
     } as never as Deps
 
-    await expect(
-      saveConnectorPlaylistSelection(deps, 'user-1', 'connector-1', ['playlist-1', 'playlist-1']),
-    ).resolves.toMatchObject({ selectedPlaylistIds: ['playlist-1'], syncJob: { status: 'queued' } })
+    const saved = await saveConnectorPlaylistSelection(deps, 'user-1', 'connector-1', ['playlist-1', 'playlist-1'])
+    expect(saved).toMatchObject({ selectedPlaylistIds: ['playlist-1'], syncJob: { status: 'queued' } })
     expect(savedSelections).toEqual([['playlist-1']])
-    expect(enqueue).toHaveBeenCalledOnce()
-    expect(enqueue).toHaveBeenCalledWith({
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      jobId: expect.any(String),
+    expect(jobs.jobQueue.sent).toEqual([{ jobId: saved.syncJob.id }])
+    expect(jobs.jobsRepo.rows.get(saved.syncJob.id)).toMatchObject({
+      kind: 'connector_sync',
+      payload: { userId: 'user-1', connectorId: 'connector-1' },
     })
   })
 
   it('rejects playlists outside the connector without saving or queuing', async () => {
     const setLibrarySelections = vi.fn()
-    const enqueue = vi.fn()
+    const jobs = memoryJobs()
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: async () => ({ ...connectorRecord, kind: 'netease' as const }) },
       musicCollectionsRepo: { listForConnector: async () => [], setLibrarySelections },
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
-      connectorSyncJobsRepo: { findByIdempotency: async () => null, create: async () => true },
-      connectorSyncQueue: { enqueue },
-      dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
+      ...jobs,
     } as never as Deps
 
     await expect(saveConnectorPlaylistSelection(deps, 'user-1', 'connector-1', ['unknown-playlist'])).rejects.toThrow(
       'Connector playlist was not found.',
     )
     expect(setLibrarySelections).not.toHaveBeenCalled()
-    expect(enqueue).not.toHaveBeenCalled()
+    expect(jobs.jobQueue.sent).toEqual([])
   })
 })
 
 describe('enqueueConnectorSync', () => {
-  it('queues an existing connector without running the sync inline', async () => {
-    const enqueue = vi.fn(async () => undefined)
+  function fixture() {
+    const jobs = memoryJobs()
+    const sync = vi.fn()
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
-      connectorsRepo: { get: async () => connectorRecord },
-      connectorSyncJobsRepo: { findByIdempotency: async () => null, create: async () => true },
-      connectorSyncQueue: { enqueue },
+      connectorsRepo: { get: async (_userId: string, id: string) => ({ ...connectorRecord, id }), markSynced: sync },
+      ...jobs,
     } as never as Deps
+    return { deps, sync, ...jobs }
+  }
+
+  it('queues an existing connector without running the sync inline', async () => {
+    const { deps, sync, jobQueue } = fixture()
 
     const job = await enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')
 
     expect(job).toMatchObject({ connectorId: 'connector-1', status: 'queued', result: null, error: null })
-    expect(enqueue).toHaveBeenCalledWith({
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      jobId: job.id,
-    })
+    expect(jobQueue.sent).toEqual([{ jobId: job.id }])
+    expect(sync).not.toHaveBeenCalled()
   })
 
-  it('leaves a durable job queued when publication outcome is uncertain', async () => {
-    const claim = vi.fn()
-    const fail = vi.fn()
-    const deps = {
-      siteSettings: createMemorySiteSettings(),
-      userSettings: createMemoryUserSettings(),
-      connectorsRepo: { get: async () => connectorRecord },
-      connectorSyncJobsRepo: {
-        findByIdempotency: async () => null,
-        create: async () => true,
-        claim,
-        fail,
-      },
-      connectorSyncQueue: { enqueue: async () => Promise.reject(new Error('Queue unavailable.')) },
-    } as never as Deps
+  it('leaves a durable job queued when publication outcome is uncertain, and wakes it when asked again', async () => {
+    const { deps, jobsRepo, jobQueue } = fixture()
+    const send = vi.spyOn(jobQueue, 'send').mockRejectedValueOnce(new Error('Queue unavailable.'))
 
-    await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).rejects.toThrow()
-    expect(claim).not.toHaveBeenCalled()
-    expect(fail).not.toHaveBeenCalled()
-  })
-
-  it('reuses an idempotent request and rejects the key for different content', async () => {
-    const existing = {
-      id: 'job-1',
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      idempotencyKey: 'request-1',
-      requestHash: await hashSecret(JSON.stringify({ connectorId: 'connector-1' })),
-      status: 'queued' as const,
-      result: null,
-      error: null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      createdAt: '2026-08-04T00:00:00.000Z',
-      startedAt: null,
-      completedAt: null,
-    }
-    const enqueue = vi.fn()
-    const deps = {
-      siteSettings: createMemorySiteSettings(),
-      userSettings: createMemoryUserSettings(),
-      connectorsRepo: { get: async (_userId: string, id: string) => ({ ...connectorRecord, id }) },
-      connectorSyncJobsRepo: { findByIdempotency: async () => existing },
-      connectorSyncQueue: { enqueue },
-    } as never as Deps
+    await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).rejects.toBeInstanceOf(
+      ConnectorSyncQueueError,
+    )
+    const [queued] = [...jobsRepo.rows.values()]
+    expect(queued).toMatchObject({ status: 'queued', attempts: 0 })
 
     await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).resolves.toMatchObject({
-      id: 'job-1',
+      id: queued.id,
     })
-    await expect(enqueueConnectorSync(deps, 'user-1', 'connector-2', 'request-1')).rejects.toThrow()
-    expect(enqueue).toHaveBeenCalledOnce()
-    expect(enqueue).toHaveBeenCalledWith({ userId: 'user-1', connectorId: 'connector-1', jobId: 'job-1' })
+    expect(send).toHaveBeenLastCalledWith(queued.id, undefined)
+    expect(jobsRepo.rows.size).toBe(1)
+  })
+
+  it('reuses an idempotent request, finished or not, and rejects the key for different content', async () => {
+    const { deps, jobsRepo, jobQueue } = fixture()
+    const first = await enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')
+
+    await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).resolves.toMatchObject({
+      id: first.id,
+    })
+    await expect(enqueueConnectorSync(deps, 'user-1', 'connector-2', 'request-1')).rejects.toBeInstanceOf(
+      ConnectorSyncIdempotencyConflictError,
+    )
+    // Another member's key of the same name is their own request.
+    await expect(enqueueConnectorSync(deps, 'user-2', 'connector-1', 'request-1')).resolves.not.toMatchObject({
+      id: first.id,
+    })
+    expect(jobQueue.sent.filter((message) => message.jobId === first.id)).toHaveLength(2)
+
+    // The sync fails here, as its connector reads nothing; the finished job still answers its key.
+    await runSync(deps, first.id)
+    jobQueue.sent.length = 0
+    await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).resolves.toMatchObject({
+      id: first.id,
+      status: 'failed',
+    })
+    expect(jobQueue.sent).toEqual([])
+    expect(jobsRepo.rows.size).toBe(2)
   })
 
   it('returns the winner when concurrent creation loses the idempotency race', async () => {
-    const requestHash = await hashSecret(JSON.stringify({ connectorId: 'connector-1' }))
-    const winner = {
-      id: 'winner-job',
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      idempotencyKey: 'request-1',
-      requestHash,
-      status: 'queued' as const,
-      result: null,
-      error: null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      createdAt: '2026-08-04T00:00:00.000Z',
-      startedAt: null,
-      completedAt: null,
-    }
-    let reads = 0
-    const deps = {
-      siteSettings: createMemorySiteSettings(),
-      userSettings: createMemoryUserSettings(),
-      connectorsRepo: { get: async () => connectorRecord },
-      connectorSyncJobsRepo: {
-        findByIdempotency: async () => (++reads === 1 ? null : winner),
-        create: async () => false,
-      },
-      connectorSyncQueue: { enqueue: vi.fn() },
-    } as never as Deps
+    const { deps, jobsRepo } = fixture()
+    const winner = await enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')
+    // The first look for the key came before the winner was stored.
+    const latest = vi.spyOn(jobsRepo, 'listRecentByKeys').mockResolvedValueOnce([])
 
     await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).resolves.toMatchObject({
-      id: 'winner-job',
+      id: winner.id,
     })
-    expect(deps.connectorSyncQueue.enqueue).toHaveBeenCalledWith({
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      jobId: 'winner-job',
-    })
+    expect(latest).toHaveBeenCalledTimes(2)
+    expect(jobsRepo.rows.size).toBe(1)
   })
 
   it('recovers the crash window after D1 commit and before queue publication', async () => {
-    const queued = {
-      id: 'orphaned-job',
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      idempotencyKey: 'request-1',
-      requestHash: 'hash',
-      status: 'queued' as const,
-      result: null,
-      error: null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      createdAt: '2026-08-04T00:00:00.000Z',
-      startedAt: null,
-      completedAt: null,
-    }
-    const enqueue = vi.fn(async () => undefined)
-    const deps = {
-      siteSettings: createMemorySiteSettings(),
-      userSettings: createMemoryUserSettings(),
-      connectorSyncJobsRepo: { listQueued: async () => [queued] },
-      connectorSyncQueue: { enqueue },
-    } as never as Deps
+    const { deps, jobsRepo, jobQueue } = fixture()
+    vi.spyOn(jobQueue, 'send').mockRejectedValueOnce(new Error('Queue unavailable.'))
+    await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).rejects.toThrow()
+    const [orphan] = [...jobsRepo.rows.values()]
 
-    await expect(recoverQueuedConnectorSyncJobs(deps)).resolves.toBe(1)
-    expect(enqueue).toHaveBeenCalledWith({ userId: 'user-1', connectorId: 'connector-1', jobId: 'orphaned-job' })
+    await expect(recoverJobs(deps, 'connector_sync', orphan.createdAt + 60 * 60_000)).resolves.toBe(1)
+    expect(jobQueue.send).toHaveBeenLastCalledWith(orphan.id, undefined)
   })
 })
 
@@ -1012,62 +960,24 @@ describe('connector sync job lifecycle', () => {
       unmatched: 0,
       requested: 0,
     }
-    let job = {
-      id: 'job-1',
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      idempotencyKey: 'request-1',
-      requestHash: 'hash',
-      status: 'queued' as 'queued' | 'completed',
-      result: null as typeof result | null,
+    const { deps } = createSyncDeps([], {})
+    Object.assign(deps, memoryJobs())
+    const job = await enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')
+
+    await runSync(deps, job.id)
+
+    await expect(getConnectorSyncJob(deps, 'user-1', job.id)).resolves.toMatchObject({
+      id: job.id,
+      status: 'completed',
+      result,
       error: null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      createdAt: '2026-08-04T00:00:00.000Z',
-      startedAt: null as string | null,
-      completedAt: null as string | null,
-    }
-    const complete = vi.fn(
-      async (_id: string, _leaseOwner: string, completedResult: typeof result, completedAt: string) => {
-        job = { ...job, status: 'completed', result: completedResult, completedAt }
-        return true
-      },
-    )
-    const deps = {
-      siteSettings: createMemorySiteSettings(),
-      userSettings: createMemoryUserSettings(),
-      connectorSyncJobsRepo: {
-        claim: async () => true,
-        complete,
-        fail: vi.fn(),
-        get: async (userId: string) => (userId === 'user-1' ? job : null),
-      },
-      connectorsRepo: {
-        get: async () => connectorRecord,
-        markSynced: vi.fn(),
-      },
-      libraryImporters: { douban: { fetchEntries: async () => [] } },
-      importItemsRepo: memoryImportItems(),
-      importRefCache: { get: async () => new Map() },
-      mediaSourcesRepo: {
-        findEnabled: async () => ({ credentials: { apiKey: 'key' }, options: {} }),
-      },
-      mediaProvider: { search: vi.fn() },
-    } as never as Deps
-
-    await processConnectorSyncJob(deps, env, {
-      type: 'connector_sync',
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      jobId: 'job-1',
+      completedAt: expect.any(String),
     })
-
-    expect(complete).toHaveBeenCalledWith('job-1', expect.any(String), result, expect.any(String))
-    await expect(getConnectorSyncJob(deps, 'user-1', 'job-1')).resolves.toMatchObject({ id: 'job-1', result })
-    await expect(getConnectorSyncJob(deps, 'user-2', 'job-1')).resolves.toBeNull()
+    await expect(getConnectorSyncJob(deps, 'user-2', job.id)).resolves.toBeNull()
+    await expect(getConnectorSyncJob(deps, 'user-1', 'missing')).resolves.toBeNull()
   })
 
-  it('requeues a busy Douban sync when heartbeat renewal loses the lease', async () => {
+  it('keeps its lease while it reads, and waits out the cooldown when AirMeta says it is busy', async () => {
     vi.useFakeTimers()
     const busy = new MetadataBusyError(60)
     let rejectEntries!: (reason: Error) => void
@@ -1078,89 +988,78 @@ describe('connector sync job lifecycle', () => {
     const reading = new Promise<void>((resolve) => {
       startReading = resolve
     })
-    const { deps } = createSyncDeps([], {}, () => {
+    const fetchEntries = vi.fn(() => {
       startReading()
       return entries
     })
-    const requeue = vi.fn()
-    const fail = vi.fn()
-    const renew = vi.fn(async () => false)
-    Object.assign(deps, {
-      connectorSyncJobsRepo: {
-        get: async () => ({ id: 'job-1', connectorId: 'connector-1', status: 'queued' }),
-        claim: async () => true,
-        renew,
-        requeue,
-        fail,
-      },
-    })
-    const run = processConnectorSyncJob(deps, env, {
-      type: 'connector_sync',
-      userId: 'user-1',
-      connectorId: 'connector-1',
-      jobId: 'job-1',
-    })
+    const { deps, synced } = createSyncDeps([], {}, fetchEntries)
+    const jobs = memoryJobs()
+    Object.assign(deps, jobs)
+    const renew = vi.spyOn(jobs.jobsRepo, 'renew')
+    const job = await enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')
+    jobs.jobQueue.sent.length = 0
+
+    const run = runSync(deps, job.id)
     await reading
     await vi.advanceTimersByTimeAsync(60_000)
     expect(renew).toHaveBeenCalledOnce()
     rejectEntries(busy)
-    await expect(run).rejects.toBe(busy)
-    expect(requeue).toHaveBeenCalledWith('job-1', expect.any(String))
-    expect(fail).not.toHaveBeenCalled()
+    await run
+
+    const until = await deps.siteSettings.get('metadata_busy_until')
+    expect(jobs.jobsRepo.rows.get(job.id)).toMatchObject({ status: 'queued', attempts: 0, runAfter: until })
+    expect(jobs.jobQueue.sent).toEqual([{ jobId: job.id, delaySeconds: 60 }])
+    // The connector is not marked failed for a wait.
+    expect(synced).toEqual([])
+
+    // A delivery during the cooldown reads nothing and waits again.
+    await vi.advanceTimersByTimeAsync(30_000)
+    await runSync(deps, job.id)
+    expect(fetchEntries).toHaveBeenCalledOnce()
+    expect(jobs.jobsRepo.rows.get(job.id)).toMatchObject({ status: 'queued', runAfter: until })
   })
 
-  it('records failures and ignores duplicate queue deliveries', async () => {
-    const fail = vi.fn()
-    const sync = vi.fn()
-    const deps = {
-      siteSettings: createMemorySiteSettings(),
-      userSettings: createMemoryUserSettings(),
-      connectorSyncJobsRepo: {
-        get: async () => ({ id: 'job-1', userId: 'user-1', connectorId: 'connector-1', status: 'queued' }),
-        claim: async () => false,
-        fail,
-      },
-      connectorsRepo: { get: sync },
-    } as never as Deps
+  it('ignores a duplicate queue delivery while another holds the job', async () => {
+    const { deps, sync, jobsRepo } = (() => {
+      const jobs = memoryJobs()
+      const sync = vi.fn(async (_userId: string, id: string) => ({ ...connectorRecord, id }))
+      const deps = {
+        siteSettings: createMemorySiteSettings(),
+        userSettings: createMemoryUserSettings(),
+        connectorsRepo: { get: sync },
+        ...jobs,
+      } as never as Deps
+      return { deps, sync, ...jobs }
+    })()
+    const job = await enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')
+    sync.mockClear()
+    const now = Date.now()
+    await jobsRepo.claim(job.id, 'first-delivery', now, now + 60_000)
 
-    await expect(
-      processConnectorSyncJob(deps, env, {
-        type: 'connector_sync',
-        userId: 'user-1',
-        connectorId: 'connector-1',
-        jobId: 'job-1',
-      }),
-    ).resolves.toBe(60)
+    await runSync(deps, job.id)
 
     expect(sync).not.toHaveBeenCalled()
-    expect(fail).not.toHaveBeenCalled()
+    expect(jobsRepo.rows.get(job.id)).toMatchObject({ status: 'running', leaseOwner: 'first-delivery' })
   })
 
   it('records a terminal failure after a claimed job cannot synchronize', async () => {
-    const fail = vi.fn()
+    const jobs = memoryJobs()
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
-      connectorSyncJobsRepo: {
-        get: async () => ({ id: 'job-1', userId: 'user-1', connectorId: 'missing', status: 'queued' }),
-        claim: async () => true,
-        fail,
-      },
       connectorsRepo: { get: async () => null },
+      ...jobs,
     } as never as Deps
-
-    await processConnectorSyncJob(deps, env, {
-      type: 'connector_sync',
-      userId: 'user-1',
-      connectorId: 'missing',
-      jobId: 'job-1',
+    const { job } = await enqueueJob(deps, {
+      kind: 'connector_sync',
+      payload: { userId: 'user-1', connectorId: 'missing', requestHash: 'hash' },
     })
 
-    expect(fail).toHaveBeenCalledWith(
-      'job-1',
-      expect.any(String),
-      'Connector synchronization failed.',
-      expect.any(String),
-    )
+    await runSync(deps, job.id)
+
+    await expect(getConnectorSyncJob(deps, 'user-1', job.id)).resolves.toMatchObject({
+      status: 'failed',
+      error: 'Connector synchronization failed.',
+    })
   })
 })

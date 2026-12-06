@@ -161,7 +161,10 @@ describe('admin-managed connectors', () => {
     expect(fetched.status).toBe(200)
     expect(await fetched.json()).toMatchObject({ id: job.id, status: 'queued' })
     expect(
-      await env.DB.prepare('SELECT user_id, connector_id, status FROM connector_sync_jobs WHERE id = ?')
+      await env.DB.prepare(
+        `SELECT requested_by_user_id AS user_id, json_extract(payload, '$.connectorId') AS connector_id, status
+         FROM jobs WHERE id = ? AND kind = 'connector_sync'`,
+      )
         .bind(job.id)
         .first(),
     ).toEqual({ user_id: 'admin-user', connector_id: 'connector-1', status: 'queued' })
@@ -174,7 +177,9 @@ describe('admin-managed connectors', () => {
     })
     expect(await retried.json()).toMatchObject({ id: job.id })
     expect(
-      await env.DB.prepare('SELECT COUNT(*) AS total FROM connector_sync_jobs WHERE user_id = ?')
+      await env.DB.prepare(
+        "SELECT COUNT(*) AS total FROM jobs WHERE kind = 'connector_sync' AND requested_by_user_id = ?",
+      )
         .bind('admin-user')
         .first(),
     ).toEqual({ total: 1 })

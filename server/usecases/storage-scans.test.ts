@@ -1,7 +1,15 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import {
+  createMemoryJobQueue,
+  createMemoryJobsRepo,
+  createMemorySiteSettings,
+  JOB_LEASE_MS,
+  type JobHandlers,
+  recoverJobs,
+  runJob,
+} from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type {
@@ -9,18 +17,10 @@ import type {
   StorageGateway,
   StorageRecord,
   StorageScanFileRecord,
-  StorageScanFilesRepo,
-  StorageScanRecord,
-  StorageScansRepo,
   StoredFilePage,
+  UnidentifiedFilesRepo,
 } from './ports'
-import {
-  createStorageScan,
-  getStorageScan,
-  listStorageScans,
-  processStorageScan,
-  recoverStorageScans,
-} from './storage-scans'
+import { createStorageScan, getStorageScan, listStorageScans, runStorageScanJob } from './storage-scans'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
@@ -47,35 +47,16 @@ async function storageRecord(): Promise<StorageRecord> {
   }
 }
 
-function fakeScans() {
-  const rows = new Map<string, StorageScanRecord>()
-  const repo: StorageScansRepo = {
-    async create(record) {
-      rows.set(record.id, record)
-    },
-    async get(id) {
-      return rows.get(id) ?? null
-    },
-    async list() {
-      return { items: [...rows.values()], total: rows.size }
-    },
-    async update(id, expectedUpdatedAt, patch) {
-      const row = rows.get(id)
-      if (!row || row.updatedAt !== expectedUpdatedAt) return null
-      const next = { ...row, ...patch }
-      rows.set(id, next)
-      return next
-    },
-    async listStalled(before) {
-      return [...rows.values()].filter((row) => row.status !== 'completed' && row.updatedAt < before)
-    },
-  }
-  return { repo, rows }
+/** Runs the scan's job as the queue consumer would; true when the scan has pages left. */
+async function processStorageScan(deps: Deps, scanId: string, now: () => number = Date.now): Promise<boolean> {
+  const handlers = { storage_scan: (job) => runStorageScanJob(deps, SECRET, job, now) } as JobHandlers
+  await runJob(deps, scanId, handlers, now)
+  return (await deps.jobsRepo.get(scanId))?.status === 'queued'
 }
 
 function fakeScanFiles() {
   const rows = new Map<string, StorageScanFileRecord>()
-  const repo: Pick<StorageScanFilesRepo, 'record'> = {
+  const repo: Pick<UnidentifiedFilesRepo, 'record'> = {
     async record(record) {
       const existing = rows.get(record.objectKey)
       if (existing && existing.status !== 'unidentified') return false
@@ -100,9 +81,9 @@ async function depsWith(
   })),
 ) {
   const storage = await storageRecord()
-  const scans = fakeScans()
+  const jobsRepo = createMemoryJobsRepo()
+  const jobQueue = createMemoryJobQueue()
   const scanFiles = fakeScanFiles()
-  const enqueue = vi.fn(async () => {})
   const listFiles = vi.fn<StorageGateway['listFiles']>(async () => {
     const page = pages.shift()
     if (!page || page instanceof Error) throw page ?? new Error('no page')
@@ -116,25 +97,25 @@ async function depsWith(
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb-proxy.example.test/3', providers: async () => ['tmdb'] },
     mediaServerCatalog: { addScannedFile, readScannedFile },
-    storageScansRepo: scans.repo,
-    storageScanFilesRepo: scanFiles.repo,
-    storageScanQueue: { enqueue },
+    jobsRepo,
+    jobQueue,
+    unidentifiedFilesRepo: scanFiles.repo,
   } as unknown as Deps
-  return { deps, scans, scanFiles, enqueue, listFiles, addScannedFile }
+  return { deps, jobsRepo, jobQueue, scanFiles, listFiles, addScannedFile }
 }
 
 const file = (key: string) => ({ key, name: key.split('/').pop() as string, sizeBytes: 10 })
 
 describe('storage scans', () => {
   it('queues a scan of an enabled storage, with the folder path trimmed', async () => {
-    const { deps, enqueue } = await depsWith([])
+    const { deps, jobQueue } = await depsWith([])
     const scan = await createStorageScan(
       deps,
       { storageId: 'storage-1', path: ' /Movies/ ', collectionType: 'movies', requestedByUserId: 'admin' },
       5,
     )
-    expect(scan).toMatchObject({ path: 'Movies', status: 'queued', cursor: null, addedCount: 0, createdAt: 5 })
-    expect(enqueue).toHaveBeenCalledWith({ scanId: scan.id })
+    expect(scan).toMatchObject({ path: 'Movies', status: 'queued', addedCount: 0, createdAt: 5 })
+    expect(jobQueue.sent).toEqual([{ jobId: scan.id }])
     expect(await getStorageScan(deps, scan.id)).toEqual(scan)
     expect((await listStorageScans(deps, { page: 1, pageSize: 20 })).total).toBe(1)
     await expect(
@@ -157,7 +138,7 @@ describe('storage scans', () => {
       if (input.key.includes('Bad')) throw new Error('no match')
       return { outcome: 'added' as const, identified: true }
     })
-    const { deps, scans } = await depsWith(
+    const { deps, jobsRepo, jobQueue } = await depsWith(
       [
         { files: [file('Movies/A.mkv'), file('Movies/a.nfo')], cursor: 'page-2' },
         { files: [file('Movies/Old.mkv'), file('Movies/Bad.mkv')], cursor: null },
@@ -172,19 +153,26 @@ describe('storage scans', () => {
       1,
     )
 
-    expect(await processStorageScan(deps, SECRET, scan.id, now)).toBe(true)
-    expect(scans.rows.get(scan.id)).toMatchObject({ status: 'running', cursor: 'page-2', addedCount: 1 })
-    expect(await processStorageScan(deps, SECRET, scan.id, now)).toBe(false)
-    expect(scans.rows.get(scan.id)).toMatchObject({
+    expect(await processStorageScan(deps, scan.id, now)).toBe(true)
+    // The scan waits in the queue for its next page, with where it has got to.
+    expect(jobsRepo.rows.get(scan.id)).toMatchObject({
+      status: 'queued',
+      attempts: 0,
+      progress: { cursor: 'page-2', addedCount: 1 },
+    })
+    expect(jobQueue.sent).toEqual([{ jobId: scan.id }, { jobId: scan.id }])
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'queued', addedCount: 1 })
+    expect(await processStorageScan(deps, scan.id, now)).toBe(false)
+    expect(jobsRepo.rows.get(scan.id)?.progress).toMatchObject({ cursor: null })
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({
       status: 'completed',
-      cursor: null,
       addedCount: 1,
       updatedCount: 1,
       failedCount: 1,
       unidentifiedCount: 1,
       lastError: 'Movies/Bad.mkv: no match',
     })
-    expect(scans.rows.get(scan.id)?.finishedAt).not.toBeNull()
+    expect((await getStorageScan(deps, scan.id))?.finishedAt).not.toBeNull()
     expect(addScannedFile).toHaveBeenCalledWith(
       expect.objectContaining({ baseUrl: 'https://tmdb-proxy.example.test/3' }),
       'tvshows',
@@ -196,7 +184,7 @@ describe('storage scans', () => {
         sizeBytes: 10,
       },
     )
-    expect(await processStorageScan(deps, SECRET, scan.id, now)).toBe(false)
+    expect(await processStorageScan(deps, scan.id, now)).toBe(false)
   })
 
   it('keeps each video it could not identify, and does not offer a skipped one again [spec: storages/scan-unidentified-files]', async () => {
@@ -209,16 +197,16 @@ describe('storage scans', () => {
       files: [file('Movies/Known.mkv'), file('Movies/Mystery.mkv'), file('Movies/Bad.mkv'), file('Movies/x.nfo')],
       cursor: null,
     })
-    const { deps, scans, scanFiles } = await depsWith([page(), page()], addScannedFile)
+    const { deps, scanFiles } = await depsWith([page(), page()], addScannedFile)
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
       path: 'Movies',
       collectionType: 'movies',
       requestedByUserId: 'admin',
     })
-    expect(await processStorageScan(deps, SECRET, scan.id, () => 20)).toBe(false)
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
 
-    expect(scans.rows.get(scan.id)).toMatchObject({ addedCount: 2, failedCount: 1, unidentifiedCount: 2 })
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 2, failedCount: 1, unidentifiedCount: 2 })
     expect([...scanFiles.rows.values()]).toEqual([
       expect.objectContaining({
         scanId: scan.id,
@@ -242,8 +230,8 @@ describe('storage scans', () => {
       collectionType: 'movies',
       requestedByUserId: 'admin',
     })
-    await processStorageScan(deps, SECRET, again.id, () => 30)
-    expect(scans.rows.get(again.id)).toMatchObject({ unidentifiedCount: 1 })
+    await processStorageScan(deps, again.id)
+    expect(await getStorageScan(deps, again.id)).toMatchObject({ unidentifiedCount: 1 })
     expect(scanFiles.rows.get('Movies/Mystery.mkv')?.status).toBe('skipped')
   })
 
@@ -292,15 +280,7 @@ describe('storage scans', () => {
       collectionType: 'movies',
       requestedByUserId: 'admin',
     })
-    await processStorageScan(
-      {
-        ...deps,
-        mediaProvider: { search },
-      } as unknown as Deps,
-      SECRET,
-      scan.id,
-      () => 20,
-    )
+    await processStorageScan({ ...deps, mediaProvider: { search } } as unknown as Deps, scan.id)
 
     expect(scanFiles.rows.get('Movies/Zone of Interest.mkv')).toMatchObject({ guessed: true, media })
     expect(scanFiles.rows.get('Movies/Unknown Thing.mkv')).toMatchObject({ guessed: false, media: null })
@@ -309,42 +289,51 @@ describe('storage scans', () => {
   })
 
   it('fails the scan when the listing fails, and ignores an unknown scan', async () => {
-    const { deps, scans } = await depsWith([new Error('403 from storage')])
+    const { deps, jobsRepo } = await depsWith([new Error('403 from storage')])
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
       path: '',
       collectionType: 'movies',
       requestedByUserId: 'admin',
     })
-    expect(await processStorageScan(deps, SECRET, scan.id)).toBe(false)
-    expect(scans.rows.get(scan.id)).toMatchObject({ status: 'failed', lastError: '403 from storage' })
-    expect(await processStorageScan(deps, SECRET, 'missing')).toBe(false)
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
+    expect(jobsRepo.rows.get(scan.id)).toMatchObject({ status: 'failed', error: '403 from storage' })
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'failed', lastError: '403 from storage' })
+    expect(await processStorageScan(deps, 'missing')).toBe(false)
+    expect(await getStorageScan(deps, 'missing')).toBeNull()
   })
 
-  it('leaves a scan another delivery already took', async () => {
-    const { deps, scans, listFiles } = await depsWith([{ files: [], cursor: null }])
-    const scan = await createStorageScan(deps, {
-      storageId: 'storage-1',
-      path: '',
-      collectionType: 'movies',
-      requestedByUserId: 'admin',
-    })
-    const stale = { ...scan }
-    scans.rows.set(scan.id, { ...scan, updatedAt: scan.updatedAt + 1 })
-    deps.storageScansRepo.get = async () => stale
-    expect(await processStorageScan(deps, SECRET, scan.id)).toBe(false)
-    expect(listFiles).not.toHaveBeenCalled()
-  })
-
-  it('queues again the scans that stalled', async () => {
-    const { deps, enqueue } = await depsWith([])
+  it('leaves a scan another delivery holds, and takes it over once that lease expired', async () => {
+    const { deps, jobsRepo, listFiles } = await depsWith([{ files: [file('Movies/A.mkv')], cursor: null }])
     const scan = await createStorageScan(
       deps,
       { storageId: 'storage-1', path: '', collectionType: 'movies', requestedByUserId: 'admin' },
       0,
     )
-    enqueue.mockClear()
-    expect(await recoverStorageScans(deps, 60 * 60 * 1000)).toBe(1)
-    expect(enqueue).toHaveBeenCalledWith({ scanId: scan.id })
+    // A delivery started the scan and its worker was stopped before it stored anything.
+    expect(await jobsRepo.claim(scan.id, 'stopped-worker', 1, 1 + JOB_LEASE_MS)).not.toBeNull()
+    expect(await processStorageScan(deps, scan.id, () => JOB_LEASE_MS)).toBe(false)
+    expect(listFiles).not.toHaveBeenCalled()
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'running', addedCount: 0 })
+
+    expect(await processStorageScan(deps, scan.id, () => JOB_LEASE_MS + 2)).toBe(false)
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'completed', addedCount: 1 })
+    expect(jobsRepo.rows.get(scan.id)).toMatchObject({ attempts: 2 })
+  })
+
+  it('wakes again the scans whose queue message was lost or whose worker went away', async () => {
+    const { deps, jobsRepo, jobQueue } = await depsWith([])
+    const create = () =>
+      createStorageScan(
+        deps,
+        { storageId: 'storage-1', path: '', collectionType: 'movies', requestedByUserId: 'admin' },
+        0,
+      )
+    const [lost, abandoned, held] = [await create(), await create(), await create()]
+    await jobsRepo.claim(abandoned.id, 'stopped-worker', 0, JOB_LEASE_MS)
+    await jobsRepo.claim(held.id, 'working', 0, 2 * 60 * 60 * 1000)
+    jobQueue.sent.length = 0
+    expect(await recoverJobs(deps, 'storage_scan', 60 * 60 * 1000)).toBe(2)
+    expect(jobQueue.sent.map((message) => message.jobId).sort()).toEqual([lost.id, abandoned.id].sort())
   })
 })

@@ -145,7 +145,7 @@ export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promis
     (await isMetadataCoolingDown(deps, now))
   )
     return
-  const release = await claimMetadataRead(deps.dispatchLanesRepo, 'music-library-artwork-backfill')
+  const release = await claimMetadataRead(deps.leases, 'music-library-artwork-backfill')
   if (!release) return
   try {
     const [archived, saved] = await Promise.all([

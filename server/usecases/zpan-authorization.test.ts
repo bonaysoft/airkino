@@ -1,7 +1,8 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { createMemoryLeases } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { type DispatchLanesRepo, type StorageRecord, ZpanGrantError, type ZpanOAuth } from './ports'
+import { type StorageRecord, ZpanGrantError, type ZpanOAuth } from './ports'
 import {
   completeZpanAuthorization,
   createZpanSession,
@@ -40,21 +41,6 @@ function fakeZpanOAuth() {
   return { oauth, revokeAll: () => live.clear() }
 }
 
-function fakeLanes(): DispatchLanesRepo {
-  const leases = new Map<string, string>()
-  return {
-    async acquire(key, owner) {
-      const lane = { key, leaseOwner: owner, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: '' }
-      if (leases.has(key)) return { lane, acquired: false }
-      leases.set(key, owner)
-      return { lane, acquired: true }
-    },
-    async release(key, owner) {
-      if (leases.get(key) === owner) leases.delete(key)
-    },
-  } as DispatchLanesRepo
-}
-
 async function authorize(oauth: ZpanOAuth, endpoint = ENDPOINT) {
   const started = await startZpanAuthorization({ zpanOAuth: oauth }, SECRET, { endpoint, redirectUri: REDIRECT_URI })
   const state = new URL(started.authorizationUrl).searchParams.get('state') ?? undefined
@@ -82,7 +68,7 @@ async function storageWith(oauth: ZpanOAuth) {
   })
   const deps = {
     zpanOAuth: oauth,
-    dispatchLanesRepo: fakeLanes(),
+    leases: createMemoryLeases(),
     storagesRepo: {
       get: async () => record,
       listEnabled: async () => [record],

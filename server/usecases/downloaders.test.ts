@@ -1,5 +1,6 @@
 import { StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
+import { createMemoryLeases } from '@server/modules/platform'
 import type { CreateDownloadInput } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -362,7 +363,6 @@ describe('download node joins', () => {
   function fakeDeps(initial: Partial<DownloaderRecord> = {}) {
     let record: DownloaderRecord = { ...downloader, ...initial }
     const codes = new Map<string, { id: string; downloaderId: string; usable: boolean }>()
-    const seenJti = new Set<string>()
     let nextProof = proofFor('key-a', 'thumb-a')
     let bindSucceeds = true
     const closeSessions = vi.fn(async () => undefined)
@@ -370,11 +370,7 @@ describe('download node joins', () => {
       for (const code of codes.values()) if (code.downloaderId === input.downloaderId) code.usable = false
       codes.set(input.codeHash, { id: input.id, downloaderId: input.downloaderId, usable: true })
     })
-    const recordDpopProof = vi.fn(async (_issuer: string, jti: string) => {
-      if (seenJti.has(jti)) return false
-      seenJti.add(jti)
-      return true
-    })
+    const leases = createMemoryLeases()
     const deps = {
       downloadersRepo: {
         get: async (id: string) => (id === record.id ? record : null),
@@ -409,7 +405,7 @@ describe('download node joins', () => {
           return record
         },
       },
-      proofReplays: { record: recordDpopProof },
+      leases,
       nodeProofVerifier: { verify: async () => nextProof },
       downloaderHub: { closeSessions },
     } as never as Deps
@@ -417,7 +413,7 @@ describe('download node joins', () => {
       deps,
       closeSessions,
       issueJoinCode,
-      recordDpopProof,
+      leases,
       record: () => record,
       setRecord: (patch: Partial<DownloaderRecord>) => {
         record = { ...record, ...patch }
@@ -480,13 +476,13 @@ describe('download node joins', () => {
       joinedAt: '2026-12-01T00:00:00.000Z',
       lastSeenAt: null,
     })
-    expect(fake.recordDpopProof).toHaveBeenCalledWith(
-      'airkino-node',
-      'jti-key-a',
-      'thumb-a',
-      '2026-12-01T00:05:00.000Z',
-      '2026-12-01T00:00:00.000Z',
-    )
+    // The proof is remembered until it is too old to be accepted.
+    expect([...fake.leases.rows]).toEqual([
+      [
+        'dpop-proof:airkino-node:thumb-a:jti-key-a',
+        { owner: 'thumb-a', expiresAt: Date.parse('2026-12-01T00:05:00.000Z') },
+      ],
+    ])
     expect(fake.closeSessions).not.toHaveBeenCalled()
 
     // The same code again is used up.

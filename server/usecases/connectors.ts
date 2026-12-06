@@ -9,6 +9,7 @@ import {
   resolveSourceTarget,
   type SourceTarget,
 } from '@server/modules/metadata'
+import { dispatchJob, enqueueJob, type Job, type JobOutcome, latestJob } from '@server/modules/platform'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import {
   type ConnectorSummary,
@@ -30,7 +31,6 @@ import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-
 import { checkPlaylistRequests } from './playlist-requests'
 import type {
   ConnectorRecord,
-  ConnectorSyncJobRecord,
   ImportedLibraryEntry,
   ImportedMusicTrack,
   MusicPlatform,
@@ -56,8 +56,6 @@ export function connectorPolicy(record: Pick<ConnectorRecord, 'kind' | 'settings
 const MUSIC_RELEASE_METADATA_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const DOUBAN_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const DOUBAN_MATCH_BUDGET = 50
-const CONNECTOR_SYNC_LEASE_MS = 5 * 60_000
-const CONNECTOR_SYNC_HEARTBEAT_MS = 60_000
 
 export type ConnectorSyncTrigger = 'scheduled' | 'manual' | 'login'
 
@@ -163,15 +161,18 @@ export async function syncConnector(
   }
 }
 
-export interface ConnectorSyncMessage {
-  type: 'connector_sync'
+/** What a connector sync job is told: whose connector, and the request it was made from. */
+interface ConnectorSyncPayload {
   userId: string
   connectorId: string
-  jobId: string
-  traceparent?: string
-  tracestate?: string
+  requestHash: string
 }
+type ConnectorSyncJob = Job<ConnectorSyncPayload, never, ConnectorSyncResult>
 
+/**
+ * Queues a sync of the connector. The same idempotency key for the same connector returns the
+ * job it made the first time, finished or not, and wakes it again while it is still queued.
+ */
 export async function enqueueConnectorSync(
   deps: Deps,
   userId: string,
@@ -181,55 +182,26 @@ export async function enqueueConnectorSync(
   const connector = await deps.connectorsRepo.get(userId, connectorId)
   if (!connector) throw new ConnectorNotFoundError()
   const requestHash = await hashSecret(JSON.stringify({ connectorId }))
-  const existing = await deps.connectorSyncJobsRepo.findByIdempotency(userId, idempotencyKey)
-  if (existing) {
-    if (existing.requestHash !== requestHash) throw new ConnectorSyncIdempotencyConflictError()
-    await republishQueuedConnectorSync(deps, existing)
-    return toConnectorSyncJobSummary(existing)
+  const dedupeKey = `${userId}:${idempotencyKey}`
+  const job =
+    ((await latestJob(deps, 'connector_sync', dedupeKey)) as ConnectorSyncJob | null) ??
+    (
+      await enqueueJob<ConnectorSyncPayload>(deps, {
+        kind: 'connector_sync',
+        dedupeKey,
+        payload: { userId, connectorId, requestHash },
+        requestedByUserId: userId,
+      })
+    ).job
+  if (job.payload.requestHash !== requestHash) throw new ConnectorSyncIdempotencyConflictError()
+  if (job.status === 'queued') {
+    try {
+      await dispatchJob(deps, job)
+    } catch {
+      throw new ConnectorSyncQueueError()
+    }
   }
-  const createdAt = new Date().toISOString()
-  const job: ConnectorSyncJobRecord = {
-    id: crypto.randomUUID(),
-    userId,
-    connectorId,
-    idempotencyKey,
-    requestHash,
-    status: 'queued',
-    result: null,
-    error: null,
-    leaseOwner: null,
-    leaseExpiresAt: null,
-    createdAt,
-    startedAt: null,
-    completedAt: null,
-  }
-  if (!(await deps.connectorSyncJobsRepo.create(job))) {
-    const raced = await deps.connectorSyncJobsRepo.findByIdempotency(userId, idempotencyKey)
-    if (!raced || raced.requestHash !== requestHash) throw new ConnectorSyncIdempotencyConflictError()
-    await republishQueuedConnectorSync(deps, raced)
-    return toConnectorSyncJobSummary(raced)
-  }
-  try {
-    await deps.connectorSyncQueue.enqueue({ userId, connectorId, jobId: job.id })
-  } catch {
-    throw new ConnectorSyncQueueError()
-  }
-  return toConnectorSyncJobSummary(job)
-}
-
-export async function recoverQueuedConnectorSyncJobs(deps: Deps, limit = 100): Promise<number> {
-  const jobs = await deps.connectorSyncJobsRepo.listQueued(limit)
-  await Promise.all(jobs.map((job) => republishQueuedConnectorSync(deps, job)))
-  return jobs.length
-}
-
-async function republishQueuedConnectorSync(deps: Deps, job: ConnectorSyncJobRecord): Promise<void> {
-  if (job.status !== 'queued') return
-  try {
-    await deps.connectorSyncQueue.enqueue({ userId: job.userId, connectorId: job.connectorId, jobId: job.id })
-  } catch {
-    throw new ConnectorSyncQueueError()
-  }
+  return toConnectorSyncJobSummary(job as ConnectorSyncJob)
 }
 
 export async function getConnectorSyncJob(
@@ -237,87 +209,28 @@ export async function getConnectorSyncJob(
   userId: string,
   id: string,
 ): Promise<ConnectorSyncJobSummary | null> {
-  const job = await deps.connectorSyncJobsRepo.get(userId, id)
-  return job ? toConnectorSyncJobSummary(job) : null
+  const job = await deps.jobsRepo.get(id)
+  if (job?.kind !== 'connector_sync') return null
+  const sync = job as ConnectorSyncJob
+  return sync.payload.userId === userId ? toConnectorSyncJobSummary(sync) : null
 }
 
-export async function processConnectorSyncJob(
-  deps: Deps,
-  env: Env,
-  message: ConnectorSyncMessage,
-): Promise<number | null> {
-  const job = await deps.connectorSyncJobsRepo.get(message.userId, message.jobId)
-  if (!job || job.connectorId !== message.connectorId) return null
-  if (job.status === 'completed' || job.status === 'failed') return null
-  const claimedAt = new Date()
-  const leaseOwner = crypto.randomUUID()
-  const leaseExpiresAt = new Date(claimedAt.getTime() + CONNECTOR_SYNC_LEASE_MS).toISOString()
-  if (!(await deps.connectorSyncJobsRepo.claim(message.jobId, leaseOwner, claimedAt.toISOString(), leaseExpiresAt))) {
-    const persisted = await deps.connectorSyncJobsRepo.get(message.userId, message.jobId)
-    return persisted?.status === 'completed' || persisted?.status === 'failed' ? null : 60
-  }
-  const stopHeartbeat = startConnectorSyncLeaseHeartbeat(deps, message.jobId, leaseOwner)
+/** Runs a connector sync job. AirMeta saying it is busy is thrown, for the caller to wait it out. */
+export async function runConnectorSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
+  const { userId, connectorId } = (job as ConnectorSyncJob).payload
   try {
-    const result = await syncConnector(deps, env, message.userId, message.connectorId, 'manual').then(
-      async (result) => {
-        await stopHeartbeat()
-        return result
-      },
-      async (error: unknown) => {
-        try {
-          await stopHeartbeat()
-        } catch (heartbeatError) {
-          if (!(error instanceof MetadataBusyError)) throw heartbeatError
-        }
-        throw error
-      },
-    )
-    return (await deps.connectorSyncJobsRepo.complete(message.jobId, leaseOwner, result, new Date().toISOString()))
-      ? null
-      : 60
+    return { status: 'succeeded', result: await syncConnector(deps, env, userId, connectorId, 'manual') }
   } catch (error) {
-    if (error instanceof MetadataBusyError) {
-      await deps.connectorSyncJobsRepo.requeue(message.jobId, leaseOwner)
-      throw error
-    }
+    if (error instanceof MetadataBusyError) throw error
     console.warn(
       JSON.stringify({
         event: 'connector.sync.failed',
-        jobId: message.jobId,
-        connectorId: message.connectorId,
+        jobId: job.id,
+        connectorId,
         errorClass: error instanceof Error ? error.name : 'UnknownError',
       }),
     )
-    return (await deps.connectorSyncJobsRepo.fail(
-      message.jobId,
-      leaseOwner,
-      'Connector synchronization failed.',
-      new Date().toISOString(),
-    ))
-      ? null
-      : 60
-  }
-}
-
-function startConnectorSyncLeaseHeartbeat(deps: Deps, jobId: string, leaseOwner: string): () => Promise<void> {
-  let inFlight = Promise.resolve()
-  let renewalError: Error | null = null
-  const timer = setInterval(() => {
-    inFlight = inFlight.then(async () => {
-      const now = new Date()
-      const renewed = await deps.connectorSyncJobsRepo.renew(
-        jobId,
-        leaseOwner,
-        now.toISOString(),
-        new Date(now.getTime() + CONNECTOR_SYNC_LEASE_MS).toISOString(),
-      )
-      if (!renewed) renewalError = new Error('Connector sync lease was lost.')
-    })
-  }, CONNECTOR_SYNC_HEARTBEAT_MS)
-  return async () => {
-    clearInterval(timer)
-    await inFlight
-    if (renewalError) throw renewalError
+    return { status: 'failed', error: 'Connector synchronization failed.' }
   }
 }
 
@@ -356,19 +269,14 @@ export async function saveConnectorPlaylistSelection(
 ): Promise<{ selectedPlaylistIds: string[]; syncJob: ConnectorSyncJobSummary }> {
   const laneKey = `playlist-selection:${userId}:${connectorId}`
   const owner = crypto.randomUUID()
-  const now = new Date()
-  const lease = await deps.dispatchLanesRepo.acquire(
-    laneKey,
-    owner,
-    now.toISOString(),
-    new Date(now.getTime() + 60_000).toISOString(),
-  )
-  if (!lease.acquired) throw new ResourceConflictError('The playlist selection is already being updated.')
+  const now = Date.now()
+  if (!(await deps.leases.acquire(laneKey, owner, now, now + 60_000))) {
+    throw new ResourceConflictError('The playlist selection is already being updated.')
+  }
   try {
     return await replaceConnectorPlaylistSelection(deps, userId, connectorId, selectedPlaylistIds)
   } finally {
-    const releasedAt = new Date().toISOString()
-    await deps.dispatchLanesRepo.release(laneKey, owner, releasedAt, releasedAt)
+    await deps.leases.release(laneKey, owner, Date.now())
   }
 }
 
@@ -418,16 +326,17 @@ export async function getConnectorPlaylistSelection(deps: Deps, userId: string, 
   }
 }
 
-function toConnectorSyncJobSummary(job: ConnectorSyncJobRecord): ConnectorSyncJobSummary {
+function toConnectorSyncJobSummary(job: ConnectorSyncJob): ConnectorSyncJobSummary {
+  const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
   return {
     id: job.id,
-    connectorId: job.connectorId,
-    status: job.status,
+    connectorId: job.payload.connectorId,
+    status: job.status === 'succeeded' ? 'completed' : job.status,
     result: job.result,
     error: job.error,
-    createdAt: job.createdAt,
-    startedAt: job.startedAt,
-    completedAt: job.completedAt,
+    createdAt: new Date(job.createdAt).toISOString(),
+    startedAt: iso(job.startedAt),
+    completedAt: iso(job.finishedAt),
   }
 }
 
@@ -596,7 +505,7 @@ async function importLibraryEntries(
       }
       budget -= 1
       if (!resolution) unseen -= 1
-      const release = await claimMetadataRead(deps.dispatchLanesRepo, `import-match:${ref}`)
+      const release = await claimMetadataRead(deps.leases, `import-match:${ref}`)
       if (!release) {
         pending = true
         continue

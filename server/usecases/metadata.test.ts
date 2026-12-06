@@ -6,7 +6,7 @@ import {
   type SourceTarget,
   updateMetadataAddon,
 } from '@server/modules/metadata'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
 import { bookWork } from '@server/test-support/composed-books'
 import type { MediaDetails, MetadataPreferences } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
@@ -419,10 +419,7 @@ describe('metadata preferences', () => {
           saved.push(...records)
         },
       },
-      dispatchLanesRepo: {
-        acquire: async () => ({ acquired: true }),
-        release: async () => undefined,
-      },
+      leases: createMemoryLeases(),
       mediaProvider: {
         ...deps.mediaProvider,
         schedule: vi.fn(async (_source: unknown, kind: string, id: number) => ({
