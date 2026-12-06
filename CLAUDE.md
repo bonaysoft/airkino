@@ -19,7 +19,8 @@ tells the others by publishing an event (`deps.events.publish`) whose subscriber
 modules its module uses, as `server/test-support/table-ownership.test.ts` checks. The modules:
 
 - `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, the edition's
-  limits and the license, background tasks and the live connection.
+  limits and the license, background tasks, and the live connection, through which each module
+  announces the changes of its own repositories to open pages.
 - `identity` — accounts, members, app passwords and each member's settings.
 - `notifications` — the channels, the event matrix and the deliveries.
 - `metadata` — the outside sources of Admin › Metadata (`metadata_sources`), AirMeta and
@@ -40,8 +41,8 @@ modules its module uses, as `server/test-support/table-ownership.test.ts` checks
   connected accounts and connectors, and the one subscription check.
 - `views` — what a screen or a client is shown from several modules: the home page, charts,
   search, the calendar, a work's pages, the book and music pages, the sign-in backdrops,
-  Stremio's catalogue and streams, the members page, the edition summary, the live events sent
-  to open pages, and the sweep of works nothing needs. It uses every module, keeps no table,
+  Stremio's catalogue and streams, the members page, the edition summary and the sweep of works
+  nothing needs. It uses every module, keeps no table,
   and no module imports it. Its routes read; a write goes to the module that owns the data.
 
 An event's subscribers run in the order `eventSubscribers` in `composition.ts` lists them, and

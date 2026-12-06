@@ -1,7 +1,7 @@
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { SWEEP_PAGE, SWEEP_PAGES, sweepUnneededWorks } from './item-sweep'
+import { SWEEP_PAGE, SWEEP_PAGES, SWEEP_REMOVALS, sweepUnneededWorks } from './item-sweep'
 
 const NOW = 100_000_000
 const DAY = 86_400_000
@@ -107,5 +107,51 @@ describe('the sweep of works nothing needs', () => {
     expect(await deps.siteSettings.get('item_sweep_after')).toBeNull()
     await sweepUnneededWorks(deps, NOW)
     expect(fakes.itemCards.listUnreferenced.mock.calls.at(-SWEEP_PAGES)?.[2]).toBeNull()
+  })
+
+  it('removes at most a bounded number of works in one run, and the next run goes on after them', async () => {
+    // Kept works and orphans in turn, more orphans than one run removes.
+    const all = Array.from({ length: 4 * SWEEP_REMOVALS }, (_, index) =>
+      work(index % 2 ? `orphan-${index}` : `kept-${index}`, index),
+    )
+    const { deps, fakes, library } = setup(all, {
+      shelf: all.filter((item) => item.itemId.startsWith('kept')).map((item) => item.itemId),
+    })
+    expect(await sweepUnneededWorks(deps, NOW)).toBe(SWEEP_REMOVALS)
+    const removedFirst = all.filter((item) => !library.includes(item)).map((item) => item.itemId)
+    expect(removedFirst).toHaveLength(SWEEP_REMOVALS)
+    expect(removedFirst.every((id) => id.startsWith('orphan'))).toBe(true)
+    // It stopped at the last orphan it removed, mid-page, and saved its place there.
+    const lastRemoved = all.find((item) => item.itemId === removedFirst.at(-1)) as Work
+    expect(await deps.siteSettings.get('item_sweep_after')).toEqual({
+      itemId: lastRemoved.itemId,
+      createdAt: lastRemoved.createdAt,
+    })
+    expect(fakes.itemCards.remove.mock.calls.flatMap(([ids]) => ids)).toHaveLength(SWEEP_REMOVALS)
+
+    expect(await sweepUnneededWorks(deps, NOW)).toBe(SWEEP_REMOVALS)
+    expect(library.every((item) => item.itemId.startsWith('kept'))).toBe(true)
+    expect(library).toHaveLength(2 * SWEEP_REMOVALS)
+  })
+
+  it('saves its place after each page, so a run that fails goes on from the last page it finished', async () => {
+    const keptWorks = Array.from({ length: 3 * SWEEP_PAGE }, (_, index) => work(`kept-${index}`, index))
+    const { deps, fakes } = setup([...keptWorks, work('orphan', 10_000)], {
+      shelf: keptWorks.map((item) => item.itemId),
+    })
+    // The third page's read fails.
+    fakes.itemCards.listUnreferenced.mockImplementationOnce(
+      fakes.itemCards.listUnreferenced.getMockImplementation() as never,
+    )
+    fakes.itemCards.listUnreferenced.mockImplementationOnce(
+      fakes.itemCards.listUnreferenced.getMockImplementation() as never,
+    )
+    fakes.itemCards.listUnreferenced.mockRejectedValueOnce(new Error('D1 limit'))
+    await expect(sweepUnneededWorks(deps, NOW)).rejects.toThrow('D1 limit')
+    expect(await deps.siteSettings.get('item_sweep_after')).toEqual({
+      itemId: `kept-${2 * SWEEP_PAGE - 1}`,
+      createdAt: 2 * SWEEP_PAGE - 1,
+    })
+    expect(await sweepUnneededWorks(deps, NOW)).toBe(1)
   })
 })

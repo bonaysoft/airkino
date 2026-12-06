@@ -1,18 +1,12 @@
-import type { DownloadersRepo, DownloadRecord, DownloadsRepo } from '@server/modules/acquisition'
-import type { LiveEventsGateway } from '@server/modules/platform'
-import { createMemoryJobsRepo, enqueueJob } from '@server/modules/platform'
-import type { RequestsRepo } from '@server/modules/requests'
+import { type LiveEventsGateway, NO_LISTENER_PAUSE_MS } from '@server/modules/platform'
 import type { LiveEvent } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DownloadersRepo, DownloadRecord, DownloadsRepo } from '../ports'
 import {
-  announceRequestChanged,
-  NO_LISTENER_PAUSE_MS,
   PROGRESS_EVENT_INTERVAL_MS,
   resetLiveEventThrottle,
   withLiveDownloaders,
   withLiveDownloads,
-  withLiveJobs,
-  withLiveRequests,
 } from './live-events'
 
 const base: DownloadRecord = {
@@ -184,37 +178,8 @@ describe('withLiveDownloads, writes other than a node report', () => {
   })
 })
 
-describe('withLiveRequests, withLiveJobs and withLiveDownloaders', () => {
-  it('tell members a request changed only when a write took effect', async () => {
-    const inner = {
-      create: async () => ({ id: 'r1' }),
-      setFulfilment: async () => undefined,
-      transition: async () => false,
-    } as unknown as RequestsRepo
-    const requests = withLiveRequests(inner, live)
-
-    await requests.create({} as never)
-    await requests.setFulfilment('r1', {} as never, 0)
-    await requests.transition('r1', 'approved', { status: 'completed' }, 0)
-
-    expect(published).toEqual([{ type: 'request.changed' }, { type: 'request.changed' }])
-    expect(withLiveRequests(inner, undefined)).toBe(inner)
-  })
-
-  it('tell members a request changed when one was withdrawn, through its event', async () => {
-    await announceRequestChanged({ liveEvents: live })
-    await announceRequestChanged({})
-    expect(published).toEqual([{ type: 'request.changed' }])
-  })
-
-  it('tell administrators which scan or downloader changed', async () => {
-    const jobsRepo = withLiveJobs(createMemoryJobsRepo(), live)
-    const { job: scan } = await enqueueJob({ jobsRepo }, { kind: 'storage_scan', payload: {} }, 0)
-    await jobsRepo.claim(scan.id, 'worker', 1, 60_000)
-    // A write that did not happen, and a job that is no scan, say nothing.
-    await jobsRepo.finish(scan.id, 'someone-else', { status: 'succeeded', result: null, error: null, now: 2 })
-    await enqueueJob({ jobsRepo }, { kind: 'background_task', payload: {} }, 0)
-    await jobsRepo.finish(scan.id, 'worker', { status: 'succeeded', result: null, error: null, now: 2 })
+describe('withLiveDownloaders', () => {
+  it('tells administrators which downloader changed', async () => {
     const downloaders = withLiveDownloaders(
       {
         update: async () => ({ id: 'd1' }),
@@ -230,15 +195,10 @@ describe('withLiveRequests, withLiveJobs and withLiveDownloaders', () => {
     await downloaders.recordNodePresence('d4', {} as never)
 
     expect(vi.mocked(live.publish).mock.calls).toEqual([
-      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
-      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
-      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
       [{ type: 'downloader.changed', id: 'd1' }, 'admins'],
       [{ type: 'downloader.changed', id: 'd2' }, 'admins'],
       [{ type: 'downloader.changed', id: 'd4' }, 'admins'],
     ])
-    const inner = createMemoryJobsRepo()
-    expect(withLiveJobs(inner, undefined)).toBe(inner)
     expect(withLiveDownloaders({} as DownloadersRepo, undefined)).toEqual({})
   })
 })

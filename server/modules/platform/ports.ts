@@ -285,4 +285,6 @@ export interface Platform {
   jobsRepo: JobsRepo
   jobQueue: JobQueue
   leases: Leases
+  /** The LiveHub open pages listen to, from the runtime; absent where none is bound. */
+  liveEvents?: LiveEventsGateway
 }

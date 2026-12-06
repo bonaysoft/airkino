@@ -72,6 +72,7 @@ import {
   signInstanceProof,
 } from './modules/platform/wiring'
 import {
+  announceRequestChanged,
   completeRequestOfFiledFile,
   createBookRequestKind,
   createMusicRequestKind,
@@ -92,14 +93,7 @@ import {
   createTraktGateway,
   doubanLibraryImporter,
 } from './modules/subscriptions/wiring'
-import {
-  announceRequestChanged,
-  type ViewsDeps,
-  withLiveDownloaders,
-  withLiveDownloads,
-  withLiveJobs,
-  withLiveRequests,
-} from './modules/views'
+import type { ViewsDeps } from './modules/views'
 import { type TraceContext, traceCarrier } from './observability/trace'
 
 /**
@@ -132,7 +126,7 @@ export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string)
     on(downloadCompleted, 'requests.settle-request', (download) => settleRequestForDownload(deps, download)),
     on(downloadFailed, 'requests.notify-download-failed', (download) => notifyDownloadFailed(deps, download)),
     on(requestWithdrawn, 'acquisition.forget-requester', (withdrawn) => forgetRequester(deps, withdrawn)),
-    on(requestWithdrawn, 'views.announce-request-changed', () => announceRequestChanged(deps)),
+    on(requestWithdrawn, 'requests.announce-request-changed', () => announceRequestChanged(deps)),
     on(memberRemoved, 'shelf.forget-member', (removed) => forgetMember(deps, removed)),
     on(memberRemoved, 'acquisition.forget-member', (removed) => forgetDownloadsMember(deps, removed)),
   ]
@@ -212,28 +206,32 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
-  const platform = createPlatform(db, () => storageCredentialsSecret(env), {
-    async send(jobId, delaySeconds) {
-      const message: JobMessage = { type: 'job', jobId, ...traceCarrier(trace) }
-      await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+  // The LiveHub open pages listen to; each module announces its own changes on it.
+  const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
+  const platform = createPlatform(
+    db,
+    () => storageCredentialsSecret(env),
+    {
+      async send(jobId, delaySeconds) {
+        const message: JobMessage = { type: 'job', jobId, ...traceCarrier(trace) }
+        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+      },
     },
-  })
+    live,
+  )
   const { siteSettings, secretSealer } = platform
   const metadataTransport = createMetadataTransport(
     metadataWiring(config, () => readInstanceIdentity({ siteSettings })),
   )
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
-  const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
-  const acquisition = createAcquisition(db, env.DOWNLOADER_HUB)
+  const acquisition = createAcquisition(db, env.DOWNLOADER_HUB, live)
   const library = createLibrary(db)
   const shelf = createShelf(db, library, metadataTransport.fetch)
-  const { requestsRepo } = createRequests(db, library.libraryCatalog)
+  const { requestsRepo } = createRequests(db, library.libraryCatalog, live)
   const subscriptions = createSubscriptions(db)
   const deps: AppDeps = {
     ...platform,
-    jobsRepo: withLiveJobs(platform.jobsRepo, live),
-    liveEvents: live,
     ...createIdentity(db, config, mailer),
     ...createMetadata(db, platform, metadataTransport, { cacheListing: config.metadataListingCache !== false }),
     ...acquisition,
@@ -247,8 +245,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     },
     downloadSourceContent: downloadSourceContentGateway,
     defer,
-    downloadsRepo: withLiveDownloads(acquisition.downloadsRepo, live),
-    requestsRepo: withLiveRequests(requestsRepo, live),
+    requestsRepo,
     mediaKinds: assembleMediaKinds(),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
@@ -266,7 +263,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
-    downloadersRepo: withLiveDownloaders(acquisition.downloadersRepo, live),
     licensing: {
       cloud: createCloud(cloudOrigin),
       instanceUrl: config.appOrigin,

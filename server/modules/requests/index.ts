@@ -18,6 +18,7 @@ export interface Requests {
 export { requestRepresentation } from './http/requests'
 export { fulfilmentRuleRoutes, requestDownloadRoutes, requestRoutes } from './http/routes'
 export type { Deps as RequestsDeps } from './usecases/deps'
+export { announceRequestChanged } from './usecases/live-events'
 export { checkInstanceHealth, notifyDownloadFailed } from './usecases/notifications'
 export {
   completeRequestOfFiledFile,
