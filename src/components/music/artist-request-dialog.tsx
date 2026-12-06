@@ -198,7 +198,7 @@ function AlbumOption({
 }) {
   const { t } = useTranslation()
   const disabled = entry.held || entry.request !== null
-  const facts = [entry.year, entry.isEp ? 'EP' : null].filter(Boolean).join(' · ')
+  const facts = [entry.year, entry.label].filter(Boolean).join(' · ')
   return (
     <label
       className={cn(

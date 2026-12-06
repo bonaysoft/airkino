@@ -17,7 +17,10 @@ const discography = z.object({
       z.object({
         releaseGroup: z.string().uuid(),
         title: z.string(),
-        primaryType: z.enum(['album', 'ep']),
+        primaryType: z.string().nullable(),
+        secondaryTypes: z.array(z.string()),
+        appearance: z.boolean(),
+        listenCount: z.number().int().nonnegative().nullable(),
         firstReleaseDate: z.string().nullable(),
         artist: z.string(),
         imageUrl: nullableUrl,
@@ -27,7 +30,7 @@ const discography = z.object({
         deezer: z.object({ albumId: z.string() }).nullable(),
       }),
     )
-    .max(100),
+    .max(500),
 })
 
 export function createAirMetaArtistAlbums(
@@ -69,8 +72,10 @@ export function createAirMetaArtistAlbums(
           releaseDate: item.firstReleaseDate,
           releaseYear: item.firstReleaseDate?.slice(0, 4) ?? null,
           country: null,
-          primaryType: item.primaryType === 'ep' ? 'EP' : 'Album',
-          secondaryTypes: [],
+          primaryType: item.primaryType,
+          secondaryTypes: item.secondaryTypes,
+          appearance: item.appearance,
+          listenCount: item.listenCount,
           disambiguation: null,
           coverArt: {
             frontUrl: item.imageUrl,

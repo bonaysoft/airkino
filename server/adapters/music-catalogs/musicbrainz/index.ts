@@ -305,7 +305,10 @@ async function browseArtistAlbums(targets: MusicSourceTargets, mbid: string, met
     .flatMap((group) => {
       // Covers load in the browser straight from the Cover Art Archive; a missing one falls back.
       const item = toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? ''))
-      return item ? [item] : []
+      if (!item) return []
+      const lead = item.artists[0]?.id
+      // MusicBrainz counts no listens; an album another artist leads is an appearance.
+      return [{ ...item, appearance: Boolean(lead && lead !== mbid), listenCount: null }]
     })
     .sort((a, b) => (b.firstReleaseDate ?? '').localeCompare(a.firstReleaseDate ?? ''))
 }

@@ -1,3 +1,4 @@
+import { ARTIST_RELEASE_KINDS, type ArtistReleaseKind } from '@shared/music-releases'
 import type { LibraryTrack, MusicAlbumDetails, RequestSummary } from '@shared/types'
 import { Check, ChevronRight, Disc3, Heart, LayoutGrid, List, Play, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -5,18 +6,24 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { HoldingFilter, type HoldingFilterValue } from '@/components/holding-filter'
 import { requestLine } from '@/components/requests/request-status'
+import { ScrollRow } from '@/components/scroll-row'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMusicAlbumPage } from '@/hooks/use-resource-queries'
 import { cn } from '@/lib/utils'
 import { AlbumCover } from './music-chrome'
 import { albumPath, formatClock } from './music-format'
 
-/** One album or EP of an artist, with where the library stands on it. */
+/** One release of an artist, with where the library stands on it. */
 export interface DiscographyEntry {
   mediaKey: string
   title: string
   year: string | null
-  isEp: boolean
+  /** The section of the discography it is listed in. */
+  kind: ArtistReleaseKind
+  /** Its kind or lead artist when the section does not say it: EP, Single, or who leads an appearance. */
+  label: string | null
+  /** The artist's own studio album or EP, which a request for the artist's albums offers. */
+  studio: boolean
   coverUrl: string | null
   fallbackCoverUrl: string | null
   /** The library holds it. */
@@ -50,9 +57,10 @@ function saveView(view: DiscographyView) {
 }
 
 /**
- * An artist's albums and EPs, as a shelf of records or a list. A record the library holds shows
- * its disc beside the sleeve; one being got shows where it stands; the rest can be requested one
- * by one here, or together from the page's Request.
+ * An artist's whole discography by kind (Albums, Singles & EPs, Compilations, Live, Soundtracks,
+ * remixes and more, Appears on), as shelves of records or lists, a kind they have none of left
+ * out. A record the library holds shows its disc beside the sleeve; one being got shows where it
+ * stands; the rest can be requested one by one here, or the albums together from the page's Request.
  */
 export function ArtistDiscography({
   entries,
@@ -79,6 +87,10 @@ export function ArtistDiscography({
   const heldCount = entries.filter((entry) => entry.held).length
   const counts = { all: entries.length, held: heldCount, missing: entries.length - heldCount }
   const shown = entries.filter((entry) => (filter === 'held' ? entry.held : filter === 'missing' ? !entry.held : true))
+  const sections = ARTIST_RELEASE_KINDS.map((kind) => ({
+    kind,
+    entries: shown.filter((entry) => entry.kind === kind),
+  })).filter((section) => section.entries.length > 0)
   const changeView = (next: DiscographyView) => {
     setView(next)
     saveView(next)
@@ -104,36 +116,66 @@ export function ArtistDiscography({
           </fieldset>
         </div>
       </div>
-      {shown.length === 0 ? (
+      {sections.length === 0 ? (
         <p className="px-4 pt-6 text-[14px] text-ink-3 sm:px-[56px]">{t('musicDiscographyEmpty')}</p>
-      ) : view === 'shelf' ? (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-7 px-4 pt-5 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-x-6 sm:gap-y-9 sm:px-[56px]">
-          {shown.map((entry) => (
-            <RecordCard
-              key={entry.mediaKey}
-              entry={entry}
-              liked={liked(entry.mediaKey)}
-              onLike={() => onLike(entry.mediaKey)}
-              onPlay={() => onPlay(entry.mediaKey)}
-              onRequest={() => onRequest(entry)}
-            />
-          ))}
-        </div>
       ) : (
-        <ol className="px-4 pt-3 sm:px-[56px]">
-          {shown.map((entry) => (
-            <DiscographyRow
-              key={entry.mediaKey}
-              entry={entry}
-              tracks={tracks}
-              onPlay={() => onPlay(entry.mediaKey)}
-              onRequest={() => onRequest(entry)}
-              onChooseRelease={onChooseRelease ? () => onChooseRelease(entry) : undefined}
-            />
-          ))}
-        </ol>
+        sections.map((section) => (
+          <section key={section.kind} aria-label={t(`musicReleaseKind_${section.kind}`)} className="pt-7">
+            <h3 className="px-4 font-semibold text-[17px] text-ink sm:px-[56px]">
+              {t(`musicReleaseKind_${section.kind}`)}
+              <span className="ml-2 font-normal text-[14px] text-ink-3 tabular-nums">{section.entries.length}</span>
+            </h3>
+            {view === 'shelf' ? (
+              <Shelf wide={section.kind === 'album'}>
+                {section.entries.map((entry) => (
+                  <RecordCard
+                    key={entry.mediaKey}
+                    entry={entry}
+                    liked={liked(entry.mediaKey)}
+                    onLike={() => onLike(entry.mediaKey)}
+                    onPlay={() => onPlay(entry.mediaKey)}
+                    onRequest={() => onRequest(entry)}
+                    className={section.kind === 'album' ? undefined : 'w-[150px] flex-none snap-start sm:w-[190px]'}
+                  />
+                ))}
+              </Shelf>
+            ) : (
+              <ol className="px-4 pt-2 sm:px-[56px]">
+                {section.entries.map((entry) => (
+                  <DiscographyRow
+                    key={entry.mediaKey}
+                    entry={entry}
+                    tracks={tracks}
+                    onPlay={() => onPlay(entry.mediaKey)}
+                    onRequest={() => onRequest(entry)}
+                    onChooseRelease={onChooseRelease ? () => onChooseRelease(entry) : undefined}
+                  />
+                ))}
+              </ol>
+            )}
+          </section>
+        ))
       )}
     </section>
+  )
+}
+
+/**
+ * The records of one kind: the albums in a grid, as the heart of the page; every other kind in a
+ * row that scrolls sideways, so a long run of singles or live records does not bury what follows.
+ */
+function Shelf({ wide, children }: { wide: boolean; children: React.ReactNode }) {
+  if (wide) {
+    return (
+      <div className="grid grid-cols-2 gap-x-4 gap-y-7 px-4 pt-4 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] sm:gap-x-6 sm:gap-y-9 sm:px-[56px]">
+        {children}
+      </div>
+    )
+  }
+  return (
+    <div className="px-4 pt-4 sm:px-[56px]">
+      <ScrollRow className="gap-4 pb-2 sm:gap-6">{children}</ScrollRow>
+    </div>
   )
 }
 
@@ -171,7 +213,7 @@ function entryLine(
   t: (key: string, options?: Record<string, unknown>) => string,
   language: string,
 ) {
-  const facts = [entry.year, entry.isEp ? 'EP' : null].filter(Boolean).join(' · ')
+  const facts = [entry.year, entry.label].filter(Boolean).join(' · ')
   if (entry.held) return { text: facts, state: t('musicInLibrary'), tone: 'ready' as const }
   if (entry.request) return { text: facts, state: requestLine(entry.request, t, language), tone: 'in-flight' as const }
   return { text: facts, state: null, tone: null }
@@ -188,18 +230,20 @@ function RecordCard({
   onLike,
   onPlay,
   onRequest,
+  className,
 }: {
   entry: DiscographyEntry
   liked: boolean
   onLike: () => void
   onPlay: () => void
   onRequest: () => void
+  className?: string
 }) {
   const { t, i18n } = useTranslation()
   const line = entryLine(entry, t, i18n.language)
   const to = albumPath(entry.mediaKey)
   return (
-    <div className="group/record min-w-0">
+    <div className={cn('group/record min-w-0', className)}>
       <div className="relative pr-[16%]">
         {entry.held || entry.request ? (
           <Vinyl

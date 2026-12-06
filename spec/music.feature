@@ -60,11 +60,12 @@ Feature: Music
     Then Saved → Liked songs lists it, and plays it when the drive holds it
 
   @music/artist-page @web
-  Scenario: An artist page shows their albums in the drive and the rest to get
-    Given an artist with albums in the library and others on MusicBrainz
+  Scenario: An artist page shows their whole discography, by kind
+    Given an artist whose official releases include studio albums, singles and EPs, compilations, live albums, soundtracks or remixes, and releases led by another artist
     When a member opens the artist page
-    Then it shows who the artist is and their albums and EPs, each once, with how many of its tracks the library holds
-    And the list can be narrowed to the albums held or missing, and opening an album's row shows its tracks
+    Then it shows who the artist is, their most listened songs, their essential albums, and then Albums, Singles & EPs, Compilations, Live, Soundtracks, remixes and more, and Appears on, each leaving out a kind they have none of
+    And each release is listed once, with how many of its tracks the library holds
+    And the list can be narrowed to the releases held or missing, and opening a release's row shows its tracks
 
   @music/charts-through-airmeta @usecase
   Scenario: ListenBrainz charts are available through AirMeta
@@ -79,12 +80,34 @@ Feature: Music
     Then it shows the artist's Deezer photo, their wide fanart.tv photo across the top, and a short biography with a link to the full Wikipedia article
 
   @music/artist-discography @api
-  Scenario: An artist page loads its albums and covers together
-    Given AirMeta knows the artist's studio albums and EPs
+  Scenario: An artist page loads the whole discography and covers together
+    Given AirMeta knows the artist's whole official discography
     When a member opens the artist page
-    Then one discography request returns the albums and available covers
+    Then one discography request returns every release with its kind, its listen count and its available cover
     And a missing cover uses Cover Art Archive and then the album placeholder
     And a busy response from AirMeta shows the metadata busy error
+
+  @music/artist-top-songs @api
+  Scenario: An artist page lists the artist's most listened songs
+    Given AirMeta ranks the artist's songs by listens
+    When a member opens the artist page
+    Then it lists the top songs in that order with their covers, each opening its song page and offering Request
+    And when AirMeta cannot rank them, the page leaves the list out without an error
+
+  @music/artist-essential-albums @usecase
+  Scenario: Essential albums are the artist's most listened studio albums
+    Given the artist's own studio albums, some counted by ListenBrainz
+    When the artist page is shown
+    Then Essential albums lists up to six of them, most listened first, and leaves out albums ListenBrainz has not counted
+    And compilations, live albums and releases led by another artist are never essential
+
+  @music/artist-members @web
+  Scenario: An artist page links a band and its members
+    Given a band whose members MusicBrainz lists, and a musician who plays in bands
+    When a member opens the band's page
+    Then it lists the members, each opening their own artist page, and how many people ListenBrainz says listen to the band
+    When they open the musician's page
+    Then it lists the bands they play in
 
   @music/artist-photo-deezer-first @usecase
   Scenario: The artist page uses AirMeta's composed portrait
