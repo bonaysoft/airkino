@@ -1,6 +1,6 @@
 # ADR 0025: Modules call down and publish up
 
-- Status: proposed; replaces decision 10 and the module table of [ADR 0024](0024-one-catalog-and-modules.md), and the assembly sentence of its decision 9
+- Status: accepted; replaces decision 10 and the module table of [ADR 0024](0024-one-catalog-and-modules.md), and the assembly sentence of its decision 9
 - Date: 2026-12-06
 - Issue: [#292](https://github.com/bonaysoft/airkino/issues/292)
 
