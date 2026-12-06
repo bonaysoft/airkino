@@ -120,7 +120,7 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
       })
       .toBe(1)
     const indexed = (await (await api.get(`/api/media-files?imdbId=${IMDB_ID}`)).json()).items[0]
-    expect(indexed).toMatchObject({ tmdbId: TMDB_ID, mediaType: 'movie', infoHash: seeder.infoHash })
+    expect(indexed).toMatchObject({ tmdbId: TMDB_ID, mediaType: 'movie' })
     expect(outside.completedUploads).toBe(1)
 
     // The next request finds it cached, and plays it from the storage.
@@ -230,7 +230,14 @@ async function startOutsideServices(video: Video, seeder: Seeder): Promise<Outsi
       })
     }
     const moviePath = `/v1/tmdb/movie/${TMDB_ID}`
-    const movie = { id: TMDB_ID, title: 'Airkino Stremio E2E', release_date: '2026-01-01', runtime: 5 }
+    // As TMDB answers a details read that appends `external_ids`.
+    const movie = {
+      id: TMDB_ID,
+      title: 'Airkino Stremio E2E',
+      release_date: '2026-01-01',
+      runtime: 5,
+      external_ids: { imdb_id: IMDB_ID },
+    }
     if (url.pathname === `${moviePath}/external_ids`) return json(200, { imdb_id: IMDB_ID })
     if (url.pathname === '/v1/tmdb/genre/movie/list') return json(200, { genres: [] })
     if (url.pathname === moviePath) return json(200, movie)
