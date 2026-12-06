@@ -79,8 +79,26 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # Coverage shares this job's setup: as a job of its own it took a runner
-      # (and its queue slot) for under a minute of work.
+  # The unit coverage gates run beside the static checks: together in one job
+  # they made it the slowest of the run.
+  coverage:
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
       - name: Coverage report
         run: pnpm test:coverage
 
@@ -89,13 +107,24 @@ jobs:
 
   # The vitest suite runs in shards; each uploads a blob report, and the
   # inventory job merges them into the one report the quality inventory reads.
+  # The api project (a workerd isolate and the migrations per file) costs most,
+  # and vitest runs it before the others, so it is sharded on its own: shards
+  # over the whole suite got different shares of it, and the heaviest set the
+  # time.
   test:
-    name: test (${{ matrix.shard }}/4)
+    name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include:
+          - { name: api 1/5, blob: api-1, args: --project api --shard=1/5 }
+          - { name: api 2/5, blob: api-2, args: --project api --shard=2/5 }
+          - { name: api 3/5, blob: api-3, args: --project api --shard=3/5 }
+          - { name: api 4/5, blob: api-4, args: --project api --shard=4/5 }
+          - { name: api 5/5, blob: api-5, args: --project api --shard=5/5 }
+          - { name: unit+web 1/2, blob: unit-web-1, args: --project unit --project web --shard=1/2 }
+          - { name: unit+web 2/2, blob: unit-web-2, args: --project unit --project web --shard=2/2 }
     steps:
       - uses: actions/checkout@v4
 
@@ -108,14 +137,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Test (unit + web + api)
-        run: pnpm exec vitest run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=blob --outputFile.blob=reports/blob-${{ matrix.shard }}.json
+      - name: Test
+        run: pnpm exec vitest run ${{ matrix.args }} --reporter=default --reporter=blob --outputFile.blob=reports/blob-${{ matrix.blob }}.json
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: vitest-blob-${{ matrix.shard }}
-          path: reports/blob-${{ matrix.shard }}.json
+          name: vitest-blob-${{ matrix.blob }}
+          path: reports/blob-${{ matrix.blob }}.json
           overwrite: true
           retention-days: 1
 
@@ -158,10 +187,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The build cache is keyed by the sources, so it is saved again whenever
+      # they change; setup-go's own cache is keyed by go.sum and kept its first
+      # save for good.
       - uses: actions/setup-go@v5
         with:
           go-version-file: downloader/go.mod
-          cache-dependency-path: downloader/go.sum
+          cache: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-race-${{ runner.os }}-${{ hashFiles('downloader/go.sum') }}-${{ hashFiles('downloader/**/*.go') }}
+          restore-keys: go-race-${{ runner.os }}-${{ hashFiles('downloader/go.sum') }}-
+
+      # Go's daily cache trim deletes entries unused for five days by their
+      # mtime, and a restored cache keeps the mtimes it was saved with: go vet
+      # would delete the -race builds it does not use, and go test rebuild them.
+      - run: find ~/.cache/go-build -type f -exec touch {} +
 
       - name: Format
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -175,7 +220,8 @@ jobs:
   # The suite runs as groups of about equal length. A group names its spec
   # files (E2E_ONLY); the catch-all group runs every other file (E2E_EXCLUDE),
   # so a new spec always runs, and each group's report is checked for exactly
-  # the files it owns.
+  # the files it owns. Only the groups whose specs run the downloader node and
+  # seed video set up Go and ffmpeg; the catch-all group always does.
   e2e:
     name: e2e (${{ matrix.group }})
     runs-on: ubuntu-latest
@@ -183,14 +229,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - group: reader
+            only: book-reader,language,title-summaries
+          - group: search
+            only: search-mobile,music-sources,theme
           - group: streaming
-            only: stremio-live-stream,stream-while-downloading,z-download-live
-          - group: library
-            only: download-nodes,music-album,book-address
-          - group: books
-            only: book-reader,search-mobile
+            only: background-tasks,music-discover,stream-while-downloading,z-download-live
+            go: true
+          - group: live
+            only: stremio-live-stream,book-address
+            go: true
           - group: rest
-            exclude: stremio-live-stream,stream-while-downloading,z-download-live,download-nodes,music-album,book-reader,search-mobile,book-address
+            exclude: book-reader,language,title-summaries,search-mobile,music-sources,theme,background-tasks,music-discover,stream-while-downloading,z-download-live,stremio-live-stream,book-address
+            go: true
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       E2E_ONLY: ${{ matrix.only }}
@@ -224,12 +275,14 @@ jobs:
       # The streaming E2E builds the real node and a loopback seeder from
       # downloader/. Their build cache is the e2e jobs' own: the downloader
       # job's cache holds -race builds, which a plain go build cannot reuse.
-      - uses: actions/setup-go@v5
+      - if: matrix.go
+        uses: actions/setup-go@v5
         with:
           go-version-file: downloader/go.mod
           cache: false
 
-      - uses: actions/cache@v4
+      - if: matrix.go
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cache/go-build
@@ -237,21 +290,27 @@ jobs:
           key: go-e2e-${{ runner.os }}-${{ hashFiles('downloader/go.sum') }}-${{ hashFiles('downloader/**/*.go') }}
           restore-keys: go-e2e-${{ runner.os }}-${{ hashFiles('downloader/go.sum') }}-
 
+      # Restored entries are marked used, as in the downloader job.
+      - if: matrix.go
+        run: find ~/.cache/go-build -type f -exec touch {} +
+
       # The specs generate the video they seed with ffmpeg: a static build,
       # cached, instead of apt's package and its dependencies.
-      - id: ffmpeg
+      - if: matrix.go
+        id: ffmpeg
         uses: actions/cache@v4
         with:
           path: ~/.local/ffmpeg
           key: ffmpeg-btbn-n8.1-linux64-gpl
 
-      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+      - if: matrix.go && steps.ffmpeg.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.local/ffmpeg
           curl -fsSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz \
             | tar -xJ -C ~/.local/ffmpeg --strip-components=2 --wildcards '*/bin/ffmpeg'
 
-      - run: echo "$HOME/.local/ffmpeg" >> "$GITHUB_PATH"
+      - if: matrix.go
+        run: echo "$HOME/.local/ffmpeg" >> "$GITHUB_PATH"
 
       - name: E2E (real stack)
         run: pnpm e2e:ci
@@ -267,7 +326,7 @@ jobs:
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, test, inventory, downloader, e2e]
+    needs: [static, coverage, test, inventory, downloader, e2e]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
