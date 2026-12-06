@@ -20,9 +20,10 @@ import {
   PROVIDERS,
 } from '@server/modules/library'
 import { resolveMusicTargets } from '@server/modules/metadata'
-import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
 import type { Deps } from '../deps'
-import { readMusicAlbum } from '../music-detail'
+import { readMusicAlbum, readMusicRecording } from '../music-detail'
 import { completeAlbumCover } from '../music-files'
 import type { DownloadRecord } from '../ports'
 import type { MediaKind } from './kind'
@@ -121,6 +122,55 @@ export const musicKind: MediaKind = {
     const artist = parseMusicBrainzArtistKey(mediaKey)
     return artist ? artistKey(artist) : null
   },
+
+  async itemOf(deps, mediaKey, options) {
+    const key = parseMusicBrainzMediaKey(mediaKey)
+    if (key?.resourceType === 'recording') return songItem(deps, mediaKey, options?.read?.song)
+    if (!isAlbumKey(mediaKey)) throw new Error(`Not an album or song key: ${mediaKey}`)
+    const album = await albumOf(deps, mediaKey, options?.read?.album)
+    const [first] = album.tracks
+    // An album is described with its tracks, so a track of it a member likes is already known.
+    const placement = first ? albumPlacement(album, first) : { items: albumNodes(album) }
+    const ids = await deps.libraryCatalog.describe({ collection: 'music', ...placement })
+    return ids[albumNodes(album).length - 1] as string
+  },
+}
+
+/**
+ * The item of a MusicBrainz song: the track of its album, so it is held once the album's file for
+ * it is; a song MusicBrainz files on no album is an item of its own.
+ */
+async function songItem(deps: Deps, recordingKey: string, read?: MusicRecordingDetails): Promise<string> {
+  const song = read ?? (await readMusicRecording(deps, recordingKey))
+  const mbid = parseMusicBrainzMediaKey(recordingKey)?.mbid as string
+  if (!song.album) {
+    const ids = await deps.libraryCatalog.describe({
+      collection: 'music',
+      items: [
+        {
+          key: { type: 'Audio', provider: PROVIDERS.musicbrainzRecording, externalId: mbid },
+          card: {
+            title: song.title,
+            ...(song.durationMs !== null ? { runtimeTicks: song.durationMs * TICKS_PER_MS } : {}),
+            details: { creators: song.artists.map((artist) => artist.name) },
+          },
+        },
+      ],
+    })
+    return ids.at(-1) as string
+  }
+  const album = await albumOf(deps, buildMusicBrainzMediaKey('release-group', song.album.releaseGroupMbid))
+  const listed = album.tracks.find((track) => track.recordingKey === recordingKey)
+  // A recording the album's edition does not list goes on the album by its own title.
+  const placed = listed ?? {
+    discNumber: 1,
+    trackNumber: null,
+    title: song.title,
+    recordingKey,
+    durationMs: song.durationMs,
+  }
+  const ids = await deps.libraryCatalog.describe({ collection: 'music', ...albumPlacement(album, placed) })
+  return ids.at(-1) as string
 }
 
 /**
@@ -131,6 +181,17 @@ function albumPlacement(
   album: Album,
   placed: Pick<AlbumTrack, 'discNumber' | 'title' | 'recordingKey' | 'durationMs'> & { trackNumber: number | null },
 ): Pick<FilePlacement, 'items' | 'siblings'> {
+  const items: CatalogNode[] = [...albumNodes(album), trackNode(album, placed)]
+  const siblings = album.known
+    ? []
+    : album.tracks
+        .filter((track) => track.discNumber !== placed.discNumber || track.trackNumber !== placed.trackNumber)
+        .map((track) => trackNode(album, track))
+  return { items, siblings }
+}
+
+/** The album's artist, when MusicBrainz names one, and the album; a known album is not described again. */
+function albumNodes(album: Album): CatalogNode[] {
   const albumNode: CatalogNode = {
     key: albumKey(album.releaseGroupMbid),
     ...(album.releaseMbid ? { externalIds: [{ provider: 'musicbrainz-release', externalId: album.releaseMbid }] } : {}),
@@ -148,19 +209,12 @@ function albumPlacement(
           },
         }),
   }
-  const items: CatalogNode[] = [
+  return [
     ...(album.artistMbid
       ? [{ key: artistKey(album.artistMbid), card: { title: album.artist ?? album.artistMbid } }]
       : []),
     albumNode,
-    trackNode(album, placed),
   ]
-  const siblings = album.known
-    ? []
-    : album.tracks
-        .filter((track) => track.discNumber !== placed.discNumber || track.trackNumber !== placed.trackNumber)
-        .map((track) => trackNode(album, track))
-  return { items, siblings }
 }
 
 /** A track's item: by its place on the album, or by its own title when the album lists no such track. */
@@ -209,7 +263,7 @@ async function musicTrackAlbumKey(
   download: Pick<DownloadRecord, 'resourceKind' | 'resourceKey'>,
 ): Promise<string | null> {
   if (download.resourceKind !== 'music_track') return null
-  const track = await deps.musicCollectionsRepo.getTrackByMediaKey(download.resourceKey)
+  const track = await deps.songsRepo.findByMediaKey(download.resourceKey)
   return track?.musicbrainz.status === 'matched' ? track.musicbrainz.albumKey : null
 }
 
@@ -219,7 +273,7 @@ async function musicFileTarget(
   mediaKey: string,
 ): Promise<{ albumKey: string; recordingKey: string | null } | null> {
   if (isAlbumKey(mediaKey)) return { albumKey: mediaKey, recordingKey: null }
-  const track = await deps.musicCollectionsRepo.getTrackByMediaKey(mediaKey)
+  const track = await deps.songsRepo.findByMediaKey(mediaKey)
   if (track?.musicbrainz.status !== 'matched' || !track.musicbrainz.albumKey) return null
   return { albumKey: track.musicbrainz.albumKey, recordingKey: track.musicbrainz.recordingKey }
 }
@@ -228,7 +282,7 @@ async function musicFileTarget(
  * The album a media key names. An album the catalog knows with its tracks is read from it, so the
  * files of one download do not each ask MusicBrainz again.
  */
-async function albumOf(deps: Deps, mediaKey: string): Promise<Album> {
+async function albumOf(deps: Deps, mediaKey: string, read?: MusicAlbumDetails & { degraded: boolean }): Promise<Album> {
   const key = parseMusicBrainzMediaKey(mediaKey)
   const record = await deps.musicLibraryRepo.findAlbum(mediaKey)
   const known: Album | null = record
@@ -246,7 +300,7 @@ async function albumOf(deps: Deps, mediaKey: string): Promise<Album> {
       }
     : null
   if (known && known.tracks.length > 0) return known
-  const details = await readMusicAlbum(deps, mediaKey)
+  const details = read ?? (await readMusicAlbum(deps, mediaKey))
   if (details.degraded || !details.preferredRelease) {
     if (known) return known
     throw new ResourceUpstreamError('Complete album details are unavailable.')

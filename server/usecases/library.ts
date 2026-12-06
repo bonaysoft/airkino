@@ -1,53 +1,97 @@
+// A member's Saved and Watched: Jellyfin's Favorite and Played on the work's item (ADR 0024), so a
+// Jellyfin client and the web show one state with nothing to reconcile. A work the library does
+// not hold is marked on a virtual item, which becomes held when a file for it is filed.
+
 import { type LibraryResourceIdentity, toLibraryResource } from '@server/domain/library-resource'
-import { planSaveTransition, planWatchedTransition } from '@server/domain/library-state'
-import { planMarkPlayed, reconcileWatched, seriesPlayedMark } from '@server/domain/play-state'
+import { planMarkPlayed } from '@server/domain/play-state'
+import type { MarkedWork, MarkedWorkType } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
+import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
+  LibraryFilterKind,
+  LibraryKind,
   LibraryMediaInput,
   LibraryMediaItem,
   LibraryMediaPage,
   LibraryPageInput,
   LibraryResourceInput,
   LibraryStateItem,
-  MediaSearchItem,
+  ReadingPreview,
 } from '@shared/types'
 import { listLibraryBooks } from './book-files'
 import type { Deps } from './deps'
-import type { LibraryRecord } from './ports'
+import { imageUrl } from './library-titles'
+import { type ItemOfOptions, MEDIA_KINDS } from './media-kinds'
 import { listReadingCards, warmReadingCards } from './reading-cards'
 import { listTitleSummaries, summaryValue, warmTitleSummaries } from './title-summaries'
 
+/** A member's marks on one work. */
+export interface LibraryState {
+  mediaKey: string
+  kind: LibraryKind
+  tmdbId: number | null
+  savedAt: string | null
+  watchedAt: string | null
+  updatedAt: string
+}
+
+const TYPES_OF_KIND: Record<LibraryFilterKind, MarkedWorkType[]> = {
+  all: ['Movie', 'Series'],
+  movie: ['Movie'],
+  tv: ['Series'],
+  music: ['MusicAlbum'],
+  book: ['Book'],
+}
+
+const KIND_OF_TYPE: Record<MarkedWorkType, LibraryKind> = {
+  Movie: 'movie',
+  Series: 'tv',
+  MusicAlbum: 'music',
+  Book: 'book',
+}
+
+/** One kind's Saved: the works the member marked, from what the instance keeps. */
 export async function listLibrary(
   deps: Deps,
   userId: string,
   input: LibraryPageInput & { language?: string },
 ): Promise<LibraryMediaPage> {
-  if (input.kind === 'music' || input.kind === 'book') {
-    return {
-      items: [],
-      page: Math.max(1, input.page),
-      pageSize: Math.min(100, Math.max(1, input.pageSize)),
-      totalResults: 0,
-      totalPages: 1,
-    }
-  }
-
   const page = Math.max(1, input.page)
   const pageSize = Math.min(100, Math.max(1, input.pageSize))
-  await syncWatchedFromPlayback(deps, userId)
-
-  const { rows, total } = await deps.libraryRepo.listPage(userId, input, page, pageSize)
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const summaries = await listTitleSummaries(deps, rows.map(titleRef), { userId, language: input.language })
+  const { rows, total } = await deps.memberStateRepo.listMarked(
+    userId,
+    {
+      types: TYPES_OF_KIND[input.kind ?? 'all'],
+      status: input.status ?? 'all',
+      onlyHeld: input.onlyInLibrary,
+      orderBy: input.orderBy,
+    },
+    { offset: (page - 1) * pageSize, limit: pageSize },
+  )
+  const titles = rows.flatMap(titleRef)
+  const [summaries, readingCards] = await Promise.all([
+    listTitleSummaries(deps, titles, { userId, language: input.language }),
+    listReadingCards(deps, rows.filter((row) => row.type === 'Book').map(toState)),
+  ])
   const items = rows.map((row): LibraryMediaItem => {
-    const summary = summaryValue(summaries.get(row.mediaKey)) ?? placeholder(titleRef(row))
+    const marks = toMarks(row)
+    const [title] = titleRef(row)
+    if (title) {
+      const summary = summaryValue(summaries.get(row.mediaKey))
+      return { ...(summary ?? titleCard(row, title)), ...marks }
+    }
+    const reading = readingCards.get(row.mediaKey)?.card
     return {
-      mediaKey: row.mediaKey,
-      libraryItemId: row.id,
-      savedAt: row.savedAt,
-      watchedAt: row.watchedAt,
-      updatedAt: row.updatedAt,
-      ...summary,
+      kind: KIND_OF_TYPE[row.type] as 'music' | 'book',
+      title: reading?.title ?? row.title,
+      creators: reading?.authors ?? row.creators,
+      coverUrl: reading?.coverUrl ?? imageUrl(row.posterPath, 'w342'),
+      releaseYear: reading?.firstPublishYear
+        ? String(reading.firstPublishYear)
+        : row.year === null
+          ? null
+          : String(row.year),
+      ...marks,
     }
   })
   return {
@@ -55,89 +99,84 @@ export async function listLibrary(
     page,
     pageSize,
     totalResults: total,
-    totalPages,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
   }
 }
 
+/** Every work the member marked, of every kind, for the pages that show a work's marks. */
 export async function listLibraryStates(deps: Deps, userId: string): Promise<LibraryStateItem[]> {
-  await syncWatchedFromPlayback(deps, userId)
-  const rows = await deps.libraryRepo.listAll(userId)
+  const { rows } = await deps.memberStateRepo.listMarked(
+    userId,
+    { types: ['Movie', 'Series', 'MusicAlbum', 'Book'], status: 'all' },
+    null,
+  )
+  const states = rows.map(toState)
+  const books = states.filter((state) => state.kind === 'book' && state.savedAt)
   const [cards, heldBooks] = await Promise.all([
-    listReadingCards(deps, rows),
-    rows.some(({ kind, savedAt }) => kind === 'book' && savedAt) ? listLibraryBooks(deps, userId) : [],
+    listReadingCards(deps, books),
+    books.length > 0 ? listLibraryBooks(deps, userId) : [],
   ])
   const heldByKey = new Map(heldBooks.map((book) => [book.mediaKey, book]))
-  return rows.map((row) => ({
-    mediaKey: row.mediaKey,
-    id: row.tmdbId,
-    kind: row.kind,
-    savedAt: row.savedAt,
-    watchedAt: row.watchedAt,
-    updatedAt: row.updatedAt,
-    readingCard: cards.get(row.mediaKey)?.card ?? undefined,
-    heldBook: row.kind === 'book' ? heldByKey.get(row.mediaKey) : undefined,
+  return states.map(({ tmdbId, ...state }) => ({
+    ...state,
+    id: tmdbId,
+    readingCard: cards.get(state.mediaKey)?.card ?? undefined,
+    heldBook: state.kind === 'book' ? heldByKey.get(state.mediaKey) : undefined,
   }))
 }
 
+type MarkOptions = {
+  language?: string
+  /** An album's or a song's details already read, so marking it reads them no more. */
+  read?: ItemOfOptions['read']
+  prefetch?: false
+  fillReadingCard?: false
+  /** What the work's page showed, for a book the catalog does not know yet. */
+  readingPreview?: ReadingPreview
+}
+
+/** Saves a work: a Favorite on its item, which a work saved before keeps from then. */
 export async function saveLibraryState(
   deps: Deps,
   userId: string,
   input: LibraryMediaInput | LibraryResourceInput,
   savedAt?: string,
-  options: WarmOptions = {},
-): Promise<LibraryRecord> {
-  const now = new Date().toISOString()
+  options: MarkOptions = {},
+): Promise<LibraryState> {
   const resource = toLibraryResource(input)
-  const key = resource.mediaKey
-  const existing = await deps.libraryRepo.get(userId, key)
-  const plan = planSaveTransition(existing, savedAt ?? now)
-
-  if (plan.action === 'update') {
-    const updated = await deps.libraryRepo.setStates(userId, key, {
-      savedAt: plan.savedAt,
-      watchedAt: plan.watchedAt,
-      updatedAt: now,
-    })
-    if (!updated && !existing) throw new Error(`Library item disappeared during update: ${key}`)
-    const row = updated ?? (existing as LibraryRecord)
-    warmLibraryTitle(deps, userId, row, options)
-    return row
+  const itemId = await workItem(deps, resource, options)
+  const now = Date.now()
+  if (isSongKey(resource.mediaKey)) return likeSong(deps, userId, resource, itemId, now)
+  const mark = (await deps.memberStateRepo.marksOf(userId, [itemId])).get(itemId)
+  if (!mark?.favoritedAt) {
+    await deps.memberStateRepo.setFavorite(userId, itemId, savedAt ? Date.parse(savedAt) : now, now)
   }
-
-  const record: LibraryRecord = {
-    id: crypto.randomUUID(),
-    userId,
-    mediaKey: key,
-    kind: resource.kind,
-    tmdbId: resource.tmdbId,
-    savedAt: plan.savedAt,
-    watchedAt: plan.watchedAt,
-    createdAt: now,
-    updatedAt: now,
-  }
-
-  await deps.libraryRepo.insert(record)
-  warmLibraryTitle(deps, userId, record, options)
-  return record
+  const state = (await stateOf(deps, userId, resource, itemId)) as LibraryState
+  warmLibraryTitle(deps, userId, state, options)
+  return state
 }
 
-/** Removes the save mark; a watched title becomes unwatched for Jellyfin clients too. */
+/** Unsaves a work and clears its watched mark, for Jellyfin clients too; false when it had neither. */
 export async function deleteLibraryState(deps: Deps, userId: string, input: LibraryResourceInput): Promise<boolean> {
   const resource = toLibraryResource(input)
-  const existing = await deps.libraryRepo.get(userId, resource.mediaKey)
-  const deleted = await deps.libraryRepo.delete(userId, resource.mediaKey)
-  if (deleted && resource.kind === 'book') {
-    await deps.readingCardsRepo?.deleteUnsaved(resource.mediaKey, Date.now())
+  const itemId = await findWorkItem(deps, resource)
+  if (!itemId) return false
+  if (isSongKey(resource.mediaKey)) {
+    const liked = await deps.songListsRepo.likedSongs(userId)
+    return deps.songListsRepo.remove(liked.id, itemId)
   }
-  if (existing?.watchedAt && resource.tmdbId && (resource.kind === 'movie' || resource.kind === 'tv')) {
-    await markTitlePlayed(deps, userId, resource.kind, resource.tmdbId, false, new Date().toISOString())
-  }
-  return deleted
+  const mark = (await deps.memberStateRepo.marksOf(userId, [itemId])).get(itemId)
+  if (!mark) return false
+  const now = Date.now()
+  if (mark.favoritedAt) await deps.memberStateRepo.setFavorite(userId, itemId, null, now)
+  if (mark.playedAt) await markPlayed(deps, userId, resource, itemId, false, now)
+  if (resource.kind === 'book') await deps.readingCardsRepo?.deleteUnsaved(resource.mediaKey, now)
+  return true
 }
 
 /**
- * Marks a title watched or not on the web. The mark is written to the media server's play state
- * too, so Jellyfin clients show the same (IA G20).
+ * Marks a work watched (read, for a book) or not on the web: Played on its item, and for a series
+ * on each of its episodes, as Jellyfin marks them. Returns null when the work keeps no mark.
  */
 export async function setWatchedState(
   deps: Deps,
@@ -145,137 +184,158 @@ export async function setWatchedState(
   input: LibraryMediaInput | LibraryResourceInput,
   watched: boolean,
   watchedAt?: string,
-  options: WarmOptions = {},
-): Promise<LibraryRecord | null> {
-  const now = new Date().toISOString()
+  options: MarkOptions = {},
+): Promise<LibraryState | null> {
   const resource = toLibraryResource(input)
-  const record = await writeWatched(deps, userId, resource, watched, watchedAt ?? now, now)
-  if (resource.kind === 'movie' || resource.kind === 'tv') {
-    if (resource.tmdbId) await markTitlePlayed(deps, userId, resource.kind, resource.tmdbId, watched, now)
-  }
-  if (record) warmLibraryTitle(deps, userId, record, options)
-  return record
+  const itemId = watched ? await workItem(deps, resource, options) : await findWorkItem(deps, resource)
+  if (!itemId) return null
+  await markPlayed(deps, userId, resource, itemId, watched, watchedAt ? Date.parse(watchedAt) : Date.now())
+  const state = await stateOf(deps, userId, resource, itemId)
+  if (state) warmLibraryTitle(deps, userId, state, options)
+  return state
 }
 
-/**
- * Brings the library's watched marks in line with the media server's play state, for titles a
- * player finished or a Jellyfin client marked since the library last changed. The newer side wins
- * (domain/play-state.ts `reconcileWatched`).
- */
-export async function syncWatchedFromPlayback(deps: Deps, userId: string): Promise<void> {
-  const titles = await deps.playStateRepo.listTitleMarks(userId)
-  if (titles.length === 0) return
-  const library = new Map((await deps.libraryRepo.listAll(userId)).map((row) => [row.mediaKey, row]))
-  const now = new Date().toISOString()
-  for (const title of titles) {
-    const mark = title.kind === 'movie' ? title.mark : seriesPlayedMark(title.mark, title.episodes, title.episodeCount)
-    const resource = toLibraryResource({ kind: title.kind, id: title.tmdbId })
-    const change = reconcileWatched(library.get(resource.mediaKey) ?? null, mark)
-    if (!change || !mark) continue
-    await writeWatched(deps, userId, resource, change === 'watch', mark.updatedAt, now)
-  }
-}
-
-/** Writes a watched mark to the media server's play state: the film, or the series and its episodes. */
-async function markTitlePlayed(
+/** Writes Played: the work's item, and a series' episodes. Unmarking leaves alone what was never marked. */
+async function markPlayed(
   deps: Deps,
   userId: string,
-  kind: 'movie' | 'tv',
-  tmdbId: number,
+  resource: LibraryResourceIdentity,
+  itemId: string,
   played: boolean,
-  now: string,
+  at: number,
 ): Promise<void> {
-  const itemIds = await deps.playStateRepo.listTitleItemIds(kind, tmdbId)
-  if (itemIds.length === 0) return
+  const itemIds =
+    resource.kind === 'tv' && resource.tmdbId
+      ? [itemId, ...(await deps.playStateRepo.listTitleItemIds('tv', resource.tmdbId)).filter((id) => id !== itemId)]
+      : [itemId]
   const existing = new Map((await deps.playStateRepo.listStates(userId, itemIds)).map((state) => [state.itemId, state]))
-  // Unmarking leaves alone what was never marked, as Jellyfin does.
+  const time = new Date(at).toISOString()
   const states = itemIds
-    .filter((itemId) => played || existing.get(itemId)?.isPlayed)
-    .map((itemId) => {
-      const before = existing.get(itemId) ?? null
+    .filter((id) => played || existing.get(id)?.isPlayed)
+    .map((id) => {
+      const before = existing.get(id) ?? null
       return {
-        itemId,
+        itemId: id,
         ...planMarkPlayed(before, played),
-        lastPlayedAt: played ? now : (before?.lastPlayedAt ?? null),
-        updatedAt: now,
+        lastPlayedAt: played ? time : (before?.lastPlayedAt ?? null),
+        updatedAt: time,
       }
     })
   await deps.playStateRepo.saveStates(userId, states)
 }
 
-/** Writes the library's own watched mark, leaving the play state alone. */
-async function writeWatched(
+/** The kind a work's media key belongs to. */
+function kindOf(mediaKey: string) {
+  const kind = MEDIA_KINDS.find((candidate) => candidate.itemKey(mediaKey) !== null)
+  if (!kind) throw new Error(`No media kind marks ${mediaKey}`)
+  return kind
+}
+
+/** The work's item, made virtual with its card when the catalog does not know it. */
+function workItem(deps: Deps, resource: LibraryResourceIdentity, options: MarkOptions): Promise<string> {
+  const preview = options.readingPreview
+  const card = preview
+    ? { title: preview.title, details: preview.coverUrl ? { posterPath: preview.coverUrl } : {} }
+    : undefined
+  return kindOf(resource.mediaKey).itemOf(deps, resource.mediaKey, { card, read: options.read })
+}
+
+/** A MusicBrainz song: saving it likes it, an entry of the member's liked songs. */
+function isSongKey(mediaKey: string): boolean {
+  return parseMusicBrainzMediaKey(mediaKey)?.resourceType === 'recording'
+}
+
+async function likeSong(
   deps: Deps,
   userId: string,
   resource: LibraryResourceIdentity,
-  watched: boolean,
-  watchedAt: string,
-  now: string,
-): Promise<LibraryRecord | null> {
-  const key = resource.mediaKey
-  const existing = await deps.libraryRepo.get(userId, key)
-  const plan = planWatchedTransition(existing, watched, watchedAt)
-
-  if (plan.action === 'none') return null
-
-  if (plan.action === 'delete') {
-    await deps.libraryRepo.delete(userId, key)
-    return null
-  }
-
-  if (plan.action === 'update') {
-    return deps.libraryRepo.setStates(userId, key, {
-      savedAt: plan.savedAt,
-      watchedAt: plan.watchedAt,
-      updatedAt: now,
-    })
-  }
-
-  const record: LibraryRecord = {
-    id: crypto.randomUUID(),
-    userId,
-    mediaKey: key,
-    kind: resource.kind,
-    tmdbId: resource.tmdbId,
-    savedAt: plan.savedAt,
-    watchedAt: plan.watchedAt,
-    createdAt: now,
-    updatedAt: now,
-  }
-
-  await deps.libraryRepo.insert(record)
-  return record
+  itemId: string,
+  now: number,
+): Promise<LibraryState> {
+  const liked = await deps.songListsRepo.likedSongs(userId)
+  await deps.songListsRepo.add(liked.id, itemId)
+  const at = new Date(now).toISOString()
+  return { mediaKey: resource.mediaKey, kind: resource.kind, tmdbId: null, savedAt: at, watchedAt: null, updatedAt: at }
 }
 
-function placeholder({ kind, tmdbId }: TmdbTitleRef): MediaSearchItem {
+/** The work's item when the catalog knows it. */
+function findWorkItem(deps: Deps, resource: LibraryResourceIdentity): Promise<string | null> {
+  const key = kindOf(resource.mediaKey).itemKey(resource.mediaKey)
+  return key ? deps.libraryCatalog.find(key) : Promise.resolve(null)
+}
+
+async function stateOf(
+  deps: Deps,
+  userId: string,
+  resource: LibraryResourceIdentity,
+  itemId: string,
+): Promise<LibraryState | null> {
+  const mark = (await deps.memberStateRepo.marksOf(userId, [itemId])).get(itemId)
+  if (!mark) return null
   return {
-    id: tmdbId,
-    kind,
-    title: String(tmdbId),
-    originalTitle: String(tmdbId),
+    mediaKey: resource.mediaKey,
+    kind: resource.kind,
+    tmdbId: resource.tmdbId,
+    savedAt: iso(mark.favoritedAt),
+    watchedAt: iso(mark.playedAt),
+    updatedAt: new Date(mark.updatedAt).toISOString(),
+  }
+}
+
+function toState(row: MarkedWork): LibraryState {
+  return {
+    mediaKey: row.mediaKey,
+    kind: KIND_OF_TYPE[row.type],
+    tmdbId: row.tmdbId,
+    savedAt: iso(row.favoritedAt),
+    watchedAt: iso(row.playedAt),
+    updatedAt: new Date(row.updatedAt).toISOString(),
+  }
+}
+
+function toMarks(row: MarkedWork) {
+  return {
+    mediaKey: row.mediaKey,
+    libraryItemId: row.itemId,
+    savedAt: iso(row.favoritedAt),
+    watchedAt: iso(row.playedAt),
+    updatedAt: new Date(row.updatedAt).toISOString(),
+    held: row.held,
+  }
+}
+
+function iso(ms: number | null): string | null {
+  return ms === null ? null : new Date(ms).toISOString()
+}
+
+function titleRef(row: MarkedWork): TmdbTitleRef[] {
+  if (row.tmdbId === null) return []
+  if (row.type === 'Movie') return [{ kind: 'movie', tmdbId: row.tmdbId }]
+  if (row.type === 'Series') return [{ kind: 'tv', tmdbId: row.tmdbId }]
+  return []
+}
+
+/** A film's or series' card from its item, until its summary in the member's language is read. */
+function titleCard(row: MarkedWork, title: TmdbTitleRef) {
+  return {
+    id: title.tmdbId,
+    kind: title.kind,
+    title: row.title,
+    originalTitle: row.title,
     overview: '',
-    posterUrl: null,
+    posterUrl: imageUrl(row.posterPath, 'w342'),
     backdropUrl: null,
-    releaseYear: null,
+    releaseYear: row.year === null ? null : String(row.year),
     rating: null,
     genres: [],
   }
 }
 
-function titleRef(row: LibraryRecord): TmdbTitleRef {
-  if ((row.kind !== 'movie' && row.kind !== 'tv') || !row.tmdbId) {
-    throw new Error(`Invalid TMDB library item: ${row.mediaKey}`)
+function warmLibraryTitle(deps: Deps, userId: string, state: LibraryState, options: MarkOptions) {
+  if (options.fillReadingCard !== false && state.savedAt && state.kind === 'book') {
+    warmReadingCards(deps, [state])
   }
-  return { kind: row.kind, tmdbId: row.tmdbId }
-}
-
-type WarmOptions = { language?: string; prefetch?: false; fillReadingCard?: false }
-
-function warmLibraryTitle(deps: Deps, userId: string, row: LibraryRecord, options: WarmOptions) {
-  if (options.fillReadingCard !== false && row.savedAt && row.kind === 'book') {
-    warmReadingCards(deps, [row])
-  }
-  if (options.prefetch !== false && (row.kind === 'movie' || row.kind === 'tv') && row.tmdbId) {
-    warmTitleSummaries(deps, [titleRef(row)], { userId, language: options.language })
+  if (options.prefetch !== false && (state.kind === 'movie' || state.kind === 'tv') && state.tmdbId) {
+    warmTitleSummaries(deps, [{ kind: state.kind, tmdbId: state.tmdbId }], { userId, language: options.language })
   }
 }

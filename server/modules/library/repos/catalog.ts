@@ -65,19 +65,15 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
     })
   }
 
-  /** The items of a placement, from the top down, with its siblings; returns the last one. */
-  const place = async (placement: Omit<FilePlacement, 'mediaInfo'>): Promise<MediaItemRow> => {
+  /** The items of a placement, from the top down, with its siblings; the last one holds a file. */
+  const place = async (placement: Omit<FilePlacement, 'mediaInfo'>): Promise<MediaItemRow[]> => {
     await ensureLibraries()
     const libraryId = LIBRARIES[placement.collection].id
-    let parent: MediaItemRow | null = null
-    let holder: MediaItemRow | null = null
-    for (const node of placement.items) {
-      parent = holder
-      holder = await ensure(node, libraryId, holder)
-    }
-    if (!holder) throw new Error('A file needs an item to go under.')
-    for (const sibling of placement.siblings ?? []) await ensure(sibling, libraryId, parent)
-    return holder
+    const placed: MediaItemRow[] = []
+    for (const node of placement.items) placed.push(await ensure(node, libraryId, placed.at(-1) ?? null))
+    if (placed.length === 0) throw new Error('A placement needs an item.')
+    for (const sibling of placement.siblings ?? []) await ensure(sibling, libraryId, placed.at(-2) ?? null)
+    return placed
   }
 
   const getFile = async (fileId: string): Promise<LibraryFileRecord | null> => {
@@ -109,12 +105,10 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
   return {
     catalog,
 
-    describe: async (placement) => {
-      await place(placement)
-    },
+    describe: async (placement) => (await place(placement)).map((item) => item.id),
 
     async file(placement, object) {
-      const holder = await place(placement)
+      const holder = (await place(placement)).at(-1) as MediaItemRow
       const row = await catalog.addFile(holder.id, {
         storageId: object.storageId,
         remoteId: object.key,
@@ -170,6 +164,10 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
 
     async knows(key) {
       return (await catalog.findItem(key as ItemKey)) !== null
+    },
+
+    async find(key) {
+      return (await catalog.findItem(key as ItemKey))?.id ?? null
     },
 
     async refreshCard(key: CatalogKey, card) {

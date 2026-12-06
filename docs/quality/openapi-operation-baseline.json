@@ -5297,18 +5297,6 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "name": "kind",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "playlist",
-                "album"
-              ]
-            }
           }
         ],
         "responses": {
@@ -5704,94 +5692,6 @@
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        }
-      }
-    },
-    "/library/music/albums": {
-      "post": {
-        "operationId": "createLibraryMusicAlbum",
-        "summary": "Create a library music album",
-        "tags": [
-          "library"
-        ],
-        "security": [
-          {
-            "accountSession": []
-          }
-        ],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Successful response",
-            "headers": {
-              "Request-Id": {
-                "$ref": "#/components/headers/RequestId"
-              },
-              "Link": {
-                "$ref": "#/components/headers/Link"
-              },
-              "Location": {
-                "$ref": "#/components/headers/Location"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicCollection"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "415": {
-            "$ref": "#/components/responses/UnsupportedMediaType"
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          },
-          "502": {
-            "$ref": "#/components/responses/BadGateway"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MusicAlbumInput"
-              }
-            }
           }
         }
       }
@@ -30055,9 +29955,54 @@
         "description": "Entries ordered by date, then title. The range covers at most 62 days, so the collection is not paginated."
       },
       "LibraryMedia": {
+        "description": "A work on the member's Saved: a film or series with its TMDB card, or an album or a book with its own.",
         "allOf": [
           {
-            "$ref": "#/components/schemas/ScreenTitleSummary"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreenTitleSummary"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "title",
+                  "creators",
+                  "coverUrl",
+                  "releaseYear"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "music",
+                      "book"
+                    ]
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "creators": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "coverUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "releaseYear": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
           },
           {
             "type": "object",
@@ -30066,7 +30011,8 @@
               "libraryItemId",
               "savedAt",
               "watchedAt",
-              "updatedAt"
+              "updatedAt",
+              "held"
             ],
             "properties": {
               "mediaKey": {
@@ -30092,6 +30038,10 @@
               "updatedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "held": {
+                "type": "boolean",
+                "description": "The library holds the work."
               }
             }
           }
@@ -30184,7 +30134,6 @@
             "type": "string",
             "enum": [
               "playlist",
-              "album",
               "favorites"
             ]
           },
@@ -30280,6 +30229,7 @@
           "downloadCheckedAt",
           "position",
           "addedAt",
+          "held",
           "request"
         ],
         "properties": {
@@ -30403,6 +30353,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "held": {
+            "type": "boolean",
+            "description": "The library holds the song, or the MusicBrainz track it was matched to."
           },
           "request": {
             "description": "The member's request for the song's MusicBrainz recording, and where it stands.",
@@ -30575,19 +30529,6 @@
           "unmatched": {
             "type": "integer",
             "description": "Songs not matched to MusicBrainz, which are not requested."
-          }
-        }
-      },
-      "MusicAlbumInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "mediaKey"
-        ],
-        "properties": {
-          "mediaKey": {
-            "type": "string",
-            "minLength": 1
           }
         }
       },
@@ -34577,7 +34518,7 @@
           "tracks",
           "heldAlbum",
           "artistAlbums",
-          "savedAlbums",
+          "savedAlbumKeys",
           "favoriteKeys"
         ],
         "properties": {
@@ -34624,10 +34565,10 @@
               "$ref": "#/components/schemas/LibraryAlbum"
             }
           },
-          "savedAlbums": {
+          "savedAlbumKeys": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MusicCollection"
+              "type": "string"
             }
           },
           "favoriteKeys": {

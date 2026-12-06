@@ -1,6 +1,7 @@
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { createMemoryJobsRepo, createMemorySiteSettings, type Job } from '@server/modules/platform'
+import { markedTitles, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -16,7 +17,7 @@ import {
   updateImportList,
 } from './import-lists'
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
-import type { ImportListEntry, ImportListRecord, ImportRefResolution, LibraryRecord, RequestRecord } from './ports'
+import type { ImportListEntry, ImportListRecord, ImportRefResolution, RequestRecord } from './ports'
 import { proSiteSettings } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
@@ -54,27 +55,20 @@ function importDeps(
     quota?: number | null
   } = {},
 ) {
-  const library = new Map<string, LibraryRecord>()
+  // The catalog knows every title, so marking one reads no card.
+  const { catalog } = memoryCatalog()
+  catalog.knows = async () => true
+  const memberState = memoryMemberState()
+  const library = markedTitles(memberState, 'user-1')
   const requests: RequestRecord[] = []
   const fulfilments: string[] = []
   const importItemsRepo = memoryImportItems()
   const deps = {
     importItemsRepo,
     siteSettings: createMemorySiteSettings(),
-    libraryRepo: {
-      get: async (_userId: string, key: string) => library.get(key) ?? null,
-      insert: async (record: LibraryRecord) => {
-        library.set(record.mediaKey, record)
-      },
-      setStates: async (_userId: string, key: string, input: Partial<LibraryRecord>) => {
-        const current = library.get(key)
-        if (!current) return null
-        const next = { ...current, ...input }
-        library.set(key, next)
-        return next
-      },
-    },
-    playStateRepo: { listTitleItemIds: async () => [] },
+    libraryCatalog: catalog,
+    memberStateRepo: memberState.repo,
+    playStateRepo: memberState.playStates,
     mediaFilesRepo: {
       listByTitles: async (_type: string, ids: number[]) =>
         ids.filter((id) => (options.heldMovies ?? []).includes(id)).map((tmdbId) => ({ tmdbId })),

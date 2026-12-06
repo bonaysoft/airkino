@@ -14,7 +14,7 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
-import type { BookLibraryBookRecord, BookLibraryFileRow, BookProgressRecord } from './ports'
+import type { BookLibraryBookRecord, BookLibraryFileRow, BookPlace } from './ports'
 import { listHeldReadingCards } from './reading-cards'
 
 export interface BookLibraryLinks {
@@ -26,11 +26,8 @@ export interface BookLibraryLinks {
 
 /** Every book the drive holds, newest addition first, with the member's progress in each format. */
 export async function listLibraryBooks(deps: Deps, userId: string): Promise<LibraryBook[]> {
-  const [rows, progress] = await Promise.all([
-    deps.bookLibraryRepo.listFiles(),
-    deps.bookProgressRepo.listProgress(userId),
-  ])
-  const books = groupBooks(rows, progress)
+  const rows = await deps.bookLibraryRepo.listFiles()
+  const books = groupBooks(rows, await placesOf(deps, userId, rows))
   const records = await listHeldReadingCards(
     deps,
     books.map(({ mediaKey }) => mediaKey),
@@ -50,11 +47,8 @@ export async function getLibraryBook(
   bookKey: string,
   links: BookLibraryLinks,
 ): Promise<LibraryBookDetails | null> {
-  const [rows, progress] = await Promise.all([
-    deps.bookLibraryRepo.listFiles(bookKey),
-    deps.bookProgressRepo.listProgress(userId, bookKey),
-  ])
-  const [book] = groupBooks(rows, progress)
+  const rows = await deps.bookLibraryRepo.listFiles(bookKey)
+  const [book] = groupBooks(rows, await placesOf(deps, userId, rows))
   if (!book) return null
   return { book, files: orderFiles(rows).map((row) => toFile(row, links)) }
 }
@@ -88,7 +82,10 @@ export async function openLibraryBookFile(
   return { stream, fileName: file.fileName, contentType: contentTypeOf(file.fileFormat) }
 }
 
-/** Records where the member is in one format of a held book. */
+/**
+ * Records where the member is in one format of a held book: on the ebook's item or the
+ * audiobook's, so each keeps its own place. A book nearly finished counts as read (Played).
+ */
 export async function saveBookProgress(
   deps: Deps,
   userId: string,
@@ -100,21 +97,27 @@ export async function saveBookProgress(
   const file = await deps.bookLibraryRepo.getFile(input.fileId)
   if (!file || file.book.bookKey !== bookKey) throw new ResourceNotFoundError('Book file not found.')
   if (file.format !== format) throw new ResourceConflictError(`The file is not part of the ${format}.`)
-  const record: BookProgressRecord = {
-    userId,
-    bookKey,
-    format,
+  const place: BookPlace = {
     fileId: input.fileId,
     location: input.location,
     fraction: Math.min(1, Math.max(0, input.fraction)),
     chapter: input.chapter ?? null,
-    updatedAt: now,
   }
-  await deps.bookProgressRepo.putProgress(record)
-  return toProgress(record)
+  await deps.memberStateRepo.savePlace(userId, file.itemId, place, place.fraction >= FINISHED_SHARE, now)
+  return toProgress(format, { ...place, updatedAt: now })
 }
 
-function groupBooks(rows: BookLibraryFileRow[], progress: BookProgressRecord[]): LibraryBook[] {
+/** Past this share of a book, it counts as read, as the cards show it. */
+const FINISHED_SHARE = 0.98
+
+type Places = Map<string, BookPlace & { updatedAt: number }>
+
+/** The member's place in each item these files are on. */
+function placesOf(deps: Deps, userId: string, rows: BookLibraryFileRow[]): Promise<Places> {
+  return deps.memberStateRepo.placesOf(userId, [...new Set(rows.map((row) => row.itemId))])
+}
+
+function groupBooks(rows: BookLibraryFileRow[], places: Places): LibraryBook[] {
   const books = new Map<string, { book: BookLibraryBookRecord; rows: BookLibraryFileRow[] }>()
   for (const row of rows) {
     const entry = books.get(row.book.bookKey)
@@ -131,9 +134,11 @@ function groupBooks(rows: BookLibraryFileRow[], progress: BookProgressRecord[]):
       coverUrl: book.coverUrl,
       subjects: book.subjects,
       formats,
-      progress: progress
-        .filter((item) => item.bookKey === book.bookKey && formats.includes(item.format))
-        .map(toProgress),
+      progress: formats.flatMap((format) => {
+        const itemId = files.find((file) => file.format === format)?.itemId
+        const place = itemId ? places.get(itemId) : undefined
+        return place ? [toProgress(format, place)] : []
+      }),
       addedAt: new Date(Math.max(...files.map((file) => file.createdAt))).toISOString(),
     }
   })
@@ -170,14 +175,14 @@ function toFile(row: BookLibraryFileRow, links: BookLibraryLinks): LibraryBookFi
   }
 }
 
-function toProgress(record: BookProgressRecord): BookProgress {
+function toProgress(format: BookFormat, place: BookPlace & { updatedAt: number }): BookProgress {
   return {
-    format: record.format,
-    fileId: record.fileId,
-    location: record.location,
-    fraction: record.fraction,
-    chapter: record.chapter,
-    updatedAt: new Date(record.updatedAt).toISOString(),
+    format,
+    fileId: place.fileId,
+    location: place.location,
+    fraction: place.fraction,
+    chapter: place.chapter,
+    updatedAt: new Date(place.updatedAt).toISOString(),
   }
 }
 

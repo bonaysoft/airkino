@@ -1,6 +1,6 @@
 import { jfMediaItems, jfUserPlayback } from '@server/db/schema'
-import { and, count, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
-import type { InProgressRecord, PlayStateRecord, PlayStateRepo, TitlePlayMarks } from '../ports'
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
+import type { InProgressRecord, PlayStateRecord, PlayStateRepo } from '../ports'
 import { CHUNK, type Db, iso, itemByTmdbId, liveItem, tmdbIdOf } from './jf'
 
 /**
@@ -123,81 +123,6 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
             },
           })
       }
-    },
-
-    async listTitleMarks(userId) {
-      const rows = await db
-        .select({
-          type: jfMediaItems.type,
-          tmdbId: tmdbIdOf(jfMediaItems.id),
-          seriesId: jfMediaItems.rootId,
-          itemId: jfMediaItems.id,
-          played: jfUserPlayback.isPlayed,
-          updatedAtMs: jfUserPlayback.updatedAt,
-        })
-        .from(jfUserPlayback)
-        .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfUserPlayback.itemId))
-        .where(
-          and(
-            eq(jfUserPlayback.userId, userId),
-            isNull(jfUserPlayback.deletedAt),
-            liveItem,
-            inArray(jfMediaItems.type, ['Movie', 'Series', 'Episode']),
-          ),
-        )
-        .then((found) => found.map(({ updatedAtMs, ...row }) => ({ ...row, updatedAt: iso(updatedAtMs) })))
-
-      const marks: TitlePlayMarks[] = []
-      for (const row of rows) {
-        if (row.type === 'Movie' && row.tmdbId !== null) {
-          marks.push({
-            kind: 'movie',
-            tmdbId: row.tmdbId,
-            mark: { played: row.played, updatedAt: row.updatedAt },
-            episodes: [],
-            episodeCount: 0,
-          })
-        }
-      }
-
-      // A series counts from its own row and from its episodes' rows.
-      const seriesIds = new Set<string>()
-      for (const row of rows) {
-        if (row.type === 'Series') seriesIds.add(row.itemId)
-        if (row.type === 'Episode' && row.seriesId) seriesIds.add(row.seriesId)
-      }
-      const ids = [...seriesIds]
-      const series: Array<{ id: string; tmdbId: number | null }> = []
-      const episodeCounts = new Map<string, number>()
-      for (let start = 0; start < ids.length; start += CHUNK) {
-        const chunk = ids.slice(start, start + CHUNK)
-        series.push(
-          ...(await db
-            .select({ id: jfMediaItems.id, tmdbId: tmdbIdOf(jfMediaItems.id) })
-            .from(jfMediaItems)
-            .where(inArray(jfMediaItems.id, chunk))),
-        )
-        const counts = await db
-          .select({ seriesId: jfMediaItems.rootId, value: count() })
-          .from(jfMediaItems)
-          .where(and(eq(jfMediaItems.type, 'Episode'), inArray(jfMediaItems.rootId, chunk), liveItem))
-          .groupBy(jfMediaItems.rootId)
-        for (const row of counts) if (row.seriesId) episodeCounts.set(row.seriesId, row.value)
-      }
-      for (const item of series) {
-        if (item.tmdbId === null) continue
-        const own = rows.find((row) => row.type === 'Series' && row.itemId === item.id)
-        marks.push({
-          kind: 'tv',
-          tmdbId: item.tmdbId,
-          mark: own ? { played: own.played, updatedAt: own.updatedAt } : null,
-          episodes: rows
-            .filter((row) => row.type === 'Episode' && row.seriesId === item.id)
-            .map((row) => ({ played: row.played, updatedAt: row.updatedAt })),
-          episodeCount: episodeCounts.get(item.id) ?? 0,
-        })
-      }
-      return marks
     },
 
     async listInProgress(userId, limit) {

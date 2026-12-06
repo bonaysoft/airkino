@@ -34,7 +34,12 @@ export function PlaylistsPage() {
   const synced = useImportedPlaylists()
   const [creating, setCreating] = useState(false)
   // Playlists synced from a music connector (Netease) are music playlists beside the Jellyfin ones.
-  const all = [...(playlists.data?.items ?? []), ...(synced.data ?? []).map(syncedPlaylist)]
+  // Those are playlists of the built-in server too, so each is listed once, as a music playlist.
+  const syncedIds = new Set((synced.data ?? []).map((collection) => collection.id))
+  const all = [
+    ...(playlists.data?.items ?? []).filter((playlist) => !syncedIds.has(playlist.id)),
+    ...(synced.data ?? []).map(syncedPlaylist),
+  ]
   const items = all
     .filter((playlist) => matches(playlist, filter))
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)))

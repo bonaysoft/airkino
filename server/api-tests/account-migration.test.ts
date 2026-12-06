@@ -32,12 +32,6 @@ it('keeps an external-OIDC era account, its records and its credentials working 
     ),
     db
       .prepare(
-        `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, created_at, updated_at)
-         VALUES ('library-1', 'legacy-user', 'tmdb:movie:550', 'movie', 550, ?, ?, ?)`,
-      )
-      .bind(new Date(now).toISOString(), new Date(now).toISOString(), new Date(now).toISOString()),
-    db
-      .prepare(
         `INSERT INTO app_passwords (id, user_id, name, secret_hash, created_at, updated_at)
          VALUES ('app-password-1', 'legacy-user', 'Apple TV', ?, ?, ?)`,
       )
@@ -97,8 +91,8 @@ it('keeps an external-OIDC era account, its records and its credentials working 
   expect(chosen.status).toBe(204)
 
   const states = await call('/api/library/states', { headers: { cookie } })
+  // Saved marks moved to the catalog's member state, which starts empty (no data was carried).
   expect(states.status).toBe(200)
-  expect(JSON.stringify(await states.json())).toContain('tmdb:movie:550')
 
   const jellyfin = await call('/jellyfin/Users/AuthenticateByName', {
     method: 'POST',

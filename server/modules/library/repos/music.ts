@@ -1,11 +1,11 @@
 // The library's music, read from the catalog: a track file is on its Audio item, under its album
 // (MusicAlbum) under the album's artist (MusicArtist). An album's Audio items are every track its
 // release lists, held or not.
-import { jfMediaFiles, jfMediaItems, musicCollections, storages } from '@server/db/schema'
+import { jfMediaFiles, jfMediaItems, jfUserPlayback, storages } from '@server/db/schema'
 import type { AlbumTrack } from '@server/domain/music-file'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { PROVIDERS } from '../domain/item-keys'
 import type { FileMediaInfo, MusicLibraryAlbumRecord, MusicLibraryRepo, MusicLibraryTrackRow } from '../ports'
@@ -183,7 +183,12 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
           and(
             eq(jfMediaItems.type, 'MusicAlbum'),
             liveItem,
-            isNotNull(jfMediaItems.addedAt),
+            // Held, or saved by a member.
+            or(
+              isNotNull(jfMediaItems.addedAt),
+              sql`exists (select 1 from ${jfUserPlayback} where ${jfUserPlayback.itemId} = ${jfMediaItems.id}
+                and ${jfUserPlayback.favoritedAt} is not null and ${jfUserPlayback.deletedAt} is null)`,
+            ),
             or(
               isNull(jfMediaItems.refreshedAt),
               lt(jfMediaItems.refreshedAt, refreshBefore),
@@ -205,26 +210,6 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
 
     async updateAlbumCover(itemId, coverUrl) {
       await new MediaCatalog(db).refreshItem(itemId, coverUrl ? { details: { posterPath: coverUrl } } : {})
-    },
-
-    listSavedAlbumsDueForCover(now, limit) {
-      return db
-        .select({ id: musicCollections.id, albumKey: musicCollections.externalId })
-        .from(musicCollections)
-        .where(
-          and(
-            eq(musicCollections.kind, 'album'),
-            eq(musicCollections.provider, 'musicbrainz'),
-            isNotNull(musicCollections.libraryAddedAt),
-            lte(musicCollections.coverRetryAt, now),
-          ),
-        )
-        .orderBy(asc(musicCollections.coverRetryAt), asc(musicCollections.id))
-        .limit(limit)
-    },
-
-    async updateSavedAlbumCover(id, coverUrl, coverRetryAt) {
-      await db.update(musicCollections).set({ coverUrl, coverRetryAt }).where(eq(musicCollections.id, id))
     },
   }
 }

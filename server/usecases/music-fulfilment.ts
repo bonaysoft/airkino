@@ -8,7 +8,7 @@ import { type MusicSourceTargets, resolveMusicTargets } from '@server/modules/me
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
-import { startSourceSongDownload } from './music-downloads'
+import { downloadableSong, startSourceSongDownload } from './music-downloads'
 import { openMusicSources } from './music-sources'
 import { askOnce } from './musicbrainz-busy'
 import { notifyDownloadCompleted } from './notifications'
@@ -217,25 +217,24 @@ async function startSongFromSources(
     )
     if (!match) continue
     // A song already matched to another recording, by a playlist, is not that recording.
-    const known = await deps.musicCollectionsRepo.getTrackByMediaKey(match.mediaKey)
+    const known = await deps.songsRepo.findByMediaKey(match.mediaKey)
     if (known?.musicbrainz.recordingKey && known.musicbrainz.recordingKey !== recordingKey) continue
-    const track = await deps.musicCollectionsRepo.saveSourceTrack(
+    const [itemId] = await deps.songsRepo.record([
       {
         provider: match.provider,
         externalId: match.externalId,
-        mediaKey: match.mediaKey,
         title: match.title,
         artists: match.artists,
         coverUrl: match.coverUrl,
         durationMs: match.durationMs,
-        isrcs: match.isrcs,
+        album: null,
       },
-      {
-        recordingKey,
-        albumKey: song.albumKey,
-        checkedAt: new Date().toISOString(),
-      },
-    )
+    ])
+    const now = Date.now()
+    await deps.songsRepo.setMatch(itemId as string, { recordingKey, albumKey: song.albumKey, checkedAt: now }, now)
+    const recorded = await deps.songsRepo.get(itemId as string)
+    if (!recorded) continue
+    const track = downloadableSong(recorded)
     try {
       return await startSourceSongDownload(deps, env, {
         userId: request.requestedByUserId,

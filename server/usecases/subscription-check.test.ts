@@ -158,8 +158,6 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
     musicProvider: { artist },
     musicLibraryRepo: { findAlbum: async (key: string) => (heldAlbums.has(key) ? { albumKey: key } : null) },
     bookLibraryRepo: { listFiles: async () => heldBooks },
-    libraryRepo: { get: vi.fn(), save: vi.fn() },
-    musicCollectionsRepo: { find: vi.fn() },
   } as unknown as Deps
   const follow = (record: Partial<SubscriptionRecord> & Pick<SubscriptionRecord, 'subject' | 'subjectKey'>) =>
     subscriptions.repo.follow({

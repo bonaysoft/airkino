@@ -5,6 +5,7 @@ import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import worker from '@server/worker'
 import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { markTitle } from './library-fixtures'
 import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
@@ -221,12 +222,13 @@ describe('requests API', () => {
 
   it("requesting marks the work wanted on the requester's own list, leaving an existing mark alone [spec: requests/marks-list]", async () => {
     const watchedAt = '2025-01-02T00:00:00.000Z'
-    await env.DB.prepare(
-      `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, watched_at, created_at, updated_at)
-       VALUES (?, ?, 'tmdb:movie:9012', 'movie', 9012, ?, ?, ?, ?)`,
-    )
-      .bind(crypto.randomUUID(), alice.userId, watchedAt, watchedAt, watchedAt, watchedAt)
-      .run()
+    await markTitle({
+      userId: alice.userId,
+      mediaType: 'movie',
+      tmdbId: 9012,
+      savedAt: Date.parse(watchedAt),
+      watched: true,
+    })
     expect((await request(alice, { mediaKey: 'tmdb:movie:9011' })).status).toBe(201)
     expect((await request(alice, { mediaKey: 'tmdb:tv:9011', seasonNumber: 1 })).status).toBe(201)
     expect((await request(alice, { mediaKey: 'tmdb:movie:9012' })).status).toBe(201)

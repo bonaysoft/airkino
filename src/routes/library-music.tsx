@@ -53,7 +53,7 @@ export function MusicCollectionDetailPage() {
     mutationFn: () => removeMusicCollection(collectionId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['music', 'library'] })
-      navigate(`/library/music/${collection.data?.kind === 'album' ? 'albums' : 'playlists'}`)
+      navigate('/library/music/playlists')
       toast.success(t('collectionRemoved'))
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('collectionRemoveFailed')),
@@ -86,7 +86,7 @@ export function MusicCollectionDetailPage() {
     setTopbarOverride({
       pathname: location.pathname,
       title,
-      subtitle: `${item.kind === 'album' ? t('album') : t('playlist')} / ${item.ownerName ?? t('unknownArtist')}`,
+      subtitle: `${t('playlist')} / ${item.ownerName ?? t('unknownArtist')}`,
     })
 
     return () => setTopbarOverride(null)
@@ -207,7 +207,7 @@ function MusicCollectionHero({
   onRemove: () => void
 }) {
   const { t } = useTranslation()
-  const collectionType = item.kind === 'album' ? t('album') : t('playlist')
+  const collectionType = t('playlist')
   const connectorUi = findMusicPlatformUiModule(item.provider)
   const provider = connectorUi ? t(connectorUi.titleKey) : item.provider === 'musicbrainz' ? 'MusicBrainz' : 'Airkino'
   const owner = item.ownerName ?? t('unknownArtist')
@@ -294,10 +294,10 @@ function MusicCollectionHero({
   )
 }
 
-function CollectionTypeBadge({ kind, label }: { kind: MusicCollectionSummary['kind']; label: string }) {
+function CollectionTypeBadge({ label }: { kind: MusicCollectionSummary['kind']; label: string }) {
   return (
     <Badge variant="secondary" className="gap-2 bg-ink/12 text-ink/82 backdrop-blur">
-      {kind === 'album' ? <Disc3 className="size-3.5" /> : <ListMusic className="size-3.5" />}
+      <ListMusic className="size-3.5" />
       {label}
     </Badge>
   )
@@ -361,10 +361,14 @@ function CollectionFact({ icon, label, value }: { icon: ReactNode; label: string
   )
 }
 
-/** A matched song is got by a request for its MusicBrainz recording; a requested one shows where it stands. */
+/**
+ * A song the library holds says so; a matched one is got by a request for its MusicBrainz
+ * recording, and a requested one shows where it stands.
+ */
 function MusicTrackRequest({ track, onRequested }: { track: MusicLibraryTrack; onRequested: () => unknown }) {
   const { t } = useTranslation()
   const { requestItem, pending } = useRequestComposer()
+  if (track.held) return <Badge variant="secondary">{t('musicTrackHeld')}</Badge>
   const recordingKey = track.musicbrainz.status === 'matched' ? track.musicbrainz.recordingKey : null
   if (!recordingKey) return null
   if (track.request) {
@@ -440,7 +444,7 @@ function CollectionCover({ item, className }: { item: MusicCollectionSummary; cl
     <div
       className={`${className} flex items-center justify-center rounded-xl bg-muted text-muted-foreground ring-1 ring-foreground/10`}
     >
-      {item.kind === 'album' ? <Disc3 className="size-10" /> : <ListMusic className="size-10" />}
+      <ListMusic className="size-10" />
     </div>
   )
 }

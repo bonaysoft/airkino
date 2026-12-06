@@ -1,0 +1,74 @@
+import type { createDb } from '@server/db/client'
+import { musicSourceAvailability } from '@server/db/schema'
+import { generateUuidV7 } from '@server/domain/uuidv7'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import type { SongAvailability, SongAvailabilityRepo } from '../ports'
+
+type Db = ReturnType<typeof createDb>
+// D1 limits a statement to 100 bound parameters; a row binds ten.
+const ROWS_PER_INSERT = 10
+const IDS_PER_SELECT = 90
+
+/** Whether each music source can fetch a song in full, per song item. */
+export function createSongAvailabilityRepo(db: Db): SongAvailabilityRepo {
+  return {
+    async forItems(musicSourceId, itemIds) {
+      const found = new Map<string, SongAvailability>()
+      const ids = [...new Set(itemIds)]
+      for (let start = 0; start < ids.length; start += IDS_PER_SELECT) {
+        const rows = await db
+          .select()
+          .from(musicSourceAvailability)
+          .where(
+            and(
+              eq(musicSourceAvailability.musicSourceId, musicSourceId),
+              inArray(musicSourceAvailability.itemId, ids.slice(start, start + IDS_PER_SELECT)),
+            ),
+          )
+        for (const row of rows) {
+          found.set(row.itemId, {
+            itemId: row.itemId,
+            status: row.status,
+            reason: row.reason,
+            providerCode: row.providerCode,
+            providerDetails: JSON.parse(row.providerDetailsJson) as SongAvailability['providerDetails'],
+            checkedAt: row.checkedAt,
+          })
+        }
+      }
+      return found
+    },
+
+    async save(musicSourceId, answers) {
+      const now = Date.now()
+      const rows = answers.map(({ providerDetails, ...answer }) => ({
+        id: generateUuidV7(now),
+        musicSourceId,
+        ...answer,
+        providerDetailsJson: JSON.stringify(providerDetails),
+        createdAt: now,
+        updatedAt: now,
+      }))
+      for (let start = 0; start < rows.length; start += ROWS_PER_INSERT) {
+        await db
+          .insert(musicSourceAvailability)
+          .values(rows.slice(start, start + ROWS_PER_INSERT))
+          .onConflictDoUpdate({
+            target: [musicSourceAvailability.musicSourceId, musicSourceAvailability.itemId],
+            set: {
+              status: sql`excluded.status`,
+              reason: sql`excluded.reason`,
+              providerCode: sql`excluded.provider_code`,
+              providerDetailsJson: sql`excluded.provider_details_json`,
+              checkedAt: sql`excluded.checked_at`,
+              updatedAt: sql`excluded.updated_at`,
+            },
+          })
+      }
+    },
+
+    async clear(musicSourceId) {
+      await db.delete(musicSourceAvailability).where(eq(musicSourceAvailability.musicSourceId, musicSourceId))
+    },
+  }
+}

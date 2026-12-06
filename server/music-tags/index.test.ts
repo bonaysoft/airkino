@@ -1,9 +1,8 @@
-import type { MusicTrackRecord } from '@server/usecases/ports'
 import { parseBuffer } from 'music-metadata'
 import { describe, expect, it } from 'vitest'
 import { buildMusicFileTags, prepareMusicFile, supportsMusicFileTagging } from '.'
 
-const track: MusicTrackRecord = {
+const track = {
   id: 'track-1',
   provider: 'netease',
   externalId: '123',

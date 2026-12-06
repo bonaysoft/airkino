@@ -17,7 +17,7 @@ import type {
   SubtitleMissingItem,
   SubtitleSourceId,
 } from '@shared/types'
-import type { CatalogItemType, CatalogKey, ExternalId } from './domain/item-keys'
+import type { CatalogItemType, CatalogKey, ExternalId, MarkedWorkType } from './domain/item-keys'
 
 /** The four libraries Jellyfin clients browse, by their Jellyfin collection type. */
 export type LibraryCollection = 'movies' | 'tvshows' | 'music' | 'books'
@@ -112,9 +112,10 @@ export interface LibraryCatalog {
   file(placement: FilePlacement, object: StoredObject): Promise<LibraryFileRecord>
   /**
    * Records the items a placement names, the last one and its siblings kept virtual until a file
-   * arrives for them: what a download will be filed under, known before its files are.
+   * arrives for them: what a download will be filed under, or a work a member marked, known before
+   * its files are. Returns the ids of the placement's items, from the top down.
    */
-  describe(placement: Omit<FilePlacement, 'mediaInfo'>): Promise<void>
+  describe(placement: Omit<FilePlacement, 'mediaInfo'>): Promise<string[]>
   /** A scanned subtitle file, which follows the video it sits beside. */
   fileSubtitle(object: StoredObject): Promise<void>
   /** Takes a file out of the library; its item and those above it stop being held once nothing under them is. */
@@ -129,6 +130,8 @@ export interface LibraryCatalog {
   holds(keys: readonly CatalogKey[]): Promise<boolean[]>
   /** Whether the catalog knows an item, held or not: a file for a known item needs no card read. */
   knows(key: CatalogKey): Promise<boolean>
+  /** The item a key names, held or not; null when the catalog does not know it. */
+  find(key: CatalogKey): Promise<string | null>
   /** Writes what a source now says about an item the catalog knows; false when it does not know it. */
   refreshCard(key: CatalogKey, card: Partial<CatalogCard>): Promise<boolean>
 }
@@ -256,13 +259,10 @@ export interface MusicLibraryRepo {
   getFile(id: string): Promise<MusicLibraryTrackRow | null>
   /** Every track file on an enabled storage, optionally of one album or recording, in album and track order. */
   listTracks(albumKey?: string, recordingKey?: string): Promise<MusicLibraryTrackRow[]>
-  /** Held albums with no cover read since `retryBefore`, or none read since `refreshBefore`. */
+  /** Held or saved albums with no cover read since `retryBefore`, or none read since `refreshBefore`. */
   listAlbumsDueForCover(due: { retryBefore: number; refreshBefore: number }, limit: number): Promise<DueAlbumCover[]>
   /** Records a read of an album's cover: the cover when one was found. */
   updateAlbumCover(itemId: string, coverUrl: string | null): Promise<void>
-  /** Albums members saved to their music library whose cover is due to be read again. */
-  listSavedAlbumsDueForCover(now: number, limit: number): Promise<Array<{ id: string; albumKey: string }>>
-  updateSavedAlbumCover(id: string, coverUrl: string | null | undefined, coverRetryAt: number): Promise<void>
 }
 
 // ─── Books ──────────────────────────────────────────────────────────────────
@@ -514,18 +514,6 @@ export interface PlayCatalogEpisode extends PlayCatalogItem {
   episodeNumber: number
 }
 
-/** A catalogued film's or series' played marks, for one person. */
-export interface TitlePlayMarks {
-  kind: 'movie' | 'tv'
-  tmdbId: number
-  /** The film's or series' own row; null when none was written. */
-  mark: { played: boolean; updatedAt: string } | null
-  /** Each episode's row the person has, for a series. */
-  episodes: Array<{ played: boolean; updatedAt: string }>
-  /** How many episodes the catalogue holds, for a series. */
-  episodeCount: number
-}
-
 /** A film or episode a person stopped in, with what the catalogue says about it. */
 export interface InProgressRecord {
   kind: 'movie' | 'episode'
@@ -556,8 +544,6 @@ export interface PlayStateRepo {
   listSeriesEpisodes(tmdbId: number): Promise<PlayCatalogEpisode[]>
   listStates(userId: string, itemIds: readonly string[]): Promise<PlayStateRecord[]>
   saveStates(userId: string, states: readonly PlayStateRecord[]): Promise<void>
-  /** Every catalogued film and series the person has a play state for. */
-  listTitleMarks(userId: string): Promise<TitlePlayMarks[]>
   /**
    * Films and episodes with a saved place that are not marked played, most recently played
    * first; at most `limit` of them.
@@ -671,4 +657,198 @@ export interface FetchedSubtitlesRepo {
   }>
   /** Makes every video still without a Chinese subtitle due now, including those no longer looked for. */
   requeueMissing(now: number): Promise<number>
+}
+
+// ─── A member's marks on works (jf_user_playback): saved is Favorite, watched is Played ─────
+
+/** A work a member marked saved or watched, with its card. */
+export interface MarkedWork {
+  itemId: string
+  type: MarkedWorkType
+  /** The media key the work is addressed by. */
+  mediaKey: string
+  title: string
+  year: number | null
+  /** A TMDB image path (`/abc.jpg`) or an absolute URL. */
+  posterPath: string | null
+  /** A film's or a series' TMDB id. */
+  tmdbId: number | null
+  /** An album's artists, a book's authors. */
+  creators: string[]
+  /** The library holds it. */
+  held: boolean
+  /** Epoch ms; null when it is not saved. */
+  favoritedAt: number | null
+  /** Epoch ms; null when it is not watched. */
+  playedAt: number | null
+  updatedAt: number
+}
+
+export interface MarkedWorksFilter {
+  types: readonly MarkedWorkType[]
+  /** `saved` and `unwatched` are the saved works not watched. */
+  status: 'all' | 'saved' | 'unwatched' | 'watched'
+  onlyHeld?: boolean
+  orderBy?: 'savedAt desc' | 'savedAt asc' | 'watchedAt desc' | 'watchedAt asc'
+}
+
+/** A member's mark on one item. */
+export interface ItemMark {
+  favoritedAt: number | null
+  playedAt: number | null
+  updatedAt: number
+}
+
+/**
+ * Where a member is in a book's ebook or audiobook: the file, the place in it (an EPUB CFI or
+ * `page:<n>`; for an audiobook part, the second), how far through the whole book, and the chapter.
+ */
+export interface BookPlace {
+  fileId: string
+  location: string
+  fraction: number
+  chapter: string | null
+}
+
+export interface MemberStateRepo {
+  /** The works a member marked, as every kind's Saved lists them: one query, one page. */
+  listMarked(
+    userId: string,
+    filter: MarkedWorksFilter,
+    page: { offset: number; limit: number } | null,
+  ): Promise<{ rows: MarkedWork[]; total: number }>
+  /** The member's marks on these items; an item with neither mark is left out. */
+  marksOf(userId: string, itemIds: readonly string[]): Promise<Map<string, ItemMark>>
+  /** Saves an item (`favoritedAt`) or unsaves it (null); its other state is kept. */
+  setFavorite(userId: string, itemId: string, favoritedAt: number | null, now: number): Promise<void>
+  /** Every film and series some member marked, for the calendar's warmer. */
+  listMarkedTitles(): Promise<Array<{ kind: 'movie' | 'tv'; tmdbId: number }>>
+  /** Where the member is in each of these books' items (a Book's ebook, an AudioBook). */
+  placesOf(userId: string, itemIds: readonly string[]): Promise<Map<string, BookPlace & { updatedAt: number }>>
+  /** Records a place in a book's item; the book counts as read once it is nearly finished. */
+  savePlace(userId: string, itemId: string, place: BookPlace, finished: boolean, now: number): Promise<void>
+}
+
+// ─── Songs and the lists they are in ────────────────────────────────────────
+
+/** An album a song of a music service is on, as the service describes it. */
+export interface SongAlbum {
+  /** The album's item. */
+  id: string
+  provider: string
+  externalId: string
+  title: string
+  artists: string[]
+  releaseDate: string | null
+  coverUrl: string | null
+  discNumber: number | null
+  trackNumber: number | null
+  /** When its details were last read from the service (epoch ms); null when never. */
+  refreshedAt: number | null
+}
+
+/** A song, as a list holds it: a music service's song, or a MusicBrainz album track. */
+export interface SongRecord {
+  /** The song's item. */
+  id: string
+  /** `netease`, or `musicbrainz` for an album track. */
+  provider: string
+  externalId: string
+  /** `netease:track:<id>`, or `musicbrainz:recording:<mbid>`. */
+  mediaKey: string
+  title: string
+  artists: string[]
+  album: SongAlbum | null
+  coverUrl: string | null
+  durationMs: number | null
+  /** The library holds the song: its own item, or the album track it was matched to. */
+  held: boolean
+  musicbrainz: {
+    status: 'matched' | 'not_found' | 'pending'
+    recordingKey: string | null
+    albumKey: string | null
+  }
+}
+
+/** A song a music service lists, to record. */
+export interface SongInput {
+  provider: string
+  externalId: string
+  title: string
+  artists: string[]
+  coverUrl: string | null
+  durationMs: number | null
+  album: {
+    externalId: string
+    title: string
+    artists: string[]
+    releaseDate: string | null
+    coverUrl: string | null
+    discNumber: number | null
+    trackNumber: number | null
+    /** The details were read from the service now. */
+    refreshed: boolean
+  } | null
+}
+
+export interface SongMatch {
+  recordingKey: string | null
+  albumKey: string | null
+  checkedAt: number
+}
+
+/** Music services' songs and their albums, as virtual items of the catalog, and what MusicBrainz says they are. */
+export interface SongsRepo {
+  /** Records songs a service lists, returning their items in order. */
+  record(songs: readonly SongInput[]): Promise<string[]>
+  /** The songs of these items, in the order given; an item that is no song is left out. */
+  list(itemIds: readonly string[]): Promise<SongRecord[]>
+  get(itemId: string): Promise<SongRecord | null>
+  /** A service's song by its media key (`netease:track:<id>`). */
+  findByMediaKey(mediaKey: string): Promise<SongRecord | null>
+  /** A service's albums whose details were read after `since`. */
+  listFreshAlbums(provider: string, externalIds: readonly string[], since: number): Promise<SongAlbum[]>
+  /** Songs in members' lists that were never looked up, or not found and looked up before `staleBefore`. */
+  listToMatch(staleBefore: number, limit: number): Promise<SongRecord[]>
+  setMatch(itemId: string, match: SongMatch, now: number): Promise<void>
+  /** Songs of a service in members' lists, by item id, a page after `after`. */
+  listListed(provider: string, after: string | null, limit: number): Promise<SongRecord[]>
+}
+
+/** A list's entry. */
+export interface ListEntry {
+  entryId: string
+  song: SongRecord
+  /** Epoch ms. */
+  addedAt: number
+}
+
+/** A member's list of songs (epoch ms). */
+export interface SongList {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** Members' lists of songs: their liked songs, and the playlists they sync. */
+export interface SongListsRepo {
+  /** The member's liked songs list, made the first time it is asked for. */
+  likedSongs(userId: string): Promise<SongList>
+  /** A list the member owns, by id; null when it is not theirs. */
+  get(userId: string, id: string): Promise<SongList | null>
+  /** The member's lists, newest first, with how many songs each has. */
+  list(userId: string): Promise<Array<SongList & { songCount: number }>>
+  create(userId: string, name: string): Promise<{ id: string }>
+  rename(id: string, name: string): Promise<void>
+  delete(id: string): Promise<void>
+  entries(listId: string): Promise<ListEntry[]>
+  /** Adds an item at the end unless the list has it; one row. */
+  add(listId: string, itemId: string): Promise<void>
+  /** Takes an item out of the list; one row. */
+  remove(listId: string, itemId: string): Promise<boolean>
+  /** Sets a synced list's entries to the service's order. */
+  replace(listId: string, itemIds: readonly string[]): Promise<void>
+  /** Which of these items the list has. */
+  has(listId: string, itemIds: readonly string[]): Promise<Set<string>>
 }

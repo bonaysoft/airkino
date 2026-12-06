@@ -1,5 +1,6 @@
 import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { memorySongAvailability, memorySongs } from '@server/test-support/memory-music'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -10,7 +11,7 @@ import {
   refreshMusicSourceAvailability,
   updateMusicSource,
 } from './music-sources'
-import type { MusicSourceRecord, MusicTrackAvailabilityCheckResult, MusicTrackRecord } from './ports'
+import type { MusicSourceRecord, MusicTrackAvailabilityCheckResult } from './ports'
 
 const secret = 'music-sources-test-secret-at-least-32-characters'
 const env = { connectorCredentialsSecret: secret } as Env
@@ -34,22 +35,6 @@ async function sourceRecord(overrides: Partial<MusicSourceRecord> = {}): Promise
   }
 }
 
-function track(id: string): MusicTrackRecord {
-  return {
-    id,
-    provider: 'netease',
-    externalId: `remote-${id}`,
-    mediaKey: `netease:track:remote-${id}`,
-    title: id,
-    artists: ['Artist'],
-    release: null,
-    coverUrl: null,
-    durationMs: null,
-    isrcs: [],
-    musicbrainz: { status: 'pending', recordingKey: null, albumKey: null },
-  }
-}
-
 function fixture(
   source: MusicSourceRecord | null,
   session: {
@@ -61,7 +46,15 @@ function fixture(
   const update = vi.fn(async (_id: string, patch: Partial<MusicSourceRecord>) =>
     source ? { ...source, ...patch } : null,
   )
-  const pages = [[track('t1'), track('t2')], []]
+  // Two songs of members' synced playlists, and one in no list, which is never checked.
+  const songs = memorySongs(
+    ['t1', 't2', 'unlisted'].map((id) => ({ id, provider: 'netease', externalId: `remote-${id}`, title: id })),
+  )
+  songs.listed.add('t1')
+  songs.listed.add('t2')
+  const availability = memorySongAvailability()
+  const save = vi.spyOn(availability.repo, 'save')
+  const clear = vi.spyOn(availability.repo, 'clear')
   const deps = {
     musicSourcesRepo: {
       list: async () => (source ? [source] : []),
@@ -70,11 +63,8 @@ function fixture(
       update,
       delete: vi.fn(async () => Boolean(source)),
     },
-    musicCollectionsRepo: {
-      listTracksForAvailabilityCheck: vi.fn(async () => pages.shift() ?? []),
-      setTrackAvailabilities: vi.fn(async () => undefined),
-      clearTrackAvailabilities: vi.fn(async () => undefined),
-    },
+    songsRepo: songs.repo,
+    songAvailabilityRepo: availability.repo,
     musicPlatforms: new Map([
       [
         'netease',
@@ -94,7 +84,7 @@ function fixture(
       ['profiles-only', { id: 'profiles-only', capabilities: ['profiles'], accountAuth: { modes: ['qr'] } }],
     ]),
   } as unknown as Deps
-  return { deps, update, opened }
+  return { deps, update, opened, save, clear, availability }
 }
 
 describe('music sources [spec: music/sources-admin]', () => {
@@ -128,7 +118,7 @@ describe('music sources [spec: music/sources-admin]', () => {
     })
     expect(f.update).toHaveBeenCalledWith('source-1', { enabled: false, priority: 3 }, expect.any(Number))
     await deleteMusicSource(f.deps, 'source-1')
-    expect(f.deps.musicCollectionsRepo.clearTrackAvailabilities).toHaveBeenCalledWith('source-1')
+    expect(f.clear).toHaveBeenCalledWith('source-1')
 
     const none = fixture(null)
     await expect(updateMusicSource(none.deps, 'missing', { enabled: true })).rejects.toThrow('not found')
@@ -180,16 +170,15 @@ describe('instance-wide availability [spec: music/source-availability]', () => {
 
     expect(f.opened).toEqual([['MUSIC_U=paid-account']])
     expect(check).toHaveBeenCalledWith(['remote-t1', 'remote-t2'])
-    expect(f.deps.musicCollectionsRepo.listTracksForAvailabilityCheck).toHaveBeenCalledWith(
-      'source-1',
-      'netease',
-      expect.any(String),
-      500,
-    )
-    expect(f.deps.musicCollectionsRepo.setTrackAvailabilities).toHaveBeenCalledWith('source-1', [
-      expect.objectContaining({ trackId: 't1', status: 'available' }),
-      expect.objectContaining({ trackId: 't2', status: 'available' }),
+    expect(f.save).toHaveBeenCalledWith('source-1', [
+      expect.objectContaining({ itemId: 't1', status: 'available' }),
+      expect.objectContaining({ itemId: 't2', status: 'available' }),
     ])
+
+    // An answer within a few hours is kept, so the next run asks the service nothing.
+    check.mockClear()
+    await refreshMusicSourceAvailability(f.deps, env, 'netease')
+    expect(check).not.toHaveBeenCalled()
   })
 
   it('skips a source that must be signed in again or is off, and marks one the service signs out', async () => {
@@ -198,7 +187,7 @@ describe('instance-wide availability [spec: music/source-availability]', () => {
       const f = fixture(await sourceRecord(overrides), { checkTrackAvailability: check })
       await refreshMusicSourceAvailability(f.deps, env, 'netease')
       expect(check).not.toHaveBeenCalled()
-      expect(f.deps.musicCollectionsRepo.setTrackAvailabilities).not.toHaveBeenCalled()
+      expect(f.save).not.toHaveBeenCalled()
     }
     await refreshMusicSourceAvailability(fixture(null).deps, env, 'netease')
 
@@ -210,9 +199,9 @@ describe('instance-wide availability [spec: music/source-availability]', () => {
       }),
     })
     await refreshMusicSourceAvailability(f.deps, env, 'netease')
-    expect(f.deps.musicCollectionsRepo.setTrackAvailabilities).toHaveBeenCalledWith('source-1', [
-      expect.objectContaining({ trackId: 't1', status: 'unknown', reason: 'authentication_required' }),
-      expect.objectContaining({ trackId: 't2', status: 'unknown', reason: 'authentication_required' }),
+    expect(f.save).toHaveBeenCalledWith('source-1', [
+      expect.objectContaining({ itemId: 't1', status: 'unknown', reason: 'authentication_required' }),
+      expect.objectContaining({ itemId: 't2', status: 'unknown', reason: 'authentication_required' }),
     ])
     // The administrator's row says so.
     expect(f.update).toHaveBeenCalledWith(

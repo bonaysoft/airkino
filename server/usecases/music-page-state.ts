@@ -1,3 +1,4 @@
+import { likedSongsListId } from '@server/modules/library'
 import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { MusicPageState } from '@shared/types'
 import type { Deps } from './deps'
@@ -34,25 +35,34 @@ export async function readMusicPageState(
       : artistKey
         ? listLibraryAlbums(deps).then((albums) => ({ albums, tracks: [] }))
         : { albums: [], tracks: [] },
-    song ? [] : deps.musicCollectionsRepo.listLibrary(userId, 'album'),
-    album ? deps.musicCollectionsRepo.find(userId, 'airkino', 'favorite-songs') : null,
+    song ? [] : savedAlbumKeys(deps, userId),
+    album ? likedSongs(deps, userId) : [],
     // An artist page marks which of its albums the library is getting; the open ones are few.
     artist ? deps.requestsRepo.listOpenByKeyPrefix(['musicbrainz:release-group:']) : [],
   ])
-  const favoriteTracks = favorites
-    ? ((await deps.musicCollectionsRepo.getDetails(userId, favorites.id))?.tracks ?? [])
-    : []
   return {
     request: requests.find((request) => request.status !== 'rejected') ?? null,
     follow: follow ? toSubscription(follow) : null,
     tracks: held?.tracks ?? (artist ? library.tracks : recordings),
     heldAlbum: held?.album ?? null,
     artistAlbums: library.albums.filter((item) => item.artistKey === (artist ? mediaKey : artistKey)),
-    savedAlbums: artist ? savedAlbums : savedAlbums.filter((item) => keys.includes(item.externalId)),
-    favoriteKeys: favoriteTracks.map((track) => track.mediaKey),
+    savedAlbumKeys: artist ? savedAlbums : savedAlbums.filter((key) => keys.includes(key)),
+    favoriteKeys: favorites,
     albumRequests,
   } satisfies Omit<MusicPageState, 'request' | 'albumRequests'> & {
     request: (typeof requests)[number] | null
     albumRequests: typeof albumRequests
   }
+}
+
+/** The albums the member saved, by media key. */
+async function savedAlbumKeys(deps: Deps, userId: string): Promise<string[]> {
+  const { rows } = await deps.memberStateRepo.listMarked(userId, { types: ['MusicAlbum'], status: 'all' }, null)
+  return rows.filter((row) => row.favoritedAt !== null).map((row) => row.mediaKey)
+}
+
+/** The songs the member liked, by media key; reading them makes no list. */
+async function likedSongs(deps: Deps, userId: string): Promise<string[]> {
+  const entries = await deps.songListsRepo.entries(await likedSongsListId(userId))
+  return entries.map((entry) => entry.song.mediaKey)
 }

@@ -1,9 +1,12 @@
 import { TICKS_PER_SECOND } from '@server/domain/play-state'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { movieKey, seriesKey } from '@server/modules/library'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { catalogItemId, memoryCatalog } from '@server/test-support/memory-music'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { setWatchedState, syncWatchedFromPlayback } from './library'
+import { setWatchedState } from './library'
 import {
   getPlayback,
   getPlayerPreferences,
@@ -13,15 +16,7 @@ import {
   reportPlayback,
   setPlayerPreferences,
 } from './playback'
-import type {
-  LibraryRecord,
-  MediaSegment,
-  PlayCatalogEpisode,
-  PlayCatalogItem,
-  PlayStateRecord,
-  SubtitleRecord,
-  TitlePlayMarks,
-} from './ports'
+import type { MediaSegment, PlayCatalogEpisode, PlayCatalogItem, PlayStateRecord, SubtitleRecord } from './ports'
 
 // Reaching a storage is the api suite's job; here a subtitle's storage access is given.
 const storedFilePlayback = vi.hoisted(() => vi.fn())
@@ -30,18 +25,38 @@ vi.mock('./library-files', () => ({ storedFilePlayback }))
 const MINUTE = 60 * TICKS_PER_SECOND
 const FILM = { kind: 'movie', tmdbId: 550 } as const
 
-/** Fake ports holding one person's play state and library, as the D1 adapters would. */
+/** Fake ports holding one person's play state over the catalog, as the D1 adapters would. */
 function fakeDeps(options: {
   item?: PlayCatalogItem | null
   titleItems?: string[]
   episodes?: PlayCatalogEpisode[]
-  marks?: TitlePlayMarks[]
   segments?: MediaSegment[] | Error
-  library?: LibraryRecord[]
 }) {
   const states = new Map<string, PlayStateRecord>()
-  const library = new Map((options.library ?? []).map((row) => [row.mediaKey, row]))
+  // The catalog knows every title, so a watched mark reads no card.
+  const { catalog } = memoryCatalog()
+  catalog.knows = async () => true
   const deps = {
+    libraryCatalog: catalog,
+    siteSettings: createMemorySiteSettings(),
+    mediaSourcesRepo: { findEnabled: async () => null },
+    metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
+    memberStateRepo: {
+      marksOf: async (_userId: string, ids: readonly string[]) =>
+        new Map(
+          ids.flatMap((id) => {
+            const state = states.get(id)
+            return state
+              ? [
+                  [
+                    id,
+                    { favoritedAt: null, playedAt: state.isPlayed ? Date.parse(state.updatedAt) : null, updatedAt: 0 },
+                  ],
+                ]
+              : []
+          }),
+        ),
+    },
     playStateRepo: {
       findItem: vi.fn(async () =>
         options.item === undefined ? { id: 'item-1', runtimeTicks: 100 * MINUTE } : options.item,
@@ -54,7 +69,6 @@ function fakeDeps(options: {
       saveStates: vi.fn(async (_userId: string, rows: readonly PlayStateRecord[]) => {
         for (const row of rows) states.set(row.itemId, row)
       }),
-      listTitleMarks: vi.fn(async () => options.marks ?? []),
     },
     mediaSegments: {
       forItem: vi.fn(async () => {
@@ -62,21 +76,8 @@ function fakeDeps(options: {
         return options.segments ?? []
       }),
     },
-    libraryRepo: {
-      get: async (_userId: string, key: string) => library.get(key) ?? null,
-      listAll: async () => [...library.values()],
-      insert: async (row: LibraryRecord) => {
-        library.set(row.mediaKey, row)
-      },
-      setStates: async (_userId: string, key: string, patch: Partial<LibraryRecord>) => {
-        const row = { ...(library.get(key) as LibraryRecord), ...patch }
-        library.set(key, row)
-        return row
-      },
-      delete: async (_userId: string, key: string) => library.delete(key),
-    },
   }
-  return { deps: deps as never as Deps, states, library, ports: deps }
+  return { deps: deps as never as Deps, states, ports: deps }
 }
 
 describe('web playback', () => {
@@ -167,29 +168,18 @@ describe('web playback', () => {
   })
 
   it('saves where the web player is, and marks the film watched past nine tenths [spec: playback/progress-rules]', async () => {
-    const { deps, states, library } = fakeDeps({
-      marks: [
-        {
-          kind: 'movie',
-          tmdbId: 550,
-          mark: { played: true, updatedAt: '2026-12-02T00:00:00Z' },
-          episodes: [],
-          episodeCount: 0,
-        },
-      ],
-    })
+    const { deps, states } = fakeDeps({})
 
     await expect(
       reportPlayback(deps, 'user-1', FILM, { positionSeconds: 40 * 60, durationSeconds: null, stopped: false }),
     ).resolves.toEqual({ tracked: true, played: false })
     expect(states.get('item-1')).toMatchObject({ positionTicks: 40 * MINUTE, isPlayed: false })
-    expect(library.size).toBe(0)
 
     await expect(
       reportPlayback(deps, 'user-1', FILM, { positionSeconds: 95 * 60, durationSeconds: null, stopped: true }),
     ).resolves.toEqual({ tracked: true, played: true })
+    // Played on the item is the watched mark itself: nothing else is written.
     expect(states.get('item-1')).toMatchObject({ positionTicks: 0, isPlayed: true, playCount: 1 })
-    expect(library.get('tmdb:movie:550')).toMatchObject({ kind: 'movie', watchedAt: '2026-12-02T00:00:00Z' })
   })
 
   it("uses the player's measured length when the catalogue has none, and keeps nothing for an uncatalogued title", async () => {
@@ -207,7 +197,8 @@ describe('web playback', () => {
 
 describe('watched is one mark', () => {
   it('writes a web watched mark to the film, or the series and its episodes [spec: playback/watched-sync]', async () => {
-    const { deps, states, library } = fakeDeps({ titleItems: ['series-1', 'ep-1', 'ep-2'] })
+    const series = catalogItemId(seriesKey(1399))
+    const { deps, states } = fakeDeps({ titleItems: [series, 'ep-1', 'ep-2'] })
     states.set('ep-2', {
       itemId: 'ep-2',
       positionTicks: 5,
@@ -217,13 +208,13 @@ describe('watched is one mark', () => {
       updatedAt: '2026-11-01T00:00:00Z',
     })
 
-    await setWatchedState(deps, 'user-1', { kind: 'tv', id: 1399 }, true)
+    const marked = await setWatchedState(deps, 'user-1', { kind: 'tv', id: 1399 }, true)
     expect([...states.values()].map((state) => [state.itemId, state.isPlayed, state.playCount])).toEqual([
       ['ep-2', true, 3],
-      ['series-1', true, 1],
+      [series, true, 1],
       ['ep-1', true, 1],
     ])
-    expect(library.get('tmdb:tv:1399')?.watchedAt).not.toBeNull()
+    expect(marked?.watchedAt).not.toBeNull()
 
     // Unmarking clears what was marked, and leaves the rest alone.
     states.delete('ep-1')
@@ -232,66 +223,10 @@ describe('watched is one mark', () => {
     expect(states.has('ep-1')).toBe(false)
   })
 
-  it('leaves the play state alone for a title the media server does not hold', async () => {
-    const { deps, ports } = fakeDeps({ titleItems: [] })
+  it('marks a film the library does not hold watched on its item, which Jellyfin clients are not shown', async () => {
+    const { deps, states } = fakeDeps({ titleItems: [] })
     await setWatchedState(deps, 'user-1', { kind: 'movie', id: 27205 }, true)
-    expect(ports.playStateRepo.listStates).not.toHaveBeenCalled()
-  })
-
-  it('follows what Jellyfin clients finished or unmarked since the library changed [spec: playback/watched-reconcile]', async () => {
-    const old = '2026-11-01T00:00:00.000Z'
-    const { deps, library } = fakeDeps({
-      library: [
-        {
-          id: 'row-1',
-          userId: 'user-1',
-          mediaKey: 'tmdb:movie:603',
-          kind: 'movie',
-          tmdbId: 603,
-          savedAt: old,
-          watchedAt: old,
-          createdAt: old,
-          updatedAt: old,
-        },
-      ],
-      marks: [
-        {
-          kind: 'movie',
-          tmdbId: 550,
-          mark: { played: true, updatedAt: '2026-12-01T00:00:00Z' },
-          episodes: [],
-          episodeCount: 0,
-        },
-        {
-          kind: 'movie',
-          tmdbId: 603,
-          mark: { played: false, updatedAt: '2026-12-01T00:00:00Z' },
-          episodes: [],
-          episodeCount: 0,
-        },
-        {
-          kind: 'tv',
-          tmdbId: 1399,
-          mark: null,
-          episodes: [{ played: true, updatedAt: '2026-12-01T00:00:00Z' }],
-          episodeCount: 1,
-        },
-        {
-          kind: 'movie',
-          tmdbId: 680,
-          mark: { played: false, updatedAt: '2026-12-01T00:00:00Z' },
-          episodes: [],
-          episodeCount: 0,
-        },
-      ],
-    })
-
-    await syncWatchedFromPlayback(deps, 'user-1')
-    expect(library.get('tmdb:movie:550')).toMatchObject({ watchedAt: '2026-12-01T00:00:00Z' })
-    expect(library.has('tmdb:movie:603')).toBe(true)
-    expect(library.get('tmdb:movie:603')?.watchedAt).toBeNull()
-    expect(library.get('tmdb:tv:1399')).toMatchObject({ kind: 'tv', watchedAt: '2026-12-01T00:00:00Z' })
-    expect(library.has('tmdb:movie:680')).toBe(false)
+    expect(states.get(catalogItemId(movieKey(27205)))).toMatchObject({ isPlayed: true, playCount: 1 })
   })
 })
 

@@ -33,10 +33,7 @@ export async function matchMusicTracks(
   now = new Date(),
   limit = MATCH_BATCH,
 ): Promise<{ matched: number; notFound: number }> {
-  const tracks = await deps.musicCollectionsRepo.listTracksToMatch(
-    new Date(now.getTime() - RECHECK_AFTER_MS).toISOString(),
-    limit,
-  )
+  const tracks = await deps.songsRepo.listToMatch(now.getTime() - RECHECK_AFTER_MS, limit)
   if (tracks.length === 0) {
     await requestPlaylistSongs(deps)
     return { matched: 0, notFound: 0 }
@@ -54,15 +51,19 @@ export async function matchMusicTracks(
         title: track.title,
         artists: track.artists,
         durationMs: track.durationMs,
-        albumTitle: track.release?.title ?? null,
+        albumTitle: track.album?.title ?? null,
       },
       candidates,
     )
-    await deps.musicCollectionsRepo.setMusicBrainzMatch(track.id, {
-      recordingKey: match ? buildMusicBrainzMediaKey('recording', match.recordingMbid) : null,
-      albumKey: match ? buildMusicBrainzMediaKey('release-group', match.releaseGroupMbid) : null,
-      checkedAt: now.toISOString(),
-    })
+    await deps.songsRepo.setMatch(
+      track.id,
+      {
+        recordingKey: match ? buildMusicBrainzMediaKey('recording', match.recordingMbid) : null,
+        albumKey: match ? buildMusicBrainzMediaKey('release-group', match.releaseGroupMbid) : null,
+        checkedAt: now.getTime(),
+      },
+      now.getTime(),
+    )
     if (match) {
       matchedIds.push(track.id)
       matchedKeys.push(track.mediaKey)
@@ -79,14 +80,14 @@ export async function matchMusicTracks(
  * check left for later: one check requests a batch, so a long playlist is requested run by run.
  */
 async function requestPlaylistSongs(deps: Deps): Promise<void> {
-  for (const playlist of await deps.musicCollectionsRepo.listWithAutomaticRequests()) {
+  for (const playlist of await deps.connectorPlaylistsRepo.listRequestingSongs()) {
     try {
-      await checkPlaylistRequests(deps, playlist.userId, playlist.id)
+      await checkPlaylistRequests(deps, playlist)
     } catch (error) {
       console.error(
         JSON.stringify({
           event: 'music.playlist.requests.failed',
-          collectionId: playlist.id,
+          playlistId: playlist.id,
           message: error instanceof Error ? error.message : String(error),
         }),
       )

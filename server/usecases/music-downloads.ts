@@ -20,9 +20,16 @@ import {
   type DownloadRecord,
   MusicResourceUnavailableError,
   type MusicTrackAvailabilityResult,
-  type MusicTrackRecord,
   type ResolvedMusicResource,
+  type SongRecord,
 } from './ports'
+
+/** A service's song, with its album named as tags and file names call it. */
+export type DownloadableSong = SongRecord & { release: SongRecord['album'] }
+
+export function downloadableSong(song: SongRecord): DownloadableSong {
+  return { ...song, release: song.album }
+}
 
 /** How long a node may take to fetch a song it was sent; its download must also still run. */
 const MUSIC_DOWNLOAD_ADDRESS_TTL_MS = 24 * 60 * 60 * 1000
@@ -50,8 +57,8 @@ export class MusicSourceNotConfiguredError extends MusicDownloadError {
 
 /** A member's Download of a song of their synced playlist: fetched with the music source of its service. */
 export async function resolveLocalMusicDownload(deps: Deps, env: Env, userId: string, mediaKey: string) {
-  const candidate = await deps.musicCollectionsRepo.getTrackByMediaKey(mediaKey)
-  const track = candidate ? await deps.musicCollectionsRepo.getLibraryTrack(userId, candidate.id) : null
+  const song = await deps.songsRepo.findByMediaKey(mediaKey)
+  const track = song && (await isListedBy(deps, userId, song.id)) ? downloadableSong(song) : null
   if (!track) throw new MusicDownloadError('Music track was not found in the library.', 404)
   if (!musicPlatformCanDownload(deps.musicPlatforms.get(track.provider))) {
     throw new MusicDownloadError('This music provider does not support direct downloads.', 400)
@@ -72,6 +79,14 @@ export async function resolveLocalMusicDownload(deps: Deps, env: Env, userId: st
   }
 }
 
+/** The song is in one of the member's lists. */
+async function isListedBy(deps: Deps, userId: string, itemId: string): Promise<boolean> {
+  for (const list of await deps.songListsRepo.list(userId)) {
+    if ((await deps.songListsRepo.has(list.id, [itemId])).has(itemId)) return true
+  }
+  return false
+}
+
 /**
  * Starts downloading a music source's song for a request (ADR 0016): the song's best quality the
  * source serves is resolved first, so a song it cannot serve is refused here, then the download
@@ -82,7 +97,7 @@ export async function resolveLocalMusicDownload(deps: Deps, env: Env, userId: st
 export async function startSourceSongDownload(
   deps: Deps,
   env: Env,
-  input: { userId: string; source: OpenMusicSource; track: MusicTrackRecord; idempotencyKey: string },
+  input: { userId: string; source: OpenMusicSource; track: DownloadableSong; idempotencyKey: string },
 ): Promise<DownloadRecord> {
   const { userId, source, track, idempotencyKey } = input
   const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
@@ -157,7 +172,8 @@ export async function resolveMusicTrackDownload(
   if (!grant) throw new MusicDownloadError('Music download key is invalid.', 401)
   if (grant.expiresAt <= Date.now()) throw new MusicDownloadError('Music download key has expired.', 410)
 
-  const track = await deps.musicCollectionsRepo.getTrack(trackId)
+  const song = await deps.songsRepo.get(trackId)
+  const track = song ? downloadableSong(song) : null
   if (!track) throw new MusicDownloadError('Music track was not found.', 404)
   // The address serves its download only while it runs: a canceled or finished one fetches nothing.
   const download = await deps.downloadsRepo.findById(grant.downloadId)
@@ -197,9 +213,7 @@ async function setTrackAvailability(
   trackId: string,
   availability: MusicTrackAvailabilityResult,
 ): Promise<void> {
-  await deps.musicCollectionsRepo.setTrackAvailabilities(source.id, [
-    { trackId, ...availability, checkedAt: new Date().toISOString() },
-  ])
+  await deps.songAvailabilityRepo.save(source.id, [{ itemId: trackId, ...availability, checkedAt: Date.now() }])
   await recordMusicSourceAnswer(deps, source, availability)
 }
 
@@ -214,7 +228,7 @@ function availabilityFromError(error: unknown): MusicTrackAvailabilityResult {
 
 function resolveTrackResource(
   { source, session }: OpenMusicSource,
-  track: MusicTrackRecord,
+  track: DownloadableSong,
   quality: MusicDownloadQuality,
 ): Promise<ResolvedMusicResource> {
   if (track.provider !== source.platform) throw new Error(`The ${source.platform} source cannot fetch this song.`)
@@ -223,7 +237,7 @@ function resolveTrackResource(
 
 async function resolvePreferredTrackResource(
   source: OpenMusicSource,
-  track: MusicTrackRecord,
+  track: DownloadableSong,
   preferredQuality: MusicDownloadQuality,
   fallbackDelayMs = 0,
 ): Promise<ResolvedMusicResource> {

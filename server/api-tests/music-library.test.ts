@@ -1,10 +1,9 @@
 import { env } from 'cloudflare:test'
-import { createMusicCollectionsRepo } from '@server/adapters/repos/music-collections'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
-import { createDb } from '@server/db/client'
 import { backfillLibraryFiles } from '@server/usecases/library-files'
 import { matchMusicTracks } from '@server/usecases/music-matching'
+import { readLikedSongs } from '@server/usecases/song-lists'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
@@ -455,55 +454,39 @@ describe('music library', { timeout: 30_000 }, () => {
     await unfile(archived.objectKeys)
 
     const member = await signIn('netease-listener', 'user')
-    const collections = createMusicCollectionsRepo(createDb(env))
-    const playlist = await collections.upsert(member.userId, {
-      connectorId: null,
-      kind: 'playlist',
-      provider: 'netease',
-      externalId: crypto.randomUUID(),
-      title: 'Road Trip',
-      description: null,
-      coverUrl: null,
-      ownerName: 'Listener',
-      trackCount: 2,
-      libraryAddedAt: new Date().toISOString(),
-      remoteUpdatedAt: null,
-      lastSyncedAt: null,
-    })
+    // The member liked both songs: entries of their liked songs, virtual items until held.
+    const deps = createDeps(testEnv)
     const unknownKey = `netease:track:${crypto.randomUUID()}`
-    await collections.replaceTracks(playlist.id, [
+    const liked = await deps.songListsRepo.likedSongs(member.userId)
+    const itemIds = await deps.songsRepo.record([
       {
         provider: 'netease',
         externalId: songKey.slice('netease:track:'.length),
-        mediaKey: songKey,
         title: 'Paranoid Android',
         artists: ['Radiohead'],
-        release: null,
         coverUrl: null,
         durationMs: 383_400,
-        isrcs: [],
+        album: null,
       },
       {
         provider: 'netease',
         externalId: unknownKey.slice('netease:track:'.length),
-        mediaKey: unknownKey,
         title: '无人知晓',
         artists: ['Nobody'],
-        release: null,
         coverUrl: null,
         durationMs: 200_000,
-        isrcs: [],
+        album: null,
       },
     ])
+    await deps.songListsRepo.replace(liked.id, itemIds)
 
     // Not matched yet: the archived song is not in the library.
-    const deps = createDeps(testEnv)
     await backfillLibraryFiles(deps, CREDENTIALS_SECRET)
     const before = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
     expect(before.items.filter((track) => track.title === 'Paranoid Android' && track.format === 'flac')).toEqual([])
 
     expect(await matchMusicTracks(deps, new Date(), 500)).toMatchObject({ matched: 1 })
-    const details = await collections.getDetails(member.userId, playlist.id)
+    const details = await readLikedSongs(deps, member.userId)
     expect(details?.tracks.map((track) => [track.title, track.musicbrainz])).toEqual([
       [
         'Paranoid Android',
@@ -530,6 +513,11 @@ describe('music library', { timeout: 30_000 }, () => {
     const stream = await apiFetch(`/api/music-library/tracks/${filed?.id}/stream`, { cookie: member.cookie })
     expect(stream.status).toBe(302)
     expect(stream.headers.get('location')).toContain(MOCK_S3_ORIGIN)
+    // The liked songs say which song the library now holds.
+    expect((await readLikedSongs(deps, member.userId))?.tracks.map((track) => [track.title, track.held])).toEqual([
+      ['Paranoid Android', true],
+      ['无人知晓', false],
+    ])
     instance.ws.close(1000, 'done')
   })
 })

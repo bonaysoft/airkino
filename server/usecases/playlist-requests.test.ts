@@ -1,54 +1,36 @@
-import type { MusicCollectionDetails } from '@shared/types'
+import {
+  memoryConnectorPlaylists,
+  memorySongAvailability,
+  memorySongLists,
+  memorySongs,
+} from '@server/test-support/memory-music'
+import type { SongRecord } from '@server/usecases/ports'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
   checkPlaylistRequests,
   disablePlaylistRequests,
   enablePlaylistRequests,
-  getMusicCollectionWithRequests,
   SONGS_REQUESTED_PER_CHECK,
 } from './playlist-requests'
-import type { MusicCollectionRecord, RequestRecord } from './ports'
+import type { RequestRecord } from './ports'
 import { createRequest, RequestAlreadyOpenError, RequestQuotaExceededError } from './requests'
+import { readSongList } from './song-lists'
 
 vi.mock('./requests', async (original) => ({
   ...(await original<typeof import('./requests')>()),
   createRequest: vi.fn(),
 }))
 
-const collection: MusicCollectionRecord = {
-  id: 'playlist-1',
-  userId: 'user-1',
-  connectorId: 'connector-1',
-  kind: 'playlist',
-  provider: 'netease',
-  externalId: 'remote-1',
-  title: 'Road Trip',
-  description: null,
-  coverUrl: null,
-  ownerName: 'Music Fan',
-  trackCount: 3,
-  libraryAddedAt: '2026-07-20T00:00:00.000Z',
-  remoteUpdatedAt: null,
-  lastSyncedAt: null,
-  automaticRequests: false,
-  requestsCheckedAt: null,
-  createdAt: '2026-07-20T00:00:00.000Z',
-  updatedAt: '2026-07-20T00:00:00.000Z',
-}
+type Seed = Partial<SongRecord> & Pick<SongRecord, 'provider' | 'externalId'>
 
-function track(id: string, recording: string | null): MusicCollectionDetails['tracks'][number] {
+function track(id: string, recording: string | null): Seed {
   return {
     id,
     provider: 'netease',
     externalId: id,
-    mediaKey: `netease:track:${id}`,
     title: id,
     artists: ['Artist'],
-    release: null,
-    coverUrl: null,
-    durationMs: null,
-    isrcs: [],
     musicbrainz: recording
       ? {
           status: 'matched',
@@ -56,13 +38,6 @@ function track(id: string, recording: string | null): MusicCollectionDetails['tr
           albumKey: 'musicbrainz:release-group:album-1',
         }
       : { status: 'not_found', recordingKey: null, albumKey: null },
-    position: 1,
-    addedAt: null,
-    downloadStatus: 'available',
-    downloadReason: null,
-    downloadProviderCode: null,
-    downloadCheckedAt: null,
-    request: null,
   }
 }
 
@@ -93,26 +68,17 @@ function request(mediaKey: string, status: RequestRecord['status'] = 'approved')
   }
 }
 
-function fixture(tracks: MusicCollectionDetails['tracks'], existing: RequestRecord[] = []) {
-  let playlist: MusicCollectionRecord = { ...collection }
+function fixture(tracks: Seed[], existing: RequestRecord[] = []) {
+  const songs = memorySongs(tracks)
+  const lists = memorySongLists(songs)
+  const playlists = memoryConnectorPlaylists({ 'connector-1': { userId: 'user-1', kind: 'netease' } })
   const setFulfilment = vi.fn(async () => undefined)
-  const markRequestsChecked = vi.fn(async (_id: string, checkedAt: string) => {
-    playlist = { ...playlist, requestsCheckedAt: checkedAt }
-  })
   const deps = {
-    musicCollectionsRepo: {
-      get: async () => playlist,
-      getDetails: async () => ({
-        ...playlist,
-        automaticRequests: { enabled: playlist.automaticRequests, checkedAt: playlist.requestsCheckedAt },
-        tracks,
-      }),
-      setAutomaticRequests: async (_userId: string, _id: string, enabled: boolean) => {
-        playlist = { ...playlist, automaticRequests: enabled }
-        return playlist
-      },
-      markRequestsChecked,
-    },
+    songsRepo: songs.repo,
+    songListsRepo: lists.repo,
+    connectorPlaylistsRepo: playlists.repo,
+    songAvailabilityRepo: memorySongAvailability().repo,
+    musicSourcesRepo: { findByPlatform: async () => null },
     membersRepo: { get: async () => ({ role: 'member' }) },
     requestsRepo: {
       listForRequester: async (_userId: string, keys: readonly string[]) =>
@@ -120,7 +86,32 @@ function fixture(tracks: MusicCollectionDetails['tracks'], existing: RequestReco
       setFulfilment,
     },
   } as unknown as Deps
-  return { deps, setFulfilment, markRequestsChecked }
+  const markRequestsChecked = vi.spyOn(playlists.repo, 'markRequestsChecked')
+  /** The synced playlist, chosen into a list of the member's holding these songs. */
+  const ready = async () => {
+    const synced = await playlists.repo.upsert(
+      'connector-1',
+      {
+        externalId: 'remote-1',
+        title: 'Road Trip',
+        description: null,
+        coverUrl: null,
+        ownerName: 'Music Fan',
+        trackCount: tracks.length,
+        remoteUpdatedAt: null,
+      },
+      1,
+    )
+    const list = await lists.repo.create('user-1', 'Road Trip')
+    await playlists.repo.setList(synced.id, list.id, 1)
+    await lists.repo.replace(
+      list.id,
+      tracks.map((item) => item.id as string),
+    )
+    return { listId: list.id, playlistId: synced.id }
+  }
+  const current = async (playlistId: string) => (await playlists.repo.get(playlistId))!
+  return { deps, setFulfilment, markRequestsChecked, ready, current, lists }
 }
 
 beforeEach(() => {
@@ -131,12 +122,13 @@ beforeEach(() => {
 describe('playlist automatic requests [spec: music/playlist-auto-download-matched]', () => {
   it('requests each matched song as the member, and counts the songs not on MusicBrainz', async () => {
     const f = fixture([track('t1', 'rec-1'), track('t2', null), track('t3', 'rec-3')])
+    const { listId, playlistId } = await f.ready()
 
-    const result = await enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')
+    const result = await enablePlaylistRequests(f.deps, 'user-1', listId)
 
     expect(result).toMatchObject({ requested: 2, unmatched: 1, automaticRequests: { enabled: true } })
     expect(result.automaticRequests.checkedAt).toEqual(expect.any(String))
-    expect(f.markRequestsChecked).toHaveBeenCalledWith('playlist-1', result.automaticRequests.checkedAt)
+    expect(f.markRequestsChecked).toHaveBeenCalledWith(playlistId, Date.parse(result.automaticRequests.checkedAt ?? ''))
     // The song is shown as the playlist has it, so MusicBrainz is not asked again.
     expect(createRequest).toHaveBeenCalledWith(
       f.deps,
@@ -158,10 +150,11 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
 
   it('requests only the songs not already requested, so a song matched later is requested on the next check', async () => {
     const f = fixture([track('t1', 'rec-1'), track('t3', 'rec-3')], [request('musicbrainz:recording:rec-1')])
-    await enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')
+    const { listId, playlistId } = await f.ready()
+    await enablePlaylistRequests(f.deps, 'user-1', listId)
     vi.mocked(createRequest).mockClear()
 
-    await checkPlaylistRequests(f.deps, 'user-1', 'playlist-1')
+    await checkPlaylistRequests(f.deps, await f.current(playlistId))
 
     expect(createRequest).toHaveBeenCalledTimes(1)
     expect(createRequest).toHaveBeenCalledWith(
@@ -177,7 +170,8 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     const f = fixture(
       Array.from({ length: SONGS_REQUESTED_PER_CHECK + 5 }, (_, index) => track(`t${index}`, `rec-${index}`)),
     )
-    expect(await enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')).toMatchObject({
+    const { listId } = await f.ready()
+    expect(await enablePlaylistRequests(f.deps, 'user-1', listId)).toMatchObject({
       requested: SONGS_REQUESTED_PER_CHECK,
     })
     expect(createRequest).toHaveBeenCalledTimes(SONGS_REQUESTED_PER_CHECK)
@@ -188,42 +182,44 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
       .mockRejectedValueOnce(new RequestAlreadyOpenError('open'))
       .mockImplementationOnce(async (_deps, _actor, input) => request(input.mediaKey))
     const f = fixture([track('t1', 'rec-1'), track('t3', 'rec-3')])
-    expect(await enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')).toMatchObject({ requested: 1 })
+    const { listId } = await f.ready()
+    expect(await enablePlaylistRequests(f.deps, 'user-1', listId)).toMatchObject({ requested: 1 })
 
     vi.mocked(createRequest).mockRejectedValueOnce(new Error('D1 is down'))
-    await expect(enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')).rejects.toThrow('D1 is down')
+    await expect(enablePlaylistRequests(f.deps, 'user-1', listId)).rejects.toThrow('D1 is down')
   })
 
   it('offers automatic requests on synced playlists only', async () => {
     const f = fixture([])
-    ;(f.deps.musicCollectionsRepo as unknown as { get: () => Promise<unknown> }).get = async () => ({
-      ...collection,
-      kind: 'album',
-    })
-    await expect(enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')).rejects.toMatchObject({
-      status: 400,
-    })
+    const liked = await f.lists.repo.likedSongs('user-1')
+    await expect(enablePlaylistRequests(f.deps, 'user-1', liked.id)).rejects.toMatchObject({ status: 400 })
+    await expect(enablePlaylistRequests(f.deps, 'user-1', 'no-such-list')).rejects.toMatchObject({ status: 404 })
+    // Another member's playlist is not theirs to change.
+    const { listId } = await f.ready()
+    await expect(enablePlaylistRequests(f.deps, 'user-2', listId)).rejects.toMatchObject({ status: 404 })
   })
 
   it('stops requesting when the member has used their weekly quota', async () => {
     vi.mocked(createRequest).mockRejectedValue(new RequestQuotaExceededError('music', 1, null))
     const f = fixture([track('t1', 'rec-1'), track('t3', 'rec-3')])
+    const { listId } = await f.ready()
 
-    expect(await enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')).toMatchObject({ requested: 0 })
+    expect(await enablePlaylistRequests(f.deps, 'user-1', listId)).toMatchObject({ requested: 0 })
     expect(createRequest).toHaveBeenCalledTimes(1)
   })
 
   it('shows each song with the member request for it, and turning it off keeps what was requested', async () => {
     const f = fixture([track('t1', 'rec-1'), track('t2', null)], [request('musicbrainz:recording:rec-1', 'completed')])
+    const { listId } = await f.ready()
 
-    const details = await getMusicCollectionWithRequests(f.deps, 'user-1', 'playlist-1')
+    const details = await readSongList(f.deps, 'user-1', listId)
     expect(details?.tracks.map((item) => item.request)).toEqual([
       { id: 'request-musicbrainz:recording:rec-1', stage: 'completed' },
       null,
     ])
 
-    await enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')
-    expect(await disablePlaylistRequests(f.deps, 'user-1', 'playlist-1')).toMatchObject({
+    await enablePlaylistRequests(f.deps, 'user-1', listId)
+    expect(await disablePlaylistRequests(f.deps, 'user-1', listId)).toMatchObject({
       automaticRequests: { enabled: false },
       requested: 0,
     })
@@ -231,13 +227,14 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
 
   it('requests nothing for a playlist with automatic requests off', async () => {
     const f = fixture([track('t1', 'rec-1')])
-    await checkPlaylistRequests(f.deps, 'user-1', 'playlist-1')
+    const { listId, playlistId } = await f.ready()
+    await checkPlaylistRequests(f.deps, await f.current(playlistId))
     expect(createRequest).not.toHaveBeenCalled()
 
-    await enablePlaylistRequests(f.deps, 'user-1', 'playlist-1')
-    await disablePlaylistRequests(f.deps, 'user-1', 'playlist-1')
+    await enablePlaylistRequests(f.deps, 'user-1', listId)
+    await disablePlaylistRequests(f.deps, 'user-1', listId)
     vi.mocked(createRequest).mockClear()
-    await checkPlaylistRequests(f.deps, 'user-1', 'playlist-1')
+    await checkPlaylistRequests(f.deps, await f.current(playlistId))
     expect(createRequest).not.toHaveBeenCalled()
   })
 })

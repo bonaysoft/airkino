@@ -66,9 +66,7 @@ function forgetSpecState(created: { storageId?: string; downloaderId?: string })
   const node = `'${created.downloaderId ?? ''}'`
   const result = d1Execute(
     [
-      `DELETE FROM library WHERE media_key IN (${keys})`,
       `DELETE FROM book_annotations WHERE file_id IN (SELECT id FROM jf_media_files WHERE item_id IN (${items}) OR storage_id = ${storage})`,
-      `DELETE FROM book_progress WHERE book_key IN (${keys})`,
       `DELETE FROM jf_media_files WHERE item_id IN (${items}) OR storage_id = ${storage}`,
       `DELETE FROM jf_media_items WHERE id IN (${items})`,
       `DELETE FROM jf_media_item_external_ids WHERE external_id IN ('${THREE_BODY}', '${LACKING_ISBN}')`,
@@ -200,13 +198,14 @@ test('books have one clean address, and a book Open Library does not know is got
     expect(outside.searched.some((query) => query.includes('身体与命运'))).toBe(true)
     expect(outside.objects.has(`/s3/media/library/Ebooks/王兴/身体与命运 (2025)/${EBOOK_FILE}`)).toBe(true)
 
-    // 三体 is held as well, filed as a download would file it.
+    // 三体 is held as well, filed as a download would file it: its file joins the item saving it made.
     const now = Date.now()
     d1(
       [
-        `INSERT INTO jf_media_items (id, library_id, type, title, sort_title, year, details, added_at, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000001', (SELECT id FROM jf_libraries WHERE collection_type = 'books' AND deleted_at IS NULL LIMIT 1), 'Book', 'The Three-Body Problem', 'three-body problem', 2008, '{"genres":[],"creators":["Liu Cixin"]}', ${now}, ${now}, ${now})`,
-        `INSERT INTO jf_media_item_external_ids (id, item_id, provider, external_id, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000003', '3b0d1e5e000000000000000000000001', 'openlibrary-work', '${THREE_BODY}', ${now}, ${now})`,
-        `INSERT INTO jf_media_files (id, item_id, storage_id, remote_id, remote_path, file_name, size, container, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000002', '3b0d1e5e000000000000000000000001', '${storageId}', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'The Three-Body Problem.epub', 4096, 'epub', ${now}, ${now})`,
+        `INSERT INTO jf_media_items (id, library_id, type, title, sort_title, year, details, created_at, updated_at) SELECT '3b0d1e5e000000000000000000000001', (SELECT id FROM jf_libraries WHERE collection_type = 'books' AND deleted_at IS NULL LIMIT 1), 'Book', 'The Three-Body Problem', 'three-body problem', 2008, '{"genres":[],"creators":["Liu Cixin"]}', ${now}, ${now} WHERE NOT EXISTS (SELECT item_id FROM jf_media_item_external_ids WHERE provider = 'openlibrary-work' AND external_id = '${THREE_BODY}')`,
+        `INSERT OR IGNORE INTO jf_media_item_external_ids (id, item_id, provider, external_id, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000003', '3b0d1e5e000000000000000000000001', 'openlibrary-work', '${THREE_BODY}', ${now}, ${now})`,
+        `UPDATE jf_media_items SET added_at = ${now} WHERE id = (SELECT item_id FROM jf_media_item_external_ids WHERE provider = 'openlibrary-work' AND external_id = '${THREE_BODY}')`,
+        `INSERT INTO jf_media_files (id, item_id, storage_id, remote_id, remote_path, file_name, size, container, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000002', (SELECT item_id FROM jf_media_item_external_ids WHERE provider = 'openlibrary-work' AND external_id = '${THREE_BODY}'), '${storageId}', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'The Three-Body Problem.epub', 4096, 'epub', ${now}, ${now})`,
       ].join('; '),
     )
 

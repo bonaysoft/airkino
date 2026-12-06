@@ -10,7 +10,7 @@ import { musicKind } from './music'
 import { videoKind } from './video'
 
 export { bookKind, downloadBookFormat } from './book'
-export type { FileSource, MediaKind, SearchPlan, SearchWanted } from './kind'
+export type { FileSource, ItemOfOptions, MediaKind, SearchPlan, SearchWanted } from './kind'
 export { isAlbumKey, musicKind } from './music'
 export { videoKind } from './video'
 

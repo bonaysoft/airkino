@@ -694,13 +694,30 @@ export interface LibraryResourceInput {
 export type LibraryResourceStatus = 'saved' | 'watched'
 export type LibraryResourceStateInput = LibraryResourceInput & { status?: LibraryResourceStatus }
 
-export interface LibraryMediaItem extends MediaSearchItem {
+/** A member's marks on a work they saved or watched (read, for a book). */
+export interface LibraryMarks {
   mediaKey: string
+  /** The work's item in the catalog. */
   libraryItemId: string
   savedAt: string | null
   watchedAt: string | null
   updatedAt: string
+  /** The library holds the work. */
+  held: boolean
 }
+
+/** An album or a book on a member's Saved, with its card. */
+export interface LibraryWorkCard {
+  kind: 'music' | 'book'
+  title: string
+  /** An album's artists, a book's authors. */
+  creators: string[]
+  coverUrl: string | null
+  releaseYear: string | null
+}
+
+/** A work on a member's Saved: a film or series with its TMDB card, or an album or book with its own. */
+export type LibraryMediaItem = (MediaSearchItem & LibraryMarks) | (LibraryWorkCard & LibraryMarks)
 
 export type LibraryFilterKind = LibraryKind | 'all'
 export type LibraryFilterStatus = 'all' | 'saved' | 'unwatched' | 'watched'
@@ -929,7 +946,8 @@ export interface ConnectorProviderSummary {
   capabilities: ConnectorCapability[]
 }
 
-export type MusicCollectionKind = 'playlist' | 'album' | 'favorites'
+/** A member's list of songs: a playlist synced from a music connector, or their liked songs. */
+export type MusicCollectionKind = 'playlist' | 'favorites'
 export type MusicCollectionProvider = string
 export type MusicReleaseKind =
   | 'album'
@@ -1030,6 +1048,8 @@ export interface MusicLibraryTrack {
   downloadCheckedAt: string | null
   position: number
   addedAt: string | null
+  /** The library holds the song: its MusicBrainz track, or the one a connector's song was matched to. */
+  held: boolean
   /** The member's request for the song's MusicBrainz recording, once it is matched and requested. */
   request: MusicTrackRequest | null
 }
@@ -1045,6 +1065,7 @@ export type MusicFavoriteTrackInput = Omit<
   | 'downloadCheckedAt'
   | 'request'
   | 'musicbrainz'
+  | 'held'
 >
 
 export interface MusicCollectionDetails extends MusicCollectionSummary {
@@ -3182,7 +3203,8 @@ export interface MusicPageState {
   tracks: LibraryTrack[]
   heldAlbum: LibraryAlbum | null
   artistAlbums: LibraryAlbum[]
-  savedAlbums: MusicCollectionSummary[]
+  /** The albums the member saved: on an artist page all of them, on an album page this one. */
+  savedAlbumKeys: string[]
   favoriteKeys: string[]
   /** An artist page: the library's open album requests, to mark the artist's albums being got. */
   albumRequests: RequestSummary[]

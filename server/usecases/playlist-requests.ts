@@ -2,21 +2,11 @@
 // songs that is matched to MusicBrainz as the member, under their approval and quota, the way an
 // import list's policy requests its titles. A song that is not matched is never requested.
 
-import type {
-  MusicAutomaticRequests,
-  MusicAutomaticRequestsResult,
-  MusicCollectionDetails,
-  MusicTrackRequest,
-} from '@shared/types'
+import type { MusicAutomaticRequests, MusicAutomaticRequestsResult } from '@shared/types'
 import type { Deps } from './deps'
-import type { MusicCollectionRecord, RequestDisplay, RequestRecord } from './ports'
-import {
-  createRequest,
-  RequestAlreadyOpenError,
-  RequestItemInvalidError,
-  RequestQuotaExceededError,
-  requestStage,
-} from './requests'
+import type { ConnectorPlaylistRecord, RequestDisplay, RequestRecord } from './ports'
+import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
+import { requestsByKey } from './song-lists'
 
 /**
  * How many songs one check of a playlist requests. Each request looks its song up on MusicBrainz,
@@ -34,40 +24,25 @@ export class PlaylistRequestsError extends Error {
   }
 }
 
-/** A playlist with its automatic requests, and each song with the member's request for it. */
-export async function getMusicCollectionWithRequests(
-  deps: Deps,
-  userId: string,
-  collectionId: string,
-): Promise<MusicCollectionDetails | null> {
-  const details = await deps.musicCollectionsRepo.getDetails(userId, collectionId)
-  if (!details) return null
-  const requests = await requestsByKey(
-    deps,
-    userId,
-    details.tracks.flatMap((track) => (track.musicbrainz.recordingKey ? [track.musicbrainz.recordingKey] : [])),
-  )
-  return {
-    ...details,
-    tracks: details.tracks.map((track) => ({
-      ...track,
-      request: track.musicbrainz.recordingKey ? (requests.get(track.musicbrainz.recordingKey) ?? null) : null,
-    })),
-  }
+/** The synced playlist a member's list is, when it is theirs. */
+async function playlistOf(deps: Deps, userId: string, listId: string): Promise<ConnectorPlaylistRecord | null> {
+  const playlist = await deps.connectorPlaylistsRepo.findByList(listId)
+  return playlist?.userId === userId ? playlist : null
 }
 
 export async function enablePlaylistRequests(
   deps: Deps,
   userId: string,
-  collectionId: string,
+  listId: string,
 ): Promise<MusicAutomaticRequestsResult> {
-  const collection = await deps.musicCollectionsRepo.get(userId, collectionId)
-  if (!collection?.libraryAddedAt) throw new PlaylistRequestsError('Music collection was not found.', 404)
-  if (collection.kind !== 'playlist') {
-    throw new PlaylistRequestsError('Automatic requests are only available for synced playlists.', 400)
+  const playlist = await playlistOf(deps, userId, listId)
+  if (!playlist) {
+    if (await deps.songListsRepo.get(userId, listId)) {
+      throw new PlaylistRequestsError('Automatic requests are only available for synced playlists.', 400)
+    }
+    throw new PlaylistRequestsError('Music collection was not found.', 404)
   }
-  const now = new Date().toISOString()
-  const enabled = await deps.musicCollectionsRepo.setAutomaticRequests(userId, collectionId, true, now)
+  const enabled = await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, true, Date.now())
   if (!enabled) throw new PlaylistRequestsError('Music collection was not found.', 404)
   const result = await requestMatchedSongs(deps, enabled)
   return { automaticRequests: { enabled: true, checkedAt: result.checkedAt }, ...result.counts }
@@ -76,42 +51,37 @@ export async function enablePlaylistRequests(
 export async function disablePlaylistRequests(
   deps: Deps,
   userId: string,
-  collectionId: string,
+  listId: string,
 ): Promise<MusicAutomaticRequestsResult> {
-  const disabled = await deps.musicCollectionsRepo.setAutomaticRequests(
-    userId,
-    collectionId,
-    false,
-    new Date().toISOString(),
-  )
+  const playlist = await playlistOf(deps, userId, listId)
+  const disabled = playlist && (await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, Date.now()))
   if (!disabled) throw new PlaylistRequestsError('Music collection was not found.', 404)
   // Songs already requested stay requested, as titles an import list requested do.
   return { automaticRequests: toAutomaticRequests(disabled), requested: 0, unmatched: 0 }
 }
 
 /** Requests the songs a playlist with automatic requests gained or that were matched since. */
-export async function checkPlaylistRequests(deps: Deps, userId: string, collectionId: string): Promise<void> {
-  const collection = await deps.musicCollectionsRepo.get(userId, collectionId)
-  if (!collection?.automaticRequests) return
-  await requestMatchedSongs(deps, collection)
+export async function checkPlaylistRequests(deps: Deps, playlist: ConnectorPlaylistRecord): Promise<void> {
+  if (!playlist.isRequestingSongs || !playlist.listId) return
+  await requestMatchedSongs(deps, playlist)
 }
 
 async function requestMatchedSongs(
   deps: Deps,
-  playlist: MusicCollectionRecord,
+  playlist: ConnectorPlaylistRecord,
 ): Promise<{ counts: { requested: number; unmatched: number }; checkedAt: string }> {
-  const collection = await deps.musicCollectionsRepo.getDetails(playlist.userId, playlist.id)
-  if (!collection) throw new PlaylistRequestsError('Music collection was not found.', 404)
+  if (!playlist.listId) throw new PlaylistRequestsError('Music collection was not found.', 404)
+  const entries = await deps.songListsRepo.entries(playlist.listId)
   // Each song is shown as the playlist has it, so requesting it does not ask MusicBrainz again.
   const songs = new Map<string, RequestDisplay>()
-  for (const track of collection.tracks) {
-    const key = track.musicbrainz.status === 'matched' ? track.musicbrainz.recordingKey : null
+  for (const { song } of entries) {
+    const key = song.musicbrainz.status === 'matched' ? song.musicbrainz.recordingKey : null
     if (!key || songs.has(key)) continue
-    const by = track.artists.join(', ')
-    songs.set(key, { title: by ? `${track.title} · ${by}` : track.title, year: null, imageUrl: track.coverUrl })
+    const by = song.artists.join(', ')
+    songs.set(key, { title: by ? `${song.title} · ${by}` : song.title, year: null, imageUrl: song.coverUrl })
   }
   const recordingKeys = [...songs.keys()]
-  const unmatched = collection.tracks.filter((track) => track.musicbrainz.status !== 'matched').length
+  const unmatched = entries.filter(({ song }) => song.musicbrainz.status !== 'matched').length
   const asked = await requestsByKey(deps, playlist.userId, recordingKeys)
   const actor = {
     userId: playlist.userId,
@@ -140,26 +110,13 @@ async function requestMatchedSongs(
       )
     }
   }
-  const checkedAt = new Date(now).toISOString()
-  await deps.musicCollectionsRepo.markRequestsChecked(playlist.id, checkedAt)
-  return { counts: { requested, unmatched }, checkedAt }
+  await deps.connectorPlaylistsRepo.markRequestsChecked(playlist.id, now)
+  return { counts: { requested, unmatched }, checkedAt: new Date(now).toISOString() }
 }
 
-/** The member's live requests for these songs, by recording key. */
-async function requestsByKey(
-  deps: Deps,
-  userId: string,
-  recordingKeys: string[],
-): Promise<Map<string, MusicTrackRequest>> {
-  if (recordingKeys.length === 0) return new Map()
-  const found = new Map<string, MusicTrackRequest>()
-  for (const request of await deps.requestsRepo.listForRequester(userId, recordingKeys)) {
-    // Newest first: the first one seen is the latest.
-    if (!found.has(request.mediaKey)) found.set(request.mediaKey, { id: request.id, stage: requestStage(request) })
+function toAutomaticRequests(playlist: ConnectorPlaylistRecord): MusicAutomaticRequests {
+  return {
+    enabled: playlist.isRequestingSongs,
+    checkedAt: playlist.requestsCheckedAt === null ? null : new Date(playlist.requestsCheckedAt).toISOString(),
   }
-  return found
-}
-
-function toAutomaticRequests(collection: MusicCollectionRecord): MusicAutomaticRequests {
-  return { enabled: collection.automaticRequests, checkedAt: collection.requestsCheckedAt }
 }

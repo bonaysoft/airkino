@@ -1,7 +1,6 @@
 import type {
   LibraryTrack,
   MusicAlbumDetails,
-  MusicCollectionSummary,
   MusicFavoriteTrackInput,
   MusicIdSource,
   MusicIdType,
@@ -22,8 +21,9 @@ import {
   listLibraryArtists,
   listLibraryTracks,
   listMusicCollections,
-  removeMusicCollection,
-  saveMusicAlbum,
+  listSavedWorks,
+  removeLibraryResource,
+  saveLibraryResource,
   setFavoriteSong,
 } from '@/lib/api'
 import { pollUnlessLive } from '@/lib/live'
@@ -87,28 +87,30 @@ export function albumKeyOf(album: Pick<MusicAlbumDetails, 'releaseGroupMbid'>): 
 export function useImportedPlaylists() {
   return useQuery({
     queryKey: queryKeys.music.library('playlist'),
-    queryFn: async () => (await listMusicCollections('playlist')).items,
+    queryFn: async () => (await listMusicCollections()).items,
   })
 }
 
-/** The member's liked albums (saved album collections), and liking or unliking one. */
+/** The albums the member saved (liked), and liking or unliking one: a Favorite on the album's item. */
 export function useSavedAlbums(state?: MusicPageState | null) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const collections = useQuery({
+  const albums = useQuery({
     queryKey: queryKeys.music.library('album'),
-    queryFn: async () => (await listMusicCollections('album')).items,
+    queryFn: () => listSavedWorks('music'),
     enabled: state === undefined,
   })
-  const find = (mediaKey: string): MusicCollectionSummary | null =>
-    (state === undefined ? collections.data : state?.savedAlbums)?.find((item) => item.externalId === mediaKey) ?? null
+  const has = (mediaKey: string) =>
+    (state === undefined ? albums.data?.map((album) => album.mediaKey) : state?.savedAlbumKeys)?.includes(mediaKey) ??
+    false
   const mutation = useMutation({
     mutationFn: async (mediaKey: string) => {
-      const saved = find(mediaKey)
-      return saved ? removeMusicCollection(saved.id) : saveMusicAlbum(mediaKey)
+      const saved = has(mediaKey)
+      if (saved) await removeLibraryResource({ mediaKey, kind: 'music' })
+      else await saveLibraryResource({ mediaKey, kind: 'music', status: 'saved' })
+      return saved
     },
-    onSuccess: async (_result, mediaKey) => {
-      const wasSaved = Boolean(find(mediaKey))
+    onSuccess: async (wasSaved) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.music.library('album') }),
         queryClient.invalidateQueries({ queryKey: ['music', 'drive', 'page'] }),
@@ -118,8 +120,8 @@ export function useSavedAlbums(state?: MusicPageState | null) {
     onError: (error) => toast.error(error instanceof Error ? error.message : t('albumSaveFailed')),
   })
   return {
-    collections,
-    has: (mediaKey: string) => Boolean(find(mediaKey)),
+    albums,
+    has,
     pendingKey: mutation.isPending ? mutation.variables : null,
     toggle: (mediaKey: string) => mutation.mutate(mediaKey),
   }

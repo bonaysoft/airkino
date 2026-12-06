@@ -23,6 +23,17 @@ const torrent = new TextEncoder().encode('d4:infod4:name4:testee')
 
 afterEach(() => vi.unstubAllGlobals())
 
+/** A song in a list of user-1's, and no one else's. */
+function listedSong(track: { id: string; mediaKey: string }) {
+  return {
+    songsRepo: { findByMediaKey: async (mediaKey: string) => (mediaKey === track.mediaKey ? track : null) },
+    songListsRepo: {
+      list: async (userId: string) => (userId === 'user-1' ? [{ id: 'liked' }] : []),
+      has: async () => new Set([track.id]),
+    },
+  }
+}
+
 function fixture(userId = 'user-1', extraDeps: Partial<Deps> = {}) {
   const gateway = { torrent: vi.fn(async () => torrent) }
   const deps = {
@@ -65,17 +76,13 @@ describe('local download source HTTP contract', () => {
       mediaKey: 'netease:track:123',
       title: 'Song',
       artists: ['Artist'],
-      release: null,
+      album: null,
       coverUrl: null,
     }
     const encrypted = await encryptConnectorCredentials(secret, ['MUSIC_U=fake-session'])
-    const getLibraryTrack = vi.fn(async (userId: string) => (userId === 'user-1' ? track : null))
     const musicDeps = {
-      musicCollectionsRepo: {
-        getTrackByMediaKey: async () => track,
-        getLibraryTrack,
-        setTrackAvailabilities: async () => undefined,
-      },
+      ...listedSong(track),
+      songAvailabilityRepo: { save: async () => undefined },
       musicSourcesRepo: {
         findByPlatform: async () => ({
           id: 'source-1',
@@ -125,7 +132,7 @@ describe('local download source HTTP contract', () => {
   it('answers that no music source is set up when the service has none [spec: music/playlist-song-download-source]', async () => {
     const track = { id: 'track-1', provider: 'netease', externalId: '123', mediaKey: 'netease:track:123' }
     const f = fixture('user-1', {
-      musicCollectionsRepo: { getTrackByMediaKey: async () => track, getLibraryTrack: async () => track },
+      ...listedSong(track),
       musicSourcesRepo: { findByPlatform: async () => null },
       musicPlatforms: new Map([['netease', { capabilities: ['download'], open: vi.fn() }]]),
     } as unknown as Partial<Deps>)

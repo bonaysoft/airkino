@@ -2,7 +2,7 @@ import { createExecutionContext, env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { jobHandlers } from '@server/job-handlers'
-import { albumKey, albumTrackKey, artistKey, bookKey, type CatalogKey } from '@server/modules/library'
+import { albumKey, albumTrackKey, artistKey, bookKey, type CatalogKey, movieKey } from '@server/modules/library'
 import { runJob } from '@server/modules/platform'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { reconcileCollections } from '@server/usecases/collections'
@@ -21,7 +21,7 @@ import type {
   StorageUsageReport,
 } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fileObject, fileVideo } from './library-fixtures'
+import { fileObject, fileVideo, testLibrary } from './library-fixtures'
 import { connectNode } from './node-session'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -956,12 +956,10 @@ describe('built-in Jellyfin server', () => {
       fileName: 'Removed Film (2001).mkv',
       card: { title: 'Removed Film' },
     })
-    await env.DB.prepare(
-      `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, created_at, updated_at)
-       VALUES (?, ?, ?, 'movie', ?, '2026-12-01', '2026-12-01', '2026-12-01')`,
-    )
-      .bind(crypto.randomUUID(), member.userId, mediaKey, tmdbId)
-      .run()
+    // The member saved it: a Favourite on its item.
+    const library = testLibrary()
+    const itemId = await library.libraryCatalog.find(movieKey(tmdbId))
+    await library.memberStateRepo.setFavorite(member.userId, itemId as string, Date.now(), Date.now())
     const appPassword = await createAppPassword(instance.admin.cookie)
     const client = jellyfinClient(`remover-${crypto.randomUUID().slice(0, 4)}`)
     const { userId } = await client.signIn(instance.admin.name, appPassword.password)
@@ -1344,6 +1342,209 @@ describe('web playback and Jellyfin clients', () => {
     expect(missing.status).toBe(422)
   })
 
+  it('makes Saved in Airkino Favourite in a Jellyfin client, and back [spec: jellyfin/saved-is-favourite]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const { cookie } = instance.admin
+    // Saved before the library holds it: Saved lists it all the same.
+    const saved = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ status: 'saved' }),
+    })
+    expect(saved.status).toBe(200)
+    const savedKeys = async () => {
+      const res = await apiFetch('/api/library/items?kind=movie&page=1&pageSize=20', { cookie })
+      expect(res.status).toBe(200)
+      const { items } = (await res.json()) as { items: Array<{ mediaKey: string; held: boolean }> }
+      return items
+    }
+    expect(await savedKeys()).toEqual([expect.objectContaining({ mediaKey: 'tmdb:movie:550', held: false })])
+
+    // Filed later, it is the same item: a favourite in Jellyfin clients.
+    await fileVideo({ storageId: instance.storage.id, tmdbId: 550, mediaType: 'movie', fileName: 'Fight Club.mkv' })
+    await fileVideo({ storageId: instance.storage.id, tmdbId: 27205, mediaType: 'movie', fileName: 'Inception.mkv' })
+    const appPassword = await createAppPassword(cookie)
+    const client = jellyfinClient(`fav-${crypto.randomUUID().slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const favourites = await client.request(
+      `/Users/${userId}/Items?Recursive=true&IncludeItemTypes=Movie&Filters=IsFavorite`,
+    )
+    expect(favourites.status).toBe(200)
+    const { Items } = (await favourites.json()) as { Items: JellyfinItem[] }
+    expect(Items.map((item) => item.ProviderIds.Tmdb)).toEqual(['550'])
+
+    // A favourite marked in the client is on Saved in Airkino.
+    const inception = (await listItems(client, userId as string, 'Movie')).find(
+      (item) => item.ProviderIds.Tmdb === '27205',
+    )
+    const marked = await client.request(`/Users/${userId}/FavoriteItems/${inception?.Id}`, { method: 'POST' })
+    expect(marked.status).toBe(200)
+    expect((await savedKeys()).map((item) => [item.mediaKey, item.held]).sort()).toEqual([
+      ['tmdb:movie:27205', true],
+      ['tmdb:movie:550', true],
+    ])
+  })
+
+  it('shows an episode played in a Jellyfin client as watched, and back [spec: jellyfin/watched-is-played, playback/progress-rules]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const { cookie } = instance.admin
+    for (const episode of [1, 2]) {
+      await fileVideo({
+        storageId: instance.storage.id,
+        tmdbId: 1399,
+        mediaType: 'series',
+        season: 1,
+        episode,
+        fileName: `Game of Thrones - S01E0${episode}.mkv`,
+      })
+    }
+    const appPassword = await createAppPassword(cookie)
+    const client = jellyfinClient(`watch-${crypto.randomUUID().slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const episodes = await listItems(client, userId as string, 'Episode')
+    expect(episodes).toHaveLength(2)
+    const byNumber = episodes as Array<JellyfinItem & { IndexNumber: number }>
+    const first = byNumber.find((item) => item.IndexNumber === 1)
+    const second = byNumber.find((item) => item.IndexNumber === 2)
+
+    // Finished in the client: watched on the series' page, with nothing to reconcile.
+    const played = await client.request(`/Users/${userId}/PlayedItems/${first?.Id}`, { method: 'POST' })
+    expect(played.status).toBe(200)
+    const series = async () => {
+      const res = await apiFetch('/api/playback/series/1399', { cookie })
+      expect(res.status).toBe(200)
+      return (await res.json()) as { episodes: Array<{ episodeNumber: number; played: boolean }> }
+    }
+    expect((await series()).episodes).toEqual([expect.objectContaining({ episodeNumber: 1, played: true })])
+
+    // Finished on the web: played in the client.
+    const reported = await apiFetch('/api/playback/series/1399/seasons/1/episodes/2', {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ positionSeconds: 56 * 60, durationSeconds: 56 * 60, stopped: true }),
+    })
+    expect(await reported.json()).toEqual({ tracked: true, played: true })
+    const item = await client.request(`/Users/${userId}/Items/${second?.Id}`)
+    expect(((await item.json()) as { UserData: { Played: boolean } }).UserData.Played).toBe(true)
+
+    // Every episode played: the series is on Saved › Watched, read as it stands.
+    const watched = await apiFetch('/api/library/items?kind=tv&status=watched&page=1&pageSize=20', { cookie })
+    const { items } = (await watched.json()) as { items: Array<{ mediaKey: string; watchedAt: string | null }> }
+    expect(items).toEqual([expect.objectContaining({ mediaKey: 'tmdb:tv:1399', watchedAt: expect.any(String) })])
+  })
+
+  it('shows a client no work the library does not hold [spec: jellyfin/unheld-hidden]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const { cookie } = instance.admin
+    const saved = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ status: 'saved' }),
+    })
+    expect(saved.status).toBe(200)
+    const song = {
+      provider: 'netease',
+      externalId: '186016',
+      mediaKey: 'netease:track:186016',
+      title: 'Unheld Song',
+      artists: ['Nobody'],
+      release: null,
+      coverUrl: null,
+      durationMs: 200_000,
+      isrcs: [],
+    }
+    const liked = await apiFetch(`/api/library/music/favorites/tracks/${encodeURIComponent(song.mediaKey)}`, {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ track: song }),
+    })
+    expect(liked.status).toBe(204)
+    // The web shows the song in the playlist, not held.
+    const favourites = await apiFetch('/api/library/music/favorites', { cookie })
+    const playlist = (await favourites.json()) as { tracks: Array<{ mediaKey: string; held: boolean }> }
+    expect(playlist.tracks).toEqual([expect.objectContaining({ mediaKey: song.mediaKey, held: false })])
+
+    const appPassword = await createAppPassword(cookie)
+    const client = jellyfinClient(`hidden-${crypto.randomUUID().slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const names = async (path: string) => {
+      const res = await client.request(path)
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { Items: JellyfinItem[] }).Items.map((item) => item.Name)
+    }
+    const views = await names(`/Users/${userId}/Views`)
+    expect(views).not.toContain('Fight Club')
+    const listed = [
+      ...(await names(`/Users/${userId}/Items?Recursive=true`)),
+      ...(await names(`/Users/${userId}/Items?Recursive=true&Filters=IsFavorite`)),
+      ...(await names(`/Users/${userId}/Items?Recursive=true&SearchTerm=Fight`)),
+      ...(await names(`/Users/${userId}/Items?Recursive=true&SearchTerm=Unheld`)),
+      ...(await names(`/Users/${userId}/Items/Resume`)),
+    ]
+    const playlists = (await client
+      .request(`/Users/${userId}/Items?Recursive=true&IncludeItemTypes=Playlist`)
+      .then((res) => res.json())) as { Items: JellyfinItem[] }
+    for (const item of playlists.Items) listed.push(...(await names(`/Playlists/${item.Id}/Items?UserId=${userId}`)))
+    expect(listed).not.toContain('Fight Club')
+    expect(listed).not.toContain('Title 550')
+    expect(listed).not.toContain(song.title)
+  })
+
+  it("lists a saved film, album and book on each kind's Saved [spec: library/saved-list-every-kind]", async () => {
+    const releaseGroup = crypto.randomUUID()
+    stubUpstreams({}, (url) => {
+      if (url.pathname === `/v1/albums/${releaseGroup}`) return Response.json(composedAlbum(releaseGroup))
+      if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
+      if (url.hostname.includes('openlibrary') || url.hostname.includes('musicbrainz'))
+        return new Response('not found', { status: 404 })
+      return null
+    })
+    const instance = await configureInstance()
+    const { cookie } = instance.admin
+    const book = `openlibrary:work:OL${Math.floor(Math.random() * 1_000_000)}W`
+    for (const [mediaKey, body] of [
+      ['tmdb:movie:550', { status: 'saved' }],
+      [`musicbrainz:release-group:${releaseGroup}`, { status: 'saved' }],
+      [book, { status: 'saved', readingPreview: { title: 'The Dispossessed', coverUrl: 'https://covers.test/d.jpg' } }],
+    ] as const) {
+      const res = await apiFetch(`/api/library/items/${encodeURIComponent(mediaKey)}`, {
+        method: 'PUT',
+        cookie,
+        body: JSON.stringify(body),
+      })
+      expect(res.status, mediaKey).toBe(200)
+    }
+    const saved = async (kind: string) => {
+      const res = await apiFetch(`/api/library/items?kind=${kind}&page=1&pageSize=20`, { cookie })
+      expect(res.status).toBe(200)
+      const { items } = (await res.json()) as {
+        items: Array<{
+          mediaKey: string
+          title: string
+          posterUrl?: string | null
+          coverUrl?: string | null
+          held: boolean
+        }>
+      }
+      return items.map((item) => ({
+        mediaKey: item.mediaKey,
+        title: item.title,
+        artwork: Boolean(item.posterUrl ?? item.coverUrl),
+        held: item.held,
+      }))
+    }
+    expect(await saved('movie')).toEqual([
+      { mediaKey: 'tmdb:movie:550', title: 'Fight Club', artwork: true, held: false },
+    ])
+    expect(await saved('music')).toEqual([
+      { mediaKey: `musicbrainz:release-group:${releaseGroup}`, title: 'OK Computer', artwork: true, held: false },
+    ])
+    expect(await saved('book')).toEqual([{ mediaKey: book, title: 'The Dispossessed', artwork: true, held: false }])
+  })
+
   it('remembers the default player per person [spec: playback/player-switch]', async () => {
     const person = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
@@ -1507,3 +1708,37 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     expect(await listItems(client, userId, 'Playlist')).toEqual([expect.objectContaining({ Name: 'Weekend' })])
   })
 })
+
+/** An album as AirMeta composes it. */
+function composedAlbum(releaseGroup: string) {
+  const edition = {
+    mbid: crypto.randomUUID(),
+    title: 'OK Computer',
+    date: '1997-05-21',
+    country: null,
+    status: 'Official',
+  }
+  return {
+    requestedId: releaseGroup,
+    releaseGroup,
+    title: 'OK Computer',
+    artist: 'Radiohead',
+    artists: [{ mbid: crypto.randomUUID(), name: 'Radiohead', joinPhrase: '' }],
+    firstReleaseDate: '1997-05-21',
+    primaryType: 'Album',
+    secondaryTypes: [],
+    genres: [],
+    preferredRelease: { ...edition, barcode: null, formats: ['CD'] },
+    editions: [edition],
+    degraded: false,
+    imageUrl: null,
+    thumbnailUrl: null,
+    fallbackImageUrl: `https://coverartarchive.org/release-group/${releaseGroup}/front`,
+    backImageUrl: null,
+    discs: [{ discNumber: 1, title: null, format: 'CD' }],
+    tracks: [
+      { position: 1, discNumber: 1, title: 'Airbag', recording: crypto.randomUUID(), length: 284000 },
+      { position: 2, discNumber: 1, title: 'Paranoid Android', recording: crypto.randomUUID(), length: 383000 },
+    ],
+  }
+}

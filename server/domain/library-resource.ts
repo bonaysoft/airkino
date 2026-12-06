@@ -1,4 +1,4 @@
-import { buildTmdbMediaKey, getMediaKeyLibraryKind, parseTmdbMediaKey } from '@shared/media-key'
+import { buildTmdbMediaKey, getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { LibraryKind, LibraryMediaInput, LibraryResourceInput, MediaKind } from '@shared/types'
 
 export interface LibraryResourceIdentity {
@@ -10,7 +10,8 @@ export interface LibraryResourceIdentity {
 /** Normalizes the two accepted library inputs into one identity, validating media keys. */
 export function toLibraryResource(input: LibraryMediaInput | LibraryResourceInput): LibraryResourceIdentity {
   if ('mediaKey' in input) {
-    const kind = getMediaKeyLibraryKind(input.mediaKey)
+    // A song is music too: saving one likes it.
+    const kind = musicRequestTarget(input.mediaKey) ? 'music' : getMediaKeyLibraryKind(input.mediaKey)
     if (!kind) throw new Error(`Invalid library media key: ${input.mediaKey}`)
     if (kind !== input.kind) throw new Error(`Library kind does not match media key: ${input.mediaKey}`)
 

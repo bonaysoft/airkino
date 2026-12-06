@@ -47,49 +47,6 @@ export function planMarkPlayed(existing: PlayStateRow | null, played: boolean): 
   return { positionTicks: 0, isPlayed: false, playCount: existing?.playCount ?? 0 }
 }
 
-/** A title's watched mark as the play state has it, with when it last changed. */
-export interface PlayedMark {
-  played: boolean
-  updatedAt: string
-}
-
-/**
- * A series' watched mark from its play state: the series itself when a client marked it, or
- * every catalogued episode once each is played. Null when nothing was ever played.
- */
-export function seriesPlayedMark(
-  series: PlayedMark | null,
-  episodes: readonly PlayedMark[],
-  episodeCount: number,
-): PlayedMark | null {
-  const latestEpisode = episodes.reduce<string | null>(
-    (latest, episode) => (latest === null || episode.updatedAt > latest ? episode.updatedAt : latest),
-    null,
-  )
-  const allEpisodesPlayed = episodeCount > 0 && episodes.filter((episode) => episode.played).length >= episodeCount
-  if (allEpisodesPlayed && latestEpisode && (!series || latestEpisode >= series.updatedAt)) {
-    return { played: true, updatedAt: latestEpisode }
-  }
-  return series
-}
-
-/**
- * What the library's watched mark needs so it agrees with the play state. The newer of the two
- * wins: the library mark is written to the play state when it changes, so a play state that is
- * newer and disagrees was changed by a player (finished, or marked in a Jellyfin client).
- */
-export function reconcileWatched(
-  library: { watchedAt: string | null; updatedAt: string } | null,
-  playback: PlayedMark | null,
-): 'watch' | 'unwatch' | null {
-  if (!playback) return null
-  if (!library) return playback.played ? 'watch' : null
-  if (library.updatedAt >= playback.updatedAt) return null
-  const watched = library.watchedAt !== null
-  if (playback.played === watched) return null
-  return playback.played ? 'watch' : 'unwatch'
-}
-
 /** A place shorter than this is not worth resuming (the web player's rule as well). */
 export const RESUME_MIN_TICKS = 30 * TICKS_PER_SECOND
 

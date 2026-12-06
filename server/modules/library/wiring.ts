@@ -9,10 +9,13 @@ import { createCollectionsRepo } from './repos/collections'
 import { createCollectionsRebuild } from './repos/collections-rebuild'
 import { createFetchedSubtitlesRepo } from './repos/fetched-subtitles'
 import { createMediaSegmentsGateway } from './repos/media-segments'
+import { createMemberStateRepo } from './repos/member-state'
 import { createMusicLibraryRepo } from './repos/music'
 import { createPlayStateRepo } from './repos/play-state'
 import { createPlaylistsRepo } from './repos/playlists'
 import { scannedFiles } from './repos/scanned-files'
+import { createSongListsRepo } from './repos/song-lists'
+import { createSongsRepo } from './repos/songs'
 import { createSubtitlesRepo } from './repos/subtitles'
 import { createUnidentifiedFilesRepo } from './repos/unidentified-files'
 import { createLibraryVideoItems, createMediaFilesRepo } from './repos/video'
@@ -21,6 +24,7 @@ export { LIBRARIES } from './repos/catalog'
 
 /** `fetchFn` reads TMDB for the collections rebuild, through the metadata transport. */
 export function createLibrary(db: ReturnType<typeof createDb>, fetchFn?: typeof fetch): Library {
+  const songsRepo = createSongsRepo(db)
   return {
     libraryCatalog: createLibraryCatalog(db),
     libraryVideoItems: createLibraryVideoItems(db),
@@ -31,6 +35,9 @@ export function createLibrary(db: ReturnType<typeof createDb>, fetchFn?: typeof 
     bookLibraryRepo: createBookLibraryRepo(db),
     bookAnnotationsRepo: createBookAnnotationsRepo(db),
     playStateRepo: createPlayStateRepo(db),
+    memberStateRepo: createMemberStateRepo(db),
+    songsRepo,
+    songListsRepo: createSongListsRepo(db, songsRepo),
     playlistsRepo: createPlaylistsRepo(db),
     collectionsRepo: createCollectionsRepo(db),
     mediaSegments: createMediaSegmentsGateway(db),

@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
+import { addTmdbSource } from './tmdb-source'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -55,6 +56,14 @@ describe('library resources', () => {
   it('saves, watches, un-watches, and deletes a resource end to end', async () => {
     const cookie = await setupAdmin()
     const resource = { mediaKey: 'tmdb:movie:550', kind: 'movie' }
+    // Saving a film the library does not hold names its item as TMDB has it.
+    await addTmdbSource()
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.pathname === '/3/movie/550')
+        return Response.json({ id: 550, title: 'Fight Club', release_date: '1999-10-15' })
+      return new Response('not found', { status: 404 })
+    })
 
     const saved = await request(`/api/library/items/${encodeURIComponent(resource.mediaKey)}`, {
       method: 'PUT',

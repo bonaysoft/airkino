@@ -127,8 +127,6 @@ function fakeDeps(rows: MusicLibraryTrackRow[] = []) {
     },
     listAlbumsDueForCover: async () => [],
     updateAlbumCover: async () => {},
-    listSavedAlbumsDueForCover: async () => [],
-    updateSavedAlbumCover: async () => {},
   }
   return { deps: { musicLibraryRepo: repo } as unknown as Deps }
 }
@@ -215,17 +213,12 @@ describe('held album cover refresh', () => {
     expect(release).toHaveBeenCalledOnce()
   })
 
-  it('refreshes covers on saved albums that have no archived files', async () => {
+  it('refreshes the cover of a saved album no file holds, on its own catalog item', async () => {
     const { deps, listAlbumsDueForCover, updateAlbumCover } = fixture()
-    listAlbumsDueForCover.mockResolvedValueOnce([])
-    const updateSavedAlbumCover = vi.fn()
-    Object.assign(deps.musicLibraryRepo, {
-      listSavedAlbumsDueForCover: async () => [{ id: 'saved', albumKey: ALBUM_KEY }],
-      updateSavedAlbumCover,
-    })
+    // A saved album is a virtual item of the catalog, due for its cover like a held one.
+    listAlbumsDueForCover.mockResolvedValueOnce([{ itemId: 'saved', albumKey: ALBUM_KEY }])
     await backfillMusicArtwork(deps, 100)
-    expect(updateSavedAlbumCover).toHaveBeenCalledExactlyOnceWith('saved', 'https://cover/250', expect.any(Number))
-    expect(updateAlbumCover).not.toHaveBeenCalled()
+    expect(updateAlbumCover).toHaveBeenCalledExactlyOnceWith('saved', 'https://cover/250')
   })
 
   it('keeps the previous cover on degraded responses, missing editions and failures', async () => {

@@ -5,13 +5,13 @@ import { warmCalendarTitle } from '@server/usecases/calendar-schedules'
 import { listRecentLibraryTitles } from '@server/usecases/home'
 import {
   deleteLibraryState,
+  type LibraryState,
   listLibrary,
   listLibraryStates,
   saveLibraryState,
   setWatchedState,
 } from '@server/usecases/library'
 import { listLibraryTitles } from '@server/usecases/library-titles'
-import type { LibraryRecord } from '@server/usecases/ports'
 import { fillSavedReadingCard } from '@server/usecases/reading-cards'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
 import { CALENDAR_MAX_RANGE_DAYS, LIBRARY_MARK_ORDERS, LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
@@ -114,7 +114,11 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
       const input = { mediaKey, kind, ...c.req.valid('json') }
       const deps = c.get('deps')
       const userId = c.get('user').id
-      const options = { language: input.language, fillReadingCard: false as const }
+      const options = {
+        language: input.language,
+        fillReadingCard: false as const,
+        readingPreview: input.readingPreview,
+      }
       const row =
         input.status === 'watched'
           ? await setWatchedState(deps, userId, input, true, undefined, options)
@@ -167,7 +171,7 @@ function decodeRouteMediaKey(value: string): string {
   }
 }
 
-function toLibraryStateResponse(row: LibraryRecord) {
+function toLibraryStateResponse(row: LibraryState) {
   return {
     mediaKey: row.mediaKey,
     id: row.tmdbId,

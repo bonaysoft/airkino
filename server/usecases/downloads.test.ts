@@ -189,13 +189,6 @@ describe('unified download management', () => {
     const create = vi.fn(async () => true)
     const deps = {
       ...agentDeps(),
-      musicCollectionsRepo: {
-        getTrackByMediaKey: async () => ({
-          id: 'track-1',
-          title: '晴天',
-          musicbrainz: { status: 'not_found', recordingKey: null, albumKey: null },
-        }),
-      },
       downloadsRepo: { findByIdempotency: async () => null, create },
     } as never as Deps
 

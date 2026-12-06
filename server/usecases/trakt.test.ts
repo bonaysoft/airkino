@@ -1,7 +1,8 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { createMemoryJobsRepo } from '@server/modules/platform'
+import { createMemoryJobsRepo, createMemorySiteSettings } from '@server/modules/platform'
+import { markedTitles, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ConnectorPolicyUnsupportedError,
@@ -11,14 +12,7 @@ import {
   updateConnector,
 } from './connectors'
 import type { Deps } from './deps'
-import type {
-  ConnectorLoginAttemptRecord,
-  ConnectorRecord,
-  LibraryRecord,
-  TraktDevicePoll,
-  TraktGateway,
-  TraktLibrary,
-} from './ports'
+import type { ConnectorLoginAttemptRecord, ConnectorRecord, TraktDevicePoll, TraktGateway, TraktLibrary } from './ports'
 import { TraktNotConfiguredError } from './trakt'
 import { checkTraktLogin, startTraktLogin } from './trakt-login'
 
@@ -30,7 +24,11 @@ const emptyLibrary: TraktLibrary = { watchlist: [], watched: [], inProgress: [],
 function traktDeps(trakt: Partial<TraktGateway> | null, library: TraktLibrary = emptyLibrary) {
   const attempts = new Map<string, ConnectorLoginAttemptRecord>()
   const connectors = new Map<string, ConnectorRecord>()
-  const saved = new Map<string, LibraryRecord>()
+  // The catalog knows every title, so marking one reads no card.
+  const { catalog } = memoryCatalog()
+  catalog.knows = async () => true
+  const memberState = memoryMemberState()
+  const saved = markedTitles(memberState, 'user-1')
   const syncs: string[] = []
   const jobsRepo = createMemoryJobsRepo()
   const polls: TraktDevicePoll[] = []
@@ -115,16 +113,13 @@ function traktDeps(trakt: Partial<TraktGateway> | null, library: TraktLibrary = 
       upsert: async () => {},
       removeMissing: async () => {},
     },
-    libraryRepo: {
-      get: async (_userId: string, key: string) => saved.get(key) ?? null,
-      insert: async (record: LibraryRecord) => void saved.set(record.mediaKey, record),
-      setStates: async (_userId: string, key: string, input: Partial<LibraryRecord>) => {
-        const next = { ...(saved.get(key) as LibraryRecord), ...input }
-        saved.set(key, next)
-        return next
-      },
-    },
-    playStateRepo: { listTitleItemIds: async () => [] },
+    libraryCatalog: catalog,
+    // Marking a title names its item through the TMDB source, which AirMeta serves.
+    mediaSourcesRepo: { findEnabled: async () => null },
+    siteSettings: createMemorySiteSettings(),
+    metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
+    memberStateRepo: memberState.repo,
+    playStateRepo: memberState.playStates,
   }
   return { deps: deps as never as Deps, attempts, connectors, saved, syncs, polls }
 }

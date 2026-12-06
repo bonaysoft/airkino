@@ -16,6 +16,8 @@ import type {
   IndexerKind,
   IndexerMediaKind,
   IndexerSearchItem,
+  MusicAvailabilityReason,
+  MusicDownloadStatus,
   MusicSourceStatus,
   NodePublicKey,
 } from '@shared/types'
@@ -371,6 +373,26 @@ export interface MusicSourceRecord {
   healthCheckedAt: number | null
   createdAt: number
   updatedAt: number
+}
+
+/** What a music source said about fetching one song in full. */
+export interface SongAvailability {
+  itemId: string
+  status: MusicDownloadStatus
+  reason: MusicAvailabilityReason | null
+  providerCode: string | null
+  providerDetails: Record<string, string | number | boolean | null>
+  /** Epoch ms; null when the source gave no answer. */
+  checkedAt: number | null
+}
+
+/** Whether each music source can fetch a song in full: a cache of the service's answers, shared by every member. */
+export interface SongAvailabilityRepo {
+  /** A source's answers for these songs. */
+  forItems(musicSourceId: string, itemIds: readonly string[]): Promise<Map<string, SongAvailability>>
+  save(musicSourceId: string, answers: readonly SongAvailability[]): Promise<void>
+  /** Purges a removed source's answers; they say nothing about another source. */
+  clear(musicSourceId: string): Promise<void>
 }
 
 export interface MusicSourcesRepo {

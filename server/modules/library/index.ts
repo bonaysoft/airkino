@@ -11,10 +11,13 @@ import type {
   LibraryVideoItems,
   MediaFilesRepo,
   MediaSegmentsGateway,
+  MemberStateRepo,
   MusicLibraryRepo,
   PlaylistsRepo,
   PlayStateRepo,
   ScannedFiles,
+  SongListsRepo,
+  SongsRepo,
   SubtitlesRepo,
   UnidentifiedFilesRepo,
 } from './ports'
@@ -30,10 +33,15 @@ export {
   type CatalogKey,
   type ExternalId,
   episodeKey,
+  MARKED_WORK_TYPES,
+  type MarkedWorkType,
   movieKey,
   PROVIDERS,
   seriesKey,
+  songAlbumKey,
+  songKey,
 } from './domain/item-keys'
+export { likedSongsListId } from './domain/liked-songs'
 export type * from './ports'
 
 /** What the library module gives the rest of the server. */
@@ -47,6 +55,9 @@ export interface Library {
   bookLibraryRepo: BookLibraryRepo
   bookAnnotationsRepo: BookAnnotationsRepo
   playStateRepo: PlayStateRepo
+  memberStateRepo: MemberStateRepo
+  songsRepo: SongsRepo
+  songListsRepo: SongListsRepo
   playlistsRepo: PlaylistsRepo
   collectionsRepo: CollectionsRepo
   mediaSegments: MediaSegmentsGateway

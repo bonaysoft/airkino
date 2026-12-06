@@ -120,6 +120,13 @@ export const videoKind: MediaKind = {
     if (!media) return null
     return media.kind === 'movie' ? movieKey(media.tmdbId) : seriesKey(media.tmdbId)
   },
+
+  async itemOf(deps, mediaKey) {
+    const media = parseTmdbMediaKey(mediaKey)
+    if (!media) throw new Error(`Not a film or series key: ${mediaKey}`)
+    const placement = await placeTitle(deps, { ...media, seasonNumber: null, episodeNumber: null })
+    return (await deps.libraryCatalog.describe(placement)).at(-1) as string
+  },
 }
 
 /**

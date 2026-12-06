@@ -599,22 +599,6 @@ export const metadataSources = sqliteTable(
   ],
 )
 
-export const library = sqliteTable(
-  'library',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
-    mediaKey: text('media_key').notNull(),
-    kind: text('kind', { enum: ['movie', 'tv', 'music', 'book'] }).notNull(),
-    tmdbId: integer('tmdb_id'),
-    savedAt: text('saved_at'),
-    watchedAt: text('watched_at'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [uniqueIndex('library_user_media_key_idx').on(table.userId, table.mediaKey)],
-)
-
 // Replaceable provider data, keyed by source, title and (for series) the quarter read.
 // A null schedule records a failed read until `retry_at` elapses.
 export const calendarSchedules = sqliteTable('calendar_schedule_snapshots', {
@@ -665,6 +649,52 @@ export const connectors = sqliteTable(
   (table) => [
     uniqueIndex('connectors_user_kind_idx').on(table.userId, table.kind),
     uniqueIndex('connectors_id_user_idx').on(table.id, table.userId),
+  ],
+)
+
+/** How a connector playlist shows; nothing filters on it. */
+export interface ConnectorPlaylistDetails {
+  description: string | null
+  coverUrl: string | null
+  ownerName: string | null
+  /** How many songs the service lists. */
+  trackCount: number
+  /** When the service last changed the playlist (epoch ms). */
+  remoteUpdatedAt: number | null
+}
+
+/**
+ * A playlist of a member's music connector. One the member chose to sync is a list of their own
+ * (`list_id`), whose entries are the playlist's songs; the others are only offered for choosing.
+ */
+export const connectorPlaylists = sqliteTable(
+  'connector_playlists',
+  {
+    id: text('id').primaryKey(),
+    connectorId: text('connector_id')
+      .notNull()
+      .references(() => connectors.id, { onDelete: 'cascade' }),
+    externalId: text('external_id').notNull(),
+    title: text('title').notNull(),
+    details: text('details', { mode: 'json' }).$type<ConnectorPlaylistDetails>().notNull(),
+    /** The member's list the playlist syncs into; null while it is not chosen. */
+    listId: text('list_id').references(() => jfCustomLists.id, { onDelete: 'set null' }),
+    /** Request each song matched to MusicBrainz as the member (ADR 0022). */
+    isRequestingSongs: integer('is_requesting_songs', { mode: 'boolean' }).notNull().default(false),
+    /** When automatic requests last checked the playlist's songs. */
+    requestsCheckedAt: integer('requests_checked_at'),
+    syncedAt: integer('synced_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // Serves a connector's playlists, and the upsert of a sync.
+    uniqueIndex('connector_playlists_connector_external_live_idx')
+      .on(table.connectorId, table.externalId)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves finding the playlist a list syncs, and the list_id foreign key.
+    index('connector_playlists_list_idx').on(table.listId),
   ],
 )
 
@@ -782,124 +812,6 @@ export const musicSources = sqliteTable(
   ],
 )
 
-export const musicCollections = sqliteTable(
-  'music_collections',
-  {
-    coverRetryAt: integer('cover_retry_at').notNull().default(0),
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    connectorId: text('connector_id').references(() => connectors.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['playlist', 'album', 'favorites'] }).notNull(),
-    provider: text('provider').notNull(),
-    externalId: text('external_id').notNull(),
-    title: text('title').notNull(),
-    description: text('description'),
-    coverUrl: text('cover_url'),
-    ownerName: text('owner_name'),
-    trackCount: integer('track_count').notNull().default(0),
-    libraryAddedAt: text('library_added_at'),
-    remoteUpdatedAt: text('remote_updated_at'),
-    lastSyncedAt: text('last_synced_at'),
-    /** A synced playlist's setting: request its songs matched to MusicBrainz as the member (ADR 0022). */
-    automaticRequests: integer('automatic_requests', { mode: 'boolean' }).notNull().default(false),
-    /** When automatic requests last checked the playlist's songs. */
-    requestsCheckedAt: text('requests_checked_at'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('music_collections_user_provider_external_idx').on(table.userId, table.provider, table.externalId),
-  ],
-)
-
-export const musicTracks = sqliteTable(
-  'music_tracks',
-  {
-    id: text('id').primaryKey(),
-    provider: text('provider').notNull(),
-    externalId: text('external_id').notNull(),
-    mediaKey: text('media_key').notNull(),
-    title: text('title').notNull(),
-    artistsJson: text('artists_json').notNull().default('[]'),
-    coverUrl: text('cover_url'),
-    durationMs: integer('duration_ms'),
-    isrcsJson: text('isrcs_json').notNull().default('[]'),
-    // The MusicBrainz recording (`musicbrainz:recording:<mbid>`) the song is, and the album
-    // (`musicbrainz:release-group:<mbid>`) it is filed under; both null until it is matched.
-    recordingKey: text('recording_key'),
-    albumKey: text('album_key'),
-    // When MusicBrainz was last asked; null means never, so the song waits to be matched.
-    musicbrainzCheckedAt: text('musicbrainz_checked_at'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('music_tracks_provider_external_idx').on(table.provider, table.externalId),
-    uniqueIndex('music_tracks_media_key_idx').on(table.mediaKey),
-    // Serves listTracksToMatch: songs never checked, or not found and checked before a cutoff.
-    index('music_tracks_musicbrainz_checked_idx').on(table.musicbrainzCheckedAt),
-  ],
-)
-
-export const musicReleases = sqliteTable(
-  'music_releases',
-  {
-    id: text('id').primaryKey(),
-    provider: text('provider').notNull(),
-    externalId: text('external_id').notNull(),
-    title: text('title').notNull(),
-    artistsJson: text('artists_json').notNull().default('[]'),
-    releaseDate: text('release_date'),
-    releaseType: text('release_type', {
-      enum: ['album', 'single', 'ep', 'compilation', 'soundtrack', 'live', 'broadcast', 'other', 'unknown'],
-    })
-      .notNull()
-      .default('unknown'),
-    providerReleaseType: text('provider_release_type'),
-    coverUrl: text('cover_url'),
-    metadataUpdatedAt: text('metadata_updated_at'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [uniqueIndex('music_releases_provider_external_idx').on(table.provider, table.externalId)],
-)
-
-export const musicReleaseTracks = sqliteTable(
-  'music_release_tracks',
-  {
-    id: text('id').primaryKey(),
-    releaseId: text('release_id')
-      .notNull()
-      .references(() => musicReleases.id, { onDelete: 'cascade' }),
-    trackId: text('track_id')
-      .notNull()
-      .references(() => musicTracks.id, { onDelete: 'cascade' }),
-    discNumber: integer('disc_number'),
-    trackNumber: integer('track_number'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [uniqueIndex('music_release_tracks_release_track_idx').on(table.releaseId, table.trackId)],
-)
-
-export const musicCollectionTracks = sqliteTable(
-  'music_collection_tracks',
-  {
-    collectionId: text('collection_id')
-      .notNull()
-      .references(() => musicCollections.id, { onDelete: 'cascade' }),
-    trackId: text('track_id')
-      .notNull()
-      .references(() => musicTracks.id, { onDelete: 'cascade' }),
-    releaseTrackId: text('release_track_id').references(() => musicReleaseTracks.id, { onDelete: 'set null' }),
-    position: integer('position').notNull(),
-    addedAt: text('added_at'),
-  },
-  (table) => [uniqueIndex('music_collection_tracks_collection_position_idx').on(table.collectionId, table.position)],
-)
-
 /**
  * Whether a music source's account can fetch a song in full: a cache of the service's answer,
  * checked again after a few hours, shared by every member. Removing a source purges its rows.
@@ -911,9 +823,10 @@ export const musicSourceAvailability = sqliteTable(
     musicSourceId: text('music_source_id')
       .notNull()
       .references(() => musicSources.id, { onDelete: 'cascade' }),
-    trackId: text('track_id')
+    // The song's item: a connector song's, or an album track's.
+    itemId: text('item_id')
       .notNull()
-      .references(() => musicTracks.id, { onDelete: 'cascade' }),
+      .references(() => jfMediaItems.id, { onDelete: 'cascade' }),
     status: text('status', { enum: MUSIC_DOWNLOAD_STATUSES }).notNull(),
     reason: text('reason', { enum: MUSIC_AVAILABILITY_REASONS }),
     providerCode: text('provider_code'),
@@ -930,9 +843,39 @@ export const musicSourceAvailability = sqliteTable(
       sql`${table.reason} IS NULL OR ${oneOf(table.reason, MUSIC_AVAILABILITY_REASONS)}`,
     ),
     // Serves a song's answer for a source, and the upsert of a check.
-    uniqueIndex('music_source_availability_source_track_idx').on(table.musicSourceId, table.trackId),
-    // Serves the track_id foreign key.
-    index('music_source_availability_track_idx').on(table.trackId),
+    uniqueIndex('music_source_availability_source_item_idx').on(table.musicSourceId, table.itemId),
+    // Serves the item_id foreign key.
+    index('music_source_availability_item_idx').on(table.itemId),
+  ],
+)
+
+/**
+ * What MusicBrainz says a connector's song is: its recording and the album it is filed under, or
+ * neither when MusicBrainz did not know it at `checked_at`. A song with no row was never looked up.
+ */
+export const songMatches = sqliteTable(
+  'song_matches',
+  {
+    id: text('id').primaryKey(),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => jfMediaItems.id, { onDelete: 'cascade' }),
+    /** `musicbrainz:recording:<mbid>`; null when MusicBrainz did not know the song. */
+    recordingKey: text('recording_key'),
+    /** `musicbrainz:release-group:<mbid>`; null when MusicBrainz did not know the song. */
+    albumKey: text('album_key'),
+    checkedAt: integer('checked_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    // Serves a song's match, and the upsert of a lookup.
+    uniqueIndex('song_matches_item_live_idx').on(table.itemId).where(sql`${table.deletedAt} IS NULL`),
+    // Serves the songs MusicBrainz did not know, due to be looked up again.
+    index('song_matches_not_found_idx')
+      .on(table.checkedAt)
+      .where(sql`${table.recordingKey} IS NULL AND ${table.deletedAt} IS NULL`),
   ],
 )
 
@@ -1318,14 +1261,8 @@ export type NewDownloader = typeof downloaders.$inferInsert
 export type Indexer = typeof indexers.$inferSelect
 export type IndexerCheckRow = typeof indexerChecks.$inferSelect
 export type NewIndexer = typeof indexers.$inferInsert
-export type LibraryItem = typeof library.$inferSelect
-export type NewLibraryItem = typeof library.$inferInsert
 export type Connector = typeof connectors.$inferSelect
 export type ConnectorLoginAttempt = typeof connectorLoginAttempts.$inferSelect
-export type MusicCollection = typeof musicCollections.$inferSelect
-export type MusicTrackRow = typeof musicTracks.$inferSelect
-export type MusicReleaseRow = typeof musicReleases.$inferSelect
-export type MusicReleaseTrackRow = typeof musicReleaseTracks.$inferSelect
 
 // Notification channels: an administrator's (user_id null, routed by the event matrix) or a
 // member's own (one per member, with the events they want on it). config is the kind's settings
@@ -1385,28 +1322,6 @@ export const notificationDeliveries = sqliteTable(
   ],
 )
 
-/** Where each member is in each format of a book: reading and listening are kept apart. */
-export const bookProgress = sqliteTable(
-  'book_progress',
-  {
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    bookKey: text('book_key').notNull(),
-    format: text('format', { enum: BOOK_FORMATS }).notNull(),
-    // Ebook: the file and its EPUB CFI or PDF page. Audiobook: the part file and the second in it.
-    fileId: text('file_id').notNull(),
-    location: text('location').notNull(),
-    // 0–1 through the whole book, and the chapter it is in, for the cards and the detail page.
-    fraction: real('fraction').notNull(),
-    chapter: text('chapter'),
-    updatedAt: integer('updated_at').notNull(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.userId, table.bookKey, table.format] }),
-    index('book_progress_user_updated_idx').on(table.userId, table.updatedAt),
-  ],
-)
 /** Passages each member marked in an ebook file, and the notes they wrote on them. */
 export const bookAnnotations = sqliteTable(
   'book_annotations',
@@ -1438,7 +1353,6 @@ export const bookAnnotations = sqliteTable(
   ],
 )
 export type BookAnnotationRow = typeof bookAnnotations.$inferSelect
-export type BookProgressRow = typeof bookProgress.$inferSelect
 
 /**
  * A member following an artist, an author or a series for its new works (ADR 0022).

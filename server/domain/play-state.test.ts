@@ -4,8 +4,6 @@ import {
   isResumable,
   planMarkPlayed,
   planProgress,
-  reconcileWatched,
-  seriesPlayedMark,
   seriesUpNext,
   TICKS_PER_SECOND,
 } from './play-state'
@@ -50,34 +48,6 @@ describe('play state rules', () => {
       playCount: 3,
     })
     expect(planMarkPlayed(null, false)).toEqual({ positionTicks: 0, isPlayed: false, playCount: 0 })
-  })
-
-  it('counts a series watched when it is marked or every episode is played [spec: playback/progress-rules]', () => {
-    const series = { played: false, updatedAt: '2026-12-01T00:00:00Z' }
-    const played = (at: string) => ({ played: true, updatedAt: at })
-    expect(seriesPlayedMark(null, [], 0)).toBeNull()
-    expect(seriesPlayedMark(series, [played('2026-12-02T00:00:00Z')], 2)).toBe(series)
-    expect(seriesPlayedMark(null, [played('2026-12-02T00:00:00Z'), played('2026-12-03T00:00:00Z')], 2)).toEqual({
-      played: true,
-      updatedAt: '2026-12-03T00:00:00Z',
-    })
-    // A series unmarked after its last episode was played stays unmarked.
-    const unmarked = { played: false, updatedAt: '2026-12-04T00:00:00Z' }
-    expect(seriesPlayedMark(unmarked, [played('2026-12-02T00:00:00Z')], 1)).toBe(unmarked)
-  })
-
-  it('lets the newer of the library mark and the play state win [spec: playback/watched-reconcile]', () => {
-    const at = (day: number) => `2026-12-0${day}T00:00:00.000Z`
-    expect(reconcileWatched(null, null)).toBeNull()
-    expect(reconcileWatched(null, { played: true, updatedAt: at(2) })).toBe('watch')
-    expect(reconcileWatched(null, { played: false, updatedAt: at(2) })).toBeNull()
-    // The library changed last: its mark was already written to the play state.
-    expect(reconcileWatched({ watchedAt: null, updatedAt: at(3) }, { played: true, updatedAt: at(2) })).toBeNull()
-    expect(reconcileWatched({ watchedAt: null, updatedAt: at(1) }, { played: true, updatedAt: at(2) })).toBe('watch')
-    expect(reconcileWatched({ watchedAt: at(1), updatedAt: at(1) }, { played: false, updatedAt: at(2) })).toBe(
-      'unwatch',
-    )
-    expect(reconcileWatched({ watchedAt: at(1), updatedAt: at(1) }, { played: true, updatedAt: at(2) })).toBeNull()
   })
 })
 

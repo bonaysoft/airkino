@@ -28,9 +28,6 @@ it('serves a song’s signed address while its download runs, and refuses it onc
       "INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at) VALUES ('node', 'airkino_agent', '', ?, ?)",
     ).bind(now, now),
     env.DB.prepare(
-      "INSERT INTO music_tracks (id, provider, external_id, media_key, title, created_at, updated_at) VALUES ('track-1', 'netease', '123', 'netease:track:123', 'Sunrise', ?, ?)",
-    ).bind(new Date(now).toISOString(), new Date(now).toISOString()),
-    env.DB.prepare(
       "INSERT INTO music_sources (id, platform, external_account_id, credentials_encrypted, created_at, updated_at) VALUES ('source-1', 'netease', '42', ?, ?, ?)",
     ).bind(await encryptConnectorCredentials(CREDENTIALS_SECRET, ['MUSIC_U=instance-account']), now, now),
   ])
@@ -46,6 +43,18 @@ it('serves a song’s signed address while its download runs, and refuses it onc
       ['netease', { id: 'netease', capabilities: ['download'], open: () => ({ resolve }) }],
     ]) as never,
   }
+  // The service's song is a virtual item of the catalog.
+  const [trackId] = await deps.songsRepo.record([
+    {
+      provider: 'netease',
+      externalId: '123',
+      title: 'Sunrise',
+      artists: [],
+      coverUrl: null,
+      durationMs: null,
+      album: null,
+    },
+  ])
   const download = newDownloadRecord({
     userId: 'member',
     idempotencyKey: 'request:song',
@@ -56,23 +65,23 @@ it('serves a song’s signed address while its download runs, and refuses it onc
     downloaderId: 'node',
     storageId: null,
     infoHash: null,
-    spec: { sourceType: 'http', uri: 'https://airkino.test/api/music/tracks/track-1/content', tags: [] },
+    spec: { sourceType: 'http', uri: `https://airkino.test/api/music/tracks/${trackId}/content`, tags: [] },
     isAutoRouted: true,
   })
   expect(await deps.downloadsRepo.create(download)).toBe(true)
   const key = await signMusicDownloadKey(RESOURCE_REF_SECRET, {
     downloadId: download.id,
-    trackId: 'track-1',
+    trackId: trackId as string,
     quality: 'exhigh',
     expiresAt: now + 60_000,
   })
 
-  await expect(resolveMusicTrackDownload(deps, testEnv, 'track-1', key)).resolves.toMatchObject({
+  await expect(resolveMusicTrackDownload(deps, testEnv, trackId as string, key)).resolves.toMatchObject({
     resource: { url: 'https://m701.music.126.net/sunrise.mp3' },
   })
   expect(resolve).toHaveBeenCalledWith({ trackId: '123', quality: 'exhigh' })
 
   await cancelDownload(deps, 'member', download.id)
-  await expect(resolveMusicTrackDownload(deps, testEnv, 'track-1', key)).rejects.toMatchObject({ status: 401 })
+  await expect(resolveMusicTrackDownload(deps, testEnv, trackId as string, key)).rejects.toMatchObject({ status: 401 })
   expect(resolve).toHaveBeenCalledOnce()
 })

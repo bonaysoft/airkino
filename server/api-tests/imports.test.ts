@@ -184,6 +184,10 @@ describe('imports', () => {
           const id = films.get(title)
           return json({ results: id ? [{ id, title, media_type: 'movie' }] : [] })
         }
+        // Saving a title names its item: the film as TMDB has it.
+        const film = /^\/v1\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
+        const title = film && [...films].find(([, id]) => id === Number(film[1]))?.[0]
+        if (title) return json({ id: Number(film[1]), title, release_date: '2020-01-01' })
       }
       return new Response(null, { status: 404 })
     })

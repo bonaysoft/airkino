@@ -212,7 +212,7 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
         heldAlbum: params.key === okKey ? album(okKey, 'OK Computer') : null,
         tracks: params.key === okKey ? okTracks : [],
         artistAlbums: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A')],
-        savedAlbums: [],
+        savedAlbumKeys: [],
         favoriteKeys: liked.map((track) => track.mediaKey),
       }),
     ),
@@ -471,7 +471,7 @@ describe('Music', () => {
           heldAlbum: null,
           tracks: [{ ...okTracks[0], recordingKey: `musicbrainz:recording:${AIRBAG}` }, okTracks[1]],
           artistAlbums: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A')],
-          savedAlbums: [],
+          savedAlbumKeys: [],
           favoriteKeys: [],
         }),
       ),
@@ -627,10 +627,9 @@ describe('Music', () => {
     server.use(
       http.get('/api/library/music/collections', ({ request }) =>
         HttpResponse.json({
-          items:
-            new URL(request.url).searchParams.get('kind') === 'playlist'
-              ? [collection({ id: 'np-1', title: '跑步歌单', trackCount: 30 })]
-              : [],
+          items: new URL(request.url).searchParams.has('kind')
+            ? []
+            : [collection({ id: 'np-1', title: '跑步歌单', trackCount: 30 })],
         }),
       ),
     )
@@ -675,6 +674,7 @@ describe('Music', () => {
       downloadCheckedAt: null,
       position: Number(id),
       addedAt: null,
+      held: false,
       request,
     })
     const matched = (mbid: string) => ({
@@ -747,6 +747,7 @@ describe('Music', () => {
               downloadCheckedAt: null,
               position: 1,
               addedAt: null,
+              held: false,
               request: null,
             } satisfies MusicLibraryTrack,
           ],
@@ -814,7 +815,7 @@ describe('Music', () => {
           tracks: [],
           heldAlbum: null,
           artistAlbums: [],
-          savedAlbums: [],
+          savedAlbumKeys: [],
           favoriteKeys: [],
         }),
       ),
@@ -911,7 +912,7 @@ describe('Music', () => {
     let following: Subscription | null = artistFollow(RADIOHEAD, 'Radiohead', { mode: 'notify', newCount: 2 })
     server.use(
       http.get('/api/music-library/page-state/:key', () =>
-        HttpResponse.json({ request: null, follow: following, artistAlbums: [], savedAlbums: [] }),
+        HttpResponse.json({ request: null, follow: following, artistAlbums: [], savedAlbumKeys: [] }),
       ),
       http.post('/api/subscriptions/:key/seen', ({ params }) => {
         writes.push({ seen: decodeURIComponent(String(params.key)) })
@@ -1387,7 +1388,7 @@ describe('Music addresses', () => {
           request: null,
           heldAlbum: null,
           artistAlbums: [],
-          savedAlbums: [],
+          savedAlbumKeys: [],
           favoriteKeys: [],
           tracks: params.key === paranoidKey ? [{ ...okTracks[1], recordingKey: paranoidKey }] : [],
         }),
@@ -1599,6 +1600,7 @@ describe('Music addresses', () => {
       downloadCheckedAt: null,
       position: Number(id),
       addedAt: null,
+      held: false,
       request: null,
     })
     server.use(

@@ -16,6 +16,7 @@ import type {
   MusicSourcesRepo,
   NodeProofVerifier,
   ReleaseSearchesRepo,
+  SongAvailabilityRepo,
 } from './ports'
 
 export { type NewDownloadInput, newDownloadRecord } from './domain/download'
@@ -35,5 +36,6 @@ export interface Acquisition {
   indexerChecksRepo?: IndexerChecksRepo
   indexerGateways: Record<IndexerKind, IndexerGateway>
   musicSourcesRepo: MusicSourcesRepo
+  songAvailabilityRepo: SongAvailabilityRepo
   releaseSearchesRepo: ReleaseSearchesRepo
 }

@@ -11,13 +11,15 @@ import {
   MusicResourceUnavailableError,
   type MusicSourceRecord,
   type RequestRecord,
+  type SongInput,
 } from './ports'
 
 vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
-vi.mock('./music-downloads', () => ({
+vi.mock('./music-downloads', async (original) => ({
+  downloadableSong: (await original<typeof import('./music-downloads')>()).downloadableSong,
   startSourceSongDownload: vi.fn(async (_deps, _env, input: { track: { title: string }; idempotencyKey: string }) => ({
     id: `download-${input.idempotencyKey}`,
     idempotencyKey: input.idempotencyKey,
@@ -206,9 +208,23 @@ async function fixture(
       ['qq', { id: 'qq', ...platform }],
       ['profiles-only', { id: 'profiles-only', capabilities: ['profiles'], open }],
     ]),
-    musicCollectionsRepo: {
-      saveSourceTrack: vi.fn(async (input: ImportedMusicTrack) => ({ ...input, id: `track-${input.externalId}` })),
-      getTrackByMediaKey: vi.fn(async () =>
+    songsRepo: {
+      record: vi.fn(async (inputs: SongInput[]) => inputs.map((input) => `track-${input.externalId}`)),
+      setMatch: vi.fn(async () => undefined),
+      get: vi.fn(async (id: string) => ({
+        id,
+        provider: 'netease',
+        externalId: id.replace('track-', ''),
+        mediaKey: `netease:track:${id.replace('track-', '')}`,
+        title: 'Song',
+        artists: [],
+        album: null,
+        coverUrl: null,
+        durationMs: null,
+        held: false,
+        musicbrainz: { status: 'matched', recordingKey: null, albumKey: null },
+      })),
+      findByMediaKey: vi.fn(async () =>
         options.known ? { musicbrainz: { status: 'matched', albumKey: null, ...options.known } } : null,
       ),
     },
@@ -231,12 +247,14 @@ describe('song requests [spec: music/song-from-source]', () => {
 
     expect(outcome).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:${NOW}`] })
     expect(f.searchSongs).toHaveBeenCalledWith('Paranoid Android Radiohead')
-    expect(f.deps.musicCollectionsRepo.saveSourceTrack).toHaveBeenCalledWith(
-      expect.objectContaining({ externalId: '1' }),
+    expect(f.deps.songsRepo.record).toHaveBeenCalledWith([expect.objectContaining({ externalId: '1' })])
+    expect(f.deps.songsRepo.setMatch).toHaveBeenCalledWith(
+      'track-1',
       expect.objectContaining({
         recordingKey: `musicbrainz:recording:${REC}`,
         albumKey: `musicbrainz:release-group:${RG}`,
       }),
+      expect.any(Number),
     )
     expect(f.requestsRepo.attachDownload).toHaveBeenCalledWith(
       'request-1',
@@ -357,7 +375,7 @@ describe('song requests [spec: music/song-from-source]', () => {
     const f = await fixture({ known: { recordingKey: 'musicbrainz:recording:someone-else' } })
     const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
     expect(outcome).toEqual({ kind: 'waiting', message: 'no-release' })
-    expect(f.deps.musicCollectionsRepo.saveSourceTrack).not.toHaveBeenCalled()
+    expect(f.deps.songsRepo.record).not.toHaveBeenCalled()
   })
 })
 
