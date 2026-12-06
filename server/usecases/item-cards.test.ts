@@ -40,7 +40,6 @@ function depsWith(overrides: Record<string, unknown> = {}) {
     libraryCatalog,
     bookProvider: { details: vi.fn() },
     composedBooks: { read: vi.fn(async () => null) },
-    requestsRepo: { requestedMediaKeys: vi.fn(async () => new Set(['tmdb:movie:2'])) },
     subscriptionsRepo: { followedSubjectKeys: vi.fn(async () => new Set(['tmdb:tv:3'])) },
     ...overrides,
   } as unknown as Deps
@@ -63,12 +62,11 @@ describe('cards on items', () => {
     expect(mediaProvider.summary).not.toHaveBeenCalled()
   })
 
-  it("reads one title's card from its item, and from the source once when there is none", async () => {
+  it("reads one title's card from its item, and reads no source for a title the catalog lacks", async () => {
     const { deps, mediaProvider } = depsWith()
     await expect(titleCard(deps, { kind: 'tv', tmdbId: 7 })).resolves.toMatchObject({ title: 'Severance' })
+    await expect(titleCard(deps, { kind: 'movie', tmdbId: 1 })).rejects.toThrow('tmdb:movie:1 is not in the catalog.')
     expect(mediaProvider.summary).not.toHaveBeenCalled()
-    await expect(titleCard(deps, { kind: 'movie', tmdbId: 1 })).resolves.toMatchObject({ title: 'Read once' })
-    expect(mediaProvider.summary).toHaveBeenCalledOnce()
   })
 })
 
@@ -151,12 +149,11 @@ describe('the card refresher', () => {
 })
 
 describe('virtual works nothing needs', () => {
-  it('removes those no request or follow names either', async () => {
+  it('removes those no follow names either', async () => {
     const { deps, itemCards } = depsWith()
     expect(await removeUnreferencedItems(deps, 10_000)).toBe(0)
     itemCards.listUnreferenced.mockResolvedValueOnce([
       { itemId: 'a', mediaKey: 'tmdb:movie:1' },
-      { itemId: 'b', mediaKey: 'tmdb:movie:2' },
       { itemId: 'c', mediaKey: 'tmdb:tv:3' },
     ])
     expect(await removeUnreferencedItems(deps, 100_000_000)).toBe(1)

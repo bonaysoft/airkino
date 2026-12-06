@@ -12,7 +12,7 @@ import {
   requestKindOf,
 } from '@server/modules/requests'
 import { bookAuthorIdFromKey } from '@shared/book-address'
-import { getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
+import { getMediaKeyLibraryKind, musicRequestTarget } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import {
   type BookFormat,
@@ -67,7 +67,6 @@ export async function createRequest(
   deps: Deps,
   actor: RequestActor,
   input: CreateRequestInput,
-  language?: string,
 ): Promise<RequestRecord> {
   requestKind(input.mediaKey)
   const named = requestedItem(input)
