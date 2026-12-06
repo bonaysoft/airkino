@@ -1,8 +1,7 @@
 import { env } from 'cloudflare:test'
-import { createDownloadersRepo } from '@server/adapters/repos/downloaders'
-import { createIndexersRepo } from '@server/adapters/repos/indexers'
 import { createDeps } from '@server/composition'
 import { createDb } from '@server/db/client'
+import { createDownloadersRepo, createIndexersRepo } from '@server/modules/acquisition/wiring'
 import { createMetadataSourcesRepos } from '@server/modules/metadata/wiring'
 import { enqueueJob, latestJob, plainSealer, recoverJobs } from '@server/modules/platform'
 import { createJobsRepo } from '@server/modules/platform/wiring'
@@ -78,11 +77,11 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
   await insertUser(userId)
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at) VALUES (?, 'Downloader', 'zpan', 'https://zpan.test', '{}', '{}', 1, 'unknown', ?, ?)`,
-    ).bind(downloaderId, createdAt, createdAt),
+      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Downloader', 'airkino_agent', 'https://agent.test', '{}', '{}', 1, 'unknown', ?, ?)`,
+    ).bind(downloaderId, Date.parse(createdAt), Date.parse(createdAt)),
     env.DB.prepare(
-      `INSERT INTO indexers (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at) VALUES (?, 'Indexer', 'prowlarr', 'https://prowlarr.test', '{}', '{}', 1, 'unknown', ?, ?)`,
-    ).bind(indexerId, createdAt, createdAt),
+      `INSERT INTO indexers (id, description, kind, endpoint, credentials_json, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Indexer', 'prowlarr', 'https://prowlarr.test', '{}', '{}', 1, 'unknown', ?, ?)`,
+    ).bind(indexerId, Date.parse(createdAt), Date.parse(createdAt)),
     env.DB.prepare(
       `INSERT INTO metadata_sources (id, description, provider, role, connection, options, is_enabled, created_at, updated_at) VALUES (?, 'Source', 'tmdb', 'primary', 'proxy', '{}', 1, ?, ?)`,
     ).bind(sourceId, Date.parse(createdAt), Date.parse(createdAt)),

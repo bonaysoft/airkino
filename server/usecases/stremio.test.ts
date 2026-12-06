@@ -612,7 +612,7 @@ describe('streaming while downloading', () => {
     const hostedEnv = { ...env, connectorCredentialsSecret: secret } as Env
     // Waiting in the queue, it would move to another downloader in the order; there is none.
     Object.assign(f.deps.downloadsRepo, {
-      listAutoRoutedInQueue: async () => f.downloads.filter((d) => d.status === 'queued' && d.autoRouted),
+      listAutoRoutedInQueue: async () => f.downloads.filter((d) => d.status === 'queued' && d.isAutoRouted),
     })
 
     await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toBeInstanceOf(
@@ -930,9 +930,6 @@ function download(input: Partial<DownloadRecord>): DownloadRecord {
     spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:x' },
     status: 'running',
     stage: 'downloading',
-    externalTaskId: null,
-    downstreamStatus: null,
-    downstreamRevision: null,
     downloadedBytes: 0,
     storageUploadedBytes: 0,
     totalBytes: null,
@@ -944,10 +941,9 @@ function download(input: Partial<DownloadRecord>): DownloadRecord {
     error: null,
     suspensionCreatedAt: null,
     cancellationCreatedAt: null,
-    legacyDownloadRecordId: null,
     downloaderNodeId: null,
     queueReason: null,
-    autoRouted: false,
+    isAutoRouted: false,
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     completedAt: null,

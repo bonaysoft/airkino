@@ -1,6 +1,4 @@
 import { applyD1Migrations, env } from 'cloudflare:test'
-import { createDownloadersRepo } from '@server/adapters/repos/downloaders'
-import { createDownloadsRepo } from '@server/adapters/repos/downloads'
 import { createStoragesRepo } from '@server/adapters/repos/storages'
 import { createDb } from '@server/db/client'
 import { expect, it } from 'vitest'
@@ -130,24 +128,32 @@ it('keeps every per-user storage and downloader, their references, and the earli
       ),
     ),
   )
+  // downloaders and downloads change shape again later (ADR 0024), so this reads the rows the
+  // migrations above left rather than going through today's repositories.
   const migratedDb = createDb({ DB: db } as never)
-  const downloaders = createDownloadersRepo(migratedDb)
-  expect((await downloaders.get('downloader-a'))?.nodes).toEqual([
+  const nodes = await db
+    .prepare(
+      'SELECT downloader_id, public_key_json, key_thumbprint, name, agent_version, platform, joined_at, last_seen_at FROM downloader_nodes WHERE deleted_at IS NULL ORDER BY downloader_id',
+    )
+    .all()
+  expect(nodes.results).toEqual([
     {
-      id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u),
-      publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
-      keyThumbprint: 'thumb-a',
-      nodeName: 'nas',
-      agentVersion: null,
+      downloader_id: 'downloader-a',
+      public_key_json: JSON.stringify({ kty: 'OKP', crv: 'Ed25519', x: 'key-a' }),
+      key_thumbprint: 'thumb-a',
+      name: 'nas',
+      agent_version: null,
       platform: 'linux/amd64',
-      joinedAt: '2026-11-02T00:00:00.000Z',
-      lastSeenAt: null,
+      joined_at: Date.parse('2026-11-02T00:00:00.000Z'),
+      last_seen_at: null,
     },
   ])
-  expect((await downloaders.get('downloader-b'))?.nodes).toEqual([])
+  const enabled = await db
+    .prepare('SELECT id, credentials_json FROM downloaders WHERE enabled = 1 ORDER BY id')
+    .all<{ id: string; credentials_json: string }>()
+  expect(enabled.results.map((row) => row.id)).toEqual(['downloader-a', 'downloader-b'])
+  expect(JSON.parse(enabled.results[0].credentials_json)).toEqual(JSON.parse(AGENT_CREDENTIALS))
   const storages = createStoragesRepo(migratedDb)
-  expect((await downloaders.listEnabled()).map((item) => item.id).sort()).toEqual(['downloader-a', 'downloader-b'])
-  expect((await downloaders.getEnabled('downloader-a'))?.config.credentials).toEqual(JSON.parse(AGENT_CREDENTIALS))
   expect((await storages.listEnabled()).map((item) => item.id)).toEqual([
     'storage-a-extra',
     'storage-a-default',
@@ -157,8 +163,9 @@ it('keeps every per-user storage and downloader, their references, and the earli
     expect.objectContaining({ id: 'storage-a-default' }),
   ])
   expect((await storages.getDefault())?.id).toBe('storage-a-default')
-  expect(await createDownloadsRepo(migratedDb).getAssigned('downloader-a', 'download-b')).toMatchObject({
-    userId: 'user-b',
-    storageId: 'storage-b-default',
-  })
+  expect(
+    await db
+      .prepare("SELECT user_id, storage_id FROM downloads WHERE downloader_id = 'downloader-a' AND id = 'download-b'")
+      .first(),
+  ).toEqual({ user_id: 'user-b', storage_id: 'storage-b-default' })
 })

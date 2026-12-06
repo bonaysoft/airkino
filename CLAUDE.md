@@ -21,9 +21,11 @@ moved yet:
   and is kept out of `index.ts` so that a use case importing a module does not load drizzle), and a module imports only the modules before it in `MODULES`
   (`.dependency-cruiser.cjs`). `platform` holds the site's settings and `identity` accounts,
   members, app passwords and each member's settings. `metadata` holds the outside sources of
-  Admin › Metadata (`metadata_sources`), AirMeta and the providers read through them, and
-  `notifications` the channels, the event matrix and the deliveries.
-- `server/kernel/` — errors and HTTP helpers every module and layer stands on.
+  Admin › Metadata (`metadata_sources`), AirMeta and the providers read through them,
+  `acquisition` the indexers, music sources, downloaders and their nodes, downloads and their
+  uploads (its use cases and routes stay in `usecases/` and `http/` until editions, requests and
+  the library are modules), and `notifications` the channels, the event matrix and the deliveries.
+- `server/kernel/` — errors, HTTP helpers and health-check streaks every module and layer stands on.
 - `server/composition.ts` — `createDeps(env)`, the only place adapters and modules are constructed.
 - `server/worker.ts` — the Workers entry (fetch + scheduled).
 - `shared/` — the API contract (DTOs + pure helpers), imported by both halves.

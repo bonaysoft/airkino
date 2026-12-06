@@ -185,7 +185,7 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     ws.accept()
 
     const downloadId = crypto.randomUUID()
-    const now = new Date().toISOString()
+    const now = Date.now()
     await env.DB.prepare(
       `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key, downloader_id, spec_json, status, created_at, updated_at)
        VALUES (?, ?, ?, 'hash', 'ref', 'release', 'tmdb:movie:550', ?, '{"sourceType":"magnet","uri":"magnet:?xt=urn:btih:0000000000000000000000000000000000000000"}', 'running', ?, ?)`,

@@ -214,8 +214,6 @@ function download(id: string, status: 'running' | 'completed' | 'failed', downlo
     tags: [],
     status,
     stage: status === 'running' ? 'downloading' : null,
-    externalTaskId: `task-${id}`,
-    downstreamStatus: status,
     progress: {
       downloadedBytes: 100,
       storageUploadedBytes: 0,

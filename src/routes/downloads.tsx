@@ -413,13 +413,7 @@ function getStatusMeta(status: DownloadTaskStatus, t: (key: string) => string) {
       className: 'text-danger',
     }
   }
-  if (
-    status === 'queued' ||
-    status === 'resolving' ||
-    status === 'waitingSource' ||
-    status === 'submitting' ||
-    status === 'submissionUnknown'
-  ) {
+  if (status === 'queued' || status === 'submitting' || status === 'submissionUnknown') {
     return { label: getStatusLabel(status, t), icon: Clock, className: 'text-in-flight' }
   }
   return { label: getStatusLabel(status, t), icon: LoaderCircle, className: 'text-ink' }

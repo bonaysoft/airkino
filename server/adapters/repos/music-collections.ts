@@ -4,10 +4,11 @@ import {
   musicCollectionTracks,
   musicReleases,
   musicReleaseTracks,
+  musicSourceAvailability,
   musicSources,
-  musicTrackAvailability,
   musicTracks,
 } from '@server/db/schema'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type {
   MusicCollectionRecord,
   MusicCollectionsRepo,
@@ -21,7 +22,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from '
 type Db = ReturnType<typeof createDb>
 const D1_MAX_BOUND_PARAMETERS = 100
 const MUSIC_COLLECTION_TRACK_PARAMETERS = 5
-const MUSIC_TRACK_AVAILABILITY_PARAMETERS = 8
+const MUSIC_SOURCE_AVAILABILITY_PARAMETERS = 10
 
 export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
   async function find(
@@ -98,17 +99,17 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
           track: musicTracks,
           releaseTrack: musicReleaseTracks,
           release: musicReleases,
-          availability: musicTrackAvailability,
+          availability: musicSourceAvailability,
         })
         .from(musicCollectionTracks)
         .innerJoin(musicTracks, eq(musicCollectionTracks.trackId, musicTracks.id))
         .leftJoin(musicReleaseTracks, eq(musicCollectionTracks.releaseTrackId, musicReleaseTracks.id))
         .leftJoin(musicReleases, eq(musicReleaseTracks.releaseId, musicReleases.id))
         .leftJoin(
-          musicTrackAvailability,
+          musicSourceAvailability,
           and(
-            eq(musicTrackAvailability.musicSourceId, sourceRows[0]?.id ?? ''),
-            eq(musicTrackAvailability.trackId, musicTracks.id),
+            eq(musicSourceAvailability.musicSourceId, sourceRows[0]?.id ?? ''),
+            eq(musicSourceAvailability.trackId, musicTracks.id),
           ),
         )
         .where(eq(musicCollectionTracks.collectionId, id))
@@ -126,7 +127,7 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
             availability?.status,
             availability?.reason,
             availability?.providerCode,
-            availability?.checkedAt,
+            availability?.checkedAt == null ? null : new Date(availability.checkedAt).toISOString(),
           ),
         ),
       } satisfies MusicCollectionDetails
@@ -501,10 +502,10 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
         .innerJoin(musicTracks, eq(musicCollectionTracks.trackId, musicTracks.id))
         .innerJoin(musicCollections, eq(musicCollectionTracks.collectionId, musicCollections.id))
         .leftJoin(
-          musicTrackAvailability,
+          musicSourceAvailability,
           and(
-            eq(musicTrackAvailability.musicSourceId, musicSourceId),
-            eq(musicTrackAvailability.trackId, musicTracks.id),
+            eq(musicSourceAvailability.musicSourceId, musicSourceId),
+            eq(musicSourceAvailability.trackId, musicTracks.id),
           ),
         )
         .where(
@@ -512,9 +513,9 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
             eq(musicTracks.provider, platform),
             isNotNull(musicCollections.libraryAddedAt),
             or(
-              isNull(musicTrackAvailability.trackId),
-              isNull(musicTrackAvailability.checkedAt),
-              lte(musicTrackAvailability.checkedAt, staleBefore),
+              isNull(musicSourceAvailability.trackId),
+              isNull(musicSourceAvailability.checkedAt),
+              lte(musicSourceAvailability.checkedAt, Date.parse(staleBefore)),
             ),
           ),
         )
@@ -523,19 +524,22 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
     },
 
     async setTrackAvailabilities(musicSourceId, updates) {
-      const now = new Date().toISOString()
-      const rows = updates.map(({ providerDetails, ...update }) => ({
+      const now = Date.now()
+      const rows = updates.map(({ providerDetails, checkedAt, ...update }) => ({
+        id: generateUuidV7(now),
         musicSourceId,
         ...update,
         providerDetailsJson: JSON.stringify(providerDetails),
+        checkedAt: checkedAt ? Date.parse(checkedAt) : null,
+        createdAt: now,
         updatedAt: now,
       }))
-      for (const values of chunks(rows, Math.floor(D1_MAX_BOUND_PARAMETERS / MUSIC_TRACK_AVAILABILITY_PARAMETERS))) {
+      for (const values of chunks(rows, Math.floor(D1_MAX_BOUND_PARAMETERS / MUSIC_SOURCE_AVAILABILITY_PARAMETERS))) {
         await db
-          .insert(musicTrackAvailability)
+          .insert(musicSourceAvailability)
           .values(values)
           .onConflictDoUpdate({
-            target: [musicTrackAvailability.musicSourceId, musicTrackAvailability.trackId],
+            target: [musicSourceAvailability.musicSourceId, musicSourceAvailability.trackId],
             set: {
               status: sql`excluded.status`,
               reason: sql`excluded.reason`,
@@ -548,8 +552,9 @@ export function createMusicCollectionsRepo(db: Db): MusicCollectionsRepo {
       }
     },
 
+    /** Purges a removed source's answers; they say nothing about another source. */
     async clearTrackAvailabilities(musicSourceId) {
-      await db.delete(musicTrackAvailability).where(eq(musicTrackAvailability.musicSourceId, musicSourceId))
+      await db.delete(musicSourceAvailability).where(eq(musicSourceAvailability.musicSourceId, musicSourceId))
     },
 
     async deleteMissingConnectorCollections(connectorId, externalIds) {

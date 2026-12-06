@@ -11,8 +11,8 @@ export const DOWNLOAD_TASK_GROUPS = [
 ] as const satisfies readonly DownloadTaskGroup[]
 
 export const DOWNLOAD_TASK_GROUP_STATUSES: Record<DownloadTaskGroup, readonly DownloadTaskStatus[]> = {
-  active: ['submitted', 'running', 'pausing', 'paused', 'resuming', 'canceling'],
-  queued: ['queued', 'resolving', 'waitingSource', 'submitting', 'submissionUnknown'],
+  active: ['submitted', 'running', 'pausing', 'paused', 'resuming'],
+  queued: ['queued', 'submitting', 'submissionUnknown'],
   completed: ['completed'],
   failed: ['failed', 'canceled'],
 }

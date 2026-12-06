@@ -36480,8 +36480,6 @@
         "type": "string",
         "enum": [
           "queued",
-          "resolving",
-          "waitingSource",
           "submitting",
           "submissionUnknown",
           "submitted",
@@ -36489,7 +36487,6 @@
           "pausing",
           "paused",
           "resuming",
-          "canceling",
           "completed",
           "failed",
           "canceled"
@@ -36528,8 +36525,6 @@
           "tags",
           "status",
           "stage",
-          "externalTaskId",
-          "downstreamStatus",
           "progress",
           "result",
           "error",
@@ -36652,18 +36647,6 @@
               "downloading",
               "uploading",
               null
-            ]
-          },
-          "externalTaskId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "downstreamStatus": {
-            "type": [
-              "string",
-              "null"
             ]
           },
           "progress": {
@@ -39663,8 +39646,6 @@
             "type": "string",
             "enum": [
               "queued",
-              "resolving",
-              "waitingSource",
               "submitting",
               "submissionUnknown",
               "submitted",
@@ -39672,7 +39653,6 @@
               "pausing",
               "paused",
               "resuming",
-              "canceling",
               "completed",
               "failed",
               "canceled"
@@ -39989,8 +39969,6 @@
             "type": "string",
             "enum": [
               "queued",
-              "resolving",
-              "waitingSource",
               "submitting",
               "submissionUnknown",
               "submitted",
@@ -39998,7 +39976,6 @@
               "pausing",
               "paused",
               "resuming",
-              "canceling",
               "completed",
               "failed",
               "canceled"

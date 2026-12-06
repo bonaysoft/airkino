@@ -167,7 +167,8 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       )
       .run()
 
-    await applyD1Migrations(db, migrations.slice(optIn))
+    // Up to the migration that reshapes indexers (ADR 0024), whose columns this reads by their old names.
+    await applyD1Migrations(db, migrations.slice(optIn, acquisitionTables(migrations)))
 
     const row = await db
       .prepare('SELECT kind, endpoint, enabled FROM indexers WHERE id = ?')
@@ -301,7 +302,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       ),
     ])
 
-    await applyD1Migrations(db, migrations.slice(expand))
+    await applyD1Migrations(db, migrations.slice(expand, acquisitionTables(migrations)))
     const preserved = await db
       .prepare(
         `SELECT i.kind, i.endpoint, p.priority, p.media_kinds_json, c.latency_ms
@@ -631,3 +632,10 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(reads.map((url) => url.pathname)).toEqual(['/v1/books/search', '/v1/books/works/OL45804W'])
   })
 })
+
+/** Where the migration that folds indexer preferences into indexers (ADR 0024) starts. */
+function acquisitionTables(migrations: typeof env.TEST_MIGRATIONS): number {
+  const index = migrations.findIndex((migration) => migration.name.endsWith('_acquisition_tables.sql'))
+  if (index < 0) throw new Error('Missing the acquisition tables migration')
+  return index
+}

@@ -163,7 +163,7 @@ function createSubmitDeps(options: {
   resolveError?: Error
   indexers?: IndexerRecord[]
 }) {
-  const submit = vi.fn(async () => ({ externalTaskId: null }))
+  const submit = vi.fn(async () => undefined)
   const deps = {
     downloadersRepo: {
       getEnabled: async (id: string) => (id === downloader.id ? downloader : null),
@@ -201,7 +201,7 @@ describe('submitDownload', () => {
 
     const result = await submitDownload(deps, magnetInput)
 
-    expect(result).toEqual({ downloaderId: 'dl-1', status: 'submitted', externalTaskId: null })
+    expect(result).toEqual({ downloaderId: 'dl-1', status: 'submitted' })
     expect(submit).toHaveBeenCalledWith(downloader.config, magnetInput)
   })
 

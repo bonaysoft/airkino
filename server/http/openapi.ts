@@ -14,6 +14,7 @@ import {
 } from '@server/kernel/openapi'
 import { identityOpenApiPaths, identityOpenApiSchemas } from '@server/modules/identity'
 import { backgroundTaskCollectionSchema, backgroundTaskRunSchema } from '@shared/background-tasks'
+import { DOWNLOAD_STATUSES } from '@shared/downloads'
 import {
   AUDIO_PREFERENCES,
   AUDIOBOOK_FORMATS,
@@ -1447,22 +1448,7 @@ function schemas() {
     id: { type: 'string' },
     status: {
       type: 'string',
-      enum: [
-        'queued',
-        'resolving',
-        'waitingSource',
-        'submitting',
-        'submissionUnknown',
-        'submitted',
-        'running',
-        'pausing',
-        'paused',
-        'resuming',
-        'canceling',
-        'completed',
-        'failed',
-        'canceled',
-      ],
+      enum: [...DOWNLOAD_STATUSES],
     },
     stage: { type: ['string', 'null'], enum: ['downloading', 'uploading', null] },
     name: { type: 'string', description: 'The release name.' },
@@ -4465,22 +4451,7 @@ function schemas() {
     },
     DownloadStatus: {
       type: 'string',
-      enum: [
-        'queued',
-        'resolving',
-        'waitingSource',
-        'submitting',
-        'submissionUnknown',
-        'submitted',
-        'running',
-        'pausing',
-        'paused',
-        'resuming',
-        'canceling',
-        'completed',
-        'failed',
-        'canceled',
-      ],
+      enum: [...DOWNLOAD_STATUSES],
     },
     Download: {
       description:
@@ -4509,8 +4480,6 @@ function schemas() {
         'tags',
         'status',
         'stage',
-        'externalTaskId',
-        'downstreamStatus',
         'progress',
         'result',
         'error',
@@ -4562,8 +4531,6 @@ function schemas() {
             "Why a hosted download waits in the cloud's queue, while its status is queued: the account runs as many tasks as its plan allows (account-limit), or the cloud's nodes have no room (pool-full).",
         },
         stage: { type: ['string', 'null'], enum: ['downloading', 'uploading', null] },
-        externalTaskId: nullableString,
-        downstreamStatus: nullableString,
         progress: {
           type: 'object',
           additionalProperties: false,

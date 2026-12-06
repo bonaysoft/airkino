@@ -275,7 +275,7 @@ describe('hosted download', () => {
     const sessionClosed = closed(ws)
 
     // A download running on it, and one that already finished.
-    const now = new Date().toISOString()
+    const now = Date.now()
     const running = crypto.randomUUID()
     const finished = crypto.randomUUID()
     const insert = (id: string, status: string) =>

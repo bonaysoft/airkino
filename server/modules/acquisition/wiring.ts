@@ -1,0 +1,45 @@
+// Builds the acquisition module over D1. Only `server/composition.ts` and the API tests import
+// this file: it loads drizzle and the schema, which `index.ts` must not.
+import type { createDb } from '@server/db/client'
+import { createDownloaderHubGateway } from './gateways/downloader-hub'
+import { downloaderGateways } from './gateways/downloaders'
+import { indexerGateways } from './gateways/indexers'
+import { createNodeProofVerifier } from './gateways/node-proof'
+import type { Acquisition } from './index'
+import { createDownloadUploadsRepo } from './repos/download-uploads'
+import { createDownloadersRepo } from './repos/downloaders'
+import { createDownloadsRepo } from './repos/downloads'
+import { createHostedUsageRepo } from './repos/hosted-usage'
+import { createIndexerChecksRepo } from './repos/indexer-checks'
+import { createIndexersRepo } from './repos/indexers'
+import { createMusicSourcesRepo } from './repos/music-sources'
+import { createReleaseSearchesRepo } from './repos/release-searches'
+
+export { createDownloaderHubGateway } from './gateways/downloader-hub'
+export { createDownloadUploadsRepo } from './repos/download-uploads'
+export { createDownloadersRepo } from './repos/downloaders'
+export { createDownloadsRepo } from './repos/downloads'
+export { createIndexersRepo } from './repos/indexers'
+export { createMusicSourcesRepo } from './repos/music-sources'
+export { createReleaseSearchesRepo } from './repos/release-searches'
+
+/** The module over D1; without a hub binding, nothing reaches the downloaders' nodes. */
+export function createAcquisition(
+  db: ReturnType<typeof createDb>,
+  hub: Parameters<typeof createDownloaderHubGateway>[0] | undefined,
+): Acquisition {
+  return {
+    downloadsRepo: createDownloadsRepo(db),
+    downloadUploadsRepo: createDownloadUploadsRepo(db),
+    downloadersRepo: createDownloadersRepo(db),
+    downloaderHub: hub ? createDownloaderHubGateway(hub) : undefined,
+    downloaderGateways,
+    nodeProofVerifier: createNodeProofVerifier(),
+    hostedUsageRepo: createHostedUsageRepo(db),
+    indexersRepo: createIndexersRepo(db),
+    indexerChecksRepo: createIndexerChecksRepo(db),
+    indexerGateways,
+    musicSourcesRepo: createMusicSourcesRepo(db),
+    releaseSearchesRepo: createReleaseSearchesRepo(db),
+  }
+}

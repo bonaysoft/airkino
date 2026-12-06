@@ -26,8 +26,6 @@ function download(id: string, patch: Record<string, unknown>) {
     tags: [],
     status: 'running',
     stage: 'downloading',
-    externalTaskId: null,
-    downstreamStatus: null,
     progress: { downloadedBytes: 10, storageUploadedBytes: 0, totalBytes: 100, downloadBps: 1, storageUploadBps: 0 },
     result: null,
     error: null,
