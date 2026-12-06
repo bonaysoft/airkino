@@ -220,8 +220,9 @@ jobs:
   # The suite runs as groups of about equal length. A group names its spec
   # files (E2E_ONLY); the catch-all group runs every other file (E2E_EXCLUDE),
   # so a new spec always runs, and each group's report is checked for exactly
-  # the files it owns. Only the groups whose specs run the downloader node and
-  # seed video set up Go and ffmpeg; the catch-all group always does.
+  # the files it owns. The groups whose specs run the downloader node and seed
+  # video (e2e/support/stream-fixtures.ts) set up Go and ffmpeg, which costs
+  # them about 15s, so they hold fewer specs.
   e2e:
     name: e2e (${{ matrix.group }})
     runs-on: ubuntu-latest
@@ -230,18 +231,20 @@ jobs:
       matrix:
         include:
           - group: reader
-            only: book-reader,language,title-summaries
+            only: book-reader
           - group: search
-            only: search-mobile,music-sources,theme
+            only: search-mobile,language
           - group: streaming
-            only: background-tasks,music-discover,stream-while-downloading,z-download-live
+            only: stream-while-downloading,z-download-live
             go: true
           - group: live
             only: stremio-live-stream,book-address
             go: true
-          - group: rest
-            exclude: book-reader,language,title-summaries,search-mobile,music-sources,theme,background-tasks,music-discover,stream-while-downloading,z-download-live,stremio-live-stream,book-address
+          - group: nodes
+            only: download-nodes,hosted-download,music-album
             go: true
+          - group: rest
+            exclude: book-reader,search-mobile,language,stream-while-downloading,z-download-live,stremio-live-stream,book-address,download-nodes,hosted-download,music-album
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
       E2E_ONLY: ${{ matrix.only }}
