@@ -159,8 +159,8 @@ test('books have one clean address, and a book Open Library does not know is got
     await discovered.click()
     await expect(page).toHaveURL(new RegExp(`/books/${THREE_BODY}$`))
     await shot(page, 'three-body-page')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Remove from Saved' })).toBeVisible()
+    await page.getByRole('button', { name: 'Want to read', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Remove from Want to read' })).toBeVisible()
 
     await page
       .getByRole('button', { name: /Search movies, series, music, books/ })
@@ -182,8 +182,8 @@ test('books have one clean address, and a book Open Library does not know is got
     await page.goto(`/books/${LACKING_ISBN}`)
     await expect(page.getByRole('heading', { level: 1, name: '身体与命运' })).toBeVisible()
     await expect(page).toHaveURL(new RegExp(`/books/${LACKING_ISBN}$`))
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Remove from Saved' })).toBeVisible()
+    await page.getByRole('button', { name: 'Want to read', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Remove from Want to read' })).toBeVisible()
     await shot(page, 'not-in-open-library')
     await page.getByRole('button', { name: 'Request', exact: true }).click()
     await expect
