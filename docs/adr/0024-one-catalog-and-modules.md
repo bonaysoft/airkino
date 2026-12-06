@@ -1,6 +1,6 @@
 # ADR 0024: One catalog of items, and a server cut into modules
 
-- Status: accepted; replaces the storage parts of [ADR 0020](0020-views-read-what-the-instance-keeps.md) (which tables hold the kept copy) and decision 6 of [ADR 0022](0022-requests-are-per-item-and-follows-are-subscriptions.md)
+- Status: accepted; replaces the storage parts of [ADR 0020](0020-views-read-what-the-instance-keeps.md) (which tables hold the kept copy) and decision 6 of [ADR 0022](0022-requests-are-per-item-and-follows-are-subscriptions.md); its decision 10, its module table and the assembly sentence of decision 9 are replaced by [ADR 0025](0025-modules-call-down-and-publish-up.md)
 - Date: 2026-12-05
 - Issue: [#292](https://github.com/bonaysoft/airkino/issues/292)
 
