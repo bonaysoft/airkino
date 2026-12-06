@@ -6,7 +6,7 @@ import {
   signOutAppPasswordSession,
 } from '@server/modules/identity'
 import type { Deps } from '@server/usecases/deps'
-import { storedFilePlayback } from '@server/usecases/media-server'
+import { storedFilePlayback } from '@server/usecases/library-files'
 import type {
   AuthAdapter,
   JellyfinClientInfo,

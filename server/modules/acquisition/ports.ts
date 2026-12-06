@@ -1,7 +1,9 @@
 // What the acquisition module reads and writes through (ADR 0024): its downloads and their
 // uploads, the downloaders and their nodes, the indexers and their checks, the music sources and
 // the release searches members ran, with the services each is reached at.
+
 import type { StreamLayout } from '@server/domain/download-stream'
+import type { ArchivedFile } from '@server/domain/media-file'
 import type { FailureStreaks } from '@server/kernel/health'
 import type { DownloadStatus } from '@shared/downloads'
 import type {
@@ -449,6 +451,17 @@ export interface DownloadUploadsRepo {
     expectedUpdatedAt: number,
     canceledAt: number,
   ): Promise<DownloadUploadRecord | null>
+  /**
+   * Completed uploads the library holds no file for, removed files included, oldest first; an
+   * upload the backfill deferred waits until its retry time.
+   */
+  listUnfiled(now: number, limit: number): Promise<Array<ArchivedFile & { uploadId: string }>>
+  /** The torrents (info hashes, lower case) the downloads that archived these objects came from. */
+  infoHashesOf(files: ReadonlyArray<{ storageId: string; objectKey: string }>): Promise<string[]>
+  /** Defers the backfill's next attempt to file an upload it could not file. */
+  deferFiling(uploadId: string, retryAt: number): Promise<void>
+  /** Lets the backfill try the uploads of downloads of these resources again, at its next run. */
+  resumeFiling(resourceKeys: readonly string[]): Promise<void>
 }
 
 export interface AgentTaskAssignment {

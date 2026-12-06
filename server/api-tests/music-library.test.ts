@@ -3,7 +3,7 @@ import { createMusicCollectionsRepo } from '@server/adapters/repos/music-collect
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { createDb } from '@server/db/client'
-import { backfillMusicFiles } from '@server/usecases/music-files'
+import { backfillLibraryFiles } from '@server/usecases/library-files'
 import { matchMusicTracks } from '@server/usecases/music-matching'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -323,6 +323,11 @@ async function archiveAlbum(
   }
 }
 
+/** Takes archived files out of the library, as if filing them failed when they were archived. */
+async function unfile(objectKeys: string[]) {
+  for (const key of objectKeys) await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(key).run()
+}
+
 async function read<T>(cookie: string, path: string): Promise<T> {
   const res = await apiFetch(path, { cookie })
   expect(res.status).toBe(200)
@@ -422,14 +427,14 @@ describe('music library', { timeout: 30_000 }, () => {
     stubUpstreams()
     const instance = await configureInstance()
     const album = await archiveAlbum(instance, ['OK Computer/02 Paranoid Android.mp3'])
-    await env.DB.prepare('DELETE FROM music_library_files WHERE download_id = ?').bind(album.downloadId).run()
+    await unfile(album.objectKeys)
     const member = await signIn('music-backfill', 'user')
     expect(
       (await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')).items,
     ).not.toContainEqual(expect.objectContaining({ title: 'Paranoid Android', format: 'mp3' }))
 
-    const result = await backfillMusicFiles(createDeps(testEnv))
-    expect(result.indexed).toBeGreaterThanOrEqual(1)
+    const result = await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)
+    expect(result.filed).toBeGreaterThanOrEqual(1)
     expect((await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')).items).toContainEqual(
       expect.objectContaining({ title: 'Paranoid Android', format: 'mp3', trackNumber: 2 }),
     )
@@ -447,7 +452,7 @@ describe('music library', { timeout: 30_000 }, () => {
     )
       .bind(songKey, archived.downloadId)
       .run()
-    await env.DB.prepare('DELETE FROM music_library_files WHERE download_id = ?').bind(archived.downloadId).run()
+    await unfile(archived.objectKeys)
 
     const member = await signIn('netease-listener', 'user')
     const collections = createMusicCollectionsRepo(createDb(env))
@@ -493,7 +498,7 @@ describe('music library', { timeout: 30_000 }, () => {
 
     // Not matched yet: the archived song is not in the library.
     const deps = createDeps(testEnv)
-    await backfillMusicFiles(deps)
+    await backfillLibraryFiles(deps, CREDENTIALS_SECRET)
     const before = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
     expect(before.items.filter((track) => track.title === 'Paranoid Android' && track.format === 'flac')).toEqual([])
 
@@ -513,7 +518,7 @@ describe('music library', { timeout: 30_000 }, () => {
     // A song not found is not looked up again within the week.
     expect(await matchMusicTracks(deps, new Date(), 500)).toEqual({ matched: 0, notFound: 0 })
 
-    await backfillMusicFiles(deps)
+    await backfillLibraryFiles(deps, CREDENTIALS_SECRET)
     const songs = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
     const filed = songs.items.find((track) => track.title === 'Paranoid Android' && track.format === 'flac')
     expect(filed).toMatchObject({

@@ -693,7 +693,7 @@ describe('health notifications', () => {
           ]
         },
       },
-      mediaServerCatalog: {
+      libraryVideoItems: {
         async usage() {
           return { storages: [], library: {} }
         },

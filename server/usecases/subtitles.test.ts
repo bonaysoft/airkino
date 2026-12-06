@@ -25,7 +25,7 @@ import { registrationWith } from './testing/site-settings'
 const storedFilePlayback = vi.hoisted(() =>
   vi.fn(async () => ({ kind: 'redirect' as const, location: 'https://s3.test/Movies/x.srt' })),
 )
-vi.mock('./media-server', () => ({ storedFilePlayback }))
+vi.mock('./library-files', () => ({ storedFilePlayback }))
 
 const SECRET = 'usecase-test-connector-credentials-secret-0123456789'
 const DAY = 24 * 60 * 60 * 1000
@@ -46,9 +46,8 @@ const file: MediaFileRecord = {
   fileName: 'Dune.Part.Two.2024.2160p.WEB-DL.mkv',
   sizeBytes: 1,
   quality: { resolution: '2160p', source: 'WEB-DL' } as MediaFileRecord['quality'],
-  infoHash: null,
-  fileIdx: null,
-  downloadId: null,
+  itemId: 'item-1',
+  key: 'Movies/Dune.Part.Two.2024.2160p.WEB-DL.mkv',
   createdAt: NOW,
   updatedAt: NOW,
 }
@@ -125,7 +124,7 @@ async function setup(
   }
   const deps = {
     subtitlesRepo: {
-      listForVideo: vi.fn(async () =>
+      listForFile: vi.fn(async () =>
         (options.stored ?? []).map((item, index) => ({
           id: `stored-${index}`,
           storageId: 'storage-1',

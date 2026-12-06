@@ -17,6 +17,7 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { credentialsSecret, viewer } from './download-streams'
+import { libraryFileId } from './protocol'
 
 const titleParamsSchema = z.object({ tmdbId: z.coerce.number().int().positive() })
 const episodeParamsSchema = z.object({
@@ -31,7 +32,7 @@ const reportSchema = z
     stopped: z.boolean(),
   })
   .strict()
-const fileParamsSchema = z.object({ fileId: z.string().uuid() })
+const fileParamsSchema = z.object({ fileId: libraryFileId })
 const subtitleParamsSchema = z.object({ subtitleId: z.string().min(1).max(200) })
 const continueWatchingQuerySchema = z
   .object({

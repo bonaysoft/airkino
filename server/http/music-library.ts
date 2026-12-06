@@ -29,6 +29,7 @@ import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
+import { libraryFileId } from './protocol'
 import { requestRepresentation } from './requests'
 import { idParamsSchema } from './schemas'
 
@@ -90,7 +91,7 @@ const albumKeyParamsSchema = z.object({
       'An album identifier is required',
     ),
 })
-const trackParamsSchema = z.object({ trackId: z.string().uuid() })
+const trackParamsSchema = z.object({ trackId: libraryFileId })
 
 function libraryLinks(c: Context<AppEnv>): MusicLibraryLinks {
   const api = `${new URL(c.req.url).origin}/api`

@@ -153,5 +153,5 @@ export async function reconcileCollections(deps: Deps, options: { onlyWhenChange
   } catch (error) {
     if (!(error instanceof ResourceUnavailableError)) throw error
   }
-  return deps.mediaServerCatalog.reconcileCollections(source, options)
+  return deps.collectionsRebuild.reconcile(source, options)
 }

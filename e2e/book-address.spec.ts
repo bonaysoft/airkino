@@ -60,19 +60,19 @@ function d1Execute(sql: string) {
  */
 function forgetSpecState(created: { storageId?: string; downloaderId?: string }) {
   const keys = `'openlibrary:work:${THREE_BODY}', '${LACKING_KEY}'`
-  const books = `SELECT id FROM book_library_books WHERE book_key IN (${keys})`
-  const files = `SELECT id FROM book_library_files WHERE book_id IN (${books})`
+  // The Book items of both works, found by the ids the catalog keeps them under.
+  const items = `SELECT item_id FROM jf_media_item_external_ids WHERE external_id IN ('${THREE_BODY}', '${LACKING_ISBN}')`
   const storage = `'${created.storageId ?? ''}'`
   const node = `'${created.downloaderId ?? ''}'`
   const result = d1Execute(
     [
       `DELETE FROM library WHERE media_key IN (${keys})`,
-      `DELETE FROM book_annotations WHERE file_id IN (${files})`,
+      `DELETE FROM book_annotations WHERE file_id IN (SELECT id FROM jf_media_files WHERE item_id IN (${items}) OR storage_id = ${storage})`,
       `DELETE FROM book_progress WHERE book_key IN (${keys})`,
-      `DELETE FROM book_library_files WHERE book_id IN (${books}) OR storage_id = ${storage}`,
-      `DELETE FROM book_library_books WHERE book_key IN (${keys})`,
+      `DELETE FROM jf_media_files WHERE item_id IN (${items}) OR storage_id = ${storage}`,
+      `DELETE FROM jf_media_items WHERE id IN (${items})`,
+      `DELETE FROM jf_media_item_external_ids WHERE external_id IN ('${THREE_BODY}', '${LACKING_ISBN}')`,
       `DELETE FROM requests WHERE media_key IN (${keys})`,
-      `DELETE FROM media_files WHERE storage_id = ${storage}`,
       `DELETE FROM jobs WHERE kind = 'storage_scan' AND json_extract(payload, '$.storageId') = ${storage}`,
       `DELETE FROM download_uploads WHERE storage_id = ${storage}`,
       `DELETE FROM downloads WHERE downloader_id = ${node} OR storage_id = ${storage}`,
@@ -203,7 +203,11 @@ test('books have one clean address, and a book Open Library does not know is got
     // 三体 is held as well, filed as a download would file it.
     const now = Date.now()
     d1(
-      `INSERT INTO book_library_books (id, book_key, title, authors_json, first_publish_year, cover_url, subjects_json, created_at, updated_at) VALUES ('e2e-three-body', 'openlibrary:work:${THREE_BODY}', 'The Three-Body Problem', '["Liu Cixin"]', 2008, NULL, '[]', ${now}, ${now}); INSERT INTO book_library_files (id, book_id, format, file_format, part_number, title, storage_id, object_key, file_name, size_bytes, download_id, created_at, deleted_at) VALUES ('e2e-three-body-epub', 'e2e-three-body', 'ebook', 'epub', NULL, 'The Three-Body Problem', '${storageId}', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'The Three-Body Problem.epub', 4096, NULL, ${now}, NULL)`,
+      [
+        `INSERT INTO jf_media_items (id, library_id, type, title, sort_title, year, details, added_at, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000001', (SELECT id FROM jf_libraries WHERE collection_type = 'books' AND deleted_at IS NULL LIMIT 1), 'Book', 'The Three-Body Problem', 'three-body problem', 2008, '{"genres":[],"creators":["Liu Cixin"]}', ${now}, ${now}, ${now})`,
+        `INSERT INTO jf_media_item_external_ids (id, item_id, provider, external_id, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000003', '3b0d1e5e000000000000000000000001', 'openlibrary-work', '${THREE_BODY}', ${now}, ${now})`,
+        `INSERT INTO jf_media_files (id, item_id, storage_id, remote_id, remote_path, file_name, size, container, created_at, updated_at) VALUES ('3b0d1e5e000000000000000000000002', '3b0d1e5e000000000000000000000001', '${storageId}', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub', 'The Three-Body Problem.epub', 4096, 'epub', ${now}, ${now})`,
+      ].join('; '),
     )
 
     // Books › Library lists both, each at its own clean address, and the ebook reads in the browser.

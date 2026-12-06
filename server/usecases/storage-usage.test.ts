@@ -55,7 +55,7 @@ describe('storageUsage', () => {
         s3: {},
         onedrive: { readQuota: vi.fn(async () => Promise.reject(new Error('401'))) },
       },
-      mediaServerCatalog: {
+      libraryVideoItems: {
         usage: async () => ({
           storages: [{ storageId: 'drive', movie: 1_300, series: 600, unidentified: 20 }],
           library: { movies: 3, series: 1, episodes: 8 },
@@ -93,10 +93,17 @@ describe('storageUsage', () => {
         getEnabled: async (id: string) => storages.find((entry) => entry.id === id) ?? null,
       },
       storageGateways: { s3: {} },
-      mediaServerCatalog: {
+      libraryVideoItems: {
         usage: async () => ({
           storages: [
-            { storageId: 's3-capped', movie: 600_000_000_000, series: 300_000_000_000, unidentified: 20_000_000_000 },
+            {
+              storageId: 's3-capped',
+              movie: 600_000_000_000,
+              series: 300_000_000_000,
+              music: 5_000_000_000,
+              book: 1_000_000_000,
+              unidentified: 20_000_000_000,
+            },
             { storageId: 's3-uncapped', movie: 100_000_000_000, series: 0, unidentified: 0 },
           ],
           library: { movies: 10, series: 2, episodes: 20 },
@@ -109,7 +116,8 @@ describe('storageUsage', () => {
         {
           storageId: 's3-capped',
           totalBytes: 1_000_000_000_000,
-          usedBytes: 920_000_000_000,
+          // Music and books count toward what the storage holds, though the report names only video kinds.
+          usedBytes: 926_000_000_000,
           byKind: { movie: 600_000_000_000, series: 300_000_000_000, unidentified: 20_000_000_000 },
         },
         {

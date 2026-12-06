@@ -341,6 +341,8 @@ export interface MediaProvider {
   details(source: SourceTarget, kind: MediaKind, id: number, watchRegion: string): Promise<MediaDetails>
   /** Slower per-title reads: collection, director's films, and original-language TMDB logo fallback. */
   titleExtras(source: SourceTarget, kind: MediaKind, id: number): Promise<TmdbTitleExtras>
+  /** The facts a title's core read gives beyond its details, such as its collection; remembered from `details`. */
+  titleFacts(source: SourceTarget, kind: MediaKind, id: number): Promise<MediaDetailsCoreFacts>
   /** Season summaries of a series from one TMDB details read without enrichment. */
   seasons(source: SourceTarget, id: number): Promise<MediaSeasonSummary[]>
   season(source: SourceTarget, id: number, seasonNumber: number): Promise<MediaSeasonDetails>

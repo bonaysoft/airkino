@@ -11,34 +11,34 @@ import {
 import {
   type BookLibraryLinks,
   getLibraryBook,
-  isBookKey,
   listLibraryBooks,
   openLibraryBookFile,
   saveBookProgress,
 } from '@server/usecases/book-files'
 import { listHeldBooksByAuthor, listOpenBookRequests } from '@server/usecases/held-books-by-author'
 import { toSubscription } from '@server/usecases/subscriptions'
-import { bookAuthorKey } from '@shared/book-address'
+import { bookAuthorKey, isBookMediaKey } from '@shared/book-address'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
+import { libraryFileId } from './protocol'
 import { requestRepresentation } from './requests'
 
 const bookKeyParamsSchema = z.object({
-  mediaKey: z.string().trim().refine(isBookKey, 'A book identifier is required'),
+  mediaKey: z.string().trim().refine(isBookMediaKey, 'A book identifier is required'),
 })
 const progressParamsSchema = bookKeyParamsSchema.extend({ format: z.enum(BOOK_FORMATS) })
 const progressSchema = z
   .object({
-    fileId: z.string().uuid(),
+    fileId: libraryFileId,
     location: z.string().trim().min(1).max(2000),
     fraction: z.number().min(0).max(1),
     chapter: z.string().trim().max(300).nullable().optional(),
   })
   .strict()
-const fileParamsSchema = z.object({ fileId: z.string().uuid() })
+const fileParamsSchema = z.object({ fileId: libraryFileId })
 /** `?author=<id>`: only the books by that author (`OL23919A` or `douban-<id>`), matched by id, never by name. */
 const booksQuerySchema = z
   .object({

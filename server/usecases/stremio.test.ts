@@ -66,6 +66,8 @@ function tokensRepo() {
 function fixture(
   input: {
     files?: MediaFileRecord[]
+    /** The torrents the files' downloads came from. */
+    archivedHashes?: string[]
     releases?: Partial<IndexerSearchItem>[]
     indexers?: Array<{
       id: string
@@ -157,7 +159,7 @@ function fixture(
     },
     requestsRepo: { listByDownloads: async () => [] },
     membersRepo: { get: async () => null },
-    downloadUploadsRepo: { listByDownload: async () => [] },
+    downloadUploadsRepo: { listByDownload: async () => [], infoHashesOf: async () => input.archivedHashes ?? [] },
     downloadersRepo: {
       listEnabled: async () => [selfHosted],
       get: async () => selfHosted,
@@ -231,7 +233,8 @@ describe('the streams of a title', () => {
 
   it('offers the other releases after the cached one, never the cached release again [spec: stremio/cached-with-alternatives]', async () => {
     const { deps } = fixture({
-      files: [mediaFile({ infoHash: HASH_A.toUpperCase() })],
+      files: [mediaFile()],
+      archivedHashes: [HASH_A],
       releases: [
         { title: 'Sintel 2010 1080p WEB-DL x264', infoHash: HASH_A, seeders: 90 },
         { title: 'Sintel 2010 720p WEB-DL x264', infoHash: HASH_B, seeders: 20 },
@@ -906,9 +909,8 @@ function mediaFile(input: Partial<MediaFileRecord> = {}): MediaFileRecord {
     fileName: 'Sintel (2010).mkv',
     sizeBytes: 60,
     quality: { resolution: '1080p', source: 'webdl' },
-    infoHash: null,
-    fileIdx: null,
-    downloadId: null,
+    itemId: 'item-1',
+    key: 'library/a.mkv',
     createdAt: 0,
     updatedAt: 0,
     ...input,

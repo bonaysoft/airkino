@@ -313,6 +313,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
         },
       },
       '/media-files': mediaFileCollectionPath(),
+      '/media-files/{fileId}': mediaFilePath(),
       '/media-files/{fileId}/stream': mediaFileStreamPath(),
       '/music-library/tracks/{trackId}/stream': libraryTrackStreamPath(),
       '/book-library/files/{fileId}/content': bookFileContentPath(),
@@ -866,6 +867,9 @@ const sessionOperations: SessionOperation[] = [
   ],
 ]
 
+/** A file of the library: airfin-core's catalog ids are UUIDv7 without dashes. */
+const libraryFileId = { type: 'string', pattern: '^[0-9a-f]{32}$' }
+
 function sessionApiPaths() {
   const paths: Record<string, Record<string, object>> = {}
   for (const [method, path, operationId, summary, tag, policy] of sessionOperations) {
@@ -1127,6 +1131,7 @@ function sessionSuccessResponse(operationId: string, created: boolean) {
 function sessionPathParameter(operationId: string, name: string) {
   const catalog = catalogPathParameter(operationId, name)
   if (catalog) return catalog
+  if (name === 'fileId' && /BookAnnotations?$/u.test(operationId)) return pathParameter(name, libraryFileId)
   if (name === 'discNumber' || name === 'trackNumber' || name === 'episodeNumber')
     return pathParameter(name, { type: 'integer', minimum: 1 })
   if (name === 'seasonNumber') return pathParameter(name, { type: 'integer', minimum: 0 })
@@ -3522,7 +3527,7 @@ function schemas() {
         'streamUrl',
       ],
       properties: {
-        id: { type: 'string', format: 'uuid' },
+        id: libraryFileId,
         albumKey: { type: 'string', pattern: '^musicbrainz:release-group:' },
         albumTitle: { type: 'string' },
         artist: { type: ['string', 'null'] },
@@ -3559,7 +3564,7 @@ function schemas() {
       required: ['format', 'fileId', 'location', 'fraction', 'chapter', 'updatedAt'],
       properties: {
         format: { type: 'string', enum: ['ebook', 'audiobook'] },
-        fileId: { type: 'string', format: 'uuid' },
+        fileId: libraryFileId,
         location: {
           type: 'string',
           description: 'Ebook: an EPUB CFI, or `page:<n>` in a PDF. Audiobook: the second in the file.',
@@ -3574,7 +3579,7 @@ function schemas() {
       additionalProperties: false,
       required: ['fileId', 'location', 'fraction'],
       properties: {
-        fileId: { type: 'string', format: 'uuid' },
+        fileId: libraryFileId,
         location: { type: 'string', minLength: 1, maxLength: 2000 },
         fraction: { type: 'number', minimum: 0, maximum: 1 },
         chapter: { type: ['string', 'null'], maxLength: 300 },
@@ -3627,7 +3632,7 @@ function schemas() {
       required: ['id', 'fileId', 'location', 'quote', 'color', 'note', 'chapter', 'createdAt', 'updatedAt'],
       properties: {
         id: { type: 'string', format: 'uuid' },
-        fileId: { type: 'string', format: 'uuid' },
+        fileId: libraryFileId,
         location: { type: 'string', description: 'An EPUB CFI range, or `page:<n>` in a PDF.' },
         quote: { type: 'string', description: 'The words marked, as they read in the book.' },
         color: { type: 'string', enum: ['yellow', 'green', 'blue', 'pink', 'purple'] },
@@ -3675,7 +3680,7 @@ function schemas() {
         'downloadUrl',
       ],
       properties: {
-        id: { type: 'string', format: 'uuid' },
+        id: libraryFileId,
         format: { type: 'string', enum: ['ebook', 'audiobook'] },
         fileFormat: { type: 'string', examples: ['epub', 'pdf', 'm4b', 'mp3'] },
         partNumber: { type: ['integer', 'null'], minimum: 0 },
@@ -4634,13 +4639,10 @@ function schemas() {
         'fileName',
         'sizeBytes',
         'quality',
-        'infoHash',
-        'fileIdx',
-        'downloadId',
         'createdAt',
       ],
       properties: {
-        id: { type: 'string', format: 'uuid' },
+        id: libraryFileId,
         tmdbId: { type: 'integer' },
         imdbId: { type: ['string', 'null'], description: 'Null when TMDB knows no IMDb id for the title.' },
         mediaType: { type: 'string', enum: [...MEDIA_FILE_MEDIA_TYPES] },
@@ -4663,9 +4665,6 @@ function schemas() {
             source: { type: 'string', description: 'Release source such as bluray, webdl or remux, or unknown.' },
           },
         },
-        infoHash: nullableString,
-        fileIdx: { type: ['integer', 'null'], description: 'Index of the file in its torrent, when known.' },
-        downloadId: { type: ['string', 'null'], description: 'The download that archived the file.' },
         createdAt: dateTime,
       },
     },
@@ -4738,7 +4737,7 @@ function schemas() {
         'links',
       ],
       properties: {
-        id: { type: 'string', format: 'uuid', description: "The first location's file id." },
+        id: { ...libraryFileId, description: "The first location's file id." },
         fileName: { type: 'string' },
         sizeBytes: { type: 'integer' },
         quality: { $ref: '#/components/schemas/MediaFileQuality' },
@@ -4753,7 +4752,7 @@ function schemas() {
             additionalProperties: false,
             required: ['fileId', 'storageId', 'storageName', 'links'],
             properties: {
-              fileId: { type: 'string', format: 'uuid' },
+              fileId: libraryFileId,
               storageId: { type: 'string', format: 'uuid' },
               storageName: { type: 'string' },
               links: {
@@ -6320,6 +6319,22 @@ function requestFulfilmentPaths() {
   }
 }
 
+function mediaFilePath() {
+  return {
+    delete: {
+      operationId: 'deleteMediaFile',
+      summary: 'Take a file out of the library (administrators)',
+      description:
+        "The stored object stays in its storage. A work none of whose files is left leaves the web app's libraries and Jellyfin clients, and stays on members' lists as a work the library does not hold. A removed file is not filed again by the library's backfill.",
+      tags: ['media-files'],
+      security: sessionSecurity,
+      'x-airkino-local-role': 'admin',
+      parameters: [...parameters, pathParameter('fileId', libraryFileId)],
+      responses: { '204': { description: 'The file left the library', headers: headers() }, ...errors },
+    },
+  }
+}
+
 function mediaFileCollectionPath() {
   const integerQuery = (name: string, description: string) => ({
     name,
@@ -6367,7 +6382,7 @@ function mediaFileStreamPath() {
       security: sessionSecurity,
       parameters: [
         ...parameters,
-        pathParameter('fileId', { type: 'string', format: 'uuid' }),
+        pathParameter('fileId', libraryFileId),
         { name: 'Range', in: 'header', required: false, schema: { type: 'string', pattern: '^bytes=\\d*-\\d*$' } },
       ],
       responses: {
@@ -6399,7 +6414,7 @@ function libraryTrackStreamPath() {
       security: sessionSecurity,
       parameters: [
         ...parameters,
-        pathParameter('trackId', { type: 'string', format: 'uuid' }),
+        pathParameter('trackId', libraryFileId),
         { name: 'Range', in: 'header', required: false, schema: { type: 'string', pattern: '^bytes=\\d*-\\d*$' } },
       ],
       responses: {
@@ -6421,7 +6436,7 @@ function libraryTrackStreamPath() {
       summary: 'Inspect a song the drive holds before playing it',
       tags: ['library'],
       security: sessionSecurity,
-      parameters: [...parameters, pathParameter('trackId', { type: 'string', format: 'uuid' })],
+      parameters: [...parameters, pathParameter('trackId', libraryFileId)],
       responses: {
         '200': { description: 'The file’s length and type', headers: headers() },
         '302': {
@@ -6446,7 +6461,7 @@ function bookFileContentPath() {
       security: sessionSecurity,
       parameters: [
         ...parameters,
-        pathParameter('fileId', { type: 'string', format: 'uuid' }),
+        pathParameter('fileId', libraryFileId),
         { name: 'download', in: 'query', required: false, schema: { type: 'string', enum: ['1'] } },
         { name: 'Range', in: 'header', required: false, schema: { type: 'string', pattern: '^bytes=\\d*-\\d*$' } },
       ],
@@ -6469,7 +6484,7 @@ function bookFileContentPath() {
       summary: 'Inspect a file of a held book before reading or playing it',
       tags: ['library'],
       security: sessionSecurity,
-      parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
+      parameters: [...parameters, pathParameter('fileId', libraryFileId)],
       responses: {
         '200': { description: 'The file’s length and type', headers: headers() },
         '302': {
@@ -6491,7 +6506,7 @@ function playAddressPath() {
         'The address plays the file without the session (for IINA, VLC, Infuse and the like) until it expires; anyone holding it can play that file until then.',
       tags: ['availability'],
       security: sessionSecurity,
-      parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
+      parameters: [...parameters, pathParameter('fileId', libraryFileId)],
       responses: { '201': success('#/components/schemas/PlayAddress'), ...errors },
     },
   }
@@ -6709,7 +6724,7 @@ function fileSubtitlesPath() {
       description: 'Only formats a browser can show once turned into WebVTT (SubRip, WebVTT, ASS/SSA) are listed.',
       tags: ['playback'],
       security: sessionSecurity,
-      parameters: [...parameters, pathParameter('fileId', { type: 'string', format: 'uuid' })],
+      parameters: [...parameters, pathParameter('fileId', libraryFileId)],
       responses: { '200': success('#/components/schemas/ExternalSubtitleCollection'), ...errors },
     },
   }

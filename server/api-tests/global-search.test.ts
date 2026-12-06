@@ -67,7 +67,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   expect(await readGroups(response)).toMatchObject([
     { group: 'media', count: 1, items: [{ title: 'Dune', genres: ['Adventure'], held: false }] },
   ])
-  expect(availabilityStatements.some((sql) => sql.includes('from "media_files"'))).toBe(true)
+  expect(availabilityStatements.some((sql) => sql.includes('"jf_media_item'))).toBe(true)
   expect(reads.splice(0).sort()).toEqual([
     '/v1/providers',
     '/v1/tmdb/genre/movie/list',
@@ -93,7 +93,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   expect(groups.find((line) => line.group === 'media')).toMatchObject({ items: [{ title: 'Dune' }] })
   const media = groups.find((line) => line.group === 'media')
   expect(media && 'items' in media && media.items[0]).not.toHaveProperty('held')
-  expect(statements.some((sql) => sql.includes('from "media_files"'))).toBe(false)
+  expect(statements.some((sql) => sql.includes('"jf_media_item'))).toBe(false)
   expect(reads.sort()).toEqual([
     '/v1/books/search',
     '/v1/providers',

@@ -1,6 +1,7 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import type { ScannedFiles } from '@server/modules/library'
 import {
   createMemoryJobQueue,
   createMemoryJobsRepo,
@@ -10,10 +11,10 @@ import {
   recoverJobs,
   runJob,
 } from '@server/modules/platform'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
+import { type MediaKind, videoKind } from './media-kinds'
 import type {
-  MediaServerCatalog,
   StorageGateway,
   StorageRecord,
   StorageScanFileRecord,
@@ -68,18 +69,29 @@ function fakeScanFiles() {
 }
 
 /** Reads a guess from any video name; a `.nfo` is not a video. */
-const readScannedFile: MediaServerCatalog['readScannedFile'] = (_type, path) =>
-  path.endsWith('.nfo')
-    ? null
-    : { title: path.split('/').pop() ?? '', year: null, seasonNumber: null, episodeNumber: null }
+const scannedFiles: ScannedFiles = {
+  classify: (path) => (path.endsWith('.nfo') ? 'other' : 'video'),
+  read: (_type, path) =>
+    path.endsWith('.nfo')
+      ? null
+      : { title: path.split('/').pop() ?? '', year: null, seasonNumber: null, episodeNumber: null },
+}
 
+const PLACEMENT = { collection: 'movies' as const, items: [] }
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+/**
+ * A scan over these pages, whose videos the video kind places by `locate`; a path with `Old` in it
+ * was filed before.
+ */
 async function depsWith(
   pages: Array<StoredFilePage | Error>,
-  addScannedFile: MediaServerCatalog['addScannedFile'] = vi.fn(async () => ({
-    outcome: 'added' as const,
-    identified: true,
-  })),
+  locate: MediaKind['locate'] = vi.fn(async () => PLACEMENT),
 ) {
+  vi.spyOn(videoKind, 'locate').mockImplementation(locate)
   const storage = await storageRecord()
   const jobsRepo = createMemoryJobsRepo()
   const jobQueue = createMemoryJobQueue()
@@ -96,12 +108,18 @@ async function depsWith(
     storageGateways: { s3: { listFiles } },
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb-proxy.example.test/3', providers: async () => ['tmdb'] },
-    mediaServerCatalog: { addScannedFile, readScannedFile },
+    libraryCatalog: {
+      file: vi.fn(async () => ({ id: 'filed' })),
+      fileSubtitle: vi.fn(async () => {}),
+      filedPaths: async (_storageId: string, paths: readonly string[]) =>
+        new Set(paths.filter((path) => path.includes('Old'))),
+    },
+    scannedFiles,
     jobsRepo,
     jobQueue,
     unidentifiedFilesRepo: scanFiles.repo,
   } as unknown as Deps
-  return { deps, jobsRepo, jobQueue, scanFiles, listFiles, addScannedFile }
+  return { deps, jobsRepo, jobQueue, scanFiles, listFiles }
 }
 
 const file = (key: string) => ({ key, name: key.split('/').pop() as string, sizeBytes: 10 })
@@ -131,19 +149,17 @@ describe('storage scans', () => {
     ).rejects.toBeInstanceOf(ResourceUnavailableError)
   })
 
-  it('adds the files of each page, counting outcomes, until the listing ends', async () => {
-    const addScannedFile = vi.fn(async (_source: unknown, _type: unknown, input: { key: string }) => {
-      if (input.key.endsWith('.nfo')) return { outcome: 'ignored' as const, identified: true }
-      if (input.key.includes('Old')) return { outcome: 'updated' as const, identified: true }
-      if (input.key.includes('Bad')) throw new Error('no match')
-      return { outcome: 'added' as const, identified: true }
+  it('files the videos of each page in the library, counting outcomes, until the listing ends', async () => {
+    const locate = vi.fn<MediaKind['locate']>(async (_deps, source) => {
+      if (source.from === 'scan' && source.path.includes('Bad')) throw new Error('no match')
+      return PLACEMENT
     })
     const { deps, jobsRepo, jobQueue } = await depsWith(
       [
         { files: [file('Movies/A.mkv'), file('Movies/a.nfo')], cursor: 'page-2' },
         { files: [file('Movies/Old.mkv'), file('Movies/Bad.mkv')], cursor: null },
       ],
-      addScannedFile,
+      locate,
     )
     let clock = 10
     const now = () => clock++
@@ -173,31 +189,33 @@ describe('storage scans', () => {
       lastError: 'Movies/Bad.mkv: no match',
     })
     expect((await getStorageScan(deps, scan.id))?.finishedAt).not.toBeNull()
-    expect(addScannedFile).toHaveBeenCalledWith(
-      expect.objectContaining({ baseUrl: 'https://tmdb-proxy.example.test/3' }),
-      'tvshows',
-      {
-        storageId: 'storage-1',
-        key: 'Movies/A.mkv',
-        path: 'Movies/A.mkv',
-        name: 'A.mkv',
-        sizeBytes: 10,
-      },
-    )
+    expect(locate).toHaveBeenCalledWith(deps, {
+      from: 'scan',
+      collectionType: 'tvshows',
+      path: 'Movies/A.mkv',
+      media: null,
+    })
+    expect(deps.libraryCatalog.file).toHaveBeenCalledWith(PLACEMENT, {
+      storageId: 'storage-1',
+      key: 'Movies/A.mkv',
+      path: 'Movies/A.mkv',
+      name: 'A.mkv',
+      sizeBytes: 10,
+    })
     expect(await processStorageScan(deps, scan.id, now)).toBe(false)
   })
 
   it('keeps each video it could not identify, and does not offer a skipped one again [spec: storages/scan-unidentified-files]', async () => {
-    const addScannedFile = vi.fn(async (_source: unknown, _type: unknown, input: { key: string }) => {
-      if (input.key.endsWith('.nfo')) return { outcome: 'ignored' as const, identified: true }
-      if (input.key.includes('Bad')) throw new Error('TMDB down')
-      return { outcome: 'added' as const, identified: !input.key.includes('Mystery') }
+    const locate = vi.fn<MediaKind['locate']>(async (_deps, source) => {
+      const path = source.from === 'scan' ? source.path : ''
+      if (path.includes('Bad')) throw new Error('TMDB down')
+      return path.includes('Mystery') ? null : PLACEMENT
     })
     const page = () => ({
       files: [file('Movies/Known.mkv'), file('Movies/Mystery.mkv'), file('Movies/Bad.mkv'), file('Movies/x.nfo')],
       cursor: null,
     })
-    const { deps, scanFiles } = await depsWith([page(), page()], addScannedFile)
+    const { deps, scanFiles } = await depsWith([page(), page()], locate)
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
       path: 'Movies',
@@ -206,7 +224,7 @@ describe('storage scans', () => {
     })
     expect(await processStorageScan(deps, scan.id)).toBe(false)
 
-    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 2, failedCount: 1, unidentifiedCount: 2 })
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 1, failedCount: 1, unidentifiedCount: 2 })
     expect([...scanFiles.rows.values()]).toEqual([
       expect.objectContaining({
         scanId: scan.id,
@@ -255,7 +273,7 @@ describe('storage scans', () => {
           cursor: null,
         },
       ],
-      vi.fn(async () => ({ outcome: 'added' as const, identified: false })),
+      vi.fn(async () => null),
     )
     const search = vi.fn(async (_source: unknown, title: string) => {
       if (title === 'Down.mkv') throw new Error('TMDB down')

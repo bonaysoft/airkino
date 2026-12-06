@@ -14,6 +14,10 @@ import {
 } from './download-uploads'
 import type { DownloadRecord, DownloadUploadRecord, StorageRecord } from './ports'
 
+// A book download's folder is named after the book AirMeta describes.
+const getBook = vi.hoisted(() => vi.fn())
+vi.mock('./books', async (importOriginal) => ({ ...(await importOriginal<typeof import('./books')>()), getBook }))
+
 const SECRET = '0123456789abcdef0123456789abcdef'
 
 async function createUploadDeps() {
@@ -534,7 +538,7 @@ describe('download upload usecases', () => {
 
   it('files a book request under Ebooks or Audiobooks/Author/Title (Year), keeping only the asked-for kind [spec: books/get-whole]', async () => {
     const bookKey = 'openlibrary:work:OL82563W'
-    const book = { id: 'b', bookKey, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }
+    const book = { degraded: false, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }
     for (const [category, findBook, objectKeys] of [
       [
         'airkino:audiobook',
@@ -551,7 +555,9 @@ describe('download upload usecases', () => {
       ],
     ] as const) {
       const { deps, setDownload, getDownload } = await createUploadDeps()
-      Object.assign(deps, { bookLibraryRepo: { findBook } })
+      getBook.mockImplementation(findBook)
+      const describe = vi.fn(async () => undefined)
+      Object.assign(deps, { libraryCatalog: { describe } })
       setDownload({ resourceKey: bookKey, spec: { ...getDownload().spec, title: 'Three-Body', category } })
       const entries = await submitDownloadManifest(deps, SECRET, claims, {
         downloadId: 'download-1',
@@ -562,6 +568,8 @@ describe('download upload usecases', () => {
         ],
       })
       expect(entries.map((entry) => entry.upload.objectKey)).toEqual(objectKeys)
+      // The library keeps the book it read for the folder, so filing the files reads it no more.
+      expect(describe).toHaveBeenCalledTimes(objectKeys[0].includes('Liu Cixin') ? 1 : 0)
     }
   })
 

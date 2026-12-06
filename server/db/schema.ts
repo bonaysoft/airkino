@@ -24,7 +24,6 @@ import {
   IMPORT_POLICIES,
   INDEXER_CHECK_KINDS,
   INDEXER_KINDS,
-  MEDIA_FILE_MEDIA_TYPES,
   MEDIA_SOURCE_CONNECTIONS,
   type MediaSearchItem,
   type MemberNotificationEvent,
@@ -44,6 +43,19 @@ import {
   SUBSCRIPTION_SCOPES,
   SUBSCRIPTION_SUBJECTS,
 } from '@shared/types'
+import {
+  customListItems as jfCustomListItems,
+  customLists as jfCustomLists,
+  libraries as jfLibraries,
+  mediaFiles as jfMediaFiles,
+  mediaItemExternalIds as jfMediaItemExternalIds,
+  mediaItems as jfMediaItems,
+  mediaSubtitles as jfMediaSubtitles,
+  playbackHistory as jfPlaybackHistory,
+  plugins as jfPlugins,
+  userPlayback as jfUserPlayback,
+  userPreferences as jfUserPreferences,
+} from '@tftt/airfin-core/schema'
 import { type Column, sql } from 'drizzle-orm'
 import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
@@ -587,14 +599,6 @@ export const metadataSources = sqliteTable(
   ],
 )
 
-// Whether a library series still airs, by TMDB's status, as the last metadata refresh read it.
-// Airing series are refreshed daily; the rest at the instance's refresh interval.
-export const seriesAiringStatus = sqliteTable('series_airing_status', {
-  tmdbId: integer('tmdb_id').primaryKey(),
-  airing: integer('airing', { mode: 'boolean' }).notNull(),
-  checkedAt: text('checked_at').notNull(),
-})
-
 export const library = sqliteTable(
   'library',
   {
@@ -1000,6 +1004,9 @@ export const downloadUploads = sqliteTable(
     expiresAt: integer('expires_at').notNull(),
     completedAt: integer('completed_at'),
     canceledAt: integer('canceled_at'),
+    // When the library backfill may next try to file this completed upload, after an attempt
+    // that filed nothing; null when it never tried.
+    filingRetryAt: integer('filing_retry_at'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
@@ -1092,50 +1099,6 @@ export const requests = sqliteTable(
   ],
 )
 
-/** Film and episode files archived to a storage, located by their TMDB and IMDb ids (instance-wide). */
-export const mediaFiles = sqliteTable(
-  'media_files',
-  {
-    id: text('id').primaryKey(),
-    tmdbId: integer('tmdb_id').notNull(),
-    imdbId: text('imdb_id'),
-    mediaType: text('media_type', { enum: MEDIA_FILE_MEDIA_TYPES }).notNull(),
-    seasonNumber: integer('season_number'),
-    episodeNumber: integer('episode_number'),
-    storageId: text('storage_id')
-      .notNull()
-      .references(() => storages.id, { onDelete: 'restrict' }),
-    objectKey: text('object_key').notNull(),
-    fileName: text('file_name').notNull(),
-    sizeBytes: integer('size_bytes').notNull(),
-    // Display-only quality read from the release and file names ({ resolution, source }).
-    qualityJson: text('quality_json').notNull(),
-    infoHash: text('info_hash'),
-    fileIdx: integer('file_idx'),
-    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    check('media_files_media_type_check', sql`${table.mediaType} IN ('movie', 'series')`),
-    // Enforces one live index entry per stored file; serves idempotent indexing and the backfill's anti-join.
-    uniqueIndex('media_files_storage_object_live_idx')
-      .on(table.storageId, table.objectKey)
-      .where(sql`${table.deletedAt} IS NULL`),
-    // Serves mediaFilesRepo.list by TMDB id (with season and episode for a series).
-    index('media_files_tmdb_live_idx')
-      .on(table.mediaType, table.tmdbId, table.seasonNumber, table.episodeNumber)
-      .where(sql`${table.deletedAt} IS NULL`),
-    // Serves mediaFilesRepo.list by IMDb id (with season and episode for a series).
-    index('media_files_imdb_live_idx')
-      .on(table.imdbId, table.seasonNumber, table.episodeNumber)
-      .where(sql`${table.imdbId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
-    // Serves mediaFilesRepo.list without an id filter, newest first.
-    index('media_files_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
-  ],
-)
-
 // ─── Subtitles (Admin › Metadata › Subtitles) ───────────────────────────────
 
 // Subtitles Airkino fetched or translated for an indexed video. Their text lives here; the
@@ -1144,11 +1107,12 @@ export const fetchedSubtitles = sqliteTable(
   'fetched_subtitles',
   {
     id: text('id').primaryKey(),
-    mediaFileId: text('media_file_id')
+    // The video file of the library it is for.
+    fileId: text('file_id')
       .notNull()
-      .references(() => mediaFiles.id, { onDelete: 'cascade' }),
+      .references(() => jfMediaFiles.id, { onDelete: 'cascade' }),
     language: text('language', { enum: ['zh-Hans', 'zh-Hant', 'en'] }).notNull(),
-    bilingual: integer('bilingual', { mode: 'boolean' }).notNull().default(false),
+    isBilingual: integer('is_bilingual', { mode: 'boolean' }).notNull().default(false),
     origin: text('origin', { enum: ['assrt', 'opensubtitles', 'machine'] }).notNull(),
     /** The site's own id for the subtitle, so it is not fetched twice. */
     sourceRef: text('source_ref'),
@@ -1159,20 +1123,28 @@ export const fetchedSubtitles = sqliteTable(
     syncScale: real('sync_scale'),
     syncOffsetMs: integer('sync_offset_ms'),
     createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    index('fetched_subtitles_file_idx').on(table.mediaFileId),
+    check('fetched_subtitles_language_check', sql`${table.language} IN ('zh-Hans', 'zh-Hant', 'en')`),
+    check('fetched_subtitles_origin_check', sql`${table.origin} IN ('assrt', 'opensubtitles', 'machine')`),
+    check('fetched_subtitles_format_check', sql`${table.format} IN ('srt', 'vtt', 'ass', 'ssa')`),
+    // Serves fetchedSubtitlesRepo.listForFile and the file_id foreign key.
+    index('fetched_subtitles_file_idx').on(table.fileId),
+    // Serves fetchedSubtitlesRepo.countSince over machine translations.
     index('fetched_subtitles_origin_created_idx').on(table.origin, table.createdAt),
   ],
 )
 
-// Where the search for an indexed video's Chinese subtitle stands.
+// Where the search for a library video's Chinese subtitle stands, one row per video file.
 export const subtitleSearches = sqliteTable(
   'subtitle_searches',
   {
-    mediaFileId: text('media_file_id')
-      .primaryKey()
-      .references(() => mediaFiles.id, { onDelete: 'cascade' }),
+    id: text('id').primaryKey(),
+    fileId: text('file_id')
+      .notNull()
+      .references(() => jfMediaFiles.id, { onDelete: 'cascade' }),
     /** found: a Chinese subtitle exists; missing: still looked for, or no longer once nextSearchAt is null. */
     status: text('status', { enum: ['found', 'missing'] }).notNull(),
     /** found only: where the Chinese subtitle is. */
@@ -1181,10 +1153,22 @@ export const subtitleSearches = sqliteTable(
     firstSearchedAt: integer('first_searched_at').notNull(),
     lastSearchedAt: integer('last_searched_at').notNull(),
     nextSearchAt: integer('next_search_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
     check('subtitle_searches_status_check', sql`${table.status} IN ('found', 'missing')`),
-    index('subtitle_searches_due_idx').on(table.nextSearchAt).where(sql`${table.nextSearchAt} IS NOT NULL`),
+    check(
+      'subtitle_searches_found_in_check',
+      sql`${table.foundIn} IS NULL OR ${table.foundIn} IN ('fetched', 'stored', 'embedded')`,
+    ),
+    // One search per live video file; serves the upsert fetchedSubtitlesRepo.saveSearch makes.
+    uniqueIndex('subtitle_searches_file_live_idx').on(table.fileId).where(sql`${table.deletedAt} IS NULL`),
+    // Serves fetchedSubtitlesRepo.listDue.
+    index('subtitle_searches_due_idx')
+      .on(table.nextSearchAt)
+      .where(sql`${table.nextSearchAt} IS NOT NULL AND ${table.deletedAt} IS NULL`),
   ],
 )
 
@@ -1305,22 +1289,22 @@ export const unidentifiedFiles = sqliteTable(
 )
 
 // The built-in Jellyfin server's own tables (jf_ prefix), owned by @tftt/airfin-core and kept
-// in its schema. They are re-exported here so drizzle-kit generates their migrations.
+// in its schema: the catalog of items and files, and each member's state on them. Live TV is
+// off, so its tables are not created. They are re-exported here so drizzle-kit generates their
+// migrations, and so Airkino's own tables can reference them.
 export {
-  customListItems as jfCustomListItems,
-  customLists as jfCustomLists,
-  libraries as jfLibraries,
-  liveTvChannels as jfLiveTvChannels,
-  liveTvPrograms as jfLiveTvPrograms,
-  liveTvSources as jfLiveTvSources,
-  mediaFiles as jfMediaFiles,
-  mediaItems as jfMediaItems,
-  mediaSubtitles as jfMediaSubtitles,
-  playbackHistory as jfPlaybackHistory,
-  plugins as jfPlugins,
-  userPlayback as jfUserPlayback,
-  userPreferences as jfUserPreferences,
-} from '@tftt/airfin-core/schema'
+  jfCustomListItems,
+  jfCustomLists,
+  jfLibraries,
+  jfMediaFiles,
+  jfMediaItemExternalIds,
+  jfMediaItems,
+  jfMediaSubtitles,
+  jfPlaybackHistory,
+  jfPlugins,
+  jfUserPlayback,
+  jfUserPreferences,
+}
 
 export type User = typeof user.$inferSelect
 export type RequestRow = typeof requests.$inferSelect
@@ -1342,7 +1326,6 @@ export type MusicCollection = typeof musicCollections.$inferSelect
 export type MusicTrackRow = typeof musicTracks.$inferSelect
 export type MusicReleaseRow = typeof musicReleases.$inferSelect
 export type MusicReleaseTrackRow = typeof musicReleaseTracks.$inferSelect
-export type MediaFileRow = typeof mediaFiles.$inferSelect
 
 // Notification channels: an administrator's (user_id null, routed by the event matrix) or a
 // member's own (one per member, with the events they want on it). config is the kind's settings
@@ -1402,126 +1385,6 @@ export const notificationDeliveries = sqliteTable(
   ],
 )
 
-/** Albums the drive holds (instance-wide), named by MusicBrainz; their tracks are music_library_files. */
-export const musicLibraryAlbums = sqliteTable(
-  'music_library_albums',
-  {
-    coverRetryAt: integer('cover_retry_at').notNull().default(0),
-    id: text('id').primaryKey(),
-    // The MusicBrainz release group, `musicbrainz:release-group:<mbid>`.
-    albumKey: text('album_key').notNull(),
-    requestedKey: text('requested_key'),
-    title: text('title').notNull(),
-    artist: text('artist'),
-    // The album's first credited artist, `musicbrainz:artist:<mbid>`.
-    artistKey: text('artist_key'),
-    releaseYear: text('release_year'),
-    coverUrl: text('cover_url'),
-    genresJson: text('genres_json').notNull().default('[]'),
-    // The track list files are placed on ({ discNumber, trackNumber, title, recordingKey, durationMs }[]).
-    tracksJson: text('tracks_json').notNull().default('[]'),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('music_library_albums_album_key_idx').on(table.albumKey),
-    index('music_library_albums_artist_key_idx').on(table.artistKey),
-  ],
-)
-
-/** Audio files archived to a storage, each placed on its album's track list. */
-export const musicLibraryFiles = sqliteTable(
-  'music_library_files',
-  {
-    id: text('id').primaryKey(),
-    albumId: text('album_id')
-      .notNull()
-      .references(() => musicLibraryAlbums.id, { onDelete: 'cascade' }),
-    discNumber: integer('disc_number').notNull().default(1),
-    trackNumber: integer('track_number'),
-    title: text('title').notNull(),
-    // The MusicBrainz recording, `musicbrainz:recording:<mbid>`, when the file matched a listed track.
-    recordingKey: text('recording_key'),
-    durationMs: integer('duration_ms'),
-    format: text('format').notNull(),
-    // A lossless file's resolution as its release names it (`24bit-96kHz`); null when unnamed.
-    bitDepth: integer('bit_depth'),
-    sampleRateHz: integer('sample_rate_hz'),
-    storageId: text('storage_id')
-      .notNull()
-      .references(() => storages.id, { onDelete: 'restrict' }),
-    objectKey: text('object_key').notNull(),
-    fileName: text('file_name').notNull(),
-    sizeBytes: integer('size_bytes').notNull(),
-    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
-    createdAt: integer('created_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    // One live entry per stored file; serves idempotent indexing and the backfill's anti-join.
-    uniqueIndex('music_library_files_storage_object_live_idx')
-      .on(table.storageId, table.objectKey)
-      .where(sql`${table.deletedAt} IS NULL`),
-    index('music_library_files_album_idx').on(table.albumId, table.discNumber, table.trackNumber),
-  ],
-)
-export type MusicLibraryAlbumRow = typeof musicLibraryAlbums.$inferSelect
-export type MusicLibraryFileRow = typeof musicLibraryFiles.$inferSelect
-
-/** Books the drive holds (instance-wide), named by Open Library; their files are book_library_files. */
-export const bookLibraryBooks = sqliteTable(
-  'book_library_books',
-  {
-    id: text('id').primaryKey(),
-    // The Open Library work, `openlibrary:work:OL…W`.
-    bookKey: text('book_key').notNull(),
-    title: text('title').notNull(),
-    authorsJson: text('authors_json').notNull().default('[]'),
-    firstPublishYear: integer('first_publish_year'),
-    coverUrl: text('cover_url'),
-    subjectsJson: text('subjects_json').notNull().default('[]'),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-  },
-  (table) => [uniqueIndex('book_library_books_book_key_idx').on(table.bookKey)],
-)
-
-/**
- * Files of a book archived to a storage: an ebook file (EPUB, PDF…), or an audiobook part (one
- * M4B, or one MP3 per chapter, in `part_number` order).
- */
-export const bookLibraryFiles = sqliteTable(
-  'book_library_files',
-  {
-    id: text('id').primaryKey(),
-    bookId: text('book_id')
-      .notNull()
-      .references(() => bookLibraryBooks.id, { onDelete: 'cascade' }),
-    format: text('format', { enum: BOOK_FORMATS }).notNull(),
-    // The file's own format: `epub`, `pdf`, `m4b`, `mp3`…
-    fileFormat: text('file_format').notNull(),
-    // An audiobook part's position and title, read from its name; null for an ebook file.
-    partNumber: integer('part_number'),
-    title: text('title').notNull(),
-    storageId: text('storage_id')
-      .notNull()
-      .references(() => storages.id, { onDelete: 'restrict' }),
-    objectKey: text('object_key').notNull(),
-    fileName: text('file_name').notNull(),
-    sizeBytes: integer('size_bytes').notNull(),
-    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
-    createdAt: integer('created_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    // One live entry per stored file; serves idempotent indexing and the backfill's anti-join.
-    uniqueIndex('book_library_files_storage_object_live_idx')
-      .on(table.storageId, table.objectKey)
-      .where(sql`${table.deletedAt} IS NULL`),
-    index('book_library_files_book_idx').on(table.bookId, table.format, table.partNumber),
-  ],
-)
-
 /** Where each member is in each format of a book: reading and listening are kept apart. */
 export const bookProgress = sqliteTable(
   'book_progress',
@@ -1554,7 +1417,7 @@ export const bookAnnotations = sqliteTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     fileId: text('file_id')
       .notNull()
-      .references(() => bookLibraryFiles.id, { onDelete: 'cascade' }),
+      .references(() => jfMediaFiles.id, { onDelete: 'cascade' }),
     // An EPUB CFI range, or `page:<n>` in a PDF.
     location: text('location').notNull(),
     quote: text('quote').notNull(),
@@ -1574,9 +1437,7 @@ export const bookAnnotations = sqliteTable(
     index('book_annotations_user_file_live_idx').on(table.userId, table.fileId).where(sql`${table.deletedAt} IS NULL`),
   ],
 )
-export type BookLibraryBookRow = typeof bookLibraryBooks.$inferSelect
 export type BookAnnotationRow = typeof bookAnnotations.$inferSelect
-export type BookLibraryFileRow = typeof bookLibraryFiles.$inferSelect
 export type BookProgressRow = typeof bookProgress.$inferSelect
 
 /**

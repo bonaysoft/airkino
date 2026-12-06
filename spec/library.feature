@@ -56,3 +56,16 @@ Feature: Library
     When a member saves a title the instance has not read before
     Then its card details are kept for later lists
     And later lists show it without asking the metadata service
+
+  @library/scanned-in-web-library @api
+  Scenario: A film found by a storage scan is in the web library
+    Given a storage holds a film that Airkino did not download
+    When an administrator scans that storage and the film is identified
+    Then the film is listed in Films › Library and plays from there
+
+  @library/file-removed @api
+  Scenario: A work whose files are gone leaves the library
+    Given the library holds a film a member saved
+    When the film's only file is removed
+    Then the film is no longer in Films › Library or in Jellyfin clients
+    And it stays on the member's Saved list as a work the library does not hold

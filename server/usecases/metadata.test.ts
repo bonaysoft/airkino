@@ -1,6 +1,14 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import {
+  type CatalogCard,
+  type CatalogKey,
+  episodeKey,
+  movieKey,
+  type StaleVideoItem,
+  seriesKey,
+} from '@server/modules/library'
+import {
   listMetadataAddons,
   type MetadataAddonRecord,
   type SourceTarget,
@@ -8,7 +16,7 @@ import {
 } from '@server/modules/metadata'
 import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
 import { bookWork } from '@server/test-support/composed-books'
-import type { MediaDetails, MetadataPreferences } from '@shared/types'
+import type { MediaDetails, MediaSeasonDetails, MetadataPreferences } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -21,7 +29,6 @@ import {
   setMemberMetadataPreferences,
   updateMetadataPreferences,
 } from './metadata'
-import type { MediaFileRecord } from './ports'
 import { metadataPreferences } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
@@ -96,7 +103,14 @@ function createDeps(
       posterUrl: 'https://image.tmdb.org/p.jpg',
       releaseYear: '2024',
     })),
-    details: vi.fn(async (_source: unknown, _kind: unknown, _id: number) => ({ status: 'Ended' }) as MediaDetails),
+    details: vi.fn(
+      async (_source: unknown, _kind: unknown, _id: number) =>
+        ({ title: 'Title', releaseYear: null, rating: null, status: 'Ended', ids: {} }) as unknown as MediaDetails,
+    ),
+    titleFacts: vi.fn(async () => ({ collectionId: null })),
+    season: vi.fn(
+      async (_source: unknown, _id: number, _season: number) => ({ episodes: [] }) as unknown as MediaSeasonDetails,
+    ),
   }
   const musicProvider = {
     details: vi.fn(async () => ({
@@ -108,10 +122,8 @@ function createDeps(
   const composedBooks = {
     read: vi.fn(async () => bookWork({ title: "Harry Potter and the Philosopher's Stone", authors: [] })),
   }
-  const mediaServerCatalog = {
-    listStaleCataloguedFiles: vi.fn(async () => [] as MediaFileRecord[]),
-    recordSeriesAiring: vi.fn(async () => {}),
-  }
+  const libraryVideoItems = { listStale: vi.fn(async () => [] as StaleVideoItem[]) }
+  const libraryCatalog = { refreshCard: vi.fn(async (_key: CatalogKey, _card: Partial<CatalogCard>) => true) }
   const deps = {
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
@@ -129,7 +141,8 @@ function createDeps(
       details: vi.fn(async () => ({ title: "Harry Potter and the Philosopher's Stone", authors: [] })),
     },
     composedBooks,
-    mediaServerCatalog,
+    libraryVideoItems,
+    libraryCatalog,
   } as never as Deps
   return {
     deps,
@@ -140,7 +153,8 @@ function createDeps(
     mediaProvider,
     musicProvider,
     composedBooks,
-    mediaServerCatalog,
+    libraryVideoItems,
+    libraryCatalog,
   }
 }
 
@@ -339,12 +353,12 @@ describe('metadata preferences', () => {
     await expect(getMetadataPreferences(deps)).resolves.toMatchObject({ language: 'en-US', refreshInterval: 'weekly' })
   })
 
-  it('refreshes library files older than the interval and records a full pass', async () => {
-    const { deps, mediaServerCatalog, siteSettings } = createDeps([], { refreshInterval: 'daily' })
+  it('refreshes library cards older than the interval and records a full pass', async () => {
+    const { deps, libraryVideoItems, siteSettings } = createDeps([], { refreshInterval: 'daily' })
     const now = new Date('2026-12-02T12:00:00.000Z')
     await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 0, failed: 0 })
-    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(
-      { before: '2026-12-01T12:00:00.000Z', airingBefore: '2026-12-01T12:00:00.000Z' },
+    expect(libraryVideoItems.listStale).toHaveBeenCalledWith(
+      { before: Date.parse('2026-12-01T12:00:00.000Z'), airingBefore: Date.parse('2026-12-01T12:00:00.000Z') },
       40,
     )
     expect(await siteSettings.get('metadata_preferences')).toMatchObject({
@@ -354,49 +368,52 @@ describe('metadata preferences', () => {
   })
 
   it('refreshes airing series daily and everything else at the chosen interval [spec: admin/metadata-refresh-airing]', async () => {
-    const { deps, mediaServerCatalog } = createDeps([], { refreshInterval: 'monthly' })
+    const { deps, libraryVideoItems } = createDeps([], { refreshInterval: 'monthly' })
     const now = new Date('2026-12-02T12:00:00.000Z')
     await refreshLibraryMetadata(deps, 'secret', now)
-    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(
-      { before: '2026-11-02T12:00:00.000Z', airingBefore: '2026-12-01T12:00:00.000Z' },
+    expect(libraryVideoItems.listStale).toHaveBeenCalledWith(
+      { before: Date.parse('2026-11-02T12:00:00.000Z'), airingBefore: Date.parse('2026-12-01T12:00:00.000Z') },
       40,
     )
   })
 
-  it('records once per series per pass whether TMDB still lists it as airing', async () => {
-    const { deps, mediaServerCatalog, mediaProvider } = createDeps()
+  it('reads each series once per pass, recording whether TMDB still lists it as airing', async () => {
+    const { deps, libraryVideoItems, libraryCatalog, mediaProvider } = createDeps()
     const now = new Date('2026-12-02T12:00:00.000Z')
-    const episode = (id: string, tmdbId: number) =>
-      ({ id, mediaType: 'series', tmdbId, seasonNumber: null, episodeNumber: null }) as unknown as MediaFileRecord
-    mediaServerCatalog.listStaleCataloguedFiles.mockResolvedValueOnce([
-      episode('e1', 1),
-      episode('e2', 1),
-      episode('e3', 2),
-    ])
+    const episode = (tmdbId: number, number: number): StaleVideoItem => ({
+      key: episodeKey(tmdbId, 1, number),
+      tmdbId,
+      mediaType: 'series',
+    })
+    libraryVideoItems.listStale.mockResolvedValueOnce([episode(1, 1), episode(1, 2), episode(2, 1)])
     mediaProvider.details.mockImplementation(async (_source: unknown, _kind: unknown, id: number) => {
       if (id === 2) throw new Error('upstream down')
-      return { status: 'Returning Series' } as MediaDetails
+      return {
+        kind: 'tv',
+        title: 'Series',
+        releaseYear: null,
+        rating: null,
+        status: 'Returning Series',
+        ids: {},
+      } as unknown as MediaDetails
     })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await refreshLibraryMetadata(deps, 'secret', now)
+    await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 2, failed: 1 })
     expect(mediaProvider.details).toHaveBeenCalledTimes(2)
-    expect(mediaServerCatalog.recordSeriesAiring).toHaveBeenCalledTimes(1)
-    expect(mediaServerCatalog.recordSeriesAiring).toHaveBeenCalledWith(1, true, now.toISOString())
+    expect(mediaProvider.season).toHaveBeenCalledTimes(1)
+    const seriesCards = libraryCatalog.refreshCard.mock.calls.filter(([key]) => key.type === 'Series')
+    expect(seriesCards).toEqual([[seriesKey(1), expect.objectContaining({ status: 'Continuing' })]])
     warn.mockRestore()
   })
 
-  it('counts files that fail to refresh and leaves the full pass unrecorded', async () => {
-    const { deps, mediaServerCatalog, siteSettings } = createDeps()
-    mediaServerCatalog.listStaleCataloguedFiles.mockResolvedValueOnce([
-      { id: 'f1', mediaType: 'tv', seasonNumber: null, episodeNumber: null } as unknown as MediaFileRecord,
-      { id: 'f2', mediaType: 'movie', tmdbId: 1, storageId: 's1' } as unknown as MediaFileRecord,
+  it('counts items that fail to refresh and leaves the full pass unrecorded', async () => {
+    const { deps, libraryVideoItems, mediaProvider, siteSettings } = createDeps()
+    libraryVideoItems.listStale.mockResolvedValueOnce([
+      { key: episodeKey(3, 1, 1), tmdbId: 3, mediaType: 'series' },
+      { key: movieKey(1), tmdbId: 1, mediaType: 'movie' },
     ])
+    mediaProvider.details.mockRejectedValue(new Error('TMDB down'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    ;(deps as unknown as { storagesRepo: unknown }).storagesRepo = {
-      get: async () => {
-        throw new Error('storage gone')
-      },
-    }
     await expect(refreshLibraryMetadata(deps, 'secret')).resolves.toEqual({ refreshed: 0, failed: 2 })
     expect((await siteSettings.get('metadata_preferences'))?.lastRefreshedAt).toBeNull()
     warn.mockRestore()
@@ -448,13 +465,11 @@ describe('metadata preferences', () => {
   })
 
   it('asks for a refresh of everything older than now', async () => {
-    const { deps, mediaServerCatalog } = createDeps()
+    const { deps, libraryVideoItems } = createDeps()
     const result = await requestMetadataRefresh(deps, 'secret')
     expect(result.refreshRequestedAt).toEqual(expect.any(String))
-    expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(
-      { before: result.refreshRequestedAt, airingBefore: result.refreshRequestedAt },
-      40,
-    )
+    const requested = Date.parse(result.refreshRequestedAt as string)
+    expect(libraryVideoItems.listStale).toHaveBeenCalledWith({ before: requested, airingBefore: requested }, 40)
   })
 
   it("keeps each member's own display language, and clears it back to the instance's", async () => {

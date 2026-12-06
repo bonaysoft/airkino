@@ -25,7 +25,7 @@ import type {
 
 // Reaching a storage is the api suite's job; here a subtitle's storage access is given.
 const storedFilePlayback = vi.hoisted(() => vi.fn())
-vi.mock('./media-server', () => ({ storedFilePlayback }))
+vi.mock('./library-files', () => ({ storedFilePlayback }))
 
 const MINUTE = 60 * TICKS_PER_SECOND
 const FILM = { kind: 'movie', tmdbId: 550 } as const
@@ -312,7 +312,7 @@ describe('stored subtitles', () => {
     const deps = {
       mediaFilesRepo: { get: async () => ({ id: 'file-1', storageId: 'storage-1', objectKey: 'library/Dune.mkv' }) },
       subtitlesRepo: {
-        listForVideo: vi.fn(async () => [subtitle, { ...subtitle, id: 'sub-2', codec: 'pgssub' }]),
+        listForFile: vi.fn(async () => [subtitle, { ...subtitle, id: 'sub-2', codec: 'pgssub' }]),
       },
       fetchedSubtitlesRepo: { listForFile: async () => [] },
     } as never as Deps
@@ -328,7 +328,7 @@ describe('stored subtitles', () => {
         links: { vtt: '/api/subtitles/sub-1/vtt' },
       },
     ])
-    expect(deps.subtitlesRepo.listForVideo).toHaveBeenCalledWith('storage-1', 'library/Dune.mkv')
+    expect(deps.subtitlesRepo.listForFile).toHaveBeenCalledWith('file-1')
     await expect(
       listFileSubtitles({ mediaFilesRepo: { get: async () => null } } as never as Deps, 'missing', String),
     ).rejects.toBeInstanceOf(ResourceNotFoundError)
@@ -359,7 +359,7 @@ describe('stored subtitles', () => {
     const deps = (catalogued: SubtitleRecord[]) =>
       ({
         mediaFilesRepo: { get: async () => ({ id: 'file-1', storageId: 'storage-1', objectKey: 'library/Dune.mkv' }) },
-        subtitlesRepo: { listForVideo: async () => catalogued },
+        subtitlesRepo: { listForFile: async () => catalogued },
         fetchedSubtitlesRepo: { listForFile: async () => [fetched, machine] },
       }) as never as Deps
 

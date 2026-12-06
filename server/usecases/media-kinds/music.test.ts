@@ -1,0 +1,285 @@
+import type { ArchivedFile } from '@server/domain/media-file'
+import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Deps } from '../deps'
+import type { DownloadRecord, MusicLibraryAlbumRecord } from '../ports'
+import { musicKind } from './music'
+
+afterEach(() => vi.restoreAllMocks())
+
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
+  resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
+}))
+
+const GROUP = 'b1392450-e666-3926-a536-22c65f834433'
+const ALBUM_KEY = `musicbrainz:release-group:${GROUP}`
+const ARTIST = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+
+function album(overrides: Partial<MusicAlbumDetails> = {}): MusicAlbumDetails {
+  return {
+    mediaKey: ALBUM_KEY,
+    provider: 'musicbrainz',
+    resourceType: 'release-group',
+    mbid: GROUP,
+    releaseGroupMbid: GROUP,
+    title: 'OK Computer',
+    artist: 'Radiohead',
+    artists: [{ id: 'a74b1b7f-71a5-4011-9441-d0b5e4122711', name: 'Radiohead', joinPhrase: '' }],
+    firstReleaseDate: '1997-05-21',
+    releaseYear: '1997',
+    releaseDate: '1997-05-21',
+    country: null,
+    primaryType: 'Album',
+    secondaryTypes: [],
+    disambiguation: null,
+    coverArt: { frontUrl: null, frontThumbnailUrl: 'https://cover/250', backUrl: null, backThumbnailUrl: null },
+    detailMediaKey: ALBUM_KEY,
+    releaseMbid: null,
+    preferredRelease: {
+      mbid: GROUP,
+      mediaKey: ALBUM_KEY,
+      title: 'OK Computer',
+      date: null,
+      country: null,
+      status: null,
+      barcode: null,
+      formats: [],
+    },
+    releases: [],
+    barcode: null,
+    aliases: [],
+    formats: [],
+    media: [
+      {
+        position: 1,
+        format: 'CD',
+        title: null,
+        trackCount: 2,
+        tracks: [
+          { position: 1, number: '1', title: 'Airbag', lengthMs: 1000, recordingMediaKey: null, isrcs: [] },
+          { position: 2, number: '2', title: 'Paranoid Android', lengthMs: 2000, recordingMediaKey: null, isrcs: [] },
+        ],
+      },
+    ] as unknown as MusicAlbumDetails['media'],
+    ...overrides,
+  } as MusicAlbumDetails
+}
+
+function archived(overrides: Partial<ArchivedFile> = {}): ArchivedFile {
+  return {
+    downloadId: 'download-1',
+    mediaKey: ALBUM_KEY,
+    releaseTitle: 'Radiohead - OK Computer',
+    infoHash: null,
+    storageId: 'storage-1',
+    objectKey: 'Music/Radiohead/OK Computer (1997)/02 Paranoid Android.flac',
+    fileName: '02 Paranoid Android.flac',
+    contentType: 'audio/flac',
+    sizeBytes: 10,
+    fileIdx: 1,
+    ...overrides,
+  }
+}
+
+/** The library knows `known` albums; MusicBrainz describes the rest with `details`. */
+function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async () => album()) {
+  const known = new Map<string, MusicLibraryAlbumRecord>()
+  const songs = new Map<string, MusicBrainzMatch>()
+  const detailsSpy = vi.fn(details)
+  const described = vi.fn(async () => undefined)
+  const deps = {
+    libraryCatalog: { describe: described },
+    musicLibraryRepo: { findAlbum: async (key: string) => known.get(key) ?? null },
+    musicCollectionsRepo: {
+      async getTrackByMediaKey(mediaKey: string) {
+        const musicbrainz = songs.get(mediaKey)
+        return musicbrainz ? { mediaKey, musicbrainz } : null
+      },
+    },
+    musicProvider: { details: (_targets: unknown, key: string) => detailsSpy(key) },
+  } as unknown as Deps
+  return { deps, known, songs, detailsSpy, described }
+}
+
+const locate = (deps: Deps, file: ArchivedFile) => musicKind.locate(deps, { from: 'download', file })
+
+describe('music kind', () => {
+  it('files an album file on its track, under its album and artist, listing the other tracks [spec: music/album-auto-library]', async () => {
+    const { deps, known, detailsSpy } = fakeDeps()
+    const placement = await locate(deps, archived())
+    expect(placement).toMatchObject({
+      collection: 'music',
+      items: [
+        { key: { type: 'MusicArtist', externalId: ARTIST }, card: { title: 'Radiohead' } },
+        {
+          key: { type: 'MusicAlbum', provider: 'musicbrainz-release-group', externalId: GROUP },
+          card: { title: 'OK Computer', year: 1997 },
+        },
+        {
+          key: { type: 'Audio', externalId: `${GROUP}/1/2` },
+          indexNumber: 2,
+          parentIndexNumber: 1,
+          card: { title: 'Paranoid Android', runtimeTicks: 20_000_000 },
+        },
+      ],
+      siblings: [{ key: { type: 'Audio', externalId: `${GROUP}/1/1` }, card: { title: 'Airbag' } }],
+    })
+    expect(detailsSpy).toHaveBeenCalledOnce()
+
+    // Once the album is in the library, its other files are placed from it, without MusicBrainz.
+    known.set(ALBUM_KEY, {
+      itemId: 'album-1',
+      albumKey: ALBUM_KEY,
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      artistKey: `musicbrainz:artist:${ARTIST}`,
+      releaseYear: '1997',
+      coverUrl: null,
+      genres: [],
+      tracks: [
+        { discNumber: 1, trackNumber: 1, title: 'Airbag', recordingKey: null, durationMs: 1000 },
+        { discNumber: 1, trackNumber: 2, title: 'Paranoid Android', recordingKey: null, durationMs: 2000 },
+      ],
+    })
+    const second = await locate(deps, archived({ objectKey: 'Music/x/01 Airbag.mp3', fileName: '01 Airbag.mp3' }))
+    expect(second?.items.at(-1)).toMatchObject({ key: { externalId: `${GROUP}/1/1` }, card: { title: 'Airbag' } })
+    expect(second?.siblings).toEqual([])
+    expect(detailsSpy).toHaveBeenCalledOnce()
+  })
+
+  it('files a connector song on the MusicBrainz track it was matched to, and leaves an unmatched one out [spec: music/playlist-song-in-library]', async () => {
+    const RECORDING = 'musicbrainz:recording:6b9ebfb6-2d84-4a10-91c6-9fb2b3e9e1f4'
+    const { deps, songs } = fakeDeps(async () =>
+      album({
+        media: [
+          {
+            position: 1,
+            format: 'CD',
+            title: null,
+            trackCount: 2,
+            tracks: [
+              { position: 1, number: '1', title: 'Airbag', lengthMs: 1000, recordingMediaKey: null, isrcs: [] },
+              {
+                position: 2,
+                number: '2',
+                title: 'Paranoid Android',
+                lengthMs: 2000,
+                recordingMediaKey: RECORDING,
+                isrcs: [],
+              },
+            ],
+          },
+        ] as unknown as MusicAlbumDetails['media'],
+      }),
+    )
+    songs.set('netease:track:1', { status: 'matched', recordingKey: RECORDING, albumKey: ALBUM_KEY })
+    songs.set('netease:track:2', { status: 'not_found', recordingKey: null, albumKey: null })
+    // The connector names the file its own way; the match, not the name, places it.
+    const song = archived({
+      mediaKey: 'netease:track:1',
+      objectKey: 'Music/Radiohead/OK Computer (1997)/07 偏执的安卓.flac',
+      fileName: '07 偏执的安卓.flac',
+      category: 'airkino:music',
+    })
+    expect((await locate(deps, song))?.items.at(-1)).toMatchObject({
+      key: { externalId: `${GROUP}/1/2` },
+      card: { title: 'Paranoid Android' },
+      externalIds: [{ provider: 'musicbrainz-recording', externalId: '6b9ebfb6-2d84-4a10-91c6-9fb2b3e9e1f4' }],
+    })
+    expect(await locate(deps, { ...song, mediaKey: 'netease:track:2', objectKey: 'Music/x/a.flac' })).toBeNull()
+
+    const download = (resourceKey: string) =>
+      ({ id: 'd', resourceKind: 'music_track', resourceKey, spec: { title: 'song' } }) as unknown as DownloadRecord
+    expect(await musicKind.archiveSubject(deps, download('netease:track:1'))).toEqual({
+      kind: 'files',
+      folder: 'Music/Radiohead/OK Computer (1997)',
+      accept: ['audio'],
+    })
+    expect(await musicKind.archiveSubject(deps, download('netease:track:2'))).toBeNull()
+  })
+
+  it("keeps the resolution a lossless file's release names", async () => {
+    const { deps } = fakeDeps()
+    const placement = await locate(deps, archived({ releaseTitle: 'Radiohead - OK Computer [FLAC 16bit-44.1kHz]' }))
+    expect(placement?.mediaInfo).toEqual({ bitDepth: 16, sampleRate: 44100 })
+  })
+
+  it('keeps a file the album does not list as a track of its own', async () => {
+    const { deps } = fakeDeps()
+    const placement = await locate(deps, archived({ objectKey: 'Music/x/99 Hidden.flac', fileName: '99 Hidden.flac' }))
+    expect(placement?.items.at(-1)).toMatchObject({ key: { externalId: `${GROUP}/1/99` }, card: { title: 'Hidden' } })
+  })
+
+  it('leaves out files that are not album tracks', async () => {
+    const { deps } = fakeDeps()
+    expect(await locate(deps, archived({ mediaKey: 'tmdb:movie:550' }))).toBeNull()
+    expect(
+      await locate(deps, archived({ fileName: 'cover.jpg', objectKey: 'cover.jpg', contentType: null })),
+    ).toBeNull()
+  })
+
+  it('names an album folder without a year or artist, and falls back to the release title when MusicBrainz fails', async () => {
+    const download = (resourceKey: string) =>
+      ({ id: 'd', resourceKind: 'release', resourceKey, spec: { title: 'OKC' } }) as unknown as DownloadRecord
+    const plain = fakeDeps(async () => album({ releaseYear: null, artist: null, artists: [] }))
+    expect(await musicKind.archiveSubject(plain.deps, download(`musicbrainz:release:${GROUP}`))).toMatchObject({
+      folder: 'Music/Unknown Artist/OK Computer',
+    })
+    const failing = fakeDeps(async () => {
+      throw new Error('down')
+    })
+    expect(await musicKind.archiveSubject(failing.deps, download(ALBUM_KEY))).toMatchObject({ folder: 'Music/OKC' })
+  })
+
+  it('names the folder though the catalog cannot keep the album, and keeps a known album MusicBrainz cannot complete', async () => {
+    const download = { id: 'd', resourceKind: 'release', resourceKey: ALBUM_KEY, spec: { title: 'OKC' } }
+    const { deps, described } = fakeDeps()
+    described.mockRejectedValueOnce(new Error('D1 down') as never)
+    expect(await musicKind.archiveSubject(deps, download as unknown as DownloadRecord)).toMatchObject({
+      folder: 'Music/Radiohead/OK Computer (1997)',
+    })
+
+    const degraded = fakeDeps(async () => album({ preferredRelease: null }))
+    degraded.known.set(ALBUM_KEY, {
+      itemId: 'item-1',
+      albumKey: ALBUM_KEY,
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      artistKey: `musicbrainz:artist:${ARTIST}`,
+      releaseYear: null,
+      coverUrl: null,
+      genres: [],
+      tracks: [],
+    })
+    expect(await musicKind.archiveSubject(degraded.deps, download as unknown as DownloadRecord)).toMatchObject({
+      folder: 'Music/Radiohead/OK Computer',
+    })
+    expect(degraded.described).not.toHaveBeenCalled()
+    await expect(locate(fakeDeps(async () => album({ preferredRelease: null })).deps, archived())).rejects.toThrow(
+      'Complete album details are unavailable.',
+    )
+  })
+
+  it('searches for an album by its artist and title, and names the items its keys hold', async () => {
+    const { deps } = fakeDeps()
+    const request = { mediaKey: ALBUM_KEY } as Parameters<typeof musicKind.searchPlan>[1]
+    expect(await musicKind.searchPlan(deps, request, {} as never)).toMatchObject({
+      display: { title: 'OK Computer', year: '1997', imageUrl: 'https://cover/250' },
+      target: { kind: 'music' },
+      inputs: [
+        { query: 'Radiohead OK Computer', searchType: 'audiosearch', categories: [3000, 3040] },
+        { query: 'Radiohead OK Computer', searchType: 'audiosearch' },
+      ],
+    })
+    expect(musicKind.itemKey(ALBUM_KEY)).toMatchObject({ type: 'MusicAlbum', externalId: GROUP })
+    expect(musicKind.itemKey(`musicbrainz:release:${GROUP}`)).toEqual({
+      type: 'MusicAlbum',
+      provider: 'musicbrainz-release',
+      externalId: GROUP,
+    })
+    expect(musicKind.itemKey(`musicbrainz:recording:${GROUP}`)).toMatchObject({ type: 'Audio', externalId: GROUP })
+    expect(musicKind.itemKey(`musicbrainz:artist:${ARTIST}`)).toMatchObject({ type: 'MusicArtist' })
+    expect(musicKind.itemKey('tmdb:movie:1')).toBeNull()
+  })
+})

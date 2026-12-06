@@ -2186,9 +2186,6 @@ export interface MediaFile {
   fileName: string
   sizeBytes: number
   quality: MediaFileQuality
-  infoHash: string | null
-  fileIdx: number | null
-  downloadId: string | null
   createdAt: string
 }
 

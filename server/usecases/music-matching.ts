@@ -43,6 +43,7 @@ export async function matchMusicTracks(
   }
   const targets = await resolveMusicTargets(deps)
   const matchedIds: string[] = []
+  const matchedKeys: string[] = []
   let notFound = 0
   for (const track of tracks) {
     const candidates = await findCandidates(deps, targets, track)
@@ -62,9 +63,13 @@ export async function matchMusicTracks(
       albumKey: match ? buildMusicBrainzMediaKey('release-group', match.releaseGroupMbid) : null,
       checkedAt: now.toISOString(),
     })
-    if (match) matchedIds.push(track.id)
-    else notFound += 1
+    if (match) {
+      matchedIds.push(track.id)
+      matchedKeys.push(track.mediaKey)
+    } else notFound += 1
   }
+  // A song archived before it was matched is filed under its album at the backfill's next run.
+  await deps.downloadUploadsRepo?.resumeFiling(matchedKeys)
   await requestPlaylistSongs(deps)
   return { matched: matchedIds.length, notFound }
 }

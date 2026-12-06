@@ -458,6 +458,20 @@ describe('TMDB request boundaries', () => {
     expect(extras.collection?.parts.map((part) => part.id)).toEqual([438631, 693134, 1170608])
     expect(extras.directorFilms.map((film) => film.id)).toEqual([335984, 329865])
 
+    // The title's facts come from the same remembered read; once forgotten, they are read again.
+    const facts = await createTmdbMediaProvider().titleFacts(source, 'movie', 693134)
+    expect(facts).toMatchObject({ id: 693134, collectionId: 726871, directorId: 137427 })
+    expect(fetch.mock.calls.filter(([input]) => input.toString().includes('/movie/693134')).length).toBe(
+      movieReadsBeforeExtras,
+    )
+    resetTmdbTitleCoreMemo()
+    await expect(tmdbMediaProvider.titleFacts(source, 'movie', 693134)).resolves.toMatchObject({
+      collectionId: 726871,
+    })
+    expect(fetch.mock.calls.filter(([input]) => input.toString().includes('/movie/693134')).length).toBe(
+      movieReadsBeforeExtras + 1,
+    )
+
     // Without localized art, the original-language (here English) logo and poster win.
     const original = await tmdbMediaProvider.details({ ...source, localizedArtwork: false }, 'movie', 693134, 'US')
     expect(original.logoUrl).toMatch(/\/w500\/en\.png$/)

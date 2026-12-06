@@ -41,3 +41,10 @@ Feature: Jellyfin
     Given a storage holds films the user uploaded themselves
     When an administrator starts a scan
     Then the films are identified and appear in the library
+
+  @jellyfin/music-and-books @api
+  Scenario: Music and books are in Jellyfin clients
+    Given the library holds an album, an ebook and an audiobook
+    When a Jellyfin client browses its libraries
+    Then it finds a music library with the album under its artist, and a books library with the book and the audiobook
+    And the album's tracks play in track order

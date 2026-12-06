@@ -204,7 +204,7 @@ async function cachedStreams(
     pageSize: 20,
   })
   const files = items.filter((file) => file.mediaType === (title.type === 'movie' ? 'movie' : 'series'))
-  const hashes = files.flatMap((file) => (file.infoHash ? [file.infoHash.toLowerCase()] : []))
+  const hashes = files.length > 0 ? ((await deps.downloadUploadsRepo?.infoHashesOf(files)) ?? []) : []
   const streams = await Promise.all(
     files.map(async (file) => {
       const ticket: Omit<PlayTicket, 'exp'> = {

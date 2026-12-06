@@ -1,5 +1,6 @@
 import type { createDb } from '@server/db/client'
-import { bookLibraryBooks, bookLibraryFiles, library, readingCards, storages } from '@server/db/schema'
+import { jfMediaFiles, jfMediaItemExternalIds, library, readingCards, storages } from '@server/db/schema'
+import { BOOK_ITEM_PROVIDERS, bookOfExternalId } from '@server/modules/library'
 import type { ReadingCardsRepo } from '@server/usecases/ports'
 import { sql } from 'drizzle-orm'
 
@@ -7,13 +8,26 @@ const keptByMember = sql`EXISTS (
   SELECT 1 FROM ${library}
   WHERE ${library.mediaKey} = ${readingCards.mediaKey} AND ${library.savedAt} IS NOT NULL
 )`
+// The media key each book provider's ids are read back as: an ebook's and an audiobook's item
+// carry the same work's key.
+const bookKeyOfId = sql.join(
+  [
+    sql`CASE ${jfMediaItemExternalIds.provider}`,
+    ...BOOK_ITEM_PROVIDERS.map((provider) => {
+      const prefix = bookOfExternalId({ provider, externalId: '' })?.mediaKey ?? ''
+      return sql`WHEN ${provider} THEN ${prefix} || ${jfMediaItemExternalIds.externalId}`
+    }),
+    sql`END`,
+  ],
+  sql` `,
+)
 const heldByDrive = sql`EXISTS (
-  SELECT 1 FROM ${bookLibraryBooks}
-  JOIN ${bookLibraryFiles} ON ${bookLibraryFiles.bookId} = ${bookLibraryBooks.id}
-  JOIN ${storages} ON ${storages.id} = ${bookLibraryFiles.storageId}
-  WHERE ${bookLibraryBooks.bookKey} = ${readingCards.mediaKey}
-    AND ${bookLibraryFiles.deletedAt} IS NULL AND ${storages.deletedAt} IS NULL
-    AND ${storages.isEnabled} = 1
+  SELECT 1 FROM ${jfMediaItemExternalIds}
+  JOIN ${jfMediaFiles} ON ${jfMediaFiles.itemId} = ${jfMediaItemExternalIds.itemId}
+  JOIN ${storages} ON ${storages.id} = ${jfMediaFiles.storageId}
+  WHERE ${bookKeyOfId} = ${readingCards.mediaKey}
+    AND ${jfMediaItemExternalIds.deletedAt} IS NULL AND ${jfMediaFiles.deletedAt} IS NULL
+    AND ${storages.deletedAt} IS NULL AND ${storages.isEnabled} = 1
 )`
 
 export function createReadingCardsRepo(db: ReturnType<typeof createDb>): ReadingCardsRepo {

@@ -3,6 +3,7 @@ import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import type { LibraryTitles, PlayAddress, SeasonAvailability, TitleAvailability } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describeTitle, fileVideo } from './library-fixtures'
 import { connectNode } from './node-session'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -205,7 +206,7 @@ async function fulfilRequest(instance: Awaited<ReturnType<typeof configureInstan
   return { downloadId: id, requestId }
 }
 
-async function indexFile(
+function indexFile(
   storageId: string,
   input: {
     tmdbId: number
@@ -216,30 +217,10 @@ async function indexFile(
     createdAt?: number
   },
 ) {
-  const id = crypto.randomUUID()
-  await env.DB.prepare(
-    `INSERT INTO media_files
-      (id, tmdb_id, imdb_id, media_type, season_number, episode_number, storage_id, object_key, file_name,
-       size_bytes, quality_json, created_at, updated_at)
-     VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, 100, ?, ?, 1)`,
-  )
-    .bind(
-      id,
-      input.tmdbId,
-      input.mediaType,
-      input.season ?? null,
-      input.episode ?? null,
-      storageId,
-      `library/${id}/${input.fileName}`,
-      input.fileName,
-      JSON.stringify({ resolution: '1080p', source: 'webdl' }),
-      input.createdAt ?? 1,
-    )
-    .run()
-  return { id, objectKey: `library/${id}/${input.fileName}` }
+  return fileVideo({ storageId, ...input, createdAt: input.createdAt ?? 1 })
 }
 
-/** What the built-in Jellyfin catalog knows about a film or series. */
+/** What a source says about a film or series the library holds. */
 async function catalogItem(input: {
   type: 'Movie' | 'Series'
   tmdbId: number
@@ -248,30 +229,12 @@ async function catalogItem(input: {
   rating: number
   posterPath: string
 }) {
-  const now = new Date().toISOString()
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO jf_libraries (id, name, collection_type, storage_id, created_at, updated_at)
-       VALUES ('test-library', 'Test', 'movies', 'airkino', ?, ?)`,
-    ).bind(now, now),
-    env.DB.prepare(
-      `INSERT INTO jf_media_items
-        (id, library_id, type, title, sort_title, year, tmdb_id, community_rating, genres_json, poster_path,
-         date_added, updated_at)
-       VALUES (?, 'test-library', ?, ?, ?, 2024, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      crypto.randomUUID(),
-      input.type,
-      input.title,
-      input.title,
-      input.tmdbId,
-      input.rating,
-      JSON.stringify(input.genres),
-      input.posterPath,
-      now,
-      now,
-    ),
-  ])
+  await describeTitle(input.type === 'Movie' ? 'movie' : 'series', input.tmdbId, {
+    title: input.title,
+    year: 2024,
+    communityRating: input.rating,
+    details: { genres: input.genres, posterPath: input.posterPath },
+  })
 }
 
 async function availability(cookie: string, mediaKeys: string) {
@@ -296,7 +259,11 @@ describe('availability', () => {
     stubS3()
     const instance = await configureInstance()
     const member = await signIn('availability-member', 'user')
-    const film = await indexFile(instance.storage.id, { tmdbId: 550, mediaType: 'movie', fileName: 'Fight Club.mkv' })
+    const film = await indexFile(instance.storage.id, {
+      tmdbId: 550,
+      mediaType: 'movie',
+      fileName: 'Fight Club 1080p WEB-DL.mkv',
+    })
 
     const items = await availability(member.cookie, 'tmdb:movie:550,tmdb:movie:13')
     expect(items.map((item) => [item.mediaKey, item.state])).toEqual([
@@ -307,7 +274,7 @@ describe('availability', () => {
     expect(items[0]?.versions).toEqual([
       {
         id: film.id,
-        fileName: 'Fight Club.mkv',
+        fileName: 'Fight Club 1080p WEB-DL.mkv',
         sizeBytes: 100,
         quality: { resolution: '1080p', source: 'webdl' },
         tech: { container: 'mkv', videoCodec: null, audioCodec: null, audioChannels: null, hdr: null, bitDepth: null },
@@ -330,7 +297,9 @@ describe('availability', () => {
     )
     expect(location.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/)
 
-    const missing = await apiFetch(`/api/media-files/${crypto.randomUUID()}/stream`, { cookie: member.cookie })
+    const missing = await apiFetch(`/api/media-files/${crypto.randomUUID().replaceAll('-', '')}/stream`, {
+      cookie: member.cookie,
+    })
     expect(missing.status).toBe(404)
     const anonymous = await apiFetch(`/api/media-files/${film.id}/stream`)
     expect(anonymous.status).toBe(401)
@@ -475,7 +444,7 @@ describe('availability', () => {
       rating: 8.7,
       posterPath: '/aot.jpg',
     })
-    // A series item with a film's TMDB id must not describe the film.
+    // A series' TMDB id names no film, even when the numbers match.
     await catalogItem({
       type: 'Series',
       tmdbId: 603,
@@ -492,7 +461,7 @@ describe('availability', () => {
     expect(all.items.map((item) => [item.mediaKey, item.anime, item.media?.title ?? null])).toEqual([
       ['tmdb:tv:1429', true, 'Attack on Titan'],
       ['tmdb:movie:550', false, 'Fight Club'],
-      ['tmdb:movie:603', false, null],
+      ['tmdb:movie:603', false, 'Title 603'],
     ])
     expect(all.items[1]).toMatchObject({
       kind: 'movie',

@@ -1,6 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fileVideo } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'
 
 afterEach(() => {
@@ -181,12 +182,8 @@ describe('library calendar', () => {
         `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, created_at, updated_at)
          VALUES ('calendar-storage', 'Calendar', 's3', 'https://s3.test', 'media', 'encrypted', 1, 1)`,
       ),
-      env.DB.prepare(
-        `INSERT INTO media_files
-           (id, tmdb_id, media_type, storage_id, object_key, file_name, size_bytes, quality_json, created_at, updated_at)
-         VALUES ('calendar-film', 1100, 'movie', 'calendar-storage', 'film.mkv', 'film.mkv', 1, '{}', 1, 1)`,
-      ),
     ])
+    await fileVideo({ storageId: 'calendar-storage', tmdbId: 1100, mediaType: 'movie', fileName: 'film.mkv' })
     const fetchSchedule = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
       const match = /^\/3\/movie\/(\d+)$/.exec(url.pathname)
@@ -213,11 +210,7 @@ describe('library calendar', () => {
     })
 
     expect(movieReads()).toBe(101)
-    await env.DB.prepare(
-      `INSERT INTO media_files
-         (id, tmdb_id, media_type, storage_id, object_key, file_name, size_bytes, quality_json, created_at, updated_at)
-       VALUES ('calendar-new-film', 1001, 'movie', 'calendar-storage', 'new.mkv', 'new.mkv', 1, '{}', 1, 1)`,
-    ).run()
+    await fileVideo({ storageId: 'calendar-storage', tmdbId: 1001, mediaType: 'movie', fileName: 'new.mkv' })
     const previous = await request('/api/library/calendar-entries?from=2026-11-01&to=2026-11-30', { cookie })
     expect(previous.status).toBe(200)
     expect(await previous.json()).toMatchObject({

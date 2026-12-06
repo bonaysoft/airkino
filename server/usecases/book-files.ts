@@ -1,15 +1,10 @@
-// The book index (R17): books the drive holds, filled as the files of a book request's download
-// are archived, and listed as Books → Library. A book can be held as an ebook, an audiobook or
-// both; each member's place in each format is kept apart.
+// The book library (R17): books the library holds, filed by the book kind as the files of a book
+// request's download are archived, and listed as Books → Library. A book can be held as an ebook,
+// an audiobook or both; each member's place in each format is kept apart.
 
-import { compareParts, placeBookFile } from '@server/domain/book-file'
-import type { ArchivedFile } from '@server/domain/media-file'
+import { compareParts } from '@server/domain/book-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
-import { isBookMediaKey } from '@shared/book-address'
-import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import type {
-  BookDetails,
   BookFormat,
   BookProgress,
   BookProgressInput,
@@ -17,136 +12,14 @@ import type {
   LibraryBookDetails,
   LibraryBookFile,
 } from '@shared/types'
-import { getBook } from './books'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
-import { claimMetadataRead } from './metadata-read-lease'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookProgressRecord } from './ports'
-import { listHeldReadingCards, readingBookCard } from './reading-cards'
-
-/** How many unindexed book uploads one backfill run indexes. */
-const BACKFILL_LIMIT = 30
+import { listHeldReadingCards } from './reading-cards'
 
 export interface BookLibraryLinks {
   fileContent(fileId: string): string
   fileDownload(fileId: string): string
-}
-
-/**
- * Whether a download's media key is a book a request names: an Open Library work, or a book Open
- * Library does not know, by its ISBN-13 (`isbn:book:…`) or its Douban id (`doubanbook:book:…`).
- */
-export function isBookKey(mediaKey: string): boolean {
-  return isBookMediaKey(mediaKey)
-}
-
-/** The format a book download fetches, read from its category; an uncategorised one is an ebook. */
-export function downloadBookFormat(category: string | null | undefined): BookFormat {
-  return parseAirkinoDownloadResourceType(category) === 'audiobook' ? 'audiobook' : 'ebook'
-}
-
-/** The folder a book download's files are archived under: `Ebooks/Author/Title (Year)` or `Audiobooks/…`. */
-export async function bookArchiveFolder(deps: Deps, mediaKey: string, format: BookFormat): Promise<string | null> {
-  try {
-    const book = await indexedBook(deps, mediaKey)
-    const name = book.firstPublishYear ? `${book.title} (${book.firstPublishYear})` : book.title
-    return [format === 'audiobook' ? 'Audiobooks' : 'Ebooks', book.authors[0] ?? 'Unknown Author', name].join('/')
-  } catch {
-    return null
-  }
-}
-
-/**
- * Adds an archived file of a book download to the book index. Returns false for a file the
- * index does not hold (not a book, or a file of another kind than the request
- * asked for); indexing a file that is already indexed changes nothing.
- */
-export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now = Date.now()): Promise<boolean> {
-  if (!isBookKey(file.mediaKey)) return false
-  const placement = placeBookFile(file.objectKey, downloadBookFormat(file.category))
-  if (!placement) return false
-  const book = await indexedBook(deps, file.mediaKey, now)
-  await deps.bookLibraryRepo.createFile({
-    id: crypto.randomUUID(),
-    bookId: book.id,
-    ...placement,
-    storageId: file.storageId,
-    objectKey: file.objectKey,
-    fileName: file.fileName,
-    sizeBytes: file.sizeBytes,
-    downloadId: file.downloadId,
-    createdAt: now,
-  })
-  return true
-}
-
-/** Indexes book uploads that have no book index entry yet, such as those Open Library failed for. */
-export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
-  const counts = { indexed: 0, failed: 0 }
-  if (await metadataCooldownUntil(deps, Date.now())) return counts
-  const release = await claimMetadataRead(deps.leases, 'backfill-book-files')
-  if (!release) return counts
-  try {
-    const files = await deps.bookLibraryRepo.listUnindexedArchivedFiles(BACKFILL_LIMIT)
-    const previous = await deps.readingCardsRepo?.list(files.map(({ mediaKey }) => mediaKey))
-    const retryAt = new Map(previous?.map((record) => [record.mediaKey, record.retryAt]))
-    for (const file of files) {
-      const now = Date.now()
-      if (await metadataCooldownUntil(deps, now)) break
-      if ((retryAt.get(file.mediaKey) ?? 0) > now) continue
-      try {
-        if (await indexArchivedBookFile(deps, file)) counts.indexed += 1
-      } catch (error) {
-        counts.failed += 1
-        const busy = await noteMetadataBusy(deps, error, now)
-        const next = now + 3_600_000
-        retryAt.set(file.mediaKey, next)
-        const kept = previous?.find(({ mediaKey }) => mediaKey === file.mediaKey)
-        await deps.readingCardsRepo?.save({
-          mediaKey: file.mediaKey,
-          card: kept?.card ?? null,
-          updatedAt: kept?.updatedAt ?? now,
-          retryAt: next,
-        })
-        console.warn(
-          JSON.stringify({
-            event: 'book_file.backfill.failed',
-            downloadId: file.downloadId,
-            errorClass: error instanceof Error ? error.name : 'UnknownError',
-          }),
-        )
-        if (busy) break
-      }
-    }
-    return counts
-  } finally {
-    await release()
-  }
-}
-
-/** The indexed book a media key names; a book already indexed is read from the index, not Open Library. */
-async function indexedBook(deps: Deps, mediaKey: string, now = Date.now()): Promise<BookLibraryBookRecord> {
-  const known = await deps.bookLibraryRepo.findBook(mediaKey)
-  if (known) return known
-  const details = await getBook(deps, mediaKey)
-  if (details.degraded) throw new Error('Incomplete AirMeta book record')
-  const book = await deps.bookLibraryRepo.upsertBook(bookRecord(mediaKey, details), now)
-  await deps.readingCardsRepo?.save({ mediaKey, card: readingBookCard(details), updatedAt: now, retryAt: 0 })
-  return book
-}
-
-function bookRecord(
-  mediaKey: string,
-  details: BookDetails,
-): Omit<BookLibraryBookRecord, 'id' | 'createdAt' | 'updatedAt'> {
-  return {
-    bookKey: mediaKey,
-    title: details.title,
-    authors: details.authors,
-    firstPublishYear: details.firstPublishYear,
-    coverUrl: details.coverUrl,
-    subjects: details.subjects ?? [],
-  }
 }
 
 // ─── Listing ────────────────────────────────────────────────────────────────
@@ -155,7 +28,7 @@ function bookRecord(
 export async function listLibraryBooks(deps: Deps, userId: string): Promise<LibraryBook[]> {
   const [rows, progress] = await Promise.all([
     deps.bookLibraryRepo.listFiles(),
-    deps.bookLibraryRepo.listProgress(userId),
+    deps.bookProgressRepo.listProgress(userId),
   ])
   const books = groupBooks(rows, progress)
   const records = await listHeldReadingCards(
@@ -179,7 +52,7 @@ export async function getLibraryBook(
 ): Promise<LibraryBookDetails | null> {
   const [rows, progress] = await Promise.all([
     deps.bookLibraryRepo.listFiles(bookKey),
-    deps.bookLibraryRepo.listProgress(userId, bookKey),
+    deps.bookProgressRepo.listProgress(userId, bookKey),
   ])
   const [book] = groupBooks(rows, progress)
   if (!book) return null
@@ -237,16 +110,16 @@ export async function saveBookProgress(
     chapter: input.chapter ?? null,
     updatedAt: now,
   }
-  await deps.bookLibraryRepo.putProgress(record)
+  await deps.bookProgressRepo.putProgress(record)
   return toProgress(record)
 }
 
 function groupBooks(rows: BookLibraryFileRow[], progress: BookProgressRecord[]): LibraryBook[] {
   const books = new Map<string, { book: BookLibraryBookRecord; rows: BookLibraryFileRow[] }>()
   for (const row of rows) {
-    const entry = books.get(row.book.id)
+    const entry = books.get(row.book.bookKey)
     if (entry) entry.rows.push(row)
-    else books.set(row.book.id, { book: row.book, rows: [row] })
+    else books.set(row.book.bookKey, { book: row.book, rows: [row] })
   }
   return [...books.values()].map(({ book, rows: files }) => {
     const formats = (['ebook', 'audiobook'] as const).filter((format) => files.some((file) => file.format === format))

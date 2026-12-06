@@ -1,6 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, expect, it, vi } from 'vitest'
+import { fileVideo } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 
@@ -116,12 +117,22 @@ it('reads one saved page from D1, with one foreground batch and a second deferre
       (id, name, kind, endpoint, bucket, credentials_encrypted, is_enabled, created_at, updated_at)
       VALUES ('enabled', 'Enabled', 's3', 'https://storage.test', 'test', '', 1, 0, 0),
              ('disabled', 'Disabled', 's3', 'https://storage.test', 'test', '', 0, 0, 0)`),
-    env.DB.prepare(`INSERT INTO media_files
-      (id, tmdb_id, media_type, storage_id, object_key, file_name, size_bytes, quality_json, created_at, updated_at)
-      VALUES ('available', 1, 'movie', 'enabled', 'film1.mkv', 'film1.mkv', 1, '{}', 0, 0),
-             ('unavailable', 2, 'movie', 'disabled', 'film2.mkv', 'film2.mkv', 1, '{}', 0, 0)`),
     env.DB.prepare(`UPDATE library SET watched_at = ? WHERE user_id = ? AND tmdb_id = 2`).bind(now, userId),
   ])
+  await fileVideo({
+    storageId: 'enabled',
+    tmdbId: 1,
+    mediaType: 'movie',
+    fileName: 'film1.mkv',
+    objectKey: 'film1.mkv',
+  })
+  await fileVideo({
+    storageId: 'disabled',
+    tmdbId: 2,
+    mediaType: 'movie',
+    fileName: 'film2.mkv',
+    objectKey: 'film2.mkv',
+  })
 
   const saved = await list('&status=saved&onlyInLibrary=true')
   expect(saved.status).toBe(200)
@@ -195,8 +206,6 @@ it('keeps Downloads and Home recent titles available when the TMDB source is una
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, is_enabled, created_at, updated_at)
       VALUES ('home-storage', 'Home', 's3', 'https://storage.test', 'test', '', 1, 0, 0)`),
-    env.DB.prepare(`INSERT INTO media_files (id, tmdb_id, media_type, storage_id, object_key, file_name, size_bytes, quality_json, created_at, updated_at)
-      VALUES ('home-file', 1, 'movie', 'home-storage', 'film.mkv', 'film.mkv', 1, '{}', 0, 0)`),
     env.DB.prepare(`INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at)
       VALUES ('home-node', 'airkino_agent', 'https://node.test', ?, ?)`).bind(now, now),
     env.DB.prepare(`INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key,
@@ -207,12 +216,21 @@ it('keeps Downloads and Home recent titles available when the TMDB source is una
       now,
     ),
   ])
+  await fileVideo({
+    storageId: 'home-storage',
+    tmdbId: 1,
+    mediaType: 'movie',
+    fileName: 'film.mkv',
+    objectKey: 'film.mkv',
+  })
   const requests = mockAirMeta()
   const downloads = await api('/downloads?include=media', cookie)
   const recent = await api('/library/recent-titles', cookie)
   expect(downloads.status).toBe(200)
   expect(await downloads.json()).toMatchObject({ items: [expect.objectContaining({ id: 'home-download' })] })
   expect(recent.status).toBe(200)
-  expect(await recent.json()).toMatchObject({ items: [expect.objectContaining({ id: 1, media: null })] })
+  expect(await recent.json()).toMatchObject({
+    items: [expect.objectContaining({ id: 1, media: expect.objectContaining({ title: 'Title 1' }) })],
+  })
   expect(requests).toHaveLength(0)
 })
