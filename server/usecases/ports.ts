@@ -1,4 +1,3 @@
-import type { MediaSchedule } from '@server/domain/calendar'
 import type { ImportedItemState, ImportedStatus, ImportRequestState } from '@server/domain/imports'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
@@ -19,14 +18,12 @@ import type {
   ImportListSyncResult,
   ImportPolicy,
   LiveEvent,
-  MediaSearchItem,
   MusicAvailabilityReason,
   MusicDownloadQuality,
   MusicDownloadStatus,
   MusicLibraryRelease,
   MusicLibraryTrack,
   MusicReleaseKind,
-  ReadingCard,
   RequestListGroup,
   SubscriptionMode,
   SubscriptionScope,
@@ -358,47 +355,6 @@ export interface MusicTrackInput
 
 export type MusicAvailabilityProviderDetails = Record<string, string | number | boolean | null>
 
-export interface TitleSummaryRecord {
-  mediaKey: string
-  language: string
-  isArtworkLocalized: boolean
-  summary: MediaSearchItem | null
-  readAt: number
-  retryAt: number
-}
-
-type TitleSummaryLocale = Pick<TitleSummaryRecord, 'language' | 'isArtworkLocalized'>
-
-export interface TitleSummariesRepo {
-  list(locale: TitleSummaryLocale, keys: string[]): Promise<TitleSummaryRecord[]>
-  /** Claim titles whose snapshot is missing or expired and whose lease or retry time has elapsed. */
-  claim(
-    locale: TitleSummaryLocale,
-    keys: string[],
-    freshSince: number,
-    now: number,
-    leaseUntil: number,
-  ): Promise<string[]>
-  /** A leased result can only replace the claim it came from. */
-  save(records: TitleSummaryRecord[], leaseUntil?: number): Promise<void>
-}
-
-export interface CalendarScheduleRecord {
-  key: string
-  /** Null when the last read failed and no previous schedule was kept. */
-  schedule: MediaSchedule | null
-  updatedAt: number
-  /** Epoch ms before which a failed schedule is not read again; 0 after a successful read. */
-  retryAt: number
-  /** Consecutive failed reads since the last success; 0 after a successful read. */
-  failureCount: number
-}
-
-export interface CalendarSchedulesRepo {
-  list(keys: string[]): Promise<CalendarScheduleRecord[]>
-  save(records: CalendarScheduleRecord[]): Promise<void>
-}
-
 /** How a followed subject is shown, as it was when followed. */
 export interface SubscriptionDisplay {
   title: string
@@ -435,6 +391,8 @@ export interface SubscriptionsRepo {
   listForUser(userId: string, subject?: SubscriptionSubject): Promise<SubscriptionRecord[]>
   /** Every live follow of one kind, across members. */
   listLive(subject: SubscriptionSubject, limit: number): Promise<SubscriptionRecord[]>
+  /** Which of these subjects a live follow is of. */
+  followedSubjectKeys(subjectKeys: readonly string[]): Promise<Set<string>>
   get(userId: string, subjectKey: string): Promise<SubscriptionRecord | null>
   /**
    * Adds the follow. Following again a subject already followed changes its settings; one that
@@ -824,20 +782,6 @@ export interface TraktGateway {
   /** The account's username and display name. */
   account(accessToken: string): Promise<{ username: string; name: string; avatarUrl: string | null }>
   library(accessToken: string): Promise<TraktLibrary>
-}
-
-export interface ReadingCardRecord {
-  mediaKey: string
-  card: ReadingCard | null
-  retryAt: number
-  updatedAt: number
-}
-
-export interface ReadingCardsRepo {
-  list(keys: string[]): Promise<ReadingCardRecord[]>
-  save(record: ReadingCardRecord, savedOnly?: boolean): Promise<void>
-  deleteUnsaved(mediaKey: string, now: number): Promise<void>
-  deleteUnheldBooks(now: number): Promise<void>
 }
 
 export type {

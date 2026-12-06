@@ -4,7 +4,9 @@ import type { AlbumTrack } from '@server/domain/music-file'
 import type { SourceTarget } from '@server/modules/metadata'
 import type {
   BookAnnotationColor,
+  BookAuthorRef,
   BookFormat,
+  CalendarMovieRelease,
   MediaFileMediaType,
   MediaFileQuality,
   PlaylistTitle,
@@ -29,9 +31,19 @@ export interface CardDetails {
   genres?: string[]
   /** Who made it, by name: a track's artists, a book's authors. */
   creators?: string[]
+  /** A book's authors with their ids at its source, for the author pages. */
+  authorRefs?: BookAuthorRef[]
   posterPath?: string
   backdropPath?: string
   stillPath?: string
+  /** A film's or a series' title art. */
+  logoPath?: string
+  /** The instant an episode airs, as TVmaze gives it. */
+  airTime?: string
+  /** A film's dated releases by kind (theatrical, digital, physical), read with its schedule. */
+  releases?: Array<{ date: string; release: CalendarMovieRelease }>
+  /** The episode is its season's last. */
+  seasonFinale?: boolean
 }
 
 /** An item's card, as its source describes it (airfin-core's ItemCard). */
@@ -57,6 +69,11 @@ export interface CatalogNode {
   parentIndexNumber?: number
   /** Further ids of the same item, beside its key's. */
   externalIds?: ExternalId[]
+  /**
+   * The card was read from its source just now, so a new item counts as refreshed; without it a
+   * new item's card (a page's preview, a placeholder) is read by the next refresher pass.
+   */
+  fresh?: boolean
 }
 
 /** What a file's streams are, as far as anything knows. A lossless track's bit depth rides here too. */
@@ -298,6 +315,7 @@ export interface BookLibraryBookRecord {
   bookKey: string
   title: string
   authors: string[]
+  authorRefs?: BookAuthorRef[]
   firstPublishYear: number | null
   coverUrl: string | null
   subjects: string[]
@@ -362,20 +380,8 @@ export interface CollectionsRebuild {
 }
 
 /** A video item of the library whose card is older than asked. */
-export interface StaleVideoItem {
-  key: CatalogKey
-  /** The film's or the series' TMDB id. */
-  tmdbId: number
-  mediaType: MediaFileMediaType
-}
-
-/** The library's video items, as the card refresher and the collections rebuild read them. */
+/** The library's video items, as the storage usage reads them. */
 export interface LibraryVideoItems {
-  /**
-   * Held films and episodes whose card was last written before `before`, or, for a series
-   * recorded as airing, before `airingBefore`; oldest first.
-   */
-  listStale(stale: { before: number; airingBefore: number }, limit: number): Promise<StaleVideoItem[]>
   usage(): Promise<LibraryUsage>
 }
 
@@ -700,6 +706,9 @@ export interface MarkedWork {
   tmdbId: number | null
   /** An album's artists, a book's authors. */
   creators: string[]
+  /** The rest of its card. */
+  details: CardDetails
+  communityRating: number | null
   /** The library holds it. */
   held: boolean
   /** Epoch ms; null when it is not saved. */
@@ -876,4 +885,100 @@ export interface SongListsRepo {
   replace(listId: string, itemIds: readonly string[]): Promise<void>
   /** Which of these items the list has. */
   has(listId: string, itemIds: readonly string[]): Promise<Set<string>>
+}
+
+// ─── Cards on items ─────────────────────────────────────────────────────────
+
+/** A film's or a series' card, as its item keeps it. */
+export interface TitleCardRecord {
+  itemId: string
+  kind: 'movie' | 'tv'
+  tmdbId: number
+  title: string
+  year: number | null
+  /** `YYYY-MM-DD`: a film's release, a series' first air date. */
+  premiereDate: string | null
+  communityRating: number | null
+  details: CardDetails
+  /** The library holds it. */
+  held: boolean
+}
+
+/** An item whose card the refresher reads next. */
+export interface DueItem {
+  itemId: string
+  key: CatalogKey
+  /** The media key of the work: the film, the series (for an episode too) or the book. */
+  mediaKey: string
+  /** When its card was last read; null when it was never read from its source. */
+  refreshedAt: number | null
+}
+
+/** An item the calendar shows on its day: a film's release or an episode's air date. */
+export interface CalendarItemRecord {
+  /** The film's or the series' item. */
+  titleItemId: string
+  kind: 'movie' | 'tv'
+  tmdbId: number
+  title: string
+  posterPath: string | null
+  genres: string[]
+  date: string
+  seasonNumber: number | null
+  episodeNumber: number | null
+  episodeTitle: string | null
+  /** The instant the episode airs, when it is known. */
+  airTime: string | null
+  /** Which release of a film this is; null for an episode. */
+  release: CalendarMovieRelease | null
+  /** The episode is its season's last; false for a film. */
+  seasonFinale: boolean
+  /** The library holds the film or the episode. */
+  held: boolean
+}
+
+/** A virtual work nothing in the library refers to, which only another module may still need. */
+export interface UnreferencedItem {
+  itemId: string
+  mediaKey: string
+}
+
+/** A book's card, as its ebook's item keeps it. */
+export interface BookCardRecord {
+  title: string
+  year: number | null
+  details: CardDetails
+}
+
+export interface ItemCardsRepo {
+  /** The cards of films and series the catalog knows, by media key; a title it does not know is absent. */
+  titleCards(titles: ReadonlyArray<{ kind: 'movie' | 'tv'; tmdbId: number }>): Promise<Map<string, TitleCardRecord>>
+  /** The cards of books the catalog knows, by media key. */
+  bookCards(mediaKeys: readonly string[]): Promise<Map<string, BookCardRecord>>
+  /**
+   * Items whose card is due, oldest first: works (films, series, books) and held episodes read
+   * before `before`, a series still airing before `airingBefore`, and any never read. With
+   * `itemIds`, those items only, due or not.
+   */
+  listDue(
+    filter: { before: number; airingBefore: number; itemIds?: readonly string[] },
+    limit: number,
+  ): Promise<DueItem[]>
+  /** Records a failed read: the item counts as read at `refreshedAt`, which puts its next read off. */
+  deferRefresh(itemId: string, refreshedAt: number): Promise<void>
+  /** Films released and episodes airing from `from` to `to`, of these films and series. */
+  calendar(input: {
+    movieItemIds: readonly string[]
+    seriesItemIds: readonly string[]
+    from: string
+    to: string
+  }): Promise<CalendarItemRecord[]>
+  /**
+   * Virtual works created before `createdBefore` that no member marked or listed, nor holds any
+   * part of: what the library itself no longer needs. Requests and follows are another module's,
+   * so the caller checks those before removing one.
+   */
+  listUnreferenced(createdBefore: number, limit: number): Promise<UnreferencedItem[]>
+  /** Removes works and everything under them. */
+  remove(itemIds: readonly string[]): Promise<void>
 }

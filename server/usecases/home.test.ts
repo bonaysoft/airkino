@@ -4,13 +4,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { listContinueWatching, listRecentLibraryTitles } from './home'
 import type { IndexedTitle, InProgressRecord, MediaFileRecord } from './ports'
-import { memoryTitleSummaries } from './testing/title-summaries'
+import { memoryItemCards } from './testing/item-cards'
 
 const unavailableMetadata = {
   siteSettings: createMemorySiteSettings(),
   mediaSourcesRepo: { findEnabled: async () => null },
   metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
-  titleSummariesRepo: memoryTitleSummaries(),
+  itemCards: memoryItemCards(),
   mediaProvider: {
     summary: async () => {
       throw new Error('Metadata unavailable')
@@ -44,6 +44,7 @@ describe('continue watching', () => {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
       mediaSourcesRepo: { findEnabled: async () => null },
+      itemCards: memoryItemCards(),
       playStateRepo: { listInProgress: async () => [record({ tmdbId: 42 })] },
     } as unknown as Deps
     const page = await listContinueWatching(deps, 'member', 10)
@@ -100,28 +101,26 @@ describe('continue watching', () => {
     ])
   })
 
-  it('returns the stage title, logo and episode in the requested language', async () => {
-    const season = vi.fn(async () => ({ episodes: [{ episodeNumber: 3, title: '永恒' }] }))
+  it('names the title and its logo from its item, reading no source', async () => {
+    const summary = vi.fn()
     const deps = {
       userSettings: createMemoryUserSettings(),
       ...unavailableMetadata,
-      titleSummariesRepo: memoryTitleSummaries(),
+      itemCards: memoryItemCards([
+        { kind: 'tv', id: 95396, title: '人生切割术', logoUrl: 'https://image.tmdb.org/t/p/w500/severance-zh.png' },
+      ]),
       playStateRepo: {
         listInProgress: async () => [
-          record({ kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 3, episodeTitle: 'In Perpetuity' }),
+          record({ kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 3, episodeTitle: '永恒' }),
         ],
       },
-      mediaProvider: {
-        summary: async () => ({ title: '人生切割术', logoUrl: 'https://image.tmdb.org/t/p/w500/severance-zh.png' }),
-        season,
-      },
+      mediaProvider: { summary },
     } as unknown as Deps
-    const { items } = await listContinueWatching(deps, 'user-1', 12, 'zh-CN')
+    const { items } = await listContinueWatching(deps, 'user-1', 12)
     expect(items).toMatchObject([
       { title: '人生切割术', episodeTitle: '永恒', logoUrl: expect.stringContaining('severance-zh') },
     ])
-    expect(season).toHaveBeenCalledOnce()
-    expect(season).toHaveBeenCalledWith(expect.objectContaining({ language: 'zh-CN' }), 95396, 1)
+    expect(summary).not.toHaveBeenCalled()
   })
 })
 

@@ -21,8 +21,8 @@ import {
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
 import type { ImportListEntry, ImportListRecord, ImportRefResolution, RequestRecord } from './ports'
 import { createRequest } from './requests'
+import { memoryItemCards } from './testing/item-cards'
 import { proSiteSettings } from './testing/site-settings'
-import { memoryTitleSummaries } from './testing/title-summaries'
 
 const env = {} as Env
 
@@ -110,7 +110,7 @@ function importDeps(
     mediaSourcesRepo: {
       findEnabled: async () => ({ credentials: { apiKey: 'key' }, options: {} }),
     },
-    titleSummariesRepo: memoryTitleSummaries(),
+    itemCards: memoryItemCards(),
     mediaProvider: {
       summary: async (_source: unknown, _kind: string, id: number) => ({
         title: `Title ${id}`,

@@ -102,7 +102,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
 
   routes.post('/requests', zValidator('json', createSchema), async (c) => {
     try {
-      const item = await requestItem(c.get('deps'), actor(c), c.req.valid('json'), acceptLanguage(c))
+      const item = await requestItem(c.get('deps'), actor(c), c.req.valid('json'))
       if (item.status === 'approved') await scheduleFulfilment(c.get('deps'), c.env, item.id)
       c.header('Location', requestHref(c, item.id))
       return c.json(requestRepresentation(c, item, false), 201)
@@ -234,11 +234,6 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
 function actor(c: Context<AppEnv>): RequestActor {
   const principal = c.get('principal')
   return { userId: principal.userId, isAdmin: principal.role === 'admin' }
-}
-
-function acceptLanguage(c: Context<AppEnv>): string | undefined {
-  const value = c.req.header('Accept-Language')?.split(',', 1)[0]?.split(';', 1)[0]?.trim()
-  return value && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(value) ? value : undefined
 }
 
 function requestHref(c: Context<AppEnv>, id: string) {

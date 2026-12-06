@@ -1,5 +1,4 @@
 import { MetadataBusyError } from '@server/kernel/errors'
-import { seriesKey } from '@server/modules/library'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from '@server/modules/metadata'
 import {
   ADDON_NAMES,
@@ -19,7 +18,6 @@ import {
 } from '@server/modules/metadata'
 import type {
   MediaExternalRating,
-  MediaSeasonDetails,
   MediaSourceKind,
   MemberMetadataPreferences,
   MetadataPreferences,
@@ -28,9 +26,8 @@ import type {
   MetadataSampleProvider,
 } from '@shared/types'
 import { getBook } from './books'
-import { warmCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
-import { readTitle } from './media-kinds/video'
+import { refreshItemCards, removeUnreferencedItems } from './item-refresh'
 import { readMusicChart } from './music-charts'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
@@ -50,7 +47,7 @@ const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
   weekly: 7 * 24 * 60 * 60 * 1000,
   monthly: 30 * 24 * 60 * 60 * 1000,
 }
-/** How many library files one refresh pass re-reads; the next pass continues. */
+/** How many cards one refresh pass re-reads; the next pass continues. */
 const REFRESH_BATCH_LIMIT = 40
 
 const DEFAULT_METADATA_PREFERENCES: MetadataPreferences = {
@@ -96,11 +93,11 @@ export async function requestMetadataRefresh(deps: Deps, credentialsSecret: stri
 }
 
 /**
- * Re-reads the cards of library films and episodes older than the refresh interval, or than the
- * last refresh an admin asked for, a batch at a time; an episode's series and season are read
- * with it. Series TMDB lists as still airing are re-read daily whatever the interval, so new
- * episodes' titles and stills arrive. A pass that leaves nothing stale records the time as the
- * last full refresh.
+ * Re-reads the cards of the catalog's works older than the refresh interval, or than the last
+ * refresh an admin asked for, a batch at a time (`refreshItemCards`). A series still airing, and
+ * its held episodes, are re-read daily whatever the interval, which also records its coming
+ * episodes for the calendar. A pass that leaves nothing due records the time as the last full
+ * refresh. Virtual works nothing needs any more are removed after it.
  */
 export async function refreshLibraryMetadata(
   deps: Deps,
@@ -111,66 +108,15 @@ export async function refreshLibraryMetadata(
   const requested = preferences.refreshRequestedAt ? Date.parse(preferences.refreshRequestedAt) : 0
   const notBefore = (interval: MetadataRefreshInterval) =>
     Math.max(now.getTime() - REFRESH_INTERVAL_MS[interval], requested)
-  const items = await deps.libraryVideoItems.listStale(
+  const { refreshed, failed, due } = await refreshItemCards(
+    deps,
     { before: notBefore(preferences.refreshInterval), airingBefore: notBefore('daily') },
     REFRESH_BATCH_LIMIT,
   )
-  let refreshed = 0
-  let failed = 0
-  const source = items.length > 0 ? await resolveSourceTarget(deps, 'tmdb') : null
-  const seriesRead = new Map<number, Promise<void>>()
-  const seasonsRead = new Map<string, Promise<MediaSeasonDetails>>()
-  for (const item of items) {
-    if (!source) break
-    try {
-      if (item.key.type === 'Movie') {
-        await deps.libraryCatalog.refreshCard(item.key, (await readTitle(deps, source, 'movie', item.tmdbId)).card)
-      } else if (item.key.type === 'Episode') {
-        const { seasonNumber, episodeNumber } = item.key
-        let series = seriesRead.get(item.tmdbId)
-        if (!series) {
-          series = readTitle(deps, source, 'tv', item.tmdbId).then(
-            async ({ card }) => void (await deps.libraryCatalog.refreshCard(seriesKey(item.tmdbId), card)),
-          )
-          seriesRead.set(item.tmdbId, series)
-        }
-        await series
-        const seasonId = `${item.tmdbId}:${seasonNumber}`
-        let season = seasonsRead.get(seasonId)
-        if (!season) {
-          season = deps.mediaProvider.season(source, item.tmdbId, seasonNumber)
-          seasonsRead.set(seasonId, season)
-        }
-        const episode = (await season).episodes.find((candidate) => candidate.episodeNumber === episodeNumber)
-        await deps.libraryCatalog.refreshCard(
-          item.key,
-          episode
-            ? {
-                title: episode.title,
-                ...(episode.airDate ? { premiereDate: episode.airDate } : {}),
-                ...(episode.rating !== null ? { communityRating: episode.rating } : {}),
-                details: { overview: episode.overview, ...(episode.stillUrl ? { stillPath: episode.stillUrl } : {}) },
-              }
-            : {},
-        )
-      }
-      refreshed += 1
-    } catch (error) {
-      if (error instanceof MetadataBusyError) throw error
-      failed += 1
-      console.warn(
-        JSON.stringify({
-          event: 'metadata.refresh.failed',
-          tmdbId: item.tmdbId,
-          errorClass: error instanceof Error ? error.name : 'UnknownError',
-        }),
-      )
-    }
-  }
-  if (items.length < REFRESH_BATCH_LIMIT && failed === 0) {
+  if (due < REFRESH_BATCH_LIMIT && failed === 0 && refreshed === due) {
     await updateMetadataPreferences(deps, { lastRefreshedAt: now.toISOString() })
   }
-  await warmCalendarSchedules(deps, now)
+  await removeUnreferencedItems(deps, now.getTime())
   return { refreshed, failed }
 }
 

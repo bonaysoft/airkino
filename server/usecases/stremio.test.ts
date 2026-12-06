@@ -21,8 +21,8 @@ import {
   StreamQueuedError,
   StremioFileNotFoundError,
 } from './stremio'
+import { memoryItemCards } from './testing/item-cards'
 import { registrationWith } from './testing/site-settings'
-import { memoryTitleSummaries } from './testing/title-summaries'
 
 const secret = '0123456789abcdef0123456789abcdef'
 const links = { play: 'https://airkino.test/stremio/t/play', live: 'https://airkino.test/stremio/t/live' }
@@ -114,7 +114,21 @@ function fixture(
         : {},
     ),
     mediaFilesRepo: { list: vi.fn(async () => ({ items: input.files ?? [], total: input.files?.length ?? 0 })) },
-    titleSummariesRepo: memoryTitleSummaries(),
+    // The title a stream search is for gets its item first, which keeps its card.
+    itemCards: memoryItemCards(
+      found
+        ? [
+            {
+              kind: found.kind,
+              id: found.tmdbId,
+              title: found.title,
+              originalTitle: found.title,
+              ...(found.year ? { releaseYear: found.year } : {}),
+            },
+          ]
+        : [],
+    ),
+    libraryCatalog: { knows: vi.fn(async () => true), describe: vi.fn(async () => ['title-item']) },
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
     mediaProvider: {

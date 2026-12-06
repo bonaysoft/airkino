@@ -1,21 +1,20 @@
 import { zValidator } from '@hono/zod-validator'
 import { calendarRangeDays } from '@server/domain/calendar'
 import { listCalendarEntries } from '@server/usecases/calendar'
-import { warmCalendarTitle } from '@server/usecases/calendar-schedules'
 import { listRecentLibraryTitles } from '@server/usecases/home'
 import {
   deleteLibraryState,
   type LibraryState,
   listLibrary,
   listLibraryStates,
+  savedReadingCard,
   saveLibraryState,
   setWatchedState,
 } from '@server/usecases/library'
 import { listLibraryTitles } from '@server/usecases/library-titles'
-import { fillSavedReadingCard } from '@server/usecases/reading-cards'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
 import { CALENDAR_MAX_RANGE_DAYS, LIBRARY_MARK_ORDERS, LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
-import type { Context, Hono } from 'hono'
+import type { Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
 import type { AppEnv } from './context'
@@ -74,15 +73,15 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
   // What the drive holds: every member browses the household's films and series.
   routes.get('/library/titles', zValidator('query', libraryTitlesQuerySchema), async (c) => {
     const query = c.req.valid('query')
-    const titles = await listLibraryTitles(c.get('deps'), query, { userId: c.get('user').id, language: query.language })
+    const titles = await listLibraryTitles(c.get('deps'), query)
     c.header('Cache-Control', 'private, no-store')
     return c.json(titles)
   })
 
   // The drive's newest additions for Home, with the episodes a series gained.
   routes.get('/library/recent-titles', zValidator('query', recentTitlesQuerySchema), async (c) => {
-    const { limit, language } = c.req.valid('query')
-    const titles = await listRecentLibraryTitles(c.get('deps'), limit, { userId: c.get('user').id, language })
+    const { limit } = c.req.valid('query')
+    const titles = await listRecentLibraryTitles(c.get('deps'), limit)
     c.header('Cache-Control', 'private, no-store')
     return c.json(titles)
   })
@@ -114,11 +113,7 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
       const input = { mediaKey, kind, ...c.req.valid('json') }
       const deps = c.get('deps')
       const userId = c.get('user').id
-      const options = {
-        language: input.language,
-        fillReadingCard: false as const,
-        readingPreview: input.readingPreview,
-      }
+      const options = { language: input.language, readingPreview: input.readingPreview }
       const row =
         input.status === 'watched'
           ? await setWatchedState(deps, userId, input, true, undefined, options)
@@ -126,21 +121,7 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
             (await saveLibraryState(deps, userId, input, undefined, options)))
 
       if (!row) return c.json({ error: 'Library item not found.' }, 404)
-
-      if ((row.kind === 'movie' || row.kind === 'tv') && row.tmdbId) {
-        scheduleBackground(c, () =>
-          warmCalendarTitle(deps, userId, {
-            mediaKey: row.mediaKey,
-            kind: row.kind as 'movie' | 'tv',
-            tmdbId: row.tmdbId as number,
-          }),
-        )
-      }
-
-      return c.json({
-        ...toLibraryStateResponse(row),
-        readingCard: await fillSavedReadingCard(deps, row, input.readingPreview),
-      })
+      return c.json({ ...toLibraryStateResponse(row), readingCard: await savedReadingCard(deps, row) })
     },
   )
 
@@ -153,14 +134,6 @@ export function registerLibraryRoutes(routes: Hono<AppEnv>) {
     if (!deleted) return c.json({ error: 'Library item not found.' }, 404)
     return c.json({ mediaKey, kind })
   })
-}
-
-function scheduleBackground(c: Context<AppEnv>, work: () => Promise<void>) {
-  try {
-    c.executionCtx.waitUntil(work())
-  } catch {
-    // No ExecutionContext when invoked directly without a Worker execution context.
-  }
 }
 
 function decodeRouteMediaKey(value: string): string {

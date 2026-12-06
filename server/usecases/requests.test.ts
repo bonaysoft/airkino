@@ -23,7 +23,6 @@ import {
   requestStage,
   withdrawRequest,
 } from './requests'
-import { memoryTitleSummaries } from './testing/title-summaries'
 
 const alice = { userId: 'alice', isAdmin: false }
 const bob = { userId: 'bob', isAdmin: false }
@@ -41,7 +40,6 @@ function createDeps() {
   const deps = {
     requestsRepo,
     libraryCatalog,
-    titleSummariesRepo: memoryTitleSummaries(),
     userSettings: createMemoryUserSettings(),
     siteSettings: createMemorySiteSettings(),
   } as unknown as Deps
@@ -132,7 +130,7 @@ describe('requests', () => {
 
   it('a user requests a film and sees it as pending; a second open request for it is refused [spec: requests/one-per-work]', async () => {
     const { deps } = createDeps()
-    const created = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' }, 'en-US')
+    const created = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' })
     expect(created).toMatchObject({
       requestedByUserId: 'alice',
       status: 'pending',

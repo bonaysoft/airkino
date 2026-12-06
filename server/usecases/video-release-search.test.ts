@@ -4,7 +4,7 @@ import { metadataPreferences } from '@server/usecases/testing/site-settings'
 import type { MetadataLanguage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { memoryTitleSummaries } from './testing/title-summaries'
+import { memoryItemCards } from './testing/item-cards'
 import { videoSearchPlan } from './video-release-search'
 
 const titles: Record<string, { title: string; originalTitle: string; releaseYear: string }> = {
@@ -20,7 +20,13 @@ function fixture(language: MetadataLanguage) {
     posterUrl: null,
   }))
   const deps = {
-    titleSummariesRepo: memoryTitleSummaries(),
+    // The title's item keeps its card in the instance's language.
+    itemCards: memoryItemCards(
+      [
+        { kind: 'movie' as const, id: 467244 },
+        { kind: 'tv' as const, id: 1 },
+      ].map((title) => ({ ...title, ...titles[language] })),
+    ),
     mediaSourcesRepo: { findEnabled: async () => null },
     siteSettings: createMemorySiteSettings({ metadata_preferences: metadataPreferences({ language }) }),
     userSettings: createMemoryUserSettings(),
@@ -52,11 +58,11 @@ describe('the search for a film or an episode', () => {
     expect(plan.summary.title).toBe('利益区域')
   })
 
-  it('searches an English instance once', async () => {
+  it('searches an English instance from its item alone', async () => {
     const { deps, summary } = fixture('en-US')
     const plan = await videoSearchPlan(deps, { kind: 'movie', tmdbId: 467244, imdbId: 'tt7160372' })
     expect(plan.inputs.map((input) => input.query)).toEqual(['The Zone of Interest 2023'])
-    expect(summary).toHaveBeenCalledTimes(1)
+    expect(summary).not.toHaveBeenCalled()
   })
 
   it('searches an episode, then its season pack, judging the pack per episode [spec: indexing/search-english-first]', async () => {

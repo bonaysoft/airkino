@@ -7,6 +7,7 @@ import type {
   CollectionsRebuild,
   CollectionsRepo,
   FetchedSubtitlesRepo,
+  ItemCardsRepo,
   LibraryCatalog,
   LibraryVideoItems,
   MediaFilesRepo,
@@ -51,6 +52,7 @@ export { createMemoryLibraryCatalog, type MemoryLibraryCatalog } from './testing
 export interface Library {
   libraryCatalog: LibraryCatalog
   libraryVideoItems: LibraryVideoItems
+  itemCards: ItemCardsRepo
   scannedFiles: ScannedFiles
   collectionsRebuild: CollectionsRebuild
   mediaFilesRepo: MediaFilesRepo

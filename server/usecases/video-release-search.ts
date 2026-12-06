@@ -9,8 +9,8 @@ import { uniqueStrings } from '@shared/indexer-search'
 import { seasonSearchToken } from '@shared/release-season'
 import type { MediaSearchItem } from '@shared/types'
 import type { Deps } from './deps'
+import { titleCard } from './item-cards'
 import type { IndexerSearchInput } from './ports'
-import { readTitleSummary } from './title-summaries'
 
 /** Release names use English titles, so English is searched whatever language the instance reads. */
 const SEARCH_LANGUAGE = 'en-US'
@@ -42,8 +42,8 @@ export async function videoSearchPlan(
   const source = await resolveSourceTarget(deps, 'tmdb')
   const english = englishSource(source)
   const [summary, englishSummary, imdbId] = await Promise.all([
-    readTitleSummary(deps, source, title),
-    english === source ? null : readTitleSummary(deps, english, title),
+    titleCard(deps, title),
+    english === source ? null : deps.mediaProvider.summary(english, title.kind, title.tmdbId),
     title.imdbId ?? deps.mediaProvider.imdbId(source, title.kind, title.tmdbId).catch(() => null),
   ])
   const searchTitles = uniqueStrings([englishSummary?.title ?? summary.title, summary.title])

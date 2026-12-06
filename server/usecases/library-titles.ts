@@ -6,14 +6,12 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import type { LibraryTitle, LibraryTitleKind, LibraryTitleSort, LibraryTitles } from '@shared/types'
 import type { Deps } from './deps'
 import type { IndexedTitle } from './ports'
-import { listTitleSummaries, summaryValue } from './title-summaries'
 
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 
 export async function listLibraryTitles(
   deps: Deps,
   input: { kind: LibraryTitleKind; genre?: string; sort: LibraryTitleSort },
-  reader?: { userId: string; language?: string },
 ): Promise<LibraryTitles> {
   const titles = (await deps.mediaFilesRepo.listTitles()).map((indexed) => ({
     indexed,
@@ -37,14 +35,6 @@ export async function listLibraryTitles(
     }))
     .sort((a, b) => order(a.sortable, b.sortable))
     .map(({ indexed, anime, kind }) => libraryTitle(indexed, kind, anime))
-  if (reader) {
-    const summaries = await listTitleSummaries(
-      deps,
-      items.flatMap(({ kind, id, media }) => (media ? [] : [{ kind, tmdbId: id }])),
-      reader,
-    )
-    for (const item of items) item.media ??= summaryValue(summaries.get(item.mediaKey)) ?? null
-  }
   return { items, genres }
 }
 

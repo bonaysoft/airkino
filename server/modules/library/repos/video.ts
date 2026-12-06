@@ -2,9 +2,9 @@
 // series' files are on its episodes, or on a season or the series when they could not be placed.
 import { jfMediaFiles, jfMediaItems, storages, unidentifiedFiles } from '@server/db/schema'
 import { readFileQuality } from '@server/domain/media-file'
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, max, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, max, or, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import { episodeKey, movieKey, PROVIDERS } from '../domain/item-keys'
+import { PROVIDERS } from '../domain/item-keys'
 import type {
   FileMediaInfo,
   IndexedTitle,
@@ -12,7 +12,6 @@ import type {
   LibraryVideoItems,
   MediaFileRecord,
   MediaFilesRepo,
-  StaleVideoItem,
 } from '../ports'
 import { LIBRARIES } from './catalog'
 import { chunks, type Db, externalIdOf, itemsByExternalIds, liveItem } from './jf'
@@ -236,47 +235,6 @@ export function createMediaFilesRepo(db: Db): MediaFilesRepo {
 
 export function createLibraryVideoItems(db: Db): LibraryVideoItems {
   return {
-    async listStale({ before, airingBefore }, limit) {
-      const series = alias(jfMediaItems, 'series_item')
-      const rows = await db
-        .select({
-          id: jfMediaItems.id,
-          type: jfMediaItems.type,
-          season: jfMediaItems.parentIndexNumber,
-          episode: jfMediaItems.indexNumber,
-          tmdbMovie: externalIdOf(jfMediaItems.id, PROVIDERS.tmdbMovie),
-          tmdbTv: externalIdOf(series.id, PROVIDERS.tmdbTv),
-        })
-        .from(jfMediaItems)
-        .leftJoin(series, eq(series.id, jfMediaItems.rootId))
-        .where(
-          and(
-            liveItem,
-            isNotNull(jfMediaItems.addedAt),
-            or(
-              eq(jfMediaItems.type, 'Movie'),
-              and(eq(jfMediaItems.type, 'Episode'), isNotNull(jfMediaItems.parentIndexNumber)),
-            ),
-            or(
-              isNull(jfMediaItems.refreshedAt),
-              lt(jfMediaItems.refreshedAt, before),
-              and(eq(series.status, 'Continuing'), lt(jfMediaItems.refreshedAt, airingBefore)),
-            ),
-          ),
-        )
-        .orderBy(sql`coalesce(${jfMediaItems.refreshedAt}, 0)`, asc(jfMediaItems.id))
-        .limit(limit)
-      return rows.flatMap((row): StaleVideoItem[] => {
-        if (row.type === 'Movie') {
-          const tmdbId = Number(row.tmdbMovie)
-          return tmdbId > 0 ? [{ key: movieKey(tmdbId), tmdbId, mediaType: 'movie' }] : []
-        }
-        const tmdbId = Number(row.tmdbTv)
-        if (!(tmdbId > 0) || row.season === null || row.episode === null) return []
-        return [{ key: episodeKey(tmdbId, row.season, row.episode), tmdbId, mediaType: 'series' }]
-      })
-    },
-
     async usage() {
       const bytes = await db
         .select({

@@ -12,7 +12,7 @@ import {
   requestKindOf,
 } from '@server/modules/requests'
 import { bookAuthorIdFromKey } from '@shared/book-address'
-import { getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
+import { getMediaKeyLibraryKind, musicRequestTarget } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import {
   type BookFormat,
@@ -26,7 +26,6 @@ import type { Deps } from './deps'
 import { requestedItem } from './media-kinds'
 import { notifyRequest } from './notifications'
 import type { RequestListGroup, RequestRecord } from './ports'
-import { warmTitleSummaries } from './title-summaries'
 
 export type { RequestActor } from '@server/modules/requests'
 export {
@@ -68,7 +67,6 @@ export async function createRequest(
   deps: Deps,
   actor: RequestActor,
   input: CreateRequestInput,
-  language?: string,
 ): Promise<RequestRecord> {
   requestKind(input.mediaKey)
   const named = requestedItem(input)
@@ -92,8 +90,6 @@ export async function createRequest(
     const open = await deps.requestsRepo.findOpen(itemId)
     throw new RequestAlreadyOpenError('This item has already been requested.', open?.id ?? null)
   }
-  const title = parseTmdbMediaKey(created.mediaKey)
-  if (title) warmTitleSummaries(deps, [title], { userId: actor.userId, language })
   if (created.status === 'pending') await notifyRequest(deps, 'request-pending', created)
   return created
 }

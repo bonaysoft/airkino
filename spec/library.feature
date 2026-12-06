@@ -45,16 +45,16 @@ Feature: Library
     And a file that ani.zip or TMDB cannot place is indexed without an episode number, as before
 
   @library/saved-list-from-instance @api
-  Scenario: The saved list shows every title from what the instance keeps
-    Given a member with many saved titles the instance has already read
-    When they open their saved films
+  Scenario: The saved list shows every title from its item's card
+    Given a member with many saved titles
+    When they open their saved films while AirMeta cannot be reached
     Then every poster and title shows from a single request
     And the metadata service is not asked
 
   @library/new-title-kept @usecase
   Scenario: A newly saved title is ready for every list
     When a member saves a title the instance has not read before
-    Then its card details are kept for later lists
+    Then its card is read once and kept on its item
     And later lists show it without asking the metadata service
 
   @library/scanned-in-web-library @api

@@ -25,8 +25,8 @@ import {
   settleRequestForDownload,
 } from './request-fulfilment'
 import { createRequest } from './requests'
+import { memoryItemCards } from './testing/item-cards'
 import { proSiteSettings } from './testing/site-settings'
-import { memoryTitleSummaries } from './testing/title-summaries'
 
 vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
@@ -251,7 +251,16 @@ function createDeps(
     userSettings: createMemoryUserSettings({
       trusted: { request_policy: { autoApprove: true, weeklyQuotas: NO_WEEKLY_QUOTAS } },
     }),
-    titleSummariesRepo: memoryTitleSummaries(),
+    // The items requests name, with their cards.
+    itemCards: memoryItemCards([
+      ...[1, 467244, 603].map((id) => ({
+        kind: 'movie' as const,
+        id,
+        title: 'The Zone of Interest',
+        releaseYear: '2023',
+      })),
+      { kind: 'tv', id: 95396, title: 'Severance', releaseYear: '2022' },
+    ]),
     mediaProvider: {
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
         id,
@@ -404,12 +413,12 @@ describe('automatic fulfilment', () => {
 
     const future = createDeps()
     await future.put(requestRecord())
-    vi.mocked(future.deps.mediaProvider.summary).mockResolvedValueOnce({
-      id: 1,
+    ;(future.deps.itemCards as ReturnType<typeof memoryItemCards>).put({
       kind: 'movie',
+      id: 467244,
       title: 'Avengers: Doomsday',
       releaseYear: '2027',
-    } as never)
+    })
     expect(await fulfilRequest(future.deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'not-released' })
 
     const offline = createDeps({

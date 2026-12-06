@@ -22,11 +22,11 @@ import {
   retryDownload,
   suspendDownload,
 } from '@server/usecases/downloads'
+import { titleCards } from '@server/usecases/item-cards'
 import { localDownloadSecret, prepareLocalDownload } from '@server/usecases/local-downloads'
 import { MusicDownloadError } from '@server/usecases/music-downloads'
 import type { DownloadRecord } from '@server/usecases/ports'
 import { RequestForbiddenError, RequestSeasonMismatchError, RequestStateConflictError } from '@server/usecases/requests'
-import { listTitleSummaries, summaryValue } from '@server/usecases/title-summaries'
 import { DOWNLOAD_STATUSES } from '@shared/downloads'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { Context, Hono } from 'hono'
@@ -59,7 +59,8 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
   routes.get('/downloads', async (c) => {
     const parsed = listSchema.safeParse(c.req.query())
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
-    const { include, language, ...pagination } = parsed.data
+    // `language` is accepted for older clients; a card is in the instance's language.
+    const { include, language: _language, ...pagination } = parsed.data
     const userId = c.get('principal').userId
     const deps = c.get('deps')
     const result = await listDownloads(deps, userId, pagination)
@@ -70,12 +71,12 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
             return title ? [title] : []
           })
         : []
-    const summaries = await listTitleSummaries(deps, titles, { userId, language })
+    const cards = await titleCards(deps, titles)
     setPageLinks(c, parsed.data, result.total)
     return c.json({
       items: await Promise.all(
         result.items.map(async (item) => {
-          const media = summaryValue(summaries.get(item.resourceKey))
+          const media = cards.get(item.resourceKey)
           return { ...(await representation(c, item)), ...(media && { media }) }
         }),
       ),

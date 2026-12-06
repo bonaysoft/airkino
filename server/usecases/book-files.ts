@@ -15,7 +15,6 @@ import type {
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookPlace } from './ports'
-import { listHeldReadingCards } from './reading-cards'
 
 export interface BookLibraryLinks {
   fileContent(fileId: string): string
@@ -27,17 +26,7 @@ export interface BookLibraryLinks {
 /** Every book the drive holds, newest addition first, with the member's progress in each format. */
 export async function listLibraryBooks(deps: Deps, userId: string): Promise<LibraryBook[]> {
   const rows = await deps.bookLibraryRepo.listFiles()
-  const books = groupBooks(rows, await placesOf(deps, userId, rows))
-  const records = await listHeldReadingCards(
-    deps,
-    books.map(({ mediaKey }) => mediaKey),
-  )
-  return books.map((book) => {
-    const card = records.get(book.mediaKey)?.card
-    if (card?.kind !== 'book') return book
-    const { title, authors, firstPublishYear, coverUrl, authorRefs, authorIds } = card
-    return { ...book, title, authors, firstPublishYear, coverUrl, authorRefs, authorIds }
-  })
+  return groupBooks(rows, await placesOf(deps, userId, rows))
 }
 
 /** A book the drive holds, with its files in reading and listening order; null when it holds none of it. */
@@ -130,6 +119,9 @@ function groupBooks(rows: BookLibraryFileRow[], places: Places): LibraryBook[] {
       mediaKey: book.bookKey,
       title: book.title,
       authors: book.authors,
+      ...(book.authorRefs
+        ? { authorRefs: book.authorRefs, authorIds: book.authorRefs.flatMap(({ id }) => (id ? [id] : [])) }
+        : {}),
       firstPublishYear: book.firstPublishYear,
       coverUrl: book.coverUrl,
       subjects: book.subjects,

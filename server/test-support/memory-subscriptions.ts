@@ -13,6 +13,11 @@ export function memorySubscriptions(admins: ReadonlySet<string> = new Set()) {
         .sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.createdAt - a.createdAt)
         .map(copy)
     },
+    async followedSubjectKeys(subjectKeys) {
+      return new Set(
+        subjectKeys.filter((key) => follows.some((item) => item.subjectKey === key && item.endedAt === null)),
+      )
+    },
     async listLive(subject, limit) {
       return follows.filter((item) => item.subject === subject && item.endedAt === null).slice(0, limit)
     },

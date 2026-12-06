@@ -11,16 +11,11 @@ import { type CreateRequestInput, createRequest, type RequestActor } from './req
  * work is marked on the member's own list, wanted for a film, series or book and liked for an
  * album or a song, unless they already marked it. An album or a song is read once, for both.
  */
-export async function requestItem(
-  deps: Deps,
-  actor: RequestActor,
-  input: CreateRequestInput,
-  language?: string,
-): Promise<RequestRecord> {
+export async function requestItem(deps: Deps, actor: RequestActor, input: CreateRequestInput): Promise<RequestRecord> {
   const target = musicRequestTarget(input.mediaKey)
   const album = target === 'album' ? await readMusicAlbum(deps, input.mediaKey) : null
   const song = target === 'song' ? await readMusicRecording(deps, input.mediaKey) : null
-  const created = await createRequest(deps, actor, input, language)
+  const created = await createRequest(deps, actor, input)
   try {
     await markRequested(deps, actor.userId, created, album, song)
   } catch (error) {

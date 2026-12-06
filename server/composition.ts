@@ -14,14 +14,11 @@ import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTraktGateway } from './adapters/providers/trakt'
-import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorPlaylistsRepo } from './adapters/repos/connector-playlists'
 import { createConnectorsRepo } from './adapters/repos/connectors'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
-import { createReadingCardsRepo } from './adapters/repos/reading-cards'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
-import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
@@ -105,10 +102,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       },
     },
     downloadSourceContent: downloadSourceContentGateway,
-    readingCardsRepo: createReadingCardsRepo(db),
-    titleSummariesRepo: createTitleSummariesRepo(db),
     defer,
-    calendarSchedulesRepo: createCalendarSchedulesRepo(db),
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
     connectorPlaylistsRepo: createConnectorPlaylistsRepo(db),

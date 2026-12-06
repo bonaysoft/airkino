@@ -7,7 +7,6 @@ import type { Platform } from '@server/modules/platform'
 import type { Storage } from '@server/modules/storage'
 import type { SubtitleSourceId } from '@shared/types'
 import type {
-  CalendarSchedulesRepo,
   ConnectorLoginAttemptsRepo,
   ConnectorPlaylistsRepo,
   ConnectorsRepo,
@@ -20,13 +19,11 @@ import type {
   LibraryEntryImporter,
   Licensing,
   MusicPlatform,
-  ReadingCardsRepo,
   RequestsRepo,
   StreamBuffer,
   SubscriptionsRepo,
   SubtitleProvider,
   SubtitleTranslator,
-  TitleSummariesRepo,
   TraktGateway,
   ZpanOAuth,
 } from './ports'
@@ -41,10 +38,7 @@ type StorageDeps = Pick<Storage, 'storedFileProxy'> & Partial<Omit<Storage, 'sto
 export interface Deps extends Platform, Identity, Metadata, Acquisition, Notifications, Library, StorageDeps {
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
-  readingCardsRepo?: ReadingCardsRepo
-  titleSummariesRepo: TitleSummariesRepo
   defer?: (work: () => Promise<void>) => void
-  calendarSchedulesRepo: CalendarSchedulesRepo
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo
   /** The playlists of members' music connectors, and which of them each member syncs. */

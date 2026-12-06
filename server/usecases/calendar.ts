@@ -1,133 +1,91 @@
+// The calendar reads the catalog (ADR 0024): a saved film's releases are dated on its item's card,
+// and the episodes of the series a member saved or follows are items with their air dates,
+// virtual until held, which the card refresher records. It reads nothing outside D1.
+
 import { buildCalendarEntries, episodeKey, type ScheduledTitle } from '@server/domain/calendar'
-import { addonRecords, isOn, resolveSourceTarget } from '@server/modules/metadata'
-import { parseTmdbMediaKey } from '@shared/media-key'
+import { isAnimation } from '@server/domain/library-title'
+import { seriesKey } from '@server/modules/library'
+import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarEntry, CalendarRange } from '@shared/types'
-import { type DeferCalendarRefresh, readCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
-import { readStoredTitleSummaries } from './title-summaries'
+import { imageUrl } from './library-titles'
 
 /** The most followed series one calendar reads. */
 const MAX_FOLLOWED_SERIES = 500
 
-interface CalendarTitle {
-  mediaKey: string
-  kind: 'movie' | 'tv'
-  tmdbId: number
-  /** Seasons followed; null in the set follows the whole series. */
-  followed: Set<number | null>
-}
-
 /**
- * The release and air dates of the user's saved films and series and the series they follow,
+ * The release and air dates of the member's saved films and series and the series they follow,
  * each marked with whether the library already holds it, or will fetch it once it airs.
  */
 export async function listCalendarEntries(
   deps: Deps,
   userId: string,
   input: CalendarRange & { language?: string },
-  defer?: DeferCalendarRefresh,
-  now = Date.now(),
 ): Promise<CalendarEntry[]> {
-  const titles = await calendarTitles(deps, userId)
-  if (titles.length === 0) return []
-
-  const source = await resolveSourceTarget(deps, 'tmdb', { userId, language: input.language })
-  const range = { from: input.from, to: input.to }
-  const schedules = await readCalendarSchedules(deps, source, titles, range, defer ?? deps.defer, now)
-  const inRange = ({ date }: { date: string }) => date >= range.from && date <= range.to
-  const airing = titles.flatMap((title) => {
-    const schedule = schedules.get(title.mediaKey)
-    if (!schedule) return []
-    const releases = schedule.releases.filter(inRange)
-    const episodes = schedule.episodes.filter(inRange)
-    return releases.length > 0 || episodes.length > 0
-      ? [{ ...title, schedule: { ...schedule, releases, episodes } }]
-      : []
-  })
-  if (airing.length === 0) return []
-
-  const movieIds = airing.filter((title) => title.kind === 'movie').map((title) => title.tmdbId)
-  const seriesIds = airing.filter((title) => title.kind === 'tv').map((title) => title.tmdbId)
-  const [movieFiles, episodeFiles, summaries] = await Promise.all([
-    movieIds.length > 0 ? deps.mediaFilesRepo.listByTitles('movie', movieIds) : Promise.resolve([]),
-    seriesIds.length > 0 ? deps.mediaFilesRepo.listByTitles('series', seriesIds) : Promise.resolve([]),
-    readStoredTitleSummaries(
-      deps,
-      source,
-      airing.map((title) => title.mediaKey),
-    ),
-  ])
-  const heldFilms = new Set(movieFiles.map((file) => file.tmdbId))
-  const heldEpisodes = new Map<number, Set<string>>()
-  for (const file of episodeFiles) {
-    if (file.seasonNumber === null || file.episodeNumber === null) continue
-    const held = heldEpisodes.get(file.tmdbId) ?? new Set<string>()
-    held.add(episodeKey(file.seasonNumber, file.episodeNumber))
-    heldEpisodes.set(file.tmdbId, held)
-  }
-
-  const scheduled = airing.map((title): Omit<ScheduledTitle, 'airTimes'> => {
-    const summary = summaries.get(title.mediaKey)
-    const schedule = summary
-      ? { ...title.schedule, title: summary.title, posterUrl: summary.posterUrl }
-      : title.schedule
-    return {
-      mediaKey: title.mediaKey,
-      kind: title.kind,
-      tmdbId: title.tmdbId,
-      schedule,
-      held: {
-        film: title.kind === 'movie' && heldFilms.has(title.tmdbId),
-        episodes: (title.kind === 'tv' && heldEpisodes.get(title.tmdbId)) || new Set(),
-      },
-      followed: title.followed.has(null)
-        ? 'all'
-        : new Set([...title.followed].filter((season): season is number => season !== null)),
-    }
-  })
-  return buildCalendarEntries(await withAirTimes(deps, scheduled), range)
-}
-
-/**
- * Uses the air times cached alongside each series' schedule when AirMeta serves TVmaze.
- */
-async function withAirTimes(deps: Deps, scheduled: Array<Omit<ScheduledTitle, 'airTimes'>>): Promise<ScheduledTitle[]> {
-  const none = new Map<string, string>()
-  const hasCachedTimes = scheduled.some(
-    (title) => title.schedule.airTimes && Object.keys(title.schedule.airTimes).length > 0,
-  )
-  const tvmazeAvailable = hasCachedTimes ? isOn('tvmaze', (await addonRecords(deps)).get('tvmaze'), true) : false
-  if (!tvmazeAvailable) return scheduled.map((title) => ({ ...title, airTimes: none }))
-  return scheduled.map((title) => ({
-    ...title,
-    airTimes: title.schedule.airTimes ? new Map(Object.entries(title.schedule.airTimes)) : none,
-  }))
-}
-
-/** Saved or watched films and series, then followed series, each title once. */
-async function calendarTitles(deps: Deps, userId: string): Promise<CalendarTitle[]> {
   const [marked, following] = await Promise.all([
     deps.memberStateRepo.listMarked(userId, { types: ['Movie', 'Series'], status: 'all' }, null),
     deps.subscriptionsRepo.listForUser(userId, 'series'),
   ])
-  const titles = new Map<string, CalendarTitle>()
-  for (const row of marked.rows) {
-    if (row.tmdbId === null) continue
-    const kind = row.type === 'Movie' ? 'movie' : 'tv'
-    titles.set(row.mediaKey, { mediaKey: row.mediaKey, kind, tmdbId: row.tmdbId, followed: new Set() })
-  }
+  const movieItemIds = marked.rows.filter((row) => row.type === 'Movie').map((row) => row.itemId)
+  const seriesItemIds = new Set(marked.rows.filter((row) => row.type === 'Series').map((row) => row.itemId))
+  const followed = new Set<string>()
   for (const follow of following.slice(0, MAX_FOLLOWED_SERIES)) {
-    const parsed = parseTmdbMediaKey(follow.subjectKey)
-    if (parsed?.kind !== 'tv' || follow.endedAt !== null) continue
-    const title = titles.get(follow.subjectKey) ?? {
-      mediaKey: follow.subjectKey,
-      kind: 'tv',
-      tmdbId: parsed.tmdbId,
-      followed: new Set(),
-    }
-    // A followed series follows every season (ADR 0022).
-    title.followed.add(null)
-    titles.set(follow.subjectKey, title)
+    const title = parseTmdbMediaKey(follow.subjectKey)
+    if (title?.kind !== 'tv' || follow.endedAt !== null) continue
+    const itemId = await deps.libraryCatalog.find(seriesKey(title.tmdbId))
+    if (!itemId) continue
+    seriesItemIds.add(itemId)
+    followed.add(itemId)
   }
-  return [...titles.values()]
+  if (movieItemIds.length === 0 && seriesItemIds.size === 0) return []
+
+  const records = await deps.itemCards.calendar({
+    movieItemIds,
+    seriesItemIds: [...seriesItemIds],
+    from: input.from,
+    to: input.to,
+  })
+  const titles = new Map<string, ScheduledTitle & { episodesHeld: Set<string> }>()
+  for (const record of records) {
+    const mediaKey = buildTmdbMediaKey(record.kind, record.tmdbId)
+    let title = titles.get(record.titleItemId)
+    if (!title) {
+      const episodesHeld = new Set<string>()
+      title = {
+        mediaKey,
+        kind: record.kind,
+        tmdbId: record.tmdbId,
+        schedule: {
+          title: record.title,
+          posterUrl: imageUrl(record.posterPath, 'w342'),
+          animation: record.kind === 'tv' && isAnimation(record.genres),
+          releases: [],
+          episodes: [],
+          externalIds: null,
+        },
+        held: { film: false, episodes: episodesHeld },
+        episodesHeld,
+        followed: followed.has(record.titleItemId) ? 'all' : new Set<number>(),
+        airTimes: new Map<string, string>(),
+      }
+      titles.set(record.titleItemId, title)
+    }
+    if (record.kind === 'movie') {
+      title.schedule.releases.push({ date: record.date, release: record.release ?? 'theatrical' })
+      title.held = { ...title.held, film: record.held }
+      continue
+    }
+    if (record.seasonNumber === null || record.episodeNumber === null) continue
+    title.schedule.episodes.push({
+      date: record.date,
+      seasonNumber: record.seasonNumber,
+      episodeNumber: record.episodeNumber,
+      episodeTitle: record.episodeTitle,
+      seasonFinale: record.seasonFinale,
+    })
+    const key = episodeKey(record.seasonNumber, record.episodeNumber)
+    if (record.held) title.episodesHeld.add(key)
+    if (record.airTime) (title.airTimes as Map<string, string>).set(key, record.airTime)
+  }
+  return buildCalendarEntries([...titles.values()], { from: input.from, to: input.to })
 }

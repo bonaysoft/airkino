@@ -96,7 +96,7 @@ describe('library resources', () => {
     expect(after.items).toEqual([])
   })
 
-  it('returns a fallback card on save and refills it after the last unsave', async () => {
+  it('saves a book with the card its page showed while the source is away, kept on its item', async () => {
     const cookie = await setupAdmin()
     const mediaKey = 'openlibrary:work:OL17267881W'
     const path = `/api/library/items/${encodeURIComponent(mediaKey)}`
@@ -113,12 +113,15 @@ describe('library resources', () => {
       readingCard: { kind: 'book', title: 'Original saved title', coverUrl: 'https://covers.test/book.jpg' },
     })
     expect((await request(path, { method: 'DELETE', cookie })).status).toBe(200)
-    const row = await env.DB.prepare('SELECT deleted_at FROM reading_cards WHERE media_key = ?').bind(mediaKey).first()
-    expect(row?.deleted_at).toEqual(expect.any(Number))
-    const again = await save('New saved title')
-    expect(await again.json()).toMatchObject({ readingCard: { title: 'New saved title' } })
+    // The item keeps its card; the refresher, not a page, reads it again.
+    const again = await save('Another page title')
+    expect(await again.json()).toMatchObject({ readingCard: { title: 'Original saved title' } })
     const states = await request('/api/library/states', { cookie })
-    expect(await states.json()).toMatchObject({ items: [{ readingCard: { title: 'New saved title' } }] })
+    expect(await states.json()).toMatchObject({ items: [{ readingCard: { title: 'Original saved title' } }] })
+    const refreshedAt = await env.DB.prepare(
+      `SELECT refreshed_at FROM jf_media_items WHERE type = 'Book' AND title = 'Original saved title'`,
+    ).first<{ refreshed_at: number | null }>()
+    expect(refreshedAt).toEqual({ refreshed_at: null })
   })
 
   it('rejects a media key that is not a library resource identity', async () => {

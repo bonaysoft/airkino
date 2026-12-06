@@ -5,7 +5,7 @@ import type { Deps } from './deps'
 import { managingUserId } from './downloads'
 import { getNodeTask, listNodeTasks } from './node-tasks'
 import type { OwnedDownloadRecord } from './ports'
-import { memoryTitleSummaries } from './testing/title-summaries'
+import { memoryItemCards } from './testing/item-cards'
 
 function record(overrides: Partial<OwnedDownloadRecord>): OwnedDownloadRecord {
   return {
@@ -229,17 +229,23 @@ describe('getNodeTask', () => {
   })
 
   it('names and pictures a download with no request by the title it was started for, as Stremio starts them [spec: downloads/started-title]', async () => {
-    const summary = vi.fn(async (_source: unknown, kind: string, id: number) => ({
-      title: kind === 'tv' ? '人生切割术' : '奥本海默',
-      releaseYear: kind === 'tv' ? '2022' : '2023',
-      posterUrl: `https://image.test/${id}.jpg`,
-    }))
+    const summary = vi.fn()
     const stremio = deps({
       requestsRepo: { listByDownloads: vi.fn(async () => []) },
       mediaSourcesRepo: { findEnabled: async () => null },
       metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
       mediaProvider: { summary },
-      titleSummariesRepo: memoryTitleSummaries(),
+      // The items a download started from Stremio makes, with their cards.
+      itemCards: memoryItemCards([
+        {
+          kind: 'movie',
+          id: 872585,
+          title: '奥本海默',
+          releaseYear: '2023',
+          posterUrl: 'https://image.test/872585.jpg',
+        },
+        { kind: 'tv', id: 95396, title: '人生切割术', releaseYear: '2022', posterUrl: 'https://image.test/95396.jpg' },
+      ]),
       siteSettings: createMemorySiteSettings(),
       downloaderHub: {
         getStreamLayout: vi.fn(async () => ({
@@ -263,7 +269,7 @@ describe('getNodeTask', () => {
       { title: '人生切割术', year: '2022', imageUrl: 'https://image.test/95396.jpg', seasonNumber: 2 },
       null,
     ])
-    expect(summary).toHaveBeenCalledTimes(2)
+    expect(summary).not.toHaveBeenCalled()
     // Its episode plays while it downloads, as a requested season's would.
     stremio.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ resourceKey: 'tmdb:tv:95396', spec: { title: 'Severance.S02E07.2160p' } as never }),

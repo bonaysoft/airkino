@@ -35,40 +35,38 @@ Feature: Calendar
     Then both films appear on their release dates with the correct library status
 
   @calendar/reuse-schedules @api
-  Scenario: Changing the calendar period reuses schedules and shows current availability
-    Given a member has opened the calendar for their saved films
+  Scenario: Changing the calendar period shows current availability without asking any source
+    Given a member has saved films whose release dates the instance keeps
     And the library acquires one of those films
     When the member switches to a period containing that film's release
-    Then the calendar shows the release as available without waiting for the metadata provider again
+    Then the calendar shows the release as available without reading any outside source
 
   @calendar/background-refresh @api
-  Scenario: The calendar stays available while a schedule is refreshed
-    Given a member has previously viewed a release whose schedule is due for a refresh
-    When they open its calendar period and the metadata source is slow
-    Then the last known release date is shown immediately
-    And the revised date is shown after the refresh completes
+  Scenario: The calendar shows while outside sources are away
+    Given a member whose saved films and followed series have dates the instance keeps
+    When AirMeta and TMDB cannot be reached
+    Then the calendar still shows every date it keeps, and the refresher reads them again later
 
   @calendar/unavailable-title @usecase
-  Scenario: A title the metadata provider cannot return does not break the calendar
-    Given a user whose library holds a title the metadata provider can no longer return
-    And other titles with release or air dates in the month
-    When they open the calendar for that month
-    Then the other titles appear on their dates and the unavailable title is left out
+  Scenario: A title the metadata provider cannot return does not break the others
+    Given the refresher reads several titles, one of which the provider can no longer return
+    When it runs
+    Then the other titles are read, and the failed one keeps its last known dates
 
   @calendar/status @usecase
   Scenario: Each date says whether it is in the library or will be fetched
-    Given a user who saved a film the library holds, and follows a season of a series they never saved
-    And the library holds one aired episode of that season
+    Given a user who saved a film the library holds, and follows a series they never saved
+    And the library holds one aired episode of that series
     When they open the calendar for the month
     Then the film's release and the held episode are marked as in the library
-    And the season's other episodes appear, marked as fetched once they air
+    And the series' other episodes appear, marked as fetched once they air
     And a title whose save mark they removed is not shown
 
-  @calendar/air-time @api
+  @calendar/air-time @usecase
   Scenario: An episode shows the time it airs
-    Given a user whose library holds a series with an episode airing this month, whose air time TVmaze knows
-    When they open the calendar
-    Then that episode shows the time it airs, in the user's own time zone
+    Given a followed series whose coming episodes' air times TVmaze knows
+    When the refresher reads the series
+    Then each coming episode keeps the time it airs, read in one TVmaze request for the series
 
   @calendar/air-time-unknown @usecase
   Scenario: An episode whose air time is unknown still appears on its date
@@ -77,34 +75,43 @@ Feature: Calendar
     Then the episode appears on its air date without a time
 
   @calendar/air-time-cached @usecase
-  Scenario: Cached schedules reuse TVmaze air times without calling TVmaze again
-    Given a user has opened the calendar for a series whose air times TVmaze knows
-    When they open another period in the same quarter
-    Then the cached episode air times are shown without calling TVmaze again
+  Scenario: Kept air times are shown without calling TVmaze
+    Given episodes whose air times the instance keeps
+    When a member opens the calendar
+    Then the times are shown without calling TVmaze
 
   @calendar/refresh-warm @usecase
-  Scenario: Scheduled metadata refresh warms calendar schedules ahead of page loads
-    Given a library with saved films and followed series
-    When the scheduled metadata refresh runs
-    Then their calendar schedules and air times are stored for the calendar to reuse
+  Scenario: The card refresher records the dates the calendar shows
+    Given saved films and followed or saved series
+    When the scheduled refresher reads them
+    Then each film keeps its release date, and each series its episodes around today, virtual until held
 
   @calendar/failed-title-backoff @usecase
-  Scenario: A title whose schedule could not be read is not asked for on every view
-    Given a title whose schedule the metadata provider could not return
-    When the calendar is opened again before its retry time
+  Scenario: A title whose card could not be read is not read again at once
+    Given a title the provider could not return
+    When the refresher runs again before its retry time
     Then the title is not read again
-    And the rest of the calendar shows as usual
 
-  @calendar/one-refresh @api
-  Scenario: Browsing many months refreshes each schedule once
-    Given a library whose schedules need refreshing
-    When a member opens several months in quick succession
-    Then each schedule is refreshed at most once
-    And every month shows what the instance already has without waiting
+  @calendar/one-refresh @usecase
+  Scenario: One refresher pass runs at a time
+    Given a refresher pass is running
+    When another pass starts
+    Then it reads nothing
 
-  @calendar/language-shared @usecase
-  Scenario: A schedule read once serves every language
-    Given a schedule read while browsing in one language
-    When another member opens the calendar in another language
-    Then the schedule is not read again
-    And titles show in that member's language
+  @calendar/language-shared @api
+  Scenario: Dates read once serve every member
+    Given the refresher read a followed series once
+    When members open their calendars
+    Then each sees the dates of their own titles without another read, in the instance's language
+
+  @calendar/release-types @api
+  Scenario: A film shows each kind of release on its date
+    Given a member saved a film whose theatrical, digital and physical release dates the instance keeps
+    When they open the calendar for the months of those dates
+    Then each release appears on its date, named by its kind
+
+  @calendar/season-finale @api
+  Scenario: A season's last episode is marked as the finale
+    Given a member follows a series whose season ends this month
+    When they open the calendar
+    Then the season's last episode is marked as the finale
