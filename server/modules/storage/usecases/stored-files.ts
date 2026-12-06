@@ -1,6 +1,13 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
 import type { StorageKind } from '@shared/types'
-import type { StorageConfig, StorageDeps, StorageGateway, StoredFileAccess, StoredFileAccessCache } from '../ports'
+import type {
+  StorageConfig,
+  StorageDeps,
+  StorageGateway,
+  StoredFileAccess,
+  StoredFileAccessCache,
+  StoredFileProxy,
+} from '../ports'
 import { resolveStorageConfig } from './storages'
 
 /** What opening a stored file reads. */
@@ -71,4 +78,46 @@ export function requireStorageGateway(deps: StoredFileDeps, kind: StorageConfig[
   const gateway = deps.storageGateways?.[kind]
   if (!gateway) throw new ResourceUnavailableError('Storage gateway is not configured.')
   return gateway
+}
+
+/** An archived file opened for a player: a short-lived link, or its bytes read through the Worker. */
+export type ArchivedFileStream =
+  | { kind: 'redirect'; location: string }
+  /** An archived file on a storage without links, read through the Worker. */
+  | { kind: 'proxied'; response: Response }
+
+/** Why an archived file could not be opened. */
+export class ArchivedFileError extends Error {
+  constructor(
+    readonly reason: 'file-not-found' | 'link-unsupported',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ArchivedFileError'
+  }
+}
+
+/**
+ * Opens an archived file for a player: a redirect to a short-lived link from its
+ * storage, or, for a storage without links (Google Drive), its bytes through the Worker.
+ */
+export async function openArchivedFile(
+  deps: StorageDeps & { storedFileProxy: StoredFileProxy },
+  credentialsSecret: string,
+  input: { storageId: string; objectKey: string; range?: string; method: 'GET' | 'HEAD' },
+): Promise<ArchivedFileStream> {
+  const access = await openStoredFile(deps, credentialsSecret, {
+    storageId: input.storageId,
+    objectKey: input.objectKey,
+    located: false,
+  })
+  if (access.kind === 'missing') {
+    throw new ArchivedFileError('file-not-found', 'The archived file is no longer in its storage.')
+  }
+  if (access.kind === 'unsupported') {
+    throw new ArchivedFileError('link-unsupported', 'The storage cannot hand out a playback link.')
+  }
+  if (access.kind === 'redirect') return { kind: 'redirect', location: access.location }
+  const response = await deps.storedFileProxy.fetch(access.request, { method: input.method, range: input.range })
+  return { kind: 'proxied', response }
 }

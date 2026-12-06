@@ -1,4 +1,5 @@
 import { MetadataBusyError } from '@server/kernel/errors'
+import { refreshItemCards, removeUnreferencedItems } from '@server/modules/library'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from '@server/modules/metadata'
 import {
   ADDON_NAMES,
@@ -27,7 +28,6 @@ import type {
 } from '@shared/types'
 import { getBook } from './books'
 import type { Deps } from './deps'
-import { refreshItemCards, removeUnreferencedItems } from './item-refresh'
 import { readMusicChart } from './music-charts'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry

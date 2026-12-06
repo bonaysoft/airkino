@@ -2,27 +2,6 @@
 // member's state on items, lists, the storage scans that file what a storage holds and the files
 // they could not identify, the storages' usage, subtitles and annotations. It is the only module
 // that touches airfin-core's jf_ tables.
-import type {
-  BookAnnotationsRepo,
-  BookLibraryRepo,
-  CollectionsRebuild,
-  CollectionsRepo,
-  FetchedSubtitlesRepo,
-  ItemCardsRepo,
-  LibraryCatalog,
-  LibraryVideoItems,
-  MediaFilesRepo,
-  MediaSegmentsGateway,
-  MemberStateRepo,
-  MusicLibraryRepo,
-  PlaylistsRepo,
-  PlayStateRepo,
-  ScannedFiles,
-  SongListsRepo,
-  SongsRepo,
-  SubtitlesRepo,
-  UnidentifiedFilesRepo,
-} from './ports'
 
 export {
   albumKey,
@@ -47,34 +26,62 @@ export {
   songKey,
 } from './domain/item-keys'
 export { likedSongsListId } from './domain/liked-songs'
+export { bookLibraryLinks } from './http/book-library'
+export type { LibraryEnv } from './http/env'
+export { playTicketSecret } from './http/media-files'
+export { musicLibraryLinks } from './http/music-library'
+export {
+  bookLibraryRoutes,
+  collectionRoutes,
+  libraryRoutes,
+  mediaFileRoutes,
+  musicLibraryRoutes,
+  playbackRoutes,
+  playlistRoutes,
+  publicPlayRoutes,
+  subtitleRoutes,
+} from './http/routes'
 export { storageScanRoutes } from './http/storage-scans'
 export type * from './ports'
+export { SubtitleQuotaError } from './ports'
 export { createMemoryLibraryCatalog, type MemoryLibraryCatalog } from './testing'
+export { getLibraryBook, listLibraryBooks } from './usecases/book-files'
+export { reconcileCollections } from './usecases/collections'
+export type { ItemKeepers, LibraryDeps, LibraryMediaKinds, UnfiledUploads } from './usecases/deps'
 export { type FilingDeps, fileStoredObject, type StorageScanDeps } from './usecases/files'
+export {
+  describeTitleSoon,
+  followedSeriesItem,
+  followSeries,
+  refreshItemCards,
+  removeUnreferencedItems,
+} from './usecases/item-refresh'
 export * from './usecases/kinds'
+export {
+  backfillLibraryFiles,
+  fileArchivedFile,
+  fileCompletedUpload,
+  storedFilePlayback,
+} from './usecases/library-files'
+export { saveLibraryState, setWatchedState } from './usecases/member-state'
+export { backfillMusicArtwork, type MusicLibraryLinks } from './usecases/music-files'
+export { type MusicLibraryPageState, readMusicLibraryState } from './usecases/music-page-state'
+export {
+  deleteSongList,
+  LIKED_SONGS,
+  type ListSource,
+  listSongLists,
+  readSongList,
+  removeFavoriteSong,
+  type ServiceSong,
+  type SongFetchState,
+  setFavoriteSong,
+  songInput,
+  songItem,
+  songListSummary,
+  songListTrack,
+} from './usecases/song-lists'
 export { runStorageScanJob, type StorageScanRecord } from './usecases/storage-scans'
 export { storageUsage } from './usecases/storage-usage'
+export { searchSubtitles, updateSubtitlePreferences } from './usecases/subtitles'
 export { imageUrl, mediaCard, type TitleRef, titleCard, titleCards } from './usecases/title-cards'
-
-/** What the library module gives the rest of the server. */
-export interface Library {
-  libraryCatalog: LibraryCatalog
-  libraryVideoItems: LibraryVideoItems
-  itemCards: ItemCardsRepo
-  scannedFiles: ScannedFiles
-  collectionsRebuild: CollectionsRebuild
-  mediaFilesRepo: MediaFilesRepo
-  musicLibraryRepo: MusicLibraryRepo
-  bookLibraryRepo: BookLibraryRepo
-  bookAnnotationsRepo: BookAnnotationsRepo
-  playStateRepo: PlayStateRepo
-  memberStateRepo: MemberStateRepo
-  songsRepo: SongsRepo
-  songListsRepo: SongListsRepo
-  playlistsRepo: PlaylistsRepo
-  collectionsRepo: CollectionsRepo
-  mediaSegments: MediaSegmentsGateway
-  subtitlesRepo: SubtitlesRepo
-  fetchedSubtitlesRepo: FetchedSubtitlesRepo
-  unidentifiedFilesRepo: UnidentifiedFilesRepo
-}

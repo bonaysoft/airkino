@@ -1,6 +1,5 @@
-import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
-import type { SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
-import type { ImportListProvider, LiveEvent, RequestListGroup, SubtitleSourceId } from '@shared/types'
+import type { TmdbTitleRef } from '@server/modules/metadata'
+import type { ImportListProvider, LiveEvent, RequestListGroup } from '@shared/types'
 
 export type {
   AdminDownloadFilter,
@@ -128,65 +127,6 @@ export interface LiveEventsGateway {
   publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
 }
 
-// ─── Play state (the built-in Jellyfin server's, shared with every Jellyfin client) ───
-
-export interface SubtitleQuery {
-  kind: 'movie' | 'episode'
-  tmdbId: number
-  imdbId: string | null
-  title: string | null
-  originalTitle: string | null
-  year: number | null
-  seasonNumber: number | null
-  episodeNumber: number | null
-  /** The library file's name, its release. */
-  fileName: string
-}
-
-export interface SubtitleCandidate extends SubtitleCandidateInfo {
-  source: SubtitleSourceId
-  /** The site's id for the subtitle file. */
-  ref: string
-  /** For a season pack: the episode to take from it, as S01E02. */
-  episodeTag: string | null
-}
-
-/** A subtitle site. Each method throws SubtitleQuotaError when the site's quota is used up. */
-export interface SubtitleProvider {
-  search(credentials: SubtitleSourceCredentials, query: SubtitleQuery): Promise<SubtitleCandidate[]>
-  /** The subtitle file itself: its name (for the format) and bytes. */
-  download(
-    credentials: SubtitleSourceCredentials,
-    candidate: SubtitleCandidate,
-  ): Promise<{ fileName: string; bytes: Uint8Array }>
-}
-
-export class SubtitleQuotaError extends Error {
-  constructor(
-    message: string,
-    public readonly resetAt: string | null,
-  ) {
-    super(message)
-    this.name = 'SubtitleQuotaError'
-  }
-}
-
-export interface SubtitleTranslationConfig {
-  baseUrl: string
-  apiKey: string
-  model: string
-}
-
-/** An OpenAI-compatible chat API that translates subtitle lines. */
-export interface SubtitleTranslator {
-  /** The lines in the target language, one for each line given. */
-  translate(
-    config: SubtitleTranslationConfig,
-    lines: readonly string[],
-    target: 'zh-Hans' | 'zh-Hant',
-  ): Promise<string[]>
-}
-
 /** One title of a fetched list, as the list's site identifies it. */
 export type ImportListEntry = ({ type: 'tmdb' } & TmdbTitleRef) | { type: 'letterboxd'; slug: string }
 
@@ -285,13 +225,19 @@ export type {
   SongRecord,
   SongsRepo,
   StorageScanFileRecord,
+  SubtitleCandidate,
   SubtitleCoverageCounts,
+  SubtitleProvider,
+  SubtitleQuery,
   SubtitleRecord,
   SubtitleSearchState,
   SubtitleSearchTarget,
   SubtitlesRepo,
+  SubtitleTranslationConfig,
+  SubtitleTranslator,
   UnidentifiedFilesRepo,
 } from '@server/modules/library'
+export { SubtitleQuotaError } from '@server/modules/library'
 export type {
   CreateMultipartUploadInput,
   CreateMultipartUploadResult,

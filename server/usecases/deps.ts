@@ -1,6 +1,6 @@
 import type { Acquisition, DownloadEvents, DownloadRequests } from '@server/modules/acquisition'
 import type { Identity } from '@server/modules/identity'
-import type { Library } from '@server/modules/library'
+import type { ItemKeepers, Library, UnfiledUploads } from '@server/modules/library'
 import type { Metadata } from '@server/modules/metadata'
 import type { Notifications } from '@server/modules/notifications'
 import type { EditionUsage, Platform } from '@server/modules/platform'
@@ -65,4 +65,8 @@ export interface Deps
   downloadRequests: DownloadRequests
   /** What the requests module and the library do when a download completes, fails or archives a file. */
   downloadEvents: DownloadEvents
+  /** What keeps an item the library would sweep: the subscriptions. */
+  itemKeepers: ItemKeepers
+  /** The uploads the library files: acquisition's. */
+  unfiledUploads?: UnfiledUploads
 }

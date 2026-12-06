@@ -5,7 +5,14 @@
 
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { artistKey, authorKey, type CatalogKey, titleCard } from '@server/modules/library'
+import {
+  artistKey,
+  authorKey,
+  type CatalogKey,
+  followedSeriesItem,
+  followSeries,
+  titleCard,
+} from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type { SubscriptionRecord } from '@server/modules/subscriptions'
 import { bookAuthorIdFromKey, parseBookAuthorId } from '@shared/book-address'
@@ -19,7 +26,6 @@ import type {
 } from '@shared/types'
 import { getBookAuthor } from './book-authors'
 import type { Deps } from './deps'
-import { followedSeriesItem, followSeries } from './item-refresh'
 import { getMusicArtistPage } from './music-artist'
 
 /** The follow cannot be made as asked: not a followable subject, or a setting it does not take. */

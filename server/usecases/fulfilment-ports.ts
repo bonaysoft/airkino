@@ -3,6 +3,7 @@
 // fetch for and tells `downloadEvents` what became of a download, and `composition.ts` wires both
 // to the requests' use cases here (and a file a download archived to the library's filing).
 import { type DownloadEvents, type DownloadRequests, RequestRefusedDownloadError } from '@server/modules/acquisition'
+import { fileCompletedUpload } from '@server/modules/library'
 import {
   RequestForbiddenError,
   RequestSeasonMismatchError,
@@ -10,7 +11,6 @@ import {
   releaseGrade,
 } from '@server/modules/requests'
 import type { Deps } from './deps'
-import { fileCompletedUpload } from './library-files'
 import { notifyDownloadFailed } from './notifications'
 import { settleRequestForDownload } from './request-fulfilment'
 import { assertRequestFulfillable } from './requests'

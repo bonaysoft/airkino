@@ -1,6 +1,6 @@
+import { saveLibraryState } from '@server/modules/library'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { saveLibraryState } from './library'
 import type { RequestRecord } from './ports'
 import { requestItem } from './request-items'
 import { createRequest } from './requests'
@@ -13,7 +13,10 @@ vi.mock('./requests', async (actual) => ({
     mediaKey: input.mediaKey,
   })),
 }))
-vi.mock('./library', () => ({ saveLibraryState: vi.fn(async () => ({})) }))
+vi.mock('@server/modules/library', async (original) => ({
+  ...(await original<typeof import('@server/modules/library')>()),
+  saveLibraryState: vi.fn(async () => ({})),
+}))
 
 const member = { userId: 'member', isAdmin: false }
 const mbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'

@@ -4,7 +4,6 @@ import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
 import { CLOUD_ORIGIN, createCloud, signInstanceProof } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
-import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createLiveHubGateway } from './adapters/gateways/live-hub'
 import { createCloudflareMailer } from './adapters/gateways/mailer'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
@@ -21,7 +20,7 @@ import { validateConnectorCredentialsSecret } from './domain/connector-credentia
 import type { Env, RawEnv } from './env'
 import { createAcquisition } from './modules/acquisition/wiring'
 import { createIdentity } from './modules/identity/wiring'
-import { createLibrary } from './modules/library/wiring'
+import { createJellyfinAuth, createJellyfinStorageRegistry, createLibrary } from './modules/library/wiring'
 import { resolveSourceTarget } from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
 import type { NotificationDeliveryMessage } from './modules/notifications'
@@ -86,6 +85,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const acquisition = createAcquisition(db, env.DOWNLOADER_HUB)
   const library = createLibrary(db, metadataTransport.fetch)
   const { requestsRepo } = createRequests(db, library.libraryCatalog)
+  const subscriptions = createSubscriptions(db)
   const deps: Deps = {
     ...platform,
     jobsRepo: withLiveJobs(platform.jobsRepo, live),
@@ -133,7 +133,9 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     ...createStorage(db, secretSealer),
     zpanOAuth: createZpanOAuth(),
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
-    ...createSubscriptions(db),
+    ...subscriptions,
+    itemKeepers: subscriptions.subscriptionsRepo,
+    unfiledUploads: acquisition.downloadUploadsRepo,
     libraryImporters: { douban: doubanLibraryImporter },
     importListFetcher: createImportListFetcher(),
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,

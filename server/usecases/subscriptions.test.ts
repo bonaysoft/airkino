@@ -40,7 +40,10 @@ const seriesItem = vi.hoisted(() => ({
   }),
   followedSeriesItem: vi.fn(),
 }))
-vi.mock('./item-refresh', () => seriesItem)
+vi.mock('@server/modules/library', async (original) => ({
+  ...(await original<typeof import('@server/modules/library')>()),
+  ...seriesItem,
+}))
 const artistPage = vi.hoisted(() =>
   vi.fn(async () => ({ name: 'Radiohead', photoUrl: 'https://img.test/radiohead.jpg' })),
 )

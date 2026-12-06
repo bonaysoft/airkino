@@ -4,11 +4,10 @@
 
 import { buildCalendarEntries, episodeKey, type ScheduledTitle } from '@server/domain/calendar'
 import { isAnimation } from '@server/domain/library-title'
-import { seriesKey } from '@server/modules/library'
+import { imageUrl, seriesKey } from '@server/modules/library'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarEntry, CalendarRange } from '@shared/types'
 import type { Deps } from './deps'
-import { imageUrl } from './library-titles'
 
 /** The most followed series one calendar reads. */
 const MAX_FOLLOWED_SERIES = 500

@@ -10,8 +10,8 @@ const music = testMediaKinds.music
 
 afterEach(() => vi.restoreAllMocks())
 
-vi.mock('@server/modules/metadata', async (original) => ({
-  ...(await original<typeof import('@server/modules/metadata')>()),
+vi.mock('@server/modules/metadata/usecases/sources', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata/usecases/sources')>()),
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 

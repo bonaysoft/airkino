@@ -25,6 +25,7 @@ export {
   noteMetadataBusy,
   whileMetadataIdle,
 } from './usecases/cooldown'
+export { type MusicReadDeps, readMusicAlbum, readMusicRecording } from './usecases/music-details'
 export { askOnce } from './usecases/musicbrainz-busy'
 export {
   getAppRuntimeConfig,

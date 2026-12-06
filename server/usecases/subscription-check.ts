@@ -5,6 +5,7 @@
 
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
+import { saveLibraryState, setWatchedState } from '@server/modules/library'
 import { notify } from '@server/modules/notifications'
 import { type RequestTarget, requestedItem } from '@server/modules/requests'
 import {
@@ -20,7 +21,6 @@ import type {
   SubscriptionSubject,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { saveLibraryState, setWatchedState } from './library'
 import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
 import {
   type SourceRead,

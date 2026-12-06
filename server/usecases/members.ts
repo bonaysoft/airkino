@@ -1,6 +1,7 @@
 import { monthStart } from '@server/domain/request-quota'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { changeMemberRole, type MemberRecord } from '@server/modules/identity'
+import { imageUrl } from '@server/modules/library'
 import { assertProFeature } from '@server/modules/platform'
 import type { RequestPolicy } from '@shared/settings'
 import {
@@ -12,7 +13,6 @@ import {
   type WeeklyQuotas,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { imageUrl } from './library-titles'
 
 // Admin › Users shows each member beside their requests and what they are watching, so these
 // views are composed here; the members themselves belong to the identity module.
