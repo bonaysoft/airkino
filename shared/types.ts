@@ -421,7 +421,41 @@ export interface MusicAlbumOverview extends MusicAlbumSearchItem {
   preferredEditionKey: string | null
 }
 
-/** A MusicBrainz artist with their albums and EPs, newest first. */
+/** A release group of an artist's discography. */
+export interface MusicArtistRelease extends MusicAlbumSearchItem {
+  /** An unverified Cover Art Archive cover to try when `coverArt` has none. */
+  fallbackImageUrl?: string | null
+  /** Another artist leads the release: the artist appears on it. */
+  appearance: boolean
+  /** ListenBrainz's all-time listens, or null when it has not counted the release. */
+  listenCount: number | null
+}
+
+/** A band of a musician, or a member of a band, as MusicBrainz relates them. */
+export interface MusicArtistLink {
+  mediaKey: string
+  mbid: string
+  name: string
+  beginYear: number | null
+  endYear: number | null
+  ended: boolean
+}
+
+/** One of an artist's most listened songs, as ListenBrainz ranks them. */
+export interface MusicArtistTopTrack {
+  /** `musicbrainz:recording:<mbid>`. */
+  mediaKey: string
+  title: string
+  artist: string
+  durationMs: number | null
+  listenCount: number
+  /** The release ListenBrainz counted the listens on. */
+  albumTitle: string | null
+  coverUrl: string | null
+  thumbnailUrl: string | null
+}
+
+/** A MusicBrainz artist with their whole official discography, newest first. */
 export interface MusicArtistDetails {
   mediaKey: string
   mbid: string
@@ -432,7 +466,18 @@ export interface MusicArtistDetails {
   beginYear: string | null
   endYear: string | null
   genres: string[]
-  albums: (MusicAlbumSearchItem & { fallbackImageUrl?: string | null })[]
+  /** Every official release group: albums, singles and EPs, compilations, live, soundtracks, remixes and appearances. */
+  albums: MusicArtistRelease[]
+  /** Up to six of the artist's own studio albums, most listened first. */
+  essentialAlbums?: MusicArtistRelease[]
+  /** The artist's most listened songs, in listen order. */
+  topTracks?: MusicArtistTopTrack[]
+  /** A band's members. */
+  members?: MusicArtistLink[]
+  /** The bands a musician plays in. */
+  groups?: MusicArtistLink[]
+  /** ListenBrainz's all-time totals for the artist. */
+  listens?: { listenCount: number; listenerCount: number | null } | null
   /** Deezer's photo of the artist, when Deezer knows them. */
   photoUrl: string | null
   /** A wide photo of the artist from fanart.tv, for the top of the page. */

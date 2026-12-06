@@ -1,4 +1,12 @@
-import type { LibraryTrack, MusicAlbumDetails, MusicArtistDetails, MusicPageState, RequestSummary } from '@shared/types'
+import { artistReleaseKind, isStudioAlbumOrEp } from '@shared/music-releases'
+import type {
+  LibraryTrack,
+  MusicAlbumDetails,
+  MusicArtistDetails,
+  MusicArtistLink,
+  MusicPageState,
+  RequestSummary,
+} from '@shared/types'
 import { Clock3, Download, Ellipsis, ExternalLink, Heart, Play, Search, Shuffle, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -8,6 +16,7 @@ import { FollowControl } from '@/components/follows/follow-control'
 import { AlbumReleaseDialog } from '@/components/music/album-release-dialog'
 import { ArtistDiscography, type DiscographyEntry } from '@/components/music/artist-discography'
 import { ArtistRequestDialog } from '@/components/music/artist-request-dialog'
+import { ArtistTopSongs } from '@/components/music/artist-top-songs'
 import { AlbumCard, AlbumCover, ArtistCard, TrackRow, TrackTableHead } from '@/components/music/music-chrome'
 import {
   albumPath,
@@ -505,11 +514,12 @@ function MoreByArtist({
 }
 
 /**
- * An artist (in album.html's system): who they are, their albums in the drive, and the rest of
- * their albums and EPs from MusicBrainz to get.
+ * An artist (in album.html's system): who they are, with their band's members or the bands they
+ * play in, their most listened songs, their essential albums, then their whole discography by
+ * kind, each release held in the drive or there to get.
  */
 export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const details = useMusicArtist(key)
   const artist = details.data ?? null
   const state = useMusicPageState(artist?.mediaKey ?? null, key).data ?? null
@@ -517,12 +527,14 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const saved = useSavedAlbums(state)
   const playAlbum = usePlayAlbum()
   const mine = state?.artistAlbums ?? []
-  const entries = discographyEntries(artist?.albums ?? [], mine, state?.albumRequests ?? [])
+  const entries = discographyEntries(artist?.albums ?? [], mine, state?.albumRequests ?? [], t)
+  // A request for the artist's albums offers their own studio albums and EPs, as following them counts.
+  const albumEntries = entries.filter((entry) => entry.studio)
   const { requestItem } = useRequestComposer()
   const [requesting, setRequesting] = useState(false)
   const [choosing, setChoosing] = useState<DiscographyEntry | null>(null)
   const { isAdmin } = useAuth()
-  const missing = entries.filter((entry) => !entry.held && !entry.request).length
+  const missing = albumEntries.filter((entry) => !entry.held && !entry.request).length
 
   if (details.isPending) return <AlbumSkeleton />
   if (!artist) {
@@ -541,6 +553,12 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
     artist.country,
     artist.beginYear ? `${artist.beginYear}–${artist.endYear ?? ''}` : null,
     artist.genres.slice(0, 3).join(' / ') || null,
+    artist.listens?.listenerCount
+      ? t('musicArtistListeners', {
+          count: artist.listens.listenerCount,
+          formatted: new Intl.NumberFormat(i18n.language).format(artist.listens.listenerCount),
+        })
+      : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -565,6 +583,8 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
           </h1>
           {artist.disambiguation ? <div className="mt-3 text-[15px] text-ink-2">{artist.disambiguation}</div> : null}
           <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">{facts}</div>
+          <ArtistLinks label={t('musicMembers')} artists={artist.members ?? []} />
+          <ArtistLinks label={t('musicMemberOf')} artists={artist.groups ?? []} />
           {artist.biography ? (
             <TextExcerpt
               text={artist.biography.summary}
@@ -606,6 +626,8 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
           </div>
         </div>
       </div>
+      <ArtistTopSongs songs={artist.topTracks ?? []} held={state?.tracks ?? []} />
+      <EssentialAlbums albums={artist.essentialAlbums ?? []} held={mine} />
       <ArtistDiscography
         entries={entries}
         liked={(mediaKey) => saved.has(mediaKey)}
@@ -640,7 +662,7 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
         open={requesting}
         artist={{ mediaKey: key, name: artist.name, photoUrl: portrait }}
         following={state?.follow?.mode ?? null}
-        entries={entries}
+        entries={albumEntries}
         onClose={() => setRequesting(false)}
       />
     </div>
@@ -648,13 +670,14 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
 }
 
 /**
- * The artist's albums and EPs with where the library stands on each, newest first: what
- * MusicBrainz lists, and the albums the library holds that it does not.
+ * The artist's releases with where the library stands on each, newest first: what MusicBrainz
+ * lists, and the albums the library holds that it does not.
  */
 function discographyEntries(
   albums: MusicArtistDetails['albums'],
   held: MusicPageState['artistAlbums'],
   requests: MusicPageState['albumRequests'],
+  t: (key: string) => string,
 ): DiscographyEntry[] {
   const holding = new Map(held.map((album) => [album.mediaKey, album]))
   const requested = new Map(requests.map((request) => [request.mediaKey, request]))
@@ -664,7 +687,9 @@ function discographyEntries(
       mediaKey: album.mediaKey,
       title: album.title,
       year: album.releaseYear,
-      isEp: album.primaryType === 'EP',
+      kind: artistReleaseKind(album),
+      label: releaseLabel(album, t),
+      studio: isStudioAlbumOrEp(album),
       coverUrl: holding.get(album.mediaKey)?.coverUrl ?? album.coverArt.frontThumbnailUrl,
       fallbackCoverUrl: album.fallbackImageUrl ?? null,
       held: holding.has(album.mediaKey),
@@ -678,7 +703,9 @@ function discographyEntries(
         mediaKey: album.mediaKey,
         title: album.title,
         year: album.releaseYear,
-        isEp: false,
+        kind: 'album' as const,
+        label: null,
+        studio: true,
         coverUrl: album.coverUrl,
         fallbackCoverUrl: null,
         held: true,
@@ -688,6 +715,67 @@ function discographyEntries(
       })),
   ]
   return entries.sort((a, b) => (b.year ?? '').localeCompare(a.year ?? ''))
+}
+
+/** What a release's section leaves unsaid: EP or Single among singles and EPs, the lead artist of an appearance. */
+function releaseLabel(album: MusicArtistDetails['albums'][number], t: (key: string) => string): string | null {
+  const kind = artistReleaseKind(album)
+  if (kind === 'appears-on') return album.artist
+  if (kind !== 'single-ep') return null
+  return album.primaryType?.toLowerCase() === 'ep' ? 'EP' : t('musicTypeSingle')
+}
+
+/** A band's members, or the bands a musician plays in, each opening their artist page. */
+function ArtistLinks({ label, artists }: { label: string; artists: MusicArtistLink[] }) {
+  if (artists.length === 0) return null
+  return (
+    <p className="mt-2 text-[14px] text-ink-2">
+      <span className="text-ink-3">{label} </span>
+      {artists.map((artist, index) => (
+        <span key={artist.mbid}>
+          {index > 0 ? ', ' : null}
+          <Link to={artistPath(artist.mediaKey)} className="font-semibold text-ink hover:underline">
+            {artist.name}
+          </Link>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** The artist's most listened studio albums, in a row that scrolls sideways. */
+function EssentialAlbums({
+  albums,
+  held,
+}: {
+  albums: NonNullable<MusicArtistDetails['essentialAlbums']>
+  held: MusicPageState['artistAlbums']
+}) {
+  const { t } = useTranslation()
+  if (albums.length === 0) return null
+  const holding = new Set(held.map((album) => album.mediaKey))
+  return (
+    <section aria-label={t('musicEssentialAlbums')} className="pb-10">
+      <h2 className="px-4 pt-2 pb-4 font-bold text-[20px] text-ink sm:px-[56px]">{t('musicEssentialAlbums')}</h2>
+      <div className="px-4 sm:px-[56px]">
+        <ScrollRow className="gap-[18px] pb-2">
+          {albums.map((album) => (
+            <AlbumCard
+              key={album.mediaKey}
+              to={albumPath(album.mediaKey)}
+              title={album.title}
+              subtitle={[album.releaseYear, holding.has(album.mediaKey) ? t('musicInLibrary') : null]
+                .filter(Boolean)
+                .join(' · ')}
+              coverUrl={album.coverArt.frontThumbnailUrl}
+              fallbackCoverUrl={album.fallbackImageUrl}
+              className="w-[150px] flex-none snap-start sm:w-[180px]"
+            />
+          ))}
+        </ScrollRow>
+      </div>
+    </section>
+  )
 }
 
 /**

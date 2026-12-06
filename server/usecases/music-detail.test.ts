@@ -42,11 +42,20 @@ describe('music detail source selection', () => {
     await expect(readMusicAlbum(deps, `musicbrainz:release:${id}`)).resolves.toMatchObject({ title: 'Direct album' })
     expect(album).not.toHaveBeenCalled()
   })
-  it('uses one composed discography for the related shelf and keeps optional failures separate', async () => {
+  it('uses one composed discography for the related shelf, its studio albums and EPs, and keeps optional failures separate', async () => {
     const { deps } = fixture('proxy')
     const source = { artists: [{ id }], releaseGroupMbid: id } as never
-    const other = { releaseGroupMbid: 'another' }
-    const read = vi.fn(async () => ({ albums: [{ releaseGroupMbid: id }, other] }))
+    const studio = { primaryType: 'Album', secondaryTypes: [], appearance: false }
+    const other = { ...studio, releaseGroupMbid: 'another' }
+    const read = vi.fn(async () => ({
+      albums: [
+        { ...studio, releaseGroupMbid: id },
+        other,
+        { ...studio, releaseGroupMbid: 'single', primaryType: 'Single' },
+        { ...studio, releaseGroupMbid: 'live', secondaryTypes: ['Live'] },
+        { ...studio, releaseGroupMbid: 'guest', appearance: true },
+      ],
+    }))
     Object.assign(deps, { artistAlbums: { read } })
     await expect(readRelatedMusicAlbums(deps, source)).resolves.toEqual([other])
     expect(read).toHaveBeenCalledExactlyOnceWith(id)

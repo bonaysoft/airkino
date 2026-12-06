@@ -278,6 +278,13 @@ describe('music provider', () => {
       ['In Rainbows', '2007'],
       ['OK Computer', '1997'],
     ])
+    // The same shape as AirMeta's discography: MusicBrainz counts no listens.
+    expect(artist.albums[0]).toMatchObject({
+      primaryType: 'Album',
+      secondaryTypes: [],
+      appearance: false,
+      listenCount: null,
+    })
     expect(artist.albums[1].coverArt.frontThumbnailUrl).toBe(
       `https://coverartarchive.org/release-group/${releaseGroupMbid}/front-500`,
     )

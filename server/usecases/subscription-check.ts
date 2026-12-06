@@ -5,6 +5,7 @@
 
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { parseTmdbMediaKey } from '@shared/media-key'
+import { isStudioAlbumOrEp } from '@shared/music-releases'
 import type { SubscriptionSubject } from '@shared/types'
 import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
@@ -83,7 +84,9 @@ async function readWorks(deps: Deps, follows: DueSubscriptionRecord[], now: numb
   const subject: SubscriptionSubject = first.subject
   if (subject === 'artist') {
     const artist = await deps.musicProvider.artist(await resolveMusicTargets(deps), first.subjectKey)
-    return artist.albums.map((album) => ({
+    // Following an artist counts their own studio albums and EPs, never singles, live albums,
+    // compilations or the releases another artist leads.
+    return artist.albums.filter(isStudioAlbumOrEp).map((album) => ({
       key: album.mediaKey,
       mediaKey: album.mediaKey,
       seasonNumber: null,

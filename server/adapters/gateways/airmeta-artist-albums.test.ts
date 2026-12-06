@@ -12,7 +12,10 @@ const discography = {
     {
       releaseGroup: kidA,
       title: 'Kid A',
-      primaryType: 'album',
+      primaryType: 'Album',
+      secondaryTypes: [],
+      appearance: false,
+      listenCount: 15086135,
       firstReleaseDate: '2000-10-02',
       artist: 'Radiohead',
       imageUrl: 'https://cdn.test/kid-a-xl.jpg',
@@ -24,9 +27,42 @@ const discography = {
     {
       releaseGroup: 'c3a58e2b-4b9c-3a8d-9a8e-2f1c8c1b3d10',
       title: 'Airbag / How Am I Driving?',
-      primaryType: 'ep',
+      primaryType: 'EP',
+      secondaryTypes: [],
+      appearance: false,
+      listenCount: null,
       firstReleaseDate: null,
       artist: 'Radiohead',
+      imageUrl: null,
+      thumbnailUrl: null,
+      fallbackImageUrl: null,
+      coverSource: null,
+      deezer: null,
+    },
+    {
+      releaseGroup: '5d5c1f7c-4a7b-4f43-9a55-3f0f6b8c3f11',
+      title: 'I Might Be Wrong: Live Recordings',
+      primaryType: 'Album',
+      secondaryTypes: ['Live'],
+      appearance: false,
+      listenCount: 120,
+      firstReleaseDate: '2001-11-12',
+      artist: 'Radiohead',
+      imageUrl: null,
+      thumbnailUrl: null,
+      fallbackImageUrl: null,
+      coverSource: null,
+      deezer: null,
+    },
+    {
+      releaseGroup: '6e6d2f8d-5b8c-4054-8b66-4f1f7c9d4a22',
+      title: 'Help!',
+      primaryType: null,
+      secondaryTypes: ['Compilation'],
+      appearance: true,
+      listenCount: null,
+      firstReleaseDate: '1995-09-09',
+      artist: 'Various Artists',
       imageUrl: null,
       thumbnailUrl: null,
       fallbackImageUrl: null,
@@ -37,7 +73,7 @@ const discography = {
 }
 
 describe('AirMeta artist albums', () => {
-  it("reads an artist's albums with their covers in one request [spec: music/artist-discography]", async () => {
+  it("reads an artist's whole discography with each release's kind, listens and cover in one request [spec: music/artist-discography]", async () => {
     const fetch = vi.fn(async () => Response.json(discography))
     const result = await createAirMetaArtistAlbums(origin, fetch).read(mbid.toUpperCase())
 
@@ -52,10 +88,15 @@ describe('AirMeta artist albums', () => {
         title: 'Kid A',
         releaseYear: '2000',
         primaryType: 'Album',
+        secondaryTypes: [],
+        appearance: false,
+        listenCount: 15086135,
         coverArt: { frontUrl: 'https://cdn.test/kid-a-xl.jpg', frontThumbnailUrl: 'https://cdn.test/kid-a-xl.jpg' },
         fallbackImageUrl: 'https://coverartarchive.org/release-group/kid-a/front-250',
       },
       { primaryType: 'EP', releaseYear: null, coverArt: { frontThumbnailUrl: null }, fallbackImageUrl: null },
+      { primaryType: 'Album', secondaryTypes: ['Live'], listenCount: 120 },
+      { primaryType: null, secondaryTypes: ['Compilation'], appearance: true, artist: 'Various Artists' },
     ])
   })
 

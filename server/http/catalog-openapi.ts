@@ -532,8 +532,83 @@ export function catalogSchemas() {
           required: ['summary', 'url'],
           properties: { summary: string, url: { type: 'string', format: 'uri' } },
         },
-        albums: { type: 'array', items: ref('AlbumSummary') },
+        albums: {
+          type: 'array',
+          description:
+            'Every official release group of the artist, newest first: albums, singles and EPs, compilations, live albums, soundtracks, remixes and the releases another artist leads.',
+          items: ref('ArtistRelease'),
+        },
+        essentialAlbums: {
+          type: 'array',
+          description: "Up to six of the artist's own studio albums that ListenBrainz counts, most listened first.",
+          items: ref('ArtistRelease'),
+        },
+        topTracks: {
+          type: 'array',
+          description:
+            "Up to 50 of the artist's most listened songs, in ListenBrainz's order; empty when it cannot rank them.",
+          items: ref('ArtistTopTrack'),
+        },
+        members: { type: 'array', description: "A band's members.", items: ref('ArtistLink') },
+        groups: { type: 'array', description: 'The bands a musician plays in.', items: ref('ArtistLink') },
+        listens: {
+          description: "ListenBrainz's all-time totals for the artist, or null when it has none.",
+          anyOf: [
+            {
+              type: 'object',
+              required: ['listenCount', 'listenerCount'],
+              properties: {
+                listenCount: { type: 'integer', minimum: 0 },
+                listenerCount: { type: ['integer', 'null'], minimum: 0 },
+              },
+            },
+            { type: 'null' },
+          ],
+        },
         links,
+      },
+    },
+    ArtistRelease: {
+      allOf: [
+        ref('AlbumSummary'),
+        {
+          type: 'object',
+          required: ['appearance', 'listenCount'],
+          properties: {
+            appearance: { type: 'boolean', description: 'Another artist leads the release.' },
+            listenCount: {
+              type: ['integer', 'null'],
+              minimum: 0,
+              description: "ListenBrainz's all-time listens, or null when it has not counted the release.",
+            },
+          },
+        },
+      ],
+    },
+    ArtistLink: {
+      type: 'object',
+      required: ['mediaKey', 'mbid', 'name', 'beginYear', 'endYear', 'ended'],
+      properties: {
+        mediaKey: { type: 'string', description: '`musicbrainz:artist:<mbid>`.' },
+        mbid: string,
+        name: string,
+        beginYear: { type: ['integer', 'null'] },
+        endYear: { type: ['integer', 'null'] },
+        ended: { type: 'boolean' },
+      },
+    },
+    ArtistTopTrack: {
+      type: 'object',
+      required: ['mediaKey', 'title', 'artist', 'durationMs', 'listenCount', 'albumTitle', 'coverUrl', 'thumbnailUrl'],
+      properties: {
+        mediaKey: { type: 'string', description: '`musicbrainz:recording:<mbid>`; request it to get the song.' },
+        title: string,
+        artist: string,
+        durationMs: { type: ['integer', 'null'], minimum: 0 },
+        listenCount: { type: 'integer', minimum: 0 },
+        albumTitle: { type: ['string', 'null'] },
+        coverUrl: { type: ['string', 'null'], format: 'uri' },
+        thumbnailUrl: { type: ['string', 'null'], format: 'uri' },
       },
     },
     Recording: {

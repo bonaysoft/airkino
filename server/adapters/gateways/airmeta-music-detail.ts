@@ -38,6 +38,7 @@ const recording = detail.extend({
   isrcs: z.array(z.string()),
   album: z.object({ releaseGroup: z.string(), title: z.string(), year: num }).nullable(),
 })
+const related = z.object({ mbid: z.string(), name: z.string(), beginYear: num, endYear: num, ended: z.boolean() })
 const artist = images.extend({
   mbid: z.string(),
   requestedId: z.string(),
@@ -53,10 +54,29 @@ const artist = images.extend({
   imageSource: z.enum(['deezer', 'fanart']).nullable(),
   biography: z.object({ summary: z.string(), url: z.string(), language: z.string() }).nullable(),
   links: z.object({ deezerId: str, wikidataId: str }),
+  members: z.array(related),
+  groups: z.array(related),
+  listens: z.object({ listenCount: z.number(), listenerCount: num }).nullable(),
 })
 const similar = z.object({
   requestedId: z.string(),
   items: z.array(images.extend({ deezerId: z.string(), name: z.string(), mbid: str })).max(20),
+})
+
+const topTracks = z.object({
+  requestedId: z.string(),
+  items: z
+    .array(
+      images.extend({
+        recording: z.string(),
+        title: z.string(),
+        artist: z.string(),
+        length: num,
+        listenCount: z.number(),
+        release: z.object({ mbid: z.string(), title: z.string() }).nullable(),
+      }),
+    )
+    .max(50),
 })
 
 function cover(value: z.infer<typeof detail>, backUrl: string | null = null) {
@@ -185,9 +205,12 @@ export function createAirMetaMusicDetail(
         mbid,
         artist,
       )
-      const { links, imageUrl, beginYear, endYear, ...facts } = value
+      const { links, imageUrl, beginYear, endYear, members, groups, ...facts } = value
+      const link = (item: z.infer<typeof related>) => ({ ...item, mediaKey: `musicbrainz:artist:${item.mbid}` })
       return {
         ...facts,
+        members: members.map(link),
+        groups: groups.map(link),
         sourceLinks: links,
         mediaKey: `musicbrainz:artist:${value.mbid}`,
         photoUrl: imageUrl ?? value.thumbnailUrl,
@@ -197,6 +220,19 @@ export function createAirMetaMusicDetail(
     },
     async similar(mbid) {
       return (await read(`/v1/artists/${encodeURIComponent(mbid)}/similar`, mbid, similar)).items
+    },
+    async topTracks(mbid) {
+      const value = await read(`/v1/artists/${encodeURIComponent(mbid)}/top-tracks`, mbid, topTracks)
+      return value.items.map((item) => ({
+        mediaKey: key('recording', item.recording),
+        title: item.title,
+        artist: item.artist,
+        durationMs: item.length,
+        listenCount: item.listenCount,
+        albumTitle: item.release?.title ?? null,
+        coverUrl: item.imageUrl,
+        thumbnailUrl: item.thumbnailUrl ?? item.imageUrl,
+      }))
     },
   }
 }

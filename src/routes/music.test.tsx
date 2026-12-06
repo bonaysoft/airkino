@@ -173,6 +173,33 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+const THOM_ID = '8ed2e0b3-aa4c-4e13-bec3-dc7393ed4d6b'
+const AIRBAG = 'd1000000-0000-4000-8000-0000000000a1'
+
+/** A release of Radiohead's discography, as the artist resource lists it. */
+function release(mbid: string, title: string, year: string, kind: Record<string, unknown> = {}) {
+  return { ...catalogAlbum(mbid, title, []), releaseYear: year, appearance: false, listenCount: null, ...kind }
+}
+
+/** Radiohead's discography: studio albums, a single, a live album, a compilation, and an appearance. */
+const artistReleases = [
+  release(KID_A, 'Kid A', '2000', { listenCount: 15086135 }),
+  release(OK, 'OK Computer', '1997', { listenCount: 24379986 }),
+  release(BLUE, 'The Bends', '1995', {
+    fallbackImageUrl: 'https://coverartarchive.org/release-group/the-bends/front-250',
+  }),
+  release('c1000000-0000-4000-8000-000000000001', 'Creep', '1992', { primaryType: 'Single' }),
+  release('c1000000-0000-4000-8000-000000000002', 'I Might Be Wrong', '2001', { secondaryTypes: ['Live'] }),
+  release('c1000000-0000-4000-8000-000000000003', 'Radiohead: The Best Of', '2008', {
+    secondaryTypes: ['Compilation'],
+  }),
+  release('c1000000-0000-4000-8000-000000000004', 'Help!', '1995', {
+    appearance: true,
+    artist: 'Various Artists',
+    secondaryTypes: ['Compilation'],
+  }),
+]
+
 /** The drive holds OK Computer and Kid A by Radiohead; the member liked nothing yet. */
 function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
   const liked = [...likedSongs]
@@ -245,15 +272,42 @@ function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
           },
           { mbid: null, deezerId: '43', name: 'Unmatched artist', imageUrl: null, thumbnailUrl: null },
         ],
-        albums: [
-          catalogAlbum(KID_A, 'Kid A', []),
-          { ...catalogAlbum(OK, 'OK Computer', []), releaseYear: '1997' },
+        albums: artistReleases,
+        essentialAlbums: [artistReleases[1], artistReleases[0]],
+        topTracks: [
           {
-            ...catalogAlbum(BLUE, 'The Bends', []),
-            releaseYear: '1995',
-            fallbackImageUrl: 'https://coverartarchive.org/release-group/the-bends/front-250',
+            mediaKey: `musicbrainz:recording:${AIRBAG}`,
+            title: 'Airbag',
+            artist: 'Radiohead',
+            durationMs: 284000,
+            listenCount: 3890683,
+            albumTitle: 'OK Computer',
+            coverUrl: 'https://caa/airbag-500.jpg',
+            thumbnailUrl: 'https://caa/airbag-250.jpg',
+          },
+          ...Array.from({ length: 6 }, (_, index) => ({
+            mediaKey: `musicbrainz:recording:d1000000-0000-4000-8000-00000000000${index}`,
+            title: `Top song ${index + 1}`,
+            artist: 'Radiohead',
+            durationMs: null,
+            listenCount: 1000 - index,
+            albumTitle: null,
+            coverUrl: null,
+            thumbnailUrl: null,
+          })),
+        ],
+        members: [
+          {
+            mediaKey: `musicbrainz:artist:${THOM_ID}`,
+            mbid: THOM_ID,
+            name: 'Thom Yorke',
+            beginYear: null,
+            endYear: null,
+            ended: false,
           },
         ],
+        groups: [],
+        listens: { listenCount: 503541, listenerCount: 12122 },
         links: {},
       }),
     ),
@@ -405,38 +459,165 @@ describe('Music', () => {
     expect(within(bar).getByText('Paranoid Android')).toBeInTheDocument()
   })
 
-  it("shows an artist's albums, held or not, and narrows them to the missing ones [spec: music/artist-page]", async () => {
+  it('shows who the artist is, their top songs, essential albums and whole discography by kind, and narrows it to what is missing [spec: music/artist-page]', async () => {
     serveLibrary()
+    const asked: unknown[] = []
+    server.use(
+      // The library holds OK Computer, whose Airbag is the artist's top song.
+      http.get('/api/music-library/page-state/:key', () =>
+        HttpResponse.json({
+          request: null,
+          follow: null,
+          heldAlbum: null,
+          tracks: [{ ...okTracks[0], recordingKey: `musicbrainz:recording:${AIRBAG}` }, okTracks[1]],
+          artistAlbums: [album(okKey, 'OK Computer'), album(kidAKey, 'Kid A')],
+          savedAlbums: [],
+          favoriteKeys: [],
+        }),
+      ),
+      http.post('/api/requests', async ({ request }) => {
+        asked.push(await request.json())
+        return HttpResponse.json({ items: [] }, { status: 201 })
+      }),
+      http.get('/api/catalog/albums/:key', () =>
+        HttpResponse.json(
+          catalogAlbum(OK, 'OK Computer', [
+            ['Airbag', 't1'],
+            ['Paranoid Android', 't2'],
+            ['Lucky', null],
+          ]),
+        ),
+      ),
+    )
     renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
     expect(screen.getByText(/Group · GB · 1991–/)).toBeInTheDocument()
-    const albums = await screen.findByRole('region', { name: 'Albums & EPs' })
-    expect((await within(albums).findAllByRole('link', { name: 'OK Computer' })).length).toBeGreaterThan(0)
+
+    // Top songs, in ListenBrainz's order, with their covers: a held one plays, the others offer Request.
+    const top = screen.getByRole('region', { name: 'Top songs' })
+    expect(within(top).getAllByRole('listitem')).toHaveLength(5)
+    expect(within(top).getByRole('link', { name: 'Airbag' })).toHaveAttribute('href', `/music/songs/${AIRBAG}`)
+    expect(top.querySelector('img[src="https://caa/airbag-250.jpg"]')).not.toBeNull()
+    expect(await within(top).findByRole('button', { name: 'Play Airbag' })).toBeInTheDocument()
+    fireEvent.click(within(top).getByRole('button', { name: 'Get Top song 1' }))
+    await waitFor(() =>
+      expect(asked).toEqual([
+        expect.objectContaining({ mediaKey: 'musicbrainz:recording:d1000000-0000-4000-8000-000000000000' }),
+      ]),
+    )
+    fireEvent.click(within(top).getByRole('button', { name: 'Show more' }))
+    expect(within(top).getAllByRole('listitem')).toHaveLength(7)
+
+    const essential = screen.getByRole('region', { name: 'Essential albums' })
+    expect(
+      within(essential)
+        .getAllByText(/^(OK Computer|Kid A)$/)
+        .map((title) => title.textContent),
+    ).toEqual(['OK Computer', 'Kid A'])
+
+    // The discography by kind, in order, each release once; a kind with none is left out.
+    const discography = await screen.findByRole('region', { name: 'Discography' })
+    const sections = within(discography)
+      .getAllByRole('region')
+      .map((section) => section.getAttribute('aria-label'))
+    expect(sections).toEqual(['Albums', 'Singles & EPs', 'Compilations', 'Live', 'Appears on'])
+    const albums = within(discography).getByRole('region', { name: 'Albums' })
+    expect(within(albums).getAllByRole('link', { name: 'OK Computer' }).length).toBeGreaterThan(0)
+    expect(within(albums).getAllByRole('link', { name: 'The Bends' }).length).toBeGreaterThan(0)
+    expect(within(albums).queryByRole('link', { name: 'Creep' })).toBeNull()
+    expect(within(discography).getAllByRole('link', { name: 'OK Computer' })).toHaveLength(1)
+    expect(
+      within(within(discography).getByRole('region', { name: 'Appears on' })).getByText(/Various Artists/),
+    ).toBeInTheDocument()
+    // An album Deezer has no cover for shows the Cover Art Archive one AirMeta suggests.
+    expect(
+      albums.querySelector('img[src="https://coverartarchive.org/release-group/the-bends/front-250"]'),
+    ).not.toBeNull()
+
+    // Narrowed to what the library lacks, the held albums leave and kinds left empty go with them.
+    fireEvent.click(within(discography).getByRole('button', { name: /^Missing/ }))
+    expect(within(discography).queryByRole('link', { name: 'OK Computer' })).toBeNull()
+    expect(within(discography).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
+    fireEvent.click(within(discography).getByRole('button', { name: /^In library/ }))
+    expect(
+      within(discography)
+        .getAllByRole('region')
+        .map((section) => section.getAttribute('aria-label')),
+    ).toEqual(['Albums'])
+
+    // A release's row in the list shows its tracks and how many of them the library holds.
+    fireEvent.click(within(discography).getByRole('button', { name: 'List' }))
+    fireEvent.click(within(discography).getByRole('button', { name: 'Show the tracks of OK Computer' }))
+    expect(await within(discography).findByText('Paranoid Android')).toBeInTheDocument()
+    expect(await within(discography).findByText('2 of 3 songs')).toBeInTheDocument()
+
+    expect(screen.getByText(/an English rock band formed in Abingdon/)).toBeInTheDocument()
+    expect(document.querySelector('img[src="https://fanart/radiohead-wide.jpg"]')).not.toBeNull()
     const similar = screen.getByRole('region', { name: 'Similar artists' })
     expect(within(similar).getAllByRole('link', { name: 'Portishead' })[0]).toHaveAttribute(
       'href',
       '/music/artists/11111111-1111-4111-8111-111111111111',
     )
-    expect(within(similar).getByText('Unmatched artist')).toBeInTheDocument()
-    expect(within(similar).queryByRole('link', { name: 'Unmatched artist' })).toBeNull()
-    expect(within(albums).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
-    // An album Deezer has no cover for shows the Cover Art Archive one AirMeta suggests.
-    expect(
-      albums.querySelector('img[src="https://coverartarchive.org/release-group/the-bends/front-250"]'),
-    ).not.toBeNull()
-    // Narrowed to the albums the library lacks, the held ones leave.
-    fireEvent.click(within(albums).getByRole('button', { name: /^Missing/ }))
-    expect(within(albums).queryByRole('link', { name: 'OK Computer' })).toBeNull()
-    expect(within(albums).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
-    expect(screen.getByText(/an English rock band formed in Abingdon/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Wikipedia/ })).toHaveAttribute(
-      'href',
-      'https://en.wikipedia.org/wiki/Radiohead',
+  })
+
+  it('links a band and its members, with how many listen to it, and a musician to their bands [spec: music/artist-members]', async () => {
+    serveLibrary()
+    const { router } = renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
+    expect(screen.getByText(/12,122 listeners/)).toBeInTheDocument()
+    expect(screen.getByText('Members')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Thom Yorke' })).toHaveAttribute('href', `/music/artists/${THOM_ID}`)
+
+    server.use(
+      http.get('/api/catalog/artists/:key', () =>
+        HttpResponse.json({
+          mediaKey: `musicbrainz:artist:${THOM_ID}`,
+          mbid: THOM_ID,
+          name: 'Thom Yorke',
+          type: 'Person',
+          country: 'GB',
+          disambiguation: null,
+          beginYear: '1968',
+          endYear: null,
+          genres: [],
+          photoUrl: null,
+          backgroundUrl: null,
+          biography: null,
+          albums: [],
+          members: [],
+          groups: [
+            {
+              mediaKey: RADIOHEAD,
+              mbid: RADIOHEAD_ID,
+              name: 'Radiohead',
+              beginYear: null,
+              endYear: null,
+              ended: false,
+            },
+            {
+              mediaKey: 'musicbrainz:artist:9055fca5-69bc-4d47-b569-ab2012a19565',
+              mbid: '9055fca5-69bc-4d47-b569-ab2012a19565',
+              name: 'The Smile',
+              beginYear: null,
+              endYear: null,
+              ended: false,
+            },
+          ],
+          listens: null,
+          links: {},
+        }),
+      ),
     )
-    // The wide fanart.tv photo spans the top; the round portrait is the Deezer photo.
-    expect(document.querySelector('img[src="https://fanart/radiohead-wide.jpg"]')).not.toBeNull()
-    expect(document.querySelector('img[src="https://cdn/radiohead.jpg"]')).not.toBeNull()
+    await act(() => router.navigate(`/music/artists/${THOM_ID}`))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Thom Yorke' })).toBeInTheDocument()
+    expect(screen.getByText('Member of')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Radiohead' })).toHaveAttribute('href', `/music/artists/${RADIOHEAD_ID}`)
+    expect(screen.getByRole('link', { name: 'The Smile' })).toHaveAttribute(
+      'href',
+      '/music/artists/9055fca5-69bc-4d47-b569-ab2012a19565',
+    )
   })
 
   it('lists playlists synced from Netease in Saved [spec: music/synced-playlists]', async () => {

@@ -39,11 +39,18 @@ const mbid = (name: string) => {
   if (!ids.has(name)) ids.set(name, `00000000-0000-4000-8000-${String(ids.size + 1).padStart(12, '0')}`)
   return ids.get(name) as string
 }
-const album = (id: string, firstReleaseDate: string) => ({
+const album = (
+  id: string,
+  firstReleaseDate: string,
+  kind: { primaryType?: string; secondaryTypes?: string[]; appearance?: boolean } = {},
+) => ({
   mediaKey: `musicbrainz:release-group:${mbid(id)}`,
   title: `Album ${id}`,
   releaseYear: firstReleaseDate.slice(0, 4),
   firstReleaseDate,
+  primaryType: kind.primaryType ?? 'Album',
+  secondaryTypes: kind.secondaryTypes ?? [],
+  appearance: kind.appearance ?? false,
   coverArt: { frontUrl: null, frontThumbnailUrl: `https://covers.test/${id}.jpg` },
 })
 const book = (id: string, year: number): BookSearchItem => ({
@@ -261,6 +268,30 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     await checkSubscriptions(f.deps, FOLLOWED + 8 * DAY)
     vi.useRealTimers()
     expect(f.requests.rows.map((row) => row.mediaKey)).toEqual([album('b', '').mediaKey, album('a', '').mediaKey])
+  })
+
+  it('counts and requests only their own studio albums and EPs, never singles, live albums, compilations or appearances', async () => {
+    const f = setup({ autoApprove: true })
+    const released = '2026-06-20'
+    f.albums.value = [
+      album('studio', released),
+      album('ep', released, { primaryType: 'EP' }),
+      album('single', released, { primaryType: 'Single' }),
+      album('live', released, { secondaryTypes: ['Live'] }),
+      album('compilation', released, { secondaryTypes: ['Compilation'] }),
+      album('remix', released, { primaryType: 'EP', secondaryTypes: ['Remix'] }),
+      album('guest', released, { appearance: true }),
+    ]
+    await f.follow({ subject: 'artist', subjectKey: ARTIST })
+    await f.follow({ subject: 'artist', subjectKey: ARTIST, userId: 'bob', mode: 'auto', scope: 'all' })
+
+    await checkSubscriptions(f.deps, FOLLOWED + DAY)
+    expect(notify).toHaveBeenCalledWith(
+      f.deps,
+      expect.objectContaining({ payload: expect.objectContaining({ count: 2, works: ['Album studio', 'Album ep'] }) }),
+      FOLLOWED + DAY,
+    )
+    expect(f.requests.rows.map((row) => row.mediaKey)).toEqual([album('studio', '').mediaKey, album('ep', '').mediaKey])
   })
 
   it('adopts at its first check the open requests the member made since it began, and never asks again for a withdrawn one', async () => {

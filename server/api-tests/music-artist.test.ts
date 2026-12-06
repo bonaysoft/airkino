@@ -8,6 +8,7 @@ afterEach(() => vi.unstubAllGlobals())
 const MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const ALBUM_MBID = 'b1392450-e666-3926-a536-22c65f834433'
 const ALBUMS_PATH = `/v1/artists/${MBID}/albums`
+const TOP_TRACKS_PATH = `/v1/artists/${MBID}/top-tracks`
 const FALLBACK = `https://coverartarchive.org/release-group/${ALBUM_MBID}/front`
 const ARTIST_KEY = encodeURIComponent(`musicbrainz:artist:${MBID}`)
 const SUMMARY = 'Radiohead are an English rock band formed in Abingdon, Oxfordshire, in 1985.'
@@ -70,9 +71,15 @@ function airmeta(providers: string[], profile: (url: URL) => Response | undefine
           backgroundUrl: null,
           biography: null,
           links: { deezerId: null, wikidataId: null },
+          members: [],
+          groups: [],
+          listens: null,
           degraded: false,
         })
       )
+    }
+    if (url.pathname === TOP_TRACKS_PATH) {
+      return profile(url) ?? Response.json({ mbid: MBID, requestedId: MBID, degraded: false, items: [] })
     }
     if (url.pathname === `/v1/artists/${MBID}/similar`) {
       return Response.json({
@@ -92,7 +99,10 @@ function airmeta(providers: string[], profile: (url: URL) => Response | undefine
               releaseGroup: ALBUM_MBID,
               title: 'OK Computer',
               artist: 'Radiohead',
-              primaryType: 'album',
+              primaryType: 'Album',
+              secondaryTypes: [],
+              appearance: false,
+              listenCount: null,
               firstReleaseDate: '1997-05-21',
               imageUrl: null,
               thumbnailUrl: null,
@@ -141,6 +151,9 @@ describe('artist page profile', () => {
           backgroundUrl: 'https://fanart/radiohead-wide.jpg',
           biography: { summary: SUMMARY, url: 'https://en.wikipedia.org/wiki/Radiohead', language: 'en' },
           links: { deezerId: '399', wikidataId: 'Q44190' },
+          members: [],
+          groups: [],
+          listens: null,
           degraded: false,
         })
       }
@@ -152,7 +165,10 @@ describe('artist page profile', () => {
               releaseGroup: ALBUM_MBID,
               title: 'OK Computer',
               artist: 'Radiohead',
-              primaryType: 'album',
+              primaryType: 'Album',
+              secondaryTypes: [],
+              appearance: false,
+              listenCount: null,
               firstReleaseDate: '1997-05-21',
               imageUrl: 'https://cdn/ok-large.jpg',
               thumbnailUrl: 'https://cdn/ok-small.jpg',
@@ -187,7 +203,7 @@ describe('artist page profile', () => {
     expect(paths.some((path) => /release-group|\/v1\/deezer\/|\/v1\/coverartarchive\//.test(path))).toBe(false)
   })
 
-  it('reports a composed albums rate limit as metadata-busy', async () => {
+  it('reports a composed albums rate limit as metadata-busy [spec: music/artist-discography]', async () => {
     const cookie = await signIn()
     const origin = 'https://airmeta-artist-busy.airkino.test'
     airmeta(['musicbrainz'], (url) =>
@@ -222,5 +238,176 @@ describe('artist page profile', () => {
     const bare = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, unlisted)
     expect(bare.status).toBe(200)
     expect(await bare.json()).toMatchObject({ name: 'Radiohead', photoUrl: null, biography: null })
+  })
+
+  it('loads the whole discography with each kind, listen count and cover, the top songs and the members, one read each [spec: music/artist-discography] [spec: music/artist-top-songs]', async () => {
+    const cookie = await signIn()
+    const origin = 'https://airmeta-artist-whole.airkino.test'
+    const release = (id: string, title: string, kind: Record<string, unknown>) => ({
+      releaseGroup: id,
+      title,
+      artist: 'Radiohead',
+      primaryType: 'Album',
+      secondaryTypes: [],
+      appearance: false,
+      listenCount: null,
+      firstReleaseDate: '2000-01-01',
+      imageUrl: null,
+      thumbnailUrl: null,
+      fallbackImageUrl: `https://coverartarchive.org/release-group/${id}/front`,
+      coverSource: null,
+      deezer: null,
+      ...kind,
+    })
+    const ids = Array.from({ length: 5 }, (_, index) => `b1392450-e666-3926-a536-22c65f83443${index}`)
+    const fetch = airmeta(['musicbrainz'], (url) => {
+      if (url.pathname === ALBUMS_PATH) {
+        return Response.json({
+          artist: { mbid: MBID, name: 'Radiohead', imageUrl: null, deezerId: null },
+          items: [
+            release(ids[0], 'Kid A', {
+              listenCount: 15086135,
+              imageUrl: 'https://cdn/kid-a.jpg',
+              thumbnailUrl: 'https://cdn/kid-a-small.jpg',
+              fallbackImageUrl: null,
+              coverSource: 'deezer',
+              deezer: { albumId: '1' },
+            }),
+            release(ids[1], 'Creep', { primaryType: 'Single', listenCount: 30 }),
+            release(ids[2], 'I Might Be Wrong', { secondaryTypes: ['Live'], listenCount: 900 }),
+            release(ids[3], 'TKOL RMX', { secondaryTypes: ['Compilation', 'Remix'] }),
+            release(ids[4], 'Help!', { appearance: true, artist: 'Various Artists' }),
+          ],
+        })
+      }
+      if (url.pathname === TOP_TRACKS_PATH) {
+        return Response.json({
+          mbid: MBID,
+          requestedId: MBID,
+          degraded: false,
+          items: [
+            {
+              recording: ids[0],
+              title: 'Karma Police',
+              artist: 'Radiohead',
+              length: 262426,
+              listenCount: 3890683,
+              listenerCount: 283512,
+              release: { mbid: ids[1], title: 'OK Computer' },
+              imageUrl: 'https://coverartarchive.org/release/x/1-500.jpg',
+              thumbnailUrl: 'https://coverartarchive.org/release/x/1-250.jpg',
+            },
+            {
+              recording: ids[1],
+              title: 'Creep',
+              artist: 'Radiohead',
+              length: null,
+              listenCount: 3000000,
+              listenerCount: null,
+              release: null,
+              imageUrl: null,
+              thumbnailUrl: null,
+            },
+          ],
+        })
+      }
+      if (url.pathname === `/v1/artists/${MBID}`) {
+        return Response.json({
+          mbid: MBID,
+          requestedId: MBID,
+          name: 'Radiohead',
+          type: 'Group',
+          country: 'GB',
+          disambiguation: null,
+          beginYear: 1991,
+          endYear: null,
+          genres: [],
+          imageUrl: null,
+          thumbnailUrl: null,
+          imageSource: null,
+          backgroundUrl: null,
+          biography: null,
+          links: { deezerId: null, wikidataId: null },
+          members: [{ mbid: ids[2], name: 'Thom Yorke', beginYear: null, endYear: null, ended: false }],
+          groups: [],
+          listens: { listenCount: 503541, listenerCount: 12122 },
+          degraded: false,
+        })
+      }
+    })
+    await useMusicBrainzThroughAirMeta(cookie, origin)
+
+    fetch.mockClear()
+    const response = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, origin)
+    expect(response.status).toBe(200)
+    const page = (await response.json()) as { essentialAlbums: unknown[] }
+    expect(page).toMatchObject({
+      albums: [
+        {
+          title: 'Kid A',
+          primaryType: 'Album',
+          secondaryTypes: [],
+          appearance: false,
+          listenCount: 15086135,
+          coverArt: { frontUrl: 'https://cdn/kid-a.jpg', frontThumbnailUrl: 'https://cdn/kid-a-small.jpg' },
+        },
+        { title: 'Creep', primaryType: 'Single', listenCount: 30 },
+        { title: 'I Might Be Wrong', secondaryTypes: ['Live'] },
+        {
+          title: 'TKOL RMX',
+          secondaryTypes: ['Compilation', 'Remix'],
+          coverArt: { frontUrl: null, frontThumbnailUrl: null },
+          fallbackImageUrl: `https://coverartarchive.org/release-group/${ids[3]}/front`,
+        },
+        { title: 'Help!', appearance: true, artist: 'Various Artists' },
+      ],
+      essentialAlbums: [{ title: 'Kid A' }],
+      topTracks: [
+        {
+          mediaKey: `musicbrainz:recording:${ids[0]}`,
+          title: 'Karma Police',
+          durationMs: 262426,
+          listenCount: 3890683,
+          albumTitle: 'OK Computer',
+          coverUrl: 'https://coverartarchive.org/release/x/1-500.jpg',
+          thumbnailUrl: 'https://coverartarchive.org/release/x/1-250.jpg',
+        },
+        { title: 'Creep', albumTitle: null, coverUrl: null },
+      ],
+      members: [{ mediaKey: `musicbrainz:artist:${ids[2]}`, name: 'Thom Yorke' }],
+      groups: [],
+      listens: { listenCount: 503541, listenerCount: 12122 },
+    })
+    expect(page.essentialAlbums).toHaveLength(1)
+    // The page is composed from one read of each AirMeta resource, and none per release or song.
+    const paths = fetch.mock.calls
+      .map(([input]) => new URL(input.toString()).pathname)
+      .filter((path) => path !== '/v1/providers')
+    expect(paths.sort()).toEqual(
+      [`/v1/artists/${MBID}`, ALBUMS_PATH, `/v1/artists/${MBID}/similar`, TOP_TRACKS_PATH].sort(),
+    )
+  })
+
+  it('leaves the top songs out without an error when AirMeta cannot rank them [spec: music/artist-top-songs]', async () => {
+    const cookie = await signIn()
+    const origin = 'https://airmeta-artist-unranked.airkino.test'
+    airmeta(['musicbrainz'], (url) => {
+      if (url.pathname === TOP_TRACKS_PATH) {
+        return Response.json({ mbid: MBID, requestedId: MBID, degraded: true, items: [] })
+      }
+    })
+    await useMusicBrainzThroughAirMeta(cookie, origin)
+    const degraded = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, origin)
+    expect(degraded.status).toBe(200)
+    expect(await degraded.json()).toMatchObject({ name: 'Radiohead', topTracks: [] })
+
+    const failing = 'https://airmeta-artist-unranked-down.airkino.test'
+    airmeta(['musicbrainz'], (url) =>
+      url.pathname === TOP_TRACKS_PATH ? new Response('down', { status: 502 }) : undefined,
+    )
+    await useMusicBrainzThroughAirMeta(cookie, failing)
+    const down = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, failing)
+    expect(down.status).toBe(200)
+    expect(await down.json()).toMatchObject({ name: 'Radiohead', topTracks: [] })
   })
 })

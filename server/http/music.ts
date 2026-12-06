@@ -232,6 +232,7 @@ export function registerMusicRoutes(routes: Hono<AppEnv>) {
           ...artist,
           links: { self: catalogHref(c, `/artists/${encodeURIComponent(mediaKey)}`) },
           albums: artist.albums.map((album) => catalogItem(c, album)),
+          essentialAlbums: artist.essentialAlbums?.map((album) => catalogItem(c, album)),
         })
       } catch (error) {
         return musicProviderErrorResponse(c, error)

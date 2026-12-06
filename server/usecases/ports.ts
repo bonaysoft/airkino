@@ -1596,6 +1596,8 @@ export interface MusicDetailProvider {
   recording(mbid: string): Promise<MusicRecordingDetails>
   artist(mbid: string, language: string): Promise<Omit<MusicArtistDetails, 'albums'>>
   similar(mbid: string): Promise<NonNullable<MusicArtistDetails['similarArtists']>>
+  /** The artist's most listened songs, in listen order; empty when ListenBrainz cannot rank them. */
+  topTracks(mbid: string): Promise<NonNullable<MusicArtistDetails['topTracks']>>
 }
 
 export interface ArtistAlbumsProvider {

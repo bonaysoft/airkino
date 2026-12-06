@@ -1,4 +1,5 @@
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
+import { isStudioAlbumOrEp } from '@shared/music-releases'
 import type { MusicAlbumDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
@@ -20,13 +21,15 @@ export async function readMusicRecording(deps: Deps, mediaKey: string) {
   return deps.musicProvider.recording(await resolveMusicTargets(deps), mediaKey)
 }
 
-/** One artist discography for the album's related shelf. */
+/** The artist's other studio albums and EPs, from one discography read, for the album's related shelf. */
 export async function readRelatedMusicAlbums(deps: Deps, album: MusicAlbumDetails) {
   const mbid = album.artists.find((artist) => artist.id)?.id
   if (!mbid || !deps.artistAlbums) return []
   try {
     const result = await deps.artistAlbums.read(mbid)
-    return result.albums.filter((item) => item.releaseGroupMbid !== album.releaseGroupMbid).slice(0, 12)
+    return result.albums
+      .filter((item) => isStudioAlbumOrEp(item) && item.releaseGroupMbid !== album.releaseGroupMbid)
+      .slice(0, 12)
   } catch (error) {
     if (error instanceof MetadataBusyError) throw error
     return []

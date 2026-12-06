@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { getMusicArtistPage } from './music-artist'
+import { essentialAlbums, getMusicArtistPage } from './music-artist'
 import { MusicProviderError } from './ports'
 import { MetadataBusyError } from './resource-errors'
 
@@ -17,7 +17,8 @@ function fixture(providers: string[], proxy = true) {
     biography: { summary: 'Biography', url: 'https://example.org/bio' },
   }))
   const similar = vi.fn(async () => [{ mbid: null, deezerId: '1', name: 'Other' }])
-  const discography = vi.fn(async () => ({ albums: [], photoUrl: null }))
+  const topTracks = vi.fn(async () => [{ mediaKey: 'musicbrainz:recording:karma', title: 'Karma Police' }])
+  const discography = vi.fn(async () => ({ albums: [] as unknown[], photoUrl: null }))
   const legacy = vi.fn(async () => ({ name: 'Radiohead' }))
   const deps = {
     mediaSourcesRepo: {
@@ -33,10 +34,10 @@ function fixture(providers: string[], proxy = true) {
       listAddons: async () => [],
     },
     artistAlbums: { read: discography },
-    musicDetail: { artist, similar },
+    musicDetail: { artist, similar, topTracks },
     musicProvider: { artist: legacy },
   } as unknown as Deps
-  return { deps, artist, similar, discography, legacy }
+  return { deps, artist, similar, topTracks, discography, legacy }
 }
 
 describe('composed artist page', () => {
@@ -89,5 +90,56 @@ describe('composed artist page', () => {
     expect(legacy).not.toHaveBeenCalled()
     expect(artist).toHaveBeenCalledOnce()
     await expect(getMusicArtistPage(deps, 'invalid')).rejects.toMatchObject({ status: 400 })
+  })
+})
+
+describe('top songs', () => {
+  it('lists them from one read with the canonical ID, and leaves them out when AirMeta cannot rank them [spec: music/artist-top-songs]', async () => {
+    const { deps, topTracks } = fixture(['musicbrainz'])
+    const key = `musicbrainz:artist:${requested}`
+    await expect(getMusicArtistPage(deps, key)).resolves.toMatchObject({ topTracks: [{ title: 'Karma Police' }] })
+    expect(topTracks).toHaveBeenCalledExactlyOnceWith(canonical)
+
+    topTracks.mockRejectedValueOnce(new MusicProviderError('Top tracks unavailable', 502, 'MUSIC_DETAIL_FAILED'))
+    await expect(getMusicArtistPage(deps, key)).resolves.toMatchObject({ name: 'Radiohead', topTracks: [] })
+
+    const busy = new MetadataBusyError(30)
+    topTracks.mockRejectedValueOnce(busy)
+    await expect(getMusicArtistPage(deps, key)).rejects.toBe(busy)
+  })
+})
+
+describe('essential albums [spec: music/artist-essential-albums]', () => {
+  const release = (
+    title: string,
+    listenCount: number | null,
+    kind: { primaryType?: string; secondaryTypes?: string[]; appearance?: boolean } = {},
+  ) =>
+    ({
+      title,
+      listenCount,
+      primaryType: kind.primaryType ?? 'Album',
+      secondaryTypes: kind.secondaryTypes ?? [],
+      appearance: kind.appearance ?? false,
+    }) as never
+
+  it('are up to six of the studio albums ListenBrainz counts, most listened first', async () => {
+    const studio = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((title, index) => release(title, (index + 1) * 10))
+    const { deps, discography } = fixture(['musicbrainz'])
+    discography.mockResolvedValueOnce({ albums: [release('uncounted', null), ...studio], photoUrl: null })
+    const page = await getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)
+    expect(page.essentialAlbums?.map((album) => album.title)).toEqual(['g', 'f', 'e', 'd', 'c', 'b'])
+  })
+
+  it('never include compilations, live albums, singles, EPs or releases led by another artist', () => {
+    const albums = essentialAlbums([
+      release('Compilation', 900, { secondaryTypes: ['Compilation'] }),
+      release('Live', 800, { secondaryTypes: ['Live'] }),
+      release('Single', 700, { primaryType: 'Single' }),
+      release('EP', 600, { primaryType: 'EP' }),
+      release('Guest', 500, { appearance: true }),
+      release('Studio', 1),
+    ])
+    expect(albums.map((album) => album.title)).toEqual(['Studio'])
   })
 })

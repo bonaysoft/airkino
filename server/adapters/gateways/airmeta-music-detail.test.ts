@@ -112,6 +112,9 @@ describe('AirMeta music detail', () => {
       backgroundUrl: null,
       biography: null,
       links: { deezerId: '42', wikidataId: null },
+      members: [{ mbid: canonical, name: 'Member', beginYear: 1985, endYear: null, ended: false }],
+      groups: [],
+      listens: { listenCount: 500, listenerCount: 12 },
       items: [{ ...images, name: 'Other', mbid: null, deezerId: '43' }],
     })
     await expect(provider.artist(id, 'zh-CN')).resolves.toMatchObject({
@@ -120,12 +123,52 @@ describe('AirMeta music detail', () => {
       beginYear: '1990',
       endYear: null,
       sourceLinks: { deezerId: '42' },
+      members: [{ mediaKey: `musicbrainz:artist:${canonical}`, name: 'Member', beginYear: 1985, ended: false }],
+      groups: [],
+      listens: { listenCount: 500, listenerCount: 12 },
     })
     await expect(provider.similar(id)).resolves.toMatchObject([{ mbid: null, name: 'Other' }])
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
       `${root}/v1/artists/${id}?lang=zh-CN`,
       `${root}/v1/artists/${id}/similar`,
     ])
+  })
+
+  it("reads the artist's most listened songs in order, with their covers [spec: music/artist-top-songs]", async () => {
+    const song = (recording: string, title: string, listenCount: number) => ({
+      recording,
+      title,
+      artist: 'Radiohead',
+      length: 262426,
+      listenCount,
+      listenerCount: null,
+      release: { mbid: canonical, title: 'OK Computer' },
+      imageUrl: `https://coverartarchive.org/release/${recording}/front-500.jpg`,
+      thumbnailUrl: `https://coverartarchive.org/release/${recording}/front-250.jpg`,
+    })
+    const { provider, fetch } = fixture({
+      mbid: canonical,
+      requestedId: id,
+      degraded: false,
+      items: [
+        song(id, 'Karma Police', 30),
+        { ...song(canonical, 'Creep', 20), release: null, imageUrl: null, thumbnailUrl: null },
+      ],
+    })
+    await expect(provider.topTracks(id)).resolves.toEqual([
+      {
+        mediaKey: `musicbrainz:recording:${id}`,
+        title: 'Karma Police',
+        artist: 'Radiohead',
+        durationMs: 262426,
+        listenCount: 30,
+        albumTitle: 'OK Computer',
+        coverUrl: `https://coverartarchive.org/release/${id}/front-500.jpg`,
+        thumbnailUrl: `https://coverartarchive.org/release/${id}/front-250.jpg`,
+      },
+      expect.objectContaining({ title: 'Creep', albumTitle: null, coverUrl: null, thumbnailUrl: null }),
+    ])
+    expect(String(fetch.mock.calls[0]?.[0])).toBe(`${root}/v1/artists/${id}/top-tracks`)
   })
 
   it('keeps Deezer artwork returned for the recording album', async () => {
