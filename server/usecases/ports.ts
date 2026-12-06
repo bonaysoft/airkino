@@ -2,11 +2,9 @@ import type { MediaSchedule } from '@server/domain/calendar'
 import type { ImportedItemState, ImportedStatus, ImportRequestState } from '@server/domain/imports'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
-import type { RejectionSummary } from '@shared/fulfilment-rules'
 import type { CloudAccount, CloudLicense, CloudLinks, CloudRegistrationKey, CloudService } from '@shared/settings'
 import type {
   AuthorFollowFormat,
-  BookFormat,
   ConnectorAuthChallenge,
   ConnectorAuthMode,
   ConnectorKind,
@@ -29,10 +27,7 @@ import type {
   MusicLibraryTrack,
   MusicReleaseKind,
   ReadingCard,
-  RequestDownload,
-  RequestFulfilmentState,
   RequestListGroup,
-  RequestStatus,
   SubscriptionMode,
   SubscriptionScope,
   SubscriptionSubject,
@@ -95,145 +90,16 @@ export {
   InvalidNodeProofError,
 } from '@server/modules/acquisition'
 
-export interface RequestDisplay {
-  title: string
-  year: string | null
-  imageUrl: string | null
-}
-
-export interface RequestRecord {
-  id: string
-  requestedByUserId: string
-  requesterName: string
-  mediaKey: string
-  seasonNumber: number | null
-  /** A book asked for in one format; null for a book asked for whole, in each format found. */
-  bookFormat: BookFormat | null
-  status: RequestStatus
-  rejectionReason: string | null
-  downloadId: string | null
-  /** The linked download's state, read with the request. */
-  download: RequestDownload | null
-  /** Who owns the linked download: the requester, or the administrator who picked it. */
-  downloadOwnerId: string | null
-  display: RequestDisplay
-  /** The follow that requested it, when one did (ADR 0022). */
-  subscriptionId: string | null
-  fulfilment: RequestFulfilmentState | null
-  fulfilmentMessage: string | null
-  /** With `no-release`: what the last search found and why the rules turned it down. */
-  fulfilmentDetail: RejectionSummary | null
-  lastSearchedAt: number | null
-  nextSearchAt: number | null
-  nextAirDate: string | null
-  release: { title: string; indexerId: string | null; grade: string | null } | null
-  createdAt: number
-  updatedAt: number
-}
-
-export interface NewRequestRecord {
-  id: string
-  requestedByUserId: string
-  mediaKey: string
-  seasonNumber: number | null
-  bookFormat?: BookFormat | null
-  display: RequestDisplay
-  createdAt: number
-  /** `approved` when the requester's policy approves on their behalf. */
-  status?: 'pending' | 'approved'
-  /** The follow that requests it. */
-  subscriptionId?: string | null
-}
-
+export type {
+  NewRequestRow,
+  RequestDisplay,
+  RequestDownloadRecord,
+  RequestFulfilmentPatch,
+  RequestRecord,
+  RequestsRepo,
+} from '@server/modules/requests'
 export { REQUEST_LIST_GROUPS } from '@shared/types'
 export type { RequestListGroup }
-
-export interface RequestFulfilmentPatch {
-  fulfilment: RequestFulfilmentState | null
-  fulfilmentMessage: string | null
-  /** Cleared unless given: it describes the search this patch records. */
-  fulfilmentDetail?: RejectionSummary | null
-  lastSearchedAt: number | null
-  nextSearchAt: number | null
-  nextAirDate?: string | null
-}
-
-export interface RequestReleasePatch {
-  title: string
-  indexerId: string | null
-  grade: string | null
-  /** When the request is searched next: a followed season keeps being searched. */
-  nextSearchAt: number | null
-}
-
-export interface RequestsRepo {
-  /** Returns null when the work already has an open request. */
-  create(input: NewRequestRecord): Promise<RequestRecord | null>
-  get(id: string): Promise<RequestRecord | null>
-  list(input: {
-    requestedByUserId?: string
-    status?: RequestStatus
-    group?: RequestListGroup
-    page: number
-    pageSize: number
-  }): Promise<{ items: RequestRecord[]; total: number }>
-  /** Moves a request out of `from`; returns null when it is no longer in that state. */
-  transition(
-    id: string,
-    from: RequestStatus,
-    patch: { status: RequestStatus; rejectionReason?: string | null },
-    now: number,
-  ): Promise<RequestRecord | null>
-  /**
-   * Links an approved (or, for a followed season or an upgrade, a completed) request to the
-   * download that fulfils it; the request is approved again until that download completes.
-   */
-  attachDownload(id: string, downloadId: string, now: number, release?: RequestReleasePatch): Promise<boolean>
-  /** Records the outcome of an automatic search. */
-  setFulfilment(id: string, patch: RequestFulfilmentPatch, now: number): Promise<void>
-  /**
-   * A follow ended: withdraws its requests that have not started downloading (pending, or
-   * approved with no download or a finished one). Returns the ids withdrawn.
-   */
-  withdrawForSubscription(subscriptionId: string, now: number): Promise<string[]>
-  /** Records that these open requests of the follower were made by the follow. */
-  adoptForSubscription(subscriptionId: string, requestIds: readonly string[], now: number): Promise<void>
-  /** Live approved or completed requests whose next search is due, oldest first. */
-  listDue(now: number, limit: number): Promise<RequestRecord[]>
-  /** Requests fulfilled since `since`, counted by the indexer their release came from. */
-  countFulfilledByIndexerSince(since: number): Promise<Record<string, number>>
-  /**
-   * Completes the approved request fulfilled by this download, if any; returns the ids completed.
-   * A season request stays open until the season has ended and every episode is held.
-   */
-  completeForDownload(downloadId: string, now: number): Promise<string[]>
-  /** Moves the approved request fulfilled by one download to the download that retries it. */
-  moveDownload(fromDownloadId: string, toDownloadId: string, now: number): Promise<void>
-  /** The member's requests for these items, newest first; withdrawn ones only when asked. */
-  listForRequester(
-    requestedByUserId: string,
-    mediaKeys: readonly string[],
-    options?: { includeWithdrawn?: boolean },
-  ): Promise<RequestRecord[]>
-  /**
-   * What a member sees of these works' requests (ADR 0022): each work's open request whoever made
-   * it, then the member's own closed ones, each newest first. Artist and author follows are left out.
-   */
-  listForItems(viewerUserId: string, mediaKeys: readonly string[]): Promise<RequestRecord[]>
-  /**
-   * Every open (pending or approved) request of the library whose item key starts with one of the
-   * prefixes, so an artist's or an author's page can mark the works being got.
-   */
-  listOpenByKeyPrefix(prefixes: readonly string[]): Promise<RequestRecord[]>
-  /** Live requests the given downloads fulfil. */
-  listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
-  /** When the requester made their live requests since `since` that were not rejected, with what they asked for. */
-  listMadeSince(requestedByUserId: string, since: number): Promise<Array<{ mediaKey: string; createdAt: number }>>
-  /** How many live requests each user made since `since`, by user id. */
-  countMadeSinceByUser(since: number): Promise<Map<string, number>>
-  /** Withdraws the requester's own request while it is in one of `statuses`. */
-  withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
-}
 
 /** The instance, its account, the services the account may use and its license, as the cloud's sync returns them (ADR 0011). */
 export interface CloudSync {

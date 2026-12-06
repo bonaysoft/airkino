@@ -1,29 +1,41 @@
 import { QUOTA_WINDOW_MS, quotaVerdict } from '@server/domain/request-quota'
 import { generateUuidV7 } from '@server/domain/uuidv7'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { resolveMusicTargets, resolveSourceTarget } from '@server/modules/metadata'
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import {
+  type RequestActor,
+  RequestAlreadyOpenError,
+  RequestForbiddenError,
+  RequestItemInvalidError,
+  RequestQuotaExceededError,
+  RequestSeasonMismatchError,
+  RequestStateConflictError,
+  requestKindOf,
+} from '@server/modules/requests'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
 import {
   type BookFormat,
-  type MusicRecordingDetails,
   type OwnRequestPolicy,
   REQUEST_KINDS,
   type RequestKind,
   type RequestStage,
   type RequestStatus,
 } from '@shared/types'
-import { getBook } from './books'
 import type { Deps } from './deps'
-import { notifyDownloadCompleted, notifyRequest } from './notifications'
-import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
-import { readTitleSummary, warmTitleSummaries } from './title-summaries'
+import { requestedItem } from './media-kinds'
+import { notifyRequest } from './notifications'
+import type { RequestListGroup, RequestRecord } from './ports'
+import { warmTitleSummaries } from './title-summaries'
 
-/** Who is acting on requests: administrators decide, everyone else sees only their own. */
-export interface RequestActor {
-  userId: string
-  isAdmin: boolean
+export type { RequestActor } from '@server/modules/requests'
+export {
+  RequestAlreadyOpenError,
+  RequestForbiddenError,
+  RequestItemInvalidError,
+  RequestQuotaExceededError,
+  RequestSeasonMismatchError,
+  RequestStateConflictError,
 }
 
 export interface CreateRequestInput {
@@ -33,32 +45,9 @@ export interface CreateRequestInput {
   bookFormat?: BookFormat
   /** The follow that requests it, as its follower (ADR 0022); never set through the API. */
   subscriptionId?: string
+  /** A song: the album it is filed under, when the caller matched it already; never set through the API. */
+  albumKey?: string
 }
-
-/** The item cannot be requested: unknown kind, or a series without a season (or a season on anything else). */
-export class RequestItemInvalidError extends Error {}
-/** The work already has a pending or approved request, whoever made it (ADR 0022). */
-export class RequestAlreadyOpenError extends ResourceConflictError {}
-/** The request is not in a state that allows this change. */
-export class RequestStateConflictError extends ResourceConflictError {}
-/** Only an administrator may do this. */
-export class RequestForbiddenError extends Error {}
-/** The member has used up their weekly quota for this kind of request. */
-export class RequestQuotaExceededError extends Error {
-  constructor(
-    readonly kind: RequestKind,
-    readonly limit: number,
-    readonly retryAt: number | null,
-  ) {
-    super(
-      `You have used your ${limit} ${kind} request${limit === 1 ? '' : 's'} for this week.` +
-        (retryAt ? ` You can make another from ${new Date(retryAt).toISOString()}.` : ''),
-    )
-  }
-}
-
-/** The release does not contain the season the request asks for. */
-export class RequestSeasonMismatchError extends RequestStateConflictError {}
 
 export function requestKind(mediaKey: string): RequestKind {
   // An artist or an author is followed, not requested (ADR 0022).
@@ -71,44 +60,40 @@ export function requestKind(mediaKey: string): RequestKind {
   return kind
 }
 
+/**
+ * A member asks the library to hold a work: the item it names is put in the catalog, and one
+ * request is made for it. A work that already has an open request is refused, naming that request.
+ */
 export async function createRequest(
   deps: Deps,
   actor: RequestActor,
   input: CreateRequestInput,
   language?: string,
-  /** How the item is shown, when the caller already knows it; otherwise it is looked up. */
-  known?: RequestDisplay,
 ): Promise<RequestRecord> {
-  const kind = requestKind(input.mediaKey)
-  if (kind === 'tv' && input.seasonNumber === undefined) {
-    throw new RequestItemInvalidError('A series is requested one season at a time.')
-  }
-  if (kind !== 'tv' && input.seasonNumber !== undefined) {
-    throw new RequestItemInvalidError('Only a series takes a season.')
-  }
-  if (kind !== 'book' && input.bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
+  requestKind(input.mediaKey)
+  const named = requestedItem(input)
+  if (!named) throw new RequestItemInvalidError('This item cannot be requested.')
+  const kind = requestKindOf(named.key.type)
+  if (!kind) throw new RequestItemInvalidError('This item cannot be requested.')
   const now = Date.now()
   const policy = actor.isAdmin ? null : await deps.userSettings.get(actor.userId, 'request_policy')
   if (policy) await assertWithinQuota(deps, actor.userId, kind, policy.weeklyQuotas[kind], now)
-  const display = known ?? (await describeItem(deps, kind, input.mediaKey, input.seasonNumber, actor.userId, language))
+  const itemId = await named.kind.describeRequested(deps, input)
   const approved = actor.isAdmin || Boolean(policy?.autoApprove)
   const created = await deps.requestsRepo.create({
     id: generateUuidV7(),
     requestedByUserId: actor.userId,
-    mediaKey: input.mediaKey,
-    seasonNumber: input.seasonNumber ?? null,
-    // A book is asked for whole unless the audiobook alone is asked for.
-    bookFormat: input.bookFormat === 'audiobook' ? 'audiobook' : null,
-    display,
+    itemId,
     createdAt: now,
     status: approved ? 'approved' : 'pending',
     subscriptionId: input.subscriptionId ?? null,
   })
-  if (!created) throw new RequestAlreadyOpenError('This item has already been requested.')
-  if (known) {
-    const title = parseTmdbMediaKey(created.mediaKey)
-    if (title) warmTitleSummaries(deps, [title], { userId: actor.userId, language })
+  if (!created) {
+    const open = await deps.requestsRepo.findOpen(itemId)
+    throw new RequestAlreadyOpenError('This item has already been requested.', open?.id ?? null)
   }
+  const title = parseTmdbMediaKey(created.mediaKey)
+  if (title) warmTitleSummaries(deps, [title], { userId: actor.userId, language })
   if (created.status === 'pending') await notifyRequest(deps, 'request-pending', created)
   return created
 }
@@ -126,9 +111,7 @@ export async function getOwnRequestPolicy(deps: Deps, actor: RequestActor, now: 
   const weeklyQuotas: OwnRequestPolicy['weeklyQuotas'] = {}
   for (const kind of limited) {
     const limit = policy.weeklyQuotas[kind] as number
-    const createdAts = made
-      .filter((request) => getMediaKeyLibraryKind(request.mediaKey) === kind)
-      .map((request) => request.createdAt)
+    const createdAts = made.filter((request) => request.kind === kind).map((request) => request.createdAt)
     const verdict = quotaVerdict(limit, createdAts, now)
     weeklyQuotas[kind] = verdict.allowed
       ? { limit, remaining: limit - createdAts.filter((at) => at > now - QUOTA_WINDOW_MS).length, retryAt: null }
@@ -147,7 +130,8 @@ async function assertWithinQuota(
 ): Promise<void> {
   if (limit === null) return
   const made = await deps.requestsRepo.listMadeSince(userId, now - QUOTA_WINDOW_MS)
-  const sameKind = made.filter((request) => getMediaKeyLibraryKind(request.mediaKey) === kind)
+  // Counted by the type of item each asks for: a song counts against music.
+  const sameKind = made.filter((request) => request.kind === kind)
   const verdict = quotaVerdict(
     limit,
     sameKind.map((request) => request.createdAt),
@@ -254,7 +238,7 @@ export function rejectRequest(
 /**
  * Checks that an administrator may fulfil this request with `release`. A season request
  * needs a release whose title names that season, alone or within a range of seasons.
- * Called before the download is created; `attachRequestDownload` links them afterwards.
+ * Called before the download is created, which then fetches for the request.
  */
 export async function assertRequestFulfillable(
   deps: Deps,
@@ -275,42 +259,6 @@ export async function assertRequestFulfillable(
   }
 }
 
-export async function attachRequestDownload(deps: Deps, id: string, downloadId: string): Promise<void> {
-  if (!(await deps.requestsRepo.attachDownload(id, downloadId, Date.now()))) {
-    throw new RequestStateConflictError('Only an approved request can be fulfilled.')
-  }
-}
-
-/**
- * A request is completed by the download that fulfils it, and its requester is told. A season
- * request is checked again at the next scheduled run, which completes it once the season has
- * ended and every episode is held (ADR 0022).
- */
-export async function settleRequestForDownload(
-  deps: Deps,
-  download: { id: string; status: string; idempotencyKey: string } | null,
-): Promise<void> {
-  if (download?.status !== 'completed') return
-  const now = Date.now()
-  const completed = await deps.requestsRepo.completeForDownload(download.id, now)
-  for (const request of await deps.requestsRepo.listByDownloads([download.id])) {
-    if (request.status !== 'approved' || request.seasonNumber === null) continue
-    await deps.requestsRepo.setFulfilment(
-      request.id,
-      {
-        fulfilment: request.fulfilment,
-        fulfilmentMessage: request.fulfilmentMessage,
-        fulfilmentDetail: request.fulfilmentDetail,
-        lastSearchedAt: request.lastSearchedAt,
-        nextSearchAt: now,
-        nextAirDate: request.nextAirDate,
-      },
-      now,
-    )
-  }
-  await notifyDownloadCompleted(deps, download, completed)
-}
-
 async function decide(
   deps: Deps,
   actor: RequestActor,
@@ -326,51 +274,4 @@ async function decide(
   if (!updated) throw new RequestStateConflictError('Only a pending request can be decided.')
   if (updated.status === 'rejected') await notifyRequest(deps, 'request-rejected', updated)
   return updated
-}
-
-async function describeItem(
-  deps: Deps,
-  kind: RequestKind,
-  mediaKey: string,
-  seasonNumber: number | undefined,
-  userId: string,
-  language: string | undefined,
-): Promise<RequestDisplay> {
-  if (kind === 'movie' || kind === 'tv') {
-    const tmdb = parseTmdbMediaKey(mediaKey)
-    if (!tmdb) throw new RequestItemInvalidError('This item cannot be requested.')
-    const source = await resolveSourceTarget(deps, 'tmdb', { userId, language })
-    const summary = await readTitleSummary(deps, source, tmdb, 'background')
-    if (seasonNumber === undefined) {
-      return { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl }
-    }
-    const season = await deps.mediaProvider.season(source, tmdb.tmdbId, seasonNumber)
-    return {
-      title: summary.title,
-      year: season.airDate?.slice(0, 4) || summary.releaseYear,
-      imageUrl: season.posterUrl ?? summary.posterUrl,
-    }
-  }
-  if (kind === 'book') {
-    const book = await getBook(deps, mediaKey)
-    return {
-      title: book.title,
-      year: book.firstPublishYear ? String(book.firstPublishYear) : null,
-      imageUrl: book.coverUrl,
-    }
-  }
-  const targets = await resolveMusicTargets(deps)
-  if (musicRequestTarget(mediaKey) === 'song') return songDisplay(await deps.musicProvider.recording(targets, mediaKey))
-  const album = await deps.musicProvider.details(targets, mediaKey)
-  return {
-    title: album.title,
-    year: album.releaseYear,
-    imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
-  }
-}
-
-/** How a requested song is shown: its title and who sings it. */
-export function songDisplay(song: MusicRecordingDetails): RequestDisplay {
-  const by = song.artists.map((artist) => artist.name).join(', ')
-  return { title: by ? `${song.title} · ${by}` : song.title, year: null, imageUrl: null }
 }

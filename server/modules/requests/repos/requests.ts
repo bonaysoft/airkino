@@ -1,0 +1,323 @@
+// The requests table. A request's downloads name it (downloads.request_id), and it is read with
+// the newest of them.
+import type { createDb } from '@server/db/client'
+import { downloads, requests, user } from '@server/db/schema'
+import type { RejectionReason } from '@shared/fulfilment-rules'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
+import type { RequestDownloadRecord, RequestRow, RequestRows } from '../ports'
+
+type Db = ReturnType<typeof createDb>
+type RequestTableRow = typeof requests.$inferSelect
+/** D1 binds at most 100 parameters, and a synced playlist can hold hundreds of songs. */
+const CHUNK = 90
+const RUNNING = ['queued', 'submitting', 'submitted', 'submissionUnknown', 'running'] as const
+
+/** The newest live download that fetches for the request, as a subquery. */
+const newestDownloadId = sql`(SELECT ${downloads.id} FROM ${downloads} WHERE ${downloads.requestId} = ${requests.id} AND ${downloads.deletedAt} IS NULL ORDER BY ${downloads.createdAt} DESC LIMIT 1)`
+
+export function createRequestRows(db: Db): RequestRows {
+  const select = () =>
+    db
+      .select({
+        request: requests,
+        requesterName: user.name,
+        download: {
+          id: downloads.id,
+          userId: downloads.userId,
+          status: downloads.status,
+          downloadedBytes: downloads.downloadedBytes,
+          totalBytes: downloads.totalBytes,
+          specJson: downloads.specJson,
+          indexerId: downloads.indexerId,
+          completedAt: downloads.completedAt,
+        },
+      })
+      .from(requests)
+      .innerJoin(user, eq(user.id, requests.requestedByUserId))
+      .leftJoin(downloads, eq(downloads.id, newestDownloadId))
+
+  async function get(id: string): Promise<RequestRow | null> {
+    const rows = await select()
+      .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
+      .limit(1)
+    return rows[0] ? toRow(rows[0]) : null
+  }
+
+  async function chunked(ids: readonly string[], where: (chunk: string[]) => SQL | undefined): Promise<RequestRow[]> {
+    const found: RequestRow[] = []
+    const unique = [...new Set(ids)]
+    for (let start = 0; start < unique.length; start += CHUNK) {
+      const rows = await select().where(where(unique.slice(start, start + CHUNK)))
+      found.push(...rows.map(toRow))
+    }
+    return found
+  }
+
+  const open = inArray(requests.status, ['pending', 'approved'])
+
+  return {
+    async create(input) {
+      const rows = await db
+        .insert(requests)
+        .values({
+          id: input.id,
+          requestedByUserId: input.requestedByUserId,
+          itemId: input.itemId,
+          status: input.status,
+          subscriptionId: input.subscriptionId,
+          createdAt: input.createdAt,
+          updatedAt: input.createdAt,
+        })
+        .onConflictDoNothing()
+        .returning({ id: requests.id })
+      return rows[0] ? get(rows[0].id) : null
+    },
+
+    get,
+
+    async findOpen(itemId) {
+      const rows = await select()
+        .where(and(eq(requests.itemId, itemId), open, isNull(requests.deletedAt)))
+        .limit(1)
+      return rows[0] ? toRow(rows[0]) : null
+    },
+
+    async list(input) {
+      const filters: SQL[] = [isNull(requests.deletedAt)]
+      if (input.requestedByUserId) filters.push(eq(requests.requestedByUserId, input.requestedByUserId))
+      if (input.status) filters.push(eq(requests.status, input.status))
+      if (input.group === 'active') filters.push(open)
+      if (input.group === 'attention') {
+        filters.push(
+          eq(requests.status, 'approved'),
+          or(and(isNull(downloads.id), isNotNull(requests.fulfilment)), eq(downloads.status, 'failed')) as SQL,
+        )
+      }
+      const where = and(...filters)
+      const [rows, totals] = await Promise.all([
+        select()
+          .where(where)
+          .orderBy(
+            ...(input.status === 'completed'
+              ? [desc(requests.updatedAt), desc(requests.id)]
+              : [desc(requests.createdAt), desc(requests.id)]),
+          )
+          .limit(input.pageSize)
+          .offset((input.page - 1) * input.pageSize),
+        db
+          .select({ value: count() })
+          .from(requests)
+          .leftJoin(downloads, eq(downloads.id, newestDownloadId))
+          .where(where),
+      ])
+      return { items: rows.map(toRow), total: totals[0]?.value ?? 0 }
+    },
+
+    async transition(id, from, patch, now) {
+      const rows = await db
+        .update(requests)
+        .set({ ...patch, updatedAt: now })
+        .where(and(eq(requests.id, id), eq(requests.status, from), isNull(requests.deletedAt)))
+        .returning({ id: requests.id })
+      return rows[0] ? get(rows[0].id) : null
+    },
+
+    async setFulfilment(id, { fulfilmentDetail, ...patch }, now) {
+      await db
+        .update(requests)
+        .set({
+          ...patch,
+          fulfilmentFound: fulfilmentDetail?.found ?? null,
+          fulfilmentRejectionsJson: fulfilmentDetail ? JSON.stringify(fulfilmentDetail.rejections) : null,
+          updatedAt: now,
+        })
+        .where(and(eq(requests.id, id), isNull(requests.deletedAt)))
+    },
+
+    async withdrawForSubscription(subscriptionId, now) {
+      const rows = await db
+        .update(requests)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(requests.subscriptionId, subscriptionId),
+            isNull(requests.deletedAt),
+            open,
+            sql`NOT EXISTS (SELECT 1 FROM ${downloads} WHERE ${downloads.requestId} = ${requests.id} AND ${downloads.deletedAt} IS NULL AND ${inArray(downloads.status, RUNNING)})`,
+          ),
+        )
+        .returning({ id: requests.id })
+      return rows.map((row) => row.id)
+    },
+
+    async adoptForSubscription(subscriptionId, requestIds, now) {
+      for (let start = 0; start < requestIds.length; start += CHUNK) {
+        await db
+          .update(requests)
+          .set({ subscriptionId, updatedAt: now })
+          .where(
+            and(
+              inArray(requests.id, requestIds.slice(start, start + CHUNK)),
+              isNull(requests.subscriptionId),
+              isNull(requests.deletedAt),
+            ),
+          )
+      }
+    },
+
+    async listDue(now, limit) {
+      const rows = await select()
+        .where(
+          and(
+            isNull(requests.deletedAt),
+            inArray(requests.status, ['approved', 'completed']),
+            isNotNull(requests.nextSearchAt),
+            lte(requests.nextSearchAt, now),
+          ),
+        )
+        .orderBy(asc(requests.nextSearchAt))
+        .limit(limit)
+      return rows.map(toRow)
+    },
+
+    async listForRequester(requestedByUserId, itemIds, options = {}) {
+      const found = await chunked(itemIds, (chunk) =>
+        and(
+          eq(requests.requestedByUserId, requestedByUserId),
+          inArray(requests.itemId, chunk),
+          options.includeWithdrawn ? undefined : isNull(requests.deletedAt),
+        ),
+      )
+      return found.sort(newestFirst)
+    },
+
+    async listForItems(viewerUserId, itemIds) {
+      const found = await chunked(itemIds, (chunk) =>
+        and(
+          inArray(requests.itemId, chunk),
+          isNull(requests.deletedAt),
+          or(open, eq(requests.requestedByUserId, viewerUserId)),
+        ),
+      )
+      const closed = (request: RequestRow) => (request.status === 'pending' || request.status === 'approved' ? 0 : 1)
+      return found.sort((a, b) => closed(a) - closed(b) || newestFirst(a, b))
+    },
+
+    async listOpen() {
+      const rows = await select().where(and(open, isNull(requests.deletedAt)))
+      return rows.map(toRow)
+    },
+
+    async listByDownloads(downloadIds) {
+      if (downloadIds.length === 0) return []
+      const found: RequestRow[] = []
+      const unique = [...new Set(downloadIds)]
+      for (let start = 0; start < unique.length; start += CHUNK) {
+        const rows = await select().where(
+          and(
+            isNull(requests.deletedAt),
+            sql`${requests.id} IN (SELECT ${downloads.requestId} FROM ${downloads} WHERE ${inArray(downloads.id, unique.slice(start, start + CHUNK))})`,
+          ),
+        )
+        found.push(...rows.map(toRow))
+      }
+      return found
+    },
+
+    async listMadeSince(requestedByUserId, since) {
+      return db
+        .select({ itemId: requests.itemId, createdAt: requests.createdAt })
+        .from(requests)
+        .where(
+          and(
+            eq(requests.requestedByUserId, requestedByUserId),
+            gte(requests.createdAt, since),
+            ne(requests.status, 'rejected'),
+            isNull(requests.deletedAt),
+          ),
+        )
+    },
+
+    async countMadeSinceByUser(since) {
+      const rows = await db
+        .select({ userId: requests.requestedByUserId, value: count() })
+        .from(requests)
+        .where(and(gte(requests.createdAt, since), isNull(requests.deletedAt)))
+        .groupBy(requests.requestedByUserId)
+      return new Map(rows.map((row) => [row.userId, row.value]))
+    },
+
+    async withdraw(id, requestedByUserId, now, statuses = ['pending']) {
+      const rows = await db
+        .update(requests)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(requests.id, id),
+            eq(requests.requestedByUserId, requestedByUserId),
+            inArray(requests.status, [...statuses]),
+            isNull(requests.deletedAt),
+          ),
+        )
+        .returning({ id: requests.id })
+      return rows.length === 1
+    },
+  }
+}
+
+function newestFirst(a: RequestRow, b: RequestRow): number {
+  return b.createdAt - a.createdAt || b.id.localeCompare(a.id)
+}
+
+function toRow(row: {
+  request: RequestTableRow
+  requesterName: string
+  download: {
+    id: string | null
+    userId: string | null
+    status: string | null
+    downloadedBytes: number | null
+    totalBytes: number | null
+    specJson: string | null
+    indexerId: string | null
+    completedAt: number | null
+  } | null
+}): RequestRow {
+  const { request, download } = row
+  return {
+    id: request.id,
+    requestedByUserId: request.requestedByUserId,
+    requesterName: row.requesterName,
+    itemId: request.itemId,
+    status: request.status,
+    rejectionReason: request.rejectionReason,
+    download:
+      download?.id && download.status && download.userId
+        ? ({
+            id: download.id,
+            userId: download.userId,
+            status: download.status as RequestDownloadRecord['status'],
+            downloadedBytes: download.downloadedBytes ?? 0,
+            totalBytes: download.totalBytes,
+            title: (JSON.parse(download.specJson ?? '{}') as { title?: string }).title ?? null,
+            indexerId: download.indexerId,
+            completedAt: download.completedAt,
+          } satisfies RequestDownloadRecord)
+        : null,
+    subscriptionId: request.subscriptionId,
+    fulfilment: request.fulfilment,
+    fulfilmentMessage: request.fulfilmentMessage,
+    fulfilmentDetail:
+      request.fulfilmentFound !== null
+        ? {
+            found: request.fulfilmentFound,
+            rejections: JSON.parse(request.fulfilmentRejectionsJson ?? '[]') as RejectionReason[],
+          }
+        : null,
+    lastSearchedAt: request.lastSearchedAt,
+    nextSearchAt: request.nextSearchAt,
+    nextAirDate: request.nextAirDate,
+    createdAt: request.createdAt,
+    updatedAt: request.updatedAt,
+  }
+}

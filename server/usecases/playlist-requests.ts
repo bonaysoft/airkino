@@ -4,7 +4,7 @@
 
 import type { MusicAutomaticRequests, MusicAutomaticRequestsResult } from '@shared/types'
 import type { Deps } from './deps'
-import type { ConnectorPlaylistRecord, RequestDisplay, RequestRecord } from './ports'
+import type { ConnectorPlaylistRecord, RequestRecord } from './ports'
 import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
 import { requestsByKey } from './song-lists'
 
@@ -72,13 +72,12 @@ async function requestMatchedSongs(
 ): Promise<{ counts: { requested: number; unmatched: number }; checkedAt: string }> {
   if (!playlist.listId) throw new PlaylistRequestsError('Music collection was not found.', 404)
   const entries = await deps.songListsRepo.entries(playlist.listId)
-  // Each song is shown as the playlist has it, so requesting it does not ask MusicBrainz again.
-  const songs = new Map<string, RequestDisplay>()
+  // Each song is placed under the album the playlist matched it to, so MusicBrainz is asked only for that album.
+  const songs = new Map<string, string | null>()
   for (const { song } of entries) {
     const key = song.musicbrainz.status === 'matched' ? song.musicbrainz.recordingKey : null
     if (!key || songs.has(key)) continue
-    const by = song.artists.join(', ')
-    songs.set(key, { title: by ? `${song.title} · ${by}` : song.title, year: null, imageUrl: song.coverUrl })
+    songs.set(key, song.musicbrainz.albumKey)
   }
   const recordingKeys = [...songs.keys()]
   const unmatched = entries.filter(({ song }) => song.musicbrainz.status !== 'matched').length
@@ -94,7 +93,8 @@ async function requestMatchedSongs(
     if (asked.has(mediaKey)) continue
     let request: RequestRecord
     try {
-      request = await createRequest(deps, actor, { mediaKey }, undefined, songs.get(mediaKey))
+      const albumKey = songs.get(mediaKey)
+      request = await createRequest(deps, actor, { mediaKey, ...(albumKey ? { albumKey } : {}) })
     } catch (error) {
       if (error instanceof RequestQuotaExceededError) break
       if (error instanceof RequestAlreadyOpenError || error instanceof RequestItemInvalidError) continue

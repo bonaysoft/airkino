@@ -1,6 +1,8 @@
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryLibraryCatalog } from '@server/modules/library'
 import { createMemoryJobsRepo, createMemorySiteSettings, type Job } from '@server/modules/platform'
+import { createMemoryRequestsRepo } from '@server/modules/requests'
 import { markedTitles, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -18,10 +20,17 @@ import {
 } from './import-lists'
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
 import type { ImportListEntry, ImportListRecord, ImportRefResolution, RequestRecord } from './ports'
+import { createRequest } from './requests'
 import { proSiteSettings } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const env = {} as Env
+
+vi.mock('./media-kinds', async (original) => {
+  const real = await original<typeof import('./media-kinds')>()
+  const { describedPlainly } = await import('./testing/requested-items')
+  return { ...real, requestedItem: describedPlainly(real.requestedItem) }
+})
 
 /** Import items kept in memory per source, like the D1 repo. */
 function memoryImportItems() {
@@ -55,18 +64,24 @@ function importDeps(
     quota?: number | null
   } = {},
 ) {
-  // The catalog knows every title, so marking one reads no card.
+  // The catalog knows every title, so marking one reads no card; a request's item is put in the
+  // same catalog by its key, read back through the requests repo.
   const { catalog } = memoryCatalog()
   catalog.knows = async () => true
   const memberState = memoryMemberState()
   const library = markedTitles(memberState, 'user-1')
-  const requests: RequestRecord[] = []
+  const libraryCatalog = Object.assign(createMemoryLibraryCatalog(), catalog)
+  const requestsRepo = createMemoryRequestsRepo(libraryCatalog)
+  /** The requests made, in the order they were made. */
+  const requests = async () =>
+    (await Promise.all([...requestsRepo.store.rows.keys()].map((id) => requestsRepo.get(id)))).filter(
+      (request): request is RequestRecord => request !== null,
+    )
   const fulfilments: string[] = []
   const importItemsRepo = memoryImportItems()
   const deps = {
     importItemsRepo,
     siteSettings: createMemorySiteSettings(),
-    libraryCatalog: catalog,
     memberStateRepo: memberState.repo,
     playStateRepo: memberState.playStates,
     mediaFilesRepo: {
@@ -85,14 +100,8 @@ function importDeps(
         weeklyQuotas: { movie: options.quota ?? null, tv: options.quota ?? null, music: null, book: null },
       }),
     },
-    requestsRepo: {
-      listMadeSince: async () => requests,
-      create: async (record: RequestRecord) => {
-        if (requests.some((request) => request.mediaKey === record.mediaKey)) return null
-        requests.push(record)
-        return record
-      },
-    },
+    requestsRepo,
+    libraryCatalog,
     requestFulfilmentQueue: {
       enqueue: async (input: { requestId: string }) => {
         fulfilments.push(input.requestId)
@@ -111,7 +120,7 @@ function importDeps(
       season: async () => ({ airDate: '2020-01-01', posterUrl: null }),
     },
   }
-  return { deps: deps as never as Deps, library, requests, fulfilments, importItemsRepo }
+  return { deps: deps as never as Deps, library, requests, requestsRepo, fulfilments, importItemsRepo }
 }
 
 // Marked a day ago: recent enough for any sync to request it (chooseImportRequests).
@@ -134,7 +143,7 @@ describe('applyImport', () => {
     })
     expect(first).toEqual({ titles: 2, added: 2, saved: 2, watched: 0, requested: 2 })
     expect(library.get('tmdb:movie:1')).toMatchObject({ savedAt: markedAt, watchedAt: null })
-    expect(requests.map((request) => [request.mediaKey, request.seasonNumber, request.status])).toEqual([
+    expect((await requests()).map((request) => [request.mediaKey, request.seasonNumber, request.status])).toEqual([
       ['tmdb:movie:1', null, 'approved'],
       ['tmdb:tv:2', 1, 'approved'],
     ])
@@ -145,18 +154,18 @@ describe('applyImport', () => {
       prune: true,
     })
     expect(second).toMatchObject({ added: 1, saved: 1, requested: 1 })
-    expect(requests.map((request) => request.mediaKey)).toEqual(['tmdb:movie:1', 'tmdb:tv:2', 'tmdb:movie:3'])
+    expect((await requests()).map((request) => request.mediaKey)).toEqual(['tmdb:movie:1', 'tmdb:tv:2', 'tmdb:movie:3'])
   })
 
   it('only saves under the save policy, and later asks only for titles added after the switch', async () => {
     const { deps, requests } = importDeps()
     const source = { connectorId: 'trakt-1' }
     await applyImport(deps, env, 'user-1', source, [saved(1)], 'save', { prune: true })
-    expect(requests).toHaveLength(0)
+    expect(await requests()).toHaveLength(0)
 
     const outcome = await applyImport(deps, env, 'user-1', source, [saved(1), saved(2)], 'request', { prune: true })
     expect(outcome).toMatchObject({ added: 1, requested: 1 })
-    expect(requests.map((request) => request.mediaKey)).toEqual(['tmdb:movie:2'])
+    expect((await requests()).map((request) => request.mediaKey)).toEqual(['tmdb:movie:2'])
   })
 
   it('does not ask for what the library already holds', async () => {
@@ -165,7 +174,7 @@ describe('applyImport', () => {
       prune: true,
     })
     expect(outcome).toMatchObject({ requested: 0 })
-    expect(requests).toHaveLength(0)
+    expect(await requests()).toHaveLength(0)
   })
 
   it('marks watched titles watched without requesting them, and watched wins over wanted', async () => {
@@ -181,7 +190,7 @@ describe('applyImport', () => {
     )
     expect(outcome).toMatchObject({ titles: 1, saved: 0, watched: 1, requested: 0 })
     expect(library.get('tmdb:movie:5')?.watchedAt).toBe('2026-10-01T00:00:00.000Z')
-    expect(requests).toHaveLength(0)
+    expect(await requests()).toHaveLength(0)
   })
 
   it('leaves a title the weekly quota refused for a later sync', async () => {
@@ -189,25 +198,24 @@ describe('applyImport', () => {
     const source = { listId: 'l' }
     const outcome = await applyImport(deps, env, 'user-1', source, [saved(1)], 'request', { prune: true })
     expect(outcome).toMatchObject({ saved: 1, requested: 0 })
-    expect(requests).toHaveLength(0)
+    expect(await requests()).toHaveLength(0)
     expect(importItemsRepo.of(source).get('tmdb:movie:1')).toEqual({ status: 'saved', requestState: null })
   })
 
   it('records an open request as asked for, and a pending request is not fulfilled yet', async () => {
     const { deps, requests, fulfilments, importItemsRepo } = importDeps({ autoApprove: false })
-    requests.push({ mediaKey: 'tmdb:movie:1' } as RequestRecord)
+    // Another member's open request for the first title.
+    await createRequest(deps, { userId: 'user-2', isAdmin: false }, { mediaKey: 'tmdb:movie:1' })
     const source = { listId: 'l' }
     await applyImport(deps, env, 'user-1', source, [saved(1), saved(2)], 'request', { prune: true })
     expect(importItemsRepo.of(source).get('tmdb:movie:1')?.requestState).toBe('skipped')
-    expect(requests[1]).toMatchObject({ mediaKey: 'tmdb:movie:2', status: 'pending' })
+    expect((await requests())[1]).toMatchObject({ mediaKey: 'tmdb:movie:2', status: 'pending' })
     expect(fulfilments).toHaveLength(0)
   })
 
   it('keeps a title for a later sync when a request fails unexpectedly', async () => {
-    const { deps, importItemsRepo } = importDeps()
-    deps.mediaProvider.summary = async () => {
-      throw new Error('TMDB down')
-    }
+    const { deps, requestsRepo, importItemsRepo } = importDeps()
+    vi.spyOn(requestsRepo, 'create').mockRejectedValueOnce(new Error('D1 down'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const source = { listId: 'l' }
     await applyImport(deps, env, 'user-1', source, [saved(1)], 'request', { prune: true })
@@ -435,7 +443,7 @@ describe('syncing a list', () => {
       lastError: null,
       lastResult: { scanned: 4, added: 3, requested: 2, unmatched: 1 },
     })
-    expect(requests.map((request) => request.mediaKey)).toEqual(['tmdb:movie:14537', 'tmdb:tv:1399'])
+    expect((await requests()).map((request) => request.mediaKey)).toEqual(['tmdb:movie:14537', 'tmdb:tv:1399'])
     expect([...library.keys()].sort()).toEqual(['tmdb:movie:14537', 'tmdb:movie:278', 'tmdb:tv:1399'])
   })
 

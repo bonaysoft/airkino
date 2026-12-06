@@ -3,8 +3,8 @@ import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { saveLibraryState } from './library'
 import { readMusicAlbum, readMusicRecording } from './music-detail'
-import type { RequestDisplay, RequestRecord } from './ports'
-import { type CreateRequestInput, createRequest, type RequestActor, songDisplay } from './requests'
+import type { RequestRecord } from './ports'
+import { type CreateRequestInput, createRequest, type RequestActor } from './requests'
 
 /**
  * A member requests a work from its page (ADR 0022): the library is asked to hold it, and the
@@ -20,8 +20,7 @@ export async function requestItem(
   const target = musicRequestTarget(input.mediaKey)
   const album = target === 'album' ? await readMusicAlbum(deps, input.mediaKey) : null
   const song = target === 'song' ? await readMusicRecording(deps, input.mediaKey) : null
-  const known: RequestDisplay | undefined = album ? albumDisplay(album) : song ? songDisplay(song) : undefined
-  const created = await createRequest(deps, actor, input, language, known)
+  const created = await createRequest(deps, actor, input, language)
   try {
     await markRequested(deps, actor.userId, created, album, song)
   } catch (error) {
@@ -53,12 +52,4 @@ async function markRequested(
   await saveLibraryState(deps, userId, { mediaKey: request.mediaKey, kind }, undefined, {
     read: { album: album ?? undefined, song: song ?? undefined },
   })
-}
-
-function albumDisplay(album: MusicAlbumDetails): RequestDisplay {
-  return {
-    title: album.title,
-    year: album.releaseYear,
-    imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
-  }
 }

@@ -173,7 +173,7 @@ export async function listIndexerActivity(deps: Deps, now: number): Promise<Inde
   const [indexers, checks, found] = await Promise.all([
     deps.indexersRepo.list(),
     deps.indexerChecksRepo?.listSince(now - WEEK_MS) ?? Promise.resolve([]),
-    deps.requestsRepo.countFulfilledByIndexerSince(now - WEEK_MS),
+    deps.downloadsRepo.countByIndexerSince(new Date(now - WEEK_MS).toISOString()),
   ])
   return indexers.map((indexer) => {
     const own = checks.filter((check) => check.indexerId === indexer.id)

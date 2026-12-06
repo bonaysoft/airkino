@@ -1,5 +1,7 @@
 import type { Env } from '@server/env'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { bookKey, createMemoryLibraryCatalog, episodeKey } from '@server/modules/library'
+import { createMemoryRequestsRepo } from '@server/modules/requests'
 import { bookWork } from '@server/test-support/composed-books'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
@@ -7,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { listIndexerActivity, probeEnabledIndexers } from './indexers'
+import { MISSING_FORMAT_SEARCH_MS, requestedItem } from './media-kinds'
 import { fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import { IndexerNotConfiguredError, type IndexerRecord, type RequestRecord } from './ports'
 import {
@@ -14,13 +17,12 @@ import {
   fulfilRequest,
   fulfilWithRelease,
   getFulfilmentRules,
-  MISSING_FORMAT_SEARCH_MS,
   previewCandidates,
   retryFulfilment,
   saveFulfilmentRules,
   scheduleFulfilment,
-  scheduleUpgradeSearch,
   searchRequestReleases,
+  settleRequestForDownload,
 } from './request-fulfilment'
 import { createRequest } from './requests'
 import { proSiteSettings } from './testing/site-settings'
@@ -36,8 +38,14 @@ vi.mock('./download-streams', async (original) => ({
   startStreamingDownload: vi.fn(),
 }))
 
+vi.mock('./media-kinds', async (original) => {
+  const real = await original<typeof import('./media-kinds')>()
+  const { describedPlainly } = await import('./testing/requested-items')
+  return { ...real, requestedItem: describedPlainly(real.requestedItem) }
+})
+
 vi.mock('./music-fulfilment', () => ({
-  fillingSongBySong: vi.fn(async () => false),
+  fillingSongBySong: vi.fn(() => false),
   fulfilAlbumFromSources: vi.fn(async () => ({ kind: 'waiting', message: 'no-release' })),
   fulfilSongRequest: vi.fn(async () => ({ kind: 'started', downloadIds: ['song-download'] })),
 }))
@@ -95,30 +103,36 @@ function indexer(id: string, overrides: Partial<IndexerRecord> = {}): IndexerRec
   }
 }
 
-function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
+/** A request as a test sets it up: its row, the work it asks for and its newest download. */
+interface RequestSpec {
+  id: string
+  requestedByUserId: string
+  mediaKey: string
+  /** The title on its item's card. */
+  title: string
+  seasonNumber: number | null
+  bookFormat: 'audiobook' | null
+  status: RequestRecord['status']
+  fulfilment: RequestRecord['fulfilment']
+  fulfilmentMessage: string | null
+  nextSearchAt: number | null
+  /** Its newest download, with the release it fetched. */
+  download: { id: string; status: string; title?: string; indexerId?: string | null; completedAt?: string } | null
+}
+
+function requestRecord(overrides: Partial<RequestSpec> = {}): RequestSpec {
   return {
     id: 'request-1',
     requestedByUserId: 'member',
-    requesterName: 'Member',
     mediaKey: 'tmdb:movie:467244',
+    title: 'The Zone of Interest',
     seasonNumber: null,
     bookFormat: null,
     status: 'approved',
-    rejectionReason: null,
-    downloadId: null,
-    download: null,
-    downloadOwnerId: null,
-    display: { title: 'The Zone of Interest', year: '2023', imageUrl: null },
-    subscriptionId: null,
     fulfilment: null,
     fulfilmentMessage: null,
-    fulfilmentDetail: null,
-    lastSearchedAt: null,
     nextSearchAt: null,
-    nextAirDate: null,
-    release: null,
-    createdAt: 0,
-    updatedAt: 0,
+    download: null,
     ...overrides,
   }
 }
@@ -128,10 +142,8 @@ function createDeps(
     releases?: Record<string, IndexerSearchItem[]>
     indexers?: IndexerRecord[]
     heldBookFormats?: string[]
-    downloadCompletedAt?: string | null
   } = {},
 ) {
-  const rows = new Map<string, RequestRecord>()
   const checks: Array<Parameters<NonNullable<Deps['indexerChecksRepo']>['add']>[0]> = []
   const searches: Array<{ indexer: string; query: string }> = []
   const indexers = options.indexers ?? [indexer('knaben')]
@@ -142,68 +154,80 @@ function createDeps(
     if (id === 'broken') throw new Error('connect ECONNREFUSED')
     return releases[`${id}:${input.query}`] ?? releases[input.query] ?? []
   })
-  const requestsRepo = {
-    rows,
-    create: vi.fn(async (input) => {
-      const record = requestRecord({
-        id: input.id,
-        requestedByUserId: input.requestedByUserId,
-        mediaKey: input.mediaKey,
-        seasonNumber: input.seasonNumber,
-        status: input.status ?? 'pending',
-        display: input.display,
-      })
-      rows.set(record.id, record)
-      return record
-    }),
-    get: vi.fn(async (id: string) => rows.get(id) ?? null),
-    transition: vi.fn(async (id: string, from: string, patch: Partial<RequestRecord>, now: number) => {
-      const row = rows.get(id)
-      if (row?.status !== from) return null
-      Object.assign(row, patch, { updatedAt: now })
-      return row
-    }),
-    list: vi.fn(async () => ({ items: [...rows.values()], total: rows.size })),
-    attachDownload: vi.fn(async (id: string, downloadId: string, now: number, release) => {
-      const row = rows.get(id)
-      if (!row) return false
-      Object.assign(row, {
-        status: 'approved',
-        downloadId,
-        download: { id: downloadId, status: 'submitted', downloadedBytes: 0, totalBytes: null },
-        downloadOwnerId: row.requestedByUserId,
-        fulfilment: null,
-        fulfilmentMessage: null,
-        updatedAt: now,
-        ...(release
-          ? {
-              release: { title: release.title, indexerId: release.indexerId, grade: release.grade },
-              nextSearchAt: release.nextSearchAt,
-              lastSearchedAt: now,
-            }
-          : { nextSearchAt: null }),
-      })
-      return true
-    }),
-    setFulfilment: vi.fn(async (id: string, patch: Partial<RequestRecord>, now: number) => {
-      const row = rows.get(id)
-      if (row) Object.assign(row, patch, { updatedAt: now })
-    }),
-    listDue: vi.fn(async (now: number) =>
-      [...rows.values()].filter((row) => row.nextSearchAt !== null && row.nextSearchAt <= now),
-    ),
-    listByDownloads: vi.fn(async (ids: readonly string[]) =>
-      [...rows.values()].filter((row) => row.downloadId && ids.includes(row.downloadId)),
-    ),
-    countFulfilledByIndexerSince: vi.fn(async () => ({ knaben: 3 })),
+  const libraryCatalog = createMemoryLibraryCatalog()
+  const requestsRepo = createMemoryRequestsRepo(libraryCatalog)
+  const { store } = requestsRepo
+  vi.spyOn(requestsRepo, 'countMadeSinceByUser')
+  // Downloads that fetch for requests, newest last, as the downloads table keeps them.
+  const downloads: Array<{
+    id: string
+    requestId: string
+    status: string
+    resourceKind: 'release'
+    spec: { title?: string }
+    completedAt: string | null
+  }> = []
+  const addDownload = (requestId: string, download: NonNullable<RequestSpec['download']>) => {
+    downloads.push({
+      id: download.id,
+      requestId,
+      status: download.status,
+      resourceKind: 'release',
+      spec: { title: download.title },
+      completedAt: download.completedAt ?? null,
+    })
+    store.addDownload(requestId, {
+      id: download.id,
+      status: download.status as never,
+      title: download.title ?? null,
+      indexerId: download.indexerId ?? null,
+      completedAt: download.completedAt ? Date.parse(download.completedAt) : null,
+    })
   }
-  const downloads: Array<{ status: string; spec: { title?: string } }> = []
   vi.mocked(startStreamingDownload).mockImplementation(async (_deps, _env, actor, key, input) => {
-    downloads.push({ status: 'submitted', spec: { title: input.title } })
-    return { id: `download-${downloads.length}`, userId: actor.userId, idempotencyKey: key } as never
+    const id = `download-${downloads.length + 1}`
+    if (input.requestId)
+      addDownload(input.requestId, { id, status: 'submitted', title: input.title, indexerId: input.indexerId ?? null })
+    return { id, userId: actor.userId, idempotencyKey: key } as never
   })
+  /** Sets a request up as a test describes it, its item put in the catalog. */
+  const put = async (spec: RequestSpec) => {
+    const named = requestedItem({
+      mediaKey: spec.mediaKey,
+      ...(spec.seasonNumber !== null ? { seasonNumber: spec.seasonNumber } : {}),
+      ...(spec.bookFormat ? { bookFormat: spec.bookFormat } : {}),
+    })
+    if (!named) throw new Error(`${spec.mediaKey} cannot be requested`)
+    const itemId = await libraryCatalog.put(named.key, { title: spec.title })
+    store.rows.set(spec.id, {
+      id: spec.id,
+      requestedByUserId: spec.requestedByUserId,
+      requesterName: spec.requestedByUserId,
+      itemId,
+      status: spec.status,
+      rejectionReason: null,
+      subscriptionId: null,
+      fulfilment: spec.fulfilment,
+      fulfilmentMessage: spec.fulfilmentMessage,
+      fulfilmentDetail: null,
+      lastSearchedAt: null,
+      nextSearchAt: spec.nextSearchAt,
+      nextAirDate: null,
+      createdAt: 0,
+      updatedAt: 0,
+      deletedAt: null,
+    })
+    if (spec.download) addDownload(spec.id, spec.download)
+  }
+  /** A request as the repository reads it. */
+  const record = (id: string) => requestsRepo.get(id)
+  /** Changes a request's row behind the use cases' back. */
+  const patch = (id: string, values: Partial<RequestSpec>) => Object.assign(store.rows.get(id) ?? {}, values)
+  for (const format of options.heldBookFormats ?? [])
+    void libraryCatalog.hold(bookKey('openlibrary:work:OL893415W', format as 'ebook') as never)
   const deps = {
     requestsRepo,
+    libraryCatalog,
     indexersRepo: {
       listEnabled: vi.fn(async () => indexers.filter((row) => row.enabled)),
       list: vi.fn(async () => indexers),
@@ -253,15 +277,14 @@ function createDeps(
     composedBooks: { read: async () => bookWork() },
     mediaFilesRepo: { listByTitles: vi.fn(async () => [] as Array<{ episodeNumber: number | null }>) },
     downloadsRepo: {
-      listByIdempotencyPrefix: vi.fn(async () => downloads),
-      get: vi.fn(async () => ({ completedAt: options.downloadCompletedAt ?? null })),
-    },
-    bookLibraryRepo: {
-      listFiles: vi.fn(async () => (options.heldBookFormats ?? []).map((format) => ({ format }))),
+      listForRequest: vi.fn(async (requestId: string) =>
+        downloads.filter((download) => download.requestId === requestId).reverse(),
+      ),
+      countByIndexerSince: vi.fn(async () => ({ knaben: 3 })),
     },
     siteSettings: proSiteSettings(),
   } as unknown as Deps
-  return { deps, rows, checks, searches, downloads, requestsRepo }
+  return { deps, put, record, patch, libraryCatalog, checks, searches, downloads, requestsRepo }
 }
 
 beforeEach(() => {
@@ -272,7 +295,7 @@ beforeEach(() => {
 
 describe('automatic fulfilment', () => {
   it('starts the download the rules choose for an auto-approved request, with nobody stepping in [spec: requests/auto-fulfil]', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, record, searches } = createDeps({
       releases: {
         'The Zone of Interest 2023': [
           release('The.Zone.of.Interest.2023.720p.HDTV', { seeders: 900 }),
@@ -297,7 +320,7 @@ describe('automatic fulfilment', () => {
         mediaKey: 'tmdb:movie:467244',
       }),
     )
-    expect(rows.get(created.id)).toMatchObject({
+    expect(await record(created.id)).toMatchObject({
       downloadId: 'download-1',
       release: { title: 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264', indexerId: 'knaben', grade: '1080p' },
     })
@@ -310,8 +333,8 @@ describe('automatic fulfilment', () => {
   it('tells the administrators once that a request needs a release picked by hand', async () => {
     const notifications = await import('./notifications')
     const told = vi.spyOn(notifications, 'notifyRequest').mockResolvedValue()
-    const { deps, rows } = createDeps({ releases: {} })
-    rows.set('request-1', requestRecord())
+    const { deps, put } = createDeps({ releases: {} })
+    await put(requestRecord())
 
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
     expect(await fulfilRequest(deps, env, 'request-1', NOW + 2 * DAY)).toEqual({
@@ -324,7 +347,7 @@ describe('automatic fulfilment', () => {
   })
 
   it('a search whose releases all fail the rules records how many it found and why', async () => {
-    const { deps, rows } = createDeps({
+    const { deps, put, record } = createDeps({
       releases: {
         'The Zone of Interest 2023': [
           release('The.Zone.of.Interest.2023.1080p.WEB-DL', { seeders: 0 }),
@@ -333,10 +356,10 @@ describe('automatic fulfilment', () => {
         ],
       },
     })
-    rows.set('request-1', requestRecord())
+    await put(requestRecord())
 
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
-    expect(rows.get('request-1')?.fulfilmentDetail).toEqual({
+    expect((await record('request-1'))?.fulfilmentDetail).toEqual({
       found: 3,
       rejections: ['too-few-seeders', 'excluded-word'],
     })
@@ -344,11 +367,11 @@ describe('automatic fulfilment', () => {
 
   it('a request with no acceptable release waits and is searched again after the interval [spec: requests/wait-and-retry]', async () => {
     const found: Record<string, IndexerSearchItem[]> = {}
-    const { deps, rows, searches } = createDeps({ releases: found })
-    rows.set('request-1', requestRecord())
+    const { deps, put, record, searches } = createDeps({ releases: found })
+    await put(requestRecord())
 
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
-    expect(rows.get('request-1')).toMatchObject({
+    expect(await record('request-1')).toMatchObject({
       fulfilment: 'waiting',
       fulfilmentMessage: 'no-release',
       fulfilmentDetail: null,
@@ -364,23 +387,23 @@ describe('automatic fulfilment', () => {
     found['The Zone of Interest 2023'] = [release('The.Zone.of.Interest.2023.1080p.WEB-DL.H.264')]
     await fulfilDueRequests(deps, env, NOW + DAY)
     expect(searches).toHaveLength(2)
-    expect(rows.get('request-1')).toMatchObject({ downloadId: 'download-1', fulfilment: null, nextSearchAt: null })
+    expect(await record('request-1')).toMatchObject({ downloadId: 'download-1', fulfilment: null, nextSearchAt: null })
     // A running download is left alone.
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
   })
 
   it('records why nothing started: unreleased, unreachable indexers, no indexer, no download node', async () => {
-    const { deps, rows } = createDeps({ indexers: [indexer('broken')] })
-    rows.set('request-1', requestRecord())
+    const { deps, put, record } = createDeps({ indexers: [indexer('broken')] })
+    await put(requestRecord())
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'failed', message: 'indexers-unreachable' })
-    expect(rows.get('request-1')?.nextSearchAt).toBe(NOW + 3_600_000)
+    expect((await record('request-1'))?.nextSearchAt).toBe(NOW + 3_600_000)
 
     const none = createDeps({ indexers: [] })
-    none.rows.set('request-1', requestRecord())
+    await none.put(requestRecord())
     expect(await fulfilRequest(none.deps, env, 'request-1')).toEqual({ kind: 'failed', message: 'no-indexer' })
 
     const future = createDeps()
-    future.rows.set('request-1', requestRecord())
+    await future.put(requestRecord())
     vi.mocked(future.deps.mediaProvider.summary).mockResolvedValueOnce({
       id: 1,
       kind: 'movie',
@@ -392,16 +415,19 @@ describe('automatic fulfilment', () => {
     const offline = createDeps({
       releases: { 'The Zone of Interest 2023': [release('The.Zone.of.Interest.2023.1080p.WEB-DL.H.264')] },
     })
-    offline.rows.set('request-1', requestRecord())
+    await offline.put(requestRecord())
     vi.mocked(startStreamingDownload).mockRejectedValueOnce(
       new DownloadStreamError('agent-offline', 'No Airkino downloader is online.'),
     )
     expect(await fulfilRequest(offline.deps, env, 'request-1')).toEqual({ kind: 'failed', message: 'no-downloader' })
-    expect(offline.rows.get('request-1')).toMatchObject({ fulfilment: 'failed', fulfilmentMessage: 'no-downloader' })
+    expect(await offline.record('request-1')).toMatchObject({
+      fulfilment: 'failed',
+      fulfilmentMessage: 'no-downloader',
+    })
   })
 
   it('searches indexers in priority order and stops at the first with an acceptable release', async () => {
-    const { deps, rows, searches, checks } = createDeps({
+    const { deps, put, record, searches, checks } = createDeps({
       indexers: [
         indexer('second', { priority: 2 }),
         indexer('broken', { priority: 1 }),
@@ -417,10 +443,10 @@ describe('automatic fulfilment', () => {
       indexer('second'),
       indexer('third'),
     ])
-    rows.set('request-1', requestRecord())
+    await put(requestRecord())
     await fulfilRequest(deps, env, 'request-1')
     expect(searches.map((search) => search.indexer)).toEqual(['broken', 'second'])
-    expect(rows.get('request-1')?.release?.indexerId).toBe('second')
+    expect((await record('request-1'))?.release?.indexerId).toBe('second')
     expect(checks.map((check) => [check.indexerId, check.ok, check.resultCount ?? null])).toEqual([
       ['broken', false, null],
       ['second', true, 1],
@@ -428,20 +454,20 @@ describe('automatic fulfilment', () => {
   })
 
   it('fetches a season episode by episode as they air [spec: requests/season-airs]', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, put, record, searches } = createDeps({
       releases: {
         'Severance S03E01': [release('Severance.S03E01.1080p.WEB-DL.H.264')],
         'Severance S03E02': [release('Severance.S03E02.1080p.WEB-DL.H.264')],
       },
     })
-    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
+    await put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }] as never)
 
     const outcome = await fulfilRequest(deps, env, 'request-1')
     // Episode 1 is in the library and episode 3 has not aired: only episode 2 starts.
     expect(searches.map((search) => search.query)).toEqual(['Severance S03E02'])
     expect(outcome).toEqual({ kind: 'started', downloadIds: ['download-1'] })
-    expect(rows.get('request-1')).toMatchObject({ nextAirDate: '2026-12-11', nextSearchAt: NOW + DAY })
+    expect(await record('request-1')).toMatchObject({ nextAirDate: '2026-12-11', nextSearchAt: NOW + DAY })
 
     // Next run: episode 2 is on its way, so nothing new starts.
     expect(await fulfilRequest(deps, env, 'request-1', NOW + DAY)).toEqual({ kind: 'skipped' })
@@ -449,10 +475,10 @@ describe('automatic fulfilment', () => {
   })
 
   it('a season that has not aired waits, and a finished one is fetched as a pack', async () => {
-    const { deps, rows } = createDeps({
+    const { deps, put, record } = createDeps({
       releases: { 'Severance S03': [release('Severance.S03.1080p.WEB-DL.H.264', { size: 12 * GB })] },
     })
-    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
+    await put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaProvider.season).mockResolvedValueOnce({
       seasonNumber: 3,
       episodeCount: 2,
@@ -462,7 +488,7 @@ describe('automatic fulfilment', () => {
       ],
     } as never)
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'not-aired' })
-    expect(rows.get('request-1')).toMatchObject({ fulfilmentMessage: 'not-aired', nextAirDate: '2027-01-01' })
+    expect(await record('request-1')).toMatchObject({ fulfilmentMessage: 'not-aired', nextAirDate: '2027-01-01' })
 
     vi.mocked(deps.mediaProvider.season).mockResolvedValueOnce({
       seasonNumber: 3,
@@ -473,17 +499,17 @@ describe('automatic fulfilment', () => {
       ],
     } as never)
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['download-1'] })
-    expect(rows.get('request-1')?.release?.title).toBe('Severance.S03.1080p.WEB-DL.H.264')
+    expect((await record('request-1'))?.release?.title).toBe('Severance.S03.1080p.WEB-DL.H.264')
   })
 
   it('a season request stays open while the season airs and completes once it has ended and is held [spec: requests/season-airs]', async () => {
-    const { deps, rows, searches } = createDeps()
-    rows.set('request-1', requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
+    const { deps, put, record, libraryCatalog, searches } = createDeps()
+    await put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }, { episodeNumber: 2 }] as never)
 
     // Every aired episode is held, but episode 3 airs next week: the request stays open.
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
-    expect(rows.get('request-1')).toMatchObject({
+    expect(await record('request-1')).toMatchObject({
       status: 'approved',
       nextAirDate: '2026-12-11',
       nextSearchAt: NOW + DAY,
@@ -493,14 +519,15 @@ describe('automatic fulfilment', () => {
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue(
       [1, 2, 3].map((episodeNumber) => ({ episodeNumber })) as never,
     )
+    for (const episode of [1, 2, 3]) await libraryCatalog.hold(episodeKey(95396, 3, episode))
     const later = Date.parse('2026-12-12T00:00:00Z')
     expect(await fulfilRequest(deps, env, 'request-1', later)).toEqual({ kind: 'skipped' })
-    expect(rows.get('request-1')).toMatchObject({ status: 'completed', nextAirDate: null })
+    expect(await record('request-1')).toMatchObject({ status: 'completed', nextAirDate: null })
     expect(searches).toEqual([])
   })
 
   it('upgrades a completed title up to the ceiling, and never past it [spec: requests/upgrade]', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, put, record, patch, searches } = createDeps({
       releases: {
         'The Zone of Interest 2023': [
           release('The.Zone.of.Interest.2023.2160p.WEB-DL.DV.HDR.H.265', { size: 7 * GB }),
@@ -512,45 +539,100 @@ describe('automatic fulfilment', () => {
       ...DEFAULT_FULFILMENT_RULES,
       video: { ...DEFAULT_FULFILMENT_RULES.video, upgrade: true, upgradeCeiling: '2160p' },
     })
-    rows.set(
-      'request-1',
+    await put(
       requestRecord({
         status: 'completed',
-        downloadId: 'download-old',
-        download: { id: 'download-old', status: 'completed', downloadedBytes: 1, totalBytes: 1 },
-        release: { title: 'The.Zone.of.Interest.2023.1080p', indexerId: 'knaben', grade: '1080p' },
+        download: {
+          id: 'download-old',
+          status: 'completed',
+          title: 'The.Zone.of.Interest.2023.1080p',
+          indexerId: 'knaben',
+        },
       }),
     )
     // Completion schedules the next upgrade search on the rules' interval.
-    await scheduleUpgradeSearch(deps, 'download-old')
-    expect(rows.get('request-1')?.nextSearchAt).toBe(NOW + DAY)
+    await settleRequestForDownload(deps, {
+      id: 'download-old',
+      status: 'completed',
+      requestId: 'request-1',
+      spec: {} as never,
+    })
+    expect((await record('request-1'))?.nextSearchAt).toBe(NOW + DAY)
 
     await fulfilDueRequests(deps, env, NOW + DAY)
-    expect(rows.get('request-1')).toMatchObject({
-      status: 'approved',
+    // The upgrade fetches for the request, which stays complete: the library still holds the film.
+    expect(await record('request-1')).toMatchObject({
+      status: 'completed',
       release: { title: 'The.Zone.of.Interest.2023.2160p.WEB-DL.H.265', grade: '2160p' },
       nextSearchAt: null,
     })
 
     // At the ceiling: never searched again.
-    Object.assign(rows.get('request-1') as RequestRecord, { status: 'completed', nextSearchAt: NOW })
+    patch('request-1', { nextSearchAt: NOW })
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
     expect(searches).toHaveLength(1)
-    expect(rows.get('request-1')?.nextSearchAt).toBeNull()
+    expect((await record('request-1'))?.nextSearchAt).toBeNull()
+  })
+
+  it('waits the interval after a download completed before searching again, its files may still be filing', async () => {
+    const { deps, put, record, searches } = createDeps()
+    const completedAt = NOW - 1000
+    await put(
+      requestRecord({
+        download: { id: 'download-0', status: 'completed', completedAt: new Date(completedAt).toISOString() },
+      }),
+    )
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
+    expect((await record('request-1'))?.nextSearchAt).toBe(completedAt + DAY)
+    expect(searches).toEqual([])
+  })
+
+  it('leaves a season alone while its pack downloads, and waits when no episode has a release', async () => {
+    const { deps, put } = createDeps()
+    await put(
+      requestRecord({
+        mediaKey: 'tmdb:tv:95396',
+        seasonNumber: 3,
+        download: { id: 'download-0', status: 'running', title: 'Severance.S03.1080p' },
+      }),
+    )
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
+
+    const none = createDeps()
+    await none.put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
+    expect(await fulfilRequest(none.deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'no-release' })
+    expect(await none.record('request-1')).toMatchObject({ fulfilmentMessage: 'no-release', nextSearchAt: NOW + DAY })
+  })
+
+  it('looks for no upgrade when none is better than the film held', async () => {
+    const { deps, put, record } = createDeps({
+      releases: { 'The Zone of Interest 2023': [release('The.Zone.of.Interest.2023.720p.WEB-DL')] },
+    })
+    await saveFulfilmentRules(deps, {
+      ...DEFAULT_FULFILMENT_RULES,
+      video: { ...DEFAULT_FULFILMENT_RULES.video, upgrade: true, upgradeCeiling: '2160p' },
+    })
+    await put(
+      requestRecord({
+        status: 'completed',
+        download: { id: 'download-old', status: 'completed', title: 'The.Zone.of.Interest.2023.1080p' },
+      }),
+    )
+    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
+    expect((await record('request-1'))?.nextSearchAt).toBe(NOW + DAY)
   })
 
   it('searches albums and books by artist or author', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, put, searches } = createDeps({
       releases: {
         'Joni Mitchell Blue': [release('Joni Mitchell - Blue (1971) [FLAC]')],
         'Dune Frank Herbert': [release('Frank Herbert - Dune.epub')],
       },
     })
-    rows.set(
-      'album',
+    await put(
       requestRecord({ id: 'album', mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433' }),
     )
-    rows.set('book', requestRecord({ id: 'book', mediaKey: 'openlibrary:work:OL893415W' }))
+    await put(requestRecord({ id: 'book', mediaKey: 'openlibrary:work:OL893415W' }))
     expect((await fulfilRequest(deps, env, 'album')).kind).toBe('started')
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
     expect(searches.map((search) => search.query)).toEqual(['Joni Mitchell Blue', 'Dune Frank Herbert'])
@@ -559,22 +641,24 @@ describe('automatic fulfilment', () => {
 
 describe('books got whole [spec: books/get-whole]', () => {
   const DUNE = 'openlibrary:work:OL893415W'
+  /** The download that brought the book, completed at this time. */
+  const arrived = (at: number) => ({ id: 'download-0', status: 'completed', completedAt: new Date(at).toISOString() })
 
   it('gets the ebook when one is found, filed as an ebook', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, put, searches } = createDeps({
       releases: { 'Dune Frank Herbert': [release('Frank Herbert - Dune.epub')] },
     })
-    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE }))
+    await put(requestRecord({ id: 'book', mediaKey: DUNE }))
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
     expect(searches.map((search) => search.query)).toEqual(['Dune Frank Herbert'])
     expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'airkino:ebook' })
   })
 
   it('gets the audiobook when no ebook is found', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, put, searches } = createDeps({
       releases: { 'Dune Frank Herbert': [release('Frank Herbert - Dune [M4B]')] },
     })
-    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE }))
+    await put(requestRecord({ id: 'book', mediaKey: DUNE }))
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
     // The ebook searches find no ebook, so the audiobook is searched for.
     expect(searches.map((search) => search.query)).toEqual([
@@ -590,41 +674,54 @@ describe('books got whole [spec: books/get-whole]', () => {
   })
 
   it('after the book arrives, looks for the format it lacks and files it as that format', async () => {
-    const { deps, rows } = createDeps({
+    const { deps, put, record } = createDeps({
       releases: { 'Dune Frank Herbert audiobook': [release('Frank Herbert - Dune [M4B]')] },
       heldBookFormats: ['ebook'],
-      downloadCompletedAt: new Date(NOW - 24 * 60 * 60 * 1000).toISOString(),
     })
-    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', downloadId: 'download-0' }))
-    await scheduleUpgradeSearch(deps, 'download-0')
-    expect(rows.get('book')?.nextSearchAt).toBeGreaterThan(NOW)
+    await put(requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', download: arrived(NOW - DAY) }))
+    await settleRequestForDownload(deps, {
+      id: 'download-0',
+      status: 'completed',
+      requestId: 'book',
+      spec: {} as never,
+    })
+    expect((await record('book'))?.nextSearchAt).toBeGreaterThan(NOW)
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
     expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'airkino:audiobook' })
   })
 
   it('stops looking for the missing format a month after the book arrived', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, put, record, searches } = createDeps({
       heldBookFormats: ['ebook'],
-      downloadCompletedAt: new Date(NOW - MISSING_FORMAT_SEARCH_MS - 1).toISOString(),
     })
-    rows.set(
-      'book',
-      requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', downloadId: 'download-0', nextSearchAt: NOW }),
+    await put(
+      requestRecord({
+        id: 'book',
+        mediaKey: DUNE,
+        status: 'completed',
+        download: arrived(NOW - MISSING_FORMAT_SEARCH_MS - 1),
+        nextSearchAt: NOW,
+      }),
     )
     expect(await fulfilRequest(deps, env, 'book')).toEqual({ kind: 'skipped' })
     expect(searches).toEqual([])
-    expect(rows.get('book')?.nextSearchAt).toBeNull()
+    expect((await record('book'))?.nextSearchAt).toBeNull()
   })
 
   it('looks for nothing more once the library holds both formats', async () => {
-    const { deps, rows } = createDeps({ heldBookFormats: ['ebook', 'audiobook'] })
-    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', downloadId: 'download-0' }))
-    await scheduleUpgradeSearch(deps, 'download-0')
-    expect(rows.get('book')?.nextSearchAt).toBeNull()
+    const { deps, put, record } = createDeps({ heldBookFormats: ['ebook', 'audiobook'] })
+    await put(requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', download: arrived(NOW - DAY) }))
+    await settleRequestForDownload(deps, {
+      id: 'download-0',
+      status: 'completed',
+      requestId: 'book',
+      spec: {} as never,
+    })
+    expect((await record('book'))?.nextSearchAt).toBeNull()
   })
 
   it('an audiobook asked for on its own searches audiobooks by name and is filed as an audiobook', async () => {
-    const { deps, rows, searches } = createDeps({
+    const { deps, put, searches } = createDeps({
       releases: {
         'Dune Frank Herbert': [release('Frank Herbert - Dune.epub')],
         'Dune Frank Herbert audiobook': [
@@ -633,7 +730,7 @@ describe('books got whole [spec: books/get-whole]', () => {
         ],
       },
     })
-    rows.set('audio', requestRecord({ id: 'audio', mediaKey: DUNE, bookFormat: 'audiobook' }))
+    await put(requestRecord({ id: 'audio', mediaKey: DUNE, bookFormat: 'audiobook' }))
     expect((await fulfilRequest(deps, env, 'audio')).kind).toBe('started')
     expect(searches.map((search) => search.query)).toEqual(['Dune Frank Herbert', 'Dune Frank Herbert audiobook'])
     expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
@@ -645,7 +742,7 @@ describe('books got whole [spec: books/get-whole]', () => {
 
 describe('manual fulfilment and retries', () => {
   it('lists every release for an administrator and starts the one they pick for the requester', async () => {
-    const { deps, rows } = createDeps({
+    const { deps, put } = createDeps({
       releases: {
         'The Zone of Interest 2023': [
           release('The.Zone.of.Interest.2023.720p.HDTV'),
@@ -653,7 +750,7 @@ describe('manual fulfilment and retries', () => {
         ],
       },
     })
-    rows.set('request-1', requestRecord({ fulfilment: 'waiting', fulfilmentMessage: 'no-release' }))
+    await put(requestRecord({ fulfilment: 'waiting', fulfilmentMessage: 'no-release' }))
     const admin = { userId: 'admin', isAdmin: true }
     await expect(searchRequestReleases(deps, { userId: 'member', isAdmin: false }, 'request-1')).rejects.toThrow()
     const found = await searchRequestReleases(deps, admin, 'request-1')
@@ -681,11 +778,8 @@ describe('manual fulfilment and retries', () => {
   })
 
   it('searches again now when the requester retries a waiting request', async () => {
-    const { deps, rows, searches } = createDeps()
-    rows.set(
-      'request-1',
-      requestRecord({ fulfilment: 'waiting', fulfilmentMessage: 'no-release', nextSearchAt: NOW + DAY }),
-    )
+    const { deps, put, searches } = createDeps()
+    await put(requestRecord({ fulfilment: 'waiting', fulfilmentMessage: 'no-release', nextSearchAt: NOW + DAY }))
     await retryFulfilment(deps, env, { userId: 'member', isAdmin: false }, 'request-1')
     expect(searches).toHaveLength(1)
     await expect(retryFulfilment(deps, env, { userId: 'stranger', isAdmin: false }, 'request-1')).rejects.toThrow(
@@ -694,11 +788,11 @@ describe('manual fulfilment and retries', () => {
   })
 
   it('reads saved rules over the defaults and previews against the newest film request', async () => {
-    const { deps, rows } = createDeps({
+    const { deps, put } = createDeps({
       releases: { 'The Zone of Interest 2023': [release('The.Zone.of.Interest.2023.1080p')] },
     })
     expect(await getFulfilmentRules(deps)).toEqual(DEFAULT_FULFILMENT_RULES)
-    rows.set('request-1', requestRecord())
+    await put(requestRecord())
     const preview = await previewCandidates(deps, 'video')
     expect(preview.sample).toMatchObject({ mediaKey: 'tmdb:movie:467244', title: 'The Zone of Interest' })
     expect(preview.releases).toHaveLength(1)
@@ -725,8 +819,8 @@ describe('indexer activity [spec: indexing/indexer-activity]', () => {
   })
 
   it('reports no indexer for the kind', async () => {
-    const { deps, rows } = createDeps({ indexers: [indexer('music-only', { mediaKinds: ['music'] })] })
-    rows.set('film', requestRecord({ id: 'film', mediaKey: 'tmdb:movie:603' }))
+    const { deps, put } = createDeps({ indexers: [indexer('music-only', { mediaKinds: ['music'] })] })
+    await put(requestRecord({ id: 'film', mediaKey: 'tmdb:movie:603' }))
     expect(await fulfilRequest(deps, env, 'film')).toEqual({ kind: 'failed', message: 'no-indexer' })
     expect(new IndexerNotConfiguredError()).toBeInstanceOf(Error)
   })
@@ -737,14 +831,13 @@ describe('music requests filled by sources [spec: music/album-from-source]', () 
 
   it('fetches an album no indexer has from the music connectors, and a song from them alone', async () => {
     vi.mocked(fulfilAlbumFromSources).mockResolvedValueOnce({ kind: 'started', downloadIds: ['song-1'] })
-    const { deps, rows, searches } = createDeps({ releases: {} })
-    rows.set('request-1', requestRecord({ mediaKey: ALBUM }))
+    const { deps, put, searches } = createDeps({ releases: {} })
+    await put(requestRecord({ mediaKey: ALBUM }))
 
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['song-1'] })
     expect(searches.length).toBeGreaterThan(0)
 
-    rows.set(
-      'request-2',
+    await put(
       requestRecord({ id: 'request-2', mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111' }),
     )
     searches.length = 0
@@ -756,8 +849,8 @@ describe('music requests filled by sources [spec: music/album-from-source]', () 
 
   it('fetches an album from the music connectors when the instance has no music indexer', async () => {
     vi.mocked(fulfilAlbumFromSources).mockResolvedValueOnce({ kind: 'started', downloadIds: ['song-1'] })
-    const { deps, rows } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
-    rows.set('request-1', requestRecord({ mediaKey: ALBUM }))
+    const { deps, put } = createDeps({ indexers: [indexer('video-only', { mediaKinds: ['video'] })] })
+    await put(requestRecord({ mediaKey: ALBUM }))
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'started', downloadIds: ['song-1'] })
   })
 })

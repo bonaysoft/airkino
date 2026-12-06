@@ -57,14 +57,10 @@ describe('requesting a work from its page', () => {
     expect(vi.mocked(saveLibraryState).mock.calls[0]?.[4]).toEqual({ read: { album: undefined, song: undefined } })
   })
 
-  it('likes an album and a song, read once for the request and the mark [spec: requests/marks-list]', async () => {
+  it('likes an album and a song, read once for the mark [spec: requests/marks-list]', async () => {
     const deps = fakeDeps()
     await requestItem(deps, member, { mediaKey: albumKey })
-    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: albumKey }, undefined, {
-      title: 'OK Computer',
-      year: '1997',
-      imageUrl: 'https://img.test/thumb.jpg',
-    })
+    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: albumKey }, undefined)
     // The album is saved the way every work is, from the details the request already read.
     expect(saveLibraryState).toHaveBeenLastCalledWith(
       deps,
@@ -77,11 +73,7 @@ describe('requesting a work from its page', () => {
     )
 
     await requestItem(deps, member, { mediaKey: songKey })
-    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: songKey }, undefined, {
-      title: 'Paranoid Android · Radiohead',
-      year: null,
-      imageUrl: null,
-    })
+    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: songKey }, undefined)
     // A song is saved the same way, which likes it.
     expect(saveLibraryState).toHaveBeenLastCalledWith(deps, 'member', { mediaKey: songKey, kind: 'music' }, undefined, {
       read: { album: undefined, song },

@@ -6211,7 +6211,7 @@ function requestCollectionPath() {
       operationId: 'createRequest',
       summary: 'Request a film, a season of a series, a book, an album or a song',
       description:
-        "A work has one open request, whoever made it: while one is pending or approved, another is refused with 409 request-already-open. The work is marked on the requester's own list, wanted or liked, unless they already marked it. A member's weekly quota for the kind is enforced: beyond it the request is refused with 429 request-quota-exceeded, whose kind, limit and retryAt members say when another fits.",
+        "A work has one open request, whoever made it: while one is pending or approved, another is refused with 409 request-already-open, whose openRequestId member names the open request. The work is marked on the requester's own list, wanted or liked, unless they already marked it. A member's weekly quota for the kind is enforced: beyond it the request is refused with 429 request-quota-exceeded, whose kind, limit and retryAt members say when another fits.",
       tags: ['requests'],
       security: sessionSecurity,
       parameters,

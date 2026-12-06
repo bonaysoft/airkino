@@ -134,6 +134,31 @@ export interface LibraryCatalog {
   find(key: CatalogKey): Promise<string | null>
   /** Writes what a source now says about an item the catalog knows; false when it does not know it. */
   refreshCard(key: CatalogKey, card: Partial<CatalogCard>): Promise<boolean>
+  /** How items are shown, by id; an id the catalog does not know is left out. */
+  views(ids: readonly string[]): Promise<Map<string, CatalogItemView>>
+  /**
+   * The items each work's media key names: a film's, an album's or a song's item, a book's ebook
+   * and audiobook, a series' seasons. A key the catalog knows no item of maps to none.
+   */
+  itemIdsOf(mediaKeys: readonly string[]): Promise<Map<string, string[]>>
+  /** Whether the library holds each item, by id, by the rule of `holds`. */
+  holdsItems(ids: readonly string[]): Promise<boolean[]>
+}
+
+/** An item as other modules show it. */
+export interface CatalogItemView {
+  id: string
+  type: CatalogItemType
+  /** The media key of its work; a season's is its series'. Null when no media key names it. */
+  mediaKey: string | null
+  /** A season's number. */
+  seasonNumber: number | null
+  /** A season's is its series' title. */
+  title: string
+  year: string | null
+  /** Its poster or cover; a season without one shows its series'. */
+  imageUrl: string | null
+  creators: string[]
 }
 
 // ─── Films and series ───────────────────────────────────────────────────────

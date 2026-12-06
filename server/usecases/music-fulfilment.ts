@@ -1,18 +1,18 @@
-// Music requests filled by sources (ADR 0016). An album is searched on the indexers first, by
-// request-fulfilment; when none has it, or for a song, the instance's music sources are searched
-// for each song and the song they serve is downloaded and filed under its MusicBrainz album.
+// Music requests filled by sources (ADR 0016). An album is searched on the indexers first; when
+// none has it, or for a song, the instance's music sources are searched for each song and the song
+// they serve is downloaded and filed under its MusicBrainz album.
 
 import { matchSourceSong, pickAlbum } from '@server/domain/music-match'
-import type { Env } from '@server/env'
 import { type MusicSourceTargets, resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
+import { ACTIVE_DOWNLOAD } from './media-kinds/fetch'
+import type { FulfilmentOutcome, FulfilmentRun } from './media-kinds/kind'
 import { downloadableSong, startSourceSongDownload } from './music-downloads'
 import { openMusicSources } from './music-sources'
 import { askOnce } from './musicbrainz-busy'
-import { notifyDownloadCompleted } from './notifications'
-import { type DownloadRecord, MusicResourceUnavailableError, type RequestRecord } from './ports'
+import { type DownloadRecord, MusicResourceUnavailableError } from './ports'
 
 /** How many songs of one album start from the music sources in one run. */
 const SONGS_PER_RUN = 10
@@ -20,12 +20,6 @@ const SONGS_PER_RUN = 10
 const SONG_SEARCHES_PER_RUN = 20
 /** An album filled song by song is looked at again this soon, to complete it once every song is in. */
 const SONG_PROGRESS_CHECK_MS = 30 * 60 * 1000
-const ACTIVE_DOWNLOAD = new Set(['queued', 'submitting', 'submitted', 'submissionUnknown', 'running'])
-
-export type MusicFulfilment =
-  | { kind: 'started'; downloadIds: string[] }
-  | { kind: 'waiting'; message: FulfilmentMessage }
-  | { kind: 'skipped' }
 
 /** A MusicBrainz song to fetch: its recording, the album it is filed under, and what a source must match. */
 interface WantedSong {
@@ -40,34 +34,24 @@ interface WantedSong {
 // ─── Songs ──────────────────────────────────────────────────────────────────
 
 /**
- * A song request: completed at once when the library holds the song; otherwise the song is
- * fetched from the first music source that serves it, and that download completes the request.
+ * A song request: the song is fetched from the first music source that serves it, and the request
+ * completes once the library holds it.
  */
-export async function fulfilSongRequest(
-  deps: Deps,
-  env: Env,
-  request: RequestRecord,
-  now: number,
-  interval: number,
-): Promise<MusicFulfilment> {
+export async function fulfilSongRequest(run: FulfilmentRun): Promise<FulfilmentOutcome> {
+  const { deps, request, now, interval } = run
   const parsed = parseMusicBrainzMediaKey(request.mediaKey)
   if (parsed?.resourceType !== 'recording') return { kind: 'skipped' }
-  const targets = await resolveMusicTargets(deps)
-  const song = await wantedSong(deps, targets, parsed.mbid)
-  if (song === 'busy') return later(deps, request, now)
-  if (!song) return wait(deps, request, now, 'no-release', now + interval)
-  if (await libraryHolds(deps, song.albumKey, [song.recordingMbid])) {
-    await completeRequest(deps, request, now)
+  const [newest] = await run.downloads()
+  if (newest && ACTIVE_DOWNLOAD.has(newest.status)) {
+    await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
     return { kind: 'skipped' }
   }
-  const download = await startSongFromSources(deps, env, request, song, `request:${request.id}:${now}`)
-  if (!download) return wait(deps, request, now, 'no-release', now + interval)
-  await deps.requestsRepo.attachDownload(request.id, download.id, now, {
-    title: download.spec.title ?? song.title,
-    indexerId: null,
-    grade: null,
-    nextSearchAt: null,
-  })
+  const song = await wantedSong(deps, await resolveMusicTargets(deps), parsed.mbid)
+  if (song === 'busy') return later(run)
+  if (!song) return wait(run, 'no-release', now + interval)
+  const download = await startSongFromSources(run, song, `request:${request.id}:${now}`)
+  if (!download) return wait(run, 'no-release', now + interval)
+  await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
   return { kind: 'started', downloadIds: [download.id] }
 }
 
@@ -104,30 +88,24 @@ async function wantedSong(
 
 // ─── Albums ─────────────────────────────────────────────────────────────────
 
-/** Whether an album request is being filled song by song, so the indexers are not searched again. */
-export async function fillingSongBySong(deps: Deps, request: RequestRecord): Promise<boolean> {
-  const downloads = await deps.downloadsRepo.listByIdempotencyPrefix(
-    request.requestedByUserId,
-    `request:${request.id}:song:`,
-  )
-  return downloads.length > 0
+/**
+ * Whether an album request is filled song by song: some of its songs came from the music sources,
+ * or a release it downloaded left songs out. Its indexers are not searched again.
+ */
+export function fillingSongBySong(downloads: readonly DownloadRecord[]): boolean {
+  return downloads.some((download) => download.resourceKind === 'music_track' || download.status === 'completed')
 }
 
 /**
- * An album no indexer has: each song the library does not hold, and that is not downloading,
- * is fetched from the music sources, a few per run. The request is completed once the library
- * holds every song, and waits while some song no source serves is missing.
+ * An album no indexer has: each song the library does not hold, and that is not downloading, is
+ * fetched from the music sources, a few per run. The request completes once the library holds the
+ * album, and waits while some song no source serves is missing.
  */
-export async function fulfilAlbumFromSources(
-  deps: Deps,
-  env: Env,
-  request: RequestRecord,
-  now: number,
-  interval: number,
-): Promise<MusicFulfilment> {
+export async function fulfilAlbumFromSources(run: FulfilmentRun): Promise<FulfilmentOutcome> {
+  const { deps, request, now, interval } = run
   const targets = await resolveMusicTargets(deps)
   const album = await askOnce(() => deps.musicProvider.details(targets, request.mediaKey))
-  if (!album) return later(deps, request, now)
+  if (!album) return later(run)
   const albumKey = buildMusicBrainzMediaKey('release-group', album.releaseGroupMbid)
   const albumArtists = album.artists.map((artist) => artist.name)
   const songs: WantedSong[] = album.media.flatMap((medium) =>
@@ -146,22 +124,17 @@ export async function fulfilAlbumFromSources(
         : [],
     ),
   )
-  if (songs.length === 0) return wait(deps, request, now, 'no-release', now + interval)
+  if (songs.length === 0) return wait(run, 'no-release', now + interval)
   const held = new Set(
     (await deps.musicLibraryRepo.listTracks(albumKey)).flatMap((row) =>
       row.recordingKey ? [parseMusicBrainzMediaKey(row.recordingKey)?.mbid ?? ''] : [],
     ),
   )
-  const prefix = `request:${request.id}:song:`
-  const coming = new Set(
-    (await deps.downloadsRepo.listByIdempotencyPrefix(request.requestedByUserId, prefix))
-      .filter((download) => ACTIVE_DOWNLOAD.has(download.status))
-      .map((download) => download.idempotencyKey.slice(prefix.length).split(':')[0]),
-  )
+  const coming = await comingRecordings(deps, await run.downloads())
   const missing = songs.filter((song) => !held.has(song.recordingMbid))
   if (missing.length === 0) {
-    await completeRequest(deps, request, now)
-    return { kind: 'skipped' }
+    if (await run.completeIfHeld()) return { kind: 'skipped' }
+    return wait(run, 'no-release', now + interval)
   }
   const started: string[] = []
   let unserved = 0
@@ -171,25 +144,32 @@ export async function fulfilAlbumFromSources(
   const rotated = [...pending.slice(offset), ...pending.slice(0, offset)]
   for (const song of rotated.slice(0, SONG_SEARCHES_PER_RUN)) {
     if (started.length >= SONGS_PER_RUN) break
-    const download = await startSongFromSources(deps, env, request, song, `${prefix}${song.recordingMbid}:${now}`)
+    const download = await startSongFromSources(run, song, `request:${request.id}:song:${song.recordingMbid}:${now}`)
     if (download) started.push(download.id)
     else unserved += 1
   }
-  if (started.length === 0 && coming.size === 0) {
-    return wait(deps, request, now, 'no-release', now + interval)
-  }
+  if (started.length === 0 && coming.size === 0) return wait(run, 'no-release', now + interval)
   // Some songs are on their way: look again soon to start the rest and complete the album.
-  await deps.requestsRepo.setFulfilment(
-    request.id,
-    {
-      fulfilment: unserved > 0 && started.length === 0 ? 'waiting' : null,
-      fulfilmentMessage: unserved > 0 && started.length === 0 ? 'no-release' : null,
-      lastSearchedAt: now,
-      nextSearchAt: now + SONG_PROGRESS_CHECK_MS,
-    },
-    now,
-  )
+  const stuck = unserved > 0 && started.length === 0
+  await run.note({
+    fulfilment: stuck ? 'waiting' : null,
+    fulfilmentMessage: stuck ? 'no-release' : null,
+    lastSearchedAt: now,
+    nextSearchAt: now + SONG_PROGRESS_CHECK_MS,
+  })
   return started.length > 0 ? { kind: 'started', downloadIds: started } : { kind: 'skipped' }
+}
+
+/** The recordings of the songs a request's running downloads fetch. */
+async function comingRecordings(deps: Deps, downloads: readonly DownloadRecord[]): Promise<Set<string>> {
+  const coming = new Set<string>()
+  for (const download of downloads) {
+    if (download.resourceKind !== 'music_track' || !ACTIVE_DOWNLOAD.has(download.status)) continue
+    const track = await deps.songsRepo.findByMediaKey(download.resourceKey)
+    const mbid = track?.musicbrainz.recordingKey ? parseMusicBrainzMediaKey(track.musicbrainz.recordingKey)?.mbid : null
+    if (mbid) coming.add(mbid)
+  }
+  return coming
 }
 
 // ─── Sources ────────────────────────────────────────────────────────────────
@@ -200,12 +180,11 @@ export async function fulfilAlbumFromSources(
  * own sign-in never fetches audio.
  */
 async function startSongFromSources(
-  deps: Deps,
-  env: Env,
-  request: RequestRecord,
+  run: FulfilmentRun,
   song: WantedSong,
   idempotencyKey: string,
 ): Promise<DownloadRecord | null> {
+  const { deps, env, request } = run
   const recordingKey = buildMusicBrainzMediaKey('recording', song.recordingMbid)
   for (const source of await openMusicSources(deps, env)) {
     const found = await source.session
@@ -241,6 +220,7 @@ async function startSongFromSources(
         source,
         track,
         idempotencyKey,
+        requestId: request.id,
       })
     } catch (error) {
       // This source cannot serve the full song; another one may.
@@ -253,45 +233,19 @@ async function startSongFromSources(
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-async function libraryHolds(deps: Deps, albumKey: string, recordingMbids: string[]): Promise<boolean> {
-  const held = new Set(
-    (await deps.musicLibraryRepo.listTracks(albumKey)).flatMap((row) => (row.recordingKey ? [row.recordingKey] : [])),
-  )
-  return recordingMbids.every((mbid) => held.has(buildMusicBrainzMediaKey('recording', mbid)))
-}
-
-async function completeRequest(deps: Deps, request: RequestRecord, now: number): Promise<void> {
-  const completed = await deps.requestsRepo.transition(request.id, 'approved', { status: 'completed' }, now)
-  if (completed)
-    await notifyDownloadCompleted(deps, { id: request.id, idempotencyKey: `request:${request.id}` }, [request.id])
-}
-
 /** MusicBrainz stays busy: the request is looked at again soon, as it stands. */
-async function later(deps: Deps, request: RequestRecord, now: number): Promise<MusicFulfilment> {
-  await deps.requestsRepo.setFulfilment(
-    request.id,
-    {
-      fulfilment: request.fulfilment,
-      fulfilmentMessage: request.fulfilmentMessage,
-      lastSearchedAt: now,
-      nextSearchAt: now + SONG_PROGRESS_CHECK_MS,
-    },
-    now,
-  )
+async function later(run: FulfilmentRun): Promise<FulfilmentOutcome> {
+  const { request, now } = run
+  await run.note({
+    fulfilment: request.fulfilment,
+    fulfilmentMessage: request.fulfilmentMessage,
+    lastSearchedAt: now,
+    nextSearchAt: now + SONG_PROGRESS_CHECK_MS,
+  })
   return { kind: 'skipped' }
 }
 
-async function wait(
-  deps: Deps,
-  request: RequestRecord,
-  now: number,
-  message: FulfilmentMessage,
-  nextSearchAt: number,
-): Promise<MusicFulfilment> {
-  await deps.requestsRepo.setFulfilment(
-    request.id,
-    { fulfilment: 'waiting', fulfilmentMessage: message, lastSearchedAt: now, nextSearchAt },
-    now,
-  )
+async function wait(run: FulfilmentRun, message: FulfilmentMessage, nextSearchAt: number): Promise<FulfilmentOutcome> {
+  await run.note({ fulfilment: 'waiting', fulfilmentMessage: message, lastSearchedAt: run.now, nextSearchAt })
   return { kind: 'waiting', message }
 }

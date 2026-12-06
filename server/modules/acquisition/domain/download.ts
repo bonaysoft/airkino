@@ -46,6 +46,10 @@ export interface DownloadRecord {
   queueReason: HostedQueueReason | null
   /** Started without naming a downloader: the routing order chose it, and may move it while it waits in the cloud's queue. */
   isAutoRouted: boolean
+  /** The request it fetches for; a retry fetches for the same one. */
+  requestId: string | null
+  /** The indexer its release was found on, when automatic fulfilment chose it. */
+  indexerId: string | null
   createdAt: string
   updatedAt: string
   completedAt: string | null
@@ -65,7 +69,8 @@ export type NewDownloadInput = Pick<
   | 'infoHash'
   | 'spec'
   | 'isAutoRouted'
-> & { id?: string }
+> &
+  Partial<Pick<DownloadRecord, 'requestId' | 'indexerId'>> & { id?: string }
 
 /** A download about to be submitted, with no progress, result or node yet. */
 export function newDownloadRecord(input: NewDownloadInput, now = new Date()): DownloadRecord {
@@ -73,6 +78,8 @@ export function newDownloadRecord(input: NewDownloadInput, now = new Date()): Do
   return {
     ...input,
     id: input.id ?? generateUuidV7(now.getTime()),
+    requestId: input.requestId ?? null,
+    indexerId: input.indexerId ?? null,
     status: 'submitting',
     stage: null,
     downloadedBytes: 0,

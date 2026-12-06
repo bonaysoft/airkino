@@ -1,10 +1,13 @@
 import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemoryLibraryCatalog } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryRequestsRepo } from '@server/modules/requests'
 import { memorySubscriptions } from '@server/test-support/memory-subscriptions'
 import type { BookSearchItem, MediaSeasonSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import type { NewRequestRecord, RequestRecord, SubscriptionRecord } from './ports'
+import { requestedItem } from './media-kinds'
+import type { SubscriptionRecord } from './ports'
 import { checkSubscriptions, SUBSCRIPTION_CHECK_MS } from './subscription-check'
 
 const notify = vi.hoisted(() => vi.fn(async () => {}))
@@ -22,6 +25,12 @@ vi.mock('./title-summaries', async (original) => ({
   ...(await original<typeof import('./title-summaries')>()),
   warmTitleSummaries: vi.fn(),
 }))
+// The item a request asks for is recorded without reading its details.
+vi.mock('./media-kinds', async (original) => {
+  const real = await original<typeof import('./media-kinds')>()
+  const { describedPlainly } = await import('./testing/requested-items')
+  return { ...real, requestedItem: describedPlainly(real.requestedItem) }
+})
 const authorWorks = vi.hoisted(() => ({ value: null as BookSearchItem[] | null }))
 vi.mock('./author-follows', async (original) => ({
   ...(await original<typeof import('./author-follows')>()),
@@ -83,55 +92,38 @@ const season = (seasonNumber: number, airDate: string | null): MediaSeasonSummar
   rating: null,
 })
 
-/** Requests kept in memory with one open request per work, as the repository keeps them. */
+/** Requests kept in memory over a memory catalog, one open request per item as the table keeps them. */
 function memoryRequests() {
-  const rows: Array<RequestRecord & { deleted: boolean }> = []
-  const open = (row: RequestRecord & { deleted: boolean }) =>
-    !row.deleted && (row.status === 'pending' || row.status === 'approved')
+  const catalog = createMemoryLibraryCatalog()
+  const repo = createMemoryRequestsRepo(catalog)
   return {
-    rows,
-    async create(input: NewRequestRecord) {
-      const bookFormat = input.bookFormat ?? null
-      if (
-        rows.some(
-          (row) =>
-            open(row) &&
-            row.mediaKey === input.mediaKey &&
-            row.seasonNumber === input.seasonNumber &&
-            row.bookFormat === bookFormat,
-        )
-      ) {
-        return null
-      }
-      const record = {
-        ...input,
-        bookFormat,
-        subscriptionId: input.subscriptionId ?? null,
-        requesterName: input.requestedByUserId,
-        status: input.status ?? 'pending',
+    catalog,
+    repo,
+    /** Every request not withdrawn, in the order they were made. */
+    async rows() {
+      const found = await Promise.all([...repo.store.rows.keys()].map((id) => repo.get(id)))
+      return found.filter((request) => request !== null)
+    },
+    /** A request made outside the follow, for a work named by its media key. */
+    async create(input: {
+      id: string
+      requestedByUserId: string
+      mediaKey: string
+      title: string
+      createdAt: number
+      status?: 'pending' | 'approved'
+    }) {
+      const named = requestedItem({ mediaKey: input.mediaKey })
+      if (!named) throw new Error(`${input.mediaKey} cannot be requested`)
+      const itemId = await catalog.put(named.key, { title: input.title })
+      return repo.create({
+        id: input.id,
+        requestedByUserId: input.requestedByUserId,
+        itemId,
         createdAt: input.createdAt,
-        nextSearchAt: null as number | null,
-        deleted: false,
-      } as RequestRecord & { deleted: boolean }
-      rows.push(record)
-      return record
-    },
-    async listMadeSince(userId: string, since: number) {
-      return rows.filter((row) => !row.deleted && row.requestedByUserId === userId && row.createdAt >= since)
-    },
-    async listForRequester(userId: string, keys: readonly string[], options: { includeWithdrawn?: boolean } = {}) {
-      return rows.filter(
-        (row) =>
-          row.requestedByUserId === userId && keys.includes(row.mediaKey) && (options.includeWithdrawn || !row.deleted),
-      )
-    },
-    async setFulfilment(id: string, patch: { nextSearchAt: number | null }) {
-      const row = rows.find((item) => item.id === id)
-      if (row) row.nextSearchAt = patch.nextSearchAt
-    },
-    async adoptForSubscription(subscriptionId: string, ids: readonly string[]) {
-      for (const row of rows)
-        if (ids.includes(row.id) && row.subscriptionId === null) row.subscriptionId = subscriptionId
+        status: input.status ?? 'pending',
+        subscriptionId: null,
+      })
     },
   }
 }
@@ -146,7 +138,8 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
   const quota = options.quota ?? null
   const deps = {
     subscriptionsRepo: subscriptions.repo,
-    requestsRepo: requests,
+    requestsRepo: requests.repo,
+    libraryCatalog: requests.catalog,
     // Every member has this request policy.
     userSettings: {
       get: async () => ({
@@ -210,7 +203,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       FOLLOWED + SUBSCRIPTION_CHECK_MS,
     )
     expect(f.subscriptions.follows[0]?.newCount).toBe(2)
-    expect(f.requests.rows).toEqual([])
+    expect(await f.requests.rows()).toEqual([])
 
     // The next check finds nothing new and tells nobody.
     await checkSubscriptions(f.deps, FOLLOWED + 2 * SUBSCRIPTION_CHECK_MS)
@@ -218,7 +211,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     expect(f.subscriptions.follows[0]?.newCount).toBe(2)
   })
 
-  it('that requests asks for each new album as the member, under approval, with the covers the album list gave [spec: music/followed-artist-quiet]', async () => {
+  it('that requests asks for each new album as the member, under approval [spec: music/followed-artist-quiet]', async () => {
     const f = setup()
     f.albums.value = [
       album('new', '2026-06-20'),
@@ -231,21 +224,19 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       id: 'bobs',
       requestedByUserId: 'bob',
       mediaKey: album('open', '').mediaKey,
-      seasonNumber: null,
-      display: { title: 'Album open', year: null, imageUrl: null },
+      title: 'Album open',
       createdAt: FOLLOWED,
     })
     await f.follow({ subject: 'artist', subjectKey: ARTIST, mode: 'auto', scope: 'new' })
 
     await checkSubscriptions(f.deps, FOLLOWED + DAY)
 
-    const made = f.requests.rows.filter((row) => row.requestedByUserId === 'alice')
+    const made = (await f.requests.rows()).filter((row) => row.requestedByUserId === 'alice')
     expect(made).toEqual([
       expect.objectContaining({
         mediaKey: album('new', '').mediaKey,
         status: 'pending',
         subscriptionId: 'follow-1',
-        display: { title: 'Album new', year: '2026', imageUrl: 'https://covers.test/new.jpg' },
       }),
     ])
     // A pending request is the administrator's to approve, and nothing is marked on the member's list.
@@ -263,7 +254,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: FOLLOWED })
 
     await checkSubscriptions(f.deps, FOLLOWED)
-    expect(f.requests.rows.map((row) => [row.mediaKey, row.status, row.nextSearchAt])).toEqual([
+    expect((await f.requests.rows()).map((row) => [row.mediaKey, row.status, row.nextSearchAt])).toEqual([
       [album('b', '').mediaKey, 'approved', FOLLOWED],
     ])
     expect(f.subscriptions.follows[0]).toMatchObject({
@@ -275,7 +266,10 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     vi.setSystemTime(FOLLOWED + 8 * DAY)
     await checkSubscriptions(f.deps, FOLLOWED + 8 * DAY)
     vi.useRealTimers()
-    expect(f.requests.rows.map((row) => row.mediaKey)).toEqual([album('b', '').mediaKey, album('a', '').mediaKey])
+    expect((await f.requests.rows()).map((row) => row.mediaKey)).toEqual([
+      album('b', '').mediaKey,
+      album('a', '').mediaKey,
+    ])
   })
 
   it('counts and requests only their own studio albums and EPs, never singles, live albums, compilations or appearances', async () => {
@@ -299,7 +293,10 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       expect.objectContaining({ payload: expect.objectContaining({ count: 2, works: ['Album studio', 'Album ep'] }) }),
       FOLLOWED + DAY,
     )
-    expect(f.requests.rows.map((row) => row.mediaKey)).toEqual([album('studio', '').mediaKey, album('ep', '').mediaKey])
+    expect((await f.requests.rows()).map((row) => row.mediaKey)).toEqual([
+      album('studio', '').mediaKey,
+      album('ep', '').mediaKey,
+    ])
   })
 
   it('adopts at its first check the open requests the member made since it began, and never asks again for a withdrawn one', async () => {
@@ -309,8 +306,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       id: 'mine',
       requestedByUserId: 'alice',
       mediaKey: album('mine', '').mediaKey,
-      seasonNumber: null,
-      display: { title: 'Album mine', year: null, imageUrl: null },
+      title: 'Album mine',
       createdAt: FOLLOWED + 1,
       status: 'approved',
     })
@@ -318,17 +314,16 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       id: 'gone',
       requestedByUserId: 'alice',
       mediaKey: album('gone', '').mediaKey,
-      seasonNumber: null,
-      display: { title: 'Album gone', year: null, imageUrl: null },
+      title: 'Album gone',
       createdAt: FOLLOWED + 1,
     })
-    if (withdrawn) Object.assign(withdrawn, { deleted: true })
+    if (withdrawn) await f.requests.repo.withdraw(withdrawn.id, 'alice', FOLLOWED + 1)
     await f.follow({ subject: 'artist', subjectKey: ARTIST, mode: 'auto', scope: 'new' })
 
     await checkSubscriptions(f.deps, FOLLOWED + DAY)
-    expect(asked?.subscriptionId).toBe('follow-1')
+    expect((await f.requests.repo.get(asked?.id ?? ''))?.subscriptionId).toBe('follow-1')
     // An administrator's request starts at once.
-    expect(f.requests.rows.filter((row) => !row.deleted).map((row) => [row.mediaKey, row.status])).toEqual([
+    expect((await f.requests.rows()).map((row) => [row.mediaKey, row.status])).toEqual([
       [album('mine', '').mediaKey, 'approved'],
       [album('new', '').mediaKey, 'approved'],
     ])
@@ -350,13 +345,13 @@ describe('an author follow [spec: books/author-follow]', () => {
 
     // The first check only records the books of the follow's year already out.
     await checkSubscriptions(f.deps, FOLLOWED)
-    expect(f.requests.rows).toEqual([])
+    expect(await f.requests.rows()).toEqual([])
     expect(f.subscriptions.follows[0]?.known).toEqual(['openlibrary:work:OL3W'])
 
     authorWorks.value = [book('OL5W', 2026), book('OL4W', 2026), ...authorWorks.value]
     f.heldBooks.push({ book: { bookKey: 'openlibrary:work:OL5W' }, format: 'audiobook' })
     await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
-    expect(f.requests.rows.map((row) => [row.mediaKey, row.bookFormat, row.subscriptionId])).toEqual([
+    expect((await f.requests.rows()).map((row) => [row.mediaKey, row.bookFormat, row.subscriptionId])).toEqual([
       ['openlibrary:work:OL4W', null, 'follow-1'],
     ])
     expect(notify).toHaveBeenCalledWith(
@@ -384,7 +379,7 @@ describe('an author follow [spec: books/author-follow]', () => {
 
     authorWorks.value = [book('OL3W', 2026), book('OL1W', 1968)]
     await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
-    expect(f.requests.rows.map((row) => [row.mediaKey, row.bookFormat])).toEqual([
+    expect((await f.requests.rows()).map((row) => [row.mediaKey, row.bookFormat])).toEqual([
       ['openlibrary:work:OL3W', null],
       ['openlibrary:work:OL1W', null],
     ])
@@ -400,11 +395,11 @@ describe('a series follow [spec: series/follow-new-seasons]', () => {
     await f.follow({ subject: 'series', subjectKey: SERIES, mode: 'auto', known: ['1', '2'] })
 
     await checkSubscriptions(f.deps, FOLLOWED)
-    expect(f.requests.rows).toEqual([])
+    expect(await f.requests.rows()).toEqual([])
 
     series.seasons = [...series.seasons.slice(0, 3), season(3, '2026-06-02')]
     await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
-    expect(f.requests.rows.map((row) => [row.mediaKey, row.seasonNumber, row.subscriptionId])).toEqual([
+    expect((await f.requests.rows()).map((row) => [row.mediaKey, row.seasonNumber, row.subscriptionId])).toEqual([
       [SERIES, 3, 'follow-1'],
     ])
     expect(f.subscriptions.follows[0]?.known).toEqual(['1', '2', '3'])
@@ -430,7 +425,7 @@ describe('a series follow [spec: series/follow-new-seasons]', () => {
       FOLLOWED + DAY,
     )
     expect(f.subscriptions.follows[0]?.newCount).toBe(1)
-    expect(f.requests.rows).toEqual([])
+    expect(await f.requests.rows()).toEqual([])
   })
 })
 

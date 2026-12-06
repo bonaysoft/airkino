@@ -1,10 +1,18 @@
 import type { ArchivedFile } from '@server/domain/media-file'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import { type CatalogKey, episodeKey, movieKey, PROVIDERS, seriesKey } from '@server/modules/library'
+import {
+  type CatalogKey,
+  createMemoryLibraryCatalog,
+  episodeKey,
+  movieKey,
+  PROVIDERS,
+  seriesKey,
+} from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from '../deps'
 import { videoSearchPlan } from '../video-release-search'
+import { requestedItem } from './index'
 import { videoKind } from './video'
 
 vi.mock('../video-release-search', () => ({ videoSearchPlan: vi.fn() }))
@@ -217,5 +225,80 @@ describe('video kind', () => {
     expect(videoKind.itemKey('tmdb:movie:550')).toEqual(movieKey(550))
     expect(videoKind.itemKey('tmdb:tv:4607')).toEqual(seriesKey(4607))
     expect(videoKind.itemKey('openlibrary:work:OL1W')).toBeNull()
+  })
+})
+
+describe('video requests', () => {
+  /** A catalog that starts empty, and TMDB answering for a film and a season of three episodes. */
+  function requestDeps() {
+    const libraryCatalog = createMemoryLibraryCatalog()
+    const details = vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
+      kind,
+      title: kind === 'movie' ? 'The Matrix' : 'Severance',
+      releaseYear: kind === 'movie' ? '1999' : '2022',
+      status: 'Returning Series',
+      rating: null,
+      runtime: '2h 16m',
+      originalTitle: null,
+      overview: '',
+      genres: [],
+      posterUrl: `/poster-${id}.jpg`,
+      backdropUrl: null,
+      ids: { imdb: kind === 'movie' ? 'tt0133093' : null },
+    }))
+    const season = vi.fn(async (_source: unknown, _id: number, seasonNumber: number) => ({
+      seasonNumber,
+      title: `Season ${seasonNumber}`,
+      airDate: '2025-01-17',
+      overview: '',
+      posterUrl: null,
+      episodes: [1, 2, 3].map((episodeNumber) => ({
+        episodeNumber,
+        title: `Episode ${episodeNumber}`,
+        airDate: '2025-01-17',
+        rating: null,
+        runtime: null,
+        overview: '',
+        stillUrl: null,
+      })),
+    }))
+    const { deps } = fakeDeps()
+    Object.assign(deps, {
+      libraryCatalog,
+      mediaProvider: { details, season, titleFacts: vi.fn(async () => ({ collectionId: null })) },
+    })
+    return { deps, libraryCatalog, details }
+  }
+
+  it('asks for a film by its title item, and refuses a format or a season for it', async () => {
+    const { deps, libraryCatalog } = requestDeps()
+    const id = await videoKind.describeRequested(deps, { mediaKey: 'tmdb:movie:603' })
+    expect((await libraryCatalog.views([id])).get(id)).toMatchObject({
+      type: 'Movie',
+      mediaKey: 'tmdb:movie:603',
+      title: 'The Matrix',
+      year: '1999',
+    })
+    expect(() => videoKind.requestedItem({ mediaKey: 'tmdb:movie:603', bookFormat: 'audiobook' })).toThrow(
+      'Only a book takes a format.',
+    )
+    expect(() => videoKind.requestedItem({ mediaKey: 'tmdb:movie:603', seasonNumber: 1 })).toThrow()
+    expect(requestedItem({ mediaKey: 'spotify:track:1' })).toBeNull()
+  })
+
+  it('asks for a season with each of its episodes, so it is held once every episode is', async () => {
+    const { deps, libraryCatalog } = requestDeps()
+    const id = await videoKind.describeRequested(deps, { mediaKey: 'tmdb:tv:95396', seasonNumber: 2 })
+    expect((await libraryCatalog.views([id])).get(id)).toMatchObject({
+      type: 'Season',
+      mediaKey: 'tmdb:tv:95396',
+      seasonNumber: 2,
+      title: 'Severance',
+    })
+    await libraryCatalog.hold(episodeKey(95396, 2, 1))
+    await libraryCatalog.hold(episodeKey(95396, 2, 2))
+    expect(await libraryCatalog.holdsItems([id])).toEqual([false])
+    await libraryCatalog.hold(episodeKey(95396, 2, 3))
+    expect(await libraryCatalog.holdsItems([id])).toEqual([true])
   })
 })

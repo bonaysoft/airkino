@@ -3,6 +3,7 @@ import { app } from '@server/app'
 import type { AdminDownloadTaskDetails, AdminDownloadTaskPage, DownloaderSummary } from '@shared/types'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { seedProLicense } from './pro-license'
+import { insertRequest, requestedItemId } from './request-rows'
 import { sessionCookie, sessionInsert } from './sessions'
 
 // These tests exercise what Community limits, so they run on Pro (ADR 0010).
@@ -142,20 +143,11 @@ describe('Admin › Downloads (node tasks)', () => {
       completedAt: '2020-01-01T00:00:00.000Z',
     })
     // Mum asked for the completed film; the administrator's download fulfils her request.
-    await env.DB.prepare(
-      `INSERT INTO requests (id, requested_by_user_id, media_key, status, download_id, release_title, release_indexer,
-         release_grade, display_json, created_at, updated_at)
-       VALUES (?, ?, 'tmdb:movie:792307', 'completed', ?, 'Poor.Things', ?, '4K REMUX', ?, ?, ?)`,
-    )
-      .bind(
-        crypto.randomUUID(),
-        mum.userId,
-        done,
-        indexerId,
-        JSON.stringify({ title: '可怜的东西', year: '2023', imageUrl: 'https://image.test/poor.jpg' }),
-        Date.now(),
-        Date.now(),
-      )
+    const requestId = crypto.randomUUID()
+    const itemId = await requestedItemId('tmdb:movie:792307', '可怜的东西', 'https://image.test/poor.jpg')
+    await insertRequest({ id: requestId, userId: mum.userId, itemId, status: 'completed' }).run()
+    await env.DB.prepare('UPDATE downloads SET request_id = ?, indexer_id = ? WHERE id = ?')
+      .bind(requestId, indexerId, done)
       .run()
 
     const all = await api('/api/node-tasks', admin)
@@ -170,7 +162,7 @@ describe('Admin › Downloads (node tasks)', () => {
       request: {
         title: '可怜的东西',
         imageUrl: 'https://image.test/poor.jpg',
-        grade: '4K REMUX',
+        grade: '2160p',
         indexer: 'Knaben',
       },
     })

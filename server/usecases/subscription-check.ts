@@ -235,17 +235,11 @@ async function requestWorks(
     const key = workKey(work.mediaKey, work.seasonNumber)
     if (!askedKeys.has(key) && !heldBooks.has(key)) {
       try {
-        const created = await createRequest(
-          deps,
-          actor,
-          {
-            mediaKey: work.mediaKey,
-            ...(work.seasonNumber !== null ? { seasonNumber: work.seasonNumber } : {}),
-            subscriptionId: follow.id,
-          },
-          undefined,
-          work.display,
-        )
+        const created = await createRequest(deps, actor, {
+          mediaKey: work.mediaKey,
+          ...(work.seasonNumber !== null ? { seasonNumber: work.seasonNumber } : {}),
+          subscriptionId: follow.id,
+        })
         made += 1
         if (created.status === 'approved') {
           // Searched by the next scheduled run.

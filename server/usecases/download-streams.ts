@@ -23,12 +23,12 @@ import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { newDownloadRecord } from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
+import type { RequestActor } from '@server/modules/requests'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
 import { NoDownloaderOnlineError, pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
 import type { DownloaderRecord, DownloadRecord } from './ports'
-import type { RequestActor } from './requests'
 import { openStoredFile } from './stored-files'
 
 const MiB = 1024 * 1024
@@ -404,6 +404,10 @@ export interface StartStreamInput {
   mediaKey?: string
   /** What the download is for, such as `airkino:audiobook`, which decides where its files go. */
   category?: string
+  /** The request it fetches for. */
+  requestId?: string
+  /** The indexer automatic fulfilment found the release on. */
+  indexerId?: string | null
 }
 
 /**
@@ -452,6 +456,8 @@ export async function startStreamingDownload(
       ...(input.category ? { category: input.category } : {}),
     },
     isAutoRouted: true,
+    requestId: input.requestId ?? null,
+    indexerId: input.indexerId ?? null,
   })
   if (!(await deps.downloadsRepo.create(record))) {
     const raced = await deps.downloadsRepo.findByIdempotency(actor.userId, idempotencyKey)

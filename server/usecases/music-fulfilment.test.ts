@@ -2,11 +2,14 @@ import { encryptConnectorCredentials } from '@server/domain/connector-credential
 import type { RecordingCandidate } from '@server/domain/music-match'
 import type { Env } from '@server/env'
 import { MusicProviderError } from '@server/modules/metadata'
+import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
+import type { FulfilmentRun } from './media-kinds'
 import { startSourceSongDownload } from './music-downloads'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import {
+  type DownloadRecord,
   type ImportedMusicTrack,
   MusicResourceUnavailableError,
   type MusicSourceRecord,
@@ -26,7 +29,6 @@ vi.mock('./music-downloads', async (original) => ({
     spec: { title: `${input.track.title}.mp3` },
   })),
 }))
-vi.mock('./notifications', () => ({ notifyDownloadCompleted: vi.fn(async () => undefined) }))
 
 const SECRET = 'music-fulfilment-test-secret-at-least-32-chars'
 const env = { connectorCredentialsSecret: SECRET } as unknown as Env
@@ -41,6 +43,9 @@ function request(mediaKey: string, overrides: Partial<RequestRecord> = {}): Requ
     id: 'request-1',
     requestedByUserId: 'member-1',
     requesterName: 'Member',
+    itemId: 'item-1',
+    itemType: mediaKey.includes(':recording:') ? 'Audio' : 'MusicAlbum',
+    kind: 'music',
     mediaKey,
     seasonNumber: null,
     bookFormat: null,
@@ -100,7 +105,8 @@ async function fixture(
   options: {
     search?: (query: string) => Promise<ImportedMusicTrack[]>
     held?: string[]
-    downloads?: Array<{ idempotencyKey: string; status: string }>
+    /** Songs downloading for the request, by their source track's media key and the recording it was matched to. */
+    coming?: Record<string, string>
     sources?: Array<Partial<MusicSourceRecord>>
     known?: { recordingKey: string | null }
   } = {},
@@ -120,13 +126,9 @@ async function fixture(
     .sort((a, b) => a.priority - b.priority)
   const open = vi.fn((credentials: unknown) => ({ searchSongs, credentials }))
   const platform = { capabilities: ['profiles', 'download'], open }
-  const requestsRepo = {
-    attachDownload: vi.fn(async () => true),
-    setFulfilment: vi.fn(async () => undefined),
-    transition: vi.fn(async () => request('x', { status: 'completed' })),
-    listForRequester: vi.fn(async () => [] as RequestRecord[]),
-    create: vi.fn(async (input: { id: string; mediaKey: string }) => request(input.mediaKey, { id: input.id })),
-  }
+  const downloads = Object.keys(options.coming ?? {}).map(
+    (resourceKey) => ({ resourceKind: 'music_track', resourceKey, status: 'running' }) as DownloadRecord,
+  )
   const deps = {
     musicProvider: {
       recording: vi.fn(async () => ({
@@ -196,7 +198,6 @@ async function fixture(
       ),
       findAlbum: vi.fn(async () => null),
     },
-    downloadsRepo: { listByIdempotencyPrefix: vi.fn(async () => options.downloads ?? []) },
     // A member's own NetEase sign-in: never read to fetch audio.
     connectorsRepo: { listEnabled: vi.fn(async () => []), findByKind: vi.fn(), get: vi.fn() },
     musicSourcesRepo: {
@@ -224,13 +225,27 @@ async function fixture(
         held: false,
         musicbrainz: { status: 'matched', recordingKey: null, albumKey: null },
       })),
-      findByMediaKey: vi.fn(async () =>
-        options.known ? { musicbrainz: { status: 'matched', albumKey: null, ...options.known } } : null,
-      ),
+      findByMediaKey: vi.fn(async (mediaKey: string) => {
+        const coming = options.coming?.[mediaKey]
+        if (coming) return { musicbrainz: { status: 'matched', albumKey: null, recordingKey: coming } }
+        return options.known ? { musicbrainz: { status: 'matched', albumKey: null, ...options.known } } : null
+      }),
     },
-    requestsRepo,
   } as unknown as Deps
-  return { deps, requestsRepo, searchSongs, open }
+  /** A run of fulfilment over the request for this work: what the generic flow hands a kind. */
+  const run = (mediaKey: string, now: number, interval: number) =>
+    ({
+      deps,
+      env,
+      request: request(mediaKey),
+      rules: DEFAULT_FULFILMENT_RULES,
+      now,
+      interval,
+      downloads: async () => downloads,
+      note: vi.fn(async () => undefined),
+      completeIfHeld: vi.fn(async () => (options.held ?? []).length === 2),
+    }) as unknown as FulfilmentRun & { note: ReturnType<typeof vi.fn>; completeIfHeld: ReturnType<typeof vi.fn> }
+  return { deps, run, searchSongs, open }
 }
 
 beforeEach(() => {
@@ -243,7 +258,8 @@ describe('song requests [spec: music/song-from-source]', () => {
       search: async () => [neteaseSong('9', 'Paranoid Android (Live)'), neteaseSong('1', 'Paranoid Android')],
     })
 
-    const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    const run = f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000)
+    const outcome = await fulfilSongRequest(run)
 
     expect(outcome).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:${NOW}`] })
     expect(f.searchSongs).toHaveBeenCalledWith('Paranoid Android Radiohead')
@@ -256,19 +272,9 @@ describe('song requests [spec: music/song-from-source]', () => {
       }),
       expect.any(Number),
     )
-    expect(f.requestsRepo.attachDownload).toHaveBeenCalledWith(
-      'request-1',
-      `download-request:request-1:${NOW}`,
-      NOW,
-      expect.objectContaining({ nextSearchAt: null }),
-    )
-  })
-
-  it('completes at once when the library holds the song', async () => {
-    const f = await fixture({ held: [REC] })
-    await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
-    expect(f.requestsRepo.transition).toHaveBeenCalledWith('request-1', 'approved', { status: 'completed' }, NOW)
-    expect(startSourceSongDownload).not.toHaveBeenCalled()
+    // The download fetches for the request.
+    expect(vi.mocked(startSourceSongDownload).mock.calls[0]?.[2]).toMatchObject({ requestId: 'request-1' })
+    expect(run.note).toHaveBeenCalledWith(expect.objectContaining({ nextSearchAt: null }))
   })
 
   it('searches the sources that are on in their order, and passes one that cannot serve the full song', async () => {
@@ -280,7 +286,7 @@ describe('song requests [spec: music/song-from-source]', () => {
       ],
     })
 
-    await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    await fulfilSongRequest(f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))
     const tried = vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)
     expect(tried).toEqual(['s-first', 's-second'])
     // The song is fetched with the source's account, never a member's own sign-in.
@@ -297,7 +303,7 @@ describe('song requests [spec: music/song-from-source]', () => {
         { id: 's-profiles', platform: 'profiles-only' },
       ],
     })
-    expect(await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
+    expect(await fulfilSongRequest(f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))).toEqual({
       kind: 'waiting',
       message: 'no-release',
     })
@@ -305,7 +311,7 @@ describe('song requests [spec: music/song-from-source]', () => {
 
     // A source whose last check failed is still a source.
     const failing = await fixture({ sources: [{ id: 's-error', status: 'error' }] })
-    await fulfilSongRequest(failing.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    await fulfilSongRequest(failing.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))
     expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)).toEqual([
       's-error',
     ])
@@ -325,7 +331,7 @@ describe('song requests [spec: music/song-from-source]', () => {
         { id: 's-netease', platform: 'netease', priority: 2 },
       ],
     })
-    await fulfilSongRequest(unreadable.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    await fulfilSongRequest(unreadable.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))
     expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)).toEqual([
       's-netease',
     ])
@@ -337,9 +343,9 @@ describe('song requests [spec: music/song-from-source]', () => {
 
     // A sign-in stored in a form Airkino does not know is an error, not a source to pass over.
     const malformed = await fixture({ sources: [{ id: 's-bad', credentialsEncrypted: 'v0.bad' }] })
-    await expect(
-      fulfilSongRequest(malformed.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000),
-    ).rejects.toThrow('unsupported format')
+    await expect(fulfilSongRequest(malformed.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))).rejects.toThrow(
+      'unsupported format',
+    )
   })
 
   it('passes a source whose search fails and fetches the song from the next', async () => {
@@ -351,7 +357,7 @@ describe('song requests [spec: music/song-from-source]', () => {
     })
     f.searchSongs.mockRejectedValueOnce(new Error('NetEase is down.'))
 
-    const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    const outcome = await fulfilSongRequest(f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))
 
     expect(outcome).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:${NOW}`] })
     const tried = vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)
@@ -360,12 +366,12 @@ describe('song requests [spec: music/song-from-source]', () => {
 
   it('waits when no source has the song, or no source is set up', async () => {
     const none = await fixture({ search: async () => [neteaseSong('5', 'Another Song')] })
-    expect(await fulfilSongRequest(none.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
+    expect(await fulfilSongRequest(none.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))).toEqual({
       kind: 'waiting',
       message: 'no-release',
     })
     const unset = await fixture({ sources: [] })
-    expect(await fulfilSongRequest(unset.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
+    expect(await fulfilSongRequest(unset.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))).toEqual({
       kind: 'waiting',
       message: 'no-release',
     })
@@ -373,7 +379,7 @@ describe('song requests [spec: music/song-from-source]', () => {
 
   it('does not take a source song a playlist matched to another recording, nor change its match', async () => {
     const f = await fixture({ known: { recordingKey: 'musicbrainz:recording:someone-else' } })
-    const outcome = await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)
+    const outcome = await fulfilSongRequest(f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))
     expect(outcome).toEqual({ kind: 'waiting', message: 'no-release' })
     expect(f.deps.songsRepo.record).not.toHaveBeenCalled()
   })
@@ -385,18 +391,18 @@ describe('when MusicBrainz is busy [spec: music/song-from-source]', () => {
     const busy = new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
     const recording = vi.mocked(f.deps.musicProvider.recording)
     recording.mockRejectedValue(busy)
-    expect(await fulfilSongRequest(f.deps, env, request(`musicbrainz:recording:${REC}`), NOW, 3_600_000)).toEqual({
-      kind: 'skipped',
-    })
+    const run = f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000)
+    expect(await fulfilSongRequest(run)).toEqual({ kind: 'skipped' })
     expect(recording).toHaveBeenCalledOnce()
-    expect(f.requestsRepo.setFulfilment).toHaveBeenCalledWith(
-      'request-1',
-      { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: NOW, nextSearchAt: NOW + 30 * 60 * 1000 },
-      NOW,
-    )
+    expect(run.note).toHaveBeenCalledWith({
+      fulfilment: null,
+      fulfilmentMessage: null,
+      lastSearchedAt: NOW,
+      nextSearchAt: NOW + 30 * 60 * 1000,
+    })
 
     vi.mocked(f.deps.musicProvider.details).mockRejectedValue(busy)
-    expect(await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), NOW, 1)).toEqual({
+    expect(await fulfilAlbumFromSources(f.run(`musicbrainz:release-group:${RG}`, NOW, 1))).toEqual({
       kind: 'skipped',
     })
     expect(f.deps.musicProvider.details).toHaveBeenCalledOnce()
@@ -409,13 +415,20 @@ describe('albums no indexer has [spec: music/album-from-source]', () => {
     const f = await fixture({
       search: async (query) =>
         query.startsWith('Airbag') ? [neteaseSong('2', 'Airbag', 284_000)] : [neteaseSong('1', 'Paranoid Android')],
-      downloads: [{ idempotencyKey: `request:request-1:song:${REC}:1`, status: 'running' }],
+      coming: { 'netease:track:1': `musicbrainz:recording:${REC}` },
     })
 
-    const outcome = await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), NOW, 1)
+    const outcome = await fulfilAlbumFromSources(f.run(`musicbrainz:release-group:${RG}`, NOW, 1))
 
     expect(outcome).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:song:${REC2}:${NOW}`] })
-    expect(await fillingSongBySong(f.deps, request(`musicbrainz:release-group:${RG}`))).toBe(true)
+  })
+
+  it('fills an album song by song once a song came from the sources or a release left songs out', () => {
+    const download = (resourceKind: string, status: string) => ({ resourceKind, status }) as DownloadRecord
+    expect(fillingSongBySong([])).toBe(false)
+    expect(fillingSongBySong([download('release', 'running')])).toBe(false)
+    expect(fillingSongBySong([download('music_track', 'failed')])).toBe(true)
+    expect(fillingSongBySong([download('release', 'completed')])).toBe(true)
   })
 
   it('starts further along the album each run, so a song no source serves does not hold up the rest', async () => {
@@ -424,17 +437,19 @@ describe('albums no indexer has [spec: music/album-from-source]', () => {
     })
     const step = 30 * 60 * 1000
     // Paranoid Android is served nowhere; Airbag is tried in this run as well, and first in the next.
-    const first = await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), 0, 1)
+    const first = await fulfilAlbumFromSources(f.run(`musicbrainz:release-group:${RG}`, 0, 1))
     expect(first).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:song:${REC2}:0`] })
     vi.mocked(startSourceSongDownload).mockClear()
     f.searchSongs.mockClear()
-    await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), step, 1)
+    await fulfilAlbumFromSources(f.run(`musicbrainz:release-group:${RG}`, step, 1))
     expect(f.searchSongs.mock.calls[0]?.[0]).toBe('Airbag Radiohead')
   })
 
   it('completes the album once the library holds every song', async () => {
     const f = await fixture({ held: [REC, REC2] })
-    await fulfilAlbumFromSources(f.deps, env, request(`musicbrainz:release-group:${RG}`), NOW, 1)
-    expect(f.requestsRepo.transition).toHaveBeenCalledWith('request-1', 'approved', { status: 'completed' }, NOW)
+    const run = f.run(`musicbrainz:release-group:${RG}`, NOW, 1)
+    expect(await fulfilAlbumFromSources(run)).toEqual({ kind: 'skipped' })
+    expect(run.completeIfHeld).toHaveBeenCalledOnce()
+    expect(startSourceSongDownload).not.toHaveBeenCalled()
   })
 })

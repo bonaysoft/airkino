@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { downloads, requests, user } from '@server/db/schema'
 import { FINISHED_DOWNLOAD_STATUSES } from '@shared/downloads'
-import { and, count, desc, eq, inArray, isNull, lt, notInArray, type SQL, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, notInArray, type SQL, sql } from 'drizzle-orm'
 import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, DownloadsRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
@@ -170,6 +170,22 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .returning({ id: downloads.id })
       return rows.length === 1
     },
+    async listForRequest(requestId) {
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(and(eq(downloads.requestId, requestId), live()))
+        .orderBy(desc(downloads.createdAt))
+      return rows.map(mapDownload)
+    },
+    async countByIndexerSince(since) {
+      const rows = await db
+        .select({ indexerId: downloads.indexerId, value: count() })
+        .from(downloads)
+        .where(and(isNotNull(downloads.indexerId), gte(downloads.createdAt, Date.parse(since))))
+        .groupBy(downloads.indexerId)
+      return Object.fromEntries(rows.flatMap((row) => (row.indexerId ? [[row.indexerId, row.value]] : [])))
+    },
     async listByIdempotencyPrefix(userId, prefix, statuses) {
       const rows = await db
         .select()
@@ -257,11 +273,8 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
   }
 }
 
-/**
- * Who asked for a download: the requester of the earliest live request it fulfils, or else
- * the user who started it.
- */
-const requesterId = sql`coalesce((SELECT ${requests.requestedByUserId} FROM ${requests} WHERE ${requests.downloadId} = ${downloads.id} AND ${requests.deletedAt} IS NULL ORDER BY ${requests.createdAt} LIMIT 1), ${downloads.userId})`
+/** Who asked for a download: the requester of the request it fetches for, or else the user who started it. */
+const requesterId = sql`coalesce((SELECT ${requests.requestedByUserId} FROM ${requests} WHERE ${requests.id} = ${downloads.requestId} AND ${requests.deletedAt} IS NULL), ${downloads.userId})`
 
 function adminFilter(filter: AdminDownloadFilter): SQL | undefined {
   return and(

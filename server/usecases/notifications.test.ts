@@ -29,13 +29,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
   checkInstanceHealth,
-  notifyDownloadCompleted,
   notifyDownloadFailed,
   notifyRequest,
+  notifyRequestCompleted,
+  notifyRequestEpisode,
   notifyScanUnidentified,
 } from './notifications'
 import type { FailureStreak, FailureStreaks, RequestRecord } from './ports'
-import { settleRequestForDownload } from './requests'
 import { proSiteSettings } from './testing/site-settings'
 
 /** The run of failed checks a node's, storage's or indexer's row keeps. */
@@ -130,6 +130,9 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     id: 'req-1',
     requestedByUserId: 'alice',
     requesterName: 'Alice',
+    itemId: 'item-1',
+    itemType: 'Movie',
+    kind: 'movie',
     mediaKey: 'tmdb:movie:1',
     seasonNumber: null,
     bookFormat: null,
@@ -156,7 +159,6 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
 interface Setup {
   queue?: boolean
   requests?: RequestRecord[]
-  completes?: string[]
   send?: (kind: string) => Promise<void>
 }
 
@@ -212,12 +214,6 @@ function setup(options: Setup = {}) {
     requestsRepo: {
       async get(id: string) {
         return requests.get(id) ?? null
-      },
-      async listByDownloads(ids: readonly string[]) {
-        return [...requests.values()].filter((item) => item.downloadId && ids.includes(item.downloadId))
-      },
-      async completeForDownload() {
-        return options.completes ?? []
       },
     },
     siteSettings: proSiteSettings(),
@@ -414,8 +410,8 @@ describe('Admin › Notifications', () => {
     await deliverNotification(deps, 'x')
     await deliverDueNotifications(deps)
     await checkInstanceHealth(deps, 'secret')
-    await notifyDownloadCompleted(deps, { id: 'd', idempotencyKey: 'k' }, [])
-    await notifyDownloadFailed(deps, { id: 'd', idempotencyKey: 'k', error: null, spec: {} as never, resultName: null })
+    await notifyRequestEpisode(deps, request({ seasonNumber: 1 }), { spec: { title: 'Dune.S01E01' } as never })
+    await notifyDownloadFailed(deps, { id: 'd', requestId: null, error: null, spec: {} as never, resultName: null })
   })
 })
 
@@ -494,9 +490,10 @@ describe('Settings › Notifications: credentials', () => {
 
 describe('sending notifications', () => {
   it("sends a completed request to the requester's own channel [spec: notifications/requester-ready]", async () => {
-    const { deps, sent, repo } = setup({ completes: ['req-1'] })
+    const { deps, sent, repo } = setup()
     const bound = await bindAlice(deps)
-    await settleRequestForDownload(deps, { id: 'dl-1', status: 'completed', idempotencyKey: 'request:req-1:1' })
+    const completed = request({ status: 'completed' })
+    await notifyRequestCompleted(deps, completed)
     expect(sent).toEqual([
       {
         kind: 'ntfy',
@@ -510,16 +507,16 @@ describe('sending notifications', () => {
 
     // The requester's column off, or the member not wanting the event, sends nothing.
     await setNotificationRoute(deps, 'request-completed', 'requester', false)
-    await settleRequestForDownload(deps, { id: 'dl-1', status: 'completed', idempotencyKey: 'request:req-1:2' })
+    await notifyRequestCompleted(deps, completed)
     await setNotificationRoute(deps, 'request-completed', 'requester', true)
     await bindAlice(deps, ['request-rejected'])
-    await settleRequestForDownload(deps, { id: 'dl-1', status: 'completed', idempotencyKey: 'request:req-1:3' })
+    await notifyRequestCompleted(deps, completed)
     expect(sent).toHaveLength(1)
     expect(repo.deliveries.size).toBe(1)
   })
 
   it('tells the requester and the administrators about a failed download', async () => {
-    const { deps, sent } = setup({ requests: [request(), request({ id: 'req-2', downloadId: null })] })
+    const { deps, sent } = setup({ requests: [request(), request({ id: 'req-2' })] })
     await bindAlice(deps, ['download-failed'])
     await setNotificationRoute(deps, 'download-failed', 'requester', true)
     const admin = await createNotificationChannel(deps, {
@@ -529,15 +526,9 @@ describe('sending notifications', () => {
       language: 'en',
     })
     const spec = { title: 'Some.Release.1080p' } as never
-    await notifyDownloadFailed(deps, { id: 'dl-1', idempotencyKey: 'x', error: 'no peers', spec, resultName: null })
-    await notifyDownloadFailed(deps, {
-      id: 'dl-9',
-      idempotencyKey: 'request:req-2:5',
-      error: null,
-      spec,
-      resultName: null,
-    })
-    await notifyDownloadFailed(deps, { id: 'dl-8', idempotencyKey: 'manual', error: 'x', spec, resultName: null })
+    await notifyDownloadFailed(deps, { id: 'dl-1', requestId: 'req-1', error: 'no peers', spec, resultName: null })
+    await notifyDownloadFailed(deps, { id: 'dl-9', requestId: 'req-2', error: null, spec, resultName: null })
+    await notifyDownloadFailed(deps, { id: 'dl-8', requestId: null, error: 'x', spec, resultName: null })
     expect(sent.map((item) => [item.kind, item.text])).toEqual([
       ['bark', 'Dune failed to download: no peers'],
       ['ntfy', '《Dune》下载失败：no peers'],
@@ -556,15 +547,11 @@ describe('sending notifications', () => {
     vi.useFakeTimers({ now })
     try {
       for (const episode of [3, 5, 4]) {
-        await notifyDownloadCompleted(
-          deps,
-          { id: `dl-${episode}`, idempotencyKey: `request:req-1:${now}:e${episode}` },
-          [],
-        )
+        await notifyRequestEpisode(deps, followed, { spec: { title: `Dune.S01E0${episode}.1080p` } as never })
       }
-      // A season pack or an unrelated download is not a new episode.
-      await notifyDownloadCompleted(deps, { id: 'dl-p', idempotencyKey: 'request:req-1:1:pack' }, [])
-      await notifyDownloadCompleted(deps, { id: 'dl-x', idempotencyKey: 'request:missing:1:e1' }, [])
+      // A season pack, or a download for a film, is not a new episode.
+      await notifyRequestEpisode(deps, followed, { spec: { title: 'Dune.S01.1080p' } as never })
+      await notifyRequestEpisode(deps, request(), { spec: { title: 'Dune.S01E01.1080p' } as never })
     } finally {
       vi.useRealTimers()
     }
@@ -644,7 +631,7 @@ describe('sending notifications', () => {
     vi.spyOn(repo, 'listChannels').mockRejectedValue(new Error('D1 down'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     await notifyRequest(deps, 'request-rejected', request({ status: 'rejected', rejectionReason: 'no' }))
-    await notifyDownloadFailed(deps, { id: 'd', idempotencyKey: 'k', error: null, spec: {} as never, resultName: null })
+    await notifyDownloadFailed(deps, { id: 'd', requestId: null, error: null, spec: {} as never, resultName: null })
     expect(log).toHaveBeenCalled()
     log.mockRestore()
   })

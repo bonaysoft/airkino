@@ -64,6 +64,8 @@ function download(overrides: Partial<DownloadRecord> = {}): DownloadRecord {
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',
     completedAt: null,
+    requestId: null,
+    indexerId: null,
     ...overrides,
   }
 }
@@ -73,6 +75,9 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     id: 'request-1',
     requestedByUserId: 'member',
     requesterName: 'Member',
+    itemId: 'item-603',
+    itemType: 'Movie',
+    kind: 'movie',
     mediaKey: 'tmdb:movie:603',
     seasonNumber: null,
     bookFormat: null,

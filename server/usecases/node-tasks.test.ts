@@ -37,29 +37,34 @@ function record(overrides: Partial<OwnedDownloadRecord>): OwnedDownloadRecord {
 
 const request = {
   id: 'req-1',
-  downloadId: 'dl-done',
+  kind: 'movie',
   requestedByUserId: 'mum',
   requesterName: '妈妈',
   seasonNumber: null,
   createdAt: 2,
   display: { title: '可怜的东西', year: '2023', imageUrl: 'https://image.test/poor.jpg' },
-  release: { title: 'Poor.Things', indexerId: 'knaben', grade: '4K REMUX' },
+}
+
+/** A download that fetches for the request, on the release an indexer found. */
+const forRequest = {
+  requestId: 'req-1',
+  indexerId: 'knaben',
+  spec: { title: 'Poor.Things.2023.2160p.WEB-DL' } as OwnedDownloadRecord['spec'],
 }
 
 function deps(overrides: Record<string, unknown> = {}) {
   return {
     downloadsRepo: {
-      listAll: vi.fn(async () => ({ items: [record({}), record({ id: 'dl-done', status: 'completed' })], total: 2 })),
+      listAll: vi.fn(async () => ({
+        items: [record({}), record({ id: 'dl-done', status: 'completed', ...forRequest })],
+        total: 2,
+      })),
       countByStatus: vi.fn(async () => ({ running: 1, queued: 2, completed: 1, failed: 1, canceled: 1 })),
       findOwnedById: vi.fn(async (id: string) => (id === 'missing' ? null : record({ id }))),
       findById: vi.fn(async (id: string) => (id === 'missing' ? null : record({ id, userId: 'mum' }))),
     },
     requestsRepo: {
-      // A later request for the same download does not replace the earliest one.
-      listByDownloads: vi.fn(async () => [
-        { ...request, id: 'req-later', createdAt: 9, requesterName: 'Later' },
-        request,
-      ]),
+      listByDownloads: vi.fn(async () => [request]),
     },
     downloadersRepo: {
       list: vi.fn(async () => [
@@ -118,7 +123,7 @@ describe('listNodeTasks', () => {
     })
     expect(done).toMatchObject({
       requester: { id: 'mum', name: '妈妈' },
-      request: { id: 'req-1', title: '可怜的东西', indexer: 'knaben', grade: '4K REMUX' },
+      request: { id: 'req-1', title: '可怜的东西', indexer: 'knaben', grade: '2160p' },
     })
   })
 
@@ -179,9 +184,10 @@ describe('getNodeTask', () => {
   it('offers the film a running download fulfils, from its request or its release key, to watch while it downloads', async () => {
     const fromRequest = deps({
       requestsRepo: {
-        listByDownloads: vi.fn(async () => [{ ...request, downloadId: 'dl-run', mediaKey: 'tmdb:movie:872585' }]),
+        listByDownloads: vi.fn(async () => [{ ...request, mediaKey: 'tmdb:movie:872585' }]),
       },
     })
+    fromRequest.downloadsRepo.findOwnedById = vi.fn(async () => record({ requestId: 'req-1' }))
     expect(await getNodeTask(fromRequest, 'dl-run')).toMatchObject({ watch: { kind: 'movie', tmdbId: 872585 } })
 
     const fromRelease = deps({ requestsRepo: { listByDownloads: vi.fn(async () => []) } })
@@ -190,17 +196,18 @@ describe('getNodeTask', () => {
   })
 
   it('offers the first episode a season download holds once its node reports the files', async () => {
-    const season = (files: Array<{ fileIdx: number; path: string; length: number }> | null) =>
-      deps({
+    const season = (files: Array<{ fileIdx: number; path: string; length: number }> | null) => {
+      const d = deps({
         requestsRepo: {
-          listByDownloads: vi.fn(async () => [
-            { ...request, downloadId: 'dl-run', mediaKey: 'tmdb:tv:95396', seasonNumber: 2 },
-          ]),
+          listByDownloads: vi.fn(async () => [{ ...request, kind: 'tv', mediaKey: 'tmdb:tv:95396', seasonNumber: 2 }]),
         },
         downloaderHub: {
           getStreamLayout: vi.fn(async () => (files ? { pieceCount: 1, pieceLength: 1, files } : null)),
         },
       })
+      d.downloadsRepo.findOwnedById = vi.fn(async () => record({ requestId: 'req-1' }))
+      return d
+    }
     const held = season([
       { fileIdx: 0, path: 'Severance.S02/Severance.S02E08.2160p.mkv', length: 90 },
       { fileIdx: 1, path: 'Severance.S02/Severance.S02E07.2160p.mkv', length: 90 },

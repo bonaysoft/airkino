@@ -46,6 +46,9 @@ function request(mediaKey: string, status: RequestRecord['status'] = 'approved')
     id: `request-${mediaKey}`,
     requestedByUserId: 'user-1',
     requesterName: 'Member',
+    itemId: `item-${mediaKey}`,
+    itemType: 'Audio',
+    kind: 'music',
     mediaKey,
     seasonNumber: null,
     bookFormat: null,
@@ -129,13 +132,11 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     expect(result).toMatchObject({ requested: 2, unmatched: 1, automaticRequests: { enabled: true } })
     expect(result.automaticRequests.checkedAt).toEqual(expect.any(String))
     expect(f.markRequestsChecked).toHaveBeenCalledWith(playlistId, Date.parse(result.automaticRequests.checkedAt ?? ''))
-    // The song is shown as the playlist has it, so MusicBrainz is not asked again.
     expect(createRequest).toHaveBeenCalledWith(
       f.deps,
       { userId: 'user-1', isAdmin: false },
-      { mediaKey: 'musicbrainz:recording:rec-1' },
-      undefined,
-      { title: 't1 · Artist', year: null, imageUrl: null },
+      // Placed under the album the playlist matched it to.
+      { mediaKey: 'musicbrainz:recording:rec-1', albumKey: 'musicbrainz:release-group:album-1' },
     )
     expect(createRequest).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), {
       mediaKey: expect.stringContaining('t2'),
@@ -157,13 +158,10 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     await checkPlaylistRequests(f.deps, await f.current(playlistId))
 
     expect(createRequest).toHaveBeenCalledTimes(1)
-    expect(createRequest).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      { mediaKey: 'musicbrainz:recording:rec-3' },
-      undefined,
-      expect.anything(),
-    )
+    expect(createRequest).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      mediaKey: 'musicbrainz:recording:rec-3',
+      albumKey: 'musicbrainz:release-group:album-1',
+    })
   })
 
   it('requests a batch per check, so a long playlist is requested over several checks', async () => {

@@ -86,6 +86,8 @@ function download(patch: Partial<DownloadRecord> = {}): DownloadRecord {
     createdAt: '2026-12-03T00:00:00.000Z',
     updatedAt: '2026-12-03T00:00:00.000Z',
     completedAt: null,
+    requestId: null,
+    indexerId: null,
     ...patch,
   }
 }

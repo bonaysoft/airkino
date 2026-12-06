@@ -41,7 +41,7 @@ function fixture() {
     requestsRepo: {
       listForRequester,
       listForItems: listForRequester,
-      listOpenByKeyPrefix: vi.fn(async () => []),
+      listOpenOfTypes: vi.fn(async () => []),
     },
     subscriptionsRepo: {
       get: vi.fn(async () => ({

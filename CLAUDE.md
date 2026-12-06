@@ -23,8 +23,10 @@ moved yet:
   members, app passwords and each member's settings. `metadata` holds the outside sources of
   Admin › Metadata (`metadata_sources`), AirMeta and the providers read through them,
   `acquisition` the indexers, music sources, downloaders and their nodes, downloads and their
-  uploads (its use cases and routes stay in `usecases/` and `http/` until editions, requests and
-  the library are modules), and `notifications` the channels, the event matrix and the deliveries.
+  uploads, `library` the one catalog and the files filed in it, `requests` the requests, each read
+  with the item it asks for, and `notifications` the channels, the event matrix and the
+  deliveries. The use cases and routes of acquisition and requests stay in `usecases/` and
+  `http/` until editions is a module.
 - `server/kernel/` — errors, HTTP helpers and health-check streaks every module and layer stands on.
 - `server/composition.ts` — `createDeps(env)`, the only place adapters and modules are constructed.
 - `server/worker.ts` — the Workers entry (fetch + scheduled).
