@@ -1,7 +1,7 @@
 import { createMemoryLibraryCatalog, describeNewSeries, seriesKey } from '@server/modules/library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { followSeries } from './item-refresh'
+import { followedSeriesItem, followSeries } from './item-refresh'
 
 vi.mock('@server/modules/library', async (original) => ({
   ...(await original<typeof import('@server/modules/library')>()),
@@ -62,5 +62,14 @@ describe('following a series', () => {
     for (const task of deferred) await task()
     expect(deferRefresh).toHaveBeenCalledWith('item-2', 0)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('item-cards.follow-episodes.failed'))
+  })
+})
+
+describe('the item a member follows a series on', () => {
+  it('is the series item the video kind makes for its key', async () => {
+    const itemOf = vi.fn(async () => 'series-item')
+    const deps = { mediaKinds: { video: { library: { itemOf } } } } as unknown as Deps
+    expect(await followedSeriesItem(deps, 'tmdb:tv:1399')).toBe('series-item')
+    expect(itemOf).toHaveBeenCalledWith(deps, 'tmdb:tv:1399')
   })
 })
