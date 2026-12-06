@@ -22,6 +22,12 @@ Feature: Imports
     Then the films already matched are saved, and the result says how many are still being matched
     And the list is checked again within the hour, asking only about those films
 
+  @imports/match-source-away @usecase
+  Scenario: A sync that cannot reach the matcher fails and keeps what it had
+    Given a followed list synced before, with films still to be matched
+    When it syncs while AirMeta cannot be reached
+    Then the sync fails with the reason, and the list keeps the films and the count it had
+
   @imports/trakt-sync @api
   Scenario: Connecting Trakt brings its watchlist, lists and history into the library
     Given an instance with a Trakt app

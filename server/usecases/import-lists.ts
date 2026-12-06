@@ -146,19 +146,26 @@ async function queueSubscriptionCheck(deps: Deps, userId: string, subscriptionId
 /** Runs a list's or account's check job; films AirMeta is still matching come in at a later check. */
 export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
   const { userId, subscriptionId } = (job as Job<SubscriptionCheckPayload>).payload
-  await syncImportList(deps, env, userId, subscriptionId)
-  return { status: 'succeeded' }
+  const error = await syncImportList(deps, env, userId, subscriptionId)
+  return error === null ? { status: 'succeeded' } : { status: 'failed', error }
 }
 
-/** Reads the list or account and applies it; a failure is recorded on its subscription. */
-export async function syncImportList(deps: Deps, env: Env, userId: string, id: string): Promise<void> {
+/**
+ * Reads the list or account and applies it. A failure is recorded on its subscription, which keeps
+ * what it had, and returned as its reason; null when it synced or there was nothing to sync.
+ */
+export async function syncImportList(deps: Deps, env: Env, userId: string, id: string): Promise<string | null> {
   const subscription = await deps.subscriptionsRepo.get(id)
-  if (!subscription || subscription.userId !== userId) return
-  if (subscription.source !== 'list' && subscription.source !== 'account') return
-  await checkSubscription(deps, env, subscription).catch((error) => {
-    // A failure is on the subscription already; AirMeta cooling down waits the job out.
+  if (!subscription || subscription.userId !== userId) return null
+  if (subscription.source !== 'list' && subscription.source !== 'account') return null
+  try {
+    await checkSubscription(deps, env, subscription)
+    return null
+  } catch (error) {
+    // AirMeta cooling down waits the job out.
     if (error instanceof MetadataBusyError) throw error
-  })
+    return error instanceof Error ? error.message : 'The list could not be read.'
+  }
 }
 
 function actionOf(policy: ImportPolicy): SubscriptionRecord['action'] {

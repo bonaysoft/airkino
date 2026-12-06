@@ -332,6 +332,73 @@ describe('imports', () => {
     })
   })
 
+  it('fails a list sync that cannot reach AirMeta and keeps the films and count it had [spec: imports/match-source-away]', async () => {
+    const airMeta = 'https://airmeta.airkino.test'
+    await env.DB.prepare(`UPDATE metadata_sources SET connection = 'proxy' WHERE provider = 'tmdb'`).run()
+    const films: Record<string, number> = { harakiri: 9401, 'the-matrix': 9402 }
+    let reachable = true
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.hostname === 'letterboxd.com') {
+        const slugs = ['harakiri', 'the-matrix', 'still-matching']
+        return new Response(
+          `<meta property="og:title" content="Films">${slugs.map((slug) => `<li data-film-slug="${slug}"></li>`).join('')}`,
+        )
+      }
+      if (url.origin === airMeta) {
+        if (url.pathname === '/v1/providers') {
+          return json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        }
+        if (url.pathname.includes('/genre/')) return json({ genres: [] })
+        if (url.pathname === '/v1/batch') {
+          if (!reachable) throw new TypeError('Network connection lost.')
+          const { requests } = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
+          return json({
+            responses: requests.map(({ path }) => {
+              const id = films[/^\/v1\/ids\/letterboxd\/film\/(.+)$/.exec(path)?.[1] ?? '']
+              // AirMeta is still matching the third film: a 503 for its id.
+              return id ? { status: 200, body: { tmdb: { kind: 'movie', id } } } : { status: 503, body: null }
+            }),
+          })
+        }
+        const film = /^\/v1\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
+        if (film) return json({ id: Number(film[1]), title: `Film ${film[1]}`, release_date: '2020-01-01' })
+      }
+      return new Response(null, { status: 404 })
+    })
+    const created = await api('/api/import-lists', member, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://letterboxd.com/someone/list/films/', policy: 'save' }),
+    })
+    expect(created.status).toBe(201)
+    const { id } = (await created.json()) as { id: string }
+    const readList = async () =>
+      (
+        (await (await api('/api/import-lists', member)).json()) as {
+          items: Array<{ id: string; itemCount: number; lastError: string | null; lastResult: unknown }>
+        }
+      ).items.find((list) => list.id === id)
+    expect(await drain('subscription_check')).toBe(1)
+    const synced = await readList()
+    expect(synced).toMatchObject({ itemCount: 2, lastError: null, lastResult: { pending: 1 } })
+
+    // AirMeta out of reach: the sync fails with the reason, and the list keeps what it had.
+    reachable = false
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect((await api(`/api/import-lists/${id}/syncs`, member, { method: 'POST' })).status).toBe(202)
+    expect(await drain('subscription_check')).toBe(1)
+    const failed = await readList()
+    expect(failed?.lastError).toMatch(/AirMeta could not be reached/)
+    expect(failed).toMatchObject({ itemCount: 2, lastResult: synced?.lastResult })
+    expect([...(await libraryStates(member)).keys()].sort()).toEqual(['tmdb:movie:9401', 'tmdb:movie:9402'])
+    const job = await env.DB.prepare(
+      "SELECT status, error FROM jobs WHERE kind = 'subscription_check' AND dedupe_key = ? ORDER BY created_at DESC LIMIT 1",
+    )
+      .bind(id)
+      .first<{ status: string; error: string | null }>()
+    expect(job).toMatchObject({ status: 'failed', error: expect.stringMatching(/AirMeta could not be reached/) })
+  })
+
   it('follows a list link, syncs it and requests its new titles [spec: imports/list-link-sync]', async () => {
     const refused = await api('/api/import-lists', member, {
       method: 'POST',

@@ -1,6 +1,11 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
-import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import {
+  MetadataBusyError,
+  ResourceConflictError,
+  ResourceNotFoundError,
+  ResourceUpstreamError,
+} from '@server/kernel/errors'
 import { createMemoryLibraryCatalog, movieKey } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { createMemoryJobsRepo, type Job } from '@server/modules/platform'
@@ -241,13 +246,34 @@ describe('a list subscription', () => {
     expect(sentToAirMeta(f.match)).toEqual(['letterboxd:the-matrix'])
     // With nothing pending, the list keeps its weekly turn.
     expect((await f.deps.subscriptionsRepo.get(list.id))?.nextCheckAt).toBe(NOW + HOUR + 7 * DAY)
+  })
 
-    // AirMeta out of reach: the sync fails with its error and keeps what it had.
+  it('fails a sync that cannot reach AirMeta and keeps the films and count the list had [spec: imports/match-source-away]', async () => {
+    const entries: ImportListEntry[] = [
+      { type: 'letterboxd', slug: 'harakiri' },
+      { type: 'letterboxd', slug: 'the-matrix' },
+    ]
+    const f = setup({ entries, films: { 'letterboxd:harakiri': film(14537) } })
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:a/films', action: 'mark', frequency: 'weekly' })
+    const job = { payload: { userId: 'user-1', subscriptionId: list.id } } as unknown as Job
+    await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({ status: 'succeeded' })
+    const before = await f.deps.subscriptionsRepo.get(list.id)
+    expect(before?.lastResult).toMatchObject({ scanned: 1, pending: 1 })
+
+    // The film-ids gateway throws when AirMeta gave no answer of its own.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     f.fetch.mockResolvedValue({ title: 'Films', entries: [...entries, { type: 'letterboxd', slug: 'parasite-2019' }] })
-    f.match.mockRejectedValue(new Error('AirMeta is unreachable.'))
-    await expect(checkSubscription(f.deps, env, list, NOW + 2 * HOUR)).rejects.toThrow('AirMeta is unreachable.')
-    expect((await f.deps.subscriptionsRepo.get(list.id))?.lastError).toBe('AirMeta is unreachable.')
-    await expect(handledKeys(f, list.id)).resolves.toEqual(['tmdb:movie:14537', 'tmdb:movie:603'])
+    f.match.mockRejectedValue(new ResourceUpstreamError('AirMeta could not be reached to match films (502).'))
+    await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({
+      status: 'failed',
+      error: 'AirMeta could not be reached to match films (502).',
+    })
+    const after = await f.deps.subscriptionsRepo.get(list.id)
+    expect(after?.lastError).toBe('AirMeta could not be reached to match films (502).')
+    expect(after?.lastResult).toEqual(before?.lastResult)
+    await expect(handledKeys(f, list.id)).resolves.toEqual(['tmdb:movie:14537'])
+    // It is read again an hour later, not at its weekly turn.
+    expect(after?.nextCheckAt).toBeLessThanOrEqual(Date.now() + HOUR)
   })
 
   it('reads a connected account again within the hour while AirMeta is still matching its films', async () => {
@@ -738,7 +764,7 @@ describe('list links', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     f.fetch.mockRejectedValueOnce(new Error('MDBList is down'))
-    await expect(syncImportList(f.deps, env, 'user-1', list.id)).resolves.toBeUndefined()
+    await expect(syncImportList(f.deps, env, 'user-1', list.id)).resolves.toBe('MDBList is down')
     expect((await listImportLists(f.deps, 'user-1'))[0]?.lastError).toBe('MDBList is down')
     expect(warn).toHaveBeenCalled()
 

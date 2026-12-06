@@ -109,7 +109,8 @@ async function reportBusy(onBusy: MetadataBusyListener | undefined, seconds: num
 /**
  * Reads every path through `POST /v1/batch`, fifty to a request sent side by side, keeping their
  * order. A request AirMeta refuses or never answers fails only its own reads: each comes back with
- * the refusal's status (429 when the budget is spent), or 502 when there was no answer.
+ * the refusal's status (429 when the budget is spent), or 502 when there was no answer, marked
+ * `unanswered` so that a caller can tell them from what AirMeta said about each read.
  */
 async function readBatches(
   origin: string,
@@ -128,11 +129,12 @@ async function readBatches(
             (): MetadataReadResult => ({
               status: error.status,
               body: null,
+              unanswered: true,
               ...(error.busySeconds !== undefined ? { retryAfterSeconds: error.busySeconds } : {}),
             }),
           )
         }
-        return chunk.map((): MetadataReadResult => ({ status: 502, body: null }))
+        return chunk.map((): MetadataReadResult => ({ status: 502, body: null, unanswered: true }))
       }),
     ),
   )

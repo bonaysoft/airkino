@@ -263,6 +263,8 @@ export interface MetadataReadResult {
   body: unknown
   /** Present when AirMeta refused this read while busy. */
   retryAfterSeconds?: number
+  /** Present when AirMeta gave this read no answer of its own: its batch was refused or never answered. */
+  unanswered?: true
 }
 
 /**

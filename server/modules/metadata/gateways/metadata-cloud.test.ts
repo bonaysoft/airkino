@@ -139,9 +139,9 @@ describe('AirMeta', () => {
     expect(fetch).toHaveBeenCalledTimes(3)
     expect(answers).toHaveLength(120)
     expect(answers[49]).toEqual({ status: 200, body: { path: '/v1/musicbrainz/artist/49' } })
-    expect(answers[50]).toEqual({ status: 429, body: null, retryAfterSeconds: 60 })
-    expect(answers[99]).toEqual({ status: 429, body: null, retryAfterSeconds: 60 })
-    expect(answers[100]).toEqual({ status: 502, body: null })
+    expect(answers[50]).toEqual({ status: 429, body: null, unanswered: true, retryAfterSeconds: 60 })
+    expect(answers[99]).toEqual({ status: 429, body: null, unanswered: true, retryAfterSeconds: 60 })
+    expect(answers[100]).toEqual({ status: 502, body: null, unanswered: true })
   })
 })
 
@@ -157,8 +157,8 @@ describe('AirMeta saying it is busy', () => {
     const fetch = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '90' } }))
     const cloud = createMetadataCloud('https://metadata.airkino.test', fetch, Date.now, { onBusy })
     expect(await cloud.batch([...reads])).toEqual([
-      { status: 429, body: null, retryAfterSeconds: 90 },
-      { status: 429, body: null, retryAfterSeconds: 90 },
+      { status: 429, body: null, unanswered: true, retryAfterSeconds: 90 },
+      { status: 429, body: null, unanswered: true, retryAfterSeconds: 90 },
     ])
     expect(onBusy).toHaveBeenCalledExactlyOnceWith(90)
   })
