@@ -124,13 +124,7 @@ it('runs one repair job for the library, including unfinished scans', async () =
   const accepted = await queueBackgroundTask(deps, 'repair-library-index')
   if (accepted.kind !== 'accepted') throw new Error('The run was not accepted.')
   await runJob(deps, accepted.run.id, handlers)
-  expect(steps()).toEqual([
-    'backfill-media-files',
-    'backfill-music-files',
-    'backfill-book-files',
-    'backfill-media-server-catalog',
-    'recover-storage-scans',
-  ])
+  expect(steps()).toEqual(['backfill-library-files', 'backfill-music-artwork', 'recover-storage-scans'])
   expect((await task('repair-library-index'))?.runs).toEqual([
     expect.objectContaining({ id: accepted.run.id, status: 'succeeded', failure: null }),
   ])
@@ -212,10 +206,8 @@ const METADATA_STEPS = [
   'check-subscriptions',
   'sync-connectors',
   'sync-import-lists',
-  'backfill-media-files',
-  'backfill-music-files',
-  'backfill-book-files',
-  'backfill-media-server-catalog',
+  'backfill-library-files',
+  'backfill-music-artwork',
   'refresh-library-metadata',
 ]
 
@@ -280,12 +272,12 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     const gate = metadataCooldownGate(settings, () => now)
     const { deps, execute, handlers, steps, task } = fixture(gate)
     execute.mockImplementation(async (step: string) => {
-      if (step === 'backfill-media-files') throw new MetadataBusyError(120)
+      if (step === 'backfill-library-files') throw new MetadataBusyError(120)
     })
     const accepted = await queueBackgroundTask(deps, 'repair-library-index', now)
     if (accepted.kind !== 'accepted') throw new Error('The run was not accepted.')
     await runJob(deps, accepted.run.id, handlers, () => now)
-    expect(steps()).toEqual(['backfill-media-files', 'recover-storage-scans'])
+    expect(steps()).toEqual(['backfill-library-files', 'recover-storage-scans'])
     expect(await gate.until()).toBe(now + 120_000)
     expect((await task('repair-library-index', now))?.run).toMatchObject({ status: 'deferred', failure: null })
     expect(deps.jobsRepo.rows.get(accepted.run.id)).toMatchObject({ status: 'queued', runAfter: now + 120_000 })

@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
-import { backfillMediaFiles } from '@server/usecases/media-files'
+import { backfillLibraryFiles } from '@server/usecases/library-files'
 import type { MediaFile } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
@@ -54,7 +54,7 @@ async function signIn(label: string, role: 'admin' | 'user') {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** A multipart S3 endpoint and TMDB's external_ids, the two upstreams indexing touches. */
+/** A multipart S3 endpoint and TMDB's details, the two upstreams filing touches. */
 function stubUpstreams() {
   const uploads = new Map<string, Map<number, string>>()
   const tmdbRequests: string[] = []
@@ -64,17 +64,33 @@ function stubUpstreams() {
     const url = new URL(request.url)
     if (url.hostname === 'api.themoviedb.org') {
       tmdbRequests.push(url.pathname)
-      if (url.pathname === '/3/movie/550/external_ids') return Response.json({ id: 550, imdb_id: 'tt0137523' })
-      if (url.pathname === '/3/tv/1399/external_ids') return Response.json({ id: 1399, imdb_id: 'tt0944947' })
       if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })
       if (url.pathname === '/3/movie/550')
-        return Response.json({ id: 550, title: 'Fight Club', release_date: '1999-10-15' })
+        return Response.json({
+          id: 550,
+          title: 'Fight Club',
+          release_date: '1999-10-15',
+          external_ids: { imdb_id: 'tt0137523' },
+        })
+      if (url.pathname === '/3/tv/1399/season/1') {
+        return Response.json({
+          season_number: 1,
+          episodes: [1, 2].map((episode_number) => ({ episode_number, name: `Episode ${episode_number}` })),
+        })
+      }
       if (url.pathname === '/3/tv/1399') {
-        return Response.json({ id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17' })
+        return Response.json({
+          id: 1399,
+          name: 'Game of Thrones',
+          first_air_date: '2011-04-17',
+          external_ids: { imdb_id: 'tt0944947' },
+        })
       }
       return new Response('not found', { status: 404 })
     }
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
+    // Every archived object is in the bucket.
+    if (request.method === 'HEAD') return new Response(null, { status: 200 })
     if (request.method === 'POST' && url.searchParams.has('uploads')) {
       const uploadId = `up-${crypto.randomUUID()}`
       uploads.set(uploadId, new Map())
@@ -258,7 +274,7 @@ describe('media index', () => {
   it('indexes the films and season-pack episodes an Airkino downloader archives [spec: library/archived-media-indexed]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
-    const movie = await archiveRelease(instance, {
+    await archiveRelease(instance, {
       mediaKey: 'tmdb:movie:550',
       title: 'Fight.Club.1999.2160p.UHD.BluRay.REMUX',
       infoHash: MOVIE_HASH,
@@ -285,9 +301,6 @@ describe('media index', () => {
         fileName: 'Fight Club (1999).mkv',
         sizeBytes: 6,
         quality: { resolution: '2160p', source: 'remux' },
-        infoHash: MOVIE_HASH,
-        fileIdx: 0,
-        downloadId: movie.downloadId,
       }),
     ])
     expect(await queryIndex(cookie, 'imdbId=tt0137523')).toEqual(byTmdb)
@@ -304,13 +317,10 @@ describe('media index', () => {
         objectKey: series.objectKeys[1],
         fileName: 'Game of Thrones (2011) - S01E02.mkv',
         quality: { resolution: '1080p', source: 'webdl' },
-        infoHash: SERIES_HASH,
-        fileIdx: 2,
-        downloadId: series.downloadId,
       }),
     ])
     const episodeOne = await queryIndex(cookie, 'tmdbId=1399&mediaType=series&seasonNumber=1&episodeNumber=1')
-    expect(episodeOne.map((file) => [file.objectKey, file.fileIdx])).toEqual([[series.objectKeys[0], 0]])
+    expect(episodeOne.map((file) => file.objectKey)).toEqual([series.objectKeys[0]])
     expect(await queryIndex(cookie, 'tmdbId=1399&mediaType=movie')).toEqual([])
     instance.ws.close(1000, 'done')
   })
@@ -324,24 +334,23 @@ describe('media index', () => {
       infoHash: MOVIE_HASH,
       files: ['Fight Club (1999).mkv'],
     })
-    // Simulate a download archived before the media index existed.
-    await env.DB.prepare('DELETE FROM media_files WHERE download_id = ?').bind(movie.downloadId).run()
+    // Simulate a download archived before the library filed what it archives.
+    await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(movie.objectKeys[0]).run()
     expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([])
     tmdbRequests.length = 0
 
-    expect(await backfillMediaFiles(createDeps(testEnv))).toEqual({ indexed: 1, failed: 0 })
-    expect(tmdbRequests).toEqual(['/3/movie/550/external_ids'])
+    expect(await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)).toEqual({ filed: 1, failed: 0 })
+    // The library knows the film already, so filing reads nothing upstream.
+    expect(tmdbRequests).toEqual([])
     expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([
       expect.objectContaining({
         imdbId: 'tt0137523',
         objectKey: movie.objectKeys[0],
         quality: { resolution: '1080p', source: 'bluray' },
-        fileIdx: 0,
-        downloadId: movie.downloadId,
       }),
     ])
-    // Already-indexed files are not indexed twice.
-    expect(await backfillMediaFiles(createDeps(testEnv))).toEqual({ indexed: 0, failed: 0 })
+    // Files the library holds are not filed twice.
+    expect(await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)).toEqual({ filed: 0, failed: 0 })
 
     const user = await signIn('index-user', 'user')
     const forbidden = await apiFetch('/api/media-files?imdbId=tt0137523', { cookie: user.cookie })

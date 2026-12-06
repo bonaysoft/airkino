@@ -1,10 +1,18 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import {
+  episodeKey,
+  type FilePlacement,
+  movieKey,
+  PROVIDERS,
+  type StoredObject,
+  seriesKey,
+} from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import type { MediaFileRecord, StorageScanFileRecord, UnidentifiedFilesRepo } from './ports'
+import type { StorageScanFileRecord, UnidentifiedFilesRepo } from './ports'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from './scan-matches'
 
 function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFileRecord {
@@ -43,31 +51,37 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
       return true
     }),
   }
-  const indexed: MediaFileRecord[] = []
   const catalog = {
-    removeUnidentifiedFile: vi.fn(async () => {}),
-    addKnownFile: vi.fn(async () => {}),
+    knows: vi.fn(async () => false),
+    file: vi.fn(async (_placement: FilePlacement, _object: StoredObject) => ({ id: 'library-file' })),
   }
   const provider = {
     search: vi.fn(async () => search),
-    imdbId: vi.fn(async () => 'tt7160372'),
+    details: vi.fn(
+      async (_source: unknown, kind: string, id: number) =>
+        ({
+          kind,
+          id,
+          title: 'Title',
+          releaseYear: '2023',
+          rating: null,
+          status: null,
+          ids: { imdb: 'tt7160372' },
+        }) as never,
+    ),
+    titleFacts: vi.fn(async () => ({ collectionId: null })),
+    season: vi.fn(async () => ({ title: 'Season 1', overview: '', posterUrl: null, airDate: null, episodes: [] })),
   }
   const deps = {
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
     unidentifiedFilesRepo: repo,
-    mediaServerCatalog: catalog,
+    libraryCatalog: catalog,
     mediaProvider: provider,
-    mediaFilesRepo: {
-      create: vi.fn(async (record: MediaFileRecord) => {
-        indexed.push(record)
-        return true
-      }),
-    },
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb-proxy.example.test/3', providers: async () => ['tmdb'] },
   } as unknown as Deps
-  return { deps, rows, repo, catalog, provider, indexed }
+  return { deps, rows, repo, catalog, provider }
 }
 
 const result = (id: number, title: string, year: string): MediaSearchItem => ({
@@ -109,15 +123,21 @@ describe('scan matches', () => {
     expect(provider.search).not.toHaveBeenCalled()
   })
 
-  it('matches a file: it leaves the placeholder, joins the libraries as the title and is indexed', async () => {
-    const { deps, rows, catalog, indexed } = fakeDeps([scanFile()])
+  it('matches a file: it files the file in the library as the title', async () => {
+    const { deps, rows, catalog } = fakeDeps([scanFile()])
     const matched = await matchScanFile(deps, 'file-1', { kind: 'movie', tmdbId: 467244 }, 50)
 
     expect(matched).toMatchObject({ status: 'matched', match: { kind: 'movie', tmdbId: 467244 } })
-    expect(catalog.removeUnidentifiedFile).toHaveBeenCalledWith('storage-1', 'Movies/Zone.of.Interest.2023.mkv')
-    expect(catalog.addKnownFile).toHaveBeenCalledWith(
-      expect.anything(),
-      { kind: 'movie', tmdbId: 467244 },
+    expect(catalog.file).toHaveBeenCalledWith(
+      {
+        collection: 'movies',
+        items: [
+          expect.objectContaining({
+            key: movieKey(467244),
+            externalIds: [{ provider: PROVIDERS.imdb, externalId: 'tt7160372' }],
+          }),
+        ],
+      },
       {
         storageId: 'storage-1',
         key: 'Movies/Zone.of.Interest.2023.mkv',
@@ -126,17 +146,6 @@ describe('scan matches', () => {
         sizeBytes: 14_000,
       },
     )
-    expect(indexed).toEqual([
-      expect.objectContaining({
-        tmdbId: 467244,
-        imdbId: 'tt7160372',
-        mediaType: 'movie',
-        storageId: 'storage-1',
-        objectKey: 'Movies/Zone.of.Interest.2023.mkv',
-        downloadId: null,
-        createdAt: 50,
-      }),
-    ])
     expect(rows.get('file-1')?.status).toBe('matched')
     await expect(matchScanFile(deps, 'file-1', { kind: 'movie', tmdbId: 1 })).rejects.toBeInstanceOf(
       ResourceConflictError,
@@ -144,14 +153,15 @@ describe('scan matches', () => {
   })
 
   it('matches an episode under its series', async () => {
-    const { deps, catalog, indexed } = fakeDeps([scanFile({ collectionType: 'tvshows', name: 'S01E03.mkv' })])
+    const { deps, catalog } = fakeDeps([scanFile({ collectionType: 'tvshows', name: 'S01E03.mkv' })])
     await matchScanFile(deps, 'file-1', { kind: 'tv', tmdbId: 95396, seasonNumber: 1, episodeNumber: 3 })
-    expect(catalog.addKnownFile).toHaveBeenCalledWith(
-      expect.anything(),
-      { kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 3 },
-      expect.anything(),
-    )
-    expect(indexed[0]).toMatchObject({ mediaType: 'series', seasonNumber: 1, episodeNumber: 3 })
+    const [placement] = catalog.file.mock.calls[0] ?? []
+    expect(placement?.collection).toBe('tvshows')
+    expect(placement?.items.map((item) => item.key)).toEqual([
+      seriesKey(95396),
+      { type: 'Season', series: { provider: PROVIDERS.tmdbTv, externalId: '95396' }, seasonNumber: 1 },
+      episodeKey(95396, 1, 3),
+    ])
   })
 
   it('skips a file, and refuses a file that is missing or was resolved meanwhile', async () => {

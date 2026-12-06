@@ -17,7 +17,7 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { syncWatchedFromPlayback } from './library'
-import { storedFilePlayback } from './media-server'
+import { storedFilePlayback } from './library-files'
 import type { MediaSegment, PlayTitle } from './ports'
 
 const NOT_TRACKED: PlaybackState = {
@@ -121,7 +121,7 @@ export async function listFileSubtitles(
   const file = await deps.mediaFilesRepo.get(fileId)
   if (!file) throw new ResourceNotFoundError('File not found.')
   const [catalogued, fetched] = await Promise.all([
-    deps.subtitlesRepo.listForVideo(file.storageId, file.objectKey),
+    deps.subtitlesRepo.listForFile(file.id),
     deps.fetchedSubtitlesRepo.listForFile(file.id),
   ])
   const listed = new Set(catalogued.map((subtitle) => subtitle.id))

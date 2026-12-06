@@ -31,7 +31,8 @@ function fixture() {
         rows.set(row.mediaKey, row)
       },
     },
-    bookLibraryRepo: { listFiles: async () => [], listProgress: async () => [] },
+    bookLibraryRepo: { listFiles: async () => [] },
+    bookProgressRepo: { listProgress: async () => [] },
     playStateRepo: { listTitleMarks: async () => [] },
     siteSettings: createMemorySiteSettings(),
     defer: (job: () => Promise<void>) => jobs.push(job),

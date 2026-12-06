@@ -69,21 +69,15 @@ export interface VersionFile {
   fileName: string
   sizeBytes: number
   quality: MediaFileQuality
-  infoHash: string | null
-  fileIdx: number | null
 }
 
 /**
- * Whether two files are copies of one content: the same byte size, and either the same
- * file of the same torrent or the same file name. A size match alone is not enough,
- * since two releases can differ only in their names (a different cut or language).
+ * Whether two files are copies of one content: the same byte size and the same file name. A
+ * size match alone is not enough, since two releases can differ only in their names (a
+ * different cut or language).
  */
 export function sameContent(a: VersionFile, b: VersionFile): boolean {
-  if (a.sizeBytes !== b.sizeBytes) return false
-  if (a.infoHash && b.infoHash && a.fileIdx !== null && a.fileIdx === b.fileIdx) {
-    return a.infoHash.toLowerCase() === b.infoHash.toLowerCase()
-  }
-  return a.fileName.toLowerCase() === b.fileName.toLowerCase()
+  return a.sizeBytes === b.sizeBytes && a.fileName.toLowerCase() === b.fileName.toLowerCase()
 }
 
 /** Files grouped into versions, best quality first; each group keeps the files' order. */

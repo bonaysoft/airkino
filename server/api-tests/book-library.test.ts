@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { bookWork } from '@server/test-support/composed-books'
-import { backfillBookFiles } from '@server/usecases/book-files'
+import { backfillLibraryFiles } from '@server/usecases/library-files'
 import type { BookAnnotation, BookProgress, LibraryBook, LibraryBookDetails, RequestSummary } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
@@ -421,7 +421,7 @@ describe('book library', { timeout: 30_000 }, () => {
     expect((await apiFetch(`${annotations}/${highlight.id}`, { method: 'DELETE', cookie: reader.cookie })).status).toBe(
       404,
     )
-    const unknownFile = `/api/book-library/files/${crypto.randomUUID()}/annotations`
+    const unknownFile = `/api/book-library/files/${crypto.randomUUID().replaceAll('-', '')}/annotations`
     expect((await apiFetch(unknownFile, { cookie: reader.cookie })).status).toBe(404)
     expect((await apiFetch(annotations)).status).toBe(401)
     instance.ws.close(1000, 'done')
@@ -486,9 +486,12 @@ describe('book library', { timeout: 30_000 }, () => {
       hash: '6666666666666666666666666666666666666666',
       files: ['The Three-Body Problem.epub'],
     })
-    await env.DB.prepare('DELETE FROM book_library_files WHERE download_id = ?').bind(ebook.downloadId).run()
-    const result = await backfillBookFiles(createDeps(testEnv))
-    expect(result.indexed).toBeGreaterThanOrEqual(1)
+    // Filing the archived file failed: the library holds no file for it.
+    for (const key of ebook.objectKeys) {
+      await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(key).run()
+    }
+    const result = await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)
+    expect(result.filed).toBeGreaterThanOrEqual(1)
     const details = await read<LibraryBookDetails>(
       reader.cookie,
       `/api/book-library/books/${encodeURIComponent(BOOK_KEY)}`,

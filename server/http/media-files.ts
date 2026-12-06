@@ -2,6 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import { InvalidStremioTicketError, verifyStremioTicket } from '@server/security/stremio-ticket'
 import { openArchivedFile, openIndexedFile } from '@server/usecases/download-streams'
+import { removeLibraryFile } from '@server/usecases/library-files'
 import { issuePlayAddress } from '@server/usecases/play-addresses'
 import type { MediaFileRecord } from '@server/usecases/ports'
 import { MEDIA_FILE_MEDIA_TYPES, type MediaFile } from '@shared/types'
@@ -9,9 +10,9 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError, viewer } from './download-streams'
-import { pageRepresentation, setPageLinks } from './protocol'
+import { libraryFileId, pageRepresentation, setPageLinks } from './protocol'
 
-const fileParamsSchema = z.object({ fileId: z.string().uuid() })
+const fileParamsSchema = z.object({ fileId: libraryFileId })
 const listQuerySchema = z
   .object({
     tmdbId: z.coerce.number().int().positive().optional(),
@@ -42,6 +43,14 @@ export function registerMediaFileRoutes(routes: Hono<AppEnv>) {
     const result = await c.get('deps').mediaFilesRepo.list(query)
     setPageLinks(c, query, result.total)
     return c.json(pageRepresentation(result.items.map(representation), query.page, query.pageSize, result.total))
+  })
+
+  // Takes a file out of the library; the stored object stays where it is.
+  routes.delete('/media-files/:fileId', requireAdminMiddleware, async (c) => {
+    const params = fileParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 404, 'not-found', 'File not found')
+    await removeLibraryFile(c.get('deps'), params.data.fileId)
+    return c.body(null, 204)
   })
 
   // Every signed-in member plays what the drive holds; only listing the index is for administrators.
@@ -119,9 +128,6 @@ function representation(record: MediaFileRecord): MediaFile {
     fileName: record.fileName,
     sizeBytes: record.sizeBytes,
     quality: record.quality,
-    infoHash: record.infoHash,
-    fileIdx: record.fileIdx,
-    downloadId: record.downloadId,
     createdAt: new Date(record.createdAt).toISOString(),
   }
 }

@@ -1,4 +1,4 @@
-import { type ArchiveSubject, type DownloadedFile, planArchive } from '@server/domain/archive-layout'
+import { type DownloadedFile, planArchive } from '@server/domain/archive-layout'
 import type { ArchivedFile } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import {
@@ -11,15 +11,11 @@ import {
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
-import { getAirkinoDownloadResourceDirectory, parseAirkinoDownloadResourceType } from '@shared/download-metadata'
-import { parseTmdbMediaKey } from '@shared/media-key'
 import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
-import { bookArchiveFolder, downloadBookFormat, isBookKey } from './book-files'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
-import { getMediaDetails } from './media'
-import { indexCompletedUpload } from './media-files'
-import { albumArchiveFolder, isAlbumKey, musicTrackAlbumKey } from './music-files'
+import { fileCompletedUpload } from './library-files'
+import { archiveSubject } from './media-kinds'
 import type { DownloadRecord, DownloadUploadPartRecord, DownloadUploadRecord, StorageGateway } from './ports'
 import { scheduleUpgradeSearch } from './request-fulfilment'
 import { settleRequestForDownload } from './requests'
@@ -132,7 +128,7 @@ export async function submitDownloadManifest(
       continue
     }
     if (isInstant) {
-      await indexCompletedUpload(deps, credentialsSecret, archivedFile(download, record))
+      await fileCompletedUpload(deps, credentialsSecret, archivedFile(download, record))
       entries.push({ sourcePath: placement.sourcePath, upload: toSession(record, []) })
       continue
     }
@@ -155,53 +151,6 @@ export async function submitDownloadManifest(
     await completeDownloadIfArchived(deps, claims.userId, current.id, storage.bucket, Date.now())
   }
   return entries
-}
-
-/** The download's media, which lays its files out; a lookup that fails falls back to the release's title. */
-async function archiveSubject(deps: Deps, download: DownloadRecord): Promise<ArchiveSubject> {
-  const releaseTitle = download.spec.title ?? null
-  const fallbackTitle = releaseTitle || download.id
-  const type = parseAirkinoDownloadResourceType(download.spec.category)
-  const media = parseTmdbMediaKey(download.resourceKey)
-  if (media && (type === 'movie' || type === 'tv' || type === null)) {
-    const named = await getMediaDetails(deps, media.kind, media.tmdbId, 'US').then(
-      (details) => ({ title: details.englishTitle || details.title, year: Number(details.releaseYear) || null }),
-      () => ({ title: fallbackTitle, year: null }),
-    )
-    return media.kind === 'movie'
-      ? { kind: 'movie', tmdbId: media.tmdbId, ...named }
-      : { kind: 'series', tmdbId: media.tmdbId, releaseTitle, ...named }
-  }
-  if (isAlbumKey(download.resourceKey)) {
-    // An album request: `Music/Artist/Album (Year)/…`, keeping the release's own disc folders.
-    const folder = await albumArchiveFolder(deps, download.resourceKey)
-    return { kind: 'files', folder: folder ?? `Music/${fallbackTitle}`, accept: ['audio'] }
-  }
-  const songAlbumKey = await musicTrackAlbumKey(deps, download)
-  if (songAlbumKey) {
-    // A song from a music connector: filed under the MusicBrainz album it was matched to.
-    const folder = await albumArchiveFolder(deps, songAlbumKey)
-    if (folder) return { kind: 'files', folder, accept: ['audio'] }
-  }
-  if (isBookKey(download.resourceKey)) {
-    // A book request: `Ebooks/Author/Title (Year)/…` or `Audiobooks/…`, keeping only the asked-for kind.
-    const format = downloadBookFormat(download.spec.category)
-    const folder = await bookArchiveFolder(deps, download.resourceKey, format)
-    const fallback = format === 'audiobook' ? `Audiobooks/${fallbackTitle}` : `Ebooks/${fallbackTitle}`
-    return { kind: 'files', folder: folder ?? fallback, accept: [format === 'audiobook' ? 'audio' : 'book'] }
-  }
-  const directory = getAirkinoDownloadResourceDirectory(download.spec.category) ?? 'Downloads'
-  if (type === 'music') {
-    return {
-      kind: 'files',
-      folder: [directory, download.spec.targetSubdirectory].filter(Boolean).join('/'),
-      accept: ['audio'],
-    }
-  }
-  const folder = `${directory}/${fallbackTitle}`
-  if (type === 'ebook') return { kind: 'files', folder, accept: ['book'] }
-  if (type === 'audiobook') return { kind: 'files', folder, accept: ['audio'] }
-  return { kind: 'files', folder, accept: ['video', 'audio', 'book'] }
 }
 
 async function resumeSession(
@@ -286,7 +235,7 @@ export async function completeDownloadUpload(
   if (!updatedUpload) throw new StaleWriteError()
 
   await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, now)
-  await indexCompletedUpload(deps, credentialsSecret, archivedFile(download, updatedUpload))
+  await fileCompletedUpload(deps, credentialsSecret, archivedFile(download, updatedUpload))
 
   return { session: toSession(updatedUpload), created: true }
 }
@@ -394,7 +343,7 @@ async function loadScopedUpload(deps: Deps, claims: DownloadUploadTokenClaims, d
 }
 
 async function presignPartBatch(
-  gateway: NonNullable<Deps['storageGateways']>[StorageKind],
+  gateway: StorageGateway,
   config: Parameters<typeof gateway.presignUploadPart>[0],
   upload: DownloadUploadRecord,
   partNumbers: number[],

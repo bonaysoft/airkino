@@ -661,6 +661,23 @@ export async function getTitleExtras(
   return { facts, collection, directorFilms, logoUrl }
 }
 
+/** A title's core facts: the ones its details read remembered, else one lightweight read. */
+export async function getTitleFacts(
+  source: TmdbClientTarget & Pick<SourceTarget, 'localizedArtwork' | 'originalLanguage'>,
+  kind: MediaKind,
+  id: number,
+  language: string,
+  now: () => number = Date.now,
+): Promise<MediaDetailsCoreFacts> {
+  const target = toTarget(source)
+  const originalLanguage = Boolean(source.originalLanguage)
+  const localizedArtwork = originalLanguage ? false : source.localizedArtwork !== false
+  const key = titleCoreKey(target, kind, id, language, localizedArtwork, originalLanguage)
+  const cached = titleCoreMemo.get(key)
+  if (cached && cached.expiresAt > now()) return cached.facts
+  return readTitleCoreFacts(target, kind, id, language, localizedArtwork, originalLanguage, key, now)
+}
+
 async function readTitleCoreFacts(
   target: TmdbClientTarget,
   kind: MediaKind,
@@ -1887,6 +1904,7 @@ export function createTmdbMediaProvider(
       readCardSummaries(tmdbReads(toTarget(withReads(source)), metadataCloud), source, titles),
     details: (source, kind, id, watchRegion) => tmdbMediaProvider.details(withReads(source), kind, id, watchRegion),
     titleExtras: (source, kind, id) => tmdbMediaProvider.titleExtras(withReads(source), kind, id),
+    titleFacts: (source, kind, id) => tmdbMediaProvider.titleFacts(withReads(source), kind, id),
     seasons: (source, id) => tmdbMediaProvider.seasons(withReads(source), id),
     collection: (source, id) => tmdbMediaProvider.collection(withReads(source), id),
     personCredits: (source, id) => tmdbMediaProvider.personCredits(withReads(source), id),
@@ -1906,6 +1924,7 @@ export const tmdbMediaProvider: MediaProvider = {
   summary: (source, kind, id) => getMediaSummary(source, kind, id, source.language),
   details: (source, kind, id, watchRegion) => getMediaDetails(source, kind, id, source.language, watchRegion),
   titleExtras: (source, kind, id) => getTitleExtras(source, kind, id, source.language),
+  titleFacts: (source, kind, id) => getTitleFacts(source, kind, id, source.language),
   seasons: (source, id) => getSeriesSeasons(source, id, source.language),
   season: (source, id, seasonNumber) => getSeasonDetails(source, id, seasonNumber, source.language),
   personCredits: (source, id) => getPersonCredits(source, id, source.language),

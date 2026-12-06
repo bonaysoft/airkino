@@ -1,8 +1,15 @@
 import type { createDb } from '@server/db/client'
-import { type LibraryItem, library, mediaFiles, storages } from '@server/db/schema'
+import {
+  jfMediaFiles,
+  jfMediaItemExternalIds,
+  jfMediaItems,
+  type LibraryItem,
+  library,
+  storages,
+} from '@server/db/schema'
 import type { LibraryRecord, LibraryRepo } from '@server/usecases/ports'
 import type { LibraryPageInput } from '@shared/types'
-import { and, asc, count, desc, eq, exists, inArray, isNotNull, isNull, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -106,22 +113,31 @@ function libraryWhere(
   }
 
   if (onlyInLibrary) {
+    // A file of the title on an enabled storage: the film's own, or one of the series' placed
+    // on a season.
     const files = db
-      .select({ id: mediaFiles.id })
-      .from(mediaFiles)
-      .leftJoin(storages, eq(storages.id, mediaFiles.storageId))
+      .select({ id: jfMediaFiles.id })
+      .from(jfMediaItemExternalIds)
+      .innerJoin(
+        jfMediaItems,
+        sql`coalesce(${jfMediaItems.rootId}, ${jfMediaItems.id}) = ${jfMediaItemExternalIds.itemId}`,
+      )
+      .innerJoin(jfMediaFiles, and(eq(jfMediaFiles.itemId, jfMediaItems.id), isNull(jfMediaFiles.deletedAt)))
+      .innerJoin(storages, eq(storages.id, jfMediaFiles.storageId))
       .where(
         and(
-          eq(mediaFiles.tmdbId, library.tmdbId),
-          isNull(mediaFiles.deletedAt),
+          isNull(jfMediaItemExternalIds.deletedAt),
+          eq(jfMediaItemExternalIds.externalId, sql`cast(${library.tmdbId} as text)`),
+          isNull(jfMediaItems.deletedAt),
+          eq(storages.isEnabled, true),
+          isNull(storages.deletedAt),
           or(
+            and(eq(library.kind, 'movie'), eq(jfMediaItemExternalIds.provider, 'tmdb-movie')),
             and(
-              eq(library.kind, 'movie'),
-              eq(mediaFiles.mediaType, 'movie'),
-              eq(storages.isEnabled, true),
-              isNull(storages.deletedAt),
+              eq(library.kind, 'tv'),
+              eq(jfMediaItemExternalIds.provider, 'tmdb-tv'),
+              inArray(jfMediaItems.type, ['Season', 'Episode']),
             ),
-            and(eq(library.kind, 'tv'), eq(mediaFiles.mediaType, 'series'), isNotNull(mediaFiles.seasonNumber)),
           ),
         ),
       )

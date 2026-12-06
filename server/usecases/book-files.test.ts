@@ -1,26 +1,19 @@
+import { placeBookFile } from '@server/domain/book-file'
 import type { ArchivedFile } from '@server/domain/media-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import type { CatalogCard, CatalogKey } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { BookDetails } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  backfillBookFiles,
-  bookArchiveFolder,
-  downloadBookFormat,
-  getLibraryBook,
-  indexArchivedBookFile,
-  isBookKey,
-  listLibraryBooks,
-  openLibraryBookFile,
-  saveBookProgress,
-} from './book-files'
+import { getLibraryBook, listLibraryBooks, openLibraryBookFile, saveBookProgress } from './book-files'
 import type { Deps } from './deps'
+import { bookKind, downloadBookFormat } from './media-kinds'
 import type {
-  BookLibraryBookRecord,
-  BookLibraryFileRecord,
   BookLibraryFileRow,
   BookLibraryRepo,
   BookProgressRecord,
+  BookProgressRepo,
+  DownloadRecord,
   ReadingCardRecord,
 } from './ports'
 
@@ -74,36 +67,23 @@ function archived(overrides: Partial<ArchivedFile> = {}): ArchivedFile {
   }
 }
 
+/**
+ * The book library, filled the way the library files a download's file: the book kind places it,
+ * and the catalog keeps it under its Book or AudioBook item.
+ */
 function fakeDeps() {
-  const books: BookLibraryBookRecord[] = []
-  const files: BookLibraryFileRecord[] = []
+  const rows: BookLibraryFileRow[] = []
+  const cards = new Map<string, CatalogCard>()
   const progress: BookProgressRecord[] = []
-  const unindexed: ArchivedFile[] = []
-  const rows = (): BookLibraryFileRow[] =>
-    files.map((file) => ({ ...file, book: books.find((item) => item.id === file.bookId) as BookLibraryBookRecord }))
-  const repo: BookLibraryRepo = {
-    async upsertBook(input, now) {
-      const record = { ...input, id: `book-${books.length + 1}`, createdAt: now, updatedAt: now }
-      books.push(record)
-      return record
-    },
-    async findBook(key) {
-      return books.find((item) => item.bookKey === key) ?? null
-    },
-    async createFile(record) {
-      if (files.some((file) => file.objectKey === record.objectKey)) return false
-      files.push(record)
-      return true
+  const bookLibraryRepo: BookLibraryRepo = {
+    async listFiles(bookKey) {
+      return rows.filter((row) => !bookKey || row.book.bookKey === bookKey)
     },
     async getFile(id) {
-      return rows().find((row) => row.id === id) ?? null
+      return rows.find((row) => row.id === id) ?? null
     },
-    async listFiles(bookKey) {
-      return rows().filter((row) => !bookKey || row.book.bookKey === bookKey)
-    },
-    async listUnindexedArchivedFiles() {
-      return unindexed
-    },
+  }
+  const bookProgressRepo: BookProgressRepo = {
     async listProgress(userId, bookKey) {
       return progress.filter((item) => item.userId === userId && (!bookKey || item.bookKey === bookKey))
     },
@@ -115,35 +95,81 @@ function fakeDeps() {
       else progress.push(record)
     },
   }
-  return {
-    deps: { bookLibraryRepo: repo, siteSettings: createMemorySiteSettings() } as unknown as Deps,
-    books,
-    files,
-    progress,
-    unindexed,
+  const deps = {
+    bookLibraryRepo,
+    bookProgressRepo,
+    libraryCatalog: {
+      knows: async (key: CatalogKey) => cards.has(JSON.stringify(key)),
+      // A download's book is recorded as its folder is named.
+      async describe({ items: [node] }: { items: Array<{ key: CatalogKey; card?: CatalogCard }> }) {
+        if (node.card) cards.set(JSON.stringify(node.key), node.card)
+      },
+    },
+    siteSettings: createMemorySiteSettings(),
+  } as unknown as Deps
+  /** Files a download's file as the library does; false when the book kind places it nowhere. */
+  async function file(input: ArchivedFile, on: Deps = deps): Promise<boolean> {
+    const placement = await bookKind.locate(on, { from: 'download', file: input })
+    if (!placement) return false
+    const [node] = placement.items
+    const item = JSON.stringify(node.key)
+    if (node.card) cards.set(item, node.card)
+    const card = cards.get(item) as CatalogCard
+    if (rows.some((row) => row.objectKey === input.objectKey)) return true
+    const format = node.key.type === 'AudioBook' ? 'audiobook' : 'ebook'
+    rows.push({
+      id: `file-${rows.length + 1}`,
+      itemId: item,
+      ...(placeBookFile(input.objectKey, format) as NonNullable<ReturnType<typeof placeBookFile>>),
+      storageId: input.storageId,
+      key: input.objectKey,
+      objectKey: input.objectKey,
+      fileName: input.fileName,
+      sizeBytes: input.sizeBytes,
+      createdAt: rows.length,
+      book: {
+        bookKey: input.mediaKey,
+        title: card.title,
+        authors: card.details?.creators ?? [],
+        firstPublishYear: card.year ?? null,
+        coverUrl: card.details?.posterPath ?? null,
+        subjects: card.details?.genres ?? [],
+      },
+    })
+    return true
   }
+  return { deps, rows, progress, file }
 }
 
 describe('book index', () => {
   it('names the formats a download fetches and the folders they go to', async () => {
     const { deps } = fakeDeps()
-    expect(isBookKey(BOOK_KEY)).toBe(true)
-    expect(isBookKey('openlibrary:edition:OL1M')).toBe(false)
-    expect(isBookKey('tmdb:movie:1')).toBe(false)
+    const download = (category: string | null, resourceKey = BOOK_KEY) =>
+      ({ id: 'd', resourceKey, spec: { title: 'Three Body', category } }) as unknown as DownloadRecord
+    expect(bookKind.owns({ mediaKey: BOOK_KEY })).toBe(true)
+    expect(bookKind.owns({ mediaKey: 'openlibrary:edition:OL1M' })).toBe(false)
+    expect(bookKind.owns({ mediaKey: 'tmdb:movie:1' })).toBe(false)
     expect(downloadBookFormat('airkino:audiobook')).toBe('audiobook')
     expect(downloadBookFormat('airkino:ebook')).toBe('ebook')
     expect(downloadBookFormat(null)).toBe('ebook')
-    expect(await bookArchiveFolder(deps, BOOK_KEY, 'ebook')).toBe('Ebooks/Liu Cixin/The Three-Body Problem (2008)')
-    expect(await bookArchiveFolder(deps, BOOK_KEY, 'audiobook')).toBe(
-      'Audiobooks/Liu Cixin/The Three-Body Problem (2008)',
-    )
+    expect(await bookKind.archiveSubject(deps, download(null))).toEqual({
+      kind: 'files',
+      folder: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)',
+      accept: ['book'],
+    })
+    expect(await bookKind.archiveSubject(deps, download('airkino:audiobook'))).toEqual({
+      kind: 'files',
+      folder: 'Audiobooks/Liu Cixin/The Three-Body Problem (2008)',
+      accept: ['audio'],
+    })
     getBook.mockRejectedValueOnce(new Error('down'))
-    expect(await bookArchiveFolder(fakeDeps().deps, BOOK_KEY, 'ebook')).toBeNull()
+    expect(await bookKind.archiveSubject(deps, download(null))).toMatchObject({ folder: 'Ebooks/Three Body' })
+    expect(await bookKind.archiveSubject(deps, download(null, 'tmdb:movie:1'))).toBeNull()
   })
 
-  it('keeps the held card in deferred work after indexing an ISBN', async () => {
+  it('keeps the reading card of a book filed by its ISBN, read once', async () => {
     const mediaKey = 'isbn:book:9787536692930'
-    const { deps } = fakeDeps()
+    const { deps, file } = fakeDeps()
     const jobs: (() => Promise<void>)[] = []
     const cards = new Map<string, ReadingCardRecord>()
     const fixture = {
@@ -157,37 +183,32 @@ describe('book index', () => {
         },
       },
     } as unknown as Deps
-    await indexArchivedBookFile(fixture, archived({ mediaKey }))
+    await file(archived({ mediaKey }), fixture)
     expect(jobs).toHaveLength(0)
     expect(cards.get(mediaKey)?.card?.title).toBe('The Three-Body Problem')
 
-    await indexArchivedBookFile(fixture, archived({ mediaKey }))
+    await file(archived({ mediaKey, objectKey: 'Ebooks/x/second.pdf' }), fixture)
     expect(jobs).toHaveLength(0)
+    expect(getBook).toHaveBeenCalledOnce()
   })
 
   it('files an ebook and an audiobook under one book, each member with their own place [spec: books/two-formats]', async () => {
-    const { deps, files } = fakeDeps()
-    expect(await indexArchivedBookFile(deps, archived())).toBe(true)
-    expect(
-      await indexArchivedBookFile(
-        deps,
-        archived({ objectKey: 'Ebooks/x/book.pdf', fileName: 'book.pdf', contentType: null }),
-      ),
-    ).toBe(true)
+    const { deps, rows, file } = fakeDeps()
+    expect(await file(archived())).toBe(true)
+    expect(await file(archived({ objectKey: 'Ebooks/x/book.pdf', fileName: 'book.pdf', contentType: null }))).toBe(true)
     for (const name of ['02 - Three Body.mp3', '01 - The Madness Years.mp3']) {
       expect(
-        await indexArchivedBookFile(
-          deps,
-          archived({ category: 'airkino:audiobook', objectKey: `Audiobooks/x/${name}`, fileName: name }),
-        ),
+        await file(archived({ category: 'airkino:audiobook', objectKey: `Audiobooks/x/${name}`, fileName: name })),
       ).toBe(true)
     }
-    // Indexing a file again changes nothing; a file of the other kind is left out.
-    await indexArchivedBookFile(deps, archived())
-    expect(await indexArchivedBookFile(deps, archived({ objectKey: 'x/cover.jpg', fileName: 'cover.jpg' }))).toBe(false)
-    expect(await indexArchivedBookFile(deps, archived({ mediaKey: 'tmdb:movie:1' }))).toBe(false)
-    expect(files).toHaveLength(4)
-    expect(getBook).toHaveBeenCalledTimes(1)
+    // Filing a file again changes nothing; a file of the other kind is left out.
+    await file(archived())
+    expect(await file(archived({ objectKey: 'x/cover.jpg', fileName: 'cover.jpg' }))).toBe(false)
+    expect(await file(archived({ mediaKey: 'tmdb:movie:1' }))).toBe(false)
+    expect(rows).toHaveLength(4)
+    // The ebook and the audiobook are two items of the work, each read once.
+    expect(getBook).toHaveBeenCalledTimes(2)
+    expect(new Set(rows.map((row) => row.itemId)).size).toBe(2)
 
     const [book] = await listLibraryBooks(deps, 'reader')
     expect(book).toMatchObject({
@@ -245,10 +266,10 @@ describe('book index', () => {
   })
 
   it('opens a held file with its name and kind', async () => {
-    const { deps } = fakeDeps()
-    await indexArchivedBookFile(deps, archived())
-    const [file] = (await getLibraryBook(deps, 'reader', BOOK_KEY, links))?.files ?? []
-    const opened = await openLibraryBookFile(deps, 'secret', { fileId: file.id, method: 'GET', download: true })
+    const { deps, file } = fakeDeps()
+    await file(archived())
+    const [held] = (await getLibraryBook(deps, 'reader', BOOK_KEY, links))?.files ?? []
+    const opened = await openLibraryBookFile(deps, 'secret', { fileId: held.id, method: 'GET', download: true })
     expect(opened).toEqual({
       stream: { kind: 'redirect', location: 'https://s3/file' },
       fileName: 'The Three-Body Problem.epub',
@@ -260,11 +281,11 @@ describe('book index', () => {
   })
 
   it('serves an ebook the reader opens through the Worker, and redirects downloads and audiobooks [spec: books/read-in-browser]', async () => {
-    const { deps } = fakeDeps()
+    const { deps, file } = fakeDeps()
     const proxied = new Response('epub bytes', { status: 206 })
     const proxy = vi.fn(async () => proxied)
     const withProxy = { ...deps, storedFileProxy: { fetch: proxy } } as unknown as Deps
-    await indexArchivedBookFile(withProxy, archived())
+    await file(archived(), withProxy)
     const [ebook] = (await getLibraryBook(withProxy, 'reader', BOOK_KEY, links))?.files ?? []
 
     // The reader reads the file with fetch, which the storage's link on another origin refuses.
@@ -275,9 +296,9 @@ describe('book index', () => {
     const download = await openLibraryBookFile(withProxy, 'secret', { fileId: ebook.id, method: 'GET', download: true })
     expect(download.stream).toEqual({ kind: 'redirect', location: 'https://s3/file' })
 
-    await indexArchivedBookFile(
-      withProxy,
+    await file(
       archived({ category: 'airkino:audiobook', objectKey: 'Audiobooks/x/01.mp3', fileName: '01.mp3' }),
+      withProxy,
     )
     const audio = (await getLibraryBook(withProxy, 'reader', BOOK_KEY, links))?.files.find(
       (f) => f.format === 'audiobook',
@@ -289,28 +310,14 @@ describe('book index', () => {
   })
 
   it('lists the formats the browser reader opens first, each with its kind [spec: books/read-in-browser]', async () => {
-    const { deps } = fakeDeps()
+    const { deps, file } = fakeDeps()
     for (const name of ['book.djvu', 'book.pdf', 'book.cbz', 'book.azw3', 'book.epub', 'book.mobi']) {
-      await indexArchivedBookFile(deps, archived({ objectKey: `Ebooks/x/${name}`, fileName: name }))
+      await file(archived({ objectKey: `Ebooks/x/${name}`, fileName: name }))
     }
     const files = (await getLibraryBook(deps, 'reader', BOOK_KEY, links))?.files ?? []
     expect(files.map((file) => file.fileFormat)).toEqual(['epub', 'azw3', 'mobi', 'pdf', 'cbz', 'djvu'])
     const cbz = files.find((file) => file.fileFormat === 'cbz')
     const opened = await openLibraryBookFile(deps, 'secret', { fileId: cbz?.id ?? '', method: 'GET', download: true })
     expect(opened.contentType).toBe('application/vnd.comicbook+zip')
-  })
-
-  it('backfills uploads that were not indexed and counts failures', async () => {
-    const { deps, unindexed, files } = fakeDeps()
-    unindexed.push(
-      archived({ mediaKey: 'openlibrary:work:OL1W' }),
-      archived({ mediaKey: 'tmdb:movie:1' }),
-      archived({ objectKey: 'x/other.epub' }),
-    )
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    getBook.mockRejectedValueOnce(new Error('down'))
-    expect(await backfillBookFiles(deps)).toEqual({ indexed: 1, failed: 1 })
-    expect(warn).toHaveBeenCalledOnce()
-    expect(files).toHaveLength(1)
   })
 })

@@ -1,6 +1,6 @@
 import type { createDb } from '@server/db/client'
-import { type DownloadUploadRow, downloadUploads } from '@server/db/schema'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { type DownloadUploadRow, downloads, downloadUploads, jfMediaFiles } from '@server/db/schema'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm'
 import type { DownloadUploadPartRecord, DownloadUploadRecord, DownloadUploadsRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
@@ -99,6 +99,86 @@ export function createDownloadUploadsRepo(db: Db): DownloadUploadsRepo {
         )
         .returning()
       return rows[0] ? toRecord(rows[0]) : null
+    },
+
+    async listUnfiled(now, limit) {
+      const rows = await db
+        .select({
+          uploadId: downloadUploads.id,
+          downloadId: downloads.id,
+          mediaKey: downloads.resourceKey,
+          specJson: downloads.specJson,
+          infoHash: downloads.infoHash,
+          storageId: downloadUploads.storageId,
+          objectKey: downloadUploads.objectKey,
+          fileName: downloadUploads.fileName,
+          contentType: downloadUploads.contentType,
+          sizeBytes: downloadUploads.totalBytes,
+          fileIdx: downloadUploads.fileIdx,
+        })
+        .from(downloadUploads)
+        .innerJoin(downloads, eq(downloads.id, downloadUploads.downloadId))
+        // A file removed from the library keeps its row, so it is not filed again.
+        .leftJoin(
+          jfMediaFiles,
+          and(
+            eq(jfMediaFiles.storageId, downloadUploads.storageId),
+            eq(jfMediaFiles.remotePath, downloadUploads.objectKey),
+          ),
+        )
+        .where(
+          and(
+            eq(downloadUploads.status, 'completed'),
+            isNull(downloadUploads.deletedAt),
+            isNull(jfMediaFiles.id),
+            or(isNull(downloadUploads.filingRetryAt), lte(downloadUploads.filingRetryAt, now)),
+          ),
+        )
+        .orderBy(asc(downloadUploads.completedAt), asc(downloadUploads.id))
+        .limit(limit)
+      return rows.map(({ specJson, ...row }) => {
+        const spec = JSON.parse(specJson) as { title?: string; category?: string }
+        return { ...row, releaseTitle: spec.title ?? null, category: spec.category ?? null }
+      })
+    },
+
+    async infoHashesOf(files) {
+      const hashes = new Set<string>()
+      for (let start = 0; start < files.length; start += 40) {
+        const chunk = files.slice(start, start + 40)
+        const rows = await db
+          .select({ infoHash: downloads.infoHash })
+          .from(downloadUploads)
+          .innerJoin(downloads, eq(downloads.id, downloadUploads.downloadId))
+          .where(
+            and(
+              isNull(downloadUploads.deletedAt),
+              or(
+                ...chunk.map((file) =>
+                  and(eq(downloadUploads.storageId, file.storageId), eq(downloadUploads.objectKey, file.objectKey)),
+                ),
+              ),
+            ),
+          )
+        for (const row of rows) if (row.infoHash) hashes.add(row.infoHash.toLowerCase())
+      }
+      return [...hashes]
+    },
+
+    async deferFiling(uploadId, retryAt) {
+      await db.update(downloadUploads).set({ filingRetryAt: retryAt }).where(eq(downloadUploads.id, uploadId))
+    },
+
+    async resumeFiling(resourceKeys) {
+      if (resourceKeys.length === 0) return
+      const ofResources = db
+        .select({ id: downloads.id })
+        .from(downloads)
+        .where(inArray(downloads.resourceKey, [...resourceKeys]))
+      await db
+        .update(downloadUploads)
+        .set({ filingRetryAt: null })
+        .where(and(inArray(downloadUploads.downloadId, ofResources), isNotNull(downloadUploads.filingRetryAt)))
     },
   }
 }

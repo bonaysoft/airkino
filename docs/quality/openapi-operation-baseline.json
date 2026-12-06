@@ -10301,7 +10301,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[0-9a-f]{32}$"
             }
           }
         ],
@@ -10383,7 +10383,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[0-9a-f]{32}$"
             }
           }
         ],
@@ -10480,7 +10480,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[0-9a-f]{32}$"
             }
           },
           {
@@ -10581,7 +10581,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^[0-9a-f]{32}$"
             }
           },
           {
@@ -15471,6 +15471,85 @@
         }
       }
     },
+    "/media-files/{fileId}": {
+      "delete": {
+        "operationId": "deleteMediaFile",
+        "summary": "Take a file out of the library (administrators)",
+        "description": "The stored object stays in its storage. A work none of whose files is left leaves the web app's libraries and Jellyfin clients, and stays on members' lists as a work the library does not hold. A removed file is not filed again by the library's backfill.",
+        "tags": [
+          "media-files"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The file left the library",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/media-files/{fileId}/stream": {
       "get": {
         "operationId": "getMediaFileStream",
@@ -15497,7 +15576,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-f]{32}$"
             }
           },
           {
@@ -15633,7 +15712,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-f]{32}$"
             }
           },
           {
@@ -15766,7 +15845,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-f]{32}$"
             }
           }
         ],
@@ -15861,7 +15940,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-f]{32}$"
             }
           },
           {
@@ -16005,7 +16084,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-f]{32}$"
             }
           }
         ],
@@ -16100,7 +16179,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-f]{32}$"
             }
           }
         ],
@@ -17383,7 +17462,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "pattern": "^[0-9a-f]{32}$"
             }
           }
         ],
@@ -33929,7 +34008,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "pattern": "^[0-9a-f]{32}$"
           },
           "albumKey": {
             "type": "string",
@@ -34066,7 +34145,7 @@
           },
           "fileId": {
             "type": "string",
-            "format": "uuid"
+            "pattern": "^[0-9a-f]{32}$"
           },
           "location": {
             "type": "string",
@@ -34100,7 +34179,7 @@
         "properties": {
           "fileId": {
             "type": "string",
-            "format": "uuid"
+            "pattern": "^[0-9a-f]{32}$"
           },
           "location": {
             "type": "string",
@@ -34250,7 +34329,7 @@
           },
           "fileId": {
             "type": "string",
-            "format": "uuid"
+            "pattern": "^[0-9a-f]{32}$"
           },
           "location": {
             "type": "string",
@@ -34394,7 +34473,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "pattern": "^[0-9a-f]{32}$"
           },
           "format": {
             "type": "string",
@@ -37031,15 +37110,12 @@
           "fileName",
           "sizeBytes",
           "quality",
-          "infoHash",
-          "fileIdx",
-          "downloadId",
           "createdAt"
         ],
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "pattern": "^[0-9a-f]{32}$"
           },
           "tmdbId": {
             "type": "integer"
@@ -37111,26 +37187,6 @@
                 "description": "Release source such as bluray, webdl or remux, or unknown."
               }
             }
-          },
-          "infoHash": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "fileIdx": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "description": "Index of the file in its torrent, when known."
-          },
-          "downloadId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The download that archived the file."
           },
           "createdAt": {
             "type": "string",
@@ -37334,7 +37390,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid",
+            "pattern": "^[0-9a-f]{32}$",
             "description": "The first location's file id."
           },
           "fileName": {
@@ -37376,7 +37432,7 @@
               "properties": {
                 "fileId": {
                   "type": "string",
-                  "format": "uuid"
+                  "pattern": "^[0-9a-f]{32}$"
                 },
                 "storageId": {
                   "type": "string",

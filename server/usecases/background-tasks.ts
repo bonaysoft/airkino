@@ -82,13 +82,7 @@ const tasks = {
   'repair-library-index': {
     area: 'library',
     canRunManually: true,
-    maintenance: [
-      'backfill-media-files',
-      'backfill-music-files',
-      'backfill-book-files',
-      'backfill-media-server-catalog',
-      'recover-storage-scans',
-    ],
+    maintenance: ['backfill-library-files', 'backfill-music-artwork', 'recover-storage-scans'],
   },
   'refresh-library-metadata': {
     area: 'library',
@@ -124,10 +118,8 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'check-subscriptions',
   'sync-connectors',
   'sync-import-lists',
-  'backfill-media-files',
-  'backfill-music-files',
-  'backfill-book-files',
-  'backfill-media-server-catalog',
+  'backfill-library-files',
+  'backfill-music-artwork',
   'refresh-library-metadata',
 ])
 

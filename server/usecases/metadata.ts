@@ -1,4 +1,5 @@
 import { MetadataBusyError } from '@server/kernel/errors'
+import { seriesKey } from '@server/modules/library'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from '@server/modules/metadata'
 import {
   ADDON_NAMES,
@@ -16,20 +17,20 @@ import {
   resolveSourceTarget,
   servedByAirMeta,
 } from '@server/modules/metadata'
-import {
-  AIRING_SERIES_STATUSES,
-  type MediaExternalRating,
-  type MediaSourceKind,
-  type MemberMetadataPreferences,
-  type MetadataPreferences,
-  type MetadataRefreshInterval,
-  type MetadataSample,
-  type MetadataSampleProvider,
+import type {
+  MediaExternalRating,
+  MediaSeasonDetails,
+  MediaSourceKind,
+  MemberMetadataPreferences,
+  MetadataPreferences,
+  MetadataRefreshInterval,
+  MetadataSample,
+  MetadataSampleProvider,
 } from '@shared/types'
 import { getBook } from './books'
 import { warmCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
-import { catalogArchivedFile } from './media-server'
+import { readTitle } from './media-kinds/video'
 import { readMusicChart } from './music-charts'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
@@ -95,70 +96,82 @@ export async function requestMetadataRefresh(deps: Deps, credentialsSecret: stri
 }
 
 /**
- * Re-reads the metadata of library files older than the refresh interval, or than the last
- * refresh an admin asked for, a batch at a time. Series TMDB lists as still airing are re-read
- * daily whatever the interval, so new episodes' titles and stills arrive. A pass that leaves
- * nothing stale records the time as the last full refresh.
+ * Re-reads the cards of library films and episodes older than the refresh interval, or than the
+ * last refresh an admin asked for, a batch at a time; an episode's series and season are read
+ * with it. Series TMDB lists as still airing are re-read daily whatever the interval, so new
+ * episodes' titles and stills arrive. A pass that leaves nothing stale records the time as the
+ * last full refresh.
  */
 export async function refreshLibraryMetadata(
   deps: Deps,
-  credentialsSecret: string,
+  _credentialsSecret: string,
   now = new Date(),
 ): Promise<{ refreshed: number; failed: number }> {
   const preferences = await getMetadataPreferences(deps)
-  const requested = preferences.refreshRequestedAt
-  const notBefore = (interval: MetadataRefreshInterval) => {
-    const byInterval = new Date(now.getTime() - REFRESH_INTERVAL_MS[interval]).toISOString()
-    return requested && requested > byInterval ? requested : byInterval
-  }
-  const records = await deps.mediaServerCatalog.listStaleCataloguedFiles(
+  const requested = preferences.refreshRequestedAt ? Date.parse(preferences.refreshRequestedAt) : 0
+  const notBefore = (interval: MetadataRefreshInterval) =>
+    Math.max(now.getTime() - REFRESH_INTERVAL_MS[interval], requested)
+  const items = await deps.libraryVideoItems.listStale(
     { before: notBefore(preferences.refreshInterval), airingBefore: notBefore('daily') },
     REFRESH_BATCH_LIMIT,
   )
   let refreshed = 0
   let failed = 0
-  const checkedSeries = new Set<number>()
-  for (const record of records) {
+  const source = items.length > 0 ? await resolveSourceTarget(deps, 'tmdb') : null
+  const seriesRead = new Map<number, Promise<void>>()
+  const seasonsRead = new Map<string, Promise<MediaSeasonDetails>>()
+  for (const item of items) {
+    if (!source) break
     try {
-      if (await catalogArchivedFile(deps, credentialsSecret, record)) refreshed += 1
-      else failed += 1
+      if (item.key.type === 'Movie') {
+        await deps.libraryCatalog.refreshCard(item.key, (await readTitle(deps, source, 'movie', item.tmdbId)).card)
+      } else if (item.key.type === 'Episode') {
+        const { seasonNumber, episodeNumber } = item.key
+        let series = seriesRead.get(item.tmdbId)
+        if (!series) {
+          series = readTitle(deps, source, 'tv', item.tmdbId).then(
+            async ({ card }) => void (await deps.libraryCatalog.refreshCard(seriesKey(item.tmdbId), card)),
+          )
+          seriesRead.set(item.tmdbId, series)
+        }
+        await series
+        const seasonId = `${item.tmdbId}:${seasonNumber}`
+        let season = seasonsRead.get(seasonId)
+        if (!season) {
+          season = deps.mediaProvider.season(source, item.tmdbId, seasonNumber)
+          seasonsRead.set(seasonId, season)
+        }
+        const episode = (await season).episodes.find((candidate) => candidate.episodeNumber === episodeNumber)
+        await deps.libraryCatalog.refreshCard(
+          item.key,
+          episode
+            ? {
+                title: episode.title,
+                ...(episode.airDate ? { premiereDate: episode.airDate } : {}),
+                ...(episode.rating !== null ? { communityRating: episode.rating } : {}),
+                details: { overview: episode.overview, ...(episode.stillUrl ? { stillPath: episode.stillUrl } : {}) },
+              }
+            : {},
+        )
+      }
+      refreshed += 1
     } catch (error) {
+      if (error instanceof MetadataBusyError) throw error
       failed += 1
       console.warn(
         JSON.stringify({
           event: 'metadata.refresh.failed',
-          mediaFileId: record.id,
+          tmdbId: item.tmdbId,
           errorClass: error instanceof Error ? error.name : 'UnknownError',
         }),
       )
     }
-    if (record.mediaType === 'series' && !checkedSeries.has(record.tmdbId)) {
-      checkedSeries.add(record.tmdbId)
-      await recordSeriesAiring(deps, record.tmdbId, now)
-    }
   }
-  if (records.length < REFRESH_BATCH_LIMIT && failed === 0) {
+  if (items.length < REFRESH_BATCH_LIMIT && failed === 0) {
     await updateMetadataPreferences(deps, { lastRefreshedAt: now.toISOString() })
   }
   await warmCalendarSchedules(deps, now)
   return { refreshed, failed }
-}
-
-/** Notes whether TMDB lists a series as still airing; an unreadable status keeps the last one. */
-async function recordSeriesAiring(deps: Deps, tmdbId: number, now: Date) {
-  try {
-    const details = await deps.mediaProvider.details(await resolveSourceTarget(deps, 'tmdb'), 'tv', tmdbId, 'US')
-    const airing = details.status !== null && AIRING_SERIES_STATUSES.includes(details.status)
-    await deps.mediaServerCatalog.recordSeriesAiring(tmdbId, airing, now.toISOString())
-  } catch (error) {
-    console.warn(
-      JSON.stringify({
-        event: 'metadata.refresh.series_status_failed',
-        tmdbId,
-        errorClass: error instanceof Error ? error.name : 'UnknownError',
-      }),
-    )
-  }
 }
 
 /** Reads one known item through a provider's current settings, timing the read. */

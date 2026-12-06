@@ -1,0 +1,122 @@
+// How Airkino's media keys name items of the catalog (ADR 0024): every item is found by its id
+// in one namespace of an outside source, and a season or an episode by its series and numbers.
+import { bookAddress, bookKeyFromAddress } from '@shared/book-address'
+import { buildMediaKey, parseMediaKey } from '@shared/media-key'
+import type { BookFormat } from '@shared/types'
+
+/** The id namespaces items are found by. A (provider, id) pair names at most one item. */
+export const PROVIDERS = {
+  tmdbMovie: 'tmdb-movie',
+  tmdbTv: 'tmdb-tv',
+  imdb: 'imdb',
+  musicbrainzArtist: 'musicbrainz-artist',
+  musicbrainzReleaseGroup: 'musicbrainz-release-group',
+  musicbrainzRecording: 'musicbrainz-recording',
+  /** A track of an album, `<release group mbid>/<disc>/<position>`: AirMeta gives no track ids. */
+  musicbrainzAlbumTrack: 'musicbrainz-release-group-track',
+  openLibraryWork: 'openlibrary-work',
+  isbn: 'isbn',
+  doubanBook: 'douban-book',
+} as const
+
+/** The suffix of an audiobook's provider: a book and its audiobook are two items of one work. */
+const AUDIOBOOK = '-audiobook'
+
+export type CatalogItemType =
+  | 'Movie'
+  | 'Series'
+  | 'Season'
+  | 'Episode'
+  | 'MusicArtist'
+  | 'MusicAlbum'
+  | 'Audio'
+  | 'Person'
+  | 'Book'
+  | 'AudioBook'
+
+export interface ExternalId {
+  provider: string
+  externalId: string
+}
+
+/** How an item is known outside the catalog (airfin-core's ItemKey). */
+export type CatalogKey =
+  | { type: Exclude<CatalogItemType, 'Season' | 'Episode'>; provider: string; externalId: string }
+  | { type: 'Season'; series: ExternalId; seasonNumber: number }
+  | { type: 'Episode'; series: ExternalId; seasonNumber: number; episodeNumber: number }
+
+export function movieKey(tmdbId: number): CatalogKey {
+  return { type: 'Movie', provider: PROVIDERS.tmdbMovie, externalId: String(tmdbId) }
+}
+
+export function seriesKey(tmdbId: number): CatalogKey & { type: 'Series' } {
+  return { type: 'Series', provider: PROVIDERS.tmdbTv, externalId: String(tmdbId) }
+}
+
+export function episodeKey(tmdbId: number, seasonNumber: number, episodeNumber: number): CatalogKey {
+  return {
+    type: 'Episode',
+    series: { provider: PROVIDERS.tmdbTv, externalId: String(tmdbId) },
+    seasonNumber,
+    episodeNumber,
+  }
+}
+
+export function artistKey(mbid: string): CatalogKey {
+  return { type: 'MusicArtist', provider: PROVIDERS.musicbrainzArtist, externalId: mbid }
+}
+
+export function albumKey(releaseGroupMbid: string): CatalogKey {
+  return { type: 'MusicAlbum', provider: PROVIDERS.musicbrainzReleaseGroup, externalId: releaseGroupMbid }
+}
+
+/**
+ * A track of an album by its disc and position; a file the album's list does not name is keyed by
+ * its own title in place of a position.
+ */
+export function albumTrackKey(releaseGroupMbid: string, discNumber: number, position: number | string): CatalogKey {
+  return {
+    type: 'Audio',
+    provider: PROVIDERS.musicbrainzAlbumTrack,
+    externalId: `${releaseGroupMbid}/${discNumber}/${position}`,
+  }
+}
+
+const BOOK_PROVIDERS: Record<string, string> = {
+  openlibrary: PROVIDERS.openLibraryWork,
+  isbn: PROVIDERS.isbn,
+  doubanbook: PROVIDERS.doubanBook,
+}
+
+/** The item of a book's ebook (a Book) or its audiobook (an AudioBook); null for a key that is not a book's. */
+export function bookKey(mediaKey: string, format: BookFormat): CatalogKey | null {
+  const address = bookAddress(mediaKey)
+  const parts = parseMediaKey(mediaKey)
+  const provider = parts ? BOOK_PROVIDERS[parts.provider] : undefined
+  if (!address || !parts || !provider || bookKeyFromAddress(address) !== mediaKey) return null
+  return format === 'audiobook'
+    ? { type: 'AudioBook', provider: `${provider}${AUDIOBOOK}`, externalId: parts.id }
+    : { type: 'Book', provider, externalId: parts.id }
+}
+
+/** The book media key and format a Book or AudioBook item's id names; null for another provider. */
+export function bookOfExternalId(id: ExternalId): { mediaKey: string; format: BookFormat } | null {
+  const format: BookFormat = id.provider.endsWith(AUDIOBOOK) ? 'audiobook' : 'ebook'
+  const provider = format === 'audiobook' ? id.provider.slice(0, -AUDIOBOOK.length) : id.provider
+  const source = Object.entries(BOOK_PROVIDERS).find(([, value]) => value === provider)?.[0]
+  if (!source) return null
+  return {
+    mediaKey: buildMediaKey({
+      provider: source,
+      resourceType: source === 'openlibrary' ? 'work' : 'book',
+      id: id.externalId,
+    }),
+    format,
+  }
+}
+
+/** Every provider a Book or AudioBook item is keyed by. */
+export const BOOK_ITEM_PROVIDERS: readonly string[] = Object.values(BOOK_PROVIDERS).flatMap((provider) => [
+  provider,
+  `${provider}${AUDIOBOOK}`,
+])

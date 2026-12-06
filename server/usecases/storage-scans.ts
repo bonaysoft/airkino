@@ -6,6 +6,8 @@ import { resolveSourceTarget } from '@server/modules/metadata'
 import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
 import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus } from '@shared/types'
 import type { Deps } from './deps'
+import { fileStoredObject } from './library-files'
+import { videoKind } from './media-kinds'
 import { notifyScanUnidentified } from './notifications'
 import type { StoredFile, StoredFilePage } from './ports'
 import { resolveStorageConfig } from './storages'
@@ -60,7 +62,7 @@ function toRecord(job: Job): StorageScanRecord {
   }
 }
 
-/** Queues a scan of a storage folder, which adds the videos found there to the Jellyfin libraries. */
+/** Queues a scan of a storage folder, which files the videos found there in the library. */
 export async function createStorageScan(
   deps: Deps,
   input: { storageId: string; path: string; collectionType: StorageScanCollectionType; requestedByUserId: string },
@@ -113,19 +115,34 @@ export async function runStorageScanJob(
     return { status: 'failed', error: errorMessage(error), progress: { ...progress, lastError: errorMessage(error) } }
   }
 
+  const filed = await deps.libraryCatalog.filedPaths(
+    scan.storageId,
+    page.files.map((file) => file.key),
+  )
   for (const file of page.files) {
     let unidentified: { reason: 'no_match' | 'failed'; error: string | null } | null = null
+    const object = {
+      storageId: scan.storageId,
+      key: file.key,
+      path: file.key,
+      name: file.name,
+      sizeBytes: file.sizeBytes,
+    }
     try {
-      const result = await deps.mediaServerCatalog.addScannedFile(source, scan.collectionType, {
-        storageId: scan.storageId,
-        key: file.key,
-        path: file.key,
-        name: file.name,
-        sizeBytes: file.sizeBytes,
-      })
-      if (result.outcome === 'added') progress.addedCount += 1
-      else if (result.outcome === 'updated') progress.updatedCount += 1
-      if (!result.identified) unidentified = { reason: 'no_match', error: null }
+      const kind = deps.scannedFiles.classify(file.key)
+      if (kind === 'subtitle') await deps.libraryCatalog.fileSubtitle(object)
+      else if (kind === 'video') {
+        const scanned = {
+          from: 'scan',
+          collectionType: scan.collectionType,
+          path: file.key,
+          media: file.media ?? null,
+        } as const
+        if (await fileStoredObject(deps, videoKind, scanned, object)) {
+          if (filed.has(file.key)) progress.updatedCount += 1
+          else progress.addedCount += 1
+        } else unidentified = { reason: 'no_match', error: null }
+      }
     } catch (error) {
       progress.failedCount += 1
       progress.lastError = `${file.key}: ${errorMessage(error)}`
@@ -155,7 +172,7 @@ async function recordUnidentifiedFile(
   unidentified: { reason: 'no_match' | 'failed'; error: string | null },
   now: number,
 ): Promise<boolean> {
-  const guess = deps.mediaServerCatalog.readScannedFile(scan.collectionType, file.key)
+  const guess = deps.scannedFiles.read(scan.collectionType, file.key)
   if (!guess) return false
   const guessed = await hasLikelyMatch(deps, source, scan.collectionType, guess)
   return deps.unidentifiedFilesRepo.record({

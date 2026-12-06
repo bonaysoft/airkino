@@ -96,7 +96,7 @@ function depsWith(input: {
       listByTitles: async (_type: string, ids: readonly number[]) =>
         (input.held ?? []).filter((id) => ids.includes(id)).map((tmdbId) => ({ tmdbId })),
     },
-    mediaServerCatalog: { reconcileCollections: reconcile },
+    collectionsRebuild: { reconcile },
   }
   return { deps: deps as never as Deps, collection, reconcile }
 }

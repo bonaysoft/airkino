@@ -5,7 +5,6 @@ import { purgeRemovedMembers } from './modules/identity'
 import { recoverJobs } from './modules/platform'
 import type { TraceContext } from './observability/trace'
 import type { BackgroundTaskMode, BackgroundTaskStep } from './usecases/background-tasks'
-import { backfillBookFiles } from './usecases/book-files'
 import { reconcileCollections } from './usecases/collections'
 import { syncEnabledConnectors } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
@@ -13,11 +12,10 @@ import { rerouteQueuedDownloads } from './usecases/download-routing'
 import { cancelLongPausedDownloads, recoverDownloadReconciliations } from './usecases/downloads'
 import { syncDueImportLists } from './usecases/import-lists'
 import { probeEnabledIndexers } from './usecases/indexers'
+import { backfillLibraryFiles } from './usecases/library-files'
 import { syncLicense } from './usecases/license'
-import { backfillMediaFiles } from './usecases/media-files'
-import { backfillMediaServerCatalog } from './usecases/media-server'
 import { refreshLibraryMetadata } from './usecases/metadata'
-import { backfillMusicFiles } from './usecases/music-files'
+import { backfillMusicArtwork } from './usecases/music-files'
 import { matchMusicTracks } from './usecases/music-matching'
 import { checkInstanceHealth } from './usecases/notifications'
 import { fulfilDueRequests } from './usecases/request-fulfilment'
@@ -54,10 +52,8 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'purge-finished-jobs': ({ deps }) =>
     deps.jobsRepo.purgeFinished(['background_task', 'connector_sync', 'import_list_sync'], Date.now() - JOB_HISTORY_MS),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),
-  'backfill-media-files': ({ deps }) => backfillMediaFiles(deps),
-  'backfill-music-files': ({ deps }) => backfillMusicFiles(deps),
-  'backfill-book-files': ({ deps }) => backfillBookFiles(deps),
-  'backfill-media-server-catalog': ({ deps, storageSecret }) => backfillMediaServerCatalog(deps, storageSecret()),
+  'backfill-library-files': ({ deps, storageSecret }) => backfillLibraryFiles(deps, storageSecret()),
+  'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),
   'recover-storage-scans': ({ deps }) => recoverJobs(deps, 'storage_scan'),
   'refresh-zpan-sessions': ({ deps, storageSecret }) => refreshZpanSessions(deps, storageSecret()),
   'refresh-library-metadata': ({ deps, storageSecret }) => refreshLibraryMetadata(deps, storageSecret()),

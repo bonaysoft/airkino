@@ -1,15 +1,11 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import type { ImportedItemState, ImportedStatus, ImportRequestState } from '@server/domain/imports'
-import type { ArchivedFile } from '@server/domain/media-file'
-import type { AlbumTrack } from '@server/domain/music-file'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
-import type { FailureStreaks } from '@server/modules/acquisition'
-import type { SourceTarget, SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
+import type { SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
 import type { RejectionSummary } from '@shared/fulfilment-rules'
 import type { CloudAccount, CloudLicense, CloudLinks, CloudRegistrationKey, CloudService } from '@shared/settings'
 import type {
   AuthorFollowFormat,
-  BookAnnotationColor,
   BookFormat,
   ConnectorAuthChallenge,
   ConnectorAuthMode,
@@ -17,8 +13,6 @@ import type {
   ConnectorLoginPurpose,
   ConnectorStatus,
   ConnectorSyncResult,
-  DownloadUploadPartGrant,
-  HealthStatus,
   HostedAttachment,
   HostedQueueReason,
   HostedRefusal,
@@ -29,8 +23,6 @@ import type {
   LibraryKind,
   LibraryPageInput,
   LiveEvent,
-  MediaFileMediaType,
-  MediaFileQuality,
   MediaKind,
   MediaSearchItem,
   MusicAvailabilityReason,
@@ -43,24 +35,14 @@ import type {
   MusicLibraryRelease,
   MusicLibraryTrack,
   MusicReleaseKind,
-  PlaylistTitle,
   ReadingCard,
   RequestDownload,
   RequestFulfilmentState,
   RequestListGroup,
   RequestStatus,
-  StorageCredentialsInput,
-  StorageKind,
-  StorageScanCollectionType,
-  StorageScanFileGuess,
-  StorageScanFileMatch,
-  StorageScanFileMedia,
-  StorageScanFileStatus,
   SubscriptionMode,
   SubscriptionScope,
   SubscriptionSubject,
-  SubtitleLanguage,
-  SubtitleMissingItem,
   SubtitleSourceId,
 } from '@shared/types'
 
@@ -867,262 +849,6 @@ export class MusicResourceUnavailableError extends Error {
   }
 }
 
-export interface StorageOptions {
-  forcePathStyle: boolean
-}
-
-export interface StorageConfig {
-  kind: StorageKind
-  endpoint: string
-  bucket: string
-  region: string
-  prefix: string | null
-  credentials: StorageCredentialsInput
-  options: StorageOptions
-  /** The OAuth session of a storage whose refresh token rotates on every use (ZPan). */
-  session?: StorageSession
-}
-
-/** Hands out a storage's current access token, refreshing it, and saving the rotated refresh token, as needed. */
-export interface StorageSession {
-  accessToken(): Promise<string>
-  /** Forgets the cached access token, such as after the storage refused it. */
-  invalidate(): void
-}
-
-/** The OAuth client Airkino registered with one ZPan. */
-export interface ZpanOAuthClient {
-  clientId: string
-  clientSecret: string
-}
-
-export interface ZpanTokens {
-  accessToken: string
-  refreshToken: string
-  /** Epoch milliseconds. */
-  expiresAt: number
-}
-
-/** ZPan as an OAuth 2.0 authorization server: a standard confidential client with PKCE (saltbo/zpan#891). */
-export interface ZpanOAuth {
-  /** Registers Airkino as a client of the ZPan at `endpoint` (RFC 7591). */
-  register(endpoint: string, redirectUri: string): Promise<ZpanOAuthClient>
-  /** Where to send the user to approve the client for one ZPan workspace. */
-  authorizationUrl(
-    endpoint: string,
-    input: { client: ZpanOAuthClient; redirectUri: string; state: string; codeChallenge: string },
-  ): Promise<string>
-  redeemCode(
-    endpoint: string,
-    input: { client: ZpanOAuthClient; code: string; redirectUri: string; codeVerifier: string },
-  ): Promise<ZpanTokens>
-  /** Throws ZpanGrantError when ZPan no longer honours the refresh token. */
-  refresh(endpoint: string, input: { client: ZpanOAuthClient; refreshToken: string }): Promise<ZpanTokens>
-}
-
-/** ZPan could not be reached, or answered in a way Airkino cannot use; the message says which. */
-export class ZpanOAuthError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'ZpanOAuthError'
-  }
-}
-
-/** ZPan refused the grant: the user revoked it, or it expired; the storage has to be authorized again. */
-export class ZpanGrantError extends ZpanOAuthError {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'ZpanGrantError'
-  }
-}
-
-export interface StorageRecord {
-  id: string
-  name: string
-  kind: StorageKind
-  endpoint: string
-  bucket: string
-  region: string
-  prefix: string | null
-  capacityBytes: number | null
-  credentialsEncrypted: string
-  options: StorageOptions
-  isDefault: boolean
-  isEnabled: boolean
-  healthStatus: HealthStatus
-  healthMessage: string | null
-  healthCheckedAt: number | null
-  createdAt: number
-  updatedAt: number
-  deletedAt: number | null
-}
-
-export interface StorageHealthPatch {
-  status: 'online' | 'offline'
-  message: string
-  checkedAt: number
-}
-
-export interface CreateStorageRecordInput {
-  id: string
-  name: string
-  kind: StorageKind
-  endpoint: string
-  bucket: string
-  region: string
-  prefix: string | null
-  capacityBytes: number | null
-  credentialsEncrypted: string
-  options: StorageOptions
-  isDefault: boolean
-  isEnabled: boolean
-  createdAt: number
-  updatedAt: number
-}
-
-export interface UpdateStorageRecordInput {
-  name: string
-  endpoint: string
-  bucket: string
-  region: string
-  prefix: string | null
-  capacityBytes: number | null
-  /** Absent keeps the stored credentials, so an edit never undoes a refresh token rotated meanwhile. */
-  credentialsEncrypted?: string
-  options: StorageOptions
-  isDefault: boolean
-  isEnabled: boolean
-}
-
-/** Storages are instance-wide; at most one live storage is the default. */
-export interface StoragesRepo extends FailureStreaks {
-  list(input: { page: number; pageSize: number }): Promise<{ items: StorageRecord[]; total: number }>
-  listEnabled(): Promise<StorageRecord[]>
-  get(id: string): Promise<StorageRecord | null>
-  getEnabled(id: string): Promise<StorageRecord | null>
-  getDefault(): Promise<StorageRecord | null>
-  create(record: CreateStorageRecordInput): Promise<StorageRecord>
-  update(id: string, expectedUpdatedAt: number, input: UpdateStorageRecordInput): Promise<StorageRecord | null>
-  softDelete(id: string, expectedUpdatedAt?: number): Promise<boolean>
-  setHealth(id: string, health: StorageHealthPatch): Promise<StorageRecord | null>
-  /** Replaces the encrypted credentials without counting as an edit, such as after a token refresh. */
-  saveCredentials(id: string, credentialsEncrypted: string): Promise<void>
-}
-
-export interface CreateMultipartUploadInput {
-  objectKey: string
-  fileName: string
-  totalBytes: number
-  partSizeBytes: number
-  contentType?: string | null
-}
-
-export interface CreateMultipartUploadResult {
-  providerUploadId: string
-  partSizeBytes?: number
-  partCount?: number
-  initialParts?: DownloadUploadPartGrant[]
-  instant?: boolean
-  resultEtag?: string | null
-  expiresAt?: number
-}
-
-export interface PresignUploadPartInput {
-  objectKey: string
-  providerUploadId: string
-  partNumber: number
-  partSizeBytes: number
-  totalBytes: number
-  expiresInSeconds: number
-}
-
-export interface StorageGateway {
-  /**
-   * `content_range` for a storage whose upload is one resumable URL that takes the bytes in
-   * order (Google Drive, OneDrive); its parts must not be sent in parallel. Multipart otherwise.
-   */
-  readonly uploadMode?: 'content_range'
-  probe(config: StorageConfig): Promise<void>
-  createMultipartUpload(config: StorageConfig, input: CreateMultipartUploadInput): Promise<CreateMultipartUploadResult>
-  presignUploadPart(config: StorageConfig, input: PresignUploadPartInput): Promise<DownloadUploadPartGrant>
-  presignUploadParts?(
-    config: StorageConfig,
-    input: Omit<PresignUploadPartInput, 'partNumber'> & { partNumbers: number[] },
-  ): Promise<DownloadUploadPartGrant[]>
-  completeMultipartUpload(
-    config: StorageConfig,
-    input: { objectKey: string; providerUploadId: string; parts: Array<{ partNumber: number; etag: string }> },
-  ): Promise<{ etag: string | null }>
-  abortMultipartUpload(config: StorageConfig, input: { objectKey: string; providerUploadId: string }): Promise<void>
-  /**
-   * A short-lived URL that reads the stored object without Airkino credentials.
-   * Absent for a storage that cannot hand out one.
-   */
-  createDownloadLink?(config: StorageConfig, input: { objectKey: string; expiresInSeconds: number }): Promise<string>
-  /**
-   * The authorized request the Worker makes to read the stored object on a player's behalf.
-   * Only for a storage that cannot hand out links (Google Drive): its credentials never leave
-   * the Worker.
-   */
-  createDownloadRequest?(config: StorageConfig, input: { objectKey: string }): Promise<StoredFileRequest>
-  /**
-   * Lists the files under a folder and its subfolders, one page at a time. Paths and keys are
-   * from the storage root: the bucket, the drive, or the configured Google Drive folder.
-   */
-  listFiles(config: StorageConfig, input: { path: string; cursor: string | null }): Promise<StoredFilePage>
-  /**
-   * The key of the file an upload to `objectKey` wrote, or null when it is no longer there.
-   * ZPan and Google Drive write an upload as its file name in the storage folder, so for them
-   * the key differs from the upload's objectKey.
-   */
-  locateUpload(config: StorageConfig, objectKey: string): Promise<string | null>
-  /** The drive's quota in bytes. Absent for a storage that has none to report (S3). */
-  readQuota?(config: StorageConfig): Promise<{ totalBytes: number; usedBytes: number } | null>
-}
-
-/** A file in a storage, as a listing reports it. */
-export interface StoredFile {
-  /** Path from the storage root, `/`-separated; the objectKey createDownloadLink takes. */
-  key: string
-  name: string
-  sizeBytes: number
-  /** What the storage reports about a video, when it reports anything (Google Drive, OneDrive). */
-  media?: StorageScanFileMedia
-}
-
-/** An authorized request for a stored file's bytes. */
-export interface StoredFileRequest {
-  url: string
-  headers: Record<string, string>
-}
-
-/**
- * How a player reads a stored file: redirected to a short-lived link from the storage, or, for a
- * storage that has no links (Google Drive), through the Worker with an authorized request.
- */
-export type StoredFileAccess = { kind: 'redirect'; location: string } | { kind: 'proxy'; request: StoredFileRequest }
-
-/**
- * Remembers how a stored file opens for a while, so a player's next range requests of the same
- * file (a player asks for the start, the end and the keyframes before the first frame) skip the
- * storage's API. A miss, or a cache that fails, only costs the storage round trips again.
- */
-export interface StoredFileAccessCache {
-  get(key: string): Promise<StoredFileAccess | null>
-  put(key: string, access: StoredFileAccess, ttlSeconds: number): Promise<void>
-}
-
-/** Reads a stored file through the Worker, forwarding a player's range request. */
-export interface StoredFileProxy {
-  fetch(request: StoredFileRequest, input: { method: 'GET' | 'HEAD'; range?: string }): Promise<Response>
-}
-
-export interface StoredFilePage {
-  files: StoredFile[]
-  /** Where the next page starts; null after the last page. */
-  cursor: string | null
-}
-
 /** Who a live event goes to: every signed-in member, or administrators only. */
 export type LiveAudience = 'members' | 'admins'
 
@@ -1146,132 +872,6 @@ export interface StreamBuffer {
   deleteDownload(downloadId: string): Promise<void>
 }
 
-export interface MediaFileRecord {
-  id: string
-  tmdbId: number
-  imdbId: string | null
-  mediaType: MediaFileMediaType
-  seasonNumber: number | null
-  episodeNumber: number | null
-  storageId: string
-  objectKey: string
-  fileName: string
-  sizeBytes: number
-  quality: MediaFileQuality
-  infoHash: string | null
-  fileIdx: number | null
-  downloadId: string | null
-  createdAt: number
-  updatedAt: number
-}
-
-/** Narrows the media index. A series lookup names the season and episode as well. */
-export interface MediaFileQuery {
-  tmdbId?: number
-  /** Required with tmdbId, since films and series have separate TMDB ids. */
-  mediaType?: MediaFileMediaType
-  imdbId?: string
-  seasonNumber?: number
-  episodeNumber?: number
-}
-
-/** An album the music index holds, named by MusicBrainz (instance-wide). */
-export interface MusicLibraryAlbumRecord {
-  requestedKey?: string | null
-  coverRetryAt?: number
-  id: string
-  albumKey: string
-  title: string
-  artist: string | null
-  artistKey: string | null
-  releaseYear: string | null
-  coverUrl: string | null
-  genres: string[]
-  /** The MusicBrainz track list the album's files are placed on. */
-  tracks: AlbumTrack[]
-  createdAt: number
-  updatedAt: number
-}
-
-/** An audio file archived to a storage, placed on its album. */
-export interface MusicLibraryFileRecord {
-  id: string
-  albumId: string
-  discNumber: number
-  trackNumber: number | null
-  title: string
-  recordingKey: string | null
-  durationMs: number | null
-  format: string
-  bitDepth: number | null
-  sampleRateHz: number | null
-  storageId: string
-  objectKey: string
-  fileName: string
-  sizeBytes: number
-  downloadId: string | null
-  createdAt: number
-}
-
-/** A file of the music index with the album it belongs to. */
-export interface MusicLibraryTrackRow extends MusicLibraryFileRecord {
-  album: MusicLibraryAlbumRecord
-}
-
-export interface MusicLibraryRepo {
-  listSavedAlbumsDueForCover?(now: number, limit: number): Promise<Pick<MusicLibraryAlbumRecord, 'id' | 'albumKey'>[]>
-  updateSavedAlbumCover?(id: string, coverUrl: string | null | undefined, retryAt: number): Promise<void>
-  listAlbumsDueForCover?(now: number, limit: number): Promise<Pick<MusicLibraryAlbumRecord, 'id' | 'albumKey'>[]>
-  updateAlbumCover?(id: string, coverUrl: string | null | undefined, retryAt: number): Promise<void>
-  /** Writes an album's MusicBrainz details, keeping its id when it is already indexed. */
-  upsertAlbum(
-    album: Omit<MusicLibraryAlbumRecord, 'id' | 'createdAt' | 'updatedAt'>,
-    now: number,
-  ): Promise<MusicLibraryAlbumRecord>
-  /** Returns false when the stored file is already indexed. */
-  createFile(record: MusicLibraryFileRecord): Promise<boolean>
-  findAlbum(albumKey: string): Promise<MusicLibraryAlbumRecord | null>
-  getFile(id: string): Promise<MusicLibraryTrackRow | null>
-  /** Every indexed track on an enabled storage, optionally of one album, in album and track order. */
-  listTracks(albumKey?: string, recordingKey?: string): Promise<MusicLibraryTrackRow[]>
-  /** Completed uploads of album downloads with no music index entry yet, oldest first. */
-  listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
-}
-
-/** A book the drive holds, named by Open Library. */
-export interface BookLibraryBookRecord {
-  id: string
-  bookKey: string
-  title: string
-  authors: string[]
-  firstPublishYear: number | null
-  coverUrl: string | null
-  subjects: string[]
-  createdAt: number
-  updatedAt: number
-}
-
-/** An ebook file or an audiobook part archived to a storage, filed under its book. */
-export interface BookLibraryFileRecord {
-  id: string
-  bookId: string
-  format: BookFormat
-  fileFormat: string
-  partNumber: number | null
-  title: string
-  storageId: string
-  objectKey: string
-  fileName: string
-  sizeBytes: number
-  downloadId: string | null
-  createdAt: number
-}
-
-/** A file of the book index with the book it belongs to. */
-export interface BookLibraryFileRow extends BookLibraryFileRecord {
-  book: BookLibraryBookRecord
-}
-
 export interface BookProgressRecord {
   userId: string
   bookKey: string
@@ -1283,439 +883,7 @@ export interface BookProgressRecord {
   updatedAt: number
 }
 
-export interface BookLibraryRepo {
-  /** Writes a book's Open Library details, keeping its id when it is already indexed. */
-  upsertBook(
-    book: Omit<BookLibraryBookRecord, 'id' | 'createdAt' | 'updatedAt'>,
-    now: number,
-  ): Promise<BookLibraryBookRecord>
-  findBook(bookKey: string): Promise<BookLibraryBookRecord | null>
-  /** Returns false when the stored file is already indexed. */
-  createFile(record: BookLibraryFileRecord): Promise<boolean>
-  getFile(id: string): Promise<BookLibraryFileRow | null>
-  /** Every indexed file on an enabled storage, optionally of one book, newest book first. */
-  listFiles(bookKey?: string): Promise<BookLibraryFileRow[]>
-  /** Completed uploads of book downloads with no book index entry yet, oldest first. */
-  listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
-  listProgress(userId: string, bookKey?: string): Promise<BookProgressRecord[]>
-  putProgress(record: BookProgressRecord): Promise<void>
-}
-
-export interface BookAnnotationRecord {
-  id: string
-  userId: string
-  fileId: string
-  location: string
-  quote: string
-  color: BookAnnotationColor
-  note: string | null
-  chapter: string | null
-  createdAt: number
-  updatedAt: number
-}
-
-/** Passages members marked in ebook files; a delete leaves a tombstone the reads skip. */
-export interface BookAnnotationsRepo {
-  /** The member's live annotations in one file, oldest first. */
-  list(userId: string, fileId: string): Promise<BookAnnotationRecord[]>
-  get(userId: string, id: string): Promise<BookAnnotationRecord | null>
-  create(record: BookAnnotationRecord): Promise<void>
-  update(record: BookAnnotationRecord): Promise<void>
-  /** Returns false when the member has no live annotation by that id. */
-  delete(userId: string, id: string, now: number): Promise<boolean>
-}
-
-export interface MediaFilesRepo {
-  /** Returns false when the stored file is already indexed. */
-  create(record: MediaFileRecord): Promise<boolean>
-  list(query: MediaFileQuery & { page: number; pageSize: number }): Promise<{ items: MediaFileRecord[]; total: number }>
-  get(id: string): Promise<MediaFileRecord | null>
-  /** Every indexed file of these titles, optionally of one season. */
-  listByTitles(
-    mediaType: MediaFileMediaType,
-    tmdbIds: readonly number[],
-    seasonNumber?: number,
-  ): Promise<MediaFileRecord[]>
-  /** How many distinct episodes each season of these series holds in the index. */
-  countSeriesEpisodes(
-    tmdbIds: readonly number[],
-  ): Promise<Array<{ tmdbId: number; seasonNumber: number; episodeCount: number }>>
-  /** Completed uploads of TMDB film and series downloads that have no index entry yet, oldest first. */
-  listUnindexedArchivedFiles(limit: number): Promise<ArchivedFile[]>
-  /** Every film and series with files on an enabled storage, with the built-in catalog's details when it has them. */
-  listTitles(): Promise<IndexedTitle[]>
-}
-
-/** A film or series the index holds, as the built-in catalog describes it. */
-export interface IndexedTitle {
-  mediaType: MediaFileMediaType
-  tmdbId: number
-  /** When its newest file was indexed (epoch ms). */
-  addedAt: number
-  /** Null until the built-in catalog has ingested the title. */
-  catalog: {
-    title: string
-    originalTitle: string | null
-    overview: string | null
-    year: number | null
-    rating: number | null
-    genres: string[]
-    /** A TMDB image path (`/abc.jpg`) or an absolute URL. */
-    posterPath: string | null
-    backdropPath: string | null
-  } | null
-}
-
-/** A person as the built-in Jellyfin server sees them. */
-/** A file to add to the Jellyfin libraries. */
-export interface MediaServerFile {
-  storageId: string
-  /** The file's key in its storage (see StoredFile.key), which playback links it by. */
-  key: string
-  /**
-   * The path the library records: the index's objectKey for an archived file, the key for a
-   * scanned one. A scan identifies the file by its folder and file names.
-   */
-  path: string
-  name: string
-  sizeBytes: number
-}
-
-export type MediaServerTitle =
-  | { kind: 'movie'; tmdbId: number }
-  | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }
-
-/** The built-in Jellyfin server's libraries. */
-export interface MediaServerCatalog {
-  /** Adds a file whose title is known, with its metadata from TMDB. */
-  addKnownFile(source: SourceTarget, title: MediaServerTitle, file: MediaServerFile): Promise<void>
-  /**
-   * Identifies a file by its path, searching TMDB, and adds it. `identified` is false for a
-   * video added under its file name because TMDB had no title for it.
-   */
-  addScannedFile(
-    source: SourceTarget,
-    collectionType: StorageScanCollectionType,
-    file: MediaServerFile,
-  ): Promise<{ outcome: 'added' | 'updated' | 'ignored'; identified: boolean }>
-  /** What a file's path says it is; null for a file that is not a video (subtitles, artwork, extras). */
-  readScannedFile(collectionType: StorageScanCollectionType, path: string): StorageScanFileGuess | null
-  /** Takes a file added under its file name out of the libraries, before it is added again as a known title. */
-  removeUnidentifiedFile(storageId: string, key: string): Promise<void>
-  /** Bytes each kind of content takes per storage, and how many titles the libraries hold. */
-  usage(): Promise<{
-    storages: Array<{ storageId: string; movie: number; series: number; unidentified: number }>
-    library: { movies: number; series: number; episodes: number }
-  }>
-  /** Indexed archived files the libraries do not hold yet, oldest first. */
-  listUncataloguedFiles(limit: number): Promise<MediaFileRecord[]>
-  /**
-   * Catalogued files whose title metadata was last written before `before`, or, for a series
-   * recorded as airing, before `airingBefore`; oldest first.
-   */
-  listStaleCataloguedFiles(stale: { before: string; airingBefore: string }, limit: number): Promise<MediaFileRecord[]>
-  /** Records whether a library series still airs, as TMDB said at `checkedAt`. */
-  recordSeriesAiring(tmdbId: number, airing: boolean, checkedAt: string): Promise<void>
-  /**
-   * Rebuilds the system's collections from the libraries: TMDB film series and the smart
-   * collections, unless an administrator turned them off. `onlyWhenChanged` skips the work when
-   * no title changed since the last rebuild. The source is null when TMDB is not configured.
-   */
-  reconcileCollections(source: SourceTarget | null, options: { onlyWhenChanged: boolean }): Promise<boolean>
-}
-
-/** A film, series or episode of the built-in catalog, as a collection or playlist lists it. */
-export interface CatalogEntry {
-  itemId: string
-  type: string
-  /** The film's or series' TMDB id; an episode carries its series'. */
-  tmdbId: number | null
-  /** The film's or series' title. */
-  title: string
-  episodeTitle: string | null
-  seasonNumber: number | null
-  episodeNumber: number | null
-  year: number | null
-  overview: string | null
-  rating: number | null
-  /** TMDB image paths or absolute URLs; an episode has its series' poster. */
-  posterPath: string | null
-  backdropPath: string | null
-  runtimeTicks: number | null
-}
-
-export interface CollectionRecord {
-  id: string
-  name: string
-  overview: string | null
-  source: string
-  tmdbCollectionId: number | null
-  posterPath: string | null
-  backdropPath: string | null
-}
-
-/** The collections (Jellyfin BoxSets) the built-in server keeps. */
-export interface CollectionsRepo {
-  /** Every collection, with how many titles it holds and its first four, by name. */
-  list(): Promise<Array<CollectionRecord & { itemCount: number; firstEntries: CatalogEntry[] }>>
-  get(id: string): Promise<(CollectionRecord & { entries: CatalogEntry[] }) | null>
-  findByTmdbCollection(tmdbCollectionId: number): Promise<CollectionRecord | null>
-}
-
-export interface PlaylistRecord {
-  id: string
-  name: string
-  ownerUserId: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface PlaylistEntryRecord {
-  entryId: string
-  item: CatalogEntry
-}
-
-/** Personal playlists of the built-in Jellyfin server, which every Jellyfin client shares. */
-export interface PlaylistsRepo {
-  /** The playlists a person sees: their own and those without an owner, with every entry in order. */
-  listVisible(userId: string): Promise<Array<PlaylistRecord & { entries: PlaylistEntryRecord[] }>>
-  get(id: string): Promise<(PlaylistRecord & { entries: PlaylistEntryRecord[] }) | null>
-  create(input: { ownerUserId: string; name: string; itemIds: string[] }): Promise<PlaylistRecord>
-  delete(id: string): Promise<void>
-  /** Appends items at the end, in the order given. */
-  append(id: string, itemIds: string[]): Promise<void>
-  removeEntry(id: string, entryId: string): Promise<boolean>
-  /** Stores the entries' order; entries not named keep their place after those named. */
-  reorder(id: string, entryIds: string[]): Promise<void>
-  /** The catalog items a title adds: the film, a series' episodes in order, or one episode. */
-  findTitleItems(title: PlaylistTitle): Promise<string[]>
-}
-
-export interface StorageScanFileRecord {
-  id: string
-  scanId: string
-  storageId: string
-  objectKey: string
-  path: string
-  name: string
-  sizeBytes: number
-  collectionType: StorageScanCollectionType
-  status: StorageScanFileStatus
-  reason: 'no_match' | 'failed'
-  error: string | null
-  guess: StorageScanFileGuess
-  /** A TMDB search for the guessed title found a likely match when the scan recorded the file. */
-  guessed: boolean
-  media: StorageScanFileMedia | null
-  match: StorageScanFileMatch | null
-  createdAt: number
-  updatedAt: number
-}
-
-export interface UnidentifiedFilesRepo {
-  /**
-   * Records an unidentified file a scan found. A file already recorded keeps its id; an
-   * unidentified one takes the new scan's details, a skipped or matched one is left alone.
-   * Returns false when the file was skipped or matched before, so it is not counted again.
-   */
-  record(record: StorageScanFileRecord): Promise<boolean>
-  get(id: string): Promise<StorageScanFileRecord | null>
-  /** Files of one status on enabled storages, optionally of one storage, oldest found first. */
-  list(input: { status: StorageScanFileStatus; storageId?: string; limit: number }): Promise<StorageScanFileRecord[]>
-  /** Moves an unidentified file to matched or skipped; false when it is no longer unidentified. */
-  resolve(
-    id: string,
-    patch: { status: 'matched' | 'skipped'; match: StorageScanFileMatch | null; updatedAt: number },
-  ): Promise<boolean>
-}
-
 // ─── Play state (the built-in Jellyfin server's, shared with every Jellyfin client) ───
-
-/** A film, or one episode of a series, by its TMDB ids. */
-export type PlayTitle =
-  | { kind: 'movie'; tmdbId: number }
-  | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }
-
-/** A catalogue item of the media server. */
-export interface PlayCatalogItem {
-  id: string
-  /** The length the catalogue knows, in ticks. */
-  runtimeTicks: number | null
-}
-
-export interface PlayStateRecord {
-  itemId: string
-  positionTicks: number
-  isPlayed: boolean
-  playCount: number
-  lastPlayedAt: string | null
-  updatedAt: string
-}
-
-/** A catalogued episode of a series, by its numbers. */
-export interface PlayCatalogEpisode extends PlayCatalogItem {
-  seasonNumber: number
-  episodeNumber: number
-}
-
-/** A catalogued film's or series' played marks, for one person. */
-export interface TitlePlayMarks {
-  kind: 'movie' | 'tv'
-  tmdbId: number
-  /** The film's or series' own row; null when none was written. */
-  mark: { played: boolean; updatedAt: string } | null
-  /** Each episode's row the person has, for a series. */
-  episodes: Array<{ played: boolean; updatedAt: string }>
-  /** How many episodes the catalogue holds, for a series. */
-  episodeCount: number
-}
-
-/** A film or episode a person stopped in, with what the catalogue says about it. */
-export interface InProgressRecord {
-  kind: 'movie' | 'episode'
-  /** The film's TMDB id, or the series' for an episode. */
-  tmdbId: number
-  seasonNumber: number | null
-  episodeNumber: number | null
-  /** The film's or the series' title. */
-  title: string
-  episodeTitle: string | null
-  /** TMDB image paths (`/abc.jpg`) or absolute URLs. */
-  backdropPath: string | null
-  /** The film's or the series' portrait poster. */
-  posterPath: string | null
-  stillPath: string | null
-  positionTicks: number
-  isPlayed: boolean
-  runtimeTicks: number | null
-  lastPlayedAt: string
-}
-
-export interface PlayStateRepo {
-  /** The catalogue item of a film or episode; null when the media server does not hold it. */
-  findItem(title: PlayTitle): Promise<PlayCatalogItem | null>
-  /** The items a watched mark of a film or series covers: the film, or the series and its episodes. */
-  listTitleItemIds(kind: 'movie' | 'tv', tmdbId: number): Promise<string[]>
-  /** The catalogued episodes of a series that have a season and an episode number. */
-  listSeriesEpisodes(tmdbId: number): Promise<PlayCatalogEpisode[]>
-  listStates(userId: string, itemIds: readonly string[]): Promise<PlayStateRecord[]>
-  saveStates(userId: string, states: readonly PlayStateRecord[]): Promise<void>
-  /** Every catalogued film and series the person has a play state for. */
-  listTitleMarks(userId: string): Promise<TitlePlayMarks[]>
-  /**
-   * Films and episodes with a saved place that are not marked played, most recently played
-   * first; at most `limit` of them.
-   */
-  listInProgress(userId: string, limit: number): Promise<InProgressRecord[]>
-}
-
-export interface MediaSegment {
-  type: 'intro' | 'credits' | 'recap' | 'other'
-  startTicks: number
-  endTicks: number
-}
-
-/** Opening and credits markers of a catalogue item, from the media server's plugins. */
-export interface MediaSegmentsGateway {
-  forItem(itemId: string): Promise<MediaSegment[]>
-}
-
-/** A subtitle file the media server found next to a video. */
-export interface SubtitleRecord {
-  id: string
-  storageId: string
-  /** Its key in the storage. */
-  remoteId: string
-  fileName: string
-  language: string
-  displayTitle: string
-  codec: string
-  isDefault: boolean
-  isForced: boolean
-}
-
-export interface SubtitlesRepo {
-  /** Subtitles stored next to a video, by the video's place in its storage. */
-  listForVideo(storageId: string, objectKey: string): Promise<SubtitleRecord[]>
-  get(id: string): Promise<SubtitleRecord | null>
-}
-
-export type FetchedSubtitleOrigin = SubtitleSourceId | 'machine'
-
-export interface FetchedSubtitleRecord {
-  id: string
-  mediaFileId: string
-  language: SubtitleLanguage
-  bilingual: boolean
-  origin: FetchedSubtitleOrigin
-  sourceRef: string | null
-  releaseName: string | null
-  format: 'srt' | 'vtt' | 'ass' | 'ssa'
-  content: string
-  syncScale: number | null
-  syncOffsetMs: number | null
-  createdAt: number
-}
-
-export interface SubtitleSearchState {
-  mediaFileId: string
-  status: 'found' | 'missing'
-  foundIn: 'fetched' | 'stored' | 'embedded' | null
-  attempts: number
-  firstSearchedAt: number
-  lastSearchedAt: number
-  nextSearchAt: number | null
-}
-
-/** An indexed video the subtitle search works on, with what the built-in catalog knows of it. */
-export interface SubtitleSearchTarget {
-  file: MediaFileRecord
-  title: string | null
-  originalTitle: string | null
-  year: number | null
-  runtimeMs: number | null
-  state: SubtitleSearchState | null
-}
-
-export interface SubtitleCoverageCounts {
-  total: number
-  withChinese: number
-  external: number
-  embedded: number
-}
-
-export interface FetchedSubtitlesRepo {
-  /** A video's fetched subtitles, without their text. */
-  listForFile(mediaFileId: string): Promise<Array<Omit<FetchedSubtitleRecord, 'content'>>>
-  get(id: string): Promise<FetchedSubtitleRecord | null>
-  add(record: FetchedSubtitleRecord): Promise<void>
-  /** Removes fetched subtitles and their entries in the built-in catalog. */
-  remove(ids: readonly string[]): Promise<void>
-  /** How many subtitles each origin supplied since then. */
-  countSince(since: number): Promise<Partial<Record<FetchedSubtitleOrigin, number>>>
-  /**
-   * Lists fetched subtitles in the built-in Jellyfin catalog (as jf_media_subtitles rows under
-   * FETCHED_SUBTITLE_STORAGE_ID) once their video is catalogued; returns how many it linked.
-   */
-  linkToCatalogue(label: (record: Omit<FetchedSubtitleRecord, 'content'>) => string, limit: number): Promise<number>
-  /** Live indexed videos never searched yet (newest first), then those whose next search is due. */
-  listDue(now: number, limit: number): Promise<SubtitleSearchTarget[]>
-  saveSearch(state: SubtitleSearchState): Promise<void>
-  coverage(): Promise<SubtitleCoverageCounts>
-  /** Live videos without a Chinese subtitle, newest first. */
-  listMissing(input: { page: number; pageSize: number }): Promise<{
-    items: Array<
-      Omit<SubtitleMissingItem, 'nextSearchAt' | 'posterUrl'> & {
-        posterPath: string | null
-        nextSearchAt: number | null
-        searched: boolean
-      }
-    >
-    total: number
-  }>
-  /** Makes every video still without a Chinese subtitle due now, including those no longer looked for. */
-  requeueMissing(now: number): Promise<number>
-}
 
 export interface SubtitleQuery {
   kind: 'movie' | 'episode'
@@ -1917,3 +1085,72 @@ export interface ReadingCardsRepo {
   deleteUnsaved(mediaKey: string, now: number): Promise<void>
   deleteUnheldBooks(now: number): Promise<void>
 }
+
+export interface BookProgressRepo {
+  listProgress(userId: string, bookKey?: string): Promise<BookProgressRecord[]>
+  putProgress(record: BookProgressRecord): Promise<void>
+}
+
+export type {
+  BookAnnotationRecord,
+  BookAnnotationsRepo,
+  BookLibraryBookRecord,
+  BookLibraryFileRow,
+  BookLibraryRepo,
+  CatalogEntry,
+  CollectionRecord,
+  CollectionsRepo,
+  FetchedSubtitleOrigin,
+  FetchedSubtitleRecord,
+  FetchedSubtitlesRepo,
+  IndexedTitle,
+  InProgressRecord,
+  MediaFileQuery,
+  MediaFileRecord,
+  MediaFilesRepo,
+  MediaSegment,
+  MediaSegmentsGateway,
+  MusicLibraryAlbumRecord,
+  MusicLibraryRepo,
+  MusicLibraryTrackRow,
+  PlayCatalogEpisode,
+  PlayCatalogItem,
+  PlaylistEntryRecord,
+  PlaylistRecord,
+  PlaylistsRepo,
+  PlayStateRecord,
+  PlayStateRepo,
+  PlayTitle,
+  StorageScanFileRecord,
+  SubtitleCoverageCounts,
+  SubtitleRecord,
+  SubtitleSearchState,
+  SubtitleSearchTarget,
+  SubtitlesRepo,
+  TitlePlayMarks,
+  UnidentifiedFilesRepo,
+} from '@server/modules/library'
+export type {
+  CreateMultipartUploadInput,
+  CreateMultipartUploadResult,
+  CreateStorageRecordInput,
+  PresignUploadPartInput,
+  StorageConfig,
+  StorageGateway,
+  StorageHealthPatch,
+  StorageOptions,
+  StorageRecord,
+  StorageSession,
+  StoragesRepo,
+  StoredFile,
+  StoredFileAccess,
+  StoredFileAccessCache,
+  StoredFilePage,
+  StoredFileProxy,
+  StoredFileRequest,
+  UpdateStorageRecordInput,
+  ZpanOAuth,
+  ZpanOAuthClient,
+  ZpanTokens,
+} from '@server/modules/storage'
+export { ZpanGrantError, ZpanOAuthError } from '@server/modules/storage'

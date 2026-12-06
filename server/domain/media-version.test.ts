@@ -65,25 +65,14 @@ describe('versions', () => {
     fileName: 'Dune 2160p REMUX.mkv',
     sizeBytes: 900,
     quality: { resolution: '2160p', source: 'remux' },
-    infoHash: null,
-    fileIdx: null,
     ...overrides,
   })
 
-  it('treats files of one size and name, or one torrent file, as the same content [spec: title/versions-and-locations]', () => {
+  it('treats files of one size and name as the same content [spec: title/versions-and-locations]', () => {
     expect(sameContent(file({}), file({ id: 'b' }))).toBe(true)
     expect(sameContent(file({}), file({ id: 'b', fileName: 'DUNE 2160P REMUX.MKV' }))).toBe(true)
     expect(sameContent(file({}), file({ id: 'b', sizeBytes: 901 }))).toBe(false)
     expect(sameContent(file({}), file({ id: 'b', fileName: 'Dune Extended 2160p REMUX.mkv' }))).toBe(false)
-    expect(
-      sameContent(
-        file({ infoHash: 'ABC', fileIdx: 1 }),
-        file({ id: 'b', infoHash: 'abc', fileIdx: 1, fileName: 'renamed.mkv' }),
-      ),
-    ).toBe(true)
-    expect(sameContent(file({ infoHash: 'abc', fileIdx: 1 }), file({ id: 'b', infoHash: 'def', fileIdx: 1 }))).toBe(
-      false,
-    )
   })
 
   it('groups copies into versions, best quality first', () => {

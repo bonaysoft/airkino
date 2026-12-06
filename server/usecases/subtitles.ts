@@ -38,8 +38,8 @@ import {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { assertProFeature, isPro } from './editions'
+import { storedFilePlayback } from './library-files'
 import { imageUrl } from './library-titles'
-import { storedFilePlayback } from './media-server'
 import {
   type FetchedSubtitleRecord,
   type SubtitleCandidate,
@@ -327,7 +327,7 @@ async function translationConfig(
 async function searchVideo(context: RunContext, target: SubtitleSearchTarget): Promise<void> {
   const { deps, preferences } = context
   const { file } = target
-  const stored = (await deps.subtitlesRepo.listForVideo(file.storageId, file.objectKey)).filter(
+  const stored = (await deps.subtitlesRepo.listForFile(file.id)).filter(
     (subtitle) => subtitle.storageId !== FETCHED_SUBTITLE_STORAGE_ID,
   )
   if (stored.some((subtitle) => isChineseSubtitle(subtitle.language, subtitle.displayTitle))) {
@@ -465,7 +465,7 @@ async function englishSubtitle(
 /** An English subtitle stored with the release, for translation. */
 async function storedEnglish(
   context: RunContext,
-  stored: Awaited<ReturnType<Deps['subtitlesRepo']['listForVideo']>>,
+  stored: Awaited<ReturnType<Deps['subtitlesRepo']['listForFile']>>,
 ): Promise<{ cues: Cue[]; releaseName: string | null } | null> {
   const english = stored.find((subtitle) => subtitle.language === 'eng' && canConvertToWebVtt(subtitle.codec))
   if (!english) return null
@@ -480,7 +480,7 @@ async function storedEnglish(
 async function timingReference(
   context: RunContext,
   target: SubtitleSearchTarget,
-  stored: Awaited<ReturnType<Deps['subtitlesRepo']['listForVideo']>>,
+  stored: Awaited<ReturnType<Deps['subtitlesRepo']['listForFile']>>,
   english: { cues: Cue[]; releaseName: string | null } | null,
 ): Promise<Cue[] | null> {
   if (!context.preferences.autoSync) return null

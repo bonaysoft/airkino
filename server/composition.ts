@@ -6,9 +6,6 @@ import { downloadSourceContentGateway } from './adapters/gateways/download-sourc
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createLiveHubGateway } from './adapters/gateways/live-hub'
 import { createCloudflareMailer } from './adapters/gateways/mailer'
-import { storageGateways } from './adapters/gateways/storages'
-import { createStoredFileAccessCache } from './adapters/gateways/stored-file-access-cache'
-import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
 import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
@@ -17,41 +14,31 @@ import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTraktGateway } from './adapters/providers/trakt'
-import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
-import { createBookLibraryRepo } from './adapters/repos/book-library'
+import { createBookProgressRepo } from './adapters/repos/book-progress'
 import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules'
-import { createCollectionsRepo } from './adapters/repos/collections'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorsRepo } from './adapters/repos/connectors'
-import { createFetchedSubtitlesRepo } from './adapters/repos/fetched-subtitles'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
 import { createLibraryRepo } from './adapters/repos/library'
-import { createMediaFilesRepo } from './adapters/repos/media-files'
-import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
-import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
-import { createMusicLibraryRepo } from './adapters/repos/music-library'
-import { createPlayStateRepo } from './adapters/repos/play-state'
-import { createPlaylistsRepo } from './adapters/repos/playlists'
 import { createReadingCardsRepo } from './adapters/repos/reading-cards'
 import { createRequestsRepo } from './adapters/repos/requests'
-import { createStoragesRepo } from './adapters/repos/storages'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
-import { createSubtitlesRepo } from './adapters/repos/subtitles'
 import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
-import { createUnidentifiedFilesRepo } from './adapters/repos/unidentified-files'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
 import type { Env, RawEnv } from './env'
 import { createAcquisition } from './modules/acquisition/wiring'
 import { createIdentity } from './modules/identity/wiring'
+import { createLibrary } from './modules/library/wiring'
 import { resolveSourceTarget } from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
 import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
 import { type JobMessage, resolveRuntime } from './modules/platform'
 import { createPlatform, createSiteSettingsRepo } from './modules/platform/wiring'
+import { createStorage } from './modules/storage/wiring'
 import { type TraceContext, traceCarrier } from './observability/trace'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
@@ -150,29 +137,12 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       instanceUrl: config.appOrigin,
       version,
     },
-    storagesRepo: createStoragesRepo(db),
-    mediaFilesRepo: createMediaFilesRepo(db),
-    musicLibraryRepo: createMusicLibraryRepo(db),
-    bookLibraryRepo: createBookLibraryRepo(db),
-    bookAnnotationsRepo: createBookAnnotationsRepo(db),
-    mediaServerCatalog: createMediaServerCatalog(db, metadataTransport.fetch),
-    playStateRepo: createPlayStateRepo(db),
-    collectionsRepo: createCollectionsRepo(db),
-    playlistsRepo: createPlaylistsRepo(db),
-    mediaSegments: createMediaSegmentsGateway(db),
-    subtitlesRepo: createSubtitlesRepo(db),
-    fetchedSubtitlesRepo: createFetchedSubtitlesRepo(db),
+    ...createLibrary(db, metadataTransport.fetch),
+    bookProgressRepo: createBookProgressRepo(db),
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
-    unidentifiedFilesRepo: createUnidentifiedFilesRepo(db),
-    storageGateways,
+    ...createStorage(db, secretSealer),
     zpanOAuth: createZpanOAuth(),
-    storedFileProxy,
-    storedFileAccessCache: createStoredFileAccessCache({
-      // The DOM lib's CacheStorage hides the Workers one's `default` cache.
-      cache: typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Cache }).default,
-      sealer: secretSealer,
-    }),
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     subscriptionsRepo: createSubscriptionsRepo(db),
     libraryImporters: { douban: doubanLibraryImporter },

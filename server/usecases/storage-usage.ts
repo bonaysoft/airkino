@@ -5,12 +5,12 @@ import { resolveStorageConfig } from './storages'
 
 /**
  * How full each enabled storage is: the bytes films, series and unidentified files take in the
- * libraries, and the drive's own quota where it reports one (or the configured capacity limit on S3).
+ * library, and the drive's own quota where it reports one (or the configured capacity limit on S3).
  * A drive that cannot be reached reports no quota rather than failing the page.
  */
 export async function storageUsage(deps: Deps, credentialsSecret: string): Promise<StorageUsageReport> {
   if (!deps.storagesRepo) throw new ResourceUnavailableError('Storages repository is not configured.')
-  const [storages, usage] = await Promise.all([deps.storagesRepo.listEnabled(), deps.mediaServerCatalog.usage()])
+  const [storages, usage] = await Promise.all([deps.storagesRepo.listEnabled(), deps.libraryVideoItems.usage()])
   const reports = await Promise.all(
     storages.map(async (storage) => {
       const bytes = usage.storages.find((entry) => entry.storageId === storage.id)
@@ -21,8 +21,8 @@ export async function storageUsage(deps: Deps, credentialsSecret: string): Promi
         unidentified: bytes?.unidentified ?? 0,
       }
       const totalBytes = quota?.totalBytes ?? (storage.kind === 's3' ? storage.capacityBytes : null)
-      const usedBytes =
-        quota?.usedBytes ?? (totalBytes !== null ? byKind.movie + byKind.series + byKind.unidentified : null)
+      const filedBytes = byKind.movie + byKind.series + byKind.unidentified + (bytes?.music ?? 0) + (bytes?.book ?? 0)
+      const usedBytes = quota?.usedBytes ?? (totalBytes !== null ? filedBytes : null)
       return {
         storageId: storage.id,
         totalBytes,

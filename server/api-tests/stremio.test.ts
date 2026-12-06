@@ -3,6 +3,7 @@ import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { issueStremioTicket } from '@server/security/stremio-ticket'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fileVideo } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
@@ -92,34 +93,22 @@ async function createStorage() {
   return { admin, storageId: ((await res.json()) as { id: string }).id }
 }
 
+/** Files a film or episode under its own TMDB title, known by this IMDb id. */
 async function indexFile(
   storageId: string,
   input: { imdbId: string; mediaType: 'movie' | 'series'; season?: number; episode?: number; fileName: string },
 ) {
-  const objectKey = `library/${crypto.randomUUID()}/${input.fileName}`
-  await env.DB.prepare(
-    `INSERT INTO media_files
-      (id, tmdb_id, imdb_id, media_type, season_number, episode_number, storage_id, object_key, file_name,
-       size_bytes, quality_json, info_hash, file_idx, download_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
-  )
-    .bind(
-      crypto.randomUUID(),
-      45745,
-      input.imdbId,
-      input.mediaType,
-      input.season ?? null,
-      input.episode ?? null,
-      storageId,
-      objectKey,
-      input.fileName,
-      60,
-      JSON.stringify({ resolution: '1080p', source: 'webdl' }),
-      Date.now(),
-      Date.now(),
-    )
-    .run()
-  return objectKey
+  const file = await fileVideo({
+    storageId,
+    tmdbId: Number(input.imdbId.slice(2)) + 1,
+    mediaType: input.mediaType,
+    season: input.season,
+    episode: input.episode,
+    fileName: input.fileName,
+    sizeBytes: 60,
+    imdbId: input.imdbId,
+  })
+  return file.objectKey
 }
 
 function uniqueImdbId() {

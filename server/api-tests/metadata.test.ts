@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:test'
-import { createMediaServerCatalog } from '@server/adapters/repos/media-server-catalog'
 import { app } from '@server/app'
-import { createDb } from '@server/db/client'
+import type { CatalogKey } from '@server/modules/library'
 import { resetMetadataCloudListings } from '@server/modules/metadata/gateways/metadata-cloud'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fileVideo, testLibrary } from './library-fixtures'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
@@ -307,58 +307,40 @@ describe('Admin › Metadata', () => {
   it('lists airing series as stale after a day and the rest after the interval [spec: admin/metadata-refresh-airing]', async () => {
     const storageId = crypto.randomUUID()
     const now = Date.now()
-    await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, is_default, created_at, updated_at)
-         VALUES (?, 'Refresh', 's3', 'https://s3.test', 'media', 'encrypted', 0, ?, ?)`,
-      ).bind(storageId, now, now),
-      env.DB.prepare(
-        `INSERT OR IGNORE INTO jf_libraries (id, name, collection_type, storage_id, created_at, updated_at)
-         VALUES ('refresh-library', 'Refresh', 'tvshows', ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
-      ).bind(storageId),
-    ])
-    // Two series, both last written two days ago; only the first still airs.
-    const files: Record<number, string> = {}
-    for (const tmdbId of [9101, 9102]) {
-      const fileId = crypto.randomUUID()
-      const itemId = crypto.randomUUID()
-      const key = `library/${fileId}.mkv`
-      files[tmdbId] = fileId
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO media_files
-            (id, tmdb_id, media_type, season_number, episode_number, storage_id, object_key, file_name, size_bytes,
-             quality_json, created_at, updated_at)
-           VALUES (?, ?, 'series', 1, 1, ?, ?, 'e.mkv', 1, '{}', 1, 1)`,
-        ).bind(fileId, tmdbId, storageId, key),
-        env.DB.prepare(
-          `INSERT INTO jf_media_items (id, library_id, type, title, sort_title, date_added, updated_at)
-           VALUES (?, 'refresh-library', 'Episode', 'E1', 'E1', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z')`,
-        ).bind(itemId),
-        env.DB.prepare(
-          `INSERT INTO jf_media_files
-            (id, media_item_id, storage_id, remote_id, remote_path, file_name, container, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'e.mkv', 'mkv', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z')`,
-        ).bind(crypto.randomUUID(), itemId, storageId, fileId, key),
-      ])
+    await env.DB.prepare(
+      `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, is_default, created_at, updated_at)
+       VALUES (?, 'Refresh', 's3', 'https://s3.test', 'media', 'encrypted', 0, ?, ?)`,
+    )
+      .bind(storageId, now, now)
+      .run()
+    // Two series, both last written on 30 November; only the first still airs.
+    const day = 24 * 60 * 60 * 1000
+    const written = Date.parse('2026-11-30T00:00:00.000Z')
+    for (const [tmdbId, status] of [
+      [9101, 'Continuing'],
+      [9102, 'Ended'],
+    ] as const) {
+      await fileVideo({
+        storageId,
+        tmdbId,
+        mediaType: 'series',
+        season: 1,
+        episode: 1,
+        fileName: 'e.mkv',
+        card: { status },
+      })
     }
-    const catalog = createMediaServerCatalog(createDb(env))
-    await catalog.recordSeriesAiring(9101, false, '2026-12-01T00:00:00.000Z')
-    await catalog.recordSeriesAiring(9101, true, '2026-12-02T00:00:00.000Z')
-    await catalog.recordSeriesAiring(9102, false, '2026-12-02T00:00:00.000Z')
+    await env.DB.prepare('UPDATE jf_media_items SET refreshed_at = ?').bind(written).run()
 
-    const stale = await catalog.listStaleCataloguedFiles(
-      { before: '2026-11-02T00:00:00.000Z', airingBefore: '2026-12-01T00:00:00.000Z' },
-      40,
-    )
-    const ours = (list: { id: string }[]) =>
-      list.map((file) => file.id).filter((id) => Object.values(files).includes(id))
-    expect(ours(stale)).toEqual([files[9101]])
-    const all = await catalog.listStaleCataloguedFiles(
-      { before: '2026-12-01T00:00:00.000Z', airingBefore: '2026-12-01T00:00:00.000Z' },
-      40,
-    )
-    expect(ours(all).sort()).toEqual([files[9101], files[9102]].sort())
+    const { libraryVideoItems } = testLibrary()
+    const ours = (list: { key: CatalogKey }[]) =>
+      list
+        .map(({ key }) => (key.type === 'Episode' ? Number(key.series.externalId) : null))
+        .filter((id) => id === 9101 || id === 9102)
+    const stale = await libraryVideoItems.listStale({ before: written - 28 * day, airingBefore: written + day }, 40)
+    expect(ours(stale)).toEqual([9101])
+    const all = await libraryVideoItems.listStale({ before: written + day, airingBefore: written + day }, 40)
+    expect(ours(all).sort()).toEqual([9101, 9102])
   })
 })
 

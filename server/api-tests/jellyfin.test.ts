@@ -2,10 +2,11 @@ import { createExecutionContext, env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { jobHandlers } from '@server/job-handlers'
+import { albumKey, albumTrackKey, artistKey, bookKey, type CatalogKey } from '@server/modules/library'
 import { runJob } from '@server/modules/platform'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { reconcileCollections } from '@server/usecases/collections'
-import { backfillMediaFiles } from '@server/usecases/media-files'
+import { backfillLibraryFiles } from '@server/usecases/library-files'
 import { searchSubtitles } from '@server/usecases/subtitles'
 import worker from '@server/worker'
 import type { CreatedAppPassword } from '@shared/identity'
@@ -20,6 +21,7 @@ import type {
   StorageUsageReport,
 } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fileObject, fileVideo } from './library-fixtures'
 import { connectNode } from './node-session'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -184,6 +186,15 @@ function tmdb(url: URL): Response {
           : [],
     })
   }
+  // A scan searches for the title a file's path names; only Inception is one TMDB knows.
+  if (path === '/search/multi') {
+    const inception = /inception/iu.test(url.searchParams.get('query') ?? '')
+    return Response.json({
+      results: inception
+        ? [{ id: 27205, media_type: 'movie', title: 'Inception', release_date: '2010-07-16', poster_path: '/in.jpg' }]
+        : [],
+    })
+  }
   const routes: Record<string, unknown> = {
     '/movie/550/external_ids': { id: 550, imdb_id: 'tt0137523' },
     '/movie/27205/external_ids': { id: 27205, imdb_id: 'tt1375666' },
@@ -196,10 +207,24 @@ function tmdb(url: URL): Response {
       poster_path: '/fc.jpg',
       vote_average: 8.4,
       belongs_to_collection: { id: 1000, name: 'Mind Benders Collection' },
+      external_ids: { imdb_id: 'tt0137523' },
     },
-    '/tv/1399': { id: 1399, name: 'Game of Thrones', first_air_date: '2011-04-17', poster_path: '/got.jpg' },
-    '/tv/1399/season/1/episode/1': { season_number: 1, episode_number: 1, name: 'Winter Is Coming', runtime: 62 },
-    '/tv/1399/season/1/episode/2': { season_number: 1, episode_number: 2, name: 'The Kingsroad', runtime: 56 },
+    '/tv/1399': {
+      id: 1399,
+      name: 'Game of Thrones',
+      first_air_date: '2011-04-17',
+      poster_path: '/got.jpg',
+      external_ids: { imdb_id: 'tt0944947' },
+    },
+    '/tv/1399/season/1': {
+      id: 3624,
+      name: 'Season 1',
+      season_number: 1,
+      episodes: [
+        { id: 63056, season_number: 1, episode_number: 1, name: 'Winter Is Coming', runtime: 62 },
+        { id: 63057, season_number: 1, episode_number: 2, name: 'The Kingsroad', runtime: 56 },
+      ],
+    },
     '/search/movie': { results: [{ id: 27205 }] },
     '/movie/27205': {
       id: 27205,
@@ -207,6 +232,7 @@ function tmdb(url: URL): Response {
       release_date: '2010-07-16',
       runtime: 148,
       belongs_to_collection: { id: 1000, name: 'Mind Benders Collection' },
+      external_ids: { imdb_id: 'tt1375666' },
     },
     '/collection/1000': {
       id: 1000,
@@ -572,7 +598,7 @@ describe('built-in Jellyfin server', () => {
     await expect(turnedOn.json()).resolves.toMatchObject({ id: 'assrt', enabled: true, configured: true })
 
     const deps = createDeps(testEnv)
-    await backfillMediaFiles(deps)
+    await backfillLibraryFiles(deps, CREDENTIALS_SECRET)
     const files = await apiFetch('/api/media-files?tmdbId=550&mediaType=movie', { cookie: instance.admin.cookie })
     const fileId = ((await files.json()) as { items: Array<{ id: string }> }).items[0].id
     // The run searches the newest videos first; earlier tests' videos may come along.
@@ -659,7 +685,7 @@ describe('built-in Jellyfin server', () => {
     ])
   })
 
-  it('identifies the films a storage already holds when an administrator scans it [spec: jellyfin/scan-existing-files]', async () => {
+  it('identifies the films a storage already holds when an administrator scans it [spec: jellyfin/scan-existing-files, library/scanned-in-web-library]', async () => {
     stubUpstreams({
       'Uploads/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
       'Uploads/Movies/Inception (2010)/movie.nfo': 10,
@@ -698,6 +724,27 @@ describe('built-in Jellyfin server', () => {
     expect(decodeURIComponent(new URL(stream.headers.get('Location') ?? '').pathname)).toBe(
       '/media/Uploads/Movies/Inception (2010)/Inception (2010).mkv',
     )
+
+    // The web app lists it in Films › Library, and plays it from there.
+    const member = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
+    const films = (await (await apiFetch('/api/library/titles?kind=movie', { cookie: member.cookie })).json()) as {
+      items: Array<{ mediaKey: string; media: { title: string } | null }>
+    }
+    expect(films.items).toContainEqual(
+      expect.objectContaining({ mediaKey: 'tmdb:movie:27205', media: expect.objectContaining({ title: 'Inception' }) }),
+    )
+    const held = (await (
+      await apiFetch('/api/availability?mediaKeys=tmdb:movie:27205', { cookie: member.cookie })
+    ).json()) as { items: Array<{ state: string; versions: Array<{ links: { stream: string } }> }> }
+    expect(held.items[0]?.state).toBe('available')
+    const web = await apiFetch(new URL(held.items[0]?.versions[0]?.links.stream ?? '').pathname, {
+      cookie: member.cookie,
+      redirect: 'manual',
+    })
+    expect(web.status).toBe(302)
+    expect(decodeURIComponent(new URL(web.headers.get('Location') ?? '').pathname)).toBe(
+      '/media/Uploads/Movies/Inception (2010)/Inception (2010).mkv',
+    )
   })
 
   it('keeps the files a scan could not identify until they are matched or skipped [spec: storages/match-unidentified-files]', async () => {
@@ -730,7 +777,7 @@ describe('built-in Jellyfin server', () => {
         ).json()) as { items: StorageScanFile[] }
       ).items
 
-    expect(await scanFolder()).toMatchObject({ status: 'completed', addedCount: 3, unidentifiedCount: 2 })
+    expect(await scanFolder()).toMatchObject({ status: 'completed', addedCount: 1, unidentifiedCount: 2 })
     const [home, other] = await unidentified()
     expect(home).toMatchObject({
       path: 'Uploads/Movies/Mystery Home Video.mkv',
@@ -896,6 +943,153 @@ describe('built-in Jellyfin server', () => {
     expect(driveRequests[0].url.searchParams.get('alt')).toBe('media')
   })
 
+  it('takes a film out of the libraries when its only file is removed, leaving it saved [spec: library/file-removed]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const member = await signIn(`saver-${crypto.randomUUID().slice(0, 8)}`, 'user')
+    const tmdbId = 880_000 + Math.floor(Math.random() * 10_000)
+    const mediaKey = `tmdb:movie:${tmdbId}`
+    const file = await fileVideo({
+      storageId: instance.storage.id,
+      tmdbId,
+      mediaType: 'movie',
+      fileName: 'Removed Film (2001).mkv',
+      card: { title: 'Removed Film' },
+    })
+    await env.DB.prepare(
+      `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'movie', ?, '2026-12-01', '2026-12-01', '2026-12-01')`,
+    )
+      .bind(crypto.randomUUID(), member.userId, mediaKey, tmdbId)
+      .run()
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient(`remover-${crypto.randomUUID().slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const films = async () =>
+      (
+        (await (await apiFetch('/api/library/titles?kind=movie', { cookie: member.cookie })).json()) as {
+          items: Array<{ mediaKey: string }>
+        }
+      ).items.map((item) => item.mediaKey)
+    const inClients = async () =>
+      (await listItems(client, userId as string, 'Movie')).some((item) => item.ProviderIds.Tmdb === String(tmdbId))
+    const saved = async (onlyInLibrary: boolean) =>
+      (
+        (await (
+          await apiFetch(`/api/library/items?status=saved&onlyInLibrary=${onlyInLibrary}`, { cookie: member.cookie })
+        ).json()) as { items: Array<{ mediaKey: string }> }
+      ).items.map((item) => item.mediaKey)
+    expect(await films()).toContain(mediaKey)
+    expect(await inClients()).toBe(true)
+    expect(await saved(true)).toContain(mediaKey)
+
+    // Only an administrator removes a file.
+    expect((await apiFetch(`/api/media-files/${file.id}`, { method: 'DELETE', cookie: member.cookie })).status).toBe(
+      403,
+    )
+    const removed = await apiFetch(`/api/media-files/${file.id}`, { method: 'DELETE', cookie: instance.admin.cookie })
+    expect(removed.status).toBe(204)
+    expect(
+      (await apiFetch(`/api/media-files/${file.id}`, { method: 'DELETE', cookie: instance.admin.cookie })).status,
+    ).toBe(404)
+
+    expect(await films()).not.toContain(mediaKey)
+    expect(await inClients()).toBe(false)
+    expect(await saved(false)).toContain(mediaKey)
+    expect(await saved(true)).not.toContain(mediaKey)
+  })
+
+  it('lists music and books in their own libraries, an album under its artist [spec: jellyfin/music-and-books]', async () => {
+    stubUpstreams()
+    const instance = await configureInstance()
+    const storageId = instance.storage.id
+    const releaseGroup = crypto.randomUUID()
+    const artist = { key: artistKey(crypto.randomUUID()), card: { title: 'Portishead' } }
+    const album = { key: albumKey(releaseGroup), card: { title: 'Dummy', year: 1994 } }
+    // The second track arrives first: the album still plays in track order.
+    for (const [position, title] of [
+      [2, 'Wandering Star'],
+      [1, 'Mysterons'],
+    ] as const) {
+      await fileObject(
+        {
+          collection: 'music',
+          items: [
+            artist,
+            album,
+            {
+              key: albumTrackKey(releaseGroup, 1, position),
+              indexNumber: position,
+              parentIndexNumber: 1,
+              card: { title },
+            },
+          ],
+        },
+        { storageId, objectKey: `Music/Portishead/Dummy (1994)/0${position} ${title}.flac` },
+      )
+    }
+    const work = `openlibrary:work:OL${Math.floor(Math.random() * 1_000_000)}W`
+    for (const [format, objectKey] of [
+      ['ebook', 'Ebooks/Ursula K. Le Guin/The Dispossessed (1974)/The Dispossessed.epub'],
+      ['audiobook', 'Audiobooks/Ursula K. Le Guin/The Dispossessed (1974)/01 Chapter One.mp3'],
+    ] as const) {
+      const key = bookKey(work, format) as CatalogKey
+      await fileObject(
+        { collection: 'books', items: [{ key, card: { title: 'The Dispossessed', year: 1974 } }] },
+        { storageId, objectKey },
+      )
+    }
+
+    const appPassword = await createAppPassword(instance.admin.cookie)
+    const client = jellyfinClient(`reader-${crypto.randomUUID().slice(0, 4)}`)
+    const { userId } = await client.signIn(instance.admin.name, appPassword.password)
+    const read = async <T>(path: string) => {
+      const res = await client.request(path)
+      expect(res.status).toBe(200)
+      return (await res.json()) as T
+    }
+    type Item = JellyfinItem & { CollectionType?: string; IndexNumber?: number; AlbumArtist?: string }
+    const views = (await read<{ Items: Item[] }>(`/Users/${userId}/Views`)).Items
+    const music = views.find((view) => view.CollectionType === 'music')
+    const books = views.find((view) => view.CollectionType === 'books')
+    expect(music).toBeDefined()
+    expect(books).toBeDefined()
+
+    const artists = (
+      await read<{ Items: Item[] }>(
+        `/Users/${userId}/Items?ParentId=${music?.Id}&IncludeItemTypes=MusicArtist&Recursive=true`,
+      )
+    ).Items
+    const portishead = artists.find((item) => item.Name === 'Portishead')
+    expect(portishead).toBeDefined()
+    const albums = (await read<{ Items: Item[] }>(`/Users/${userId}/Items?ParentId=${portishead?.Id}`)).Items
+    const dummy = albums.find((item) => item.Name === 'Dummy')
+    expect(dummy).toMatchObject({ Type: 'MusicAlbum' })
+    const tracks = (await read<{ Items: Item[] }>(`/Users/${userId}/Items?ParentId=${dummy?.Id}&SortBy=IndexNumber`))
+      .Items
+    expect(tracks.map((track) => [track.IndexNumber, track.Name])).toEqual([
+      [1, 'Mysterons'],
+      [2, 'Wandering Star'],
+    ])
+    for (const [index, track] of tracks.entries()) {
+      const info = await client.request(`/Items/${track.Id}/PlaybackInfo`, { method: 'POST', body: '{}' })
+      const { MediaSources } = (await info.json()) as { MediaSources: Array<{ DirectStreamUrl: string }> }
+      const stream = await client.request(MediaSources[0].DirectStreamUrl)
+      expect(stream.status).toBe(302)
+      expect(decodeURIComponent(new URL(stream.headers.get('Location') ?? '').pathname)).toContain(
+        `0${index + 1} ${track.Name}.flac`,
+      )
+    }
+
+    const shelf = (await read<{ Items: Item[] }>(`/Users/${userId}/Items?ParentId=${books?.Id}&Recursive=true`)).Items
+    expect(
+      shelf
+        .filter((item) => item.Name === 'The Dispossessed')
+        .map((item) => item.Type)
+        .sort(),
+    ).toEqual(['AudioBook', 'Book'])
+  })
+
   it('leaves the SPA and /api to their own handlers', async () => {
     const health = await worker.fetch(new Request('https://airkino.test/api/health'), testEnv, createExecutionContext())
     expect(await health.json()).toEqual({ ok: true, name: 'airkino' })
@@ -1043,10 +1237,15 @@ describe('web playback and Jellyfin clients', () => {
     // Order the two plays explicitly: the film first, the episode last.
     await env.DB.prepare(
       `UPDATE jf_user_playback SET last_played_at = CASE
-         WHEN position_ticks = ? THEN '2026-12-01T10:00:00.000Z' ELSE '2026-12-01T21:00:00.000Z' END
+         WHEN position_ticks = ? THEN ? ELSE ? END
        WHERE user_id = ?`,
     )
-      .bind(46 * TICKS_PER_MINUTE, userId)
+      .bind(
+        46 * TICKS_PER_MINUTE,
+        Date.parse('2026-12-01T10:00:00.000Z'),
+        Date.parse('2026-12-01T21:00:00.000Z'),
+        userId,
+      )
       .run()
     const list = async () => {
       const res = await apiFetch('/api/playback/continue-watching', { cookie })

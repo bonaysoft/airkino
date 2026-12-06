@@ -1,6 +1,6 @@
 import { applyD1Migrations, env } from 'cloudflare:test'
-import { createStoragesRepo } from '@server/adapters/repos/storages'
 import { createDb } from '@server/db/client'
+import { createStoragesRepo } from '@server/modules/storage/repos/storages'
 import { expect, it } from 'vitest'
 
 const FIRST_SHARED_MIGRATION = '20261201024409_keep_earliest_default_storage.sql'
