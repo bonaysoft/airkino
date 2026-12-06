@@ -1,7 +1,15 @@
 import { problem, requireAdminMiddleware } from '@server/kernel/http'
-import { getEditionSummary } from '@server/usecases/editions'
-import { getLicense, startClaim, syncLicense } from '@server/usecases/license'
-import { CloudRefusedError, CloudUnauthorizedError, CloudUnavailableError } from '@server/usecases/ports'
+import {
+  CloudRefusedError,
+  CloudUnauthorizedError,
+  CloudUnavailableError,
+  getEditionSummary,
+  getLicense,
+  startClaim,
+  syncLicense,
+} from '@server/modules/platform'
+import { hostedDownloads } from '@server/usecases/downloaders'
+import { editionUsage } from '@server/usecases/limit-usage'
 import type { Context, Hono } from 'hono'
 import type { AppEnv } from './context'
 
@@ -14,12 +22,12 @@ export function registerLicenseRoutes(routes: Hono<AppEnv>) {
 
   routes.get('/edition', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(await getEditionSummary(c.get('deps')))
+    return c.json(await getEditionSummary(c.get('deps'), editionUsage(c.get('deps'))))
   })
 
   routes.post('/license/syncs', requireAdminMiddleware, async (c) => {
     try {
-      const license = await syncLicense(c.get('deps'))
+      const license = await syncLicense(c.get('deps'), hostedDownloads(c.get('deps')))
       c.header('Content-Location', `${new URL(c.req.url).origin}/api/license`)
       c.header('Cache-Control', 'private, no-store')
       return c.json(license)
@@ -30,7 +38,7 @@ export function registerLicenseRoutes(routes: Hono<AppEnv>) {
 
   routes.post('/license/claims', requireAdminMiddleware, async (c) => {
     try {
-      const claim = await startClaim(c.get('deps'))
+      const claim = await startClaim(c.get('deps'), hostedDownloads(c.get('deps')))
       c.header('Cache-Control', 'private, no-store')
       return c.json(claim, 201)
     } catch (error) {

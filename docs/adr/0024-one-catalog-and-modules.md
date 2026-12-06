@@ -26,19 +26,19 @@ The owner decided on 2026-12-05 that the catalog belongs in airfin-core, which m
 7. **A subscription is a member's standing instruction over a source of works**: an artist, an author, a series, an outside list, a synced playlist or a connected account's list. It marks, tells or requests, and `subscription_items` records each work it has handled. One check serves all of them.
 8. **Each mechanism has one table.** `site_settings` holds the site's settings and `user_settings` a member's. `jobs` holds every queued or leased run with its retry state, and `leases` every short claim on a key.
 9. **A media kind is one strategy.** Video, music and book each implement the same interface: parse a key, read the item's card and children, plan a search, lay out an archive, place a file. Use cases call the interface and do not branch on the kind.
-10. **The server is cut into modules.** Each owns its tables and keeps the four layers inside it, exposes one interface, and is imported only through that. dependency-cruiser enforces the directions, and `ports.ts`, `shared/types.ts` and `openapi.ts` are split along the same lines.
+10. **The server is cut into modules.** Each owns its tables and keeps the four layers inside it, exposes one interface, and is imported only through that. A module imports only the modules above it in the table below, which dependency-cruiser enforces, and `ports.ts`, `shared/types.ts` and `openapi.ts` are split along the same lines. Notifications sits right after identity because downloads, requests, storage scans and subscription checks all send them, and it needs only the settings and the members; its callers pass in what a message reports, such as a storage's usage. The edition and the license belong to platform because every module checks them; what a limit counts and the hosted downloader a license sync provisions belong to later modules, so the caller passes them to platform.
 
 | Module | Is for | Own tables |
 | --- | --- | --- |
-| platform | settings, jobs, leases, secrets, the queue | `site_settings`, `jobs`, `leases` |
+| platform | settings, jobs, leases, secrets, the queue, the edition and the license synced from the cloud | `site_settings`, `jobs`, `leases` |
 | identity | accounts, members, client credentials, member settings | the five Better Auth tables, `sign_in_lockouts`, `app_passwords`, `app_password_sessions`, `user_settings` |
+| notifications | channels and deliveries | `notification_channels`, `notification_deliveries` |
 | metadata | the AirMeta gateway and the outside sources an administrator sees | `metadata_sources` |
 | storage | storage backends and opening a stored file | `storages` |
 | library | items, files, member state, lists, scans, subtitles, annotations; the only module that touches `jf_` tables | `unidentified_files`, `fetched_subtitles`, `subtitle_searches`, `book_annotations`, `song_matches` |
 | acquisition | indexers, music sources, downloaders and nodes, downloads, uploads | `indexers`, `indexer_checks`, `music_sources`, `music_source_availability`, `release_searches`, `downloaders`, `downloader_nodes`, `downloader_join_codes`, `downloads`, `download_uploads`, `hosted_download_usage` |
 | requests | requests and their fulfilment | `requests` |
 | subscriptions | follows, lists, playlists' sync, connected accounts | `subscriptions`, `subscription_items`, `connectors`, `connector_login_attempts` |
-| notifications | channels and deliveries | `notification_channels`, `notification_deliveries` |
 | discovery | home, charts, search, calendar and work pages, composed from the others | none |
 
 ## Consequences

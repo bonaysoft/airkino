@@ -26,6 +26,7 @@ import { canConvertToWebVtt } from '@server/domain/subtitles'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceConflictError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
+import { assertProFeature, isPro } from '@server/modules/platform'
 import {
   SUBTITLE_SOURCE_IDS,
   type SubtitleCoverage,
@@ -37,7 +38,6 @@ import {
   type SubtitleSourcePatch,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { assertProFeature, isPro } from './editions'
 import { storedFilePlayback } from './library-files'
 import { imageUrl } from './library-titles'
 import {

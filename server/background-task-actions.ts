@@ -2,18 +2,18 @@ import { deliverDueNotifications } from '@server/modules/notifications'
 import { createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { purgeRemovedMembers } from './modules/identity'
-import { recoverJobs } from './modules/platform'
+import { recoverJobs, syncLicense } from './modules/platform'
 import type { TraceContext } from './observability/trace'
 import type { BackgroundTaskMode, BackgroundTaskStep } from './usecases/background-tasks'
 import { reconcileCollections } from './usecases/collections'
 import { syncEnabledConnectors } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import { rerouteQueuedDownloads } from './usecases/download-routing'
+import { hostedDownloads } from './usecases/downloaders'
 import { cancelLongPausedDownloads, recoverDownloadReconciliations } from './usecases/downloads'
 import { syncDueImportLists } from './usecases/import-lists'
 import { probeEnabledIndexers } from './usecases/indexers'
 import { backfillLibraryFiles } from './usecases/library-files'
-import { syncLicense } from './usecases/license'
 import { refreshLibraryMetadata } from './usecases/metadata'
 import { backfillMusicArtwork } from './usecases/music-files'
 import { matchMusicTracks } from './usecases/music-matching'
@@ -56,7 +56,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'recover-storage-scans': ({ deps }) => recoverJobs(deps, 'storage_scan'),
   'refresh-zpan-sessions': ({ deps, storageSecret }) => refreshZpanSessions(deps, storageSecret()),
   'refresh-library-metadata': ({ deps, storageSecret }) => refreshLibraryMetadata(deps, storageSecret()),
-  'sync-license': ({ deps }) => syncLicense(deps),
+  'sync-license': ({ deps }) => syncLicense(deps, hostedDownloads(deps)),
 }
 
 export function backgroundTaskAction(env: Env) {

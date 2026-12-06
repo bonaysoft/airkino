@@ -11,18 +11,21 @@
 
 /**
  * The server's modules (ADR 0024), in the order they may depend on each other: a module imports
- * only the modules before it in this list, and only through their index.ts.
+ * only the modules before it in this list, and only through their index.ts. notifications comes
+ * right after identity because downloads, requests, storage scans and subscription checks all
+ * send notifications, and it needs only the settings and the members. The edition rules and the
+ * license sync are in platform; what they count and the hosted downloader are passed in.
  */
 const MODULES = [
   'platform',
   'identity',
+  'notifications',
   'metadata',
   'storage',
   'library',
   'acquisition',
   'requests',
   'subscriptions',
-  'notifications',
   'discovery',
 ]
 

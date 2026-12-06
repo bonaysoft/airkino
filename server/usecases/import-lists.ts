@@ -6,7 +6,7 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
+import { assertWithinLimit, dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
 import {
   type ImportListRef,
   isImdbLink,
@@ -21,7 +21,7 @@ import type {
   ImportPolicy,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { assertWithinLimit } from './editions'
+import { editionUsage } from './limit-usage'
 import { checkSubscription } from './subscription-check'
 import { listKey, parseListKey } from './subscription-sources'
 
@@ -55,7 +55,7 @@ export async function addImportList(deps: Deps, userId: string, input: ImportLis
   const ref = parseImportListUrl(input.url)
   if (!ref) throw new ImportListUrlError(isImdbLink(input.url) ? 'imdb' : 'unsupported')
   // Community syncs one list link across the library (ADR 0010).
-  await assertWithinLimit(deps, 'listLinks')
+  await assertWithinLimit(deps, 'listLinks', editionUsage(deps))
   const now = Date.now()
   const record = await deps.subscriptionsRepo.create({
     id: generateUuidV7(now),
