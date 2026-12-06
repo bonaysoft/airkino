@@ -34,7 +34,7 @@ function fixture(cooldown: MetadataCooldownGate = idle) {
 it('lists both schedules for a shared task with its latest runs', async () => {
   const { deps, handlers, task } = fixture()
   const now = Date.UTC(2026, 11, 4, 7, 10)
-  expect(await listBackgroundTasks(deps, now)).toHaveLength(13)
+  expect(await listBackgroundTasks(deps, now)).toHaveLength(12)
   expect(await task('rebuild-collections', now)).toEqual({
     id: 'rebuild-collections',
     area: 'library',
@@ -205,7 +205,6 @@ const METADATA_STEPS = [
   'match-music',
   'check-subscriptions',
   'sync-connectors',
-  'sync-import-lists',
   'backfill-library-files',
   'backfill-music-artwork',
   'refresh-library-metadata',
@@ -227,9 +226,9 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     expect(airMetaReads).toEqual([])
     // Work that does not read AirMeta goes on.
     expect(execute).toHaveBeenCalledWith('probe-indexers', 'frequent', expect.any(Object))
-    expect(execute).toHaveBeenCalledWith('recover-connector-syncs', 'maintenance', expect.any(Object))
+    expect(execute).toHaveBeenCalledWith('purge-expired-leases', 'maintenance', expect.any(Object))
     // A run that skipped steps waits for the cooldown to end, and holds its task until then.
-    for (const taskId of ['refresh-library-metadata', 'sync-external-libraries', 'match-music']) {
+    for (const taskId of ['refresh-library-metadata', 'check-subscriptions', 'match-music']) {
       expect((await task(taskId, now))?.run).toMatchObject({ status: 'deferred', failure: null, finishedAt: null })
       expect(await queueBackgroundTask(deps, taskId, now)).toEqual({ kind: 'busy' })
     }

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c58132b8-d28f-40e8-8f09-519181b82855",
+  "id": "05fb04eb-5316-4043-aeb3-0fbd0f1b6d46",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "accounts": {
@@ -3729,7 +3729,7 @@
       "checkConstraints": {
         "jobs_kind_check": {
           "name": "jobs_kind_check",
-          "value": "\"jobs\".\"kind\" IN ('background_task', 'connector_sync', 'import_list_sync', 'storage_scan')"
+          "value": "\"jobs\".\"kind\" IN ('background_task', 'subscription_check', 'storage_scan')"
         },
         "jobs_status_check": {
           "name": "jobs_status_check",

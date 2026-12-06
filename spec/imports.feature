@@ -15,6 +15,13 @@ Feature: Imports
     When new entries appear
     Then only the new entries are looked up
 
+  @imports/pending-matches @usecase
+  Scenario: Films still being matched are counted and looked up again soon
+    Given a followed list some of whose films AirMeta is still matching
+    When it syncs
+    Then the films already matched are saved, and the result says how many are still being matched
+    And the list is checked again within the hour, asking only about those films
+
   @imports/trakt-sync @api
   Scenario: Connecting Trakt brings its watchlist, lists and history into the library
     Given an instance with a Trakt app

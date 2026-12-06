@@ -20,7 +20,7 @@ import type {
 import { getBookAuthor } from './book-authors'
 import type { Deps } from './deps'
 import { titleCard } from './item-cards'
-import { followedSeriesItem, refreshTitleSoon } from './item-refresh'
+import { followedSeriesItem, followSeries } from './item-refresh'
 import { getMusicArtistPage } from './music-artist'
 
 /** The follow cannot be made as asked: not a followable subject, or a setting it does not take. */
@@ -120,7 +120,6 @@ export async function followSubject(
     createdAt: now,
     updatedAt: now,
   })
-  if (subject === 'series') refreshTitleSoon(deps, subjectKey)
   return (await toSubscriptions(deps, [record]))[0] as Subscription
 }
 
@@ -131,8 +130,8 @@ async function subjectItem(
   subjectKey: string,
   language?: string,
 ): Promise<string> {
-  // A followed series is an item, whose episodes the card refresher records for the calendar.
-  if (subject === 'series') return followedSeriesItem(deps, subjectKey)
+  // A followed series is an item, whose episodes are recorded for the calendar.
+  if (subject === 'series') return followSeries(deps, subjectKey)
   let key: CatalogKey
   let card: () => Promise<{ title: string; imageUrl: string | null }>
   if (subject === 'artist') {

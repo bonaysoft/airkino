@@ -529,7 +529,7 @@ CREATE TABLE `jobs` (
 	`updated_at` integer NOT NULL,
 	`deleted_at` integer,
 	FOREIGN KEY (`requested_by_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null,
-	CONSTRAINT "jobs_kind_check" CHECK("jobs"."kind" IN ('background_task', 'connector_sync', 'import_list_sync', 'storage_scan')),
+	CONSTRAINT "jobs_kind_check" CHECK("jobs"."kind" IN ('background_task', 'subscription_check', 'storage_scan')),
 	CONSTRAINT "jobs_status_check" CHECK("jobs"."status" IN ('queued', 'running', 'succeeded', 'failed'))
 );
 --> statement-breakpoint

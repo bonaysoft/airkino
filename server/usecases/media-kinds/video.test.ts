@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from '../deps'
 import { videoSearchPlan } from '../video-release-search'
 import { requestedItem } from './index'
-import { videoKind } from './video'
+import { describeNewSeries, videoKind } from './video'
 
 vi.mock('../video-release-search', () => ({ videoSearchPlan: vi.fn() }))
 
@@ -302,5 +302,24 @@ describe('video requests', () => {
     expect(await libraryCatalog.holdsItems([id])).toEqual([false])
     await libraryCatalog.hold(episodeKey(95396, 2, 3))
     expect(await libraryCatalog.holdsItems([id])).toEqual([true])
+  })
+  it('makes a series it does not know from one read of its card, and its episodes when asked [spec: series/follow-new-seasons]', async () => {
+    const { deps, libraryCatalog, details } = requestDeps()
+    const schedule = vi.fn(async () => ({
+      title: 'Severance',
+      posterUrl: null,
+      animation: false,
+      releases: [],
+      externalIds: null,
+      episodes: [{ date: '2025-01-17', seasonNumber: 2, episodeNumber: 1, episodeTitle: null, seasonFinale: false }],
+    }))
+    Object.assign(deps.mediaProvider, { schedule })
+    const series = await describeNewSeries(deps, 95396)
+    expect(details).toHaveBeenCalledTimes(1)
+    expect(schedule).not.toHaveBeenCalled()
+    expect(await libraryCatalog.find(seriesKey(95396))).toBe(series.itemId)
+    await series.recordEpisodes()
+    expect(schedule).toHaveBeenCalledTimes(1)
+    expect(await libraryCatalog.find(episodeKey(95396, 2, 1))).not.toBeNull()
   })
 })

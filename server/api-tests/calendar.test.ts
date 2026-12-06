@@ -7,6 +7,7 @@ import { generateUuidV7 } from '@server/domain/uuidv7'
 import { movieKey } from '@server/modules/library'
 import { subscriptionRecord } from '@server/modules/subscriptions'
 import { refreshItemCards } from '@server/usecases/item-refresh'
+import { followSubject } from '@server/usecases/subscriptions'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileVideo, markTitle, testLibrary } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -173,6 +174,43 @@ describe('library calendar', () => {
     })
     const january = await request('/api/library/calendar-entries?from=2027-01-01&to=2027-01-31', { cookie: bob })
     expect(await january.json()).toMatchObject({ items: [{ id: 'tmdb:tv:1399:s2e5' }] })
+  })
+
+  it('reads a series a member starts following once, card and episodes, and shows its episodes [spec: series/follow-new-seasons]', async () => {
+    const cookie = await signIn('calendar-follower', 'user')
+    await addTmdbSource()
+    const base = createDeps(env)
+    const details = vi.fn(
+      async (_source: unknown, kind: string) =>
+        ({ kind, title: 'Gamma Series', status: 'Returning Series', rating: null, ids: {} }) as never,
+    )
+    const schedule = vi.fn(async () => ({
+      title: 'Gamma Series',
+      posterUrl: null,
+      animation: false,
+      releases: [],
+      externalIds: null,
+      episodes: [{ date: '2026-12-09', seasonNumber: 1, episodeNumber: 2, episodeTitle: 'Two', seasonFinale: false }],
+    }))
+    const deferred: Array<() => Promise<void>> = []
+    const deps = {
+      ...base,
+      defer: (task: () => Promise<void>) => deferred.push(task),
+      mediaProvider: {
+        ...base.mediaProvider,
+        details,
+        titleFacts: async () => ({ collectionId: null }) as never,
+        schedule,
+      },
+    } as typeof base
+    await followSubject(deps, 'calendar-follower', 'tmdb:tv:1401', {})
+    for (const task of deferred) await task()
+
+    expect(details).toHaveBeenCalledTimes(1)
+    expect(schedule).toHaveBeenCalledTimes(1)
+    expect(await (await request(DECEMBER, { cookie })).json()).toMatchObject({
+      items: [{ id: 'tmdb:tv:1401:s1e2', title: 'Gamma Series', status: 'following' }],
+    })
   })
 
   it('shows each kind of a saved film release on its date [spec: calendar/release-types]', async () => {

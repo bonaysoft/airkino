@@ -212,20 +212,20 @@ describe('imports', () => {
     const readJob = async () => (await api(`/api/connector-sync-jobs/${id}`, member)).json()
 
     const subjects = ['9301', '9302', '9303']
-    expect(await drain('connector_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     expect(matches).toEqual([subjects])
     expect(await readJob()).toMatchObject({ status: 'queued', error: null })
     expect((await libraryStates(member)).size).toBe(0)
 
     // While AirMeta's Retry-After holds, the job waits without asking it again.
-    expect(await drain('connector_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     expect(matches).toEqual([subjects])
     expect(await readJob()).toMatchObject({ status: 'queued' })
 
     busy = false
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 46_000)
     try {
-      expect(await drain('connector_sync')).toBe(1)
+      expect(await drain('subscription_check')).toBe(1)
     } finally {
       clock.mockRestore()
     }
@@ -246,7 +246,7 @@ describe('imports', () => {
     expect(again.status).toBe(201)
     const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000)
     try {
-      expect(await drain('connector_sync')).toBe(1)
+      expect(await drain('subscription_check')).toBe(1)
     } finally {
       later.mockRestore()
     }
@@ -313,7 +313,7 @@ describe('imports', () => {
       body: JSON.stringify({ requestPolicy: 'request' }),
     })
     expect(patched.status).toBe(200)
-    expect(await drain('connector_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
 
     const states = await libraryStates(member)
     expect(states.get('tmdb:movie:9101')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
@@ -366,7 +366,7 @@ describe('imports', () => {
     })
     expect(again.status).toBe(409)
 
-    expect(await drain('import_list_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     const lists = (await (await api('/api/import-lists', member)).json()) as {
       items: Array<Record<string, unknown>>
     }
@@ -380,7 +380,7 @@ describe('imports', () => {
         itemCount: 2,
         inLibraryCount: 0,
         lastError: null,
-        lastResult: { scanned: 2, added: 2, requested: 2, unmatched: 0 },
+        lastResult: { scanned: 2, added: 2, requested: 2, unmatched: 0, pending: 0 },
       }),
     ])
     expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201', 'tmdb:movie:9202'])
@@ -395,7 +395,7 @@ describe('imports', () => {
     expect(await patched.json()).toMatchObject({ frequency: 'weekly', policy: 'save' })
     const synced = await api(`/api/import-lists/${list.id}/syncs`, member, { method: 'POST' })
     expect(synced.status).toBe(202)
-    expect(await drain('import_list_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     expect(await requestedKeys(member)).toHaveLength(2)
 
     expect((await api(`/api/import-lists/${list.id}`, admin, { method: 'DELETE' })).status).toBe(404)

@@ -30811,7 +30811,8 @@
               "imported",
               "saved",
               "watched",
-              "unmatched"
+              "unmatched",
+              "pending"
             ],
             "properties": {
               "capability": {
@@ -30832,6 +30833,10 @@
               },
               "unmatched": {
                 "type": "integer"
+              },
+              "pending": {
+                "type": "integer",
+                "description": "Films AirMeta is still matching; the account is read again within the hour."
               },
               "requested": {
                 "type": "integer"
@@ -31297,7 +31302,8 @@
                   "scanned",
                   "added",
                   "requested",
-                  "unmatched"
+                  "unmatched",
+                  "pending"
                 ],
                 "properties": {
                   "scanned": {
@@ -31311,6 +31317,10 @@
                   },
                   "unmatched": {
                     "type": "integer"
+                  },
+                  "pending": {
+                    "type": "integer",
+                    "description": "Films AirMeta is still matching; the list is synced again within the hour."
                   }
                 }
               },

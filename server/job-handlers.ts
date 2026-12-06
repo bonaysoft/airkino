@@ -19,8 +19,12 @@ export function jobHandlers(env: Env, deps: Deps, trace?: TraceContext): JobHand
   const cooldown = metadataCooldownGate(deps)
   return {
     background_task: backgroundTaskHandler(backgroundTaskAction(env), cooldown, trace),
-    connector_sync: whileMetadataIdle(cooldown, (job) => runConnectorSyncJob(deps, env, job)),
-    import_list_sync: whileMetadataIdle(cooldown, (job) => runImportListSyncJob(deps, env, job)),
+    // A member's connector sync names its connector; a due or asked-for list or account, its subscription.
+    subscription_check: whileMetadataIdle(cooldown, (job) =>
+      'connectorId' in (job.payload as object)
+        ? runConnectorSyncJob(deps, env, job)
+        : runImportListSyncJob(deps, env, job),
+    ),
     storage_scan: whileMetadataIdle(cooldown, async (job) => {
       const outcome = await runStorageScanJob(deps, storageCredentialsSecret(env), job)
       // A finished scan can bring whole film series at once.

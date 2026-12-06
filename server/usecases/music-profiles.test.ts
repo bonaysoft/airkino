@@ -153,7 +153,7 @@ describe('music profiles [spec: imports/music-profile-link]', () => {
     })
     expect(f.enqueue).toHaveBeenCalledOnce()
     expect(f.jobsRepo.rows.get(f.enqueue.mock.calls[0][0])).toMatchObject({
-      kind: 'connector_sync',
+      kind: 'subscription_check',
       status: 'queued',
       payload: { userId: 'user-1', connectorId: 'connector-1' },
     })

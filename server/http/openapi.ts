@@ -2481,7 +2481,7 @@ function schemas() {
         {
           type: 'object',
           additionalProperties: false,
-          required: ['capability', 'scanned', 'imported', 'saved', 'watched', 'unmatched'],
+          required: ['capability', 'scanned', 'imported', 'saved', 'watched', 'unmatched', 'pending'],
           properties: {
             capability: { type: 'string', const: 'library.import' },
             scanned: { type: 'integer' },
@@ -2489,6 +2489,10 @@ function schemas() {
             saved: { type: 'integer' },
             watched: { type: 'integer' },
             unmatched: { type: 'integer' },
+            pending: {
+              type: 'integer',
+              description: 'Films AirMeta is still matching; the account is read again within the hour.',
+            },
             requested: { type: 'integer' },
           },
         },
@@ -2679,12 +2683,16 @@ function schemas() {
             {
               type: 'object',
               additionalProperties: false,
-              required: ['scanned', 'added', 'requested', 'unmatched'],
+              required: ['scanned', 'added', 'requested', 'unmatched', 'pending'],
               properties: {
                 scanned: { type: 'integer' },
                 added: { type: 'integer' },
                 requested: { type: 'integer' },
                 unmatched: { type: 'integer' },
+                pending: {
+                  type: 'integer',
+                  description: 'Films AirMeta is still matching; the list is synced again within the hour.',
+                },
               },
             },
             { type: 'null' },

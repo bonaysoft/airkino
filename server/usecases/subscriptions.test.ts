@@ -24,9 +24,9 @@ vi.mock('@server/modules/metadata', async (original) => ({
 vi.mock('./item-cards', () => ({
   titleCard: vi.fn(async () => ({ title: 'Severance', posterUrl: 'https://img.test/severance.jpg' })),
 }))
-// Following a series makes its item with its card, as videoKind.itemOf does.
+// Following a series makes its item with its card and records its episodes, as followSeries does.
 const seriesItem = vi.hoisted(() => ({
-  followedSeriesItem: vi.fn(async (deps: Deps, _subjectKey: string) => {
+  followSeries: vi.fn(async (deps: Deps, _subjectKey: string) => {
     const ids = await deps.libraryCatalog.describe({
       collection: 'tvshows',
       items: [
@@ -38,7 +38,7 @@ const seriesItem = vi.hoisted(() => ({
     })
     return ids.at(-1) as string
   }),
-  refreshTitleSoon: vi.fn(),
+  followedSeriesItem: vi.fn(),
 }))
 vi.mock('./item-refresh', () => seriesItem)
 const artistPage = vi.hoisted(() =>
@@ -151,8 +151,7 @@ describe('following', () => {
 
   it('follows a series by its show [spec: series/follow-new-seasons]', async () => {
     const { deps, seasons } = setup()
-    seriesItem.followedSeriesItem.mockClear()
-    seriesItem.refreshTitleSoon.mockClear()
+    seriesItem.followSeries.mockClear()
     await expect(followSubject(deps, 'alice', SERIES, { mode: 'auto' }, 'en', NOW)).resolves.toMatchObject({
       subject: 'series',
       mode: 'auto',
@@ -160,9 +159,8 @@ describe('following', () => {
       title: 'Severance',
       imageUrl: 'https://img.test/severance.jpg',
     })
-    // The series is an item, read again soon so that the calendar has its episodes.
-    expect(seriesItem.followedSeriesItem).toHaveBeenCalledWith(deps, SERIES)
-    expect(seriesItem.refreshTitleSoon).toHaveBeenCalledWith(deps, SERIES)
+    // The series is an item, with the episodes the calendar shows.
+    expect(seriesItem.followSeries).toHaveBeenCalledWith(deps, SERIES)
     expect(airedSeasons((await seasons()) as MediaSeasonSummary[], NOW)).toEqual([1, 2])
     expect(airedSeasons([], NOW)).toEqual([])
     await expect(readSeries(deps, 'tmdb:movie:1')).rejects.toBeInstanceOf(SubscriptionInvalidError)

@@ -316,7 +316,15 @@ describe('Settings › Imports', () => {
     enabled: true,
     lastSyncedAt: now,
     lastError: null,
-    lastResult: null,
+    lastResult: {
+      capability: 'library.import',
+      scanned: 540,
+      imported: 0,
+      saved: 0,
+      watched: 0,
+      unmatched: 0,
+      pending: 1,
+    },
     requestPolicy: 'save',
     imported: { saved: 128, watched: 412 },
     createdAt: now,
@@ -333,7 +341,7 @@ describe('Settings › Imports', () => {
     inLibraryCount: 61,
     lastSyncedAt: now,
     lastError: null,
-    lastResult: null,
+    lastResult: { scanned: 100, added: 0, requested: 0, unmatched: 0, pending: 4 },
     createdAt: now,
     updatedAt: now,
   }
@@ -392,9 +400,17 @@ describe('Settings › Imports', () => {
     const imports = (await screen.findByRole('heading', { level: 2, name: 'Imports' })).closest(
       'section',
     ) as HTMLElement
-    expect(await within(imports).findByText(/128 wanted · 412 watched/)).toBeInTheDocument()
+    expect(
+      await within(imports).findByText(
+        /128 wanted · 412 watched · 1 film still being matched, read again within the hour/,
+      ),
+    ).toBeInTheDocument()
     expect(within(imports).getByText('Letterboxd · Best of the 2020s')).toBeInTheDocument()
-    expect(within(imports).getByText(/Synced daily · 61 in the library/)).toBeInTheDocument()
+    expect(
+      within(imports).getByText(
+        /Synced daily · 61 in the library · 4 films still being matched, read again within the hour/,
+      ),
+    ).toBeInTheDocument()
     expect(within(imports).getByText('New titles: Request')).toBeInTheDocument()
     expect(within(imports).getByText('Trakt', { selector: 'b.block' })).toBeInTheDocument()
     expect(within(imports).getByText('List links')).toBeInTheDocument()

@@ -31,6 +31,11 @@ import {
 
 /** A source that could not be read is tried again this soon. */
 export const RETRY_MS = 60 * 60 * 1000
+/**
+ * A list or account with films AirMeta is still matching is read again this soon, which the
+ * half-hourly check picks up within the hour.
+ */
+const PENDING_MS = 20 * 60 * 1000
 /** How many followed subjects one scheduled check reads; the rest wait for the next run. */
 const CHECK_LIMIT = 50
 
@@ -141,6 +146,7 @@ async function checkOne(
     watched: 0,
     requested: 0,
     unmatched: read.unmatched,
+    pending: read.pending ?? 0,
     held: 0,
     more: false,
   }
@@ -206,10 +212,11 @@ async function checkOne(
     )
   }
   outcome.held = (await deps.libraryCatalog.holdsItems(works.map((work) => work.itemId))).filter(Boolean).length
+  const next = reader.nextCheckAt(subscription, now, outcome.more)
   await deps.subscriptionsRepo.recordCheck(subscription.id, {
     added: subscription.action === 'notify' ? fresh.length : 0,
     checkedAt: now,
-    nextCheckAt: reader.nextCheckAt(subscription, now, outcome.more),
+    nextCheckAt: outcome.pending > 0 ? Math.min(next ?? Number.POSITIVE_INFINITY, now + PENDING_MS) : next,
     result: {
       scanned: outcome.scanned,
       added: outcome.added,
@@ -217,6 +224,7 @@ async function checkOne(
       watched: outcome.watched,
       requested: outcome.requested,
       unmatched: outcome.unmatched,
+      pending: outcome.pending,
       held: outcome.held,
     },
     error: null,

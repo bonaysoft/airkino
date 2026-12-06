@@ -451,10 +451,6 @@ const resources = {
           name: '搜索缺失字幕',
           description: '为需要字幕的影视文件查找字幕，并把找到的字幕加到播放器。',
         },
-        'sync-external-libraries': {
-          name: '同步外部收藏',
-          description: '同步已连接的收藏账号，并安排到期的导入列表同步。',
-        },
         'repair-library-index': {
           name: '修复媒体库索引',
           description: '补齐影视、音乐和图书的文件记录，并继续中断的存储扫描。',
@@ -468,8 +464,9 @@ const resources = {
           description: '更新电影系列和智能合集，让新入库的影片出现在对应合集里。',
         },
         'check-subscriptions': {
-          name: '检查关注和追更',
-          description: '每天读一次关注的艺人、作者和追更的剧集，有新作时通知关注的人或替他们请求。',
+          name: '检查关注和订阅',
+          description:
+            '读关注的艺人、作者、追更的剧集、关注的片单、连接的账号和同步的歌单，有新作时标记、通知或替成员请求。',
         },
         'match-music': {
           name: '匹配歌单歌曲',
@@ -2551,6 +2548,7 @@ const resources = {
       importConnectedAs: '已连接 {{name}}',
       importWantedCount: '想看 {{count}}',
       importWatchedCount: '看过 {{count}}',
+      importMatching_other: '{{count}} 部还在匹配，一小时内再读',
       importSyncedAgo: '{{when}}同步',
       importNeverSynced: '等待第一次同步',
       importReconnectNeeded: '登录已失效，请重新连接',
@@ -3079,10 +3077,6 @@ const resources = {
           name: 'Find missing subtitles',
           description: 'Looks for subtitles for eligible videos and makes matches available in the player.',
         },
-        'sync-external-libraries': {
-          name: 'Sync external collections',
-          description: 'Syncs connected accounts and queues imports for lists that are due.',
-        },
         'repair-library-index': {
           name: 'Repair the library index',
           description: 'Fills missing film, music and book file records and resumes interrupted storage scans.',
@@ -3097,9 +3091,9 @@ const resources = {
           description: 'Updates film series and smart collections so newly added titles appear in the right places.',
         },
         'check-subscriptions': {
-          name: 'Check follows',
+          name: 'Check follows and subscriptions',
           description:
-            'Reads each followed artist, author and series once a day and tells its followers of new works or requests them.',
+            'Reads followed artists, authors and series, followed lists, connected accounts and synced playlists, and marks, tells of or requests their new works.',
         },
         'match-music': {
           name: 'Match playlist songs',
@@ -5291,6 +5285,8 @@ const resources = {
       importConnectedAs: 'Connected as {{name}}',
       importWantedCount: '{{count}} wanted',
       importWatchedCount: '{{count}} watched',
+      importMatching_one: '{{count}} film still being matched, read again within the hour',
+      importMatching_other: '{{count}} films still being matched, read again within the hour',
       importSyncedAgo: 'synced {{when}}',
       importNeverSynced: 'waiting for the first sync',
       importReconnectNeeded: 'Signed out. Connect again.',

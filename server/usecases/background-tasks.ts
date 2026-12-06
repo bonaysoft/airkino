@@ -45,11 +45,16 @@ const tasks = {
     canRunManually: true,
     frequent: ['search-subtitles'],
   },
-  // Followed artists, authors and series are read daily; a frequent pass reads only those due (ADR 0022).
+  // Every subscription, in one task (ADR 0024). A frequent pass reads the follows that are due
+  // (daily) and queues the lists due by their frequency; the maintenance pass syncs every
+  // connected account and its playlists, and takes over checks a worker left.
   'check-subscriptions': {
     area: 'discovery',
     canRunManually: true,
     frequent: ['check-subscriptions'],
+    maintenance: ['recover-subscription-checks', 'sync-connectors'],
+    // The six-hourly sync runs even while a frequent pass is busy or waits out AirMeta.
+    maintenanceRunKey: 'check-subscriptions:sync',
   },
   'deliver-notifications': {
     area: 'system',
@@ -73,11 +78,6 @@ const tasks = {
     maintenance: ['recover-download-reconciliations'],
     // At the six-hour boundary the recovery pass must run even if the frequent pass is busy.
     maintenanceRunKey: 'maintain-download-queue:recovery',
-  },
-  'sync-external-libraries': {
-    area: 'library',
-    canRunManually: true,
-    maintenance: ['recover-connector-syncs', 'sync-connectors', 'sync-import-lists'],
   },
   'repair-library-index': {
     area: 'library',
@@ -117,7 +117,6 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'match-music',
   'check-subscriptions',
   'sync-connectors',
-  'sync-import-lists',
   'backfill-library-files',
   'backfill-music-artwork',
   'refresh-library-metadata',

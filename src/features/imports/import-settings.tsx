@@ -146,6 +146,11 @@ function useConnectorActions(connector: ConnectorSummary | null, onChanged: () =
   return { buttons, setPolicy: (value: ImportPolicy) => policy.mutate(value), policyPending: policy.isPending }
 }
 
+/** Films of the account's last sync AirMeta was still matching. */
+function pendingMatches(connector: ConnectorSummary): number {
+  return connector.lastResult?.capability === 'library.import' ? connector.lastResult.pending : 0
+}
+
 /** "Connected · 128 wanted · 412 watched · synced 2 hours ago". */
 function FilmConnectorStatus({ connector, name }: { connector: ConnectorSummary; name?: string }) {
   const { t, i18n } = useTranslation()
@@ -154,6 +159,7 @@ function FilmConnectorStatus({ connector, name }: { connector: ConnectorSummary;
     name ? t('importConnectedAs', { name }) : t('importConnected'),
     t('importWantedCount', { count: connector.imported?.saved ?? 0 }),
     t('importWatchedCount', { count: connector.imported?.watched ?? 0 }),
+    ...(pendingMatches(connector) > 0 ? [t('importMatching', { count: pendingMatches(connector) })] : []),
     connector.lastSyncedAt
       ? t('importSyncedAgo', { when: fromNow(connector.lastSyncedAt, i18n.language) })
       : t('importNeverSynced'),
@@ -674,7 +680,11 @@ function ImportListRow({ list }: { list: ImportListSummary }) {
   const status = list.lastError
     ? null
     : list.lastSyncedAt
-      ? [t(`listFrequency_${list.frequency}`), t('listInLibrary', { count: list.inLibraryCount })].join(' · ')
+      ? [
+          t(`listFrequency_${list.frequency}`),
+          t('listInLibrary', { count: list.inLibraryCount }),
+          ...(list.lastResult?.pending ? [t('importMatching', { count: list.lastResult.pending })] : []),
+        ].join(' · ')
       : t('listSyncing')
   return (
     <Row title={`${PROVIDER_NAMES[list.provider]} · ${list.title}`} actions={<ListSettingsDialog list={list} />}>

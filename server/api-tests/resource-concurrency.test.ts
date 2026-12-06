@@ -17,7 +17,7 @@ it('recovers an expired connector sync lease and rejects stale completion', asyn
   const send = vi.fn(async () => undefined)
   const deps = { jobsRepo: repo, jobQueue: { send } }
   const input = {
-    kind: 'connector_sync' as const,
+    kind: 'subscription_check' as const,
     dedupeKey: `${userId}:connector-sync-once`,
     payload: { userId, connectorId, requestHash: 'request-hash' },
     requestedByUserId: userId,
@@ -27,7 +27,7 @@ it('recovers an expired connector sync lease and rejects stale completion', asyn
   expect(created).toBe(true)
   expect(await enqueueJob(deps, input, 0)).toMatchObject({ created: false, job: { id: job.id } })
   // A job whose first message was lost is woken again once it has waited long enough.
-  await expect(recoverJobs(deps, 'connector_sync', 11 * minute)).resolves.toBe(1)
+  await expect(recoverJobs(deps, 'subscription_check', 11 * minute)).resolves.toBe(1)
   expect(send).toHaveBeenCalledWith(job.id, undefined)
   expect(await repo.claim(job.id, 'expired-worker', 0, minute)).not.toBeNull()
   expect(await repo.claim(job.id, 'early-worker', minute / 2, 5 * minute)).toBeNull()
@@ -57,7 +57,7 @@ it('recovers an uncertain first queue delivery with the same durable job and one
     },
   } as never
   await expect(enqueueConnectorSync(deps, userId, connectorId, 'uncertain-delivery')).rejects.toThrow()
-  const queued = await latestJob({ jobsRepo: repo }, 'connector_sync', `${userId}:uncertain-delivery`)
+  const queued = await latestJob({ jobsRepo: repo }, 'subscription_check', `${userId}:uncertain-delivery`)
   const retried = await enqueueConnectorSync(deps, userId, connectorId, 'uncertain-delivery')
   expect(retried.id).toBe(queued?.id)
   const claims = await Promise.all([

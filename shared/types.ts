@@ -842,6 +842,8 @@ export interface LibraryImportSyncResult {
   saved: number
   watched: number
   unmatched: number
+  /** Films AirMeta is still matching; the account is read again within the hour. */
+  pending: number
   /** Requests started for new titles under the source's `request` policy (absent on older results). */
   requested?: number
 }
@@ -2108,6 +2110,8 @@ export interface SubscriptionCheckResult {
   requested: number
   /** Entries no work could be found for. */
   unmatched: number
+  /** Films AirMeta is still matching, or could not be asked about; checked again within the hour. */
+  pending: number
   /** Works the library holds, of those listed. */
   held: number
 }
@@ -3217,6 +3221,8 @@ export interface ImportListSyncResult {
   requested: number
   /** Titles no film or series could be found for. */
   unmatched: number
+  /** Films AirMeta is still matching; the list is synced again within the hour. */
+  pending: number
 }
 
 /** A public list a member follows; its titles are saved, and new ones handled by `policy`. */

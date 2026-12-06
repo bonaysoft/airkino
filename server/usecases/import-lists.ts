@@ -81,7 +81,7 @@ export async function addImportList(deps: Deps, userId: string, input: ImportLis
     updatedAt: now,
   })
   if (!record) throw new ResourceConflictError('You already follow this list.')
-  await queueImportListSync(deps, userId, record.id)
+  await queueSubscriptionCheck(deps, userId, record.id)
   return toSummary(record)
 }
 
@@ -112,48 +112,51 @@ export async function deleteImportList(deps: Deps, userId: string, id: string): 
 /** Queues a sync of the list now; returns the list as it stands. */
 export async function requestImportListSync(deps: Deps, userId: string, id: string): Promise<ImportListSummary> {
   const list = await ownList(deps, userId, id)
-  await queueImportListSync(deps, userId, id)
+  await queueSubscriptionCheck(deps, userId, id)
   return toSummary(list)
 }
 
-/** Queues the lists whose daily or weekly sync is due. */
+/**
+ * Queues the lists whose daily or weekly sync is due, and the connected accounts due again
+ * because AirMeta was still matching some of their films.
+ */
 export async function syncDueImportLists(deps: Deps, now = Date.now()): Promise<number> {
-  // An hour early, so a list synced at a cron run is due again at the same run a day or a week later.
-  const due = await deps.subscriptionsRepo.listDue(now + 60 * 60_000, 500, ['list'])
-  for (const list of due) await queueImportListSync(deps, list.userId, list.id)
+  const due = await deps.subscriptionsRepo.listDue(now, 500, ['list', 'account'])
+  for (const subscription of due) await queueSubscriptionCheck(deps, subscription.userId, subscription.id)
   return due.length
 }
 
-/** What a list sync job is told: whose list. */
-interface ImportListSyncPayload {
+/** What a subscription check job of one list or account is told: whose subscription. */
+export interface SubscriptionCheckPayload {
   userId: string
-  listId: string
+  subscriptionId: string
 }
 
-/** Queues a sync of the list, or wakes the one already waiting for it. */
-async function queueImportListSync(deps: Deps, userId: string, listId: string): Promise<void> {
-  const { job } = await enqueueJob<ImportListSyncPayload>(deps, {
-    kind: 'import_list_sync',
-    dedupeKey: listId,
-    payload: { userId, listId },
+/** Queues a check of the subscription, or wakes the one already waiting for it. */
+async function queueSubscriptionCheck(deps: Deps, userId: string, subscriptionId: string): Promise<void> {
+  const { job } = await enqueueJob<SubscriptionCheckPayload>(deps, {
+    kind: 'subscription_check',
+    dedupeKey: subscriptionId,
+    payload: { userId, subscriptionId },
     requestedByUserId: userId,
   })
   if (job.status === 'queued') await dispatchJob(deps, job)
 }
 
-/** Runs a list sync job: the list is checked once; films AirMeta is still matching come in at a later sync. */
+/** Runs a list's or account's check job; films AirMeta is still matching come in at a later check. */
 export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
-  const { userId, listId } = (job as Job<ImportListSyncPayload>).payload
-  await syncImportList(deps, env, userId, listId)
+  const { userId, subscriptionId } = (job as Job<SubscriptionCheckPayload>).payload
+  await syncImportList(deps, env, userId, subscriptionId)
   return { status: 'succeeded' }
 }
 
-/** Reads the list and applies it; a failure is recorded on the list. */
+/** Reads the list or account and applies it; a failure is recorded on its subscription. */
 export async function syncImportList(deps: Deps, env: Env, userId: string, id: string): Promise<void> {
-  const list = await deps.subscriptionsRepo.get(id)
-  if (!list || list.userId !== userId || list.source !== 'list') return
-  await checkSubscription(deps, env, list).catch((error) => {
-    // A failure is on the list already; AirMeta cooling down waits the job out.
+  const subscription = await deps.subscriptionsRepo.get(id)
+  if (!subscription || subscription.userId !== userId) return
+  if (subscription.source !== 'list' && subscription.source !== 'account') return
+  await checkSubscription(deps, env, subscription).catch((error) => {
+    // A failure is on the subscription already; AirMeta cooling down waits the job out.
     if (error instanceof MetadataBusyError) throw error
   })
 }
@@ -188,7 +191,13 @@ function toSummary(record: SubscriptionRecord): ImportListSummary {
     lastSyncedAt: iso(record.checkedAt),
     lastError: record.lastError,
     lastResult: result
-      ? { scanned: result.scanned, added: result.added, requested: result.requested, unmatched: result.unmatched }
+      ? {
+          scanned: result.scanned,
+          added: result.added,
+          requested: result.requested,
+          unmatched: result.unmatched,
+          pending: result.pending,
+        }
       : null,
     createdAt: new Date(record.createdAt).toISOString(),
     updatedAt: new Date(record.updatedAt).toISOString(),

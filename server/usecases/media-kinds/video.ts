@@ -559,6 +559,24 @@ const EPISODES_AFTER_DAYS = 120
 const DAY_MS = 86_400_000
 
 /**
+ * Makes the item of a series the catalog does not know from one read of its card, which counts as
+ * its refresh. Its episodes, which the calendar shows, are read by `recordEpisodes`, which it
+ * returns for the caller to run when it can.
+ */
+export async function describeNewSeries(
+  deps: Deps,
+  tmdbId: number,
+): Promise<{ itemId: string; recordEpisodes: () => Promise<void> }> {
+  const source = await resolveSourceTarget(deps, 'tmdb')
+  const read = await readTitle(deps, source, 'tv', tmdbId)
+  const ids = await deps.libraryCatalog.describe({
+    collection: 'tvshows',
+    items: [{ key: seriesKey(tmdbId), ...read, fresh: true }],
+  })
+  return { itemId: ids.at(-1) as string, recordEpisodes: () => recordEpisodes(deps, source, tmdbId, new Date()) }
+}
+
+/**
  * Records the episodes of a series that air around `now` as items with their air dates: one
  * schedule read, the episodes the catalog does not know created virtual, the others re-dated.
  */
