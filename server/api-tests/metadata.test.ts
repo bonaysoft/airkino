@@ -332,15 +332,19 @@ describe('Admin › Metadata', () => {
     }
     await env.DB.prepare('UPDATE jf_media_items SET refreshed_at = ?').bind(written).run()
 
-    const { libraryVideoItems } = testLibrary()
+    const { itemCards } = testLibrary()
+    // The series and its held episode, each by the series' TMDB id.
     const ours = (list: { key: CatalogKey }[]) =>
       list
-        .map(({ key }) => (key.type === 'Episode' ? Number(key.series.externalId) : null))
-        .filter((id) => id === 9101 || id === 9102)
-    const stale = await libraryVideoItems.listStale({ before: written - 28 * day, airingBefore: written + day }, 40)
-    expect(ours(stale)).toEqual([9101])
-    const all = await libraryVideoItems.listStale({ before: written + day, airingBefore: written + day }, 40)
-    expect(ours(all).sort()).toEqual([9101, 9102])
+        .map(({ key }) =>
+          key.type === 'Episode' ? `e${key.series.externalId}` : key.type === 'Series' ? `s${key.externalId}` : null,
+        )
+        .filter((id) => id?.endsWith('9101') || id?.endsWith('9102'))
+        .sort()
+    const stale = await itemCards.listDue({ before: written - 28 * day, airingBefore: written + day }, 40)
+    expect(ours(stale)).toEqual(['e9101', 's9101'])
+    const all = await itemCards.listDue({ before: written + day, airingBefore: written + day }, 40)
+    expect(ours(all)).toEqual(['e9101', 'e9102', 's9101', 's9102'])
   })
 })
 

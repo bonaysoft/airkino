@@ -1,6 +1,7 @@
 // Films and series: TMDB titles, filed as a Movie, or as an Episode under its Season under its
 // Series. A series file whose episode is unknown goes on its season, or on the series.
 
+import type { MediaSchedule } from '@server/domain/calendar'
 import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode, readEpisode } from '@server/domain/media-file'
 import { rankScanCandidates } from '@server/domain/scan-match'
 import {
@@ -15,7 +16,7 @@ import {
   PROVIDERS,
   seriesKey,
 } from '@server/modules/library'
-import { addonSources, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
+import { addonSources, noteMetadataBusy, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
 import { RequestItemInvalidError } from '@server/modules/requests'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { type FulfilmentRules, isUpgrade, type VideoTier } from '@shared/fulfilment-rules'
@@ -133,6 +134,29 @@ export const videoKind: MediaKind = {
     if (!media) throw new Error(`Not a film or series key: ${mediaKey}`)
     const placement = await placeTitle(deps, { ...media, seasonNumber: null, episodeNumber: null })
     return (await deps.libraryCatalog.describe(placement)).at(-1) as string
+  },
+
+  async refresh(deps, item) {
+    const source = await resolveSourceTarget(deps, 'tmdb')
+    const { key } = item
+    if (key.type === 'Movie') {
+      const tmdbId = Number(key.externalId)
+      await deps.libraryCatalog.refreshCard(key, (await readTitle(deps, source, 'movie', tmdbId)).card)
+      return
+    }
+    if (key.type === 'Series') {
+      const tmdbId = Number(key.externalId)
+      const { card } = await readTitle(deps, source, 'tv', tmdbId)
+      await recordEpisodes(deps, source, tmdbId, new Date())
+      await deps.libraryCatalog.refreshCard(key, card)
+      return
+    }
+    if (key.type === 'Episode') {
+      const tmdbId = Number(key.series.externalId)
+      const season = await deps.mediaProvider.season(source, tmdbId, key.seasonNumber)
+      const { card } = episodeNode(season, key.episodeNumber)
+      await deps.libraryCatalog.refreshCard(key, card ?? {})
+    }
   },
   requestedItem({ mediaKey, seasonNumber, bookFormat }) {
     const media = parseTmdbMediaKey(mediaKey)
@@ -331,13 +355,14 @@ export async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePla
   if (place.kind === 'movie') {
     const key = movieKey(place.tmdbId)
     if (await deps.libraryCatalog.knows(key)) return { collection: 'movies', items: [{ key }] }
-    return { collection: 'movies', items: [{ key, ...(await readTitle(deps, source, 'movie', place.tmdbId)) }] }
+    const read = await readTitle(deps, source, 'movie', place.tmdbId)
+    return { collection: 'movies', items: [{ key, ...read, fresh: true }] }
   }
   const series = seriesKey(place.tmdbId)
   const items: CatalogNode[] = [
     (await deps.libraryCatalog.knows(series))
       ? { key: series }
-      : { key: series, ...(await readTitle(deps, source, 'tv', place.tmdbId)) },
+      : { key: series, ...(await readTitle(deps, source, 'tv', place.tmdbId)), fresh: false },
   ]
   if (place.seasonNumber === null) return { collection: 'tvshows', items }
   const seasonNumber = place.seasonNumber
@@ -354,7 +379,7 @@ export async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePla
   items.push(
     (await deps.libraryCatalog.knows(seasonItem))
       ? { key: seasonItem, indexNumber: seasonNumber }
-      : { key: seasonItem, indexNumber: seasonNumber, card: seasonCard(await readSeason(), seasonNumber) },
+      : { key: seasonItem, indexNumber: seasonNumber, ...seasonNode(await readSeason(), seasonNumber) },
   )
   if (place.episodeNumber === null) return { collection: 'tvshows', items }
   const episodeNumber = place.episodeNumber
@@ -363,12 +388,11 @@ export async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePla
   items.push(
     (await deps.libraryCatalog.knows(episode))
       ? { key: episode, ...numbers }
-      : { key: episode, ...numbers, card: episodeCard(await readSeason(), episodeNumber) },
+      : { key: episode, ...numbers, ...episodeNode(await readSeason(), episodeNumber) },
   )
   return { collection: 'tvshows', items }
 }
 
-/** A film's or series' card, as TMDB describes it. */
 /** A film's or series' card and outside ids, as TMDB describes it. */
 export async function readTitle(
   deps: Deps,
@@ -394,12 +418,17 @@ function titleCard(details: MediaDetails): CatalogCard {
     ...(details.kind === 'tv' ? { status: seriesStatus(details.status) } : {}),
     ...(details.rating !== null ? { communityRating: details.rating } : {}),
     ...(details.kind === 'movie' ? runtimeOf(details.runtime) : {}),
+    // A film's day on the calendar.
+    ...(details.kind === 'movie' && details.releaseInfo?.releaseDate
+      ? { premiereDate: details.releaseInfo.releaseDate.slice(0, 10) }
+      : {}),
     details: {
       originalTitle: details.originalTitle,
       overview: details.overview,
       genres: details.genres,
       ...(details.posterUrl ? { posterPath: details.posterUrl } : {}),
       ...(details.backdropUrl ? { backdropPath: details.backdropUrl } : {}),
+      ...(details.logoUrl ? { logoPath: details.logoUrl } : {}),
     },
   }
 }
@@ -416,6 +445,16 @@ function runtimeOf(runtime: string | null): Pick<CatalogCard, 'runtimeTicks'> {
 function seriesStatus(status: string | null): CatalogCard['status'] {
   if (status !== null && AIRING_SERIES_STATUSES.includes(status)) return 'Continuing'
   return status === 'Planned' ? 'Unreleased' : 'Ended'
+}
+
+/** A season's card, and whether it was read: a placeholder is read again by the refresher. */
+function seasonNode(season: MediaSeasonDetails | null, seasonNumber: number): Pick<CatalogNode, 'card' | 'fresh'> {
+  return { card: seasonCard(season, seasonNumber), fresh: season !== null }
+}
+
+function episodeNode(season: MediaSeasonDetails | null, episodeNumber: number): Pick<CatalogNode, 'card' | 'fresh'> {
+  const found = season?.episodes.some((candidate) => candidate.episodeNumber === episodeNumber) ?? false
+  return { card: episodeCard(season, episodeNumber), fresh: found }
 }
 
 function seasonCard(season: MediaSeasonDetails | null, seasonNumber: number): CatalogCard {
@@ -491,4 +530,60 @@ async function absoluteEpisodePlacement(
     .filter((candidate) => candidate.date === airing.date)
     .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)[airing.sameDayBefore]
   return episode ? { seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber } : null
+}
+
+/** How far around today a series' episodes are kept as items, for the calendar. */
+const EPISODES_BEFORE_DAYS = 31
+const EPISODES_AFTER_DAYS = 120
+const DAY_MS = 86_400_000
+
+/**
+ * Records the episodes of a series that air around `now` as items with their air dates: one
+ * schedule read, the episodes the catalog does not know created virtual, the others re-dated.
+ */
+async function recordEpisodes(deps: Deps, source: SourceTarget, tmdbId: number, now: Date): Promise<void> {
+  const day = (offset: number) => new Date(now.getTime() + offset * DAY_MS).toISOString().slice(0, 10)
+  const schedule = await deps.mediaProvider.schedule(source, 'tv', tmdbId, {
+    from: day(-EPISODES_BEFORE_DAYS),
+    to: day(EPISODES_AFTER_DAYS),
+  })
+  const series = seriesKey(tmdbId)
+  const airTimes = await readAirTimes(deps, schedule, now)
+  for (const episode of schedule.episodes) {
+    const key = episodeKey(tmdbId, episode.seasonNumber, episode.episodeNumber)
+    const airTime = airTimes.get(`s${episode.seasonNumber}e${episode.episodeNumber}`)
+    const card: CatalogCard = {
+      title: episode.episodeTitle ?? `Episode ${episode.episodeNumber}`,
+      premiereDate: episode.date,
+      ...(airTime ? { details: { airTime } } : {}),
+    }
+    if (await deps.libraryCatalog.refreshCard(key, card)) continue
+    await deps.libraryCatalog.describe({
+      collection: 'tvshows',
+      items: [
+        { key: series },
+        { key, indexNumber: episode.episodeNumber, parentIndexNumber: episode.seasonNumber, card },
+      ],
+    })
+  }
+}
+
+/**
+ * The instants a series' coming episodes air, by `s<season>e<episode>`, when the TVmaze source is
+ * on: one read for the series. An extra: without it the episodes show on their days.
+ */
+async function readAirTimes(deps: Deps, schedule: MediaSchedule, now: Date): Promise<Map<string, string>> {
+  const none = new Map<string, string>()
+  const today = now.toISOString().slice(0, 10)
+  if (!deps.airTimes || !schedule.externalIds || !schedule.episodes.some((episode) => episode.date >= today)) {
+    return none
+  }
+  const baseUrl = (await addonSources(deps, 'tvmaze'))?.tvmaze
+  if (!baseUrl) return none
+  try {
+    return await deps.airTimes.airTimes(baseUrl, schedule.externalIds)
+  } catch (error) {
+    if (await noteMetadataBusy(deps, error, Date.now())) return none
+    throw error
+  }
 }

@@ -10,7 +10,7 @@ import {
   WORK_KEY_PROVIDERS,
   workMediaKey,
 } from '../domain/item-keys'
-import type { BookPlace, ItemMark, MarkedWork, MarkedWorksFilter, MemberStateRepo } from '../ports'
+import type { BookPlace, CardDetails, ItemMark, MarkedWork, MarkedWorksFilter, MemberStateRepo } from '../ports'
 import { CHUNK, type Db, liveItem } from './jf'
 
 const live = isNull(jfUserPlayback.deletedAt)
@@ -95,6 +95,7 @@ export function createMemberStateRepo(db: Db): MemberStateRepo {
           keyId: keyIdOf,
           title: jfMediaItems.title,
           year: jfMediaItems.year,
+          communityRating: jfMediaItems.communityRating,
           details: jfMediaItems.details,
           addedAt: jfMediaItems.addedAt,
           favoritedAt: marks.favoritedAt,
@@ -124,6 +125,8 @@ export function createMemberStateRepo(db: Db): MemberStateRepo {
               posterPath: row.details.posterPath ?? null,
               tmdbId,
               creators: row.details.creators ?? [],
+              details: row.details as CardDetails,
+              communityRating: row.communityRating,
               held: row.addedAt !== null,
               favoritedAt: row.favoritedAt,
               playedAt: row.playedAt === null ? null : Number(row.playedAt),

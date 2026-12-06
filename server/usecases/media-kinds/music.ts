@@ -144,6 +144,9 @@ export const musicKind: MediaKind = {
     return ids[albumNodes(album).length - 1] as string
   },
 
+  // An album's cover has a refresher of its own (`refreshAlbumCovers`); the listing reads no other card.
+  async refresh() {},
+
   requestedItem({ mediaKey, seasonNumber, bookFormat }) {
     const target = musicRequestTarget(mediaKey)
     if (!target) return null

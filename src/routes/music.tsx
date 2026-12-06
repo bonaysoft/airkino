@@ -301,7 +301,14 @@ export function MusicSavedPage() {
                 key={album.mediaKey}
                 to={albumPath(album.mediaKey)}
                 title={album.title}
-                subtitle={'creators' in album ? album.creators.join(', ') : null}
+                subtitle={
+                  [
+                    'creators' in album ? album.creators.join(', ') : null,
+                    album.held === false ? t('searchNotInLibrary') : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || null
+                }
                 coverUrl={'creators' in album ? album.coverUrl : album.posterUrl}
                 liked
                 onLike={() => saved.toggle(album.mediaKey)}

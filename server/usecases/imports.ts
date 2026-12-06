@@ -23,7 +23,6 @@ import {
   RequestItemInvalidError,
   RequestQuotaExceededError,
 } from './requests'
-import { warmTitleSummaries } from './title-summaries'
 
 /** One film or series a source lists. */
 export interface ImportedTitle {
@@ -70,7 +69,6 @@ export async function applyImport(
   const previous = await deps.importItemsRepo.list(source)
   const outcome: ImportOutcome = { titles: byKey.size, added: 0, saved: 0, watched: 0, requested: 0 }
   const writes: ImportItemWrite[] = []
-  const marked: ImportedTitle[] = []
   let actor: RequestActor | null = null
   const plans = new Map(
     [...byKey].map(([mediaKey, title]) => [
@@ -99,7 +97,6 @@ export async function applyImport(
     const plan = plans.get(mediaKey) ?? planImportItem(before, title.status, policy)
     if (!before) outcome.added += 1
     const resource = { mediaKey, kind: title.kind }
-    if (plan.save || plan.watch) marked.push(title)
     if (plan.save) {
       await saveLibraryState(deps, userId, resource, title.at ?? undefined, { prefetch: false })
       outcome.saved += 1
@@ -121,7 +118,6 @@ export async function applyImport(
   }
   if (writes.length > 0) await deps.importItemsRepo.upsert(source, writes, new Date().toISOString())
   if (options.prune) await deps.importItemsRepo.removeMissing(source, [...byKey.keys()])
-  warmTitleSummaries(deps, marked, { userId })
   return outcome
 }
 

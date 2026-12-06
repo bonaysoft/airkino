@@ -6,7 +6,7 @@
 import type { ArchiveSubject } from '@server/domain/archive-layout'
 import type { ArchivedFile } from '@server/domain/media-file'
 import type { Env } from '@server/env'
-import type { CatalogCard, CatalogKey, FilePlacement } from '@server/modules/library'
+import type { CatalogCard, CatalogKey, DueItem, FilePlacement } from '@server/modules/library'
 import type { FulfilmentRules, FulfilmentTarget, RejectionSummary, ReleasePick } from '@shared/fulfilment-rules'
 import type {
   BookFormat,
@@ -73,6 +73,12 @@ export interface MediaKind {
    * already read, and an album or a song the details already read, in place of reading them again.
    */
   itemOf(deps: Deps, mediaKey: string, options?: ItemOfOptions): Promise<string>
+  /**
+   * Reads an item's card again from its source and writes it on the item: for a series, also the
+   * air dates of its episodes around today, as virtual items until held. Throws when the source
+   * cannot be read.
+   */
+  refresh(deps: Deps, item: DueItem): Promise<void>
 
   // ─── Requests ─────────────────────────────────────────────────────────────
 

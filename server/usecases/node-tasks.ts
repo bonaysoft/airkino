@@ -17,8 +17,8 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { pausable } from './downloads'
+import { titleCards } from './item-cards'
 import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, OwnedDownloadRecord, RequestRecord } from './ports'
-import { listTitleSummaries, summaryValue } from './title-summaries'
 
 /** Statuses during which a node holds the torrent and reports its layout. */
 const LAYOUT_STATUSES: readonly DownloadStatus[] = DOWNLOAD_TASK_GROUP_STATUSES.active
@@ -129,21 +129,15 @@ function watchTarget(
 type TitleSummary = Pick<MediaSearchItem, 'title' | 'releaseYear' | 'posterUrl'>
 
 /**
- * The titles downloads with no request were started for (from Stremio, say), by media key, in the
- * instance's language. A title that cannot be read now is left out; the task shows its release name.
+ * The titles downloads with no request were started for (from Stremio, say), by media key, from
+ * their items' cards. A title the catalog does not know is left out; the task shows its release name.
  */
 async function startedTitles(deps: Deps, records: DownloadRecord[]): Promise<Map<string, TitleSummary>> {
   const refs = records.flatMap((record) => {
     const title = record.resourceKind === 'release' && parseTmdbMediaKey(record.resourceKey)
     return title ? [title] : []
   })
-  const titles = new Map<string, TitleSummary>()
-  const summaries = await listTitleSummaries(deps, refs, undefined).catch(() => new Map())
-  for (const [key, result] of summaries) {
-    const summary = summaryValue(result)
-    if (summary) titles.set(key, summary)
-  }
-  return titles
+  return titleCards(deps, refs).catch(() => new Map<string, TitleSummary>())
 }
 
 function startedMedia(record: DownloadRecord, titles: Map<string, TitleSummary>): AdminDownloadTask['media'] {

@@ -152,7 +152,11 @@ export function FilmsSavedPage() {
           {!pending && visible.length > 0 ? (
             <PosterGrid label={mark === 'want' ? t('saveMarkWant') : t('saveMarkWatched')}>
               {visible.map((item) => (
-                <GridPoster key={item.mediaKey} item={item} />
+                <GridPoster
+                  key={item.mediaKey}
+                  item={item}
+                  sub={item.held === false ? t('searchNotInLibrary') : undefined}
+                />
               ))}
             </PosterGrid>
           ) : null}

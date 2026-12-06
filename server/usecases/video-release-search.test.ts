@@ -4,7 +4,7 @@ import { metadataPreferences } from '@server/usecases/testing/site-settings'
 import type { MetadataLanguage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { memoryTitleSummaries } from './testing/title-summaries'
+import { memoryItemCards } from './testing/item-cards'
 import { videoSearchPlan } from './video-release-search'
 
 const titles: Record<string, { title: string; originalTitle: string; releaseYear: string }> = {
@@ -20,7 +20,7 @@ function fixture(language: MetadataLanguage) {
     posterUrl: null,
   }))
   const deps = {
-    titleSummariesRepo: memoryTitleSummaries(),
+    itemCards: memoryItemCards(),
     mediaSourcesRepo: { findEnabled: async () => null },
     siteSettings: createMemorySiteSettings({ metadata_preferences: metadataPreferences({ language }) }),
     userSettings: createMemoryUserSettings(),

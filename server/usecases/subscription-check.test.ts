@@ -21,10 +21,6 @@ vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
   resolveMusicTargets: vi.fn(async () => ({})),
 }))
-vi.mock('./title-summaries', async (original) => ({
-  ...(await original<typeof import('./title-summaries')>()),
-  warmTitleSummaries: vi.fn(),
-}))
 // The item a request asks for is recorded without reading its details.
 vi.mock('./media-kinds', async (original) => {
   const real = await original<typeof import('./media-kinds')>()

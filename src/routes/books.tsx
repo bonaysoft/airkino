@@ -268,8 +268,9 @@ function SavedBooks({ saved, loading }: { saved: LibraryStateItem[]; loading: bo
   )
 }
 
-/** A saved book the drive does not hold: its details are read from Open Library first. */
+/** A saved book the drive does not hold, marked so, with its item's card. */
 function SavedBookPoster({ item }: { item: LibraryStateItem }) {
+  const { t } = useTranslation()
   const { mediaKey, readingCard } = item
   const book = readingCard?.kind === 'book' ? readingCard : null
   return (
@@ -279,7 +280,9 @@ function SavedBookPoster({ item }: { item: LibraryStateItem }) {
       title={book?.title ?? mediaKey.split(':').at(-1) ?? mediaKey}
       {...(book ? leadAuthor(book) : { author: null })}
       coverUrl={book?.coverUrl ?? null}
-      sub={book?.firstPublishYear ? String(book.firstPublishYear) : null}
+      sub={[book?.firstPublishYear ? String(book.firstPublishYear) : null, t('searchNotInLibrary')]
+        .filter(Boolean)
+        .join(' · ')}
     />
   )
 }

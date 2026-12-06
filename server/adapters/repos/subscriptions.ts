@@ -2,7 +2,7 @@ import type { createDb } from '@server/db/client'
 import { type SubscriptionRow, subscriptions, user } from '@server/db/schema'
 import type { SubscriptionDisplay, SubscriptionRecord, SubscriptionsRepo } from '@server/usecases/ports'
 import type { SubscriptionSubject } from '@shared/types'
-import { and, asc, desc, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
@@ -20,6 +20,20 @@ export function createSubscriptionsRepo(db: Db): SubscriptionsRepo {
         .where(and(eq(subscriptions.userId, userId), subject ? eq(subscriptions.subjectType, subject) : undefined))
         .orderBy(sql`${subscriptions.endedAt} IS NOT NULL`, desc(subscriptions.createdAt), asc(subscriptions.id))
       return rows.map(toRecord)
+    },
+
+    async followedSubjectKeys(subjectKeys) {
+      const found = new Set<string>()
+      for (let start = 0; start < subjectKeys.length; start += 90) {
+        const rows = await db
+          .selectDistinct({ subjectKey: subscriptions.subjectKey })
+          .from(subscriptions)
+          .where(
+            and(inArray(subscriptions.subjectKey, subjectKeys.slice(start, start + 90)), isNull(subscriptions.endedAt)),
+          )
+        for (const row of rows) found.add(row.subjectKey)
+      }
+      return found
     },
 
     async listLive(subject, limit) {

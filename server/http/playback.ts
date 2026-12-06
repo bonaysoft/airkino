@@ -55,8 +55,8 @@ export function registerPlaybackRoutes(routes: Hono<AppEnv>) {
   }
 
   routes.get('/playback/continue-watching', zValidator('query', continueWatchingQuerySchema), async (c) => {
-    const { limit, language } = c.req.valid('query')
-    const items = await listContinueWatching(c.get('deps'), viewer(c).userId, limit, language)
+    const { limit } = c.req.valid('query')
+    const items = await listContinueWatching(c.get('deps'), viewer(c).userId, limit)
     c.header('Cache-Control', 'private, no-store')
     return c.json(items)
   })

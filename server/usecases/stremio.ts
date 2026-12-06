@@ -41,6 +41,8 @@ import {
 } from './download-streams'
 import { resumeDownload, suspendDownload } from './downloads'
 import { searchIndexersInPriority } from './indexers'
+import { describeTitleSoon } from './item-refresh'
+import { videoKind } from './media-kinds'
 import type { DownloadRecord, DownloadStatus } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'
 import { videoSearchPlan } from './video-release-search'
@@ -248,6 +250,8 @@ async function liveStreams(
   // The same plan and rules as automatic fulfilment, so the first stream is the release a
   // request would get. Stremio Web plays in a browser, so browser-playable releases go first too.
   const rules = await getFulfilmentRules(deps)
+  // The search reads the title's card from its item; one nobody keeps is swept again later.
+  await videoKind.itemOf(deps, mediaKey)
   const plan = await videoSearchPlan(
     deps,
     { kind: found.kind, tmdbId: found.tmdbId, imdbId: title.imdbId },
@@ -454,6 +458,8 @@ async function streamDownload(
   }
   const active = await deps.downloadsRepo.listByIdempotencyPrefix(ticket.userId, STREAM_KEY_PREFIX, ACTIVE_STATUSES)
   if (active.length >= limit) throw new LiveStreamLimitError(limit)
+  // The title's item, which the download will be filed under, names it on the task list meanwhile.
+  describeTitleSoon(deps, ticket.mediaKey)
   // One key per attempt: concurrent requests for the same release share it, and
   // a release whose last attempt failed can be tried again.
   return startStreamingDownload(

@@ -1,32 +1,25 @@
-import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
+// The calendar reads films' release dates and episodes' air dates from the catalog's items, which
+// the card refresher keeps (ADR 0024); opening it reads no outside source.
+import { env } from 'cloudflare:test'
 import { app } from '@server/app'
+import { createDeps } from '@server/composition'
+import { generateUuidV7 } from '@server/domain/uuidv7'
+import { movieKey } from '@server/modules/library'
+import { refreshItemCards } from '@server/usecases/item-refresh'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fileVideo, markTitle } from './library-fixtures'
+import { fileVideo, markTitle, testLibrary } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'
+import { addTmdbSource } from './tmdb-source'
 
 afterEach(() => {
-  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
-function request(
-  path: string,
-  init?: RequestInit & { cookie?: string; env?: Record<string, string> },
-  ctx?: ReturnType<typeof createExecutionContext>,
-) {
+function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
-  if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(
-    new Request(`https://airkino.test${path}`, { ...init, headers }),
-    {
-      ...env,
-      downloadResourceRefSecret: env.downloadResourceRefSecret || 'api-test-download-resource-ref-secret',
-      ...init?.env,
-    },
-    ctx,
-  )
+  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), env)
 }
 
 async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
@@ -53,61 +46,95 @@ async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
   return await sessionCookie(token)
 }
 
-/** A member saves a film or series; its item stays virtual while the library does not hold it. */
-async function save(userId: string, mediaKey: string) {
-  const [, kind, id] = mediaKey.split(':')
-  await markTitle({ userId, mediaType: kind === 'movie' ? 'movie' : 'series', tmdbId: Number(id) })
+/** A member saves a film whose card says the day it comes out. */
+async function saveFilm(userId: string, tmdbId: number, premiereDate: string) {
+  const itemId = await markTitle({ userId, mediaType: 'movie', tmdbId, title: `Film ${tmdbId}` })
+  await testLibrary().libraryCatalog.refreshCard(movieKey(tmdbId), {
+    premiereDate,
+    details: { posterPath: `/film-${tmdbId}.jpg` },
+  })
+  return itemId
 }
 
-function stubTmdb() {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: string | URL) => {
-      const url = new URL(input.toString())
-      if (url.pathname === '/3/movie/550') {
-        return Response.json({
-          id: 550,
-          title: 'Alpha Film',
-          poster_path: '/alpha.jpg',
-          release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 3, release_date: '2026-12-11' }] }] },
-        })
-      }
-      if (url.pathname === '/3/tv/1399' && !url.searchParams.has('append_to_response')) {
-        return Response.json({ id: 1399, name: 'Beta Series', seasons: [{ season_number: 2, air_date: '2026-12-01' }] })
-      }
-      if (url.pathname === '/3/tv/1399') {
-        return Response.json({
-          'season/2': { episodes: [{ episode_number: 4, air_date: '2026-12-08', name: 'Four' }] },
-        })
-      }
-      throw new Error(`Unexpected TMDB request: ${url}`)
-    }),
+/** A member follows a series: its item, and the follow. */
+async function followSeries(userId: string, tmdbId: number) {
+  await testLibrary().libraryCatalog.describe({
+    collection: 'tvshows',
+    items: [
+      { key: { type: 'Series', provider: 'tmdb-tv', externalId: String(tmdbId) }, card: { title: 'Beta Series' } },
+    ],
+  })
+  const now = Date.now()
+  await createDeps(env).subscriptionsRepo.follow({
+    id: generateUuidV7(now),
+    userId,
+    subject: 'series',
+    subjectKey: `tmdb:tv:${tmdbId}`,
+    mode: 'notify',
+    scope: null,
+    bookFormats: null,
+    known: [],
+    newCount: 0,
+    display: { title: 'Beta Series', subtitle: null, imageUrl: null },
+    nextCheckAt: now,
+    checkedAt: null,
+    createdAt: now,
+    endedAt: null,
+  })
+}
+
+/** The card refresher's pass over the given items, with TMDB answering as `schedule` says. */
+async function refresh(itemIds: string[], episodes: Array<{ date: string; season: number; episode: number }>) {
+  await addTmdbSource()
+  const deps = createDeps(env)
+  const now = Date.now()
+  await refreshItemCards(
+    {
+      ...deps,
+      mediaProvider: {
+        ...deps.mediaProvider,
+        details: async () =>
+          ({ kind: 'tv', title: 'Beta Series', status: 'Returning Series', rating: null, ids: {} }) as never,
+        schedule: async () => ({
+          title: 'Beta Series',
+          posterUrl: null,
+          animation: false,
+          releases: [],
+          externalIds: null,
+          episodes: episodes.map(({ date, season, episode }) => ({
+            date,
+            seasonNumber: season,
+            episodeNumber: episode,
+            episodeTitle: `Episode title ${episode}`,
+            seasonFinale: false,
+          })),
+        }),
+      },
+    },
+    { before: now, airingBefore: now },
+    10,
+    itemIds,
   )
 }
 
+const DECEMBER = '/api/library/calendar-entries?from=2026-12-01&to=2026-12-31'
+
 describe('library calendar', () => {
-  it('shows each user only the release and air dates of their own library [spec: calendar/own-only]', async () => {
+  it('shows each member the films they saved and the episodes of the series they follow [spec: calendar/own-only, calendar/language-shared]', async () => {
     const alice = await signIn('calendar-alice', 'admin')
     const bob = await signIn('calendar-bob', 'user')
-    const source = await request('/api/media-sources', {
-      method: 'POST',
-      cookie: alice,
-      body: JSON.stringify({
-        description: 'TMDB',
-        kind: 'tmdb',
-        connection: 'direct',
-        credentials: { apiKey: 'tmdb-token' },
-        options: { language: 'en-US' },
-        enabled: true,
-      }),
-    })
-    expect(source.status).toBe(201)
-    await save('calendar-alice', 'tmdb:movie:550')
-    await save('calendar-bob', 'tmdb:tv:1399')
-    stubTmdb()
+    await saveFilm('calendar-alice', 550, '2026-12-11')
+    await followSeries('calendar-bob', 1399)
+    const series = await testLibrary().libraryCatalog.find({ type: 'Series', provider: 'tmdb-tv', externalId: '1399' })
+    await refresh(
+      [series as string],
+      [
+        { date: '2026-12-08', season: 2, episode: 4 },
+        { date: '2027-01-05', season: 2, episode: 5 },
+      ],
+    )
 
-    const range = '/api/library/calendar-entries?from=2026-12-01&to=2026-12-31'
-    const aliceEntries = await request(range, { cookie: alice })
+    const aliceEntries = await request(DECEMBER, { cookie: alice })
     expect(aliceEntries.status).toBe(200)
     expect(await aliceEntries.json()).toEqual({
       items: [
@@ -118,16 +145,15 @@ describe('library calendar', () => {
           date: '2026-12-11',
           mediaKey: 'tmdb:movie:550',
           tmdbId: 550,
-          title: 'Alpha Film',
-          posterUrl: 'https://image.tmdb.org/t/p/w154/alpha.jpg',
+          title: 'Film 550',
+          posterUrl: 'https://image.tmdb.org/t/p/w342/film-550.jpg',
           status: 'saved',
           release: 'theatrical',
         },
       ],
     })
 
-    const bobEntries = await request(range, { cookie: bob })
-    expect(bobEntries.status).toBe(200)
+    const bobEntries = await request(DECEMBER, { cookie: bob })
     expect(await bobEntries.json()).toEqual({
       items: [
         {
@@ -139,60 +165,39 @@ describe('library calendar', () => {
           tmdbId: 1399,
           title: 'Beta Series',
           posterUrl: null,
-          status: 'saved',
+          status: 'following',
           seasonNumber: 2,
           episodeNumber: 4,
-          episodeTitle: 'Four',
+          episodeTitle: 'Episode title 4',
           seasonFinale: false,
           airTime: null,
         },
       ],
     })
+    const january = await request('/api/library/calendar-entries?from=2027-01-01&to=2027-01-31', { cookie: bob })
+    expect(await january.json()).toMatchObject({ items: [{ id: 'tmdb:tv:1399:s2e5' }] })
   })
 
-  it('reuses and refreshes schedules for a large library [spec: calendar/large-library, calendar/reuse-schedules, calendar/background-refresh]', async () => {
+  it('shows a large library and what it holds, and keeps showing it and Saved while AirMeta is away [spec: calendar/large-library, calendar/reuse-schedules, calendar/background-refresh, library/saved-list-from-instance]', async () => {
     const userId = 'calendar-large-library'
-    const cookie = await signIn(userId, 'admin')
-    const source = await request('/api/media-sources', {
-      method: 'POST',
-      cookie,
-      body: JSON.stringify({
-        description: 'TMDB',
-        kind: 'tmdb',
-        connection: 'direct',
-        credentials: { apiKey: 'tmdb-token' },
-        options: { language: 'en-US' },
-        enabled: true,
-      }),
-    })
-    expect(source.status).toBe(201)
-
-    const tmdbIds = Array.from({ length: 101 }, (_, index) => 1000 + index)
-    for (const tmdbId of tmdbIds) await save(userId, `tmdb:movie:${tmdbId}`)
-    await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, created_at, updated_at)
-         VALUES ('calendar-storage', 'Calendar', 's3', 'https://s3.test', 'media', 'encrypted', 1, 1)`,
-      ),
-    ])
+    const cookie = await signIn(userId, 'user')
+    for (let tmdbId = 1000; tmdbId < 1101; tmdbId += 1) {
+      const date = { 1000: '2026-12-11', 1001: '2026-11-01' }[tmdbId] ?? '2026-10-01'
+      await saveFilm(userId, tmdbId, date)
+    }
+    await saveFilm(userId, 1100, '2026-12-12')
+    await env.DB.prepare(
+      `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, created_at, updated_at)
+       VALUES ('calendar-storage', 'Calendar', 's3', 'https://s3.test', 'media', 'encrypted', 1, 1)`,
+    ).run()
     await fileVideo({ storageId: 'calendar-storage', tmdbId: 1100, mediaType: 'movie', fileName: 'film.mkv' })
-    const fetchSchedule = vi.fn(async (input: string | URL) => {
-      const url = new URL(input.toString())
-      const match = /^\/3\/movie\/(\d+)$/.exec(url.pathname)
-      if (!match) throw new Error(`Unexpected TMDB request: ${url}`)
-      const id = Number(match[1])
-      const date = { 1000: '2026-12-11', 1001: '2026-11-01', 1100: '2026-12-12' }[id] ?? '2026-10-01'
-      return Response.json({
-        id,
-        title: `Film ${id}`,
-        release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ type: 3, release_date: date }] }] },
-      })
+    // Every outside read fails: AirMeta and TMDB are away.
+    const fetch = vi.fn(async () => {
+      throw new Error('offline')
     })
-    vi.stubGlobal('fetch', fetchSchedule)
-    const movieReads = () =>
-      fetchSchedule.mock.calls.filter(([input]) => new URL(input.toString()).pathname.startsWith('/3/movie/')).length
+    vi.stubGlobal('fetch', fetch)
 
-    const entries = await request('/api/library/calendar-entries?from=2026-12-01&to=2026-12-31', { cookie })
+    const entries = await request(DECEMBER, { cookie })
     expect(entries.status).toBe(200)
     expect(await entries.json()).toMatchObject({
       items: [
@@ -200,253 +205,27 @@ describe('library calendar', () => {
         { tmdbId: 1100, date: '2026-12-12', status: 'available' },
       ],
     })
-
-    expect(movieReads()).toBe(101)
     await fileVideo({ storageId: 'calendar-storage', tmdbId: 1001, mediaType: 'movie', fileName: 'new.mkv' })
-    const previous = await request('/api/library/calendar-entries?from=2026-11-01&to=2026-11-30', { cookie })
-    expect(previous.status).toBe(200)
-    expect(await previous.json()).toMatchObject({
-      items: [{ tmdbId: 1001, date: '2026-11-01', status: 'available' }],
-    })
-    expect(movieReads()).toBe(101)
+    const november = await request('/api/library/calendar-entries?from=2026-11-01&to=2026-11-30', { cookie })
+    expect(await november.json()).toMatchObject({ items: [{ tmdbId: 1001, date: '2026-11-01', status: 'available' }] })
 
-    const previousMonth = '/api/library/calendar-entries?from=2026-11-01&to=2026-11-30'
-    await env.DB.prepare("UPDATE calendar_schedule_snapshots SET updated_at = ? WHERE json_extract(key, '$[1]') = ?")
-      .bind(Date.now() - 25 * 60 * 60 * 1000, 'tmdb:movie:1001')
-      .run()
-    let releaseSchedule!: (response: Response) => void
-    const nextSchedule = new Promise<Response>((resolve) => {
-      releaseSchedule = resolve
-    })
-    let started!: () => void
-    const refreshStarted = new Promise<void>((resolve) => {
-      started = resolve
-    })
-    fetchSchedule.mockImplementationOnce(() => {
-      started()
-      return nextSchedule
-    })
-    const ctx = createExecutionContext()
-    try {
-      const stale = await request(previousMonth, { cookie }, ctx)
-      expect(stale.status).toBe(200)
-      expect(await stale.json()).toMatchObject({ items: [{ tmdbId: 1001, date: '2026-11-01' }] })
-      await refreshStarted
-      expect(movieReads()).toBe(102)
-    } finally {
-      releaseSchedule(Response.json({ id: 1001, title: 'Film 1001', release_date: '2026-11-02' }))
-      await waitOnExecutionContext(ctx)
+    // Saved shows every card from the items, with no read per entry.
+    const saved = await request('/api/library/items?kind=movie&page=1&pageSize=100', { cookie })
+    expect(saved.status).toBe(200)
+    const page = (await saved.json()) as {
+      items: Array<{ title: string; posterUrl: string | null }>
+      pagination: { totalItems: number }
     }
-    const refreshed = await request(previousMonth, { cookie })
-    expect(refreshed.status).toBe(200)
-    expect(await refreshed.json()).toMatchObject({ items: [{ tmdbId: 1001, date: '2026-11-02' }] })
-    expect(movieReads()).toBe(102)
-  })
-
-  it('gives an episode the time TVmaze says it airs, read through AirMeta [spec: calendar/air-time]', async () => {
-    vi.useFakeTimers({ now: new Date('2026-12-05T10:00:00Z'), toFake: ['Date'] })
-    const airmeta = 'https://airmeta-calendar.airkino.test'
-    const cookie = await signIn('calendar-dave', 'admin')
-    const source = await request('/api/media-sources', {
-      method: 'POST',
-      cookie,
-      body: JSON.stringify({
-        description: 'TMDB',
-        kind: 'tmdb',
-        connection: 'direct',
-        credentials: { apiKey: 'tmdb-token' },
-        options: { language: 'en-US' },
-        enabled: true,
-      }),
-    })
-    expect(source.status).toBe(201)
-    await save('calendar-dave', 'tmdb:tv:1399')
-    const tvmaze: string[] = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL) => {
-        const url = new URL(input.toString())
-        if (url.origin === airmeta) {
-          tvmaze.push(`${url.pathname}${url.search}`)
-          if (url.pathname === '/v1/providers') {
-            return Response.json({ providers: ['tmdb', 'tvmaze'].map((id) => ({ id, basePath: `/v1/${id}` })) })
-          }
-          if (url.pathname === '/v1/tvmaze/lookup/shows' && url.searchParams.get('thetvdb') === '121361') {
-            return new Response(null, { status: 301, headers: { Location: 'https://api.tvmaze.com/shows/82' } })
-          }
-          if (url.pathname === '/v1/tvmaze/shows/82/episodes') {
-            return Response.json([{ season: 2, number: 4, airstamp: '2026-12-08T01:00:00+00:00' }])
-          }
-          return new Response('not found', { status: 404 })
-        }
-        if (url.pathname === '/3/tv/1399' && !url.searchParams.has('append_to_response')) {
-          return Response.json({
-            id: 1399,
-            name: 'Beta Series',
-            seasons: [{ season_number: 2, air_date: '2026-12-01' }],
-          })
-        }
-        if (url.pathname === '/3/tv/1399') {
-          expect(url.searchParams.get('append_to_response')).toBe('season/2,external_ids')
-          return Response.json({
-            'season/2': { episodes: [{ episode_number: 4, air_date: '2026-12-07', name: 'Four' }] },
-            external_ids: { tvdb_id: 121361, imdb_id: 'tt0944947' },
-          })
-        }
-        throw new Error(`Unexpected request: ${url}`)
-      }),
-    )
-
-    const entries = await request('/api/library/calendar-entries?from=2026-12-01&to=2026-12-31', {
-      cookie,
-      env: { AIRMETA_ORIGIN: airmeta },
-    })
-    expect(entries.status).toBe(200)
-    expect(await entries.json()).toMatchObject({
-      items: [{ id: 'tmdb:tv:1399:s2e4', date: '2026-12-07', airTime: '2026-12-08T01:00:00.000Z' }],
-    })
-    expect(tvmaze).toEqual(['/v1/providers', '/v1/tvmaze/lookup/shows?thetvdb=121361', '/v1/tvmaze/shows/82/episodes'])
-  })
-
-  it('deduplicates concurrent refreshes across rapid month flips without delaying responses [spec: calendar/one-refresh]', async () => {
-    const airmeta = 'https://airmeta-one-refresh.airkino.test'
-    const userId = 'calendar-one-refresh'
-    const cookie = await signIn(userId, 'user')
-    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-05T10:00:00Z'))
-    const staleAt = Date.now() - 25 * 60 * 60 * 1000
-    const q4 = { from: '2026-10-01', to: '2026-12-31' }
-    for (const key of ['tmdb:movie:201', 'tmdb:movie:202', 'tmdb:tv:301']) await save(userId, key)
-    await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO calendar_schedule_snapshots (key, schedule, updated_at, retry_at, failure_count)
-         VALUES (?, ?, ?, 0, 0), (?, ?, ?, 0, 0), (?, ?, ?, 0, 0)`,
-      ).bind(
-        JSON.stringify([`${airmeta}/v1/tmdb`, 'tmdb:movie:201', null]),
-        JSON.stringify({
-          title: 'Oct Film',
-          posterUrl: null,
-          animation: false,
-          releases: [{ date: '2026-10-10', release: 'theatrical' }],
-          episodes: [],
-          externalIds: null,
-        }),
-        staleAt,
-        JSON.stringify([`${airmeta}/v1/tmdb`, 'tmdb:movie:202', null]),
-        JSON.stringify({
-          title: 'Nov Film',
-          posterUrl: null,
-          animation: false,
-          releases: [{ date: '2026-11-15', release: 'theatrical' }],
-          episodes: [],
-          externalIds: null,
-        }),
-        staleAt,
-        JSON.stringify([`${airmeta}/v1/tmdb`, 'tmdb:tv:301', q4]),
-        JSON.stringify({
-          title: 'Dec Show',
-          posterUrl: null,
-          animation: false,
-          releases: [],
-          episodes: [
-            { date: '2026-12-05', seasonNumber: 1, episodeNumber: 1, episodeTitle: 'Old', seasonFinale: false },
-          ],
-          externalIds: null,
-          airTimes: {},
-        }),
-        staleAt,
-      ),
-    ])
-
-    let releaseBatch!: () => void
-    const batchGate = new Promise<void>((resolve) => {
-      releaseBatch = resolve
-    })
-    const batchCalls: string[][] = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL, init?: RequestInit) => {
-        const url = new URL(input.toString())
-        if (url.origin !== airmeta) throw new Error(`Unexpected request: ${url}`)
-        if (url.pathname === '/v1/providers') {
-          return Response.json({ providers: [{ id: 'tmdb', basePath: '/v1/tmdb' }] })
-        }
-        if (url.pathname === '/v1/batch') {
-          const body = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
-          batchCalls.push(body.requests.map((item) => item.path))
-          await batchGate
-          return Response.json({
-            responses: body.requests.map(({ path }) => {
-              if (path.includes('movie/201')) {
-                return { status: 200, body: { id: 201, title: 'Oct Film', release_date: '2026-10-12' } }
-              }
-              if (path.includes('movie/202')) {
-                return { status: 200, body: { id: 202, title: 'Nov Film', release_date: '2026-11-16' } }
-              }
-              if (path.includes('tv/301') && path.includes('append_to_response')) {
-                return {
-                  status: 200,
-                  body: {
-                    'season/1': { episodes: [{ episode_number: 1, air_date: '2026-12-06', name: 'New' }] },
-                    external_ids: {},
-                  },
-                }
-              }
-              if (path.includes('tv/301')) {
-                return {
-                  status: 200,
-                  body: { id: 301, name: 'Dec Show', seasons: [{ season_number: 1, air_date: '2026-10-01' }] },
-                }
-              }
-              return { status: 404, body: null }
-            }),
-          })
-        }
-        throw new Error(`Unexpected AirMeta request: ${url}`)
-      }),
-    )
-
-    const months = [
-      '/api/library/calendar-entries?from=2026-10-01&to=2026-10-31',
-      '/api/library/calendar-entries?from=2026-11-01&to=2026-11-30',
-      '/api/library/calendar-entries?from=2026-12-01&to=2026-12-31',
-      '/api/library/calendar-entries?from=2026-10-01&to=2026-10-31',
-    ]
-    const contexts = months.map(() => createExecutionContext())
-    try {
-      // All 4 requests return immediately while the AirMeta batch is still blocked on batchGate.
-      const responses = await Promise.all(
-        months.map((path, index) => request(path, { cookie, env: { AIRMETA_ORIGIN: airmeta } }, contexts[index])),
-      )
-      expect(responses.map((response) => response.status)).toEqual([200, 200, 200, 200])
-      const payloads = await Promise.all(responses.map((response) => response.json()))
-      expect(payloads[0]).toMatchObject({ items: [{ tmdbId: 201, date: '2026-10-10' }] })
-      expect(payloads[1]).toMatchObject({ items: [{ tmdbId: 202, date: '2026-11-15' }] })
-      expect(payloads[2]).toMatchObject({ items: [{ tmdbId: 301, date: '2026-12-05' }] })
-      expect(payloads[3]).toMatchObject({ items: [{ tmdbId: 201, date: '2026-10-10' }] })
-    } finally {
-      releaseBatch()
-      await Promise.all(contexts.map((ctx) => waitOnExecutionContext(ctx)))
+    expect(page.pagination.totalItems).toBe(101)
+    expect(page.items).toHaveLength(100)
+    for (const item of page.items) {
+      expect(item.posterUrl).toBe(`https://image.tmdb.org/t/p/w342/film-${item.title.slice(5)}.jpg`)
     }
-
-    // Exactly one refresh run: first round reads 201, 202, 301 once; second round reads 301's season once.
-    const firstRoundPaths = batchCalls[0] ?? []
-    expect(batchCalls).toHaveLength(2)
-    expect(firstRoundPaths.filter((path) => path.includes('movie/201'))).toHaveLength(1)
-    expect(firstRoundPaths.filter((path) => path.includes('movie/202'))).toHaveLength(1)
-    expect(firstRoundPaths.filter((path) => path.includes('tv/301'))).toHaveLength(1)
-
-    // Subsequent read serves the refreshed dates from D1 without calling AirMeta again.
-    const after = await request('/api/library/calendar-entries?from=2026-12-01&to=2026-12-31', {
-      cookie,
-      env: { AIRMETA_ORIGIN: airmeta },
-    })
-    expect(after.status).toBe(200)
-    expect(await after.json()).toMatchObject({ items: [{ tmdbId: 301, date: '2026-12-06' }] })
-    expect(batchCalls).toHaveLength(2)
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('requires a session and a bounded, ordered range', async () => {
-    expect((await request('/api/library/calendar-entries?from=2026-12-01&to=2026-12-31')).status).toBe(401)
+    expect((await request(DECEMBER)).status).toBe(401)
 
     const cookie = await signIn('calendar-carol', 'user')
     for (const query of [

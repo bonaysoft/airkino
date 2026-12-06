@@ -26,7 +26,6 @@ import type { Deps } from './deps'
 import { requestedItem } from './media-kinds'
 import { notifyRequest } from './notifications'
 import type { RequestListGroup, RequestRecord } from './ports'
-import { warmTitleSummaries } from './title-summaries'
 
 export type { RequestActor } from '@server/modules/requests'
 export {
@@ -92,8 +91,6 @@ export async function createRequest(
     const open = await deps.requestsRepo.findOpen(itemId)
     throw new RequestAlreadyOpenError('This item has already been requested.', open?.id ?? null)
   }
-  const title = parseTmdbMediaKey(created.mediaKey)
-  if (title) warmTitleSummaries(deps, [title], { userId: actor.userId, language })
   if (created.status === 'pending') await notifyRequest(deps, 'request-pending', created)
   return created
 }

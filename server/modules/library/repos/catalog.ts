@@ -63,7 +63,7 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
 
   const ensure = async (node: CatalogNode, libraryId: string, parent: MediaItemRow | null) => {
     const numbered = node.key.type === 'Season' || node.key.type === 'Episode'
-    return catalog.findOrCreateItem(node.key as ItemKey, {
+    const item = await catalog.findOrCreateItem(node.key as ItemKey, {
       card: node.card,
       libraryId,
       parentId: numbered ? undefined : parent?.id,
@@ -71,6 +71,12 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
       parentIndexNumber: node.parentIndexNumber,
       externalIds: node.externalIds,
     })
+    // A card just read from its source counts as refreshed, so the refresher leaves the new item be.
+    if (node.card && node.fresh && item.refreshedAt === null) {
+      await db.update(jfMediaItems).set({ refreshedAt: item.createdAt }).where(eq(jfMediaItems.id, item.id))
+      return { ...item, refreshedAt: item.createdAt }
+    }
+    return item
   }
 
   /** The items of a placement, from the top down, with its siblings; the last one holds a file. */

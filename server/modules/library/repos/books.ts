@@ -4,7 +4,7 @@ import { jfMediaFiles, jfMediaItemExternalIds, jfMediaItems, storages } from '@s
 import { placeBookFile } from '@server/domain/book-file'
 import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 import { BOOK_ITEM_PROVIDERS, bookKey, bookOfExternalId } from '../domain/item-keys'
-import type { BookLibraryFileRow, BookLibraryRepo } from '../ports'
+import type { BookLibraryFileRow, BookLibraryRepo, CardDetails } from '../ports'
 import type { Db } from './jf'
 import { liveItem } from './jf'
 
@@ -56,6 +56,7 @@ async function bookFiles(db: Db, filter: SQL | undefined): Promise<BookLibraryFi
           bookKey: book.mediaKey,
           title: item.title,
           authors: details.creators ?? [],
+          ...((details as CardDetails).authorRefs ? { authorRefs: (details as CardDetails).authorRefs } : {}),
           firstPublishYear: item.year,
           coverUrl: details.posterPath ?? null,
           subjects: details.genres ?? [],

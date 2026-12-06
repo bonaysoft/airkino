@@ -188,6 +188,8 @@ describe('video kind', () => {
       indexNumber: 9,
       parentIndexNumber: 1,
       card: { title: 'Episode 9' },
+      // A placeholder: the refresher reads it again.
+      fresh: false,
     })
   })
 

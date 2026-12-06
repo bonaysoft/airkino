@@ -8,6 +8,7 @@ import type { MarkedWork, MarkedWorkType } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
+  BookAuthorRef,
   LibraryFilterKind,
   LibraryKind,
   LibraryMediaInput,
@@ -16,14 +17,15 @@ import type {
   LibraryPageInput,
   LibraryResourceInput,
   LibraryStateItem,
+  ReadingCard,
   ReadingPreview,
 } from '@shared/types'
 import { listLibraryBooks } from './book-files'
 import type { Deps } from './deps'
+import { mediaCard } from './item-cards'
+import { refreshTitleSoon } from './item-refresh'
 import { imageUrl } from './library-titles'
 import { type ItemOfOptions, MEDIA_KINDS } from './media-kinds'
-import { listReadingCards, warmReadingCards } from './reading-cards'
-import { listTitleSummaries, summaryValue, warmTitleSummaries } from './title-summaries'
 
 /** A member's marks on one work. */
 export interface LibraryState {
@@ -50,7 +52,10 @@ const KIND_OF_TYPE: Record<MarkedWorkType, LibraryKind> = {
   Book: 'book',
 }
 
-/** One kind's Saved: the works the member marked, from what the instance keeps. */
+/**
+ * One kind's Saved: the works the member marked, each with its item's card. It reads D1 alone,
+ * so it calls no outside source per entry and shows while AirMeta is away.
+ */
 export async function listLibrary(
   deps: Deps,
   userId: string,
@@ -68,29 +73,16 @@ export async function listLibrary(
     },
     { offset: (page - 1) * pageSize, limit: pageSize },
   )
-  const titles = rows.flatMap(titleRef)
-  const [summaries, readingCards] = await Promise.all([
-    listTitleSummaries(deps, titles, { userId, language: input.language }),
-    listReadingCards(deps, rows.filter((row) => row.type === 'Book').map(toState)),
-  ])
   const items = rows.map((row): LibraryMediaItem => {
     const marks = toMarks(row)
     const [title] = titleRef(row)
-    if (title) {
-      const summary = summaryValue(summaries.get(row.mediaKey))
-      return { ...(summary ?? titleCard(row, title)), ...marks }
-    }
-    const reading = readingCards.get(row.mediaKey)?.card
+    if (title) return { ...titleCard(row, title), ...marks }
     return {
       kind: KIND_OF_TYPE[row.type] as 'music' | 'book',
-      title: reading?.title ?? row.title,
-      creators: reading?.authors ?? row.creators,
-      coverUrl: reading?.coverUrl ?? imageUrl(row.posterPath, 'w342'),
-      releaseYear: reading?.firstPublishYear
-        ? String(reading.firstPublishYear)
-        : row.year === null
-          ? null
-          : String(row.year),
+      title: row.title,
+      creators: row.creators,
+      coverUrl: imageUrl(row.posterPath, 'w342'),
+      releaseYear: row.year === null ? null : String(row.year),
       ...marks,
     }
   })
@@ -110,19 +102,43 @@ export async function listLibraryStates(deps: Deps, userId: string): Promise<Lib
     { types: ['Movie', 'Series', 'MusicAlbum', 'Book'], status: 'all' },
     null,
   )
-  const states = rows.map(toState)
-  const books = states.filter((state) => state.kind === 'book' && state.savedAt)
-  const [cards, heldBooks] = await Promise.all([
-    listReadingCards(deps, books),
-    books.length > 0 ? listLibraryBooks(deps, userId) : [],
-  ])
+  const hasBooks = rows.some((row) => row.type === 'Book' && row.favoritedAt !== null)
+  const heldBooks = hasBooks ? await listLibraryBooks(deps, userId) : []
   const heldByKey = new Map(heldBooks.map((book) => [book.mediaKey, book]))
-  return states.map(({ tmdbId, ...state }) => ({
-    ...state,
-    id: tmdbId,
-    readingCard: cards.get(state.mediaKey)?.card ?? undefined,
-    heldBook: state.kind === 'book' ? heldByKey.get(state.mediaKey) : undefined,
-  }))
+  return rows.map((row) => {
+    const { tmdbId, ...state } = toState(row)
+    const saved = row.type === 'Book' && row.favoritedAt !== null
+    return {
+      ...state,
+      id: tmdbId,
+      readingCard: saved ? readingCard(row) : undefined,
+      heldBook: state.kind === 'book' ? heldByKey.get(state.mediaKey) : undefined,
+    }
+  })
+}
+
+/** A saved book's card on the shelves, from its item's. */
+export function readingCard(book: {
+  title: string
+  year: number | null
+  details: { creators?: string[]; authorRefs?: BookAuthorRef[]; posterPath?: string }
+}): ReadingCard {
+  const authorRefs = book.details.authorRefs
+  return {
+    kind: 'book',
+    title: book.title,
+    coverUrl: imageUrl(book.details.posterPath ?? null, 'w342'),
+    authors: book.details.creators ?? [],
+    ...(authorRefs ? { authorRefs, authorIds: authorRefs.flatMap(({ id }) => (id ? [id] : [])) } : {}),
+    firstPublishYear: book.year,
+  }
+}
+
+/** The card a book's item keeps, for the page that just saved it; undefined for another kind. */
+export async function savedReadingCard(deps: Deps, state: LibraryState): Promise<ReadingCard | undefined> {
+  if (state.kind !== 'book' || !state.savedAt) return undefined
+  const card = (await deps.itemCards.bookCards([state.mediaKey])).get(state.mediaKey)
+  return card ? readingCard(card) : undefined
 }
 
 type MarkOptions = {
@@ -130,7 +146,6 @@ type MarkOptions = {
   /** An album's or a song's details already read, so marking it reads them no more. */
   read?: ItemOfOptions['read']
   prefetch?: false
-  fillReadingCard?: false
   /** What the work's page showed, for a book the catalog does not know yet. */
   readingPreview?: ReadingPreview
 }
@@ -152,7 +167,7 @@ export async function saveLibraryState(
     await deps.memberStateRepo.setFavorite(userId, itemId, savedAt ? Date.parse(savedAt) : now, now)
   }
   const state = (await stateOf(deps, userId, resource, itemId)) as LibraryState
-  warmLibraryTitle(deps, userId, state, options)
+  warmLibraryTitle(deps, state, options)
   return state
 }
 
@@ -170,7 +185,6 @@ export async function deleteLibraryState(deps: Deps, userId: string, input: Libr
   const now = Date.now()
   if (mark.favoritedAt) await deps.memberStateRepo.setFavorite(userId, itemId, null, now)
   if (mark.playedAt) await markPlayed(deps, userId, resource, itemId, false, now)
-  if (resource.kind === 'book') await deps.readingCardsRepo?.deleteUnsaved(resource.mediaKey, now)
   return true
 }
 
@@ -191,7 +205,7 @@ export async function setWatchedState(
   if (!itemId) return null
   await markPlayed(deps, userId, resource, itemId, watched, watchedAt ? Date.parse(watchedAt) : Date.now())
   const state = await stateOf(deps, userId, resource, itemId)
-  if (state) warmLibraryTitle(deps, userId, state, options)
+  if (state) warmLibraryTitle(deps, state, options)
   return state
 }
 
@@ -315,27 +329,22 @@ function titleRef(row: MarkedWork): TmdbTitleRef[] {
   return []
 }
 
-/** A film's or series' card from its item, until its summary in the member's language is read. */
+/** A film's or series' card, from its item's. */
 function titleCard(row: MarkedWork, title: TmdbTitleRef) {
-  return {
-    id: title.tmdbId,
+  return mediaCard({
+    itemId: row.itemId,
     kind: title.kind,
+    tmdbId: title.tmdbId,
     title: row.title,
-    originalTitle: row.title,
-    overview: '',
-    posterUrl: imageUrl(row.posterPath, 'w342'),
-    backdropUrl: null,
-    releaseYear: row.year === null ? null : String(row.year),
-    rating: null,
-    genres: [],
-  }
+    year: row.year,
+    premiereDate: null,
+    communityRating: row.communityRating,
+    details: row.details,
+    held: row.held,
+  })
 }
 
-function warmLibraryTitle(deps: Deps, userId: string, state: LibraryState, options: MarkOptions) {
-  if (options.fillReadingCard !== false && state.savedAt && state.kind === 'book') {
-    warmReadingCards(deps, [state])
-  }
-  if (options.prefetch !== false && (state.kind === 'movie' || state.kind === 'tv') && state.tmdbId) {
-    warmTitleSummaries(deps, [{ kind: state.kind, tmdbId: state.tmdbId }], { userId, language: options.language })
-  }
+/** A series a member just marked has its episodes read for the calendar. */
+function warmLibraryTitle(deps: Deps, state: LibraryState, options: MarkOptions) {
+  if (options.prefetch !== false && state.kind === 'tv') refreshTitleSoon(deps, state.mediaKey)
 }

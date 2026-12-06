@@ -11,7 +11,6 @@ import { audiobookFormat } from '@shared/fulfilment-rules'
 import { BOOK_FORMATS, type BookDetails, type BookFormat } from '@shared/types'
 import { getBook } from '../books'
 import type { Deps } from '../deps'
-import { readingBookCard } from '../reading-cards'
 import { fetchOnce } from './fetch'
 import type { MediaKind, RequestView } from './kind'
 
@@ -42,10 +41,9 @@ export const bookKind: MediaKind = {
     // The catalog keeps the book it read, so the download's files are filed without reading it again.
     const key = bookKey(download.resourceKey, format)
     if (key) {
-      await Promise.all([
-        saveReadingCard(deps, download.resourceKey, book),
-        deps.libraryCatalog.describe({ collection: 'books', items: [{ key, card: bookCard(book) }] }),
-      ]).catch(() => undefined)
+      await deps.libraryCatalog
+        .describe({ collection: 'books', items: [{ key, card: bookCard(book), fresh: true }] })
+        .catch(() => undefined)
     }
     const folder = [shelf, book.authors[0] ?? 'Unknown Author', named(book)].join('/')
     return { kind: 'files', folder, accept: [shelfAccepts(format)] }
@@ -59,7 +57,7 @@ export const bookKind: MediaKind = {
     if (!key || !placeBookFile(file.objectKey, format)) return null
     const node: CatalogNode = (await deps.libraryCatalog.knows(key))
       ? { key }
-      : { key, card: await readBookCard(deps, file.mediaKey) }
+      : { key, card: await readBookCard(deps, file.mediaKey), fresh: true }
     return { collection: 'books', items: [node] }
   },
 
@@ -105,9 +103,16 @@ export const bookKind: MediaKind = {
     if (!key) throw new Error(`Not a book key: ${mediaKey}`)
     const node: CatalogNode = (await deps.libraryCatalog.knows(key))
       ? { key }
-      : { key, card: card ?? (await readBookCard(deps, mediaKey)) }
+      : card
+        ? { key, card }
+        : { key, card: await readBookCard(deps, mediaKey), fresh: true }
     return (await deps.libraryCatalog.describe({ collection: 'books', items: [node] })).at(-1) as string
   },
+
+  async refresh(deps, item) {
+    await deps.libraryCatalog.refreshCard(item.key, await readBookCard(deps, item.mediaKey))
+  },
+
   requestedItem({ mediaKey, seasonNumber, bookFormat }) {
     if (!isBookMediaKey(mediaKey)) return null
     if (seasonNumber !== undefined) throw new RequestItemInvalidError('Only a series takes a season.')
@@ -211,17 +216,11 @@ function shelfAccepts(format: BookFormat): 'audio' | 'book' {
   return format === 'audiobook' ? 'audio' : 'book'
 }
 
-/** A book's card, read as its first file is filed when its download did not record it. */
+/** A book's card, as its source describes it. */
 async function readBookCard(deps: Deps, mediaKey: string) {
   const details = await getBook(deps, mediaKey)
   if (details.degraded) throw new Error('Incomplete AirMeta book record')
-  await saveReadingCard(deps, mediaKey, details)
   return bookCard(details)
-}
-
-/** The reading card the shelves show, kept beside the catalog's. */
-async function saveReadingCard(deps: Deps, mediaKey: string, details: BookDetails) {
-  await deps.readingCardsRepo?.save({ mediaKey, card: readingBookCard(details), updatedAt: Date.now(), retryAt: 0 })
 }
 
 function bookCard(details: BookDetails): CatalogCard {
@@ -232,6 +231,7 @@ function bookCard(details: BookDetails): CatalogCard {
       ...(details.description ? { overview: details.description } : {}),
       genres: details.subjects ?? [],
       creators: details.authors,
+      ...(details.authorRefs ? { authorRefs: details.authorRefs } : {}),
       ...(details.coverUrl ? { posterPath: details.coverUrl } : {}),
     },
   }

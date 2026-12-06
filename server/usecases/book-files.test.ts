@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLibraryBook, listLibraryBooks, openLibraryBookFile, saveBookProgress } from './book-files'
 import type { Deps } from './deps'
 import { bookKind, downloadBookFormat } from './media-kinds'
-import type { BookLibraryFileRow, BookLibraryRepo, DownloadRecord, ReadingCardRecord } from './ports'
+import type { BookLibraryFileRow, BookLibraryRepo, DownloadRecord } from './ports'
 
 afterEach(() => vi.restoreAllMocks())
 beforeEach(() => getBook.mockClear())
@@ -25,6 +25,7 @@ const getBook = vi.fn(
     mediaKey: BOOK_KEY,
     title: 'The Three-Body Problem',
     authors: ['Liu Cixin'],
+    authorRefs: [{ name: 'Liu Cixin', id: 'OL1A' }],
     languages: ['eng'],
     firstPublishYear: 2008,
     coverUrl: 'https://covers/1.jpg',
@@ -114,6 +115,7 @@ function fakeDeps() {
         bookKey: input.mediaKey,
         title: card.title,
         authors: card.details?.creators ?? [],
+        authorRefs: card.details?.authorRefs,
         firstPublishYear: card.year ?? null,
         coverUrl: card.details?.posterPath ?? null,
         subjects: card.details?.genres ?? [],
@@ -183,29 +185,21 @@ describe('book index', () => {
     })
   })
 
-  it('keeps the reading card of a book filed by its ISBN, read once', async () => {
+  it('files a book by its ISBN with its card on the item, read once', async () => {
     const mediaKey = 'isbn:book:9787536692930'
     const { deps, file } = fakeDeps()
     const jobs: (() => Promise<void>)[] = []
-    const cards = new Map<string, ReadingCardRecord>()
     const fixture = {
       ...deps,
       defer: (job: () => Promise<void>) => jobs.push(job),
       siteSettings: createMemorySiteSettings(),
-      readingCardsRepo: {
-        list: async () => [...cards.values()],
-        save: async (row: ReadingCardRecord) => {
-          cards.set(row.mediaKey, row)
-        },
-      },
     } as unknown as Deps
     await file(archived({ mediaKey }), fixture)
-    expect(jobs).toHaveLength(0)
-    expect(cards.get(mediaKey)?.card?.title).toBe('The Three-Body Problem')
-
     await file(archived({ mediaKey, objectKey: 'Ebooks/x/second.pdf' }), fixture)
     expect(jobs).toHaveLength(0)
     expect(getBook).toHaveBeenCalledOnce()
+    const [book] = await listLibraryBooks(fixture, 'reader')
+    expect(book).toMatchObject({ mediaKey, title: 'The Three-Body Problem' })
   })
 
   it('files an ebook and an audiobook under one book, each member with their own place [spec: books/two-formats]', async () => {
@@ -232,6 +226,8 @@ describe('book index', () => {
       title: 'The Three-Body Problem',
       formats: ['ebook', 'audiobook'],
       subjects: ['Science fiction'],
+      authorRefs: [{ name: 'Liu Cixin', id: 'OL1A' }],
+      authorIds: ['OL1A'],
       progress: [],
     })
     const details = await getLibraryBook(deps, 'reader', BOOK_KEY, links)

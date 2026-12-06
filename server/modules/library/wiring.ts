@@ -8,6 +8,7 @@ import { createLibraryCatalog } from './repos/catalog'
 import { createCollectionsRepo } from './repos/collections'
 import { createCollectionsRebuild } from './repos/collections-rebuild'
 import { createFetchedSubtitlesRepo } from './repos/fetched-subtitles'
+import { createItemCardsRepo } from './repos/item-cards'
 import { createMediaSegmentsGateway } from './repos/media-segments'
 import { createMemberStateRepo } from './repos/member-state'
 import { createMusicLibraryRepo } from './repos/music'
@@ -28,6 +29,7 @@ export function createLibrary(db: ReturnType<typeof createDb>, fetchFn?: typeof 
   return {
     libraryCatalog: createLibraryCatalog(db),
     libraryVideoItems: createLibraryVideoItems(db),
+    itemCards: createItemCardsRepo(db),
     scannedFiles,
     collectionsRebuild: createCollectionsRebuild(db, fetchFn),
     mediaFilesRepo: createMediaFilesRepo(db),

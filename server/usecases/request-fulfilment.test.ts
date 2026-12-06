@@ -25,8 +25,8 @@ import {
   settleRequestForDownload,
 } from './request-fulfilment'
 import { createRequest } from './requests'
+import { memoryItemCards } from './testing/item-cards'
 import { proSiteSettings } from './testing/site-settings'
-import { memoryTitleSummaries } from './testing/title-summaries'
 
 vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
@@ -251,7 +251,7 @@ function createDeps(
     userSettings: createMemoryUserSettings({
       trusted: { request_policy: { autoApprove: true, weeklyQuotas: NO_WEEKLY_QUOTAS } },
     }),
-    titleSummariesRepo: memoryTitleSummaries(),
+    itemCards: memoryItemCards(),
     mediaProvider: {
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
         id,

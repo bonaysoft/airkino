@@ -4,9 +4,16 @@ import { createMemorySiteSettings } from '@server/modules/platform'
 import { catalogItemId, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { deleteLibraryState, listLibrary, saveLibraryState, setWatchedState } from './library'
+import {
+  deleteLibraryState,
+  listLibrary,
+  listLibraryStates,
+  savedReadingCard,
+  saveLibraryState,
+  setWatchedState,
+} from './library'
 import { bookKind, musicKind } from './media-kinds'
-import { memoryTitleSummaries } from './testing/title-summaries'
+import { memoryItemCards } from './testing/item-cards'
 
 const ALBUM = 'musicbrainz:release-group:89ad4ac3-39f7-470e-963a-56509c546377'
 const BOOK = 'isbn:book:9780140328721'
@@ -18,6 +25,8 @@ function work(input: Partial<MarkedWork> & Pick<MarkedWork, 'itemId' | 'type' | 
     posterPath: null,
     tmdbId: null,
     creators: [],
+    details: {},
+    communityRating: null,
     held: false,
     favoritedAt: null,
     playedAt: null,
@@ -37,7 +46,6 @@ describe('library pages', () => {
     const deps = {
       memberStateRepo: memberState.repo,
       mediaSourcesRepo: { findEnabled },
-      readingCardsRepo: { list: async () => [] },
       defer: () => {},
     } as unknown as Deps
 
@@ -60,37 +68,89 @@ describe('library pages', () => {
     expect(findEnabled).not.toHaveBeenCalled()
   })
 
-  it('resolves the TMDB source in the requested language for a film page and preserves a missing film', async () => {
-    const findEnabled = vi.fn(async () => null)
-    const summary = vi.fn(async () => {
-      throw new Error('Title unavailable')
-    })
-    const itemId = catalogItemId(movieKey(42))
+  it('gives a saved book the card its item keeps, with its authors, reading no source', async () => {
+    const itemId = 'book-item'
+    const details = {
+      creators: ['Roald Dahl'],
+      authorRefs: [{ name: 'Roald Dahl', id: 'OL34184A' }],
+      posterPath: 'https://covers.test/matilda.jpg',
+    }
     const memberState = memoryMemberState([
-      work({ itemId, type: 'Movie', mediaKey: 'tmdb:movie:42', title: '42', tmdbId: 42 }),
+      work({ itemId, type: 'Book', mediaKey: BOOK, title: 'Matilda', year: 1988, details }),
     ])
-    memberState.mark('user-1', itemId, { favoritedAt: Date.parse('2026-12-01T00:00:00.000Z') })
+    const savedAt = Date.parse('2026-12-01T00:00:00.000Z')
+    memberState.mark('member', itemId, { favoritedAt: savedAt })
     const deps = {
-      userSettings: createMemoryUserSettings(),
-      mediaSourcesRepo: { findEnabled },
-      metadataCloud: { baseUrl: () => 'https://metadata.airkino.test/v1/tmdb', providers: async () => ['tmdb'] },
       memberStateRepo: memberState.repo,
-      siteSettings: createMemorySiteSettings(),
-      titleSummariesRepo: memoryTitleSummaries(),
-      mediaProvider: { summary },
+      itemCards: memoryItemCards([], { [BOOK]: { title: 'Matilda', year: 1988, details } }),
+      bookLibraryRepo: { listFiles: vi.fn(async () => []) },
+    } as unknown as Deps
+    const card = {
+      kind: 'book',
+      title: 'Matilda',
+      coverUrl: 'https://covers.test/matilda.jpg',
+      authors: ['Roald Dahl'],
+      authorRefs: details.authorRefs,
+      authorIds: ['OL34184A'],
+      firstPublishYear: 1988,
+    }
+
+    const states = await listLibraryStates(deps, 'member')
+    expect(states).toMatchObject([{ kind: 'book', mediaKey: BOOK, readingCard: card }])
+    const state = { ...states[0], tmdbId: null }
+    await expect(savedReadingCard(deps, state)).resolves.toEqual(card)
+    await expect(savedReadingCard(deps, { ...state, savedAt: null })).resolves.toBeUndefined()
+    await expect(savedReadingCard({ ...deps, itemCards: memoryItemCards() } as Deps, state)).resolves.toBeUndefined()
+  })
+
+  it('lists saved films and series from their items, reading no source per entry', async () => {
+    const summary = vi.fn()
+    const details = vi.fn()
+    const findEnabled = vi.fn(async () => null)
+    const memberState = memoryMemberState(
+      Array.from({ length: 30 }, (_, index) =>
+        work({
+          itemId: catalogItemId(movieKey(index + 1)),
+          type: index % 2 ? 'Series' : 'Movie',
+          mediaKey: `tmdb:${index % 2 ? 'tv' : 'movie'}:${index + 1}`,
+          title: `Title ${index + 1}`,
+          tmdbId: index + 1,
+          year: 2020,
+          posterPath: '/poster.jpg',
+          communityRating: 7.5,
+          details: {
+            overview: 'An overview',
+            genres: ['Drama'],
+            posterPath: '/poster.jpg',
+            backdropPath: '/backdrop.jpg',
+            logoPath: '/logo.png',
+          },
+        }),
+      ),
+    )
+    for (let index = 1; index <= 30; index += 1) {
+      memberState.mark('user-1', catalogItemId(movieKey(index)), { favoritedAt: Date.parse('2026-12-01T00:00:00Z') })
+    }
+    const deps = {
+      memberStateRepo: memberState.repo,
+      mediaSourcesRepo: { findEnabled },
+      mediaProvider: { summary, details },
     } as unknown as Deps
 
-    await expect(
-      listLibrary(deps, 'user-1', { kind: 'movie', status: 'all', page: 1, pageSize: 20, language: 'zh-CN' }),
-    ).resolves.toMatchObject({
-      items: [{ mediaKey: 'tmdb:movie:42', title: '42', posterUrl: null }],
-      page: 1,
-      pageSize: 20,
-      totalResults: 1,
-      totalPages: 1,
+    const page = await listLibrary(deps, 'user-1', { kind: 'all', status: 'all', page: 1, pageSize: 50 })
+    expect(page.totalResults).toBe(30)
+    expect(page.items[0]).toMatchObject({
+      title: expect.stringMatching(/^Title /),
+      overview: 'An overview',
+      genres: ['Drama'],
+      rating: 7.5,
+      releaseYear: '2020',
+      posterUrl: 'https://image.tmdb.org/t/p/w342/poster.jpg',
+      backdropUrl: 'https://image.tmdb.org/t/p/w1280/backdrop.jpg',
     })
-    expect(findEnabled).toHaveBeenCalledWith('tmdb')
-    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ language: 'zh-CN' }), 'movie', 42)
+    expect(summary).not.toHaveBeenCalled()
+    expect(details).not.toHaveBeenCalled()
+    expect(findEnabled).not.toHaveBeenCalled()
   })
 })
 
@@ -112,7 +172,6 @@ describe('library resource state identity', () => {
 
     const state = await saveLibraryState(deps, 'user-1', { kind: 'book', mediaKey: BOOK }, '2026-12-01T00:00:00.000Z', {
       readingPreview: { title: 'Matilda', coverUrl: null },
-      fillReadingCard: false,
     })
 
     expect(state).toMatchObject({ mediaKey: BOOK, kind: 'book', tmdbId: null, savedAt: '2026-12-01T00:00:00.000Z' })
@@ -137,6 +196,37 @@ describe('library resource state identity', () => {
     expect(first).toMatchObject({ mediaKey: 'tmdb:movie:550', kind: 'movie', tmdbId: 550 })
     expect(again.savedAt).toBe(first.savedAt)
     expect(memberState.marks.get('user-1')?.size).toBe(1)
+  })
+
+  it('keeps the card of a film saved for the first time on its item, read once [spec: library/new-title-kept]', async () => {
+    const { deps, described } = markDeps()
+    const details = vi.fn(async () => ({
+      kind: 'movie',
+      title: 'Fight Club',
+      originalTitle: 'Fight Club',
+      overview: '',
+      genres: ['Drama'],
+      releaseYear: '1999',
+      rating: 8.4,
+      runtime: '2h 19m',
+      posterUrl: '/fight.jpg',
+      releaseInfo: { releaseDate: '1999-10-15', certification: null },
+      ids: {},
+    }))
+    const withSource = {
+      ...deps,
+      mediaProvider: { details, titleFacts: async () => ({ collectionId: null }) },
+    } as unknown as Deps
+
+    await saveLibraryState(withSource, 'user-1', { kind: 'movie', mediaKey: 'tmdb:movie:550' })
+    await saveLibraryState(withSource, 'user-2', { kind: 'movie', mediaKey: 'tmdb:movie:550' })
+
+    expect(details).toHaveBeenCalledOnce()
+    expect(described[0].items[0]).toMatchObject({
+      key: movieKey(550),
+      fresh: true,
+      card: { title: 'Fight Club', year: 1999, premiereDate: '1999-10-15', details: { posterPath: '/fight.jpg' } },
+    })
   })
 
   it('unsaves an album by media key, and has nothing to remove for an album never marked', async () => {

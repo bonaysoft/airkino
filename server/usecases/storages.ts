@@ -166,7 +166,6 @@ export async function updateStorage(
     isEnabled: patch.isEnabled !== undefined ? patch.isEnabled : current.isEnabled,
   })
   if (!updated) throw new StaleWriteError()
-  if (current.isEnabled && !updated.isEnabled) await deps.readingCardsRepo?.deleteUnheldBooks(Date.now())
   return toSummary(updated)
 }
 
@@ -179,7 +178,6 @@ export async function deleteStorage(deps: Deps, storageId: string, expectedUpdat
   }
   const deleted = await repo.softDelete(storageId, expectedUpdatedAt ?? current.updatedAt)
   if (!deleted && (await repo.get(storageId))) throw new StaleWriteError()
-  if (deleted) await deps.readingCardsRepo?.deleteUnheldBooks(Date.now())
   return deleted
 }
 

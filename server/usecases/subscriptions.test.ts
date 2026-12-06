@@ -15,8 +15,12 @@ vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
   resolveSourceTarget: vi.fn(async () => ({ provider: 'tmdb' })),
 }))
-vi.mock('./title-summaries', () => ({
-  readTitleSummary: vi.fn(async () => ({ title: 'Severance', posterUrl: 'https://img.test/severance.jpg' })),
+vi.mock('./item-cards', () => ({
+  titleCard: vi.fn(async () => ({ title: 'Severance', posterUrl: 'https://img.test/severance.jpg' })),
+}))
+vi.mock('./item-refresh', () => ({
+  followedSeriesItem: vi.fn(async () => 'series-item'),
+  refreshTitleSoon: vi.fn(),
 }))
 vi.mock('./music-artist', () => ({
   getMusicArtistPage: vi.fn(async () => ({ name: 'Radiohead', photoUrl: 'https://img.test/radiohead.jpg' })),

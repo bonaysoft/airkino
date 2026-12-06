@@ -1,4 +1,3 @@
-import type { MediaSchedule } from '@server/domain/calendar'
 import { DOWNLOAD_RESOURCE_KINDS, DOWNLOAD_STAGES, DOWNLOAD_STATUSES } from '@shared/downloads'
 import { APP_PASSWORD_KINDS } from '@shared/identity'
 import { JOB_KINDS, JOB_STATUSES } from '@shared/jobs'
@@ -8,7 +7,6 @@ import {
   METADATA_SOURCE_ROLES,
 } from '@shared/metadata-sources'
 import { SITE_SETTING_KEYS, USER_SETTING_KEYS } from '@shared/settings'
-import type { ReadingCard } from '@shared/types'
 import {
   AUTHOR_FOLLOW_FORMATS,
   BOOK_ANNOTATION_COLORS,
@@ -24,7 +22,6 @@ import {
   INDEXER_CHECK_KINDS,
   INDEXER_KINDS,
   MEDIA_SOURCE_CONNECTIONS,
-  type MediaSearchItem,
   type MemberNotificationEvent,
   MUSIC_AVAILABILITY_REASONS,
   MUSIC_DOWNLOAD_STATUSES,
@@ -614,30 +611,6 @@ export const metadataSources = sqliteTable(
       .on(table.provider, table.createdAt)
       .where(sql`${table.role} = 'primary' AND ${table.deletedAt} IS NULL`),
   ],
-)
-
-// Replaceable provider data, keyed by source, title and (for series) the quarter read.
-// A null schedule records a failed read until `retry_at` elapses.
-export const calendarSchedules = sqliteTable('calendar_schedule_snapshots', {
-  key: text('key').primaryKey(),
-  schedule: text('schedule', { mode: 'json' }).$type<MediaSchedule>(),
-  updatedAt: integer('updated_at').notNull(),
-  retryAt: integer('retry_at').notNull().default(0),
-  failureCount: integer('failure_count').notNull().default(0),
-})
-
-// Replaceable provider snapshots. The primary key serves card lookups by language and media key.
-export const titleSummaries = sqliteTable(
-  'title_summaries',
-  {
-    mediaKey: text('media_key').notNull(),
-    language: text('language').notNull(),
-    isArtworkLocalized: integer('is_artwork_localized', { mode: 'boolean' }).notNull(),
-    summary: text('summary', { mode: 'json' }).$type<MediaSearchItem>(),
-    readAt: integer('read_at').notNull(),
-    retryAt: integer('retry_at').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.language, table.isArtworkLocalized, table.mediaKey] })],
 )
 
 export const connectors = sqliteTable(
@@ -1394,12 +1367,3 @@ export const subscriptions = sqliteTable(
   ],
 )
 export type SubscriptionRow = typeof subscriptions.$inferSelect
-
-export const readingCards = sqliteTable('reading_cards', {
-  mediaKey: text('media_key').primaryKey(),
-  card: text('card', { mode: 'json' }).$type<ReadingCard>(),
-  retryAt: integer('retry_at').notNull(),
-  createdAt: integer('created_at').notNull(),
-  updatedAt: integer('updated_at').notNull(),
-  deletedAt: integer('deleted_at'),
-})

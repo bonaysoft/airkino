@@ -3,9 +3,10 @@ import { createMemoryUserSettings } from '@server/modules/identity'
 import {
   type CatalogCard,
   type CatalogKey,
+  type CatalogNode,
+  type DueItem,
   episodeKey,
   movieKey,
-  type StaleVideoItem,
   seriesKey,
 } from '@server/modules/library'
 import {
@@ -29,8 +30,8 @@ import {
   setMemberMetadataPreferences,
   updateMetadataPreferences,
 } from './metadata'
+import { memoryItemCards } from './testing/item-cards'
 import { metadataPreferences } from './testing/site-settings'
-import { memoryTitleSummaries } from './testing/title-summaries'
 
 const cloudTarget = { baseUrl: 'https://metadata.airkino.test/v1/tmdb', language: 'zh-CN' }
 
@@ -111,6 +112,7 @@ function createDeps(
     season: vi.fn(
       async (_source: unknown, _id: number, _season: number) => ({ episodes: [] }) as unknown as MediaSeasonDetails,
     ),
+    schedule: vi.fn(async () => ({ episodes: [] as unknown[] })),
   }
   const musicProvider = {
     details: vi.fn(async () => ({
@@ -122,8 +124,15 @@ function createDeps(
   const composedBooks = {
     read: vi.fn(async () => bookWork({ title: "Harry Potter and the Philosopher's Stone", authors: [] })),
   }
-  const libraryVideoItems = { listStale: vi.fn(async () => [] as StaleVideoItem[]) }
-  const libraryCatalog = { refreshCard: vi.fn(async (_key: CatalogKey, _card: Partial<CatalogCard>) => true) }
+  const itemCards = {
+    ...memoryItemCards(),
+    listDue: vi.fn(async () => [] as DueItem[]),
+    deferRefresh: vi.fn(async (_itemId: string, _refreshedAt: number) => {}),
+  }
+  const libraryCatalog = {
+    refreshCard: vi.fn(async (_key: CatalogKey, _card: Partial<CatalogCard>) => true),
+    describe: vi.fn(async (_placement: { items: CatalogNode[] }) => ['item']),
+  }
   const deps = {
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
@@ -135,13 +144,13 @@ function createDeps(
     userSettings,
     metadataAddons,
     mediaProvider,
-    titleSummariesRepo: memoryTitleSummaries(),
+    itemCards,
+    leases: createMemoryLeases(),
     musicProvider,
     bookProvider: {
       details: vi.fn(async () => ({ title: "Harry Potter and the Philosopher's Stone", authors: [] })),
     },
     composedBooks,
-    libraryVideoItems,
     libraryCatalog,
   } as never as Deps
   return {
@@ -153,7 +162,7 @@ function createDeps(
     mediaProvider,
     musicProvider,
     composedBooks,
-    libraryVideoItems,
+    itemCards,
     libraryCatalog,
   }
 }
@@ -354,10 +363,10 @@ describe('metadata preferences', () => {
   })
 
   it('refreshes library cards older than the interval and records a full pass', async () => {
-    const { deps, libraryVideoItems, siteSettings } = createDeps([], { refreshInterval: 'daily' })
+    const { deps, itemCards, siteSettings } = createDeps([], { refreshInterval: 'daily' })
     const now = new Date('2026-12-02T12:00:00.000Z')
     await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 0, failed: 0 })
-    expect(libraryVideoItems.listStale).toHaveBeenCalledWith(
+    expect(itemCards.listDue).toHaveBeenCalledWith(
       { before: Date.parse('2026-12-01T12:00:00.000Z'), airingBefore: Date.parse('2026-12-01T12:00:00.000Z') },
       40,
     )
@@ -368,108 +377,150 @@ describe('metadata preferences', () => {
   })
 
   it('refreshes airing series daily and everything else at the chosen interval [spec: admin/metadata-refresh-airing]', async () => {
-    const { deps, libraryVideoItems } = createDeps([], { refreshInterval: 'monthly' })
+    const { deps, itemCards } = createDeps([], { refreshInterval: 'monthly' })
     const now = new Date('2026-12-02T12:00:00.000Z')
     await refreshLibraryMetadata(deps, 'secret', now)
-    expect(libraryVideoItems.listStale).toHaveBeenCalledWith(
+    expect(itemCards.listDue).toHaveBeenCalledWith(
       { before: Date.parse('2026-11-02T12:00:00.000Z'), airingBefore: Date.parse('2026-12-01T12:00:00.000Z') },
       40,
     )
   })
 
-  it('reads each series once per pass, recording whether TMDB still lists it as airing', async () => {
-    const { deps, libraryVideoItems, libraryCatalog, mediaProvider } = createDeps()
-    const now = new Date('2026-12-02T12:00:00.000Z')
-    const episode = (tmdbId: number, number: number): StaleVideoItem => ({
-      key: episodeKey(tmdbId, 1, number),
-      tmdbId,
-      mediaType: 'series',
+  it('reads a series with the air dates of its coming episodes, and a held episode from its season [spec: calendar/refresh-warm]', async () => {
+    const { deps, itemCards, libraryCatalog, mediaProvider } = createDeps()
+    const due = (key: CatalogKey, mediaKey: string): DueItem => ({ itemId: mediaKey, key, mediaKey, refreshedAt: null })
+    itemCards.listDue.mockResolvedValueOnce([
+      due(seriesKey(1), 'tmdb:tv:1'),
+      due(episodeKey(2, 1, 3), 'tmdb:tv:2'),
+      due(movieKey(5), 'tmdb:movie:5'),
+    ])
+    mediaProvider.details.mockImplementation(
+      async (_source: unknown, kind: unknown) =>
+        ({
+          kind,
+          title: kind === 'tv' ? 'Series' : 'Film',
+          releaseYear: '2026',
+          rating: null,
+          status: 'Returning Series',
+          releaseInfo: kind === 'movie' ? { releaseDate: '2026-12-18', certification: null } : null,
+          ids: {},
+        }) as unknown as MediaDetails,
+    )
+    mediaProvider.schedule.mockResolvedValueOnce({
+      episodes: [
+        { date: '2026-12-08', seasonNumber: 2, episodeNumber: 1, episodeTitle: 'Return', seasonFinale: false },
+        { date: '2026-12-15', seasonNumber: 2, episodeNumber: 2, episodeTitle: null, seasonFinale: false },
+      ],
     })
-    libraryVideoItems.listStale.mockResolvedValueOnce([episode(1, 1), episode(1, 2), episode(2, 1)])
-    mediaProvider.details.mockImplementation(async (_source: unknown, _kind: unknown, id: number) => {
-      if (id === 2) throw new Error('upstream down')
-      return {
-        kind: 'tv',
-        title: 'Series',
-        releaseYear: null,
-        rating: null,
-        status: 'Returning Series',
-        ids: {},
-      } as unknown as MediaDetails
+    // The first episode is known already; the second becomes a virtual item.
+    libraryCatalog.refreshCard.mockImplementation(
+      async (key: CatalogKey) => !(key.type === 'Episode' && key.episodeNumber === 2),
+    )
+    mediaProvider.season.mockResolvedValueOnce({
+      episodes: [{ episodeNumber: 3, title: 'Held', airDate: '2026-01-01', rating: null, runtime: null, overview: '' }],
+    } as unknown as MediaSeasonDetails)
+
+    await expect(refreshLibraryMetadata(deps, 'secret', new Date('2026-12-02T12:00:00.000Z'))).resolves.toEqual({
+      refreshed: 3,
+      failed: 0,
     })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 2, failed: 1 })
-    expect(mediaProvider.details).toHaveBeenCalledTimes(2)
-    expect(mediaProvider.season).toHaveBeenCalledTimes(1)
-    const seriesCards = libraryCatalog.refreshCard.mock.calls.filter(([key]) => key.type === 'Series')
-    expect(seriesCards).toEqual([[seriesKey(1), expect.objectContaining({ status: 'Continuing' })]])
-    warn.mockRestore()
+    expect(mediaProvider.schedule).toHaveBeenCalledOnce()
+    expect(mediaProvider.season).toHaveBeenCalledWith(expect.anything(), 2, 1)
+    const cards = libraryCatalog.refreshCard.mock.calls
+    expect(cards).toContainEqual([seriesKey(1), expect.objectContaining({ status: 'Continuing' })])
+    expect(cards).toContainEqual([movieKey(5), expect.objectContaining({ premiereDate: '2026-12-18' })])
+    expect(cards).toContainEqual([episodeKey(1, 2, 1), { title: 'Return', premiereDate: '2026-12-08' }])
+    expect(cards).toContainEqual([episodeKey(2, 1, 3), expect.objectContaining({ title: 'Held' })])
+    const [[placement]] = libraryCatalog.describe.mock.calls
+    expect(placement.items.at(-1)).toMatchObject({
+      key: episodeKey(1, 2, 2),
+      card: { title: 'Episode 2', premiereDate: '2026-12-15' },
+    })
   })
 
-  it('counts items that fail to refresh and leaves the full pass unrecorded', async () => {
-    const { deps, libraryVideoItems, mediaProvider, siteSettings } = createDeps()
-    libraryVideoItems.listStale.mockResolvedValueOnce([
-      { key: episodeKey(3, 1, 1), tmdbId: 3, mediaType: 'series' },
-      { key: movieKey(1), tmdbId: 1, mediaType: 'movie' },
+  it('keeps the time each coming episode airs, read once from TVmaze for the series [spec: calendar/air-time]', async () => {
+    const { deps, itemCards, libraryCatalog, mediaProvider } = createDeps([], {}, ['tmdb', 'tvmaze'])
+    itemCards.listDue.mockResolvedValueOnce([
+      { itemId: 'series', key: seriesKey(1), mediaKey: 'tmdb:tv:1', refreshedAt: null },
+    ])
+    mediaProvider.details.mockResolvedValueOnce({
+      kind: 'tv',
+      title: 'Series',
+      status: 'Returning Series',
+      rating: null,
+      ids: {},
+    } as unknown as MediaDetails)
+    mediaProvider.schedule.mockResolvedValueOnce({
+      externalIds: { tvdb: 121361, imdb: null },
+      episodes: [
+        { date: '2099-12-08', seasonNumber: 1, episodeNumber: 1, episodeTitle: 'Pilot', seasonFinale: false },
+        { date: '2099-12-15', seasonNumber: 1, episodeNumber: 2, episodeTitle: 'Two', seasonFinale: false },
+      ],
+    } as never)
+    const airTimes = vi.fn(async () => new Map([['s1e1', '2099-12-08T01:00:00.000Z']]))
+    await refreshLibraryMetadata({ ...deps, airTimes: { airTimes } } as never as Deps, 'secret')
+    expect(airTimes).toHaveBeenCalledOnce()
+    expect(airTimes).toHaveBeenCalledWith('https://metadata.airkino.test/v1/tvmaze', { tvdb: 121361, imdb: null })
+    expect(libraryCatalog.refreshCard).toHaveBeenCalledWith(episodeKey(1, 1, 1), {
+      title: 'Pilot',
+      premiereDate: '2099-12-08',
+      details: { airTime: '2099-12-08T01:00:00.000Z' },
+    })
+    expect(libraryCatalog.refreshCard).toHaveBeenCalledWith(episodeKey(1, 1, 2), {
+      title: 'Two',
+      premiereDate: '2099-12-15',
+    })
+  })
+
+  it('puts off items that fail to refresh, and leaves the full pass unrecorded [spec: calendar/unavailable-title, calendar/failed-title-backoff]', async () => {
+    const { deps, itemCards, mediaProvider, siteSettings } = createDeps()
+    const now = new Date('2026-12-02T12:00:00.000Z')
+    itemCards.listDue.mockResolvedValueOnce([
+      { itemId: 'series', key: seriesKey(3), mediaKey: 'tmdb:tv:3', refreshedAt: 0 },
+      { itemId: 'film', key: movieKey(1), mediaKey: 'tmdb:movie:1', refreshedAt: 0 },
     ])
     mediaProvider.details.mockRejectedValue(new Error('TMDB down'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await expect(refreshLibraryMetadata(deps, 'secret')).resolves.toEqual({ refreshed: 0, failed: 2 })
+    await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 0, failed: 2 })
     expect((await siteSettings.get('metadata_preferences'))?.lastRefreshedAt).toBeNull()
+    const day = 86_400_000
+    // A series is due daily while airing, so its hour is counted from that window.
+    expect(itemCards.deferRefresh).toHaveBeenCalledWith('series', now.getTime() - day + 3_600_000)
+    expect(itemCards.deferRefresh).toHaveBeenCalledWith('film', now.getTime() - 7 * day + 3_600_000)
     warn.mockRestore()
   })
 
-  it('warms calendar schedules for saved and followed titles during metadata refresh [spec: calendar/refresh-warm]', async () => {
-    const { deps } = createDeps([], {}, ['tmdb', 'tvmaze'])
-    const saved: unknown[] = []
-    const withCalendar = {
-      ...deps,
-      memberStateRepo: {
-        listMarkedTitles: async () => [{ kind: 'movie', tmdbId: 550 }],
-      },
-      subscriptionsRepo: {
-        listLive: async () => [{ subjectKey: 'tmdb:tv:1399', endedAt: null }],
-      },
-      calendarSchedulesRepo: {
-        list: async () => [],
-        save: async (records: unknown[]) => {
-          saved.push(...records)
-        },
-      },
-      leases: createMemoryLeases(),
-      mediaProvider: {
-        ...deps.mediaProvider,
-        schedule: vi.fn(async (_source: unknown, kind: string, id: number) => ({
-          title: `${kind}-${id}`,
-          posterUrl: null,
-          animation: false,
-          releases: kind === 'movie' ? [{ date: '2026-12-11', release: 'theatrical' }] : [],
-          episodes:
-            kind === 'tv'
-              ? [{ date: '2026-12-08', seasonNumber: 1, episodeNumber: 1, episodeTitle: 'Pilot', seasonFinale: false }]
-              : [],
-          externalIds: kind === 'tv' ? { tvdb: 121361, imdb: null } : null,
-        })),
-      },
-      airTimes: {
-        airTimes: vi.fn(async () => new Map([['s1e1', '2026-12-08T01:00:00.000Z']])),
-      },
-      // AirMeta is not cooling down.
-      siteSettings: createMemorySiteSettings(),
-    } as never as Deps
+  it('reads nothing while AirMeta cools down, and stops a pass at a busy answer', async () => {
+    const { deps, itemCards, mediaProvider, siteSettings } = createDeps()
+    itemCards.listDue.mockResolvedValue([
+      { itemId: 'a', key: movieKey(1), mediaKey: 'tmdb:movie:1', refreshedAt: 0 },
+      { itemId: 'b', key: movieKey(2), mediaKey: 'tmdb:movie:2', refreshedAt: 0 },
+    ])
+    mediaProvider.details.mockRejectedValueOnce(new MetadataBusyError(120))
+    await expect(refreshLibraryMetadata(deps, 'secret')).resolves.toEqual({ refreshed: 0, failed: 0 })
+    expect(mediaProvider.details).toHaveBeenCalledOnce()
+    expect(itemCards.deferRefresh).not.toHaveBeenCalled()
+    expect(await siteSettings.get('metadata_busy_until')).toBeTruthy()
+    // Cooling down, the next pass does not even list what is due.
+    itemCards.listDue.mockClear()
+    await refreshLibraryMetadata(deps, 'secret')
+    expect(itemCards.listDue).not.toHaveBeenCalled()
+  })
 
-    await refreshLibraryMetadata(withCalendar, 'secret', new Date('2026-12-04T00:00:00.000Z'))
-    // One record for the movie and one for the series, covering both active quarters.
-    expect(saved).toHaveLength(2)
-    expect(withCalendar.mediaProvider.schedule).toHaveBeenCalledTimes(2)
+  it('runs one pass at a time [spec: calendar/one-refresh]', async () => {
+    const { deps, itemCards } = createDeps()
+    const leases = (deps as unknown as { leases: ReturnType<typeof createMemoryLeases> }).leases
+    await leases.acquire('item-cards:refresh', 'another-pass', Date.now(), Date.now() + 60_000)
+    await refreshLibraryMetadata(deps, 'secret')
+    expect(itemCards.listDue).not.toHaveBeenCalled()
   })
 
   it('asks for a refresh of everything older than now', async () => {
-    const { deps, libraryVideoItems } = createDeps()
+    const { deps, itemCards } = createDeps()
     const result = await requestMetadataRefresh(deps, 'secret')
     expect(result.refreshRequestedAt).toEqual(expect.any(String))
     const requested = Date.parse(result.refreshRequestedAt as string)
-    expect(libraryVideoItems.listStale).toHaveBeenCalledWith({ before: requested, airingBefore: requested }, 40)
+    expect(itemCards.listDue).toHaveBeenCalledWith({ before: requested, airingBefore: requested }, 40)
   })
 
   it("keeps each member's own display language, and clears it back to the instance's", async () => {

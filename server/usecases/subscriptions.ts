@@ -11,9 +11,10 @@ import { musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { MediaSeasonSummary, Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types'
 import { getBookAuthor } from './book-authors'
 import type { Deps } from './deps'
+import { titleCard } from './item-cards'
+import { followedSeriesItem, refreshTitleSoon } from './item-refresh'
 import { getMusicArtistPage } from './music-artist'
 import type { SubscriptionDisplay, SubscriptionRecord } from './ports'
-import { readTitleSummary } from './title-summaries'
 
 /** The follow cannot be made as asked: not a followable subject, or a setting it does not take. */
 export class SubscriptionInvalidError extends Error {}
@@ -71,6 +72,7 @@ export async function followSubject(
   let display: SubscriptionDisplay
   let known: string[] | null = null
   if (subject === 'series') {
+    // A followed series is an item, whose episodes the card refresher records for the calendar.
     const series = await readSeries(deps, subjectKey, userId, language)
     display = series.display
     known = airedSeasons(series.seasons, now).map(String)
@@ -95,6 +97,7 @@ export async function followSubject(
     createdAt: now,
     endedAt: null,
   })
+  if (subject === 'series') refreshTitleSoon(deps, subjectKey)
   return toSubscription(record)
 }
 
@@ -161,7 +164,7 @@ function followSettings(
   }
 }
 
-/** A series' title, poster and seasons, read once through the TMDB source. */
+/** A series' title and poster from its item, which this makes when needed, and its seasons. */
 export async function readSeries(
   deps: Deps,
   subjectKey: string,
@@ -171,10 +174,8 @@ export async function readSeries(
   const tmdb = parseTmdbMediaKey(subjectKey)
   if (tmdb?.kind !== 'tv') throw new SubscriptionInvalidError('This cannot be followed.')
   const source = await resolveSourceTarget(deps, 'tmdb', { userId, language })
-  const [summary, seasons] = await Promise.all([
-    readTitleSummary(deps, source, tmdb, 'background'),
-    deps.mediaProvider.seasons(source, tmdb.tmdbId),
-  ])
+  await followedSeriesItem(deps, subjectKey)
+  const [summary, seasons] = await Promise.all([titleCard(deps, tmdb), deps.mediaProvider.seasons(source, tmdb.tmdbId)])
   return { display: { title: summary.title, subtitle: null, imageUrl: summary.posterUrl }, seasons }
 }
 

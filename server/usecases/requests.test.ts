@@ -23,7 +23,6 @@ import {
   requestStage,
   withdrawRequest,
 } from './requests'
-import { memoryTitleSummaries } from './testing/title-summaries'
 
 const alice = { userId: 'alice', isAdmin: false }
 const bob = { userId: 'bob', isAdmin: false }
@@ -41,7 +40,6 @@ function createDeps() {
   const deps = {
     requestsRepo,
     libraryCatalog,
-    titleSummariesRepo: memoryTitleSummaries(),
     userSettings: createMemoryUserSettings(),
     siteSettings: createMemorySiteSettings(),
   } as unknown as Deps
