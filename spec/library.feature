@@ -75,3 +75,9 @@ Feature: Library
     Given a member saved a film, an album and a book, and the library holds none of them
     When they open Saved for films, music and books
     Then each kind's Saved lists its work with its title and artwork
+
+  @library/sweep-reaches-every-work @usecase
+  Scenario: The sweep of works nothing needs reaches them however many kept works come first
+    Given more works that members keep than one sweep reads, all older than a work nothing needs
+    When the sweep runs as many times as it takes to pass them
+    Then the work nothing needs is removed, and no kept work is

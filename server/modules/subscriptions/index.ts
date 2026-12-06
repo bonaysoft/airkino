@@ -25,7 +25,7 @@ export { connectorRoutes, importListRoutes, musicSourceSignInRoutes, subscriptio
 export { type ConnectorLoginPollMessage, processConnectorLoginPoll } from './usecases/connector-auth'
 export { runConnectorSyncJob, syncEnabledConnectors } from './usecases/connectors'
 export type { Deps as SubscriptionsDeps } from './usecases/deps'
-export { runImportListSyncJob, syncDueImportLists } from './usecases/import-lists'
+export { countedListLinks, runImportListSyncJob, syncDueImportLists } from './usecases/import-lists'
 export { matchMusicTracks } from './usecases/music-matching'
 export { disablePlaylistRequests, enablePlaylistRequests, PlaylistRequestsError } from './usecases/playlist-requests'
 export { checkSubscriptions } from './usecases/subscription-check'

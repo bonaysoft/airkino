@@ -80,4 +80,10 @@ describe('requests read with their items [spec: requests/one-per-work]', () => {
     expect(await repo.withdraw('r1', 'alice', 4, ['approved'])).toBe(true)
     expect(await repo.countMadeSinceByUser(0)).toEqual(new Map())
   })
+
+  it('says which works a request names, which the sweep of works nothing needs keeps', async () => {
+    const { repo, film, album, ask } = await setup()
+    await ask('r1', film)
+    expect(await repo.keptItems([film, album])).toEqual(new Set([film]))
+  })
 })

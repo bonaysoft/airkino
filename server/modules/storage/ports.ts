@@ -1,6 +1,6 @@
 // What the storage module needs and gives: storages, their gateways, and opening a stored file.
 import type { FailureStreaks } from '@server/kernel/health'
-import type { EditionUsage, Leases, SiteSettings } from '@server/modules/platform'
+import type { Leases, SiteSettings } from '@server/modules/platform'
 import type {
   DownloadUploadPartGrant,
   HealthStatus,
@@ -278,5 +278,4 @@ export interface StorageDeps {
   zpanOAuth?: ZpanOAuth
   leases: Leases
   siteSettings: SiteSettings
-  editionUsage: EditionUsage
 }

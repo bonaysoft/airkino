@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem, type RouteEnv, requireMergePatch } from '@server/kernel/http'
-import { assertWithinLimit, type EditionUsage } from '@server/modules/platform'
+import { assertWithinLimit } from '@server/modules/platform'
 import {
   MEMBER_NOTIFICATION_EVENTS,
   NOTIFICATION_CHANNEL_KINDS,
@@ -10,6 +10,7 @@ import {
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import {
+  countedNotificationChannels,
   createNotificationChannel,
   deleteMemberNotifications,
   deleteNotificationChannel,
@@ -27,8 +28,7 @@ import {
   updateNotificationChannel,
 } from '../usecases/notifications'
 
-/** The notification routes, given what counts against Community's limits by `composition.ts`. */
-type NotificationsEnv = RouteEnv<NotificationDeps & { editionUsage: EditionUsage }>
+type NotificationsEnv = RouteEnv<NotificationDeps>
 
 const field = z.string().trim().max(2000).optional()
 const config = z
@@ -90,7 +90,8 @@ export const notificationRoutes = new Hono<NotificationsEnv>()
 
 // Community counts notification channels (ADR 0010): adding one past the limit needs Pro.
 notificationRoutes.post('/notifications/channels', async (c, next) => {
-  await assertWithinLimit(c.get('deps'), 'notificationChannels', c.get('deps').editionUsage)
+  const deps = c.get('deps')
+  await assertWithinLimit(deps, 'notificationChannels', async () => (await countedNotificationChannels(deps)).length)
   await next()
 })
 

@@ -3,7 +3,7 @@
 import type { AcquisitionDeps } from '@server/modules/acquisition'
 import type { Identity } from '@server/modules/identity'
 import type { Notifications } from '@server/modules/notifications'
-import type { EditionUsage, Platform } from '@server/modules/platform'
+import type { Platform } from '@server/modules/platform'
 import type { ShelfDeps } from '@server/modules/shelf'
 import type { RequestsRepo } from '../ports'
 import type { MediaKinds } from './kinds'
@@ -18,6 +18,4 @@ export type Deps = Platform &
     mediaKinds: MediaKinds
     /** Starts automatic fulfilment of a request in the background. */
     requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
-    /** What counts against Community's limits, read from the modules that own each thing counted. */
-    editionUsage: EditionUsage
   }

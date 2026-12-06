@@ -1,6 +1,5 @@
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
-import type { BookDetails, BookDiscoveryInput, BookSearchItem, ResourcePage } from '@shared/types'
-import type { DoubanBookList } from '../ports'
+import type { BookDetails, BookSearchItem, ResourcePage } from '@shared/types'
 import {
   type BookListItem,
   BookProviderError,
@@ -23,10 +22,6 @@ export function bookImage(url: string | null): string | null {
   return url && /^https:\/\/img\d+\.doubanio\.com\//.test(url) ? doubanCoverPath(url) : url
 }
 
-export async function readDoubanCover(deps: Deps, url: string): Promise<Response | null> {
-  return (await addonSources(deps, 'doubanbook'))?.doubanbook ? ((await deps.doubanCover?.(url)) ?? null) : null
-}
-
 export async function readComposedBook<K extends keyof ComposedBookResponses>(
   deps: BookReadDeps,
   path: string,
@@ -45,7 +40,7 @@ export async function readComposedBook<K extends keyof ComposedBookResponses>(
 }
 
 const workKey = (id: string) => buildMediaKey({ provider: 'openlibrary', resourceType: 'work', id })
-const isbnKey = (id: string) => buildMediaKey({ provider: 'isbn', resourceType: 'book', id })
+export const isbnKey = (id: string) => buildMediaKey({ provider: 'isbn', resourceType: 'book', id })
 const doubanKey = (id: string) => buildMediaKey({ provider: 'doubanbook', resourceType: 'book', id })
 
 function card(item: BookListItem, mediaKey: string): BookSearchItem {
@@ -96,43 +91,6 @@ export async function readBookPage(
     totalPages,
     totalResults: body.pagination.total ?? (page - 1) * size + results.length,
   }
-}
-
-export function searchBooks(
-  deps: Deps,
-  q: string,
-  page: number,
-  pageSize: number,
-  options?: MetadataReadOptions,
-  language?: string,
-) {
-  return readBookPage(deps, 'search', page, Math.min(pageSize, 40), language ? { q, lang: language } : { q }, options)
-}
-
-export function readDoubanBookChart(deps: Deps, input: { list: DoubanBookList; page: number; pageSize: number }) {
-  return readBookPage(
-    deps,
-    input.list === 'top250' ? 'charts/douban-top250' : 'charts/douban-new',
-    input.page,
-    Math.min(input.pageSize, 40),
-  )
-}
-
-export function discoverBooks(deps: Deps, input: BookDiscoveryInput) {
-  const { mode, subject, author, page, pageSize, period } = input
-  const path =
-    mode === 'trending'
-      ? 'charts/trending'
-      : mode === 'subject'
-        ? `subjects/${encodeURIComponent(subject ?? '')}`
-        : 'search'
-  return readBookPage(
-    deps,
-    path,
-    page,
-    Math.min(pageSize, 40),
-    mode === 'trending' ? { period } : author ? { author } : {},
-  )
 }
 
 export async function getBook(
@@ -201,20 +159,4 @@ export async function getBook(
     translators: book.translators,
     series: book.series,
   }
-}
-
-export async function getBookEdition(deps: Deps, isbn: string, language?: string) {
-  const book = await getBook(deps, isbnKey(isbn), language)
-  const edition = book.editions.find(({ isbnCandidates }) =>
-    isbnCandidates.includes(book.requestedId?.startsWith('isbn:') ? book.requestedId.slice(5) : isbn),
-  )
-  return {
-    ...book,
-    mediaKey: isbnKey(book.requestedId?.startsWith('isbn:') ? book.requestedId.slice(5) : isbn),
-    editionKey: edition?.mediaKey ?? null,
-  }
-}
-
-export async function listBookEditions(deps: Deps, mediaKey: string, page: number, pageSize: number) {
-  return deps.bookProvider.editions(await resolveSourceTarget(deps, 'openlibrary'), mediaKey, page, pageSize)
 }

@@ -23,7 +23,6 @@ import {
   createStreamBuffer,
   downloadSourceContentGateway,
 } from './modules/acquisition/wiring'
-import { type DiscoveryDeps, editionUsage } from './modules/discovery'
 import { memberRemoved } from './modules/identity'
 import { createCloudflareMailer, createIdentity } from './modules/identity/wiring'
 import {
@@ -31,7 +30,6 @@ import {
   createMusicLibraryKind,
   fileDownloadedFile,
   fileFiled,
-  type ItemKeepers,
   type LibraryKindReads,
   titleCard,
   videoLibraryKind,
@@ -83,10 +81,6 @@ import {
   type RequestFulfilmentMessage,
   requestWithdrawn,
   settleRequestForDownload,
-  withLiveDownloaders,
-  withLiveDownloads,
-  withLiveJobs,
-  withLiveRequests,
 } from './modules/requests'
 import { createRequests } from './modules/requests/wiring'
 import { forgetMember } from './modules/shelf'
@@ -98,13 +92,21 @@ import {
   createTraktGateway,
   doubanLibraryImporter,
 } from './modules/subscriptions/wiring'
+import {
+  announceRequestChanged,
+  type ViewsDeps,
+  withLiveDownloaders,
+  withLiveDownloads,
+  withLiveJobs,
+  withLiveRequests,
+} from './modules/views'
 import { type TraceContext, traceCarrier } from './observability/trace'
 
 /**
  * What every route and job is given: the deps of the module that uses every other, what the
  * platform routes are passed of the modules after the platform, and the events.
  */
-export type AppDeps = DiscoveryDeps & PlatformRouteDeps & { events: Events }
+export type AppDeps = ViewsDeps & PlatformRouteDeps & { events: Events }
 
 /**
  * Who reacts to each event, in the order they run (ADR 0025, decision 5): the only place a
@@ -130,28 +132,10 @@ export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string)
     on(downloadCompleted, 'requests.settle-request', (download) => settleRequestForDownload(deps, download)),
     on(downloadFailed, 'requests.notify-download-failed', (download) => notifyDownloadFailed(deps, download)),
     on(requestWithdrawn, 'acquisition.forget-requester', (withdrawn) => forgetRequester(deps, withdrawn)),
+    on(requestWithdrawn, 'views.announce-request-changed', () => announceRequestChanged(deps)),
     on(memberRemoved, 'shelf.forget-member', (removed) => forgetMember(deps, removed)),
     on(memberRemoved, 'acquisition.forget-member', (removed) => forgetDownloadsMember(deps, removed)),
   ]
-}
-
-/**
- * What keeps a work the library's sweep would remove: a member's rows on the shelf, then the
- * subscriptions, each asked only of what the one before did not keep. The sweep moves to views
- * with RF21, which removes this.
- */
-function keepers(...modules: ItemKeepers[]): ItemKeepers {
-  return {
-    async keptItems(itemIds) {
-      const kept = new Set<string>()
-      for (const keeper of modules) {
-        const rest = itemIds.filter((itemId) => !kept.has(itemId))
-        if (rest.length === 0) break
-        for (const itemId of await keeper.keptItems(rest)) kept.add(itemId)
-      }
-      return kept
-    },
-  }
 }
 
 /** The reads the library and acquisition faces are given: a book's, an album's and a song's details, and a title's card. */
@@ -249,6 +233,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
   const deps: AppDeps = {
     ...platform,
     jobsRepo: withLiveJobs(platform.jobsRepo, live),
+    liveEvents: live,
     ...createIdentity(db, config, mailer),
     ...createMetadata(db, platform, metadataTransport, { cacheListing: config.metadataListingCache !== false }),
     ...acquisition,
@@ -295,7 +280,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     zpanOAuth: createZpanOAuth(),
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     ...subscriptions,
-    itemKeepers: keepers(shelf.memberRowsRepo, subscriptions.subscriptionsRepo),
     libraryImporters: { douban: doubanLibraryImporter },
     importListFetcher: createImportListFetcher(),
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,
@@ -310,8 +294,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     }),
-    // What a limit counts belongs to the modules after platform; it reads these deps when used.
-    editionUsage: { counted: (limit) => editionUsage(deps).counted(limit) },
     events: createEvents(
       platform,
       () => eventSubscribers(deps, () => storageCredentialsSecret(env)),

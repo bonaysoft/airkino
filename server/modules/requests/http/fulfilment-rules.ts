@@ -4,8 +4,8 @@ import { IndexerNotConfiguredError, IndexerSearchError } from '@server/modules/a
 import { type FulfilmentRules, fulfilmentRulesSchema } from '@shared/fulfilment-rules'
 import type { Hono } from 'hono'
 import { z } from 'zod'
-import { updateRequestPolicy } from '../usecases/members'
 import { getFulfilmentRules, previewCandidates, saveFulfilmentRules } from '../usecases/request-fulfilment'
+import { updateRequestPolicy } from '../usecases/request-policy'
 import type { RequestsEnv } from './env'
 
 const previewQuerySchema = z.object({ kind: z.enum(['video', 'music', 'book']) }).strict()

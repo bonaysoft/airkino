@@ -11,9 +11,9 @@ import {
   getAppRuntimeConfig,
   getBook,
   type KeyedAddonId,
+  MusicProviderError,
   metadataCooldownUntil,
   noteMetadataBusy,
-  readMusicChart,
   resolveMusicTargets,
   resolveSourceTarget,
   servedByAirMeta,
@@ -28,7 +28,7 @@ import type {
   MetadataSampleProvider,
 } from '@shared/types'
 import type { LibraryDeps } from './deps'
-import { refreshItemCards, removeUnreferencedItems } from './item-refresh'
+import { refreshItemCards } from './item-refresh'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
 // Potter and the Philosopher's Stone, and Frieren.
@@ -103,7 +103,7 @@ export async function requestMetadataRefresh(
  * refresh an admin asked for, a batch at a time (`refreshItemCards`). A series still airing, and
  * its held episodes, are re-read daily whatever the interval, which also records its coming
  * episodes for the calendar. A pass that leaves nothing due records the time as the last full
- * refresh. Virtual works nothing needs any more are removed after it.
+ * refresh. Views sweeps the virtual works nothing needs any more after the scheduled pass.
  */
 export async function refreshLibraryMetadata(
   deps: LibraryDeps,
@@ -122,7 +122,6 @@ export async function refreshLibraryMetadata(
   if (due < REFRESH_BATCH_LIMIT && failed === 0 && refreshed === due) {
     await updateMetadataPreferences(deps, { lastRefreshedAt: now.toISOString() })
   }
-  await removeUnreferencedItems(deps, now.getTime())
   return { refreshed, failed }
 }
 
@@ -235,7 +234,8 @@ async function readSample(deps: LibraryDeps, provider: MetadataSampleProvider, l
       }
     }
     case 'airmeta': {
-      const [top] = (await readMusicChart(deps, { page: 1, pageSize: 1, genreId: 0, kind: 'albums' })).results
+      if (!deps.musicCharts) throw new MusicProviderError('The deezer chart is unavailable.', 503, 'CHART_UNAVAILABLE')
+      const [top] = (await deps.musicCharts.chart({ page: 1, pageSize: 1, genreId: 0, kind: 'albums' })).results
       if (!top) throw new Error('The chart has no entries.')
       return plainSample(top.title, top.artist, top.thumbnailUrl, 'square')
     }

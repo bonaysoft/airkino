@@ -1,5 +1,4 @@
 import { MetadataBusyError } from '@server/kernel/errors'
-import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import {
   listMetadataAddons,
@@ -8,6 +7,7 @@ import {
   updateMetadataAddon,
 } from '@server/modules/metadata'
 import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
+import type { Deps } from '@server/modules/views/usecases/deps'
 import { bookWork } from '@server/test-support/composed-books'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { testMediaKinds } from '@server/test-support/media-kinds'

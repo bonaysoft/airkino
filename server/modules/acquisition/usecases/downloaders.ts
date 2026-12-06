@@ -76,8 +76,15 @@ export class ManagedDownloaderError extends Error {
   }
 }
 
+/** The download nodes Community's limit counts (ADR 0010), by name: every downloader but the hosted one. */
+export async function countedDownloadNodes(deps: Pick<Deps, 'downloadersRepo'>): Promise<string[]> {
+  return (await deps.downloadersRepo.list())
+    .filter((item) => item.kind !== HOSTED_DOWNLOADER_KIND)
+    .map((item) => item.node?.nodeName || item.description || item.kind)
+}
+
 export async function createDownloader(deps: Deps, input: DownloaderInput): Promise<DownloaderSummary> {
-  await assertWithinLimit(deps, 'downloadNodes', deps.editionUsage)
+  await assertWithinLimit(deps, 'downloadNodes', async () => (await countedDownloadNodes(deps)).length)
   return toSummary(deps, await deps.downloadersRepo.create(input))
 }
 

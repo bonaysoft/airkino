@@ -61,6 +61,13 @@ function requireRepo(deps: NotificationDeps): NotificationsRepo {
 
 // ─── Admin › Notifications ─────────────────────────────────────────────────
 
+/** The channels Community's notification channel limit counts (ADR 0010), by label. */
+export async function countedNotificationChannels(
+  deps: Pick<NotificationDeps, 'notificationsRepo'>,
+): Promise<string[]> {
+  return deps.notificationsRepo ? (await deps.notificationsRepo.listChannels()).map((item) => item.label) : []
+}
+
 export async function listNotificationChannels(
   deps: NotificationDeps,
   now = Date.now(),

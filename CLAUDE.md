@@ -18,36 +18,38 @@ tells the others by publishing an event (`deps.events.publish`) whose subscriber
 `composition.ts` lists. A repo writes only its module's tables and reads only those of the
 modules its module uses, as `server/test-support/table-ownership.test.ts` checks. The modules:
 
-- `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, edition
-  and license, background tasks and the live connection.
+- `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, the edition's
+  limits and the license, background tasks and the live connection.
 - `identity` — accounts, members, app passwords and each member's settings.
 - `notifications` — the channels, the event matrix and the deliveries.
 - `metadata` — the outside sources of Admin › Metadata (`metadata_sources`), AirMeta and
-  the providers read through them, and the public pages read from them (books, authors,
-  artists, charts, sign-in backdrops).
+  the providers read through them, and the reads other modules make of them (a book, an
+  album, a song, an artist, an author and their works).
 - `storage` — the storages, their ZPan authorization and opening a stored or archived file.
 - `library` — the one catalog, the files filed in it, storage scans, subtitles, metadata
   refresh and preferences, and the built-in Jellyfin server's sign-in and storages.
 - `shelf` — each member's state on the catalog: marks, play state and continue watching,
   song lists, playlists, collections, book places and annotations. It deletes a removed
-  member's rows on `member.removed`, and tells the sweep which works its rows keep.
+  member's rows on `member.removed`.
 - `acquisition` — indexers, music sources and platforms, downloaders, their nodes and the
   order automatic downloads try them in, downloads and their uploads.
-- `requests` — the requests with their fulfilment and quotas, the members page that shows
-  them, and the live events of downloads, requests and jobs. `composition.ts` assembles each
-  media kind from the library's, acquisition's and requests' faces of it.
+- `requests` — the requests with their fulfilment, quotas and each member's request policy.
+  `composition.ts` assembles each media kind from the library's, acquisition's and requests'
+  faces of it.
 - `subscriptions` — followed artists, authors and series, outside lists, synced playlists,
   connected accounts and connectors, and the one subscription check.
-- `discovery` — the home page, charts, search, the calendar, a work's pages, Stremio's
-  catalogue and streams, and what counts against Community's limits. It composes the modules
-  before it, keeps no table, and no module imports it.
+- `views` — what a screen or a client is shown from several modules: the home page, charts,
+  search, the calendar, a work's pages, the book and music pages, the sign-in backdrops,
+  Stremio's catalogue and streams, the members page, the edition summary, the live events sent
+  to open pages, and the sweep of works nothing needs. It uses every module, keeps no table,
+  and no module imports it. Its routes read; a write goes to the module that owns the data.
 
 An event's subscribers run in the order `eventSubscribers` in `composition.ts` lists them, and
-one that throws is run again from `jobs`, so each is safe to run twice. A module that must ask
-a later one a question declares a port that `composition.ts` fills from it: the library's
-`itemKeepers` from the shelf and the subscriptions, and `editionUsage`, which platform, identity and
-notifications read, from discovery. A page that shows one module's
-data beside a later one's is composed in the later module, usually discovery.
+one that throws is run again from `jobs`, so each is safe to run twice. `composition.ts` fills a
+module's port only from a module it uses or from the runtime. A module that limits what it
+holds passes its own count to platform's `assertWithinLimit`. Data shown from several modules
+is composed in views, and so is anything that asks several modules a question, such as which
+works the sweep may remove.
 
 Outside the modules, `server/` holds only what `OUTSIDE_MODULES` names:
 

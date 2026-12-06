@@ -1,7 +1,7 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import type { Deps } from '@server/modules/views/usecases/deps'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'

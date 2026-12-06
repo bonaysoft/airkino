@@ -10,6 +10,7 @@ export type * from './ports'
 export { ZpanGrantError, ZpanOAuthError } from './ports'
 export {
   checkStorageHealth,
+  countedStorages,
   createStorage,
   deleteStorage,
   getStorage,

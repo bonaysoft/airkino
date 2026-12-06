@@ -38,7 +38,7 @@ export type LibraryKindDeps = Pick<Platform, 'siteSettings'> &
   }
 
 /**
- * The reads of a work's details that are still use cases outside the modules (a book, an album, a
+ * The reads of a work's details that are the metadata module's (a book, an album, a
  * song); `composition.ts` passes them in.
  */
 export interface LibraryKindReads {

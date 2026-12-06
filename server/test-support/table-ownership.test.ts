@@ -62,14 +62,6 @@ const OWNERS: Record<string, string> = {
   connector_login_attempts: 'subscriptions',
 }
 
-/**
- * Today's breaches, each `<repo> <read|write> <table>` with the task that removes it. The test
- * fails when one no longer occurs, so the list only shrinks.
- */
-const ALLOWED: Record<string, string> = {
-  'library/repos/item-cards.ts read requests': 'RF21',
-}
-
 const root = path.join(import.meta.dirname, '..')
 const modulesDir = path.join(root, 'modules')
 const MODULES = readdirSync(modulesDir, { withFileTypes: true })
@@ -158,13 +150,8 @@ describe('table ownership (ADR 0025, decision 8)', () => {
     for (const owner of new Set(Object.values(OWNERS))) expect(MODULES).toContain(owner)
   })
 
-  it('lets a repo read only the tables of its module and the modules it uses, and write only its own', () => {
-    expect(breaches().filter((breach) => !(breach in ALLOWED))).toEqual([])
-  })
-
-  it('allows only breaches that still occur, so the list only shrinks', () => {
-    const occurring = new Set(breaches())
-    expect(Object.keys(ALLOWED).filter((breach) => !occurring.has(breach))).toEqual([])
+  it('lets a repo read only the tables of its module and the modules it uses, and write only its own, with no exception', () => {
+    expect(breaches()).toEqual([])
   })
 
   it('finds reads and writes through imports, drizzle and raw SQL', () => {

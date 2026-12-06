@@ -20,25 +20,34 @@ function siteSettings(license: CloudLicense | null) {
   })
 }
 
-describe('edition rules over the usage their caller passes', () => {
+describe('edition rules over the counts their caller passes', () => {
   it('counts what the caller passes against Community’s limit', async () => {
-    const usage = { counted: vi.fn(async () => ['NAS']) }
+    const count = vi.fn(async () => 1)
     await expect(
-      assertWithinLimit({ siteSettings: siteSettings(null) }, 'downloadNodes', usage),
+      assertWithinLimit({ siteSettings: siteSettings(null) }, 'downloadNodes', count),
     ).rejects.toBeInstanceOf(ProRequiredError)
-    expect(usage.counted).toHaveBeenCalledWith('downloadNodes')
-    const summary = await getEditionSummary({ siteSettings: siteSettings(null) }, usage, NOW)
+    expect(count).toHaveBeenCalled()
+    const counts = {
+      storages: [],
+      downloadNodes: ['NAS'],
+      members: [],
+      indexers: [],
+      notificationChannels: [],
+      listLinks: [],
+    }
+    const summary = await getEditionSummary({ siteSettings: siteSettings(null) }, counts, null, NOW)
     expect(summary.usage.find((item) => item.limit === 'downloadNodes')).toEqual({
       limit: 'downloadNodes',
       used: 1,
       names: ['NAS'],
       max: 1,
     })
+    expect(summary.hostedDownload).toMatchObject({ downloadedBytes: 0, uploadedBytes: 0, usedBytes: 0 })
   })
 
-  it('does not read the usage on Pro', async () => {
-    const usage = { counted: vi.fn(async () => ['NAS']) }
-    await assertWithinLimit({ siteSettings: siteSettings(proLicense) }, 'downloadNodes', usage)
-    expect(usage.counted).not.toHaveBeenCalled()
+  it('does not read the count on Pro', async () => {
+    const count = vi.fn(async () => 1)
+    await assertWithinLimit({ siteSettings: siteSettings(proLicense) }, 'downloadNodes', count)
+    expect(count).not.toHaveBeenCalled()
   })
 })
