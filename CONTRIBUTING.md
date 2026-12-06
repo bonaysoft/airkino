@@ -34,7 +34,7 @@ keep its keys in sync when you add a binding.
 
 ## Project layout
 
-The server is cut into modules ([ADR 0024](docs/adr/0024-one-catalog-and-modules.md));
+The server is cut into modules ([ADR 0025](docs/adr/0025-modules-call-down-and-publish-up.md));
 [CLAUDE.md](CLAUDE.md#architecture-the-hono-cf-clean-arch-skill-is-the-full-spec) describes
 each module and what may live outside them, and `pnpm lint:arch` enforces it.
 
