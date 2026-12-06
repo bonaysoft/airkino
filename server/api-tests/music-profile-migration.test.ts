@@ -7,6 +7,8 @@ import { fakeNetease } from './netease-fake'
 import { sessionCookie, sessionInsert } from './sessions'
 
 const PROFILE_LINK_MIGRATION = '20261204205754_music_connectors_link_profiles.sql'
+// Member state and song lists moved onto the catalog here, carrying no rows.
+const MEMBER_STATE_MIGRATION = '20261206083033_drop_member_state_tables.sql'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -73,7 +75,9 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
     ),
   ])
 
-  await applyD1Migrations(db, migrations)
+  const memberState = migrations.findIndex((migration) => migration.name === MEMBER_STATE_MIGRATION)
+  expect(memberState).toBeGreaterThan(first)
+  await applyD1Migrations(db, migrations.slice(first, memberState))
 
   const all = async (sql: string) => (await db.prepare(sql).all<Record<string, unknown>>()).results
   // The same rows link the same profiles; the sign-ins are forgotten, a lapsed one works again.
@@ -121,7 +125,11 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
   // Members no longer sign in to a music service; the administrator's source sign-in stays.
   expect(await all('SELECT id FROM connector_login_attempts')).toEqual([{ id: 'attempt-source' }])
 
-  // The next sync reads the profile with no member credentials and keeps the chosen playlist.
+  // The catalog's lists start empty: the playlists table goes, and a playlist is chosen again.
+  await applyD1Migrations(db, migrations.slice(memberState))
+  expect(await db.prepare("SELECT name FROM sqlite_master WHERE name = 'music_collections'").first()).toBeNull()
+
+  // The next sync reads the profile with no member credentials.
   const sent: Array<Record<string, unknown>> = []
   const migratedEnv = {
     ...env,
@@ -160,13 +168,13 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
       last_result_json: JSON.stringify({
         capability: 'music.playlists.read',
         playlists: 2,
-        selectedPlaylists: 1,
-        tracks: 1,
+        selectedPlaylists: 0,
+        tracks: 0,
       }),
     },
   ])
-  expect(await all('SELECT id, library_added_at FROM music_collections ORDER BY id')).toEqual([
-    { id: 'collection-evening', library_added_at: null },
-    { id: 'collection-morning', library_added_at: at },
+  expect(await all('SELECT external_id, list_id FROM connector_playlists ORDER BY external_id')).toEqual([
+    { external_id: '9001', list_id: null },
+    { external_id: '9002', list_id: null },
   ])
 })

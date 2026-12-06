@@ -90,3 +90,39 @@ export async function describeTitle(
 ): Promise<boolean> {
   return testLibrary().libraryCatalog.refreshCard(mediaType === 'movie' ? movieKey(tmdbId) : seriesKey(tmdbId), card)
 }
+
+/**
+ * A member saves (or watches) a film or series as the web does, without reading TMDB: the title's
+ * item, virtual while the library does not hold it, carries their Favourite (or Played).
+ */
+export async function markTitle(input: {
+  userId: string
+  mediaType: 'movie' | 'series'
+  tmdbId: number
+  title?: string
+  savedAt?: number
+  watched?: boolean
+}): Promise<string> {
+  const library = testLibrary()
+  const key = input.mediaType === 'movie' ? movieKey(input.tmdbId) : seriesKey(input.tmdbId)
+  const [itemId] = await library.libraryCatalog.describe({
+    collection: input.mediaType === 'movie' ? 'movies' : 'tvshows',
+    items: [{ key, card: { title: input.title ?? `Title ${input.tmdbId}` } }],
+  })
+  const at = input.savedAt ?? Date.now()
+  await library.memberStateRepo.setFavorite(input.userId, itemId as string, at, at)
+  if (input.watched) {
+    const time = new Date(at).toISOString()
+    await library.playStateRepo.saveStates(input.userId, [
+      {
+        itemId: itemId as string,
+        positionTicks: 0,
+        playCount: 1,
+        isPlayed: true,
+        lastPlayedAt: time,
+        updatedAt: time,
+      },
+    ])
+  }
+  return itemId as string
+}

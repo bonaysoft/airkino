@@ -1,7 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, expect, it, vi } from 'vitest'
-import { fileVideo } from './library-fixtures'
+import { fileVideo, markTitle } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 
@@ -22,20 +22,19 @@ async function member(savedCount = 0) {
       Date.now(),
     ),
     sessionInsert(env.DB, userId, token),
-    ...Array.from({ length: savedCount }, (_, index) =>
-      env.DB.prepare(`INSERT INTO library
-        (id, user_id, media_key, kind, tmdb_id, saved_at, created_at, updated_at)
-        VALUES (?, ?, ?, 'movie', ?, ?, ?, ?)`).bind(
-        `saved-${String(index).padStart(3, '0')}`,
-        userId,
-        `tmdb:movie:${index + 1}`,
-        index + 1,
-        now,
-        now,
-        now,
-      ),
-    ),
   ])
+  // Saved works the library does not hold, each named by its TMDB id until its summary is read;
+  // the first saved last, so it heads the list.
+  const savedAt = Date.now()
+  for (let index = 0; index < savedCount; index += 1) {
+    await markTitle({
+      userId,
+      mediaType: 'movie',
+      tmdbId: index + 1,
+      title: String(index + 1),
+      savedAt: savedAt - index,
+    })
+  }
   return { userId, now, cookie: await sessionCookie(token) }
 }
 
@@ -81,7 +80,7 @@ function api(path: string, cookie: string, ctx?: TestContext, origin = AIRMETA) 
 }
 
 it('reads one saved page from D1, with one foreground batch and a second deferred [spec: library/saved-list-from-instance]', async () => {
-  const { userId, now, cookie } = await member(100)
+  const { userId, cookie } = await member(100)
   const requests = mockAirMeta()
   const list = (filter = '', ctx?: TestContext) => api(`/library/items?pageSize=100&kind=movie${filter}`, cookie, ctx)
   const ctx = createExecutionContext()
@@ -117,8 +116,8 @@ it('reads one saved page from D1, with one foreground batch and a second deferre
       (id, name, kind, endpoint, bucket, credentials_encrypted, is_enabled, created_at, updated_at)
       VALUES ('enabled', 'Enabled', 's3', 'https://storage.test', 'test', '', 1, 0, 0),
              ('disabled', 'Disabled', 's3', 'https://storage.test', 'test', '', 0, 0, 0)`),
-    env.DB.prepare(`UPDATE library SET watched_at = ? WHERE user_id = ? AND tmdb_id = 2`).bind(now, userId),
   ])
+  await markTitle({ userId, mediaType: 'movie', tmdbId: 2, title: '2', watched: true })
   await fileVideo({
     storageId: 'enabled',
     tmdbId: 1,

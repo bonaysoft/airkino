@@ -806,6 +806,20 @@
       "when": 1796542547262,
       "tag": "20261206073547_library_catalog_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "6",
+      "when": 1796545833894,
+      "tag": "20261206083033_drop_member_state_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "6",
+      "when": 1796545837564,
+      "tag": "20261206083037_member_state_tables",
+      "breakpoints": true
     }
   ]
 }

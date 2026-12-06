@@ -14,7 +14,6 @@ import {
   listMusicCollections,
   removeFavoriteSong,
   removeMusicCollection,
-  saveMusicAlbum,
   setFavoriteSong,
 } from '@server/usecases/music-library'
 import { readMusicPageState } from '@server/usecases/music-page-state'
@@ -32,14 +31,6 @@ import { credentialsSecret, respondWithStream, streamError } from './download-st
 import { libraryFileId } from './protocol'
 import { requestRepresentation } from './requests'
 import { idParamsSchema } from './schemas'
-
-const collectionQuerySchema = z.object({
-  kind: z.enum(['playlist', 'album']),
-})
-
-const albumSchema = z.object({
-  mediaKey: z.string().trim().min(1),
-})
 
 // Automatic requests take no settings: matched songs are requested as the member (ADR 0022).
 const playlistRequestsSchema = z.object({}).strict()
@@ -149,8 +140,9 @@ export function registerMusicLibraryRoutes(routes: Hono<AppEnv>) {
       })
     },
   )
-  routes.get('/library/music/collections', zValidator('query', collectionQuerySchema), async (c) => {
-    const items = await listMusicCollections(c.get('deps'), c.get('user').id, c.req.valid('query').kind)
+  // Saved albums are works the member marked, which `/library/items?kind=music` lists.
+  routes.get('/library/music/collections', async (c) => {
+    const items = await listMusicCollections(c.get('deps'), c.get('user').id)
     return c.json({ items })
   })
 
@@ -190,12 +182,6 @@ export function registerMusicLibraryRoutes(routes: Hono<AppEnv>) {
     const deleted = await removeMusicCollection(c.get('deps'), c.get('user').id, id)
     if (!deleted) return c.json({ error: 'Music collection not found.' }, 404)
     return c.json({ id })
-  })
-
-  routes.post('/library/music/albums', zValidator('json', albumSchema), async (c) => {
-    const item = await saveMusicAlbum(c.get('deps'), c.get('user').id, c.req.valid('json').mediaKey)
-    c.header('Location', `/api/library/music/collections/${item.id}`)
-    return c.json(item, 201)
   })
 
   routes.get('/library/music/favorites', async (c) => {

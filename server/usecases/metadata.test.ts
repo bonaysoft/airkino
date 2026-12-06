@@ -424,8 +424,8 @@ describe('metadata preferences', () => {
     const saved: unknown[] = []
     const withCalendar = {
       ...deps,
-      libraryRepo: {
-        listAllActiveCalendarTitles: async () => [{ mediaKey: 'tmdb:movie:550', kind: 'movie', tmdbId: 550 }],
+      memberStateRepo: {
+        listMarkedTitles: async () => [{ kind: 'movie', tmdbId: 550 }],
       },
       subscriptionsRepo: {
         listLive: async () => [{ subjectKey: 'tmdb:tv:1399', endedAt: null }],

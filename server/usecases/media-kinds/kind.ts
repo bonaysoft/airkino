@@ -5,11 +5,13 @@
 
 import type { ArchiveSubject } from '@server/domain/archive-layout'
 import type { ArchivedFile } from '@server/domain/media-file'
-import type { CatalogKey, FilePlacement } from '@server/modules/library'
+import type { CatalogCard, CatalogKey, FilePlacement } from '@server/modules/library'
 import type { FulfilmentTarget } from '@shared/fulfilment-rules'
 import type {
   BookFormat,
   IndexerMediaKind,
+  MusicAlbumDetails,
+  MusicRecordingDetails,
   StorageScanCollectionType,
   StorageScanFileMatch,
   StorageScanFileMedia,
@@ -62,4 +64,17 @@ export interface MediaKind {
   ): Promise<SearchPlan>
   /** The item the library holds a work as; null for a key that is not this kind's. */
   itemKey(mediaKey: string, format?: BookFormat): CatalogKey | null
+  /**
+   * The item a member marks or lists a work on: the one the library holds or will hold it as, made
+   * virtual with its card when the catalog does not know it yet. A book takes the `card` its page
+   * already read, and an album or a song the details already read, in place of reading them again.
+   */
+  itemOf(deps: Deps, mediaKey: string, options?: ItemOfOptions): Promise<string>
+}
+
+export interface ItemOfOptions {
+  format?: BookFormat
+  card?: CatalogCard
+  /** An album's or a song's details, as a request read them. */
+  read?: { album?: MusicAlbumDetails & { degraded: boolean }; song?: MusicRecordingDetails }
 }

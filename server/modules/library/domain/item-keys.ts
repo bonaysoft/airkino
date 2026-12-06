@@ -1,7 +1,7 @@
 // How Airkino's media keys name items of the catalog (ADR 0024): every item is found by its id
 // in one namespace of an outside source, and a season or an episode by its series and numbers.
 import { bookAddress, bookKeyFromAddress } from '@shared/book-address'
-import { buildMediaKey, parseMediaKey } from '@shared/media-key'
+import { buildMediaKey, buildMusicBrainzMediaKey, buildTmdbMediaKey, parseMediaKey } from '@shared/media-key'
 import type { BookFormat } from '@shared/types'
 
 /** The id namespaces items are found by. A (provider, id) pair names at most one item. */
@@ -120,3 +120,42 @@ export const BOOK_ITEM_PROVIDERS: readonly string[] = Object.values(BOOK_PROVIDE
   provider,
   `${provider}${AUDIOBOOK}`,
 ])
+
+/** A music service's song, such as a Netease track a synced playlist lists. */
+export function songKey(platform: string, externalId: string): CatalogKey {
+  return { type: 'Audio', provider: `${platform}-track`, externalId }
+}
+
+/** A music service's album a song of it is on. */
+export function songAlbumKey(platform: string, externalId: string): CatalogKey {
+  return { type: 'MusicAlbum', provider: `${platform}-album`, externalId }
+}
+
+/** The platform a music service's song or album provider names; null for another provider. */
+export function platformOfProvider(provider: string): string | null {
+  const match = /^(.+)-(track|album)$/.exec(provider)
+  return match?.[1] && !match[1].startsWith('musicbrainz') ? match[1] : null
+}
+
+/** The item types a member marks saved or watched: the work itself, never a part of it. */
+export const MARKED_WORK_TYPES = ['Movie', 'Series', 'MusicAlbum', 'Book'] as const
+export type MarkedWorkType = (typeof MARKED_WORK_TYPES)[number]
+
+/** The providers whose id is a marked work's own key, which its media key is read from. */
+export const WORK_KEY_PROVIDERS: Record<MarkedWorkType, readonly string[]> = {
+  Movie: [PROVIDERS.tmdbMovie],
+  Series: [PROVIDERS.tmdbTv],
+  MusicAlbum: [PROVIDERS.musicbrainzReleaseGroup],
+  Book: Object.values(BOOK_PROVIDERS),
+}
+
+/** The media key a marked work is addressed by, from the id its key gives; null for another id. */
+export function workMediaKey(type: MarkedWorkType, id: ExternalId): string | null {
+  if (!WORK_KEY_PROVIDERS[type].includes(id.provider)) return null
+  if (type === 'Movie' || type === 'Series') {
+    const tmdbId = Number(id.externalId)
+    return Number.isInteger(tmdbId) ? buildTmdbMediaKey(type === 'Movie' ? 'movie' : 'tv', tmdbId) : null
+  }
+  if (type === 'MusicAlbum') return buildMusicBrainzMediaKey('release-group', id.externalId)
+  return bookOfExternalId(id)?.mediaKey ?? null
+}

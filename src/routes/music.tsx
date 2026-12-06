@@ -248,7 +248,7 @@ export function MusicSavedPage() {
   const artists = useSubscriptions('artist', view === 'artists')
   const player = useMusicPlayer()
   const liked = favorites.favorites.data?.tracks ?? []
-  const albums = saved.collections.data ?? []
+  const albums = saved.albums.data ?? []
   const lists = playlists.data ?? []
 
   // A liked song plays when the drive holds it.
@@ -261,7 +261,7 @@ export function MusicSavedPage() {
 
   const count =
     view === 'albums'
-      ? saved.collections.data && t('musicAlbumCount', { count: albums.length })
+      ? saved.albums.data && t('musicAlbumCount', { count: albums.length })
       : view === 'songs'
         ? favorites.favorites.data !== undefined && t('musicSongCount', { count: liked.length })
         : view === 'playlists'
@@ -290,7 +290,7 @@ export function MusicSavedPage() {
         />
       </FilterBar>
       {view === 'albums' ? (
-        saved.collections.isPending ? (
+        saved.albums.isPending ? (
           <AlbumGridSkeleton />
         ) : albums.length === 0 ? (
           <EmptyList>{t('musicSavedAlbumsEmpty')}</EmptyList>
@@ -298,13 +298,13 @@ export function MusicSavedPage() {
           <AlbumGrid label={t('musicViewAlbums')}>
             {albums.map((album) => (
               <AlbumCard
-                key={album.id}
-                to={albumPath(album.externalId)}
+                key={album.mediaKey}
+                to={albumPath(album.mediaKey)}
                 title={album.title}
-                subtitle={album.ownerName}
-                coverUrl={album.coverUrl}
+                subtitle={'creators' in album ? album.creators.join(', ') : null}
+                coverUrl={'creators' in album ? album.coverUrl : album.posterUrl}
                 liked
-                onLike={() => saved.toggle(album.externalId)}
+                onLike={() => saved.toggle(album.mediaKey)}
               />
             ))}
           </AlbumGrid>

@@ -20,16 +20,9 @@ import type {
   ImportListProvider,
   ImportListSyncResult,
   ImportPolicy,
-  LibraryKind,
-  LibraryPageInput,
   LiveEvent,
-  MediaKind,
   MediaSearchItem,
   MusicAvailabilityReason,
-  MusicCollectionDetails,
-  MusicCollectionKind,
-  MusicCollectionProvider,
-  MusicCollectionSummary,
   MusicDownloadQuality,
   MusicDownloadStatus,
   MusicLibraryRelease,
@@ -86,6 +79,8 @@ export type {
   ReleaseSearchesRepo,
   ReleaseSearchRecord,
   ResolvedDownloadSource,
+  SongAvailability,
+  SongAvailabilityRepo,
   StreamPieceWait,
   StreamPieceWaitResult,
 } from '@server/modules/acquisition'
@@ -344,40 +339,6 @@ export class CloudUnavailableError extends Error {
   }
 }
 
-export interface LibraryRecord {
-  id: string
-  userId: string | null
-  mediaKey: string
-  kind: LibraryKind
-  tmdbId: number | null
-  savedAt: string | null
-  watchedAt: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface LibraryStatePatch {
-  savedAt: string | null
-  watchedAt: string | null
-  updatedAt: string
-}
-
-export interface LibraryRepo {
-  get(userId: string, mediaKey: string): Promise<LibraryRecord | null>
-  listAll(userId: string): Promise<LibraryRecord[]>
-  /** Distinct saved or watched movies and series across all users, for background calendar refresh. */
-  listAllActiveCalendarTitles?(): Promise<Array<{ mediaKey: string; kind: MediaKind; tmdbId: number }>>
-  listPage(
-    userId: string,
-    filter: Pick<LibraryPageInput, 'kind' | 'status' | 'onlyInLibrary' | 'orderBy'>,
-    page: number,
-    pageSize: number,
-  ): Promise<{ rows: LibraryRecord[]; total: number }>
-  insert(record: LibraryRecord): Promise<void>
-  setStates(userId: string, mediaKey: string, patch: LibraryStatePatch): Promise<LibraryRecord | null>
-  delete(userId: string, mediaKey: string): Promise<boolean>
-}
-
 export interface ConnectorRecord {
   id: string
   userId: string
@@ -452,12 +413,56 @@ export interface ConnectorLoginAttemptsRepo {
   ): Promise<ConnectorLoginAttemptRecord | null>
 }
 
-export interface MusicCollectionRecord extends MusicCollectionSummary {
+/** A playlist of a member's music connector; a chosen one syncs into a list of theirs. */
+export interface ConnectorPlaylistRecord {
+  id: string
+  connectorId: string
+  /** The connector's member. */
   userId: string
-  connectorId: string | null
-  /** Whether the playlist requests its matched songs as the member. */
-  automaticRequests: boolean
-  requestsCheckedAt: string | null
+  /** The connector's kind, the music service (`netease`). */
+  provider: string
+  externalId: string
+  title: string
+  description: string | null
+  coverUrl: string | null
+  ownerName: string | null
+  trackCount: number
+  /** Epoch ms. */
+  remoteUpdatedAt: number | null
+  /** The member's list it syncs into; null while it is not chosen. */
+  listId: string | null
+  /** Requests each song matched to MusicBrainz as the member. */
+  isRequestingSongs: boolean
+  requestsCheckedAt: number | null
+  syncedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+export interface ConnectorPlaylistsRepo {
+  listForConnector(connectorId: string): Promise<ConnectorPlaylistRecord[]>
+  get(id: string): Promise<ConnectorPlaylistRecord | null>
+  /** The member's playlists they chose to sync, each into a list. */
+  listChosen(userId: string): Promise<ConnectorPlaylistRecord[]>
+  /** The playlist a member's list syncs. */
+  findByList(listId: string): Promise<ConnectorPlaylistRecord | null>
+  /** Records what the service lists now; a playlist it listed before keeps its choice and settings. */
+  upsert(
+    connectorId: string,
+    input: Pick<
+      ConnectorPlaylistRecord,
+      'externalId' | 'title' | 'description' | 'coverUrl' | 'ownerName' | 'trackCount' | 'remoteUpdatedAt'
+    >,
+    now: number,
+  ): Promise<ConnectorPlaylistRecord>
+  setList(id: string, listId: string | null, now: number): Promise<void>
+  markSynced(id: string, now: number): Promise<void>
+  setRequestingSongs(id: string, enabled: boolean, now: number): Promise<ConnectorPlaylistRecord | null>
+  markRequestsChecked(id: string, now: number): Promise<void>
+  /** Every chosen playlist with automatic requests on. */
+  listRequestingSongs(): Promise<ConnectorPlaylistRecord[]>
+  /** Removes the connector's playlists the service no longer lists, returning them. */
+  removeMissing(connectorId: string, externalIds: readonly string[], now: number): Promise<ConnectorPlaylistRecord[]>
 }
 
 export interface MusicReleaseInput extends Omit<MusicLibraryRelease, 'id' | 'discNumber' | 'trackNumber'> {
@@ -479,119 +484,13 @@ export interface MusicTrackInput
     | 'request'
     | 'release'
     | 'musicbrainz'
+    | 'held'
   > {
   release: MusicReleaseInput | null
   addedAt?: string | null
 }
 
-export interface MusicReleaseMetadata {
-  provider: string
-  externalId: string
-  title: string
-  artists: string[]
-  releaseDate: string | null
-  releaseType: MusicReleaseKind
-  providerReleaseType: string | null
-  coverUrl: string | null
-  updatedAt: string
-}
-
-export type MusicTrackRecord = Omit<
-  MusicLibraryTrack,
-  | 'position'
-  | 'addedAt'
-  | 'downloadStatus'
-  | 'downloadReason'
-  | 'downloadProviderCode'
-  | 'downloadCheckedAt'
-  | 'request'
->
-
 export type MusicAvailabilityProviderDetails = Record<string, string | number | boolean | null>
-
-export interface MusicTrackAvailabilityUpdate {
-  trackId: string
-  status: MusicDownloadStatus
-  reason: MusicAvailabilityReason | null
-  providerCode: string | null
-  providerDetails: MusicAvailabilityProviderDetails
-  checkedAt: string | null
-}
-
-export interface MusicCollectionsRepo {
-  listLibrary(userId: string, kind: 'playlist' | 'album'): Promise<MusicCollectionSummary[]>
-  listForConnector(userId: string, connectorId: string): Promise<MusicCollectionSummary[]>
-  get(userId: string, id: string): Promise<MusicCollectionRecord | null>
-  getDetails(userId: string, id: string): Promise<MusicCollectionDetails | null>
-  getLibraryTrack(userId: string, id: string, releaseId?: string | null): Promise<MusicTrackRecord | null>
-  getTrack(id: string): Promise<MusicTrackRecord | null>
-  getTrackByMediaKey(mediaKey: string, releaseId?: string | null): Promise<MusicTrackRecord | null>
-  find(userId: string, provider: MusicCollectionProvider, externalId: string): Promise<MusicCollectionRecord | null>
-  upsert(
-    userId: string,
-    input: {
-      connectorId: string | null
-      kind: MusicCollectionKind
-      provider: MusicCollectionProvider
-      externalId: string
-      title: string
-      description: string | null
-      coverUrl: string | null
-      coverRetryAt?: number
-      ownerName: string | null
-      trackCount: number
-      libraryAddedAt: string | null
-      remoteUpdatedAt: string | null
-      lastSyncedAt: string | null
-    },
-  ): Promise<MusicCollectionRecord>
-  setLibraryAdded(userId: string, id: string, libraryAddedAt: string | null): Promise<MusicCollectionRecord | null>
-  setLibrarySelections(
-    userId: string,
-    connectorId: string,
-    selectedCollectionIds: string[],
-    updatedAt: string,
-  ): Promise<void>
-  updateSnapshot(
-    userId: string,
-    id: string,
-    input: { trackCount: number; lastSyncedAt: string },
-  ): Promise<MusicCollectionRecord | null>
-  replaceTracks(collectionId: string, tracks: MusicTrackInput[]): Promise<void>
-  setAutomaticRequests(userId: string, id: string, enabled: boolean, now: string): Promise<MusicCollectionRecord | null>
-  markRequestsChecked(id: string, checkedAt: string): Promise<void>
-  /** Every playlist with automatic requests on. */
-  listWithAutomaticRequests(): Promise<MusicCollectionRecord[]>
-  listReleaseMetadata(provider: string, externalIds: string[], staleBefore: string): Promise<MusicReleaseMetadata[]>
-  /** Songs of synced playlists from a platform the source has not checked since `staleBefore`. */
-  listTracksForAvailabilityCheck(
-    musicSourceId: string,
-    platform: string,
-    staleBefore: string,
-    limit: number,
-  ): Promise<MusicTrackRecord[]>
-  setTrackAvailabilities(musicSourceId: string, updates: MusicTrackAvailabilityUpdate[]): Promise<void>
-  clearTrackAvailabilities(musicSourceId: string): Promise<void>
-  deleteMissingConnectorCollections(connectorId: string, externalIds: string[]): Promise<void>
-  delete(userId: string, id: string): Promise<boolean>
-  /**
-   * Connector songs in a member's library to look up on MusicBrainz: those never looked up, then
-   * those not found there and last looked up before `staleBefore`.
-   */
-  listTracksToMatch(staleBefore: string, limit: number): Promise<MusicTrackRecord[]>
-  setMusicBrainzMatch(
-    trackId: string,
-    match: { recordingKey: string | null; albumKey: string | null; checkedAt: string },
-  ): Promise<void>
-  /**
-   * Saves a song a music connector's search found for a MusicBrainz recording, tied to that
-   * recording and its album, and returns it; a song already saved is updated.
-   */
-  saveSourceTrack(
-    input: Omit<MusicTrackInput, 'release'>,
-    match: { recordingKey: string; albumKey: string; checkedAt: string },
-  ): Promise<MusicTrackRecord>
-}
 
 export interface TitleSummaryRecord {
   mediaKey: string
@@ -872,17 +771,6 @@ export interface StreamBuffer {
   deleteDownload(downloadId: string): Promise<void>
 }
 
-export interface BookProgressRecord {
-  userId: string
-  bookKey: string
-  format: BookFormat
-  fileId: string
-  location: string
-  fraction: number
-  chapter: string | null
-  updatedAt: number
-}
-
 // ─── Play state (the built-in Jellyfin server's, shared with every Jellyfin client) ───
 
 export interface SubtitleQuery {
@@ -1086,17 +974,13 @@ export interface ReadingCardsRepo {
   deleteUnheldBooks(now: number): Promise<void>
 }
 
-export interface BookProgressRepo {
-  listProgress(userId: string, bookKey?: string): Promise<BookProgressRecord[]>
-  putProgress(record: BookProgressRecord): Promise<void>
-}
-
 export type {
   BookAnnotationRecord,
   BookAnnotationsRepo,
   BookLibraryBookRecord,
   BookLibraryFileRow,
   BookLibraryRepo,
+  BookPlace,
   CatalogEntry,
   CollectionRecord,
   CollectionsRepo,
@@ -1105,11 +989,16 @@ export type {
   FetchedSubtitlesRepo,
   IndexedTitle,
   InProgressRecord,
+  ItemMark,
+  ListEntry,
+  MarkedWork,
+  MarkedWorksFilter,
   MediaFileQuery,
   MediaFileRecord,
   MediaFilesRepo,
   MediaSegment,
   MediaSegmentsGateway,
+  MemberStateRepo,
   MusicLibraryAlbumRecord,
   MusicLibraryRepo,
   MusicLibraryTrackRow,
@@ -1121,13 +1010,18 @@ export type {
   PlayStateRecord,
   PlayStateRepo,
   PlayTitle,
+  SongInput,
+  SongList,
+  SongListsRepo,
+  SongMatch,
+  SongRecord,
+  SongsRepo,
   StorageScanFileRecord,
   SubtitleCoverageCounts,
   SubtitleRecord,
   SubtitleSearchState,
   SubtitleSearchTarget,
   SubtitlesRepo,
-  TitlePlayMarks,
   UnidentifiedFilesRepo,
 } from '@server/modules/library'
 export type {

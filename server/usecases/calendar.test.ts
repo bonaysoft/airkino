@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'
 import { calendarScheduleKey, warmCalendarSchedules, warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
-import type { CalendarScheduleRecord, LibraryRecord, MediaFileRecord } from './ports'
+import type { CalendarScheduleRecord, MarkedWork, MediaFileRecord } from './ports'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
@@ -216,9 +216,9 @@ describe('calendar entries', () => {
     expect(lookups).toBe(15)
   })
 
-  it('rejects a film or series row without its TMDB id', async () => {
+  it('leaves out a film or series whose item has no TMDB id', async () => {
     const { deps } = depsWith([record('tmdb:tv:3', 'tv', null)], {})
-    await expect(listCalendarEntries(deps, 'user-1', december)).rejects.toThrow('missing tmdb_id')
+    await expect(listCalendarEntries(deps, 'user-1', december)).resolves.toEqual([])
   })
 
   it('does not refresh a distant schedule or read TVmaze after only seven hours', async () => {
@@ -687,9 +687,9 @@ describe('calendar entries', () => {
 
     const warmDeps = {
       ...deps,
-      libraryRepo: {
-        ...deps.libraryRepo,
-        listAllActiveCalendarTitles: async () => [{ mediaKey: 'tmdb:tv:1', kind: 'tv', tmdbId: 1 }],
+      memberStateRepo: {
+        ...deps.memberStateRepo,
+        listMarkedTitles: async () => [{ kind: 'tv', tmdbId: 1 }],
       },
     } as never as Deps
     await expect(warmCalendarSchedules(warmDeps, new Date(now))).resolves.toEqual({ warmed: 0, failed: 0 })
@@ -721,17 +721,56 @@ function summaryRecord(mediaKey: string, language: string, title: string, poster
   return { mediaKey, language, isArtworkLocalized: true, summary, readAt: Date.now(), retryAt: 0 }
 }
 
-function record(mediaKey: string, kind: LibraryRecord['kind'], tmdbId: number | null): LibraryRecord {
+/** A work the member marked, as the calendar reads it. */
+interface MarkedRow {
+  mediaKey: string
+  kind: 'movie' | 'tv' | 'music' | 'book'
+  tmdbId: number | null
+  savedAt: string | null
+  watchedAt: string | null
+}
+
+function record(mediaKey: string, kind: MarkedRow['kind'], tmdbId: number | null): MarkedRow {
+  return { mediaKey, kind, tmdbId, savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null }
+}
+
+const TYPE_OF_KIND = { movie: 'Movie', tv: 'Series', music: 'MusicAlbum', book: 'Book' } as const
+
+/** The member state the calendar reads: films and series the member marked saved or watched. */
+function markedWorks(userId: string, rows: MarkedRow[], calls: unknown[]) {
+  const works = rows.flatMap((row): MarkedWork[] => {
+    const favoritedAt = row.savedAt ? Date.parse(row.savedAt) : null
+    const playedAt = row.watchedAt ? Date.parse(row.watchedAt) : null
+    if (favoritedAt === null && playedAt === null) return []
+    return [
+      {
+        itemId: `item-${row.mediaKey}`,
+        type: TYPE_OF_KIND[row.kind],
+        mediaKey: row.mediaKey,
+        title: row.mediaKey,
+        year: null,
+        posterPath: null,
+        tmdbId: row.tmdbId,
+        creators: [],
+        held: false,
+        favoritedAt,
+        playedAt,
+        updatedAt: favoritedAt ?? playedAt ?? 0,
+      },
+    ]
+  })
   return {
-    id: `row-${mediaKey}`,
-    userId: 'user-1',
-    mediaKey,
-    kind,
-    tmdbId,
-    savedAt: '2026-11-01T00:00:00.000Z',
-    watchedAt: null,
-    createdAt: '2026-11-01T00:00:00.000Z',
-    updatedAt: '2026-11-01T00:00:00.000Z',
+    listMarked: async (memberId: string, filter: { types: readonly string[] }) => {
+      calls.push({ userId: memberId })
+      const rowsOf = memberId === userId ? works.filter((work) => filter.types.includes(work.type)) : []
+      return { rows: rowsOf, total: rowsOf.length }
+    },
+    listMarkedTitles: async () =>
+      works.flatMap((work) =>
+        work.tmdbId !== null && (work.type === 'Movie' || work.type === 'Series')
+          ? [{ kind: work.type === 'Movie' ? ('movie' as const) : ('tv' as const), tmdbId: work.tmdbId }]
+          : [],
+      ),
   }
 }
 
@@ -744,7 +783,7 @@ function episode(date: string, seasonNumber: number, episodeNumber: number) {
 }
 
 function depsWith(
-  rows: LibraryRecord[],
+  rows: MarkedRow[],
   schedules: Record<string, MediaSchedule>,
   extra: { following?: string[]; files?: Array<Partial<MediaFileRecord>> } = {},
 ) {
@@ -770,12 +809,7 @@ function depsWith(
     titleSummariesRepo,
     siteSettings: settings,
     leases: createMemoryLeases(),
-    libraryRepo: {
-      listAll: async (userId: string) => {
-        calls.push({ userId })
-        return rows
-      },
-    },
+    memberStateRepo: markedWorks('user-1', rows, calls),
     subscriptionsRepo: {
       listForUser: async (userId: string, subject: string) => {
         expect([userId, subject]).toEqual(['user-1', 'series'])

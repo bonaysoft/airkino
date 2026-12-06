@@ -14,6 +14,7 @@ import { createIndexerChecksRepo } from './repos/indexer-checks'
 import { createIndexersRepo } from './repos/indexers'
 import { createMusicSourcesRepo } from './repos/music-sources'
 import { createReleaseSearchesRepo } from './repos/release-searches'
+import { createSongAvailabilityRepo } from './repos/song-availability'
 
 export { createDownloaderHubGateway } from './gateways/downloader-hub'
 export { createDownloadUploadsRepo } from './repos/download-uploads'
@@ -40,6 +41,7 @@ export function createAcquisition(
     indexerChecksRepo: createIndexerChecksRepo(db),
     indexerGateways,
     musicSourcesRepo: createMusicSourcesRepo(db),
+    songAvailabilityRepo: createSongAvailabilityRepo(db),
     releaseSearchesRepo: createReleaseSearchesRepo(db),
   }
 }

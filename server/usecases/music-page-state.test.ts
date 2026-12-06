@@ -7,6 +7,8 @@ const artist = `musicbrainz:artist:${id}`
 const album = `musicbrainz:release-group:${id}`
 const song = `musicbrainz:recording:${id}`
 const alias = 'musicbrainz:release-group:a74b1b7f-71a5-4011-9441-d0b5e4122712'
+const other = 'musicbrainz:release-group:00000000-0000-4000-8000-000000000001'
+const played = 'musicbrainz:release-group:00000000-0000-4000-8000-000000000002'
 const links = { trackStream: (id: string) => `/stream/${id}` }
 
 function fixture() {
@@ -25,9 +27,16 @@ function fixture() {
       album: { id: 'album', albumKey: album, artistKey: artist, genres: [], tracks: [], createdAt: 0 },
     },
   ])
-  const listLibrary = vi.fn(async () => [{ externalId: alias }, { externalId: song }])
-  const find = vi.fn(async () => ({ id: 'favorites' }))
-  const getDetails = vi.fn(async () => ({ tracks: [{ mediaKey: song }] }))
+  // The member saved the alias's album and another album (a Favorite on each), and one played but not saved.
+  const listMarked = vi.fn(async () => ({
+    rows: [
+      { mediaKey: alias, favoritedAt: 1 },
+      { mediaKey: other, favoritedAt: 2 },
+      { mediaKey: played, favoritedAt: null },
+    ],
+    total: 3,
+  }))
+  const entries = vi.fn(async () => [{ entryId: 'e', song: { mediaKey: song }, addedAt: 0 }])
   const deps = {
     requestsRepo: {
       listForRequester,
@@ -53,9 +62,10 @@ function fixture() {
       })),
     },
     musicLibraryRepo: { listTracks },
-    musicCollectionsRepo: { listLibrary, find, getDetails },
+    memberStateRepo: { listMarked },
+    songListsRepo: { entries },
   } as unknown as Deps
-  return { deps, listForRequester, listTracks, listLibrary, find, getDetails }
+  return { deps, listForRequester, listTracks, listMarked, entries }
 }
 
 describe('music detail member state', () => {
@@ -66,12 +76,13 @@ describe('music detail member state', () => {
       tracks: [{ id: 'file', streamUrl: '/stream/file' }],
       heldAlbum: { mediaKey: album },
       artistAlbums: [{ mediaKey: album }],
-      savedAlbums: [{ externalId: alias }],
+      savedAlbumKeys: [alias],
       favoriteKeys: [song],
     })
     // An album's request is the library's, whoever made it (ADR 0022).
     expect(f.deps.requestsRepo.listForItems).toHaveBeenCalledWith('member', [album, alias])
-    expect(f.getDetails).toHaveBeenCalledWith('member', 'favorites')
+    expect(f.listMarked).toHaveBeenCalledWith('member', { types: ['MusicAlbum'], status: 'all' }, null)
+    expect(f.entries).toHaveBeenCalledOnce()
   })
 
   it('looks up only the recording inventory and its request on a song', async () => {
@@ -81,12 +92,12 @@ describe('music detail member state', () => {
       request: null,
       tracks: [{ recordingKey: song }],
       artistAlbums: [],
-      savedAlbums: [],
+      savedAlbumKeys: [],
       favoriteKeys: [],
     })
     expect(f.listTracks).toHaveBeenCalledExactlyOnceWith(undefined, song)
-    expect(f.listLibrary).not.toHaveBeenCalled()
-    expect(f.find).not.toHaveBeenCalled()
+    expect(f.listMarked).not.toHaveBeenCalled()
+    expect(f.entries).not.toHaveBeenCalled()
   })
 
   it('loads the artist’s held and saved album views and the member’s follow, without fetching favorites', async () => {
@@ -96,11 +107,11 @@ describe('music detail member state', () => {
       follow: { subjectKey: artist, mode: 'auto', scope: 'new', title: 'Radiohead' },
       heldAlbum: null,
       artistAlbums: [{ mediaKey: album }],
-      savedAlbums: [{ externalId: alias }, { externalId: song }],
+      savedAlbumKeys: [alias, other],
       // The artist's held tracks, so each album row shows how much of it is held.
       tracks: [{ id: 'file', recordingKey: song, albumKey: album }],
       favoriteKeys: [],
     })
-    expect(f.find).not.toHaveBeenCalled()
+    expect(f.entries).not.toHaveBeenCalled()
   })
 })

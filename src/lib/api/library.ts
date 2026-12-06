@@ -1,6 +1,7 @@
 import type {
   CalendarEntry,
   CalendarRange,
+  LibraryMediaItem,
   LibraryMediaPage,
   LibraryPageInput,
   LibraryResourceInput,
@@ -74,11 +75,22 @@ export async function removeLibraryResource(input: LibraryResourceInput) {
   )
 }
 
-export async function listMusicCollections(kind: 'playlist' | 'album') {
+/** The member's playlists of songs: the ones they sync from a music connector and their liked songs. */
+export async function listMusicCollections() {
   return apiRequest<{ items: MusicCollectionSummary[] }>(
-    `/api/library/music/collections?kind=${kind}`,
+    '/api/library/music/collections',
     'Failed to load music collections.',
   )
+}
+
+/** Every album or book the member saved, newest first, read a page at a time. */
+export async function listSavedWorks(kind: 'music' | 'book'): Promise<LibraryMediaItem[]> {
+  const saved: LibraryMediaItem[] = []
+  for (let page = 1; ; page += 1) {
+    const result = await listLibrary({ page, pageSize: 100, kind, status: 'all', orderBy: 'savedAt desc' })
+    saved.push(...result.items.filter((item) => item.savedAt !== null))
+    if (page >= result.totalPages) return saved
+  }
 }
 
 export async function getMusicCollection(id: string) {
@@ -105,13 +117,6 @@ export async function disablePlaylistRequests(id: string) {
     'Failed to turn off automatic requests.',
     { method: 'DELETE' },
   )
-}
-
-export async function saveMusicAlbum(mediaKey: string) {
-  return apiRequest<MusicCollectionDetails>('/api/library/music/albums', 'Failed to save music album.', {
-    method: 'POST',
-    body: JSON.stringify({ mediaKey }),
-  })
 }
 
 export async function getFavoriteSongs() {

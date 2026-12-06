@@ -21,8 +21,8 @@ export interface MusicLibraryLinks {
 }
 
 /**
- * Reads again the covers of held albums, and of albums members saved, whose cover is missing or
- * old: a held album's when its card was last read, a saved album's at its retry time.
+ * Reads again the covers of the albums the library holds or members saved, whose cover is missing
+ * or old, by when each album's card was last read.
  */
 export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promise<void> {
   const repo = deps.musicLibraryRepo
@@ -30,51 +30,27 @@ export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promis
   const release = await claimMetadataRead(deps.leases, 'music-library-artwork-backfill')
   if (!release) return
   try {
-    const [held, saved] = await Promise.all([
-      repo.listAlbumsDueForCover(
-        { retryBefore: now - COVER_RETRY_MS, refreshBefore: now - COVER_REFRESH_MS },
-        ARTWORK_BACKFILL_ALBUM_LIMIT,
-      ),
-      repo.listSavedAlbumsDueForCover(now, ARTWORK_BACKFILL_ALBUM_LIMIT),
-    ])
-    type Due = {
-      albumKey: string
-      /** Records a read; `busy` when AirMeta asked to wait, with when to try again. */
-      update(cover: string | null | undefined, retryAt: number, busy: boolean): Promise<void>
-    }
-    const toHeld = (album: (typeof held)[number]): Due => ({
-      albumKey: album.albumKey,
-      // A held album is due by when its card was last read, so a busy read leaves it due.
-      update: (cover, _retryAt, busy) =>
-        busy ? Promise.resolve() : repo.updateAlbumCover(album.itemId, cover ?? null),
-    })
-    const toSaved = (album: (typeof saved)[number]): Due => ({
-      albumKey: album.albumKey,
-      update: (cover, retryAt) => repo.updateSavedAlbumCover(album.id, cover, retryAt),
-    })
-    const due = held.flatMap((album, index) => [toHeld(album), ...(saved[index] ? [toSaved(saved[index])] : [])])
-    due.push(...saved.slice(held.length).map(toSaved))
-    for (const album of due.slice(0, ARTWORK_BACKFILL_ALBUM_LIMIT)) {
+    const due = await repo.listAlbumsDueForCover(
+      { retryBefore: now - COVER_RETRY_MS, refreshBefore: now - COVER_REFRESH_MS },
+      ARTWORK_BACKFILL_ALBUM_LIMIT,
+    )
+    for (const album of due) {
       if (await isMetadataCoolingDown(deps, now)) break
       let cover: string | null | undefined
       try {
         cover = completeAlbumCover(await readMusicAlbum(deps, album.albumKey))
       } catch (error) {
+        // A busy read leaves the album due, since it is due by when its card was last read.
         if (error instanceof MetadataBusyError) {
           await noteMetadataBusy(deps, error, now)
-          await album.update(undefined, now + error.retryAfterSeconds * 1000, true)
           break
         }
       }
-      await album.update(cover, albumCoverRetryAt(cover, now), false)
+      await repo.updateAlbumCover(album.itemId, cover ?? null)
     }
   } finally {
     await release()
   }
-}
-
-export function albumCoverRetryAt(coverUrl: string | null | undefined, now: number): number {
-  return now + (coverUrl ? COVER_REFRESH_MS : COVER_RETRY_MS)
 }
 
 export function completeAlbumCover(album: MusicAlbumDetails & { degraded: boolean }): string | null | undefined {

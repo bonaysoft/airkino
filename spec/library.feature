@@ -69,3 +69,9 @@ Feature: Library
     When the film's only file is removed
     Then the film is no longer in Films › Library or in Jellyfin clients
     And it stays on the member's Saved list as a work the library does not hold
+
+  @library/saved-list-every-kind @api
+  Scenario: The saved list is one list for every kind
+    Given a member saved a film, an album and a book, and the library holds none of them
+    When they open Saved for films, music and books
+    Then each kind's Saved lists its work with its title and artwork

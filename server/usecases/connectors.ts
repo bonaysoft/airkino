@@ -30,13 +30,16 @@ import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-plat
 import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
 import { checkPlaylistRequests } from './playlist-requests'
 import type {
+  ConnectorPlaylistRecord,
   ConnectorRecord,
   ImportedLibraryEntry,
+  ImportedMusicRelease,
   ImportedMusicTrack,
   MusicPlatform,
   MusicPlatformSession,
-  MusicReleaseMetadata,
+  SongInput,
 } from './ports'
+import { songInput } from './song-lists'
 import { syncTraktConnector } from './trakt'
 
 const CONNECTOR_DEFINITIONS = {
@@ -118,8 +121,13 @@ export async function updateConnector(
 export async function deleteConnector(deps: Deps, userId: string, id: string) {
   const current = await deps.connectorsRepo.get(userId, id)
   if (!current) return false
+  // The playlists it synced go with it; the songs stay in the catalog for other lists.
+  const playlists = await deps.connectorPlaylistsRepo.listForConnector(id)
   const deleted = await deps.connectorsRepo.delete(userId, id, current.updatedAt)
   if (!deleted && (await deps.connectorsRepo.get(userId, id))) throw new StaleWriteError()
+  if (deleted) {
+    for (const playlist of playlists) if (playlist.listId) await deps.songListsRepo.delete(playlist.listId)
+  }
   return deleted
 }
 
@@ -253,12 +261,34 @@ export async function syncEnabledConnectors(deps: Deps, env: Env): Promise<void>
   }
 }
 
-export function listConnectorPlaylists(
+export async function listConnectorPlaylists(
   deps: Deps,
   userId: string,
   connectorId: string,
 ): Promise<MusicCollectionSummary[]> {
-  return deps.musicCollectionsRepo.listForConnector(userId, connectorId)
+  if (!(await deps.connectorsRepo.get(userId, connectorId))) return []
+  return (await deps.connectorPlaylistsRepo.listForConnector(connectorId)).map(toPlaylistSummary)
+}
+
+/** A service's playlist as the connector's page lists it, chosen or not. */
+function toPlaylistSummary(playlist: ConnectorPlaylistRecord): MusicCollectionSummary {
+  const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
+  return {
+    id: playlist.id,
+    kind: 'playlist',
+    provider: playlist.provider,
+    externalId: playlist.externalId,
+    title: playlist.title,
+    description: playlist.description,
+    coverUrl: playlist.coverUrl,
+    ownerName: playlist.ownerName,
+    trackCount: playlist.trackCount,
+    libraryAddedAt: playlist.listId ? iso(playlist.updatedAt) : null,
+    remoteUpdatedAt: iso(playlist.remoteUpdatedAt),
+    lastSyncedAt: iso(playlist.syncedAt),
+    createdAt: new Date(playlist.createdAt).toISOString(),
+    updatedAt: new Date(playlist.updatedAt).toISOString(),
+  }
 }
 
 export async function saveConnectorPlaylistSelection(
@@ -290,8 +320,8 @@ async function replaceConnectorPlaylistSelection(
   if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicPlatforms.has(connector.kind)) {
     throw new ResourceNotFoundError('Music connector was not found.')
   }
-  const collections = await deps.musicCollectionsRepo.listForConnector(userId, connectorId)
-  const knownIds = new Set(collections.map((item) => item.id))
+  const playlists = await deps.connectorPlaylistsRepo.listForConnector(connectorId)
+  const knownIds = new Set(playlists.map((item) => item.id))
   if (selectedPlaylistIds.some((id) => !knownIds.has(id)))
     throw new ResourceNotFoundError('Connector playlist was not found.')
 
@@ -308,7 +338,7 @@ async function replaceConnectorPlaylistSelection(
     )
     if (!updated) throw new ResourceConflictError('The connector changed while its playlist selection was being saved.')
   }
-  await deps.musicCollectionsRepo.setLibrarySelections(userId, connectorId, uniqueIds, new Date().toISOString())
+  await choosePlaylists(deps, userId, playlists, new Set(uniqueIds))
   const syncJob = await enqueueConnectorSync(deps, userId, connectorId, `playlist-selection:${revision}`)
   return { selectedPlaylistIds: uniqueIds, syncJob }
 }
@@ -317,12 +347,36 @@ export async function getConnectorPlaylistSelection(deps: Deps, userId: string, 
   const connector = await deps.connectorsRepo.get(userId, connectorId)
   if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicPlatforms.has(connector.kind))
     throw new ResourceNotFoundError('Music connector was not found.')
-  const items = await deps.musicCollectionsRepo.listForConnector(userId, connectorId)
+  const items = await deps.connectorPlaylistsRepo.listForConnector(connectorId)
   return {
     selectedPlaylistIds: items
-      .filter((item) => item.libraryAddedAt !== null)
+      .filter((item) => item.listId !== null)
       .map((item) => item.id)
       .sort(),
+  }
+}
+
+/**
+ * A chosen playlist gets a list of the member's, which the next sync fills; one no longer chosen
+ * loses its list and stops requesting its songs.
+ */
+async function choosePlaylists(
+  deps: Deps,
+  userId: string,
+  playlists: ConnectorPlaylistRecord[],
+  chosen: Set<string>,
+): Promise<void> {
+  const now = Date.now()
+  for (const playlist of playlists) {
+    if (chosen.has(playlist.id) && !playlist.listId) {
+      const list = await deps.songListsRepo.create(userId, playlist.title)
+      await deps.connectorPlaylistsRepo.setList(playlist.id, list.id, now)
+    }
+    if (!chosen.has(playlist.id) && playlist.listId) {
+      await deps.songListsRepo.delete(playlist.listId)
+      await deps.connectorPlaylistsRepo.setList(playlist.id, null, now)
+      if (playlist.isRequestingSongs) await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, now)
+    }
   }
 }
 
@@ -368,114 +422,114 @@ async function syncMusicPlaylists(
     throw new MusicProfileGoneError()
   }
   const remotePlaylists = await session.listPlaylists(connector.externalAccountId)
-  const existing = await deps.musicCollectionsRepo.listForConnector(connector.userId, connector.id)
-  const selectedCollections: Array<{ id: string; externalId: string; tracks: ImportedMusicTrack[] }> = []
-  for (const playlist of remotePlaylists) {
-    const current = existing.find((item) => item.externalId === playlist.externalId)
-    const collection = await deps.musicCollectionsRepo.upsert(connector.userId, {
-      connectorId: connector.id,
-      kind: 'playlist',
-      provider: connector.kind,
-      externalId: playlist.externalId,
-      title: playlist.title,
-      description: playlist.description,
-      coverUrl: playlist.coverUrl,
-      ownerName: playlist.ownerName,
-      trackCount: playlist.trackCount,
-      libraryAddedAt: current?.libraryAddedAt ?? null,
-      remoteUpdatedAt: playlist.remoteUpdatedAt,
-      lastSyncedAt: current?.lastSyncedAt ?? null,
-    })
-    if (!collection.libraryAddedAt) continue
-    selectedCollections.push({ id: collection.id, externalId: playlist.externalId, tracks: [] })
+  const chosen: Array<{ playlist: ConnectorPlaylistRecord; tracks: ImportedMusicTrack[] }> = []
+  for (const remote of remotePlaylists) {
+    const playlist = await deps.connectorPlaylistsRepo.upsert(
+      connector.id,
+      {
+        externalId: remote.externalId,
+        title: remote.title,
+        description: remote.description,
+        coverUrl: remote.coverUrl,
+        ownerName: remote.ownerName,
+        trackCount: remote.trackCount,
+        remoteUpdatedAt: remote.remoteUpdatedAt ? Date.parse(remote.remoteUpdatedAt) : null,
+      },
+      Date.now(),
+    )
+    if (playlist.listId) chosen.push({ playlist, tracks: [] })
   }
 
-  for (const collection of selectedCollections) {
-    collection.tracks = await session.listTracks(collection.externalId)
+  for (const item of chosen) {
+    item.tracks = await session.listTracks(item.playlist.externalId)
   }
-  const hydratedTracks = await hydrateReleaseMetadata(
+  const songs = await withAlbums(
     deps,
     platform,
     session,
-    selectedCollections.flatMap((collection) => collection.tracks),
+    chosen.flatMap((item) => item.tracks),
     forceRefresh,
   )
-  let trackOffset = 0
-  for (const collection of selectedCollections) {
-    const playlistTracks = hydratedTracks.slice(trackOffset, trackOffset + collection.tracks.length)
-    trackOffset += collection.tracks.length
-    await deps.musicCollectionsRepo.replaceTracks(collection.id, playlistTracks)
-    await deps.musicCollectionsRepo.updateSnapshot(connector.userId, collection.id, {
-      trackCount: playlistTracks.length,
-      lastSyncedAt: new Date().toISOString(),
-    })
+  let offset = 0
+  for (const { playlist, tracks } of chosen) {
+    const listId = playlist.listId as string
+    const itemIds = await deps.songsRepo.record(songs.slice(offset, offset + tracks.length))
+    offset += tracks.length
+    const current = (await deps.songListsRepo.entries(listId)).map((entry) => entry.song.id)
+    if (current.join() !== itemIds.join()) await deps.songListsRepo.replace(listId, itemIds)
+    const list = await deps.songListsRepo.get(connector.userId, listId)
+    if (list && list.name !== playlist.title) await deps.songListsRepo.rename(listId, playlist.title)
+    await deps.connectorPlaylistsRepo.markSynced(playlist.id, Date.now())
   }
-  await deps.musicCollectionsRepo.deleteMissingConnectorCollections(
+  const removed = await deps.connectorPlaylistsRepo.removeMissing(
     connector.id,
     remotePlaylists.map((item) => item.externalId),
+    Date.now(),
   )
+  for (const playlist of removed) if (playlist.listId) await deps.songListsRepo.delete(playlist.listId)
   // Whether each song can be fetched is checked with the music source of the service, once for every member.
   await refreshMusicSourceAvailability(deps, env, platform.id)
-  for (const collection of selectedCollections) {
-    await checkPlaylistRequests(deps, connector.userId, collection.id)
+  for (const { playlist } of chosen) {
+    await checkPlaylistRequests(deps, playlist)
   }
   return {
     capability: 'music.playlists.read',
     playlists: remotePlaylists.length,
-    selectedPlaylists: selectedCollections.length,
-    tracks: hydratedTracks.length,
+    selectedPlaylists: chosen.length,
+    tracks: songs.length,
   }
 }
 
-async function hydrateReleaseMetadata(
+/**
+ * The songs to record, each with its album as the service describes it: an album read within
+ * the last month is not read again, unless the member asked to refresh.
+ */
+async function withAlbums(
   deps: Deps,
   platform: MusicPlatform,
   session: MusicPlatformSession,
   tracks: ImportedMusicTrack[],
   force: boolean,
-): Promise<ImportedMusicTrack[]> {
-  const releaseIds = [...new Set(tracks.flatMap((track) => (track.release ? [track.release.externalId] : [])))]
-  if (releaseIds.length === 0) return tracks
-  const staleBefore = force
-    ? new Date().toISOString()
-    : new Date(Date.now() - MUSIC_RELEASE_METADATA_TTL_MS).toISOString()
-  const cached = await deps.musicCollectionsRepo.listReleaseMetadata(platform.id, releaseIds, staleBefore)
-  const metadata = new Map(cached.map((release) => [release.externalId, release]))
-  const missingIds = releaseIds.filter((id) => !metadata.has(id))
-  const updatedAt = new Date().toISOString()
-  const imported = await session.getReleases(missingIds)
-  for (const release of imported) {
-    metadata.set(release.externalId, { provider: platform.id, ...release, updatedAt })
+): Promise<SongInput[]> {
+  const albumIds = [...new Set(tracks.flatMap((track) => (track.release ? [track.release.externalId] : [])))]
+  if (albumIds.length === 0) return tracks.map((track) => songInput(track))
+  const since = force ? Date.now() : Date.now() - MUSIC_RELEASE_METADATA_TTL_MS
+  const albums = new Map<string, ImportedMusicRelease & { refreshed: boolean }>()
+  for (const album of await deps.songsRepo.listFreshAlbums(platform.id, albumIds, since)) {
+    albums.set(album.externalId, {
+      externalId: album.externalId,
+      title: album.title,
+      artists: album.artists,
+      releaseDate: album.releaseDate,
+      releaseType: 'unknown',
+      providerReleaseType: null,
+      coverUrl: album.coverUrl,
+      refreshed: false,
+    })
   }
-
-  const unresolvedIds = missingIds.filter((id) => !metadata.has(id))
+  const missingIds = albumIds.filter((id) => !albums.has(id))
+  for (const album of await session.getReleases(missingIds)) albums.set(album.externalId, { ...album, refreshed: true })
+  const unresolvedIds = missingIds.filter((id) => !albums.has(id))
   if (unresolvedIds.length > 0) {
     throw new Error(`${platform.id} did not return release metadata for ${unresolvedIds.join(', ')}.`)
   }
-  return tracks.map((track) => applyReleaseMetadata(track, metadata))
-}
-
-function applyReleaseMetadata(
-  track: ImportedMusicTrack,
-  metadata: Map<string, MusicReleaseMetadata>,
-): ImportedMusicTrack {
-  if (!track.release) return track
-  const release = metadata.get(track.release.externalId)
-  if (!release) return track
-  return {
-    ...track,
-    release: {
-      ...track.release,
-      title: release.title,
-      artists: release.artists,
-      releaseDate: release.releaseDate,
-      releaseType: release.releaseType,
-      providerReleaseType: release.providerReleaseType,
-      coverUrl: release.coverUrl,
-      metadataUpdatedAt: release.updatedAt,
-    },
-    coverUrl: release.coverUrl ?? track.coverUrl,
-  }
+  return tracks.map((track) => {
+    const input = songInput(track)
+    const album = track.release ? albums.get(track.release.externalId) : undefined
+    if (!album || !input.album) return input
+    return {
+      ...input,
+      coverUrl: album.coverUrl ?? input.coverUrl,
+      album: {
+        ...input.album,
+        title: album.title,
+        artists: album.artists,
+        releaseDate: album.releaseDate,
+        coverUrl: album.coverUrl,
+        refreshed: album.refreshed,
+      },
+    }
+  })
 }
 
 async function importLibraryEntries(

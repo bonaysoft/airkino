@@ -64,7 +64,7 @@ export async function updateMusicSource(
 /** Removes a source. What it checked goes with it; the next source of the service checks again. */
 export async function deleteMusicSource(deps: Deps, id: string): Promise<void> {
   if (!(await deps.musicSourcesRepo.delete(id, Date.now()))) throw new ResourceNotFoundError('Music source not found.')
-  await deps.musicCollectionsRepo.clearTrackAvailabilities(id)
+  await deps.songAvailabilityRepo.clear(id)
 }
 
 /** Signs in to the source's account now and records whether it still works. */
@@ -162,19 +162,25 @@ export async function refreshMusicSourceAvailability(deps: Deps, env: Env, platf
   const open = await openPlatformMusicSource(deps, env, platform)
   if (!open) return
   const { source, session } = open
-  const staleBefore = new Date(Date.now() - MUSIC_AVAILABILITY_TTL_MS).toISOString()
+  const staleBefore = Date.now() - MUSIC_AVAILABILITY_TTL_MS
   let checkedTracks = 0
+  let after: string | null = null
   while (true) {
-    const candidates = await deps.musicCollectionsRepo.listTracksForAvailabilityCheck(
+    const listed = await deps.songsRepo.listListed(source.platform, after, MUSIC_AVAILABILITY_CHECK_PAGE_SIZE)
+    if (listed.length === 0) return
+    after = listed.at(-1)?.id ?? null
+    const answers = await deps.songAvailabilityRepo.forItems(
       source.id,
-      source.platform,
-      staleBefore,
-      MUSIC_AVAILABILITY_CHECK_PAGE_SIZE,
+      listed.map((song) => song.id),
     )
-    if (candidates.length === 0) return
+    const candidates = listed.filter((song) => {
+      const checkedAt = answers.get(song.id)?.checkedAt ?? null
+      return checkedAt === null || checkedAt <= staleBefore
+    })
+    if (candidates.length === 0) continue
     const result = await session.checkTrackAvailability(candidates.map((track) => track.externalId))
-    const checkedAt = new Date().toISOString()
-    await deps.musicCollectionsRepo.setTrackAvailabilities(
+    const checkedAt = Date.now()
+    await deps.songAvailabilityRepo.save(
       source.id,
       candidates.map((track) => {
         const availability = result.results.get(track.externalId) ?? {
@@ -183,7 +189,7 @@ export async function refreshMusicSourceAvailability(deps: Deps, env: Env, platf
           providerCode: result.interrupted?.providerCode ?? null,
           providerDetails: {},
         }
-        return { trackId: track.id, ...availability, checkedAt }
+        return { itemId: track.id, ...availability, checkedAt }
       }),
     )
     checkedTracks += result.results.size

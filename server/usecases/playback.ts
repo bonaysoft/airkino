@@ -16,7 +16,6 @@ import type {
   SeriesPlayback,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { syncWatchedFromPlayback } from './library'
 import { storedFilePlayback } from './library-files'
 import type { MediaSegment, PlayTitle } from './ports'
 
@@ -76,8 +75,8 @@ export async function getSeriesPlayback(deps: Deps, userId: string, tmdbId: numb
 }
 
 /**
- * Records where the web player is. Past nine tenths a title counts as watched, as in Jellyfin;
- * the library's watched mark follows then. A title the media server does not catalogue yet (one
+ * Records where the web player is. Past nine tenths a title counts as watched (Played), as in
+ * Jellyfin, which is the watched mark Saved shows. A title the media server does not catalogue yet (one
  * still downloading) keeps no progress.
  */
 export async function reportPlayback(
@@ -97,7 +96,6 @@ export async function reportPlayback(
   })
   const now = new Date().toISOString()
   await deps.playStateRepo.saveStates(userId, [{ itemId: item.id, ...next, lastPlayedAt: now, updatedAt: now }])
-  if (next.isPlayed && !existing?.isPlayed) await syncWatchedFromPlayback(deps, userId)
   return { tracked: true, played: next.isPlayed }
 }
 

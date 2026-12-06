@@ -140,12 +140,6 @@ Feature: Playing
     Then the library lists it as watched
     And marking it unwatched on the web marks it unplayed for Jellyfin clients, and marking it watched marks it played
 
-  @playback/watched-reconcile @domain
-  Scenario: The newer of the library mark and the play state wins
-    Given a library mark and a play state that disagree
-    When the library is read
-    Then a play state changed after the library mark updates it, and an older one is left alone
-
   @playback/subtitles-as-webvtt @domain
   Scenario: Stored subtitles are served as WebVTT
     Given SubRip, WebVTT and ASS subtitle files

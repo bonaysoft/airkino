@@ -48,3 +48,23 @@ Feature: Jellyfin
     When a Jellyfin client browses its libraries
     Then it finds a music library with the album under its artist, and a books library with the book and the audiobook
     And the album's tracks play in track order
+
+  @jellyfin/saved-is-favourite @api
+  Scenario: Saved in Airkino is Favourite in a Jellyfin client
+    Given a member saved a film the library holds
+    When they open a Jellyfin client
+    Then the film is among their favourites
+    And a film they mark as a favourite there is on their Saved list in Airkino
+
+  @jellyfin/watched-is-played @api
+  Scenario: Watched in Airkino is Played in a Jellyfin client
+    Given a member finished an episode in a Jellyfin client
+    When they open the series in Airkino
+    Then the episode shows as watched
+    And an episode they mark watched in Airkino shows as played in the client
+
+  @jellyfin/unheld-hidden @api
+  Scenario: A work the library does not hold is in no client list
+    Given a member saved a film and put a song in a playlist, and the library holds neither
+    When a Jellyfin client lists libraries, favourites, playlists, search results and what to resume
+    Then neither appears

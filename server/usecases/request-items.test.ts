@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { saveLibraryState } from './library'
-import { saveReadMusicAlbum, setFavoriteSong } from './music-library'
 import type { RequestRecord } from './ports'
 import { requestItem } from './request-items'
 import { createRequest } from './requests'
@@ -15,10 +14,6 @@ vi.mock('./requests', async (actual) => ({
   })),
 }))
 vi.mock('./library', () => ({ saveLibraryState: vi.fn(async () => ({})) }))
-vi.mock('./music-library', () => ({
-  saveReadMusicAlbum: vi.fn(async () => ({})),
-  setFavoriteSong: vi.fn(async () => ({})),
-}))
 
 const member = { userId: 'member', isAdmin: false }
 const mbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
@@ -40,21 +35,8 @@ const song = {
   album: null,
 }
 
-function fakeDeps(marked: { library?: string[]; albums?: string[]; songs?: string[] } = {}) {
+function fakeDeps() {
   return {
-    libraryRepo: {
-      get: vi.fn(async (_userId: string, key: string) =>
-        marked.library?.includes(key) ? { mediaKey: key, savedAt: '2025-01-01T00:00:00.000Z' } : null,
-      ),
-    },
-    musicCollectionsRepo: {
-      find: vi.fn(async (_userId: string, provider: string, externalId: string) => {
-        if (provider === 'musicbrainz')
-          return marked.albums?.includes(externalId) ? { id: externalId, libraryAddedAt: '2025' } : null
-        return marked.songs ? { id: 'favorites', libraryAddedAt: '2025' } : null
-      }),
-      getDetails: vi.fn(async () => ({ tracks: (marked.songs ?? []).map((mediaKey) => ({ mediaKey })) })),
-    },
     musicDetail: { album: vi.fn(async () => album), recording: vi.fn(async () => song) },
   } as unknown as Deps
 }
@@ -72,6 +54,7 @@ describe('requesting a work from its page', () => {
       ['member', { mediaKey: 'tmdb:tv:1399', kind: 'tv' }],
       ['member', { mediaKey: 'isbn:book:9780441013593', kind: 'book' }],
     ])
+    expect(vi.mocked(saveLibraryState).mock.calls[0]?.[4]).toEqual({ read: { album: undefined, song: undefined } })
   })
 
   it('likes an album and a song, read once for the request and the mark [spec: requests/marks-list]', async () => {
@@ -82,7 +65,16 @@ describe('requesting a work from its page', () => {
       year: '1997',
       imageUrl: 'https://img.test/thumb.jpg',
     })
-    expect(saveReadMusicAlbum).toHaveBeenCalledWith(deps, 'member', albumKey, album)
+    // The album is saved the way every work is, from the details the request already read.
+    expect(saveLibraryState).toHaveBeenLastCalledWith(
+      deps,
+      'member',
+      { mediaKey: albumKey, kind: 'music' },
+      undefined,
+      {
+        read: { album, song: undefined },
+      },
+    )
 
     await requestItem(deps, member, { mediaKey: songKey })
     expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: songKey }, undefined, {
@@ -90,29 +82,12 @@ describe('requesting a work from its page', () => {
       year: null,
       imageUrl: null,
     })
-    expect(setFavoriteSong).toHaveBeenCalledWith(
-      deps,
-      'member',
-      expect.objectContaining({
-        mediaKey: songKey,
-        externalId: mbid,
-        title: 'Paranoid Android',
-        artists: ['Radiohead'],
-      }),
-      true,
-    )
+    // A song is saved the same way, which likes it.
+    expect(saveLibraryState).toHaveBeenLastCalledWith(deps, 'member', { mediaKey: songKey, kind: 'music' }, undefined, {
+      read: { album: undefined, song },
+    })
     expect(deps.musicDetail?.album).toHaveBeenCalledTimes(1)
     expect(deps.musicDetail?.recording).toHaveBeenCalledTimes(1)
-  })
-
-  it('leaves a work the member already marked alone [spec: requests/marks-list]', async () => {
-    const deps = fakeDeps({ library: ['tmdb:movie:550'], albums: [albumKey], songs: [songKey] })
-    await requestItem(deps, member, { mediaKey: 'tmdb:movie:550' })
-    await requestItem(deps, member, { mediaKey: albumKey })
-    await requestItem(deps, member, { mediaKey: songKey })
-    expect(saveLibraryState).not.toHaveBeenCalled()
-    expect(saveReadMusicAlbum).not.toHaveBeenCalled()
-    expect(setFavoriteSong).not.toHaveBeenCalled()
   })
 
   it('keeps the request when the mark cannot be made', async () => {

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { matchMusicTracks } from './music-matching'
 import { checkPlaylistRequests } from './playlist-requests'
-import type { MusicTrackRecord } from './ports'
+import type { SongRecord } from './ports'
 
 vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
@@ -14,8 +14,9 @@ vi.mock('@server/modules/metadata', async (original) => ({
 vi.mock('./playlist-requests', () => ({ checkPlaylistRequests: vi.fn(async () => undefined) }))
 
 const NOW = new Date('2026-12-04T00:00:00.000Z')
+const PLAYLIST = { id: 'playlist-1', userId: 'user-1', listId: 'list-1', isRequestingSongs: true }
 
-function song(id: string, title: string): MusicTrackRecord {
+function song(id: string, title: string): SongRecord {
   return {
     id,
     provider: 'netease',
@@ -23,10 +24,10 @@ function song(id: string, title: string): MusicTrackRecord {
     mediaKey: `netease:track:${id}`,
     title,
     artists: ['Radiohead'],
-    release: null,
+    album: null,
     coverUrl: null,
     durationMs: 383_000,
-    isrcs: [],
+    held: false,
     musicbrainz: { status: 'pending', recordingKey: null, albumKey: null },
   }
 }
@@ -49,13 +50,14 @@ const paranoid: RecordingCandidate = {
   ],
 }
 
-function fixture(tracks: MusicTrackRecord[], search: (title: string) => Promise<RecordingCandidate[]>) {
+function fixture(tracks: SongRecord[], search: (title: string) => Promise<RecordingCandidate[]>) {
   const listTracksToMatch = vi.fn(async () => tracks)
   const setMusicBrainzMatch = vi.fn(async () => undefined)
-  const listWithAutomaticRequests = vi.fn(async () => [{ id: 'playlist-1', userId: 'user-1' }])
+  const listRequestingSongs = vi.fn(async () => [PLAYLIST])
   const findRecordings = vi.fn(async (_targets: unknown, input: { title: string }) => search(input.title))
   const deps = {
-    musicCollectionsRepo: { listTracksToMatch, setMusicBrainzMatch, listWithAutomaticRequests },
+    songsRepo: { listToMatch: listTracksToMatch, setMatch: setMusicBrainzMatch },
+    connectorPlaylistsRepo: { listRequestingSongs },
     musicProvider: { findRecordings },
   } as unknown as Deps
   return { deps, listTracksToMatch, setMusicBrainzMatch, findRecordings }
@@ -69,24 +71,34 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
 
     expect(await matchMusicTracks(f.deps, NOW)).toEqual({ matched: 1, notFound: 1 })
 
-    expect(f.listTracksToMatch).toHaveBeenCalledWith('2026-11-27T00:00:00.000Z', 50)
+    expect(f.listTracksToMatch).toHaveBeenCalledWith(Date.parse('2026-11-27T00:00:00.000Z'), 50)
     expect(f.findRecordings).toHaveBeenCalledWith(expect.anything(), { title: 'Paranoid Android', artist: 'Radiohead' })
-    expect(f.setMusicBrainzMatch).toHaveBeenNthCalledWith(1, '1', {
-      recordingKey: 'musicbrainz:recording:rec-1',
-      albumKey: 'musicbrainz:release-group:rg-1',
-      checkedAt: NOW.toISOString(),
-    })
-    expect(f.setMusicBrainzMatch).toHaveBeenNthCalledWith(2, '2', {
-      recordingKey: null,
-      albumKey: null,
-      checkedAt: NOW.toISOString(),
-    })
+    expect(f.setMusicBrainzMatch).toHaveBeenNthCalledWith(
+      1,
+      '1',
+      {
+        recordingKey: 'musicbrainz:recording:rec-1',
+        albumKey: 'musicbrainz:release-group:rg-1',
+        checkedAt: NOW.getTime(),
+      },
+      NOW.getTime(),
+    )
+    expect(f.setMusicBrainzMatch).toHaveBeenNthCalledWith(
+      2,
+      '2',
+      {
+        recordingKey: null,
+        albumKey: null,
+        checkedAt: NOW.getTime(),
+      },
+      NOW.getTime(),
+    )
   })
 
   it('then checks each playlist with automatic requests, also when no song was left to match [spec: music/playlist-auto-download-matched]', async () => {
     const f = fixture([song('1', 'Paranoid Android')], async () => [paranoid])
     await matchMusicTracks(f.deps, NOW)
-    expect(checkPlaylistRequests).toHaveBeenCalledWith(f.deps, 'user-1', 'playlist-1')
+    expect(checkPlaylistRequests).toHaveBeenCalledWith(f.deps, PLAYLIST)
 
     vi.mocked(checkPlaylistRequests).mockClear()
     // A long playlist is requested a batch per run, so the rest come on runs with nothing to match.

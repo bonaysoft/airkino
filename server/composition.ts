@@ -14,13 +14,11 @@ import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTraktGateway } from './adapters/providers/trakt'
-import { createBookProgressRepo } from './adapters/repos/book-progress'
 import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
+import { createConnectorPlaylistsRepo } from './adapters/repos/connector-playlists'
 import { createConnectorsRepo } from './adapters/repos/connectors'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
-import { createLibraryRepo } from './adapters/repos/library'
-import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createReadingCardsRepo } from './adapters/repos/reading-cards'
 import { createRequestsRepo } from './adapters/repos/requests'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
@@ -105,14 +103,13 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       },
     },
     downloadSourceContent: downloadSourceContentGateway,
-    libraryRepo: createLibraryRepo(db),
     readingCardsRepo: createReadingCardsRepo(db),
     titleSummariesRepo: createTitleSummariesRepo(db),
     defer,
     calendarSchedulesRepo: createCalendarSchedulesRepo(db),
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
-    musicCollectionsRepo: createMusicCollectionsRepo(db),
+    connectorPlaylistsRepo: createConnectorPlaylistsRepo(db),
     downloadsRepo: withLiveDownloads(acquisition.downloadsRepo, live),
     requestsRepo: withLiveRequests(createRequestsRepo(db), live),
     requestFulfilmentQueue: {
@@ -138,7 +135,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       version,
     },
     ...createLibrary(db, metadataTransport.fetch),
-    bookProgressRepo: createBookProgressRepo(db),
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
     ...createStorage(db, secretSealer),

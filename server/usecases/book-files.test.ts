@@ -3,19 +3,13 @@ import type { ArchivedFile } from '@server/domain/media-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { CatalogCard, CatalogKey } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import { memoryMemberState } from '@server/test-support/memory-music'
 import type { BookDetails } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLibraryBook, listLibraryBooks, openLibraryBookFile, saveBookProgress } from './book-files'
 import type { Deps } from './deps'
 import { bookKind, downloadBookFormat } from './media-kinds'
-import type {
-  BookLibraryFileRow,
-  BookLibraryRepo,
-  BookProgressRecord,
-  BookProgressRepo,
-  DownloadRecord,
-  ReadingCardRecord,
-} from './ports'
+import type { BookLibraryFileRow, BookLibraryRepo, DownloadRecord, ReadingCardRecord } from './ports'
 
 afterEach(() => vi.restoreAllMocks())
 beforeEach(() => getBook.mockClear())
@@ -74,7 +68,8 @@ function archived(overrides: Partial<ArchivedFile> = {}): ArchivedFile {
 function fakeDeps() {
   const rows: BookLibraryFileRow[] = []
   const cards = new Map<string, CatalogCard>()
-  const progress: BookProgressRecord[] = []
+  // Each member's place in a book's ebook item and its audiobook item.
+  const memberState = memoryMemberState()
   const bookLibraryRepo: BookLibraryRepo = {
     async listFiles(bookKey) {
       return rows.filter((row) => !bookKey || row.book.bookKey === bookKey)
@@ -83,21 +78,9 @@ function fakeDeps() {
       return rows.find((row) => row.id === id) ?? null
     },
   }
-  const bookProgressRepo: BookProgressRepo = {
-    async listProgress(userId, bookKey) {
-      return progress.filter((item) => item.userId === userId && (!bookKey || item.bookKey === bookKey))
-    },
-    async putProgress(record) {
-      const index = progress.findIndex(
-        (item) => item.userId === record.userId && item.bookKey === record.bookKey && item.format === record.format,
-      )
-      if (index >= 0) progress[index] = record
-      else progress.push(record)
-    },
-  }
   const deps = {
     bookLibraryRepo,
-    bookProgressRepo,
+    memberStateRepo: memberState.repo,
     libraryCatalog: {
       knows: async (key: CatalogKey) => cards.has(JSON.stringify(key)),
       // A download's book is recorded as its folder is named.
@@ -138,7 +121,7 @@ function fakeDeps() {
     })
     return true
   }
-  return { deps, rows, progress, file }
+  return { deps, rows, memberState, file }
 }
 
 describe('book index', () => {
@@ -226,7 +209,7 @@ describe('book index', () => {
   })
 
   it('files an ebook and an audiobook under one book, each member with their own place [spec: books/two-formats]', async () => {
-    const { deps, rows, file } = fakeDeps()
+    const { deps, rows, memberState, file } = fakeDeps()
     expect(await file(archived())).toBe(true)
     expect(await file(archived({ objectKey: 'Ebooks/x/book.pdf', fileName: 'book.pdf', contentType: null }))).toBe(true)
     for (const name of ['02 - Three Body.mp3', '01 - The Madness Years.mp3']) {
@@ -283,6 +266,15 @@ describe('book index', () => {
       ['ebook', null],
       ['audiobook', 'Three Body'],
     ])
+    // Each format keeps its place on its own item, so one never overwrites the other; the
+    // audiobook heard to the end counts as read.
+    const ebookItem = rows.find((row) => row.id === epub.id)?.itemId as string
+    const audiobookItem = rows.find((row) => row.id === part2.id)?.itemId as string
+    expect(ebookItem).not.toBe(audiobookItem)
+    expect(memberState.places.get('reader')?.get(ebookItem)).toMatchObject({ fileId: epub.id, fraction: 0.4 })
+    expect(memberState.places.get('reader')?.get(audiobookItem)).toMatchObject({ fileId: part2.id, fraction: 1 })
+    expect(memberState.marks.get('reader')?.get(ebookItem)?.playedAt).toBeNull()
+    expect(memberState.marks.get('reader')?.get(audiobookItem)?.playedAt).toBe(2)
     expect((await getLibraryBook(deps, 'other', BOOK_KEY, links))?.book.progress).toEqual([])
     expect(await getLibraryBook(deps, 'reader', 'openlibrary:work:OL1W', links)).toBeNull()
 

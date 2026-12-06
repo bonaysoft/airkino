@@ -13,7 +13,13 @@ import {
   recoverJobs,
   runJob,
 } from '@server/modules/platform'
-import type { MediaSearchItem, MusicCollectionSummary } from '@shared/types'
+import {
+  memoryConnectorPlaylists,
+  memorySongAvailability,
+  memorySongLists,
+  memorySongs,
+} from '@server/test-support/memory-music'
+import type { MediaSearchItem } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ConnectorSyncIdempotencyConflictError,
@@ -29,14 +35,37 @@ import {
   updateConnector,
 } from './connectors'
 import type { Deps } from './deps'
-import type {
-  ConnectorRecord,
-  ImportedLibraryEntry,
-  ImportRefCache,
-  ImportRefResolution,
-  LibraryRecord,
-  MusicTrackRecord,
-} from './ports'
+import type { ConnectorRecord, ImportedLibraryEntry, ImportRefCache, ImportRefResolution } from './ports'
+
+/** A mark an import made on the member's list, as the library use cases were asked. */
+interface ImportMark {
+  mediaKey: string
+  kind: string
+  tmdbId: number | null
+  savedAt: string | null
+  watchedAt: string | null
+}
+const importMarks = vi.hoisted(() => [] as ImportMark[])
+// The marks are the library's (library.test proves them); here only what an import asks for matters.
+vi.mock('./library', async (original) => {
+  const mark = (resource: { mediaKey: string; kind: string }, at: string | undefined, watched: boolean) => {
+    const tmdbId = Number(resource.mediaKey.split(':').at(-1))
+    const time = at ?? new Date().toISOString()
+    importMarks.push({
+      mediaKey: resource.mediaKey,
+      kind: resource.kind,
+      tmdbId: Number.isFinite(tmdbId) ? tmdbId : null,
+      savedAt: watched ? null : time,
+      watchedAt: watched ? time : null,
+    })
+    return {}
+  }
+  return {
+    ...(await original<typeof import('./library')>()),
+    saveLibraryState: vi.fn(async (_deps, _userId, resource, at?: string) => mark(resource, at, false)),
+    setWatchedState: vi.fn(async (_deps, _userId, resource, _watched, at?: string) => mark(resource, at, true)),
+  }
+})
 
 const connectorRecord: ConnectorRecord = {
   id: 'connector-1',
@@ -64,6 +93,7 @@ afterEach(() => {
 it('applies connector mutations against the latest record', async () => {
   const updateState = vi.fn(async () => ({ ...connectorRecord, enabled: false }))
   const remove = vi.fn(async () => true)
+  const deleteList = vi.fn(async () => undefined)
   const deps = {
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
@@ -73,6 +103,9 @@ it('applies connector mutations against the latest record', async () => {
       delete: remove,
     },
     musicPlatforms: new Map(),
+    // A playlist the member synced: its list goes with the connector.
+    connectorPlaylistsRepo: { listForConnector: async () => [{ id: 'playlist-1', listId: 'list-1' }] },
+    songListsRepo: { delete: deleteList },
   } as never as Deps
 
   await expect(updateConnector(deps, 'user-1', 'connector-1', { enabled: false })).resolves.toMatchObject({
@@ -81,6 +114,7 @@ it('applies connector mutations against the latest record', async () => {
   await expect(deleteConnector(deps, 'user-1', 'connector-1')).resolves.toBe(true)
   expect(updateState).toHaveBeenCalledWith('user-1', 'connector-1', { enabled: false }, 'revision-current')
   expect(remove).toHaveBeenCalledWith('user-1', 'connector-1', 'revision-current')
+  expect(deleteList).toHaveBeenCalledExactlyOnceWith('list-1')
 })
 
 function neteasePlatform(
@@ -94,22 +128,6 @@ function neteasePlatform(
       input.opened?.push(credentials)
       return input.session ?? {}
     },
-  }
-}
-
-function musicTrackRecord(id: string, externalId: string): MusicTrackRecord {
-  return {
-    id,
-    provider: 'netease',
-    externalId,
-    mediaKey: `netease:track:${externalId}`,
-    title: externalId,
-    artists: ['Artist'],
-    release: null,
-    coverUrl: null,
-    durationMs: null,
-    isrcs: [],
-    musicbrainz: { status: 'pending', recordingKey: null, albumKey: null },
   }
 }
 
@@ -130,7 +148,7 @@ function mediaItem(id: number, title: string): MediaSearchItem {
 
 interface SyncFixture {
   deps: Deps
-  inserted: LibraryRecord[]
+  inserted: ImportMark[]
   synced: Array<{ id: string; result: unknown; error: string | null }>
   search: ReturnType<typeof vi.fn<Deps['mediaProvider']['search']>>
 }
@@ -140,7 +158,8 @@ function createSyncDeps(
   searchResults: Record<string, MediaSearchItem[]>,
   fetchEntries?: () => Promise<ImportedLibraryEntry[]>,
 ): SyncFixture {
-  const inserted: LibraryRecord[] = []
+  importMarks.length = 0
+  const inserted = importMarks
   const synced: SyncFixture['synced'] = []
   const search = vi.fn<Deps['mediaProvider']['search']>(async (_source, query) => searchResults[query] ?? [])
   const cache = new Map<string, ImportRefResolution>()
@@ -193,10 +212,6 @@ function createSyncDeps(
       }),
     },
     mediaProvider: { search },
-    libraryRepo: {
-      get: async () => null,
-      insert: async (record: LibraryRecord) => inserted.push(record),
-    },
     playStateRepo: { listTitleItemIds: async () => [] },
   }
   return { deps: deps as never as Deps, inserted, synced, search }
@@ -297,9 +312,9 @@ describe('syncConnector', () => {
       kind: 'movie',
       watchedAt: null,
     })
+    // Watched is Played; saving is its own mark, as in Jellyfin.
     expect(inserted.find((record) => record.tmdbId === 22)).toMatchObject({
       mediaKey: 'tmdb:movie:22',
-      savedAt: '2026-05-01T00:00:00.000Z',
       watchedAt: '2026-05-01T00:00:00.000Z',
     })
   })
@@ -524,21 +539,21 @@ describe('syncConnector', () => {
       trackCount: 1,
       remoteUpdatedAt: null,
     }))
-    const existing = remotePlaylists.map((playlist, index) => ({
-      id: `playlist-${index + 1}`,
-      kind: 'playlist' as const,
-      provider: 'netease' as const,
-      ...playlist,
-      libraryAddedAt: index < 2 ? '2026-07-20T00:00:00.000Z' : null,
-      lastSyncedAt: null,
-      createdAt: '2026-07-20T00:00:00.000Z',
-      updatedAt: '2026-07-20T00:00:00.000Z',
-    }))
+    // The member chose the first two playlists: each syncs into a list of theirs.
+    const songs = memorySongs()
+    const lists = memorySongLists(songs)
+    const playlists = memoryConnectorPlaylists({ 'connector-1': { userId: 'user-1', kind: 'netease' } })
+    const availability = memorySongAvailability()
+    const chosenLists: string[] = []
+    for (const [index, playlist] of remotePlaylists.entries()) {
+      const record = await playlists.repo.upsert('connector-1', playlist, 1)
+      if (index >= 2) continue
+      const list = await lists.repo.create('user-1', playlist.title)
+      await playlists.repo.setList(record.id, list.id, 1)
+      chosenLists.push(list.id)
+    }
     const fetchedTrackPlaylists: string[] = []
-    const replacedCollections: string[] = []
-    const replacedTracks: unknown[][] = []
     const availabilityChecks: string[][] = []
-    const availabilityUpdates: unknown[] = []
     const availabilityAccounts: unknown[] = []
     const getReleases = vi.fn(async () => [
       {
@@ -633,31 +648,11 @@ describe('syncConnector', () => {
           }),
         ],
       ]),
-      musicCollectionsRepo: {
-        // No playlist has automatic requests on, so the sync requests nothing.
-        get: async () => null,
-        listForConnector: async () => existing,
-        upsert: async (userId: string, input: Parameters<Deps['musicCollectionsRepo']['upsert']>[1]) => ({
-          id: existing.find((item) => item.externalId === input.externalId)?.id ?? 'unexpected-playlist',
-          userId,
-          ...input,
-        }),
-        replaceTracks: async (collectionId: string, playlistTracks: unknown[]) => {
-          replacedCollections.push(collectionId)
-          replacedTracks.push(playlistTracks)
-        },
-        listReleaseMetadata: async () => [],
-        updateSnapshot: async () => existing[0],
-        deleteMissingConnectorCollections: async () => undefined,
-        listTracksForAvailabilityCheck: async () => [
-          musicTrackRecord('track-1', 'track-remote-1'),
-          musicTrackRecord('track-2', 'track-remote-2'),
-        ],
-        setTrackAvailabilities: async (musicSourceId: string, updates: unknown[]) => {
-          expect(musicSourceId).toBe('source-1')
-          availabilityUpdates.push(...updates)
-        },
-      },
+      songsRepo: songs.repo,
+      songListsRepo: lists.repo,
+      // No playlist has automatic requests on, so the sync requests nothing.
+      connectorPlaylistsRepo: playlists.repo,
+      songAvailabilityRepo: availability.repo,
     } as never as Deps
 
     const result = await syncConnector(
@@ -669,44 +664,53 @@ describe('syncConnector', () => {
     )
 
     expect(fetchedTrackPlaylists).toEqual(['remote-1', 'remote-2'])
-    expect(replacedCollections).toEqual(['playlist-1', 'playlist-2'])
+    const synced = await Promise.all(chosenLists.map((listId) => lists.repo.entries(listId)))
+    expect(synced.map((entries) => entries.map((entry) => entry.song.externalId))).toEqual([
+      ['track-remote-1'],
+      ['track-remote-2'],
+    ])
     expect(getReleases).toHaveBeenCalledOnce()
     expect(getReleases).toHaveBeenCalledWith(['album-1'])
-    expect(replacedTracks[0]?.[0]).toMatchObject({
-      release: {
+    // The song is a song of the catalog under its album, as the service describes the album.
+    expect(synced[0]?.[0]?.song).toMatchObject({
+      album: {
         title: 'Canonical Album',
         artists: ['Album Artist'],
         releaseDate: '2024-03-02',
-        releaseType: 'album',
-        providerReleaseType: 'Album',
         discNumber: 1,
         trackNumber: 2,
-        metadataUpdatedAt: expect.any(String),
+        refreshedAt: expect.any(Number),
       },
-      coverUrl: 'https://img.test/album.jpg',
+      held: false,
     })
+    expect((await playlists.repo.listForConnector('connector-1')).map((item) => item.syncedAt !== null)).toEqual([
+      true,
+      true,
+      false,
+    ])
     // The profile's playlists are read with the music source's account (fewer rate limits); the
     // member has no sign-in.
     expect(openedWith[0]).toEqual(['MUSIC_U=instance-account'])
     expect(availabilityChecks).toEqual([['track-remote-1', 'track-remote-2']])
     // Checked with the music source's account, not the member's sign-in.
     expect(availabilityAccounts).toEqual([['MUSIC_U=instance-account']])
-    expect(availabilityUpdates).toEqual([
+    const [first, second] = synced.map((entries) => entries[0]?.song.id as string)
+    expect([...(await availability.repo.forItems('source-1', [first as string, second as string])).values()]).toEqual([
       {
-        trackId: 'track-1',
+        itemId: first,
         status: 'available',
         reason: null,
         providerCode: '200',
         providerDetails: {},
-        checkedAt: expect.any(String),
+        checkedAt: expect.any(Number),
       },
       {
-        trackId: 'track-2',
+        itemId: second,
         status: 'unknown',
         reason: 'rate_limited',
         providerCode: '429',
         providerDetails: {},
-        checkedAt: expect.any(String),
+        checkedAt: expect.any(Number),
       },
     ])
     expect(warning).toHaveBeenCalledWith(expect.stringContaining('music_source.availability.interrupted'))
@@ -732,24 +736,46 @@ function runSync(deps: Deps, jobId: string) {
   return runJob(deps, jobId, handlers)
 }
 
+/** A connector's playlists, the service listed in this order, and the member's lists. */
+async function musicSelection(externalIds: string[] = ['remote-1']) {
+  const songs = memorySongs()
+  const lists = memorySongLists(songs)
+  const playlists = memoryConnectorPlaylists({ 'connector-1': { userId: 'user-1', kind: 'netease' } })
+  const ids: string[] = []
+  for (const externalId of externalIds) {
+    const record = await playlists.repo.upsert(
+      'connector-1',
+      {
+        externalId,
+        title: `Playlist ${externalId}`,
+        description: null,
+        coverUrl: null,
+        ownerName: 'Music Fan',
+        trackCount: 35,
+        remoteUpdatedAt: null,
+      },
+      1,
+    )
+    ids.push(record.id)
+  }
+  return { ids, lists, playlists, repos: { songListsRepo: lists.repo, connectorPlaylistsRepo: playlists.repo } }
+}
+
 describe('saveConnectorPlaylistSelection', () => {
   it('reads only selected owned playlists and rejects a missing music connector', async () => {
+    const music = await musicSelection(['remote-z', 'remote-a', 'remote-b'])
+    const [z, a] = music.ids as [string, string, string]
+    for (const id of [z, a]) await music.playlists.repo.setList(id, `list-${id}`, 1)
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: vi.fn(async () => ({ ...connectorRecord, kind: 'netease' })) },
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
-      musicCollectionsRepo: {
-        listForConnector: async () => [
-          { id: 'z', libraryAddedAt: 'now' },
-          { id: 'a', libraryAddedAt: 'now' },
-          { id: 'b', libraryAddedAt: null },
-        ],
-      },
+      ...music.repos,
       ...memoryJobs(),
     } as unknown as Deps
     await expect(getConnectorPlaylistSelection(deps, 'user-1', 'connector-1')).resolves.toEqual({
-      selectedPlaylistIds: ['a', 'z'],
+      selectedPlaylistIds: [z, a].sort(),
     })
     vi.mocked(deps.connectorsRepo.get).mockResolvedValue(null)
     await expect(getConnectorPlaylistSelection(deps, 'user-1', 'connector-1')).rejects.toThrow(
@@ -763,6 +789,8 @@ describe('saveConnectorPlaylistSelection', () => {
   it('reuses an unchanged policy revision and creates a new sync when selection changes back', async () => {
     let connector = { ...connectorRecord, kind: 'netease' as const }
     const jobs = memoryJobs()
+    const music = await musicSelection()
+    const [playlistId] = music.ids as [string]
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
@@ -773,42 +801,24 @@ describe('saveConnectorPlaylistSelection', () => {
           return connector
         },
       },
-      musicCollectionsRepo: {
-        listForConnector: async () => [{ id: 'playlist-1' }],
-        setLibrarySelections: async () => undefined,
-      },
+      ...music.repos,
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
       ...jobs,
     } as unknown as Deps
-    const first = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, ['playlist-1'])
-    const repeated = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, ['playlist-1'])
+    const first = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, [playlistId])
+    const repeated = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, [playlistId])
     expect(repeated.syncJob.id).toBe(first.syncJob.id)
     expect(jobs.jobsRepo.rows.size).toBe(1)
     await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, [])
-    const restored = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, ['playlist-1'])
+    const restored = await saveConnectorPlaylistSelection(deps, 'user-1', connector.id, [playlistId])
     expect(restored.syncJob.id).not.toBe(first.syncJob.id)
     expect(jobs.jobsRepo.rows.size).toBe(3)
   })
 
   it('saves the complete selection once and queues one background sync', async () => {
-    const playlist: MusicCollectionSummary = {
-      id: 'playlist-1',
-      kind: 'playlist',
-      provider: 'netease',
-      externalId: 'remote-playlist-1',
-      title: 'Daily Mix',
-      description: null,
-      coverUrl: null,
-      ownerName: 'Music Fan',
-      trackCount: 35,
-      libraryAddedAt: null,
-      remoteUpdatedAt: null,
-      lastSyncedAt: null,
-      createdAt: '2026-07-20T00:00:00.000Z',
-      updatedAt: '2026-07-20T00:00:00.000Z',
-    }
-    const savedSelections: string[][] = []
     const jobs = memoryJobs()
+    const music = await musicSelection(['remote-playlist-1', 'remote-playlist-2'])
+    const [chosen, other] = music.ids as [string, string]
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
@@ -816,36 +826,43 @@ describe('saveConnectorPlaylistSelection', () => {
         get: async () => ({ ...connectorRecord, kind: 'netease' as const }),
         updateState: async () => ({ ...connectorRecord, kind: 'netease' as const }),
       },
-      musicCollectionsRepo: {
-        listForConnector: async () => [playlist],
-        setLibrarySelections: async (_userId: string, _connectorId: string, selectedPlaylistIds: string[]) =>
-          savedSelections.push(selectedPlaylistIds),
-        replaceTracks: async () => {
-          throw new Error('Playlist selection must not synchronize tracks.')
-        },
-      },
+      ...music.repos,
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
       ...jobs,
     } as never as Deps
 
-    const saved = await saveConnectorPlaylistSelection(deps, 'user-1', 'connector-1', ['playlist-1', 'playlist-1'])
-    expect(saved).toMatchObject({ selectedPlaylistIds: ['playlist-1'], syncJob: { status: 'queued' } })
-    expect(savedSelections).toEqual([['playlist-1']])
+    const saved = await saveConnectorPlaylistSelection(deps, 'user-1', 'connector-1', [chosen, chosen])
+    expect(saved).toMatchObject({ selectedPlaylistIds: [chosen], syncJob: { status: 'queued' } })
+    // The chosen playlist gets an empty list of the member's, which the sync fills.
+    const record = await music.playlists.repo.get(chosen)
+    expect(record?.listId).toEqual(expect.any(String))
+    expect(await music.lists.repo.get('user-1', record?.listId as string)).toMatchObject({
+      name: 'Playlist remote-playlist-1',
+    })
+    expect(await music.lists.repo.entries(record?.listId as string)).toEqual([])
+    expect((await music.playlists.repo.get(other))?.listId).toBeNull()
     expect(jobs.jobQueue.sent).toEqual([{ jobId: saved.syncJob.id }])
     expect(jobs.jobsRepo.rows.get(saved.syncJob.id)).toMatchObject({
       kind: 'connector_sync',
       payload: { userId: 'user-1', connectorId: 'connector-1' },
     })
+
+    // Unchosen, it loses its list and stops requesting its songs.
+    await music.playlists.repo.setRequestingSongs(chosen, true, 2)
+    await saveConnectorPlaylistSelection(deps, 'user-1', 'connector-1', [])
+    expect(await music.playlists.repo.get(chosen)).toMatchObject({ listId: null, isRequestingSongs: false })
+    expect(await music.lists.repo.get('user-1', record?.listId as string)).toBeNull()
   })
 
   it('rejects playlists outside the connector without saving or queuing', async () => {
-    const setLibrarySelections = vi.fn()
     const jobs = memoryJobs()
+    const music = await musicSelection([])
+    const create = vi.spyOn(music.lists.repo, 'create')
     const deps = {
       siteSettings: createMemorySiteSettings(),
       userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: async () => ({ ...connectorRecord, kind: 'netease' as const }) },
-      musicCollectionsRepo: { listForConnector: async () => [], setLibrarySelections },
+      ...music.repos,
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
       ...jobs,
     } as never as Deps
@@ -853,7 +870,7 @@ describe('saveConnectorPlaylistSelection', () => {
     await expect(saveConnectorPlaylistSelection(deps, 'user-1', 'connector-1', ['unknown-playlist'])).rejects.toThrow(
       'Connector playlist was not found.',
     )
-    expect(setLibrarySelections).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
     expect(jobs.jobQueue.sent).toEqual([])
   })
 })

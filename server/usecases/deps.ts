@@ -7,9 +7,9 @@ import type { Platform } from '@server/modules/platform'
 import type { Storage } from '@server/modules/storage'
 import type { SubtitleSourceId } from '@shared/types'
 import type {
-  BookProgressRepo,
   CalendarSchedulesRepo,
   ConnectorLoginAttemptsRepo,
+  ConnectorPlaylistsRepo,
   ConnectorsRepo,
   DownloadReconciliationQueue,
   DownloadSourceContentGateway,
@@ -18,9 +18,7 @@ import type {
   ImportListsRepo,
   ImportRefCache,
   LibraryEntryImporter,
-  LibraryRepo,
   Licensing,
-  MusicCollectionsRepo,
   MusicPlatform,
   ReadingCardsRepo,
   RequestsRepo,
@@ -43,20 +41,18 @@ type StorageDeps = Pick<Storage, 'storedFileProxy'> & Partial<Omit<Storage, 'sto
 export interface Deps extends Platform, Identity, Metadata, Acquisition, Notifications, Library, StorageDeps {
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
-  libraryRepo: LibraryRepo
   readingCardsRepo?: ReadingCardsRepo
   titleSummariesRepo: TitleSummariesRepo
   defer?: (work: () => Promise<void>) => void
   calendarSchedulesRepo: CalendarSchedulesRepo
   connectorsRepo: ConnectorsRepo
   connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo
-  musicCollectionsRepo: MusicCollectionsRepo
+  /** The playlists of members' music connectors, and which of them each member syncs. */
+  connectorPlaylistsRepo: ConnectorPlaylistsRepo
   requestsRepo: RequestsRepo
   downloadReconciliationQueue?: DownloadReconciliationQueue
   /** cloud licensing: every instance registers with the built-in cloud (ADR 0012). */
   licensing: Licensing
-  /** Where each member is in each format of a held book. */
-  bookProgressRepo: BookProgressRepo
   subtitleProviders: Record<SubtitleSourceId, SubtitleProvider>
   subtitleTranslator: SubtitleTranslator
   zpanOAuth?: ZpanOAuth

@@ -91,8 +91,8 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
   const deps = {
     libraryCatalog: { describe: described },
     musicLibraryRepo: { findAlbum: async (key: string) => known.get(key) ?? null },
-    musicCollectionsRepo: {
-      async getTrackByMediaKey(mediaKey: string) {
+    songsRepo: {
+      async findByMediaKey(mediaKey: string) {
         const musicbrainz = songs.get(mediaKey)
         return musicbrainz ? { mediaKey, musicbrainz } : null
       },
@@ -281,5 +281,83 @@ describe('music kind', () => {
     expect(musicKind.itemKey(`musicbrainz:recording:${GROUP}`)).toMatchObject({ type: 'Audio', externalId: GROUP })
     expect(musicKind.itemKey(`musicbrainz:artist:${ARTIST}`)).toMatchObject({ type: 'MusicArtist' })
     expect(musicKind.itemKey('tmdb:movie:1')).toBeNull()
+  })
+})
+
+describe('the item a member marks an album or a song on', () => {
+  /** A catalog that names each item it describes by its key. */
+  function catalogDeps() {
+    const { deps, known, detailsSpy } = fakeDeps()
+    const describe = vi.fn(async (placement: { items: Array<{ key: { externalId: string } }> }) =>
+      placement.items.map((item) => `item:${item.key.externalId}`),
+    )
+    ;(deps as unknown as { libraryCatalog: unknown }).libraryCatalog = { describe }
+    return { deps, known, detailsSpy, describe }
+  }
+  const recording = (overrides: Record<string, unknown> = {}) =>
+    ({
+      mediaKey: 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a12',
+      title: 'Paranoid Android',
+      durationMs: 2000,
+      artists: [{ id: ARTIST, name: 'Radiohead' }],
+      album: { releaseGroupMbid: GROUP },
+      ...overrides,
+    }) as never
+
+  it('describes an album with its tracks from details already read, and names the album', async () => {
+    const { deps, detailsSpy, describe: described } = catalogDeps()
+    const itemId = await musicKind.itemOf(deps, ALBUM_KEY, { read: { album: { ...album(), degraded: false } } })
+    expect(detailsSpy).not.toHaveBeenCalled()
+    expect(itemId).toBe(`item:${GROUP}`)
+    expect(described.mock.calls[0]?.[0]).toMatchObject({ collection: 'music', siblings: [expect.anything()] })
+  })
+
+  it('describes an album without tracks on its own', async () => {
+    const { deps, describe: described } = catalogDeps()
+    const empty = { ...album({ media: [] as never }), degraded: false }
+    expect(await musicKind.itemOf(deps, ALBUM_KEY, { read: { album: empty } })).toBe(`item:${GROUP}`)
+    expect(described.mock.calls[0]?.[0]).not.toHaveProperty('siblings')
+  })
+
+  it('refuses a key that is neither an album nor a song', async () => {
+    const { deps } = catalogDeps()
+    await expect(musicKind.itemOf(deps, `musicbrainz:artist:${ARTIST}`)).rejects.toThrow('Not an album or song key')
+  })
+
+  it('names a song its album lists as that track, and one it does not by its own title', async () => {
+    const listed = { ...album(), degraded: false }
+    listed.media[0].tracks[1].recordingMediaKey = 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a12'
+    const { deps, describe: described } = catalogDeps()
+    deps.musicProvider.details = (async () => listed) as never
+    expect(
+      await musicKind.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a12', {
+        read: { song: recording() },
+      }),
+    ).toBe(`item:${GROUP}/1/2`)
+    const elsewhere = await musicKind.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a19', {
+      read: {
+        song: recording({ mediaKey: 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a19', title: 'B-side' }),
+      },
+    })
+    expect(elsewhere).toMatch(new RegExp(`^item:${GROUP}/1/`))
+    expect(described).toHaveBeenCalledTimes(2)
+  })
+
+  it('names a song MusicBrainz files on no album as an item of its own', async () => {
+    const { deps, describe: described } = catalogDeps()
+    const itemId = await musicKind.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13', {
+      read: {
+        song: recording({ mediaKey: 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13', album: null }),
+      },
+    })
+    expect(itemId).toBe('item:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13')
+    expect(described.mock.calls[0]?.[0]).toMatchObject({
+      items: [
+        {
+          key: { type: 'Audio', externalId: 'a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13' },
+          card: { title: 'Paranoid Android' },
+        },
+      ],
+    })
   })
 })

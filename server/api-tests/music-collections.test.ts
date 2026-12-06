@@ -1,8 +1,10 @@
 import { env } from 'cloudflare:test'
-import { createMusicCollectionsRepo } from '@server/adapters/repos/music-collections'
-import { createDb } from '@server/db/client'
-import type { MusicTrackInput } from '@server/usecases/ports'
+import { createDeps } from '@server/composition'
+import { albumKey, albumTrackKey, artistKey, PROVIDERS } from '@server/modules/library'
+import type { SongInput } from '@server/usecases/ports'
+import { readSongList } from '@server/usecases/song-lists'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { fileObject } from './library-fixtures'
 
 const USER_ID = 'music-test-user'
 const CONNECTOR_ID = 'music-test-connector'
@@ -30,143 +32,67 @@ beforeEach(async () => {
   ])
 })
 
-describe('music collections repository in D1', () => {
-  it('removes stale collections when the remote account has more than 100 playlists', async () => {
-    const repo = createMusicCollectionsRepo(createDb(env))
+/** A synced playlist chosen into a list of the member's. */
+async function chosenPlaylist(deps: ReturnType<typeof createDeps>, userId: string, connectorId: string, id: string) {
+  const playlist = await deps.connectorPlaylistsRepo.upsert(connectorId, playlistInput(id), Date.now())
+  const list = await deps.songListsRepo.create(userId, id)
+  await deps.connectorPlaylistsRepo.setList(playlist.id, list.id, Date.now())
+  return { playlist, listId: list.id }
+}
+
+describe('songs, lists and synced playlists in D1', () => {
+  it('removes stale playlists when the remote account has more than 100 playlists', async () => {
+    const deps = createDeps(env)
     for (let index = 0; index < 105; index += 1) {
-      await repo.upsert(USER_ID, playlistInput(`playlist-${index}`))
+      await deps.connectorPlaylistsRepo.upsert(CONNECTOR_ID, playlistInput(`playlist-${index}`), Date.now())
     }
 
     const remoteIds = Array.from({ length: 104 }, (_, index) => `playlist-${index}`)
-    await repo.deleteMissingConnectorCollections(CONNECTOR_ID, remoteIds)
+    const removed = await deps.connectorPlaylistsRepo.removeMissing(CONNECTOR_ID, remoteIds, Date.now())
 
-    const remaining = await repo.listForConnector(USER_ID, CONNECTOR_ID)
+    expect(removed.map((item) => item.externalId)).toEqual(['playlist-104'])
+    const remaining = await deps.connectorPlaylistsRepo.listForConnector(CONNECTOR_ID)
     expect(remaining).toHaveLength(104)
-    expect(remaining.some((item) => item.externalId === 'playlist-104')).toBe(false)
+    expect(remaining.every((item) => item.provider === 'netease' && item.userId === USER_ID)).toBe(true)
   }, 15_000)
 
-  it('replaces the complete library selection in one batch operation', async () => {
-    const repo = createMusicCollectionsRepo(createDb(env))
-    const collections = []
-    for (let index = 0; index < 105; index += 1) {
-      collections.push(await repo.upsert(USER_ID, playlistInput(`selection-${index}`, '2026-07-20T00:00:00.000Z')))
-    }
-    const selectedIds = collections.filter((_item, index) => index % 2 === 0).map((item) => item.id)
-
-    await repo.setLibrarySelections(USER_ID, CONNECTOR_ID, selectedIds, '2026-07-21T02:00:00.000Z')
-
-    const saved = await repo.listForConnector(USER_ID, CONNECTOR_ID)
-    expect(
-      saved
-        .filter((item) => item.libraryAddedAt)
-        .map((item) => item.id)
-        .sort(),
-    ).toEqual([...selectedIds].sort())
-  })
-
   it("keeps a playlist's automatic requests as its own setting [spec: music/playlist-auto-download-matched]", async () => {
-    const repo = createMusicCollectionsRepo(createDb(env))
-    const playlist = await repo.upsert(USER_ID, playlistInput('auto-requests', '2026-07-20T00:00:00.000Z'))
-    expect(playlist).toMatchObject({ automaticRequests: false, requestsCheckedAt: null })
+    const deps = createDeps(env)
+    const { playlist, listId } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'auto-requests')
+    expect(playlist).toMatchObject({ isRequestingSongs: false, requestsCheckedAt: null })
 
-    expect(await repo.setAutomaticRequests(OTHER_USER_ID, playlist.id, true, '2026-07-21T00:00:00.000Z')).toBeNull()
-    expect(await repo.setAutomaticRequests(USER_ID, playlist.id, true, '2026-07-21T00:00:00.000Z')).toMatchObject({
-      automaticRequests: true,
+    expect(await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, true, 1_000)).toMatchObject({
+      isRequestingSongs: true,
+      listId,
     })
-    await repo.markRequestsChecked(playlist.id, '2026-07-21T01:00:00.000Z')
-    expect((await repo.getDetails(USER_ID, playlist.id))?.automaticRequests).toEqual({
-      enabled: true,
-      checkedAt: '2026-07-21T01:00:00.000Z',
-    })
-    expect((await repo.listWithAutomaticRequests()).map((item) => item.id)).toEqual([playlist.id])
-    // A sync rewriting the playlist keeps the setting.
-    await repo.upsert(USER_ID, playlistInput('auto-requests', '2026-07-22T00:00:00.000Z'))
-    expect((await repo.get(USER_ID, playlist.id))?.automaticRequests).toBe(true)
+    await deps.connectorPlaylistsRepo.markRequestsChecked(playlist.id, 2_000)
+    expect(await deps.connectorPlaylistsRepo.findByList(listId)).toMatchObject({ requestsCheckedAt: 2_000 })
+    expect((await deps.connectorPlaylistsRepo.listRequestingSongs()).map((item) => item.id)).toContain(playlist.id)
+    // A sync rewriting the playlist keeps the setting and the choice.
+    await deps.connectorPlaylistsRepo.upsert(CONNECTOR_ID, playlistInput('auto-requests'), 3_000)
+    expect(await deps.connectorPlaylistsRepo.get(playlist.id)).toMatchObject({ isRequestingSongs: true, listId })
 
-    await repo.setAutomaticRequests(USER_ID, playlist.id, false, '2026-07-23T00:00:00.000Z')
-    expect(await repo.listWithAutomaticRequests()).toEqual([])
+    await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, 4_000)
+    expect((await deps.connectorPlaylistsRepo.listRequestingSongs()).map((item) => item.id)).not.toContain(playlist.id)
   })
 
-  it('replaces a playlist containing more than 25 tracks', async () => {
-    const repo = createMusicCollectionsRepo(createDb(env))
-    const collection = await repo.upsert(USER_ID, playlistInput('large-playlist'))
-    const tracks = Array.from({ length: 30 }, (_, index) => trackInput(index))
+  it('replaces a playlist of more than 25 songs, and adds or removes one song as one entry', async () => {
+    const deps = createDeps(env)
+    const { listId } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'large-playlist')
+    const itemIds = await deps.songsRepo.record(Array.from({ length: 30 }, (_, index) => songInput(`large-${index}`)))
 
-    await repo.replaceTracks(collection.id, tracks)
-
-    const details = await repo.getDetails(USER_ID, collection.id)
-    expect(details?.tracks).toHaveLength(30)
-    expect(details?.tracks.map((track) => track.position)).toEqual(Array.from({ length: 30 }, (_, index) => index + 1))
-    expect(details?.tracks[0]).toMatchObject({ downloadStatus: 'unknown', downloadCheckedAt: null })
-
-    await repo.setTrackAvailabilities(
-      SOURCE_ID,
-      (details?.tracks ?? []).map((track, index) => {
-        const providerDetails: Record<string, string | number | boolean | null> =
-          index % 2 === 0 ? {} : { fee: 1, payed: 0 }
-        return {
-          trackId: track.id,
-          status: index % 2 === 0 ? ('available' as const) : ('unavailable' as const),
-          reason: index % 2 === 0 ? null : ('membership_required' as const),
-          providerCode: index % 2 === 0 ? '200' : '404',
-          providerDetails,
-          checkedAt: '2026-07-21T01:00:00.000Z',
-        }
-      }),
+    await deps.songListsRepo.replace(listId, itemIds)
+    const entries = await deps.songListsRepo.entries(listId)
+    expect(entries.map((entry) => entry.song.externalId)).toEqual(
+      Array.from({ length: 30 }, (_, index) => `large-${index}`),
     )
-    const updated = await repo.getDetails(USER_ID, collection.id)
-    expect(updated?.tracks[0]).toMatchObject({
-      downloadStatus: 'available',
-      downloadCheckedAt: '2026-07-21T01:00:00.000Z',
-    })
-    expect(updated?.tracks[1]).toMatchObject({
-      downloadStatus: 'unavailable',
-      downloadReason: 'membership_required',
-      downloadProviderCode: '404',
-    })
-  })
 
-  it('shares fresh availability across playlists and returns each track once for checking', async () => {
-    const repo = createMusicCollectionsRepo(createDb(env))
-    const first = await repo.upsert(USER_ID, playlistInput('playlist-a', '2026-07-20T00:00:00.000Z'))
-    const second = await repo.upsert(USER_ID, playlistInput('playlist-b', '2026-07-20T00:00:00.000Z'))
-    await repo.replaceTracks(first.id, [trackInput(1)])
-    await repo.replaceTracks(second.id, [trackInput(1)])
-
-    const uncached = await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)
-    expect(uncached).toHaveLength(1)
-
-    await repo.setTrackAvailabilities(SOURCE_ID, [
-      {
-        trackId: uncached[0]?.id ?? '',
-        status: 'available',
-        reason: null,
-        providerCode: '200',
-        providerDetails: {},
-        checkedAt: '2026-07-21T01:00:00.000Z',
-      },
-    ])
-    const fresh = await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)
-    expect(fresh).toEqual([])
-    expect((await repo.getDetails(USER_ID, second.id))?.tracks[0]).toMatchObject({ downloadStatus: 'available' })
-
-    await repo.clearTrackAvailabilities(SOURCE_ID)
-    expect((await repo.getDetails(USER_ID, first.id))?.tracks[0]).toMatchObject({ downloadStatus: 'unknown' })
-
-    await repo.setTrackAvailabilities(SOURCE_ID, [
-      {
-        trackId: uncached[0]?.id ?? '',
-        status: 'unknown',
-        reason: 'provider_error',
-        providerCode: '503',
-        providerDetails: {},
-        checkedAt: '2026-07-21T01:00:00.000Z',
-      },
-    ])
-    expect(await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)).toEqual([])
-    expect(
-      await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T02:00:00.000Z', 500),
-    ).toHaveLength(1)
+    const [extra] = await deps.songsRepo.record([songInput('large-extra')])
+    await deps.songListsRepo.add(listId, extra as string)
+    await deps.songListsRepo.add(listId, extra as string)
+    expect(await deps.songListsRepo.entries(listId)).toHaveLength(31)
+    expect(await deps.songListsRepo.remove(listId, itemIds[0] as string)).toBe(true)
+    expect(await deps.songListsRepo.has(listId, [itemIds[0] as string, extra as string])).toEqual(new Set([extra]))
   })
 
   it('keeps one answer per music source and song, which every member sees [spec: music/source-availability]', async () => {
@@ -179,71 +105,114 @@ describe('music collections repository in D1', () => {
         'INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       ).bind(OTHER_CONNECTOR_ID, OTHER_USER_ID, 'netease', 'other-netease-user', 'Other', now, now),
     ])
-    const repo = createMusicCollectionsRepo(createDb(env))
-    const mine = await repo.upsert(USER_ID, playlistInput('shared-mine', '2026-07-20T00:00:00.000Z'))
-    const theirs = await repo.upsert(OTHER_USER_ID, {
-      ...playlistInput('shared-theirs', '2026-07-20T00:00:00.000Z'),
-      connectorId: OTHER_CONNECTOR_ID,
-    })
-    await repo.replaceTracks(mine.id, [trackInput(7)])
-    await repo.replaceTracks(theirs.id, [trackInput(7), trackInput(8)])
+    const deps = createDeps(env)
+    const mine = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'shared-mine')
+    const theirs = await chosenPlaylist(deps, OTHER_USER_ID, OTHER_CONNECTOR_ID, 'shared-theirs')
+    const [seven, eight] = await deps.songsRepo.record([songInput('track-7'), songInput('track-8')])
+    await deps.songListsRepo.replace(mine.listId, [seven as string])
+    await deps.songListsRepo.replace(theirs.listId, [seven as string, eight as string])
 
     // The source checks each song of every member's synced playlists once.
-    const due = await repo.listTracksForAvailabilityCheck(SOURCE_ID, 'netease', '2026-07-21T00:00:00.000Z', 500)
-    expect(due.map((track) => track.externalId).sort()).toEqual(['track-7', 'track-8'])
-    await repo.setTrackAvailabilities(
+    const listed = await deps.songsRepo.listListed('netease', null, 500)
+    const due = listed.filter((song) => ['track-7', 'track-8'].includes(song.externalId))
+    expect(due.map((song) => song.externalId).sort()).toEqual(['track-7', 'track-8'])
+    await deps.songAvailabilityRepo.save(
       SOURCE_ID,
-      due.map((track) => ({
-        trackId: track.id,
-        status: track.externalId === 'track-7' ? ('available' as const) : ('unavailable' as const),
-        reason: track.externalId === 'track-7' ? null : ('membership_required' as const),
+      due.map((song) => ({
+        itemId: song.id,
+        status: song.externalId === 'track-7' ? ('available' as const) : ('unavailable' as const),
+        reason: song.externalId === 'track-7' ? null : ('membership_required' as const),
         providerCode: '200',
-        providerDetails: {},
-        checkedAt: '2026-07-21T01:00:00.000Z',
+        providerDetails: song.externalId === 'track-7' ? {} : ({ fee: 1 } as Record<string, number>),
+        checkedAt: 1_000,
       })),
     )
 
-    expect((await repo.getDetails(USER_ID, mine.id))?.tracks[0]).toMatchObject({ downloadStatus: 'available' })
-    expect((await repo.getDetails(OTHER_USER_ID, theirs.id))?.tracks.map((track) => track.downloadStatus)).toEqual([
+    expect((await readSongList(deps, USER_ID, mine.listId))?.tracks.map((track) => track.downloadStatus)).toEqual([
       'available',
-      'unavailable',
     ])
+    expect((await readSongList(deps, OTHER_USER_ID, theirs.listId))?.tracks).toEqual([
+      expect.objectContaining({ downloadStatus: 'available' }),
+      expect.objectContaining({ downloadStatus: 'unavailable', downloadReason: 'membership_required' }),
+    ])
+    // Another member's list is not theirs to read.
+    expect(await readSongList(deps, USER_ID, theirs.listId)).toBeNull()
 
     // A removed source's answers are not shown; the next source of the service checks again.
     await env.DB.prepare('UPDATE music_sources SET deleted_at = ? WHERE id = ?').bind(Date.now(), SOURCE_ID).run()
-    expect((await repo.getDetails(USER_ID, mine.id))?.tracks[0]).toMatchObject({ downloadStatus: 'unknown' })
+    expect((await readSongList(deps, USER_ID, mine.listId))?.tracks[0]).toMatchObject({ downloadStatus: 'unknown' })
+    await deps.songAvailabilityRepo.clear(SOURCE_ID)
+    expect(await deps.songAvailabilityRepo.forItems(SOURCE_ID, [seven as string])).toEqual(new Map())
+  })
+
+  it('lists songs the library lacks beside those it holds, and says which are held', async () => {
+    const deps = createDeps(env)
+    const storage = await env.DB.prepare(
+      `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, is_default, is_enabled, created_at, updated_at)
+       VALUES (?, 'Music', 's3', 'https://s3.music.test', 'media', 'v1.sealed', 0, 1, ?, ?) RETURNING id`,
+    )
+      .bind(crypto.randomUUID(), Date.now(), Date.now())
+      .first<{ id: string }>()
+    const releaseGroup = crypto.randomUUID()
+    const recording = crypto.randomUUID()
+    await fileObject(
+      {
+        collection: 'music',
+        items: [
+          { key: artistKey(crypto.randomUUID()), card: { title: 'Radiohead' } },
+          { key: albumKey(releaseGroup), card: { title: 'OK Computer' } },
+          {
+            key: albumTrackKey(releaseGroup, 1, 2),
+            indexNumber: 2,
+            parentIndexNumber: 1,
+            card: { title: 'Paranoid Android' },
+            externalIds: [{ provider: PROVIDERS.musicbrainzRecording, externalId: recording }],
+          },
+        ],
+      },
+      { storageId: storage?.id as string, objectKey: 'Music/Radiohead/OK Computer/02 Paranoid Android.flac' },
+    )
+    const { listId } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'held-mix')
+    const [held, missing] = await deps.songsRepo.record([songInput('paranoid'), songInput('not-held')])
+    await deps.songsRepo.setMatch(
+      held as string,
+      {
+        recordingKey: `musicbrainz:recording:${recording}`,
+        albumKey: `musicbrainz:release-group:${releaseGroup}`,
+        checkedAt: 1_000,
+      },
+      1_000,
+    )
+    await deps.songListsRepo.replace(listId, [held as string, missing as string])
+
+    const list = await readSongList(deps, USER_ID, listId)
+    expect(list?.tracks.map((track) => [track.externalId, track.held, track.musicbrainz.status])).toEqual([
+      ['paranoid', true, 'matched'],
+      ['not-held', false, 'pending'],
+    ])
   })
 })
 
-function playlistInput(externalId: string, libraryAddedAt: string | null = null) {
+function playlistInput(externalId: string) {
   return {
-    connectorId: CONNECTOR_ID,
-    kind: 'playlist' as const,
-    provider: 'netease' as const,
     externalId,
     title: externalId,
     description: null,
     coverUrl: null,
     ownerName: 'Music Tester',
     trackCount: 0,
-    libraryAddedAt,
     remoteUpdatedAt: null,
-    lastSyncedAt: null,
   }
 }
 
-function trackInput(index: number): MusicTrackInput {
-  const externalId = `track-${index}`
+function songInput(externalId: string): SongInput {
   return {
     provider: 'netease',
     externalId,
-    mediaKey: `netease:track:${externalId}`,
     title: externalId,
     artists: ['Artist'],
-    release: null,
     coverUrl: null,
     durationMs: 180_000,
-    isrcs: [],
-    addedAt: null,
+    album: null,
   }
 }

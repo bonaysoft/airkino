@@ -93,6 +93,15 @@ export const bookKind: MediaKind = {
   itemKey(mediaKey, format = 'ebook') {
     return bookKey(mediaKey, format)
   },
+
+  async itemOf(deps, mediaKey, { format = 'ebook', card } = {}) {
+    const key = bookKey(mediaKey, format)
+    if (!key) throw new Error(`Not a book key: ${mediaKey}`)
+    const node: CatalogNode = (await deps.libraryCatalog.knows(key))
+      ? { key }
+      : { key, card: card ?? (await readBookCard(deps, mediaKey)) }
+    return (await deps.libraryCatalog.describe({ collection: 'books', items: [node] })).at(-1) as string
+  },
 }
 
 function named(book: BookDetails): string {

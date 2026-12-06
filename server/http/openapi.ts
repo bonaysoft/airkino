@@ -526,7 +526,6 @@ const sessionOperations: SessionOperation[] = [
     'library',
   ],
   ['delete', '/library/music/collections/{id}', 'deleteMusicCollection', 'Delete a music collection', 'library'],
-  ['post', '/library/music/albums', 'createLibraryMusicAlbum', 'Create a library music album', 'library'],
   ['get', '/library/music/favorites', 'getFavoriteMusicCollection', 'List favorite music tracks', 'library'],
   [
     'put',
@@ -979,7 +978,6 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
   putMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
   deleteMusicCollectionAutomaticRequests: 'MusicAutomaticRequestsUpdate',
   deleteMusicCollection: 'DeletedId',
-  createLibraryMusicAlbum: 'MusicCollection',
   getFavoriteMusicCollection: 'MusicCollection',
   putFavoriteMusicTrack: 'MusicCollection',
   listConnectorProviders: 'ConnectorProviderCollection',
@@ -1065,7 +1063,6 @@ const sessionResponseSchemaByOperation: Record<string, string> = {
 const sessionRequestSchemaByOperation: Record<string, string> = {
   putLibraryResource: '#/components/schemas/LibraryResourceStateInput',
   putMusicCollectionAutomaticRequests: '#/components/schemas/MusicAutomaticRequestsInput',
-  createLibraryMusicAlbum: '#/components/schemas/MusicAlbumInput',
   putFavoriteMusicTrack: '#/components/schemas/FavoriteTrackMutation',
   createConnector: '#/components/schemas/ConnectorInput',
   updateConnector: '#/components/schemas/ConnectorPatch',
@@ -1198,7 +1195,6 @@ function sessionQueryParameters(operationId: string): object[] {
       queryParameter('requestedKey', { type: 'string' }),
       queryParameter('artistKey', { type: 'string' }),
     ],
-    listMusicCollections: [queryParameter('kind', { type: 'string', enum: ['playlist', 'album'] }, true)],
     listMusicProfiles: [
       {
         ...queryParameter('platform', { type: 'string', minLength: 1 }, true),
@@ -2163,17 +2159,35 @@ function schemas() {
       description: `Entries ordered by date, then title. The range covers at most ${CALENDAR_MAX_RANGE_DAYS} days, so the collection is not paginated.`,
     },
     LibraryMedia: {
+      description:
+        "A work on the member's Saved: a film or series with its TMDB card, or an album or a book with its own.",
       allOf: [
-        { $ref: '#/components/schemas/ScreenTitleSummary' },
+        {
+          anyOf: [
+            { $ref: '#/components/schemas/ScreenTitleSummary' },
+            {
+              type: 'object',
+              required: ['kind', 'title', 'creators', 'coverUrl', 'releaseYear'],
+              properties: {
+                kind: { type: 'string', enum: ['music', 'book'] },
+                title: { type: 'string' },
+                creators: { type: 'array', items: { type: 'string' } },
+                coverUrl: { type: ['string', 'null'] },
+                releaseYear: { type: ['string', 'null'] },
+              },
+            },
+          ],
+        },
         {
           type: 'object',
-          required: ['mediaKey', 'libraryItemId', 'savedAt', 'watchedAt', 'updatedAt'],
+          required: ['mediaKey', 'libraryItemId', 'savedAt', 'watchedAt', 'updatedAt', 'held'],
           properties: {
             mediaKey: { type: 'string' },
             libraryItemId: { type: 'string' },
             savedAt: nullableDateTime,
             watchedAt: nullableDateTime,
             updatedAt: dateTime,
+            held: { type: 'boolean', description: 'The library holds the work.' },
           },
         },
       ],
@@ -2209,7 +2223,7 @@ function schemas() {
       ],
       properties: {
         id: { type: 'string' },
-        kind: { type: 'string', enum: ['playlist', 'album', 'favorites'] },
+        kind: { type: 'string', enum: ['playlist', 'favorites'] },
         provider: { type: 'string' },
         externalId: { type: 'string' },
         title: { type: 'string' },
@@ -2246,6 +2260,7 @@ function schemas() {
         'downloadCheckedAt',
         'position',
         'addedAt',
+        'held',
         'request',
       ],
       properties: {
@@ -2277,6 +2292,10 @@ function schemas() {
         downloadCheckedAt: nullableDateTime,
         position: { type: 'integer', minimum: 0 },
         addedAt: nullableDateTime,
+        held: {
+          type: 'boolean',
+          description: 'The library holds the song, or the MusicBrainz track it was matched to.',
+        },
         request: {
           description: "The member's request for the song's MusicBrainz recording, and where it stands.",
           anyOf: [
@@ -2350,12 +2369,6 @@ function schemas() {
         requested: { type: 'integer', description: 'Songs requested now.' },
         unmatched: { type: 'integer', description: 'Songs not matched to MusicBrainz, which are not requested.' },
       },
-    },
-    MusicAlbumInput: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['mediaKey'],
-      properties: { mediaKey: { type: 'string', minLength: 1 } },
     },
     FavoriteTrackMutation: {
       type: 'object',
@@ -3718,7 +3731,7 @@ function schemas() {
     MusicPageState: {
       type: 'object',
       additionalProperties: false,
-      required: ['request', 'follow', 'tracks', 'heldAlbum', 'artistAlbums', 'savedAlbums', 'favoriteKeys'],
+      required: ['request', 'follow', 'tracks', 'heldAlbum', 'artistAlbums', 'savedAlbumKeys', 'favoriteKeys'],
       properties: {
         request: { anyOf: [{ $ref: '#/components/schemas/Request' }, { type: 'null' }] },
         follow: {
@@ -3728,7 +3741,7 @@ function schemas() {
         tracks: { type: 'array', items: { $ref: '#/components/schemas/LibraryTrack' } },
         heldAlbum: { anyOf: [{ $ref: '#/components/schemas/LibraryAlbum' }, { type: 'null' }] },
         artistAlbums: { type: 'array', items: { $ref: '#/components/schemas/LibraryAlbum' } },
-        savedAlbums: { type: 'array', items: { $ref: '#/components/schemas/MusicCollection' } },
+        savedAlbumKeys: { type: 'array', items: { type: 'string' } },
         favoriteKeys: { type: 'array', items: { type: 'string' } },
       },
     },

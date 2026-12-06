@@ -1,7 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fileVideo } from './library-fixtures'
+import { fileVideo, markTitle } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'
 
 afterEach(() => {
@@ -53,13 +53,10 @@ async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
   return await sessionCookie(token)
 }
 
-async function save(cookie: string, mediaKey: string) {
-  const response = await request(`/api/library/items/${encodeURIComponent(mediaKey)}`, {
-    method: 'PUT',
-    cookie,
-    body: JSON.stringify({ status: 'saved' }),
-  })
-  expect(response.status).toBe(200)
+/** A member saves a film or series; its item stays virtual while the library does not hold it. */
+async function save(userId: string, mediaKey: string) {
+  const [, kind, id] = mediaKey.split(':')
+  await markTitle({ userId, mediaType: kind === 'movie' ? 'movie' : 'series', tmdbId: Number(id) })
 }
 
 function stubTmdb() {
@@ -105,8 +102,8 @@ describe('library calendar', () => {
       }),
     })
     expect(source.status).toBe(201)
-    await save(alice, 'tmdb:movie:550')
-    await save(bob, 'tmdb:tv:1399')
+    await save('calendar-alice', 'tmdb:movie:550')
+    await save('calendar-bob', 'tmdb:tv:1399')
     stubTmdb()
 
     const range = '/api/library/calendar-entries?from=2026-12-01&to=2026-12-31'
@@ -171,13 +168,8 @@ describe('library calendar', () => {
     expect(source.status).toBe(201)
 
     const tmdbIds = Array.from({ length: 101 }, (_, index) => 1000 + index)
+    for (const tmdbId of tmdbIds) await save(userId, `tmdb:movie:${tmdbId}`)
     await env.DB.batch([
-      ...tmdbIds.map((tmdbId) =>
-        env.DB.prepare(
-          `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, created_at, updated_at)
-           VALUES (?, ?, ?, 'movie', ?, '2026-12-01', '2026-12-01', '2026-12-01')`,
-        ).bind(`${userId}-${tmdbId}`, userId, `tmdb:movie:${tmdbId}`, tmdbId),
-      ),
       env.DB.prepare(
         `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, created_at, updated_at)
          VALUES ('calendar-storage', 'Calendar', 's3', 'https://s3.test', 'media', 'encrypted', 1, 1)`,
@@ -268,7 +260,7 @@ describe('library calendar', () => {
       }),
     })
     expect(source.status).toBe(201)
-    await save(cookie, 'tmdb:tv:1399')
+    await save('calendar-dave', 'tmdb:tv:1399')
     const tvmaze: string[] = []
     vi.stubGlobal(
       'fetch',
@@ -323,13 +315,8 @@ describe('library calendar', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-05T10:00:00Z'))
     const staleAt = Date.now() - 25 * 60 * 60 * 1000
     const q4 = { from: '2026-10-01', to: '2026-12-31' }
+    for (const key of ['tmdb:movie:201', 'tmdb:movie:202', 'tmdb:tv:301']) await save(userId, key)
     await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO library (id, user_id, media_key, kind, tmdb_id, saved_at, created_at, updated_at)
-         VALUES ('or-m1', ?, 'tmdb:movie:201', 'movie', 201, '2026-10-01', '2026-10-01', '2026-10-01'),
-                ('or-m2', ?, 'tmdb:movie:202', 'movie', 202, '2026-10-01', '2026-10-01', '2026-10-01'),
-                ('or-tv1', ?, 'tmdb:tv:301', 'tv', 301, '2026-10-01', '2026-10-01', '2026-10-01')`,
-      ).bind(userId, userId, userId),
       env.DB.prepare(
         `INSERT INTO calendar_schedule_snapshots (key, schedule, updated_at, retry_at, failure_count)
          VALUES (?, ?, ?, 0, 0), (?, ?, ?, 0, 0), (?, ?, ?, 0, 0)`,

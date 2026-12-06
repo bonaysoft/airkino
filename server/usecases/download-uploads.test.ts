@@ -500,7 +500,7 @@ describe('download upload usecases', () => {
           baseUrl: () => 'https://mb.example.test',
           providers: async () => ['musicbrainz'],
         },
-        musicCollectionsRepo: { getTrackByMediaKey: async () => ({ musicbrainz }) },
+        songsRepo: { findByMediaKey: async () => ({ musicbrainz }) },
         musicLibraryRepo: {
           findAlbum: async () => null,
           upsertAlbum: async (album: object) => ({ ...album, id: 'a' }),

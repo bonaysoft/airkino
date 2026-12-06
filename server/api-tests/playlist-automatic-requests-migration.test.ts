@@ -2,6 +2,8 @@ import { applyD1Migrations, env } from 'cloudflare:test'
 import { expect, it } from 'vitest'
 
 const MIGRATION = '20261205172345_playlist_automatic_requests.sql'
+// Later, playlists moved onto the catalog's lists, carrying no rows; this checks the step before.
+const MEMBER_STATE_MIGRATION = '20261206083033_drop_member_state_tables.sql'
 
 it("moves each playlist's enabled automatic requests onto the playlist and drops media_subscriptions [spec: music/playlist-auto-download-matched]", async () => {
   const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
@@ -47,7 +49,9 @@ it("moves each playlist's enabled automatic requests onto the playlist and drops
     subscription('s-stray', 'ann', 'bens', true, checked),
   ])
 
-  await applyD1Migrations(db, migrations.slice(first))
+  const last = migrations.findIndex((migration) => migration.name === MEMBER_STATE_MIGRATION)
+  expect(last).toBeGreaterThan(first)
+  await applyD1Migrations(db, migrations.slice(first, last))
 
   const rows = await db
     .prepare('SELECT id, automatic_requests, requests_checked_at FROM music_collections ORDER BY id')

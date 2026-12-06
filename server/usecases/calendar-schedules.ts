@@ -2,7 +2,7 @@ import { episodeKey, type MediaSchedule } from '@server/domain/calendar'
 import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
 import type { SourceTarget } from '@server/modules/metadata'
 import { addonSources, metadataCooldownUntil, noteMetadataBusy, resolveSourceTarget } from '@server/modules/metadata'
-import { parseTmdbMediaKey } from '@shared/media-key'
+import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarRange, MediaKind } from '@shared/types'
 import type { Deps } from './deps'
 import type { CalendarScheduleRecord } from './ports'
@@ -148,15 +148,16 @@ export async function warmCalendarSchedules(
   deps: Deps,
   nowDate = new Date(),
 ): Promise<{ warmed: number; failed: number }> {
-  if (!deps.calendarSchedulesRepo || !deps.libraryRepo?.listAllActiveCalendarTitles) {
-    return { warmed: 0, failed: 0 }
-  }
-  const [libraryTitles, following] = await Promise.all([
-    deps.libraryRepo.listAllActiveCalendarTitles(),
+  if (!deps.calendarSchedulesRepo) return { warmed: 0, failed: 0 }
+  const [marked, following] = await Promise.all([
+    deps.memberStateRepo.listMarkedTitles(),
     deps.subscriptionsRepo?.listLive('series', MAX_FOLLOWED_SERIES) ?? Promise.resolve([]),
   ])
   const byMediaKey = new Map<string, ScheduleTitle>()
-  for (const title of libraryTitles) byMediaKey.set(title.mediaKey, title)
+  for (const title of marked) {
+    const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
+    byMediaKey.set(mediaKey, { mediaKey, ...title })
+  }
   for (const follow of following) {
     const parsed = parseTmdbMediaKey(follow.subjectKey)
     if (parsed?.kind === 'tv' && !byMediaKey.has(follow.subjectKey)) {

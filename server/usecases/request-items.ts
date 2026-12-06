@@ -1,9 +1,8 @@
-import { getMediaKeyLibraryKind, musicRequestTarget, parseMusicBrainzMediaKey } from '@shared/media-key'
+import { getMediaKeyLibraryKind, musicRequestTarget } from '@shared/media-key'
 import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { saveLibraryState } from './library'
 import { readMusicAlbum, readMusicRecording } from './music-detail'
-import { saveReadMusicAlbum, setFavoriteSong } from './music-library'
 import type { RequestDisplay, RequestRecord } from './ports'
 import { type CreateRequestInput, createRequest, type RequestActor, songDisplay } from './requests'
 
@@ -38,6 +37,10 @@ export async function requestItem(
   return created
 }
 
+/**
+ * Marks the requested work on the member's own list, one way for every kind: saved, which for a
+ * song is liked. A work they already marked keeps its mark.
+ */
 async function markRequested(
   deps: Deps,
   userId: string,
@@ -45,22 +48,11 @@ async function markRequested(
   album: (MusicAlbumDetails & { degraded: boolean }) | null,
   song: MusicRecordingDetails | null,
 ): Promise<void> {
-  if (album) {
-    const saved = await deps.musicCollectionsRepo.find(userId, 'musicbrainz', request.mediaKey)
-    if (!saved?.libraryAddedAt) await saveReadMusicAlbum(deps, userId, request.mediaKey, album)
-    return
-  }
-  if (song) {
-    const favorites = await deps.musicCollectionsRepo.find(userId, 'airkino', 'favorite-songs')
-    const details = favorites ? await deps.musicCollectionsRepo.getDetails(userId, favorites.id) : null
-    if (details?.tracks.some((track) => track.mediaKey === request.mediaKey)) return
-    await setFavoriteSong(deps, userId, favoriteSong(song), true)
-    return
-  }
-  const kind = getMediaKeyLibraryKind(request.mediaKey)
-  if (kind !== 'movie' && kind !== 'tv' && kind !== 'book') return
-  if ((await deps.libraryRepo.get(userId, request.mediaKey))?.savedAt) return
-  await saveLibraryState(deps, userId, { mediaKey: request.mediaKey, kind })
+  const kind = musicRequestTarget(request.mediaKey) ? 'music' : getMediaKeyLibraryKind(request.mediaKey)
+  if (!kind) return
+  await saveLibraryState(deps, userId, { mediaKey: request.mediaKey, kind }, undefined, {
+    read: { album: album ?? undefined, song: song ?? undefined },
+  })
 }
 
 function albumDisplay(album: MusicAlbumDetails): RequestDisplay {
@@ -68,35 +60,5 @@ function albumDisplay(album: MusicAlbumDetails): RequestDisplay {
     title: album.title,
     year: album.releaseYear,
     imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
-  }
-}
-
-function favoriteSong(song: MusicRecordingDetails) {
-  const artists = song.artists.map((artist) => artist.name)
-  const coverUrl = song.album ? (song.album.coverArt.frontThumbnailUrl ?? song.album.coverArt.frontUrl) : null
-  return {
-    provider: 'musicbrainz',
-    externalId: parseMusicBrainzMediaKey(song.mediaKey)?.mbid ?? song.mediaKey,
-    mediaKey: song.mediaKey,
-    title: song.title,
-    artists,
-    release: song.album
-      ? {
-          id: `musicbrainz:${song.album.releaseGroupMbid}`,
-          provider: 'musicbrainz',
-          externalId: song.album.releaseGroupMbid,
-          title: song.album.title,
-          artists,
-          releaseDate: song.album.releaseYear,
-          releaseType: 'unknown' as const,
-          providerReleaseType: song.album.primaryType,
-          coverUrl,
-          discNumber: null,
-          trackNumber: null,
-        }
-      : null,
-    coverUrl,
-    durationMs: song.durationMs,
-    isrcs: song.isrcs,
   }
 }

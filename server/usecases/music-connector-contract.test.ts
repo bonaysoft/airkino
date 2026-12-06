@@ -1,8 +1,14 @@
 import type { Env } from '@server/env'
-import { describe, expect, it, vi } from 'vitest'
+import {
+  memoryConnectorPlaylists,
+  memorySongAvailability,
+  memorySongLists,
+  memorySongs,
+} from '@server/test-support/memory-music'
+import { describe, expect, it } from 'vitest'
 import { syncConnector } from './connectors'
 import type { Deps } from './deps'
-import type { ConnectorRecord, MusicPlatform, MusicTrackInput } from './ports'
+import type { ConnectorRecord, MusicPlatform } from './ports'
 
 describe('music connector contract', () => {
   it('synchronizes a second provider through the registry without provider-specific branches', async () => {
@@ -24,7 +30,25 @@ describe('music connector contract', () => {
       createdAt: '2026-07-21T00:00:00.000Z',
       updatedAt: '2026-07-21T00:00:00.000Z',
     }
-    const replaceTracks = vi.fn(async (_collectionId: string, _tracks: MusicTrackInput[]) => undefined)
+    const songs = memorySongs()
+    const lists = memorySongLists(songs)
+    const playlists = memoryConnectorPlaylists({ 'connector-fake': { userId: 'user-1', kind: 'fake-music' } })
+    // The member chose the playlist before: it syncs into a list of theirs.
+    const chosen = await playlists.repo.upsert(
+      'connector-fake',
+      {
+        externalId: 'playlist-1',
+        title: 'Playlist',
+        description: null,
+        coverUrl: null,
+        ownerName: null,
+        trackCount: 0,
+        remoteUpdatedAt: null,
+      },
+      1,
+    )
+    const list = await lists.repo.create('user-1', 'Playlist')
+    await playlists.repo.setList(chosen.id, list.id, 1)
     const platform = {
       id: 'fake-music',
       capabilities: ['profiles', 'download'],
@@ -75,40 +99,10 @@ describe('music connector contract', () => {
         markSynced: async () => undefined,
       },
       musicPlatforms: new Map([['fake-music', platform]]),
-      musicCollectionsRepo: {
-        // No playlist has automatic requests on, so the sync requests nothing.
-        get: async () => null,
-        listForConnector: async () => [
-          {
-            id: 'collection-1',
-            kind: 'playlist',
-            provider: 'fake-music',
-            externalId: 'playlist-1',
-            title: 'Playlist',
-            description: null,
-            coverUrl: null,
-            ownerName: null,
-            trackCount: 0,
-            libraryAddedAt: '2026-07-21T00:00:00.000Z',
-            remoteUpdatedAt: null,
-            lastSyncedAt: null,
-            createdAt: '2026-07-21T00:00:00.000Z',
-            updatedAt: '2026-07-21T00:00:00.000Z',
-          },
-        ],
-        upsert: async (_userId: string, input: Record<string, unknown>) => ({
-          id: 'collection-1',
-          userId: 'user-1',
-          createdAt: '2026-07-21T00:00:00.000Z',
-          updatedAt: '2026-07-21T00:00:00.000Z',
-          ...input,
-        }),
-        replaceTracks,
-        updateSnapshot: async () => null,
-        deleteMissingConnectorCollections: async () => undefined,
-        clearTrackAvailabilities: async () => undefined,
-        listTracksForAvailabilityCheck: async () => [],
-      },
+      songsRepo: songs.repo,
+      songListsRepo: lists.repo,
+      connectorPlaylistsRepo: playlists.repo,
+      songAvailabilityRepo: memorySongAvailability().repo,
       // No music source is set up: the sync checks no availability.
       musicSourcesRepo: { findByPlatform: async () => null },
     } as never as Deps
@@ -116,8 +110,8 @@ describe('music connector contract', () => {
     await expect(
       syncConnector(deps, { connectorCredentialsSecret: secret } as Env, 'user-1', connector.id, 'manual'),
     ).resolves.toEqual({ capability: 'music.playlists.read', playlists: 1, selectedPlaylists: 1, tracks: 1 })
-    expect(replaceTracks).toHaveBeenCalledWith('collection-1', [
-      expect.objectContaining({ provider: 'fake-music', externalId: 'track-1' }),
+    expect((await lists.repo.entries(list.id)).map((entry) => [entry.song.provider, entry.song.externalId])).toEqual([
+      ['fake-music', 'track-1'],
     ])
   })
 })

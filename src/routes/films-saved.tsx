@@ -1,4 +1,5 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
+import type { LibraryMediaItem } from '@shared/types'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
@@ -66,7 +67,10 @@ export function FilmsSavedPage() {
     enabled: mark !== 'following',
     getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
   })
-  const visible = list.data?.pages.flatMap((page) => page.items) ?? []
+  // Films and series carry their TMDB card; this page lists no other kind.
+  const visible = (list.data?.pages.flatMap((page) => page.items) ?? []).filter(
+    (item): item is Extract<LibraryMediaItem, { id: number }> => item.kind === 'movie' || item.kind === 'tv',
+  )
 
   function update(key: string, value: string | null) {
     setParams(

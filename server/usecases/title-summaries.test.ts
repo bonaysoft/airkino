@@ -1,13 +1,14 @@
 import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { movieKey } from '@server/modules/library'
 import type { SourceTarget, TmdbTitleRef } from '@server/modules/metadata'
 import { createMemorySiteSettings, type SiteSettings } from '@server/modules/platform'
+import { catalogItemId, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { listLibrary, saveLibraryState, setWatchedState } from './library'
 import { listLibraryTitles } from './library-titles'
-import type { LibraryRecord } from './ports'
 import { memoryTitleSummaries } from './testing/title-summaries'
 import { listTitleSummaries, readTitleSummary, summaryValue, warmTitleSummaries } from './title-summaries'
 
@@ -33,7 +34,25 @@ function film(title: TmdbTitleRef, language = 'en-US'): MediaSearchItem {
 
 function fixture() {
   const titleSummariesRepo = memoryTitleSummaries()
-  const rows = new Map<string, LibraryRecord>()
+  // The film the tests save, a work the catalog knows, so saving it reads no card.
+  const filmItem = catalogItemId(movieKey(ref.tmdbId))
+  const { catalog } = memoryCatalog([movieKey(ref.tmdbId)])
+  const memberState = memoryMemberState([
+    {
+      itemId: filmItem,
+      type: 'Movie',
+      mediaKey: key,
+      title: 'Film',
+      year: 2026,
+      posterPath: null,
+      tmdbId: ref.tmdbId,
+      creators: [],
+      held: false,
+      favoritedAt: null,
+      playedAt: null,
+      updatedAt: 0,
+    },
+  ])
   const jobs: Array<() => Promise<void>> = []
   const summaries = vi.fn(async (target: SourceTarget, titles: readonly TmdbTitleRef[]) =>
     titles.map(
@@ -67,20 +86,9 @@ function fixture() {
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => origin, providers: async () => ['tmdb'] },
     mediaProvider: { summaries },
-    playStateRepo: { listTitleMarks: async () => [], listTitleItemIds: async () => [] },
-    libraryRepo: {
-      get: async (_userId: string, key: string) => rows.get(key) ?? null,
-      insert: async (row: LibraryRecord) => {
-        rows.set(row.mediaKey, row)
-      },
-      setStates: async (_userId: string, key: string, patch: Partial<LibraryRecord>) => {
-        const row = rows.get(key)
-        if (!row) return null
-        Object.assign(row, patch)
-        return row
-      },
-      listPage: async () => ({ rows: [...rows.values()], total: rows.size }),
-    },
+    libraryCatalog: catalog,
+    memberStateRepo: memberState.repo,
+    playStateRepo: memberState.playStates,
   } as unknown as Deps
   return { deps, jobs, summaries, cooldownReadsNext, raise }
 }

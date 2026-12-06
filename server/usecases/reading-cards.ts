@@ -1,9 +1,12 @@
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
-import type { BookDetails, ReadingCard, ReadingPreview } from '@shared/types'
+import type { BookDetails, LibraryKind, ReadingCard, ReadingPreview } from '@shared/types'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { claimMetadataRead } from './metadata-read-lease'
-import type { LibraryRecord, ReadingCardRecord } from './ports'
+import type { ReadingCardRecord } from './ports'
+
+/** A work a member marked, as far as its reading card needs. */
+type MarkedTitle = { kind: LibraryKind; mediaKey: string; savedAt: string | null }
 
 const HOUR_MS = 3_600_000
 const FRESH_MS = 7 * 24 * HOUR_MS
@@ -20,7 +23,7 @@ export function readingBookCard({
   return { kind: 'book', title, coverUrl, authors, authorRefs, authorIds, firstPublishYear }
 }
 
-export async function listReadingCards(deps: Deps, rows: LibraryRecord[]) {
+export async function listReadingCards(deps: Deps, rows: MarkedTitle[]) {
   return listKeptReadingCards(
     deps,
     rows.filter(({ kind, savedAt }) => savedAt && kind === 'book'),
@@ -58,14 +61,14 @@ async function listKeptReadingCards(deps: Deps, titles: ReadingCardTitle[], held
   return byKey
 }
 
-type ReadingCardTitle = Pick<LibraryRecord, 'kind' | 'mediaKey'>
+type ReadingCardTitle = Pick<MarkedTitle, 'kind' | 'mediaKey'>
 
 export function warmReadingCards(deps: Deps, rows: ReadingCardTitle[], held = false) {
   if (!deps.readingCardsRepo || !rows.length) return
   deps.defer?.(() => refreshReadingCards(deps, rows, held))
 }
 
-export async function fillSavedReadingCard(deps: Deps, row: LibraryRecord, preview?: ReadingPreview) {
+export async function fillSavedReadingCard(deps: Deps, row: MarkedTitle, preview?: ReadingPreview) {
   if (!row.savedAt || row.kind !== 'book') return undefined
   const now = Date.now()
   const title = preview?.title ?? row.mediaKey.split(':').at(-1) ?? row.mediaKey

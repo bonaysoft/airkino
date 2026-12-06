@@ -1,198 +1,89 @@
-import { ResourceUpstreamError } from '@server/kernel/errors'
-import type {
-  MusicAlbumDetails,
-  MusicCollectionDetails,
-  MusicCollectionSummary,
-  MusicFavoriteTrackInput,
-  MusicReleaseKind,
-} from '@shared/types'
-import type { Deps } from './deps'
-import { readMusicAlbum } from './music-detail'
-import { albumCoverRetryAt, completeAlbumCover } from './music-files'
-import { getMusicCollectionWithRequests } from './playlist-requests'
-import type { MusicTrackInput } from './ports'
+// A member's music: the playlists they sync and their liked songs, each a playlist of the catalog
+// whose songs may be ones the library lacks. Saved albums are works the member marked saved, which
+// the library's Saved lists read (`/library/items`).
 
-/** The member's playlists or saved albums; a saved MusicBrainz album shows Deezer's cover when it has one. */
-export async function listMusicCollections(
-  deps: Deps,
-  userId: string,
-  kind: 'playlist' | 'album',
-): Promise<MusicCollectionSummary[]> {
-  return deps.musicCollectionsRepo.listLibrary(userId, kind)
+import type { MusicCollectionDetails, MusicCollectionSummary, MusicFavoriteTrackInput } from '@shared/types'
+import type { Deps } from './deps'
+import { musicKind } from './media-kinds'
+import { listSongLists, readLikedSongs, readSongList, songInput } from './song-lists'
+
+/** The member's playlists: the ones they sync and their liked songs. */
+export function listMusicCollections(deps: Deps, userId: string): Promise<MusicCollectionSummary[]> {
+  return listSongLists(deps, userId)
 }
 
 export function getMusicCollection(deps: Deps, userId: string, id: string): Promise<MusicCollectionDetails | null> {
-  return getMusicCollectionWithRequests(deps, userId, id)
+  return readSongList(deps, userId, id)
 }
 
+/** Stops syncing a playlist into the member's music; their liked songs are emptied. */
 export async function removeMusicCollection(deps: Deps, userId: string, id: string): Promise<boolean> {
-  const collection = await deps.musicCollectionsRepo.get(userId, id)
-  if (!collection) return false
-  if (collection.automaticRequests)
-    await deps.musicCollectionsRepo.setAutomaticRequests(userId, id, false, new Date().toISOString())
-  if (collection.connectorId) {
-    await deps.musicCollectionsRepo.setLibraryAdded(userId, id, null)
-    await deps.musicCollectionsRepo.replaceTracks(id, [])
-    return true
+  const list = await deps.songListsRepo.get(userId, id)
+  if (!list) return false
+  const playlist = await deps.connectorPlaylistsRepo.findByList(id)
+  const now = Date.now()
+  if (playlist) {
+    await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, now)
+    await deps.connectorPlaylistsRepo.setList(playlist.id, null, now)
   }
-  return deps.musicCollectionsRepo.delete(userId, id)
+  await deps.songListsRepo.delete(id)
+  return true
 }
 
-export async function getFavoriteSongs(deps: Deps, userId: string): Promise<MusicCollectionDetails | null> {
-  const collection = await deps.musicCollectionsRepo.find(userId, 'airkino', 'favorite-songs')
-  return collection ? getMusicCollectionWithRequests(deps, userId, collection.id) : null
+export function getFavoriteSongs(deps: Deps, userId: string): Promise<MusicCollectionDetails | null> {
+  return readLikedSongs(deps, userId)
 }
 
+/** Likes a song or unlikes it: one entry of the member's liked songs. */
 export async function setFavoriteSong(
   deps: Deps,
   userId: string,
   track: MusicFavoriteTrackInput,
   selected: boolean,
 ): Promise<MusicCollectionDetails | null> {
-  const existing = await deps.musicCollectionsRepo.find(userId, 'airkino', 'favorite-songs')
-  if (!existing && !selected) return null
-  const now = new Date().toISOString()
-  const collection =
-    existing ??
-    (await deps.musicCollectionsRepo.upsert(userId, {
-      connectorId: null,
-      kind: 'favorites',
-      provider: 'airkino',
-      externalId: 'favorite-songs',
-      title: 'Favorite Songs',
-      description: null,
-      coverUrl: null,
-      ownerName: null,
-      trackCount: 0,
-      libraryAddedAt: now,
-      remoteUpdatedAt: null,
-      lastSyncedAt: now,
-    }))
-  const details = await deps.musicCollectionsRepo.getDetails(userId, collection.id)
-  const tracks = (details?.tracks ?? []).map(toTrackInput)
-  const currentIndex = tracks.findIndex((item) => item.mediaKey === track.mediaKey)
-  if (selected && currentIndex === -1) tracks.push({ ...track, addedAt: now })
-  if (!selected && currentIndex !== -1) tracks.splice(currentIndex, 1)
-  await deps.musicCollectionsRepo.replaceTracks(collection.id, tracks)
-  await deps.musicCollectionsRepo.updateSnapshot(userId, collection.id, {
-    trackCount: tracks.length,
-    lastSyncedAt: now,
-  })
-  return getMusicCollectionWithRequests(deps, userId, collection.id)
+  const liked = await deps.songListsRepo.likedSongs(userId)
+  if (selected) await deps.songListsRepo.add(liked.id, await songItem(deps, track))
+  else {
+    const song = await deps.songsRepo.findByMediaKey(track.mediaKey)
+    if (song) await deps.songListsRepo.remove(liked.id, song.id)
+  }
+  return readSongList(deps, userId, liked.id)
 }
 
 export async function removeFavoriteSong(deps: Deps, userId: string, mediaKey: string): Promise<void> {
-  const collection = await getFavoriteSongs(deps, userId)
-  const track = collection?.tracks.find((item) => item.mediaKey === mediaKey)
-  if (track) await setFavoriteSong(deps, userId, track, false)
+  const song = await deps.songsRepo.findByMediaKey(mediaKey)
+  if (!song) return
+  const liked = await deps.songListsRepo.likedSongs(userId)
+  await deps.songListsRepo.remove(liked.id, song.id)
 }
 
-export async function saveMusicAlbum(deps: Deps, userId: string, mediaKey: string): Promise<MusicCollectionDetails> {
-  return saveReadMusicAlbum(deps, userId, mediaKey, await readMusicAlbum(deps, mediaKey))
-}
-
-/** Saves an album to the member's albums from details already read. */
-export async function saveReadMusicAlbum(
+/**
+ * The item of a song a member likes: a MusicBrainz recording's track of its album, or the
+ * service's song, recorded as the service describes it.
+ */
+export async function songItem(
   deps: Deps,
-  userId: string,
-  mediaKey: string,
-  album: MusicAlbumDetails & { degraded: boolean },
-): Promise<MusicCollectionDetails> {
-  if (album.degraded || !album.preferredRelease) {
-    const existing = await deps.musicCollectionsRepo.find(userId, 'musicbrainz', mediaKey)
-    const details = existing && (await getMusicCollectionWithRequests(deps, userId, existing.id))
-    if (details) return details
-    throw new ResourceUpstreamError('Complete album details are unavailable.')
-  }
-  const nowMs = Date.now()
-  const now = new Date(nowMs).toISOString()
-  const coverUrl = completeAlbumCover(album) ?? null
-  const collection = await deps.musicCollectionsRepo.upsert(userId, {
-    connectorId: null,
-    kind: 'album',
-    provider: 'musicbrainz',
-    externalId: mediaKey,
-    title: album.title,
-    description: album.disambiguation,
-    coverUrl,
-    coverRetryAt: albumCoverRetryAt(coverUrl, nowMs),
-    ownerName: album.artist,
-    trackCount: album.media.reduce((total, medium) => total + medium.tracks.length, 0),
-    libraryAddedAt: now,
-    remoteUpdatedAt: null,
-    lastSyncedAt: now,
-  })
-  await deps.musicCollectionsRepo.replaceTracks(collection.id, albumTracks(album, now))
-  const details = await getMusicCollectionWithRequests(deps, userId, collection.id)
-  if (!details) throw new Error('Music album disappeared after it was saved.')
-  return details
-}
-
-function albumTracks(album: MusicAlbumDetails & { degraded: boolean }, addedAt: string): MusicTrackInput[] {
-  return album.media.flatMap((medium) =>
-    medium.tracks.map((track) => {
-      const externalId = track.recordingMbid ?? `${album.releaseGroupMbid}:${medium.position}:${track.position}`
-      return {
-        provider: 'musicbrainz',
-        externalId,
-        mediaKey: track.recordingMediaKey ?? `musicbrainz:recording:${externalId}`,
+  track: Pick<MusicFavoriteTrackInput, 'mediaKey'> & Partial<MusicFavoriteTrackInput>,
+): Promise<string> {
+  const known = await deps.songsRepo.findByMediaKey(track.mediaKey)
+  if (known) return known.id
+  if (track.provider && track.provider !== 'musicbrainz' && track.externalId && track.title) {
+    const [itemId] = await deps.songsRepo.record([
+      songInput({
+        provider: track.provider,
+        externalId: track.externalId,
+        mediaKey: track.mediaKey,
         title: track.title,
-        artists: album.artist ? [album.artist] : [],
-        release: {
-          provider: 'musicbrainz',
-          externalId: album.releaseGroupMbid,
-          title: album.title,
-          artists: album.artist ? [album.artist] : [],
-          releaseDate: album.releaseDate ?? album.firstReleaseDate,
-          releaseType: normalizeMusicBrainzReleaseType(album.primaryType),
-          providerReleaseType: album.primaryType,
-          coverUrl: completeAlbumCover(album) ?? null,
-          metadataUpdatedAt: addedAt,
-          discNumber: medium.position,
-          trackNumber: track.position,
-        },
-        coverUrl: completeAlbumCover(album) ?? null,
-        durationMs: track.lengthMs,
-        isrcs: track.isrcs,
-        addedAt,
-      }
-    }),
-  )
-}
-
-function toTrackInput(track: MusicCollectionDetails['tracks'][number]): MusicTrackInput {
-  return {
-    provider: track.provider,
-    externalId: track.externalId,
-    mediaKey: track.mediaKey,
-    title: track.title,
-    artists: track.artists,
-    release: track.release
-      ? {
-          provider: track.release.provider,
-          externalId: track.release.externalId,
-          title: track.release.title,
-          artists: track.release.artists,
-          releaseDate: track.release.releaseDate,
-          releaseType: track.release.releaseType,
-          providerReleaseType: track.release.providerReleaseType,
-          coverUrl: track.release.coverUrl,
-          discNumber: track.release.discNumber,
-          trackNumber: track.release.trackNumber,
-        }
-      : null,
-    coverUrl: track.coverUrl,
-    durationMs: track.durationMs,
-    isrcs: track.isrcs,
-    addedAt: track.addedAt,
+        artists: track.artists ?? [],
+        release: track.release
+          ? { ...track.release, discNumber: track.release.discNumber, trackNumber: track.release.trackNumber }
+          : null,
+        coverUrl: track.coverUrl ?? null,
+        durationMs: track.durationMs ?? null,
+        isrcs: track.isrcs ?? [],
+      }),
+    ])
+    return itemId as string
   }
-}
-
-function normalizeMusicBrainzReleaseType(value: string | null): MusicReleaseKind {
-  const normalized = value?.trim().toLowerCase()
-  if (normalized === 'album') return 'album'
-  if (normalized === 'single') return 'single'
-  if (normalized === 'ep') return 'ep'
-  if (normalized === 'broadcast') return 'broadcast'
-  return normalized ? 'other' : 'unknown'
+  return musicKind.itemOf(deps, track.mediaKey)
 }

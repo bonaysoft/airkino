@@ -106,16 +106,15 @@ async function withAirTimes(deps: Deps, scheduled: Array<Omit<ScheduledTitle, 'a
 
 /** Saved or watched films and series, then followed series, each title once. */
 async function calendarTitles(deps: Deps, userId: string): Promise<CalendarTitle[]> {
-  const [rows, following] = await Promise.all([
-    deps.libraryRepo.listAll(userId),
+  const [marked, following] = await Promise.all([
+    deps.memberStateRepo.listMarked(userId, { types: ['Movie', 'Series'], status: 'all' }, null),
     deps.subscriptionsRepo.listForUser(userId, 'series'),
   ])
   const titles = new Map<string, CalendarTitle>()
-  for (const row of rows) {
-    if (row.kind !== 'movie' && row.kind !== 'tv') continue
-    if (!row.savedAt && !row.watchedAt) continue
-    if (!row.tmdbId) throw new Error(`Library item ${row.id} is missing tmdb_id.`)
-    titles.set(row.mediaKey, { mediaKey: row.mediaKey, kind: row.kind, tmdbId: row.tmdbId, followed: new Set() })
+  for (const row of marked.rows) {
+    if (row.tmdbId === null) continue
+    const kind = row.type === 'Movie' ? 'movie' : 'tv'
+    titles.set(row.mediaKey, { mediaKey: row.mediaKey, kind, tmdbId: row.tmdbId, followed: new Set() })
   }
   for (const follow of following.slice(0, MAX_FOLLOWED_SERIES)) {
     const parsed = parseTmdbMediaKey(follow.subjectKey)

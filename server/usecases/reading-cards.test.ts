@@ -1,17 +1,49 @@
 import { MetadataBusyError } from '@server/kernel/errors'
+import { bookOfExternalId, type CatalogKey } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import { catalogItemId, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import { describe, expect, it, vi } from 'vitest'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { deleteLibraryState, listLibraryStates, saveLibraryState } from './library'
-import type { LibraryRecord, ReadingCardRecord } from './ports'
+import { bookKind } from './media-kinds'
+import type { ReadingCardRecord } from './ports'
 import { fillSavedReadingCard, listHeldReadingCards, refreshReadingCards } from './reading-cards'
 
 vi.mock('./books', () => ({ getBook: vi.fn() }))
 
 function fixture() {
   const cards = new Map<string, ReadingCardRecord>()
-  const rows = new Map<string, LibraryRecord>()
+  // The catalog knows every book, so saving one reads no card of its own.
+  const { catalog } = memoryCatalog()
+  catalog.knows = async () => true
+  const memberState = memoryMemberState([], (itemId) => {
+    const key = JSON.parse(itemId) as { type: string; provider: string; externalId: string }
+    const mediaKey = bookOfExternalId({ provider: key.provider, externalId: key.externalId })?.mediaKey
+    if (key.type !== 'Book' || !mediaKey) return null
+    return {
+      itemId,
+      type: 'Book',
+      mediaKey,
+      title: key.externalId,
+      year: null,
+      posterPath: null,
+      tmdbId: null,
+      creators: [],
+      held: false,
+      favoritedAt: null,
+      playedAt: null,
+      updatedAt: 0,
+    }
+  })
+  const rows = {
+    /** Saves a book as the member, as the library's state keeps it. */
+    save(mediaKey: string, savedAt: string) {
+      memberState.mark('member', catalogItemId(bookKind.itemKey(mediaKey) as CatalogKey), {
+        favoritedAt: Date.parse(savedAt),
+      })
+    },
+  }
   const jobs: Array<() => Promise<void>> = []
   const deps = {
     readingCardsRepo: {
@@ -23,17 +55,10 @@ function fixture() {
         cards.set(record.mediaKey, record)
       },
     },
-    libraryRepo: {
-      listAll: async () => [...rows.values()],
-      delete: async (_member: string, key: string) => rows.delete(key),
-      get: async (_member: string, key: string) => rows.get(key) ?? null,
-      insert: async (row: LibraryRecord) => {
-        rows.set(row.mediaKey, row)
-      },
-    },
+    libraryCatalog: catalog,
+    memberStateRepo: memberState.repo,
+    playStateRepo: memberState.playStates,
     bookLibraryRepo: { listFiles: async () => [] },
-    bookProgressRepo: { listProgress: async () => [] },
-    playStateRepo: { listTitleMarks: async () => [] },
     siteSettings: createMemorySiteSettings(),
     defer: (job: () => Promise<void>) => jobs.push(job),
   } as unknown as Deps
@@ -140,7 +165,7 @@ describe('saved reading cards', () => {
     const { deps, rows, cards, jobs } = fixture()
     for (let index = 1; index <= 7; index++) {
       const mediaKey = `openlibrary:work:OL${index}W`
-      rows.set(mediaKey, { mediaKey, kind: 'book', savedAt: '2026-12-05T00:00:00Z' } as LibraryRecord)
+      rows.save(mediaKey, '2026-12-05T00:00:00Z')
     }
     vi.mocked(getBook).mockReset().mockRejectedValueOnce(new MetadataBusyError(60))
 
