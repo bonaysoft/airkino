@@ -1,4 +1,4 @@
-import type { SubscriptionMode } from '@shared/types'
+import type { SubscriptionMode } from '@shared/types/subscriptions'
 import { Check, Download } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'

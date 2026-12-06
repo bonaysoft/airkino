@@ -17,13 +17,13 @@ import { getBookAuthor, getMusicArtistPage, resolveSourceTarget } from '@server/
 import { withdrawRequestsOfSubscription } from '@server/modules/requests'
 import { bookAuthorIdFromKey, parseBookAuthorId } from '@shared/book-address'
 import { musicRequestTarget, parseMusicBrainzArtistKey, parseTmdbMediaKey } from '@shared/media-key'
+import type { MediaSeasonSummary } from '@shared/types/metadata'
 import type {
-  MediaSeasonSummary,
   Subscription,
   SubscriptionInput,
   SubscriptionMode,
   SubscriptionSubject,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import type { SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
 

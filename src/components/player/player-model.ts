@@ -1,4 +1,4 @@
-import type { PlaybackSegment } from '@shared/types'
+import type { PlaybackSegment } from '@shared/types/shelf'
 
 /** How far the arrow keys and the ±10 buttons jump. */
 export const SEEK_STEP_SECONDS = 10

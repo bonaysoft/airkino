@@ -2,7 +2,12 @@ import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
 import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
-import { AUTHOR_FOLLOW_FORMATS, SUBSCRIPTION_MODES, SUBSCRIPTION_SCOPES, SUBSCRIPTION_SUBJECTS } from '@shared/types'
+import {
+  AUTHOR_FOLLOW_FORMATS,
+  SUBSCRIPTION_MODES,
+  SUBSCRIPTION_SCOPES,
+  SUBSCRIPTION_SUBJECTS,
+} from '@shared/types/subscriptions'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import {

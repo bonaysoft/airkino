@@ -6,7 +6,7 @@ import type {
   NotificationChannelKind,
   NotificationEvent,
   NotificationLanguage,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import type { NotificationMessage, NotificationPayload } from './domain/notifications'
 
 // ─── Notifications ──────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import type { IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { describe, expect, it } from 'vitest'
 import {
   InvalidDownloadResourceRefError,

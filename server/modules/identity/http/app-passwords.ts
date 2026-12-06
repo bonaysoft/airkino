@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem } from '@server/kernel/http'
-import type { AppPassword } from '@shared/identity'
+import type { AppPassword } from '@shared/types/identity'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppPasswordRecord } from '../ports'

@@ -1,7 +1,7 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { parseMusicBrainzArtistKey } from '@shared/media-key'
 import { artistReleaseKind } from '@shared/music-releases'
-import type { MusicArtistDetails, MusicArtistRelease } from '@shared/types'
+import type { MusicArtistDetails, MusicArtistRelease } from '@shared/types/metadata'
 import { MusicProviderError } from '../ports'
 import { enabledAddons } from './addon-state'
 import type { Deps } from './deps'

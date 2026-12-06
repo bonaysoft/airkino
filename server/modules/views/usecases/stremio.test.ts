@@ -10,7 +10,7 @@ import { memoryItemCards } from '@server/test-support/item-cards'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { registrationWith } from '@server/test-support/site-settings'
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
-import type { IndexerMediaKind, IndexerSearchItem } from '@shared/types'
+import type { IndexerMediaKind, IndexerSearchItem } from '@shared/types/acquisition'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {

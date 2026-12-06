@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
 import { movieKey } from '@server/modules/library'
-import { subscriptionRecord } from '@server/modules/subscriptions'
+import { subscriptionRecord } from '@server/modules/subscriptions/testing'
 import { describe, expect, it } from 'vitest'
 import { testLibrary } from './library-fixtures'
 

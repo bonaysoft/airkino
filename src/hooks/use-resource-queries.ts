@@ -1,5 +1,6 @@
 import { parseMediaKey } from '@shared/media-key'
-import type { BookDiscoveryInput, MusicAlbumDetails } from '@shared/types'
+import type { MusicAlbumDetails } from '@shared/types/metadata'
+import type { BookDiscoveryInput } from '@shared/types/views'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'

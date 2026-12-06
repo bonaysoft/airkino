@@ -1,5 +1,5 @@
-import { createMemoryLeases } from '@server/modules/platform'
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
+import { createMemoryLeases } from '@server/modules/platform/testing'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { describe, expect, it, vi } from 'vitest'
 import { type StorageRecord, ZpanGrantError, type ZpanOAuth } from '../ports'

@@ -1,6 +1,7 @@
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
-import type { RequestKind, RequestQuotaProblem, RequestSummary } from '@shared/types'
+import type { RequestKind } from '@shared/types/common'
+import type { RequestQuotaProblem, RequestSummary } from '@shared/types/requests'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'

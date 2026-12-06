@@ -1,13 +1,13 @@
+import type { MusicCollectionSummary } from '@shared/types/shelf'
 import type {
   ConnectorProviderSummary,
   ConnectorSummary,
   ConnectorSyncJobSummary,
   DoubanConnectorInput,
   ImportPolicy,
-  MusicCollectionSummary,
   MusicProfileConnectorInput,
   MusicProfileSummary,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import { apiRequest, mergePatch } from './client'
 
 export async function listConnectors() {

@@ -2,7 +2,7 @@
 // that come straight from other lists (requests, the library by rating, TMDB trending) are read by
 // the web from those lists.
 
-import type { RecentLibraryTitles } from '@shared/types'
+import type { RecentLibraryTitles } from '@shared/types/library'
 import { latestEpisodeAddition } from '../domain/library-title'
 import type { LibraryDeps } from './deps'
 import { listLibraryTitles } from './library-titles'

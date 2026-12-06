@@ -1,4 +1,4 @@
-import type { TorrentFull } from '@shared/types'
+import type { TorrentFull } from '@shared/types/acquisition'
 import type { TFunction } from 'i18next'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'

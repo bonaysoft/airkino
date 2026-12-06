@@ -1,14 +1,7 @@
-import type {
-  BookSearchItem,
-  CollectionDetails,
-  ContinueWatching,
-  ContinueWatchingItem,
-  MediaSearchItem,
-  MusicChartItem,
-  RecentLibraryTitle,
-  RecentLibraryTitles,
-  RequestSummary,
-} from '@shared/types'
+import type { RecentLibraryTitle, RecentLibraryTitles } from '@shared/types/library'
+import type { BookSearchItem, MediaSearchItem, MusicChartItem } from '@shared/types/metadata'
+import type { RequestSummary } from '@shared/types/requests'
+import type { CollectionDetails, ContinueWatching, ContinueWatchingItem } from '@shared/types/shelf'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

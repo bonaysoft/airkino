@@ -1,4 +1,4 @@
-import type { MediaKind } from '@shared/types'
+import type { MediaKind } from '@shared/types/common'
 
 export interface RouteMedia {
   kind: MediaKind

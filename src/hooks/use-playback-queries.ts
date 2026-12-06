@@ -1,4 +1,4 @@
-import type { PlayerKind } from '@shared/types'
+import type { PlayerKind } from '@shared/types/library'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getContinueWatching,

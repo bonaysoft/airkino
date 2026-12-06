@@ -1,5 +1,5 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { describe, expect, it, vi } from 'vitest'
 import type { SubtitleRecord } from '../ports'
 import type { LibraryDeps as Deps } from './deps'

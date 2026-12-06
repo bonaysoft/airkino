@@ -1,15 +1,7 @@
-import type {
-  BookAnnotation,
-  BookAnnotationInput,
-  BookAnnotationPatch,
-  BookFormat,
-  BookProgress,
-  BookProgressInput,
-  LibraryBook,
-  LibraryBookDetails,
-  RequestSummary,
-  Subscription,
-} from '@shared/types'
+import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails } from '@shared/types/library'
+import type { RequestSummary } from '@shared/types/requests'
+import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch, BookProgressInput } from '@shared/types/shelf'
+import type { Subscription } from '@shared/types/subscriptions'
 import { ApiError, apiRequest } from './client'
 
 /** Books → Library: the books the drive holds, newest first, with your progress in each format. */

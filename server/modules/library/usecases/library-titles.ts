@@ -2,7 +2,7 @@
 // Rules for kinds and ordering live in domain/library-title.ts.
 
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { LibraryTitle, LibraryTitleKind, LibraryTitleSort, LibraryTitles } from '@shared/types'
+import type { LibraryTitle, LibraryTitleKind, LibraryTitleSort, LibraryTitles } from '@shared/types/library'
 import { compareLibraryTitles, isAnimation, matchesLibraryKind } from '../domain/library-title'
 import type { IndexedTitle } from '../ports'
 import type { LibraryDeps } from './deps'

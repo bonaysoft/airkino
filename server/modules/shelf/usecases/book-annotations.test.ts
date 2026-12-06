@@ -1,5 +1,5 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import type { BookLibraryFileRow } from '@server/modules/library'
+import type { BookLibraryFileRow } from '@server/modules/library/ports'
 import { describe, expect, it } from 'vitest'
 import type { BookAnnotationRecord, BookAnnotationsRepo } from '../ports'
 import {

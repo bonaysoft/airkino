@@ -17,7 +17,7 @@ import {
   videoTier,
   videoTierRank,
 } from './fulfilment-rules'
-import type { IndexerSearchItem } from './types'
+import type { IndexerSearchItem } from './types/acquisition'
 
 const GB = 1024 ** 3
 let next = 0

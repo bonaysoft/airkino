@@ -1,5 +1,6 @@
 import { SEARCH_PREVIEW_LIMIT, type SearchGroup, searchGroupsFor } from '@shared/global-search'
 import { buildTmdbMediaKey } from '@shared/media-key'
+import type { RequestKind } from '@shared/types/common'
 import type {
   BookSearchItem,
   MediaSearchItem,
@@ -7,8 +8,7 @@ import type {
   MusicArtistSearchItem,
   MusicSongSearchItem,
   PersonSearchItem,
-  RequestKind,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import { Command as CommandPrimitive } from 'cmdk'
 import { History, Search } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'

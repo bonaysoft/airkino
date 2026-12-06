@@ -1,18 +1,12 @@
 import { MetadataBusyError } from '@server/kernel/errors'
-import {
-  albumKey,
-  artistKey,
-  authorKey,
-  bookKey,
-  type CatalogKey,
-  createMemoryLibraryCatalog,
-  seriesKey,
-} from '@server/modules/library'
+import { albumKey, artistKey, authorKey, bookKey, type CatalogKey, seriesKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import { createMemoryRequestsRepo, requestedItem } from '@server/modules/requests'
+import { requestedItem } from '@server/modules/requests'
+import { createMemoryRequestsRepo } from '@server/modules/requests/testing'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { plainlyRequested } from '@server/test-support/requested-items'
-import type { BookSearchItem, MediaSeasonSummary } from '@shared/types'
+import type { BookSearchItem, MediaSeasonSummary } from '@shared/types/metadata'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubscriptionRecord } from '../ports'
 import { createMemorySubscriptionsRepo, subscriptionRecord } from '../testing'

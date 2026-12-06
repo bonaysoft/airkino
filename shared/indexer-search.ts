@@ -1,5 +1,6 @@
 import { releaseCoversSeason, seasonSearchToken } from './release-season'
-import type { DownloadSearchTarget, MediaKind, TorrentFull } from './types'
+import type { DownloadSearchTarget, TorrentFull } from './types/acquisition'
+import type { MediaKind } from './types/common'
 
 export interface ReleaseMatchCriteria {
   query: string

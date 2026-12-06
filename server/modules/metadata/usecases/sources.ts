@@ -1,9 +1,9 @@
 import { ResourceUnavailableError, StaleWriteError } from '@server/kernel/errors'
 import type { UserSettings } from '@server/modules/identity'
 import type { SiteSettings } from '@server/modules/platform'
+import type { ConnectionPatch } from '@shared/types/common'
 import {
   type AppRuntimeConfig,
-  type ConnectionPatch,
   DEFAULT_METADATA_LANGUAGE,
   type MediaSourceConnection,
   type MediaSourceDetails,
@@ -13,7 +13,7 @@ import {
   type MediaSourceSummary,
   type MetadataPreferences,
   type TmdbRuntimeConfig,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import { patchStringMap } from '../domain/connection-patch'
 import type {
   MediaSourceRecord,

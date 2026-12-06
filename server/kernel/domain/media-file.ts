@@ -1,7 +1,7 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
 import { releaseSeasons } from '@shared/release-season'
-import type { MediaFileMediaType, MediaFileQuality } from '@shared/types'
+import type { MediaFileMediaType, MediaFileQuality } from '@shared/types/library'
 
 const VIDEO_EXTENSIONS = new Set(['mkv', 'mp4', 'm4v', 'avi', 'mov', 'ts', 'm2ts', 'wmv', 'flv', 'webm', 'iso'])
 

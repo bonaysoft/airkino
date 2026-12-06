@@ -1,4 +1,5 @@
-import type { MediaKind, MusicDownloadQuality } from './types'
+import type { MusicDownloadQuality } from './types/acquisition'
+import type { MediaKind } from './types/common'
 
 const airkinoCategoryPrefix = 'airkino:'
 // Categories written before the rename from ZME. Downloads in D1 are migrated, but tasks

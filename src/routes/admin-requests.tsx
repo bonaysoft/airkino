@@ -1,4 +1,4 @@
-import type { RequestRelease, RequestSummary } from '@shared/types'
+import type { RequestRelease, RequestSummary } from '@shared/types/requests'
 import dayjs from 'dayjs'
 import { Check, LoaderCircle, Search } from 'lucide-react'
 import { type FormEvent, useMemo, useState } from 'react'

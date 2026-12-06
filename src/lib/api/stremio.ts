@@ -1,4 +1,4 @@
-import type { StremioAddonInstall } from '@shared/types'
+import type { StremioAddonInstall } from '@shared/types/views'
 import { apiRequest } from './client'
 
 export async function getStremioAddon() {

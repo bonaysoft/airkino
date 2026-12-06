@@ -1,13 +1,15 @@
 import {
-  STORAGE_KINDS,
   STORAGE_SCAN_COLLECTION_TYPES,
-  type StorageCredentialsInput,
-  type StorageKind,
   type StorageScan,
   type StorageScanCollectionType,
-  type StorageSummary,
   type StorageUsage,
-} from '@shared/types'
+} from '@shared/types/library'
+import {
+  STORAGE_KINDS,
+  type StorageCredentialsInput,
+  type StorageKind,
+  type StorageSummary,
+} from '@shared/types/storage'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { FolderSearch, LoaderCircle } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'

@@ -20,12 +20,8 @@ import {
   encryptConnectorPayload,
   validateConnectorCredentialsSecret,
 } from '@server/modules/platform'
-import type {
-  ConnectorLoginAttempt,
-  ConnectorProviderSummary,
-  MusicSourceSignIn,
-  MusicSourceSummary,
-} from '@shared/types'
+import type { MusicSourceSummary } from '@shared/types/acquisition'
+import type { ConnectorLoginAttempt, ConnectorProviderSummary, MusicSourceSignIn } from '@shared/types/subscriptions'
 import type { ConnectorLoginAttemptRecord } from '../ports'
 import type { Deps } from './deps'
 

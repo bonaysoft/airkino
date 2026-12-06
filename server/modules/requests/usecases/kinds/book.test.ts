@@ -1,4 +1,5 @@
-import { bookKey, createMemoryLibraryCatalog } from '@server/modules/library'
+import { bookKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { describe, expect, it, vi } from 'vitest'

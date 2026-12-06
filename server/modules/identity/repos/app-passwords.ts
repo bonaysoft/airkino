@@ -1,6 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { appPasswordSessions, appPasswords, user } from '@server/db/schema'
-import type { AppPasswordKind } from '@shared/identity'
+import type { AppPasswordKind } from '@shared/types/identity'
 import { and, asc, desc, eq, isNull } from 'drizzle-orm'
 import type { AppPasswordsRepo, AppTokenRecord, MediaServerUser } from '../ports'
 

@@ -9,7 +9,7 @@ import type {
   MediaSourceKind,
   MetadataAddonId,
   SubtitleSourceId,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import type {
   MediaSourceRecord,

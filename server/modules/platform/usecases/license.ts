@@ -5,7 +5,7 @@ import {
   type HostedRefusal,
   type InstanceClaim,
   type InstanceLicense,
-} from '@shared/types'
+} from '@shared/types/platform'
 import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
 import {
   type Cloud,

@@ -1,5 +1,5 @@
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
-import type { BookAuthorRef, BookCover, BookDetails, BookEditionSummary } from '@shared/types'
+import type { BookAuthorRef, BookCover, BookDetails, BookEditionSummary } from '@shared/types/metadata'
 import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'
 import { type BookProvider, BookProviderError } from '../ports'

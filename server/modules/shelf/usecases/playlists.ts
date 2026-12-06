@@ -4,7 +4,7 @@
 
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { imageUrl } from '@server/modules/library'
-import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, Playlists, PlaylistTitle } from '@shared/types'
+import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, Playlists, PlaylistTitle } from '@shared/types/shelf'
 import { moveEntry } from '../domain/collections'
 import { TICKS_PER_SECOND } from '../domain/play-state'
 import type { PlaylistEntryRecord, PlaylistRecord } from '../ports'

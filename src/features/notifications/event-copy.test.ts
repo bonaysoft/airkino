@@ -1,4 +1,4 @@
-import { NOTIFICATION_EVENTS } from '@shared/types'
+import { NOTIFICATION_EVENTS } from '@shared/types/notifications'
 import { describe, expect, it } from 'vitest'
 import i18n, { supportedLanguages } from '@/i18n'
 

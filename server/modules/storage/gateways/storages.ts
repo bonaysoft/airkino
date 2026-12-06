@@ -1,4 +1,4 @@
-import type { StorageKind } from '@shared/types'
+import type { StorageKind } from '@shared/types/storage'
 import type { StorageGateway } from '../ports'
 import { googleDriveStorageGateway } from './google-drive'
 import { oneDriveStorageGateway } from './onedrive'

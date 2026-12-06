@@ -1,5 +1,5 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
-import type { StorageKind } from '@shared/types'
+import type { StorageKind } from '@shared/types/storage'
 import type {
   StorageConfig,
   StorageDeps,

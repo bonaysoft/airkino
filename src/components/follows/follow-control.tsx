@@ -4,7 +4,7 @@ import type {
   SubscriptionMode,
   SubscriptionScope,
   SubscriptionSubject,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import type { TFunction } from 'i18next'
 import { Bell, BellRing, Check, ChevronDown, UserPlus } from 'lucide-react'
 import { type ComponentProps, type ReactElement, useState } from 'react'

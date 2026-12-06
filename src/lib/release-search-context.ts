@@ -1,7 +1,8 @@
 import type { ReleaseMatchCriteria, ResourceDownloadSearchInput } from '@shared/indexer-search'
 import { uniqueStrings } from '@shared/indexer-search'
 import { seasonSearchToken } from '@shared/release-season'
-import type { BookDetails, DownloadSearchTarget, MediaDetails, MusicAlbumDetails } from '@shared/types'
+import type { DownloadSearchTarget } from '@shared/types/acquisition'
+import type { BookDetails, MediaDetails, MusicAlbumDetails } from '@shared/types/metadata'
 import type { ReleaseSearchMedia } from '@/components/release-search-dialog'
 
 export type ReleaseSearchContext =

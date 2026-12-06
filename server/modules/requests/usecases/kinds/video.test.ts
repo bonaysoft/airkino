@@ -1,15 +1,9 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { videoSearchPlan } from '@server/modules/acquisition/usecases/video-release-search'
-import { createMemoryUserSettings } from '@server/modules/identity'
-import {
-  type CatalogKey,
-  createMemoryLibraryCatalog,
-  describeNewSeries,
-  episodeKey,
-  movieKey,
-  PROVIDERS,
-  seriesKey,
-} from '@server/modules/library'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { type CatalogKey, episodeKey, movieKey, PROVIDERS, seriesKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
+import { describeNewSeries } from '@server/modules/library/usecases/kinds/video'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'

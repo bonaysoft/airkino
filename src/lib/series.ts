@@ -1,14 +1,7 @@
-import {
-  AIRING_SERIES_STATUSES,
-  type AvailabilityRequest,
-  type EpisodePlayback,
-  type MediaDetails,
-  type MediaEpisode,
-  type MediaSeasonSummary,
-  type MediaVersion,
-  type SeasonAvailability,
-  type TitleAvailability,
-} from '@shared/types'
+import { AIRING_SERIES_STATUSES } from '@shared/types/library'
+import type { MediaDetails, MediaEpisode, MediaSeasonSummary } from '@shared/types/metadata'
+import type { EpisodePlayback } from '@shared/types/shelf'
+import type { AvailabilityRequest, MediaVersion, SeasonAvailability, TitleAvailability } from '@shared/types/views'
 import { episodeWatchPath } from '@/lib/episode-play'
 import { canResume } from '@/lib/players'
 import { canPlayInBrowser, chosenVersion } from '@/lib/title-action'

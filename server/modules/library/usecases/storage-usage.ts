@@ -1,6 +1,6 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
 import { resolveStorageConfig, type StorageDeps } from '@server/modules/storage'
-import type { StorageUsageReport } from '@shared/types'
+import type { StorageUsageReport } from '@shared/types/library'
 import type { LibraryVideoItems } from '../ports'
 
 /** What the storages' usage reads: the storages, and the bytes the library files in each. */

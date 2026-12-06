@@ -1,4 +1,4 @@
-import type { RequestSummary } from '@shared/types'
+import type { RequestSummary } from '@shared/types/requests'
 import { LoaderCircle, Play, RotateCw, X } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'

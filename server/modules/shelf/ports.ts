@@ -6,7 +6,7 @@
 
 import type { BookPlace, CardDetails, CatalogEntry, MarkedWorkType, SongRecord } from '@server/modules/library'
 import type { SourceTarget } from '@server/modules/metadata'
-import type { BookAnnotationColor, PlaylistTitle } from '@shared/types'
+import type { BookAnnotationColor, PlaylistTitle } from '@shared/types/shelf'
 
 /** Rebuilds the system's collections from the library. */
 export interface CollectionsRebuild {

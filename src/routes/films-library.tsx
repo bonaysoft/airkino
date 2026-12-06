@@ -4,7 +4,7 @@ import {
   type LibraryTitle,
   type LibraryTitleKind,
   type LibraryTitleSort,
-} from '@shared/types'
+} from '@shared/types/library'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { CollectionCard } from '@/components/collections/collection-card'

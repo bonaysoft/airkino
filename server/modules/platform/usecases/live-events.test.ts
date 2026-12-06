@@ -1,4 +1,4 @@
-import type { LiveEvent } from '@shared/types'
+import type { LiveEvent } from '@shared/types/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { LiveEventsGateway } from '../ports'
 import { createMemoryJobsRepo } from '../testing'

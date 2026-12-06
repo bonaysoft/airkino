@@ -1,4 +1,4 @@
-import type { HostedFailure, HostedRefusal } from './types'
+import type { HostedFailure, HostedRefusal } from './types/platform'
 
 /**
  * Airkino's two editions (docs/redesign/information-architecture.md, Editions; ADR 0010, ADR 0011).

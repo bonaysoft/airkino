@@ -12,26 +12,30 @@ export {
   playlistRoutes,
   playStateRoutes,
 } from './http/routes'
-export type * from './ports'
+export type {
+  ItemMark,
+  ListedSongsRepo,
+  MarkedWork,
+  MemberStateRepo,
+  PlayStateRepo,
+  Shelf,
+  SongList,
+  SongListsRepo,
+} from './ports'
 export { backfillMusicArtwork } from './usecases/album-covers'
-export { getLibraryBook, listLibraryBooks, saveBookProgress } from './usecases/book-places'
+export { getLibraryBook, listLibraryBooks } from './usecases/book-places'
 export { reconcileCollections } from './usecases/collections'
 export type { ShelfDeps } from './usecases/deps'
 export { saveLibraryState, setWatchedState } from './usecases/member-state'
 export { forgetMember } from './usecases/members'
-export { type MusicLibraryPageState, readMusicLibraryState } from './usecases/music-page-state'
+export { readMusicLibraryState } from './usecases/music-page-state'
 export {
   deleteSongList,
-  LIKED_SONGS,
   type ListSource,
   listSongLists,
   readSongList,
-  removeFavoriteSong,
-  type ServiceSong,
   type SongFetchState,
-  setFavoriteSong,
   songInput,
-  songItem,
   songListSummary,
   songListTrack,
 } from './usecases/song-lists'

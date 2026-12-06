@@ -1,12 +1,8 @@
 import { artistReleaseKind, isStudioAlbumOrEp } from '@shared/music-releases'
-import type {
-  LibraryTrack,
-  MusicAlbumDetails,
-  MusicArtistDetails,
-  MusicArtistLink,
-  MusicPageState,
-  RequestSummary,
-} from '@shared/types'
+import type { LibraryTrack } from '@shared/types/library'
+import type { MusicAlbumDetails, MusicArtistDetails, MusicArtistLink } from '@shared/types/metadata'
+import type { RequestSummary } from '@shared/types/requests'
+import type { MusicPageState } from '@shared/types/views'
 import { Clock3, Download, Ellipsis, ExternalLink, Heart, Play, Search, Shuffle, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'

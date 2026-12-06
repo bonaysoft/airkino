@@ -36,7 +36,7 @@ import { openArchivedFile } from '@server/modules/storage'
 import { rankReleases, releaseMagnet } from '@shared/fulfilment-rules'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
-import { HOSTED_DOWNLOADER_KIND, type IndexerSearchItem } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND, type IndexerSearchItem } from '@shared/types/acquisition'
 import {
   parseStremioId,
   pickStreamFile,

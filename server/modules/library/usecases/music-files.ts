@@ -4,7 +4,7 @@
 
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
-import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
+import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types/library'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from '../ports'
 import type { LibraryDeps } from './deps'
 

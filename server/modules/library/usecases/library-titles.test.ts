@@ -1,4 +1,4 @@
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it } from 'vitest'
 import type { IndexedTitle } from '../ports'

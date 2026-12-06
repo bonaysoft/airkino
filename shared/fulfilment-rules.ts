@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { normalizeReleaseText } from './indexer-search'
 import { analyzeIndexerRelease } from './release-analysis'
 import { releaseCoversSeason } from './release-season'
-import type { IndexerSearchItem, RejectionReason } from './types'
+import type { IndexerSearchItem } from './types/acquisition'
+import type { RejectionReason } from './types/requests'
 
 /** Video quality tiers, best first. */
 export const VIDEO_TIERS = ['2160p-hdr', '2160p', '1080p', '720p'] as const

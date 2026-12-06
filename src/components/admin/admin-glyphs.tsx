@@ -1,4 +1,4 @@
-import type { StorageKind } from '@shared/types'
+import type { StorageKind } from '@shared/types/storage'
 import zpanLogo from '@/assets/zpan-logo.svg'
 import { cn } from '@/lib/utils'
 

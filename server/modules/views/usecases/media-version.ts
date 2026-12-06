@@ -7,7 +7,8 @@
 // what is known.
 
 import { compareFileQuality } from '@server/modules/acquisition'
-import type { MediaFileQuality, MediaFileTech } from '@shared/types'
+import type { MediaFileQuality } from '@shared/types/library'
+import type { MediaFileTech } from '@shared/types/views'
 
 const CONTAINERS = new Set(['mkv', 'mp4', 'm4v', 'webm', 'avi', 'mov', 'ts', 'm2ts', 'wmv', 'flv', 'mpg', 'mpeg'])
 

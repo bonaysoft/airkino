@@ -14,19 +14,17 @@ import {
 } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
+import type { LibraryKind } from '@shared/types/common'
+import type { LibraryMediaInput, LibraryResourceInput, ReadingPreview } from '@shared/types/library'
+import type { BookAuthorRef } from '@shared/types/metadata'
 import type {
-  BookAuthorRef,
   LibraryFilterKind,
-  LibraryKind,
-  LibraryMediaInput,
   LibraryMediaItem,
   LibraryMediaPage,
   LibraryPageInput,
-  LibraryResourceInput,
   LibraryStateItem,
   ReadingCard,
-  ReadingPreview,
-} from '@shared/types'
+} from '@shared/types/shelf'
 import { planMarkPlayed } from '../domain/play-state'
 import type { MarkedWork } from '../ports'
 import { listLibraryBooks } from './book-places'

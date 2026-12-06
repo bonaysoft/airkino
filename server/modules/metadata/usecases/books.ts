@@ -1,5 +1,5 @@
 import { buildMediaKey, parseMediaKey } from '@shared/media-key'
-import type { BookDetails, BookSearchItem, ResourcePage } from '@shared/types'
+import type { BookDetails, BookSearchItem, ResourcePage } from '@shared/types/metadata'
 import {
   type BookListItem,
   BookProviderError,

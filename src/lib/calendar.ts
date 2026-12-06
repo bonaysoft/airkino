@@ -1,4 +1,4 @@
-import type { CalendarEntry, CalendarEntryKind } from '@shared/types'
+import type { CalendarEntry, CalendarEntryKind } from '@shared/types/metadata'
 import dayjs, { type Dayjs } from 'dayjs'
 
 export type CalendarView = 'month' | 'week' | 'list'

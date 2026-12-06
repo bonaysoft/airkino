@@ -5,7 +5,8 @@ import {
   SPOTIFY_CHART_COUNTRIES,
 } from '@shared/music-charts'
 import { sameMusicName } from '@shared/music-names'
-import type { LibraryAlbum, MusicChartItem, MusicChartStanding } from '@shared/types'
+import type { LibraryAlbum } from '@shared/types/library'
+import type { MusicChartItem, MusicChartStanding } from '@shared/types/metadata'
 import type { TFunction } from 'i18next'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

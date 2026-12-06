@@ -1,5 +1,6 @@
-import { type LiveEventsGateway, NO_LISTENER_PAUSE_MS } from '@server/modules/platform'
-import type { LiveEvent } from '@shared/types'
+import type { LiveEventsGateway } from '@server/modules/platform'
+import { NO_LISTENER_PAUSE_MS } from '@server/modules/platform/usecases/live-events'
+import type { LiveEvent } from '@shared/types/platform'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadersRepo, DownloadRecord, DownloadsRepo } from '../ports'
 import {

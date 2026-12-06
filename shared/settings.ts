@@ -3,25 +3,23 @@
 // server checks it against the schema on the way in and on the way out.
 import { z } from 'zod'
 import { type FulfilmentRules, fulfilmentRulesSchema } from './fulfilment-rules'
-import { INTERFACE_LANGUAGES, type InterfaceLanguage } from './identity'
+import { INTERFACE_LANGUAGES, type InterfaceLanguage } from './types/identity'
 import {
-  HOSTED_FAILURES,
-  HOSTED_REFUSALS,
-  type HostedFailure,
-  type HostedRefusal,
-  METADATA_LANGUAGES,
-  METADATA_REFRESH_INTERVALS,
-  type MetadataLanguage,
-  type MetadataPreferences,
-  NOTIFICATION_EVENTS,
-  type NotificationEvent,
   PLAYER_KINDS,
   type PlayerKind,
   SUBTITLE_RETRY_DAYS,
   SUBTITLE_RETRY_INTERVALS,
   type SubtitlePreferences,
-  type WeeklyQuotas,
-} from './types'
+} from './types/library'
+import {
+  METADATA_LANGUAGES,
+  METADATA_REFRESH_INTERVALS,
+  type MetadataLanguage,
+  type MetadataPreferences,
+} from './types/metadata'
+import { NOTIFICATION_EVENTS, type NotificationEvent } from './types/notifications'
+import { HOSTED_FAILURES, HOSTED_REFUSALS, type HostedFailure, type HostedRefusal } from './types/platform'
+import type { WeeklyQuotas } from './types/requests'
 
 export const MAX_STREMIO_LIVE_STREAM_LIMIT = 20
 export const MAX_PAUSE_LIMIT_MINUTES = 24 * 60

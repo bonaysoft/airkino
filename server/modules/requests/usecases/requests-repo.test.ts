@@ -1,4 +1,5 @@
-import { albumKey, createMemoryLibraryCatalog, movieKey } from '@server/modules/library'
+import { albumKey, movieKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { describe, expect, it } from 'vitest'
 import { createMemoryRequestsRepo } from '../testing'
 

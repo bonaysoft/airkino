@@ -3,10 +3,11 @@ import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/err
 import type { DownloadRecord } from '@server/modules/acquisition'
 import { createMemorySiteSettings } from '@server/modules/platform'
 // A member's place in a held book is the shelf's, which lists the library's books with it.
-import { type ShelfDeps as Deps, getLibraryBook, listLibraryBooks, saveBookProgress } from '@server/modules/shelf'
+import { type ShelfDeps as Deps, getLibraryBook, listLibraryBooks } from '@server/modules/shelf'
+import { saveBookProgress } from '@server/modules/shelf/usecases/book-places'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { memoryMemberState } from '@server/test-support/memory-music'
-import type { BookDetails } from '@shared/types'
+import type { BookDetails } from '@shared/types/metadata'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { placeBookFile } from '../domain/book-file'
 import type { CatalogKey } from '../domain/item-keys'

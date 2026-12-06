@@ -1,6 +1,6 @@
 import { SEARCH_GROUPS, SEARCH_STREAM_TYPE } from '@shared/global-search'
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaSearchItem } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'

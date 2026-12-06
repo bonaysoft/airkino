@@ -1,10 +1,10 @@
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { titleCard } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { metadataPreferences } from '@server/test-support/site-settings'
-import type { MetadataLanguage } from '@shared/types'
+import type { MetadataLanguage } from '@shared/types/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import { videoSearchPlan } from './video-release-search'
 

@@ -1,4 +1,4 @@
-import type { PlaylistDetails, PlaylistEntry } from '@shared/types'
+import type { PlaylistDetails, PlaylistEntry } from '@shared/types/shelf'
 import { Ellipsis, GripVertical, LoaderCircle, Play, Shuffle, Star, Trash2, X } from 'lucide-react'
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

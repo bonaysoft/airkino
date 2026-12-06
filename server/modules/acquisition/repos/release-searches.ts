@@ -1,6 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { releaseSearches } from '@server/db/schema'
-import type { IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { and, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm'
 import type { ReleaseSearchesRepo, ReleaseSearchRecord } from '../ports'
 

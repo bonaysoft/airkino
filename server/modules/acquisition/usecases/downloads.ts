@@ -9,7 +9,7 @@ import {
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
-import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
 import { newDownloadRecord } from '../domain/download'
 import {
   type DownloadActor,

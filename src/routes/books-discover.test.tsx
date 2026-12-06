@@ -1,5 +1,6 @@
-import type { BookSearchItem, LibraryBook } from '@shared/types'
-import { BOOK_DISCOVER_SUBJECTS } from '@shared/types'
+import type { LibraryBook } from '@shared/types/library'
+import type { BookSearchItem } from '@shared/types/metadata'
+import { BOOK_DISCOVER_SUBJECTS } from '@shared/types/views'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'

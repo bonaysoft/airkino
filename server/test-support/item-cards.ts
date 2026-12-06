@@ -1,6 +1,6 @@
 import type { BookCardRecord, ItemCardsRepo, TitleCardRecord } from '@server/modules/library'
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaSearchItem } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
 
 /** A title's card as a test gives it: a list card, or the item's fields. */
 export type TitleCardSeed = Pick<MediaSearchItem, 'kind' | 'id' | 'title'> & Partial<MediaSearchItem>

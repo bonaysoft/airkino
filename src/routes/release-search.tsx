@@ -1,5 +1,6 @@
 import { bookKeyFromAddress } from '@shared/book-address'
-import type { DownloadSearchTarget, MediaKind } from '@shared/types'
+import type { DownloadSearchTarget } from '@shared/types/acquisition'
+import type { MediaKind } from '@shared/types/common'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Inbox, LoaderCircle, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import type { ReactNode } from 'react'

@@ -1,4 +1,4 @@
-import type { DownloaderJoinCode } from '@shared/types'
+import type { DownloaderJoinCode } from '@shared/types/acquisition'
 
 /** The download node's image (downloader/docker-compose.yml). */
 export const NODE_IMAGE = 'ghcr.io/bonaysoft/airkino-agent:latest'

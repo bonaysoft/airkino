@@ -4,7 +4,7 @@
 import type { Env } from '@server/env'
 import type { MusicPlatform } from '@server/modules/acquisition'
 import { openPublicMusicSession } from '@server/modules/acquisition'
-import type { ConnectorSummary, MusicProfileConnectorInput, MusicProfileSummary } from '@shared/types'
+import type { ConnectorSummary, MusicProfileConnectorInput, MusicProfileSummary } from '@shared/types/subscriptions'
 import { enqueueConnectorSync, toConnectorSummary } from './connectors'
 import type { Deps } from './deps'
 

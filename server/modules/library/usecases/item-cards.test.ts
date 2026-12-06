@@ -1,5 +1,6 @@
 import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
-import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryLeases } from '@server/modules/platform/testing'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'

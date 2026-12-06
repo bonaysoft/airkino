@@ -1,7 +1,7 @@
 import type { Env } from '@server/env'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import type { Deps } from '@server/modules/views/usecases/deps'
-import type { IndexerSearchItem, LocalDownload } from '@shared/types'
+import type { IndexerSearchItem, LocalDownload } from '@shared/types/acquisition'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { issueTorrentResourceRef } from '../usecases/download-resource-ref'

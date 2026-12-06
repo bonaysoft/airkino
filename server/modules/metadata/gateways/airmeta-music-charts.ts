@@ -1,4 +1,4 @@
-import type { MusicChartItem, ResourcePage } from '@shared/types'
+import type { MusicChartItem, ResourcePage } from '@shared/types/metadata'
 import {
   type ListenBrainzChartProvider,
   type MusicChartProvider,

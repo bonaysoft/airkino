@@ -1,4 +1,5 @@
-import { type AppPasswordsRepo, hashSecret, type MediaServerUser } from '@server/modules/identity'
+import { hashSecret, type MediaServerUser } from '@server/modules/identity'
+import type { AppPasswordsRepo } from '@server/modules/identity/ports'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { JellyfinGatewayDeps as Deps } from './jellyfin'

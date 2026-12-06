@@ -1,20 +1,12 @@
 import type { Env } from '@server/env'
 import { MetadataBusyError, ResourceConflictError, StaleWriteError } from '@server/kernel/errors'
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { metadataCooldownGate, whileMetadataIdle } from '@server/modules/metadata'
-import {
-  createMemoryJobQueue,
-  createMemoryJobsRepo,
-  createMemoryLeases,
-  createMemorySiteSettings,
-  enqueueJob,
-  type JobHandlers,
-  recoverJobs,
-  runJob,
-} from '@server/modules/platform'
+import { createMemorySiteSettings, enqueueJob, type JobHandlers, recoverJobs, runJob } from '@server/modules/platform'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
+import { createMemoryJobQueue, createMemoryJobsRepo, createMemoryLeases } from '@server/modules/platform/testing'
 import { memorySongAvailability, memorySongLists, memorySongs } from '@server/test-support/memory-music'
-import type { ConnectorPlaylist } from '@shared/types'
+import type { ConnectorPlaylist } from '@shared/types/subscriptions'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectorRecord } from '../ports'
 import {

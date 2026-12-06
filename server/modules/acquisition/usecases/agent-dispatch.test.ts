@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
-import type { HostedTaskState } from '@server/modules/platform'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import type { HostedTaskState } from '@server/modules/platform/ports'
 import { registrationWith } from '@server/test-support/site-settings'
 import { describe, expect, it, vi } from 'vitest'
 import type { DownloadRecord } from '../domain/download'

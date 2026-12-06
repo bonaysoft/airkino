@@ -1,5 +1,5 @@
 import { ResourceUpstreamError } from '@server/kernel/errors'
-import type { MediaExternalRating } from '@shared/types'
+import type { MediaExternalRating } from '@shared/types/metadata'
 import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'
 import type { AddonTarget, BangumiSubject, BangumiTarget, FanartTitle, MetadataAddonsProvider } from '../ports'

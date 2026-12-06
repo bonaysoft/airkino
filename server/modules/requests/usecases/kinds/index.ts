@@ -3,7 +3,7 @@
 
 import type { AcquisitionKind, VideoAcquisitionKind } from '@server/modules/acquisition'
 import type { BookLibraryKind, CatalogKey, LibraryKind, MusicLibraryKind } from '@server/modules/library'
-import type { RequestKind as RequestQuotaKind } from '@shared/types'
+import type { RequestKind as RequestQuotaKind } from '@shared/types/common'
 import type { RequestKind, RequestTarget } from './kind'
 
 export { createBookRequestKind, MISSING_FORMAT_SEARCH_MS } from './book'

@@ -20,7 +20,7 @@ import type {
   SubscriptionItemState,
   SubscriptionSource,
   SubscriptionSubject,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import { chooseImportRequests } from '../domain/imports'
 import type { DueSubscriptionRecord, SubscriptionItemRecord, SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'

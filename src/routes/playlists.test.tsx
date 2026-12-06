@@ -1,4 +1,4 @@
-import type { PlaylistDetails, PlaylistEntry, PlaylistSummary } from '@shared/types'
+import type { PlaylistDetails, PlaylistEntry, PlaylistSummary } from '@shared/types/shelf'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

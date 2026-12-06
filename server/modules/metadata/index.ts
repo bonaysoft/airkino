@@ -12,7 +12,26 @@ export {
 export { patchStringMap } from './domain/connection-patch'
 export { matchRecording, matchSourceSong, pickAlbum } from './domain/music-match'
 export { metadataRoutes } from './http/sources'
-export * from './ports'
+export {
+  type AddonTarget,
+  BookProviderError,
+  type ComposedBookResponses,
+  type ComposedMusicSearch,
+  type DoubanBookList,
+  type ListenBrainzChartProvider,
+  type MediaDetailsCoreFacts,
+  type Metadata,
+  type MetadataReadOptions,
+  type MusicChartQuery,
+  type MusicCountryChartQuery,
+  MusicProviderError,
+  type MusicSourceTargets,
+  type SourceTarget,
+  type SpotifyChartQuery,
+  type SubtitleSourceCredentials,
+  type SubtitleSourceRecord,
+  type TmdbTitleRef,
+} from './ports'
 export {
   ADDON_NAMES,
   addonRecords,
@@ -20,17 +39,13 @@ export {
   addonTarget,
   bangumiSource,
   enabledAddons,
-  enabledAddonTarget,
   isAirMetaAvailable,
-  isOn,
   type KeyedAddonId,
-  type KeylessAddonId,
-  METADATA_PROVIDER_SOURCES,
   servedByAirMeta,
 } from './usecases/addon-state'
-export { fanartTarget, listMetadataAddons, updateMetadataAddon } from './usecases/addons'
+export { fanartTarget } from './usecases/addons'
 export { getBookAuthor, listBookAuthorWorks } from './usecases/book-authors'
-export { bookImage, getBook, isbnKey, readBookPage, readComposedBook } from './usecases/books'
+export { getBook, isbnKey, readBookPage } from './usecases/books'
 export {
   holdMetadataCooldown,
   metadataCooldownGate,
@@ -39,12 +54,6 @@ export {
   whileMetadataIdle,
 } from './usecases/cooldown'
 export { getMusicArtistPage } from './usecases/music-artist'
-export { type MusicReadDeps, readMusicAlbum, readMusicRecording } from './usecases/music-details'
+export { readMusicAlbum, readMusicRecording } from './usecases/music-details'
 export { askOnce } from './usecases/musicbrainz-busy'
-export {
-  getAppRuntimeConfig,
-  type ReaderLanguage,
-  resolveMusicLanguage,
-  resolveMusicTargets,
-  resolveSourceTarget,
-} from './usecases/sources'
+export { getAppRuntimeConfig, type ReaderLanguage, resolveMusicTargets, resolveSourceTarget } from './usecases/sources'

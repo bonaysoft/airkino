@@ -1,4 +1,4 @@
-import type { SeasonAvailability, TitleAvailability } from '@shared/types'
+import type { SeasonAvailability, TitleAvailability } from '@shared/types/views'
 import { apiRequest, query } from './client'
 
 /** At most this many titles go in one availability call; longer lists are split. */

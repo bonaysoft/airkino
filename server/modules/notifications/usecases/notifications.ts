@@ -17,7 +17,7 @@ import {
   type NotificationRoutes,
   type NotificationTestResult,
   type NotificationWebhookSecret,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import {
   DEFAULT_CHANNEL_EVENTS,
   DEFAULT_REQUESTER_EVENTS,

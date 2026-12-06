@@ -12,7 +12,7 @@ import {
   type ProRequirement,
   usagePeriod,
 } from '@shared/editions'
-import { HOSTED_DOWNLOAD_SERVICE } from '@shared/types'
+import { HOSTED_DOWNLOAD_SERVICE } from '@shared/types/platform'
 import type { HostedUsageRecord, SiteSettings } from '../ports'
 
 /** What the edition rules read: the license last synced from the cloud. */

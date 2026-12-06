@@ -1,3 +1,4 @@
+import type { MetadataSample, MetadataSampleProvider } from '@shared/types/library'
 import type {
   AppRuntimeConfig,
   MediaSourceConnection,
@@ -8,9 +9,7 @@ import type {
   MetadataPreferences,
   MetadataPreferencesPatch,
   MetadataRefreshInterval,
-  MetadataSample,
-  MetadataSampleProvider,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Award,

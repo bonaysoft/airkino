@@ -1,4 +1,4 @@
-import type { IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { type IndexerGateway, IndexerSearchError, type IndexerSearchInput } from '../ports'
 import {
   applyProwlarrBaseUrl,

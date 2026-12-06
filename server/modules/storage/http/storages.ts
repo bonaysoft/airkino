@@ -8,7 +8,7 @@ import {
   requireMergePatch,
   setPageLinks,
 } from '@server/kernel/http'
-import type { StorageChoice, StorageSummary } from '@shared/types'
+import type { StorageChoice, StorageSummary } from '@shared/types/storage'
 import { type Context, Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'

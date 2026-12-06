@@ -8,7 +8,7 @@ import {
   type NotificationEvent,
   type NotificationLanguage,
   type NotificationWebhookSecret,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Bell, BellRing, Check, Copy, Eye, Link2, Mail, MessageSquare, MessagesSquare, Send } from 'lucide-react'
 import { type ReactNode, useState } from 'react'

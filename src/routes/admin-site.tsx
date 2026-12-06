@@ -1,5 +1,5 @@
 import type { EditionSummary, EditionUsageItem } from '@shared/editions'
-import type { InstanceSettings, InstanceSettingsPatch } from '@shared/platform'
+import type { InstanceSettings, InstanceSettingsPatch } from '@shared/types/platform'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { ArrowDown, ArrowUp, ArrowUpRight, Minus, Plus, Star } from 'lucide-react'

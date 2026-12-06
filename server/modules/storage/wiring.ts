@@ -4,7 +4,7 @@ import type { SecretSealer } from '@server/modules/platform'
 import { storageGateways } from './gateways/storages'
 import { createStoredFileAccessCache } from './gateways/stored-file-access-cache'
 import { storedFileProxy } from './gateways/stored-file-proxy'
-import type { Storage } from './index'
+import type { Storage } from './ports'
 import { createStoragesRepo } from './repos/storages'
 
 export { storageGateways } from './gateways/storages'

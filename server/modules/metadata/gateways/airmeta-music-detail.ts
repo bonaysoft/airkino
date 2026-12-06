@@ -1,5 +1,5 @@
 import { buildMusicBrainzMediaKey as key } from '@shared/media-key'
-import type { MusicMedium } from '@shared/types'
+import type { MusicMedium } from '@shared/types/metadata'
 import { z } from 'zod'
 import { type MusicDetailProvider, MusicProviderError } from '../ports'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'

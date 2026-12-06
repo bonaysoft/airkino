@@ -1,7 +1,7 @@
 import { problem } from '@server/kernel/http'
 import { credentialsSecret, respondWithStream, streamError } from '@server/modules/acquisition'
 import { InvalidStremioTicketError, playTicketSecret, verifyStremioTicket } from '@server/modules/library'
-import type { StremioAddonInstall } from '@shared/types'
+import type { StremioAddonInstall } from '@shared/types/views'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import { stremioManifest } from '../domain/stremio'
 import {

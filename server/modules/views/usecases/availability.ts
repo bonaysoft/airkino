@@ -28,7 +28,7 @@ import type {
   PlayableFile,
   SeasonAvailability,
   TitleAvailability,
-} from '@shared/types'
+} from '@shared/types/views'
 import type { Deps } from './deps'
 import { groupVersions, locationRank, readFileTech } from './media-version'
 

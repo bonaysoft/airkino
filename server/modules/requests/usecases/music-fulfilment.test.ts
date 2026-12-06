@@ -1,12 +1,7 @@
 import type { Env } from '@server/env'
-import {
-  type DownloadRecord,
-  type ImportedMusicTrack,
-  MusicResourceUnavailableError,
-  type MusicSourceRecord,
-  startSongFromSources,
-  startSourceSongDownload,
-} from '@server/modules/acquisition'
+import { type DownloadRecord, type ImportedMusicTrack, startSongFromSources } from '@server/modules/acquisition'
+import { MusicResourceUnavailableError, type MusicSourceRecord } from '@server/modules/acquisition/ports'
+import { startSourceSongDownload } from '@server/modules/acquisition/usecases/music-downloads'
 import type { SongInput } from '@server/modules/library'
 import { MusicProviderError } from '@server/modules/metadata'
 import type { RecordingCandidate } from '@server/modules/metadata/domain/music-match'

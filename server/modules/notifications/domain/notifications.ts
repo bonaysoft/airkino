@@ -7,7 +7,7 @@ import {
   type NotificationChannelKind,
   type NotificationEvent,
   type NotificationLanguage,
-} from '@shared/types'
+} from '@shared/types/notifications'
 
 /** New episodes of one season are gathered for this long and sent as one message. */
 export const NEW_EPISODE_WINDOW_MS = 60 * 60 * 1000

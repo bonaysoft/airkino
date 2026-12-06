@@ -1,4 +1,4 @@
-import type { RequestRelease, RequestSummary } from '@shared/types'
+import type { RequestRelease, RequestSummary } from '@shared/types/requests'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'

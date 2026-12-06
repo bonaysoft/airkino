@@ -1,4 +1,6 @@
-import type { LibraryTitleKind, LibraryTitleSort, MediaDiscoverInput, MediaKind } from '@shared/types'
+import type { MediaKind } from '@shared/types/common'
+import type { LibraryTitleKind, LibraryTitleSort } from '@shared/types/library'
+import type { MediaDiscoverInput } from '@shared/types/metadata'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   discoverMedia,

@@ -4,7 +4,7 @@ import type {
   AdminDownloadTaskDetails,
   AdminDownloadTaskWatch,
   DownloaderSummary,
-} from '@shared/types'
+} from '@shared/types/acquisition'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -4,7 +4,7 @@
 
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
-import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
+import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types/metadata'
 import { albumKey, albumTrackKey, artistKey, type ExternalId, PROVIDERS } from '../../domain/item-keys'
 import { type AlbumTrack, audioFormat, isAudioFile, placeAudioFile, readAudioResolution } from '../../domain/music-file'
 import type { CatalogNode, FilePlacement } from '../../ports'

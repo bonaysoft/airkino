@@ -1,4 +1,5 @@
-import type { ExternalSubtitle, PlaybackState } from '@shared/types'
+import type { ExternalSubtitle } from '@shared/types/library'
+import type { PlaybackState } from '@shared/types/shelf'
 import { useQueryClient } from '@tanstack/react-query'
 import { Container, createPlayer, Gesture, type MediaTextTrack, SeekIndicator, useActiveTextCues } from '@videojs/react'
 import { I18nProvider } from '@videojs/react/i18n'

@@ -1,4 +1,4 @@
-import type { MusicAlbumSearchItem, MusicArtistSearchItem, MusicSongSearchItem } from '@shared/types'
+import type { MusicAlbumSearchItem, MusicArtistSearchItem, MusicSongSearchItem } from '@shared/types/metadata'
 import { type MetadataReadOptions, MusicProviderError, type MusicSearchInput } from '../ports'
 import { AIRMETA_ORIGIN, throwIfMetadataBusy } from './metadata-cloud'
 

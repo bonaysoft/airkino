@@ -3,7 +3,7 @@
 // and quota, the way a list's `request` policy requests its titles. A song that is not matched is
 // never requested; it is requested at the check after it is matched.
 
-import type { MusicAutomaticRequestsResult } from '@shared/types'
+import type { MusicAutomaticRequestsResult } from '@shared/types/subscriptions'
 import type { SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
 import { checkSubscription } from './subscription-check'

@@ -1,4 +1,4 @@
-import { subscriptionRecord } from '@server/modules/subscriptions'
+import { subscriptionRecord } from '@server/modules/subscriptions/testing'
 import { describe, expect, it, vi } from 'vitest'
 import { readMusicPageState } from './composed-pages'
 import type { Deps } from './deps'

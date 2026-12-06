@@ -9,16 +9,15 @@ import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceConflictError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
 import { assertProFeature, isPro } from '@server/modules/platform'
-import {
-  SUBTITLE_SOURCE_IDS,
-  type SubtitleCoverage,
-  type SubtitleMissingItem,
-  type SubtitlePreferences,
-  type SubtitlePreferencesPatch,
-  type SubtitleSource,
-  type SubtitleSourceId,
-  type SubtitleSourcePatch,
-} from '@shared/types'
+import type {
+  SubtitleCoverage,
+  SubtitleMissingItem,
+  SubtitlePreferences,
+  SubtitlePreferencesPatch,
+  SubtitleSource,
+  SubtitleSourcePatch,
+} from '@shared/types/library'
+import { SUBTITLE_SOURCE_IDS, type SubtitleSourceId } from '@shared/types/metadata'
 import {
   applySyncFit,
   type Cue,

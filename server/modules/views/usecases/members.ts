@@ -3,13 +3,8 @@ import { changeMemberRole, type MemberRecord } from '@server/modules/identity'
 import { imageUrl } from '@server/modules/library'
 import { changeRequestPolicy, monthStart, type RequestPolicyPatch } from '@server/modules/requests'
 import type { RequestPolicy } from '@shared/settings'
-import {
-  type MemberDetail,
-  type MemberDevice,
-  type MemberSummary,
-  type MemberWatching,
-  NO_WEEKLY_QUOTAS,
-} from '@shared/types'
+import { NO_WEEKLY_QUOTAS } from '@shared/types/requests'
+import type { MemberDetail, MemberDevice, MemberSummary, MemberWatching } from '@shared/types/views'
 import type { Deps } from './deps'
 
 // Admin › Users shows each member (identity) beside their request policy and requests (requests)

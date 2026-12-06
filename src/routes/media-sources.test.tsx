@@ -1,14 +1,11 @@
 import type {
-  AppRuntimeConfig,
-  MediaSourceSummary,
-  MetadataAddon,
-  MetadataPreferences,
   MetadataSample,
   SubtitleCoverage,
   SubtitleMissingItem,
   SubtitlePreferences,
   SubtitleSource,
-} from '@shared/types'
+} from '@shared/types/library'
+import type { AppRuntimeConfig, MediaSourceSummary, MetadataAddon, MetadataPreferences } from '@shared/types/metadata'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

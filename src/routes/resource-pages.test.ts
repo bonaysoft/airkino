@@ -1,4 +1,4 @@
-import type { BookDetails, MediaDetails } from '@shared/types'
+import type { BookDetails, MediaDetails } from '@shared/types/metadata'
 import { describe, expect, it } from 'vitest'
 import { getBookReleaseSearchInput, getMediaReleaseSearchInput } from '@/lib/release-search-context'
 

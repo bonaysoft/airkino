@@ -1,6 +1,6 @@
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { CloudRegistration, SiteSettingValues } from '@shared/settings'
-import type { MetadataPreferences } from '@shared/types'
+import type { MetadataPreferences } from '@shared/types/metadata'
 
 /** A registration whose last sync returned `license`. */
 export function registrationWith(

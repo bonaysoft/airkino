@@ -13,7 +13,7 @@ import type {
   MusicSourcePlatformSummary,
   MusicSourceStatus,
   MusicSourceSummary,
-} from '@shared/types'
+} from '@shared/types/acquisition'
 import type {
   ConnectedMusicAccount,
   MusicPlatform,

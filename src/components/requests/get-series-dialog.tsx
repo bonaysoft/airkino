@@ -1,5 +1,7 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { MediaSeasonSummary, OwnWeeklyQuota, RequestKind } from '@shared/types'
+import type { RequestKind } from '@shared/types/common'
+import type { MediaSeasonSummary } from '@shared/types/metadata'
+import type { OwnWeeklyQuota } from '@shared/types/requests'
 import { Check, CircleAlert, CircleCheck, Clock3, Download } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'

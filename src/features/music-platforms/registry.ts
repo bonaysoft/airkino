@@ -1,4 +1,4 @@
-import type { ConnectorSummary } from '@shared/types'
+import type { ConnectorSummary } from '@shared/types/subscriptions'
 import { type LucideIcon, Music2 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { NeteaseConnectorDialog } from './netease'

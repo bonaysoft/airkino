@@ -2,7 +2,7 @@
 
 import { imageUrl, titleCards } from '@server/modules/library'
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { ContinueWatching, ContinueWatchingItem } from '@shared/types'
+import type { ContinueWatching, ContinueWatchingItem } from '@shared/types/shelf'
 import { isResumable, TICKS_PER_SECOND } from '../domain/play-state'
 import type { InProgressRecord } from '../ports'
 import type { ShelfDeps } from './deps'

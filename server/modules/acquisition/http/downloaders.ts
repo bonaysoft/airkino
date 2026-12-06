@@ -7,7 +7,7 @@ import {
   requireAdminMiddleware,
   requireMergePatch,
 } from '@server/kernel/http'
-import { ADMIN_DOWNLOADER_KINDS } from '@shared/types'
+import { ADMIN_DOWNLOADER_KINDS } from '@shared/types/acquisition'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { InvalidNodeProofError } from '../ports'

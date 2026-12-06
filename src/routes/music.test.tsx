@@ -1,13 +1,8 @@
-import type {
-  LibraryAlbum,
-  LibraryArtist,
-  LibraryTrack,
-  MusicCollectionDetails,
-  MusicCollectionSummary,
-  MusicLibraryTrack,
-  RequestSummary,
-  Subscription,
-} from '@shared/types'
+import type { LibraryAlbum, LibraryArtist, LibraryTrack } from '@shared/types/library'
+import type { RequestSummary } from '@shared/types/requests'
+import type { MusicCollectionSummary, MusicLibraryTrack } from '@shared/types/shelf'
+import type { Subscription } from '@shared/types/subscriptions'
+import type { MusicCollectionDetails } from '@shared/types/views'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

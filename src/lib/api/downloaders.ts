@@ -1,13 +1,13 @@
 import type { DownloaderOrder } from '@shared/downloader-order'
 import type {
-  ConnectionPatch,
   DownloaderChoice,
   DownloaderDetails,
   DownloaderHealth,
   DownloaderInput,
   DownloaderJoinCode,
   DownloaderSummary,
-} from '@shared/types'
+} from '@shared/types/acquisition'
+import type { ConnectionPatch } from '@shared/types/common'
 import { apiRequest, jsonBody, mergePatch } from './client'
 
 /** Administrators only: the full shared downloaders. */

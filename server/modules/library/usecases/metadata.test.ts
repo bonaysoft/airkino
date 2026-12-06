@@ -1,18 +1,16 @@
 import { MetadataBusyError } from '@server/kernel/errors'
-import { createMemoryUserSettings } from '@server/modules/identity'
-import {
-  listMetadataAddons,
-  type MetadataAddonRecord,
-  type SourceTarget,
-  updateMetadataAddon,
-} from '@server/modules/metadata'
-import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import type { SourceTarget } from '@server/modules/metadata'
+import type { MetadataAddonRecord } from '@server/modules/metadata/ports'
+import { listMetadataAddons, updateMetadataAddon } from '@server/modules/metadata/usecases/addons'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryLeases } from '@server/modules/platform/testing'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { bookWork } from '@server/test-support/composed-books'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { metadataPreferences } from '@server/test-support/site-settings'
-import type { MediaDetails, MediaSeasonDetails, MetadataPreferences } from '@shared/types'
+import type { MediaDetails, MediaSeasonDetails, MetadataPreferences } from '@shared/types/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import { type CatalogKey, episodeKey, movieKey, seriesKey } from '../domain/item-keys'
 import type { CatalogCard, CatalogNode, DueItem } from '../ports'

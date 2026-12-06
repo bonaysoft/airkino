@@ -1,17 +1,14 @@
+import type { MediaDetails, MediaEpisode, MediaSeasonDetails, MediaSeasonSummary } from '@shared/types/metadata'
+import type { RequestSummary } from '@shared/types/requests'
+import type { SeriesPlayback } from '@shared/types/shelf'
+import type { Subscription } from '@shared/types/subscriptions'
 import type {
-  MediaDetails,
-  MediaEpisode,
   MediaExtras,
   MediaFileTech,
-  MediaSeasonDetails,
-  MediaSeasonSummary,
   MediaVersion,
-  RequestSummary,
   SeasonAvailability,
-  SeriesPlayback,
-  Subscription,
   TitleAvailability,
-} from '@shared/types'
+} from '@shared/types/views'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'

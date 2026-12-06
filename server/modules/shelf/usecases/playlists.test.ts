@@ -1,6 +1,6 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { CatalogEntry } from '@server/modules/library'
-import type { PlaylistTitle } from '@shared/types'
+import type { PlaylistTitle } from '@shared/types/shelf'
 import { describe, expect, it, vi } from 'vitest'
 import type { PlaylistEntryRecord, PlaylistRecord } from '../ports'
 import type { ShelfDeps as Deps } from './deps'

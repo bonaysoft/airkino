@@ -1,4 +1,4 @@
-import type { DownloadFile } from '@shared/types'
+import type { DownloadFile } from '@shared/types/acquisition'
 import { LoaderCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { VideoPlayer } from '@/components/player/video-player'

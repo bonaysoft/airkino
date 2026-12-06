@@ -1,12 +1,12 @@
-import { removeFavoriteSong, setFavoriteSong, songItem } from '@server/modules/shelf'
+import { removeFavoriteSong, setFavoriteSong, songItem } from '@server/modules/shelf/usecases/song-lists'
 import {
   connectorRecord,
   createMemoryConnectorsRepo,
   createMemorySubscriptionsRepo,
   subscriptionRecord,
-} from '@server/modules/subscriptions'
+} from '@server/modules/subscriptions/testing'
 import { memorySongAvailability, memorySongLists, memorySongs } from '@server/test-support/memory-music'
-import type { MusicFavoriteTrackInput } from '@shared/types'
+import type { MusicFavoriteTrackInput } from '@shared/types/shelf'
 import { describe, expect, it, vi } from 'vitest'
 import {
   getFavoriteSongs,

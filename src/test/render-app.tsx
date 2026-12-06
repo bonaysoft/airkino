@@ -1,4 +1,4 @@
-import type { TitleAvailability } from '@shared/types'
+import type { TitleAvailability } from '@shared/types/views'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import { HttpHandler, HttpResponse, http } from 'msw'

@@ -1,4 +1,4 @@
-import type { Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types'
+import type { Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types/subscriptions'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { changeSubscription, followSubject, listSubscriptions, markSubscriptionSeen, unfollowSubject } from '@/lib/api'

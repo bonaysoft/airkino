@@ -1,5 +1,5 @@
-import type { AppPasswordKind } from '@shared/identity'
 import type { UserSettingKey, UserSettingValues } from '@shared/settings'
+import type { AppPasswordKind } from '@shared/types/identity'
 
 export interface AuthenticatedUser {
   id: string

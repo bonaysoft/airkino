@@ -1,5 +1,5 @@
 import type { DownloadTaskGroup } from '@shared/download-task-groups'
-import type { AdminDownloadTaskDetails, AdminDownloadTaskPage } from '@shared/types'
+import type { AdminDownloadTaskDetails, AdminDownloadTaskPage } from '@shared/types/acquisition'
 import { apiRequest, query } from './client'
 
 export interface NodeTaskFilter {

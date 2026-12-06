@@ -1,4 +1,4 @@
-import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types'
+import type { DownloadUploadPartGrant, StorageScanFileMedia } from '@shared/types/storage'
 import type { StorageConfig, StorageGateway } from '../ports'
 import { baseName, joinPath, trimPath, walkFolders } from './folder-walk'
 

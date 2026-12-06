@@ -1,4 +1,4 @@
-import type { MetadataLanguage } from '@shared/types'
+import type { MetadataLanguage } from '@shared/types/metadata'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Captions, Globe, KeyRound, LogOut, MonitorSmartphone, Plus, SunMoon, Trash2, UserRound } from 'lucide-react'

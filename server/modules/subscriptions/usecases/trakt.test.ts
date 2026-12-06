@@ -1,7 +1,8 @@
 import type { Env } from '@server/env'
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { createMemoryJobsRepo, createMemorySiteSettings } from '@server/modules/platform'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
+import { createMemoryJobsRepo } from '@server/modules/platform/testing'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   ConnectorLoginAttemptRecord,

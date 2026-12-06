@@ -2,7 +2,8 @@
 // keeping only the asked-for format, and the indexers are searched by title and author.
 
 import { type BookLibraryKind, bookCard, bookKey, downloadBookFormat } from '@server/modules/library'
-import type { BookDetails, BookFormat } from '@shared/types'
+import type { BookFormat } from '@shared/types/library'
+import type { BookDetails } from '@shared/types/metadata'
 import type { AcquisitionKind } from './kind'
 
 export function createBookAcquisitionKind(library: BookLibraryKind): AcquisitionKind {

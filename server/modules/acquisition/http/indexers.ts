@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { idParamsSchema, requireMergePatch } from '@server/kernel/http'
-import { INDEXER_KINDS, INDEXER_MEDIA_KINDS } from '@shared/types'
+import { INDEXER_KINDS, INDEXER_MEDIA_KINDS } from '@shared/types/acquisition'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {

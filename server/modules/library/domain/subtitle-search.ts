@@ -3,7 +3,7 @@
  * its timings to the version in the library, and when to look again.
  */
 
-import type { SubtitleLanguage, SubtitlePreferences } from '@shared/types'
+import type { SubtitleLanguage, SubtitlePreferences } from '@shared/types/library'
 
 // ─── Cues ───────────────────────────────────────────────────────────────────
 

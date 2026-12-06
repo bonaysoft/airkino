@@ -1,13 +1,7 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { metadataCooldownGate, noteMetadataBusy } from '@server/modules/metadata'
-import {
-  createEvents,
-  createMemoryJobQueue,
-  createMemoryJobsRepo,
-  createMemoryLeases,
-  createMemorySiteSettings,
-  on,
-} from '@server/modules/platform'
+import { createEvents, createMemorySiteSettings, on } from '@server/modules/platform'
+import { createMemoryJobQueue, createMemoryJobsRepo, createMemoryLeases } from '@server/modules/platform/testing'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { downloadArchived } from './download-events'

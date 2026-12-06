@@ -28,7 +28,8 @@ import {
   releaseMagnet,
   summarizeRejections,
 } from '@shared/fulfilment-rules'
-import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
+import type { IndexerMediaKind, IndexerSearchItem } from '@shared/types/acquisition'
+import type { FulfilmentMessage } from '@shared/types/requests'
 import type { RequestRecord } from '../ports'
 import type { Deps } from './deps'
 import { type Found, type FulfilmentOutcome, type FulfilmentRun, kindOfRequest, type RequestView } from './kinds'

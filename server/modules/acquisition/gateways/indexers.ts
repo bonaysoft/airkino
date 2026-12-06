@@ -1,4 +1,4 @@
-import type { IndexerKind } from '@shared/types'
+import type { IndexerKind } from '@shared/types/acquisition'
 import type { IndexerGateway } from '../ports'
 import { knabenIndexerGateway } from './knaben'
 import { prowlarrIndexerGateway } from './prowlarr'

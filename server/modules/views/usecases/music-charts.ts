@@ -5,7 +5,7 @@ import {
   MusicProviderError,
   type SpotifyChartQuery,
 } from '@server/modules/metadata'
-import type { MusicChartItem, ResourcePage } from '@shared/types'
+import type { MusicChartItem, ResourcePage } from '@shared/types/metadata'
 import type { Deps } from './deps'
 
 type ChartDeps = Pick<Deps, 'musicCharts' | 'musicCountryCharts' | 'spotifyCharts' | 'listenBrainzCharts'>

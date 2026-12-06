@@ -4,29 +4,14 @@ import { createDeps } from '@server/composition'
 import { jobHandlers } from '@server/job-handlers'
 import { refileUnfiledUploads } from '@server/modules/acquisition'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
-import {
-  albumKey,
-  albumTrackKey,
-  artistKey,
-  bookKey,
-  type CatalogKey,
-  movieKey,
-  searchSubtitles,
-} from '@server/modules/library'
+import { albumKey, artistKey, bookKey, type CatalogKey, movieKey, searchSubtitles } from '@server/modules/library'
+import { albumTrackKey } from '@server/modules/library/domain/item-keys'
 import { runJob } from '@server/modules/platform'
 import { reconcileCollections } from '@server/modules/shelf'
 import worker from '@server/worker'
-import type { CreatedAppPassword } from '@shared/identity'
-import type {
-  CollectionDetails,
-  Collections,
-  PlaylistDetails,
-  Playlists,
-  StorageScan,
-  StorageScanFile,
-  StorageScanFileCandidate,
-  StorageUsageReport,
-} from '@shared/types'
+import type { CreatedAppPassword } from '@shared/types/identity'
+import type { StorageScan, StorageScanFile, StorageScanFileCandidate, StorageUsageReport } from '@shared/types/library'
+import type { CollectionDetails, Collections, PlaylistDetails, Playlists } from '@shared/types/shelf'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileObject, fileVideo, testLibrary, testShelf } from './library-fixtures'
 import { connectNode } from './node-session'

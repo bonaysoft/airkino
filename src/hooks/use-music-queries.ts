@@ -1,12 +1,7 @@
-import type {
-  LibraryTrack,
-  MusicAlbumDetails,
-  MusicFavoriteTrackInput,
-  MusicIdSource,
-  MusicIdType,
-  MusicPageState,
-  MusicReleaseKind,
-} from '@shared/types'
+import type { LibraryTrack } from '@shared/types/library'
+import type { MusicAlbumDetails, MusicIdSource, MusicIdType } from '@shared/types/metadata'
+import type { MusicFavoriteTrackInput, MusicReleaseKind } from '@shared/types/shelf'
+import type { MusicPageState } from '@shared/types/views'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'

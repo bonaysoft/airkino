@@ -1,4 +1,4 @@
-import type { InterfaceLanguagePreference } from '@shared/identity'
+import type { InterfaceLanguagePreference } from '@shared/types/identity'
 import type { UserSettings } from '../ports'
 
 type AccountDeps = { userSettings: UserSettings }

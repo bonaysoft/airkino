@@ -1,4 +1,5 @@
-import type { LibraryTrack, MusicArtistTopTrack } from '@shared/types'
+import type { LibraryTrack } from '@shared/types/library'
+import type { MusicArtistTopTrack } from '@shared/types/metadata'
 import { Play } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'

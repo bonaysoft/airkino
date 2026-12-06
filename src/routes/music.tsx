@@ -1,4 +1,4 @@
-import type { LibraryAlbum, LibraryTrack } from '@shared/types'
+import type { LibraryAlbum, LibraryTrack } from '@shared/types/library'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'

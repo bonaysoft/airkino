@@ -3,20 +3,18 @@
 
 import type { SubtitleSourceCredentials } from '@server/modules/metadata'
 import type {
-  BookAuthorRef,
   BookFormat,
-  CalendarMovieRelease,
   MediaFileMediaType,
   MediaFileQuality,
   StorageScanCollectionType,
   StorageScanFileGuess,
   StorageScanFileMatch,
-  StorageScanFileMedia,
   StorageScanFileStatus,
   SubtitleLanguage,
   SubtitleMissingItem,
-  SubtitleSourceId,
-} from '@shared/types'
+} from '@shared/types/library'
+import type { BookAuthorRef, CalendarMovieRelease, SubtitleSourceId } from '@shared/types/metadata'
+import type { StorageScanFileMedia } from '@shared/types/storage'
 import type { CatalogItemType, CatalogKey, ExternalId } from './domain/item-keys'
 import type { AlbumTrack } from './domain/music-file'
 import type { SubtitleCandidateInfo } from './domain/subtitle-search'

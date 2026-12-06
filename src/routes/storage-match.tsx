@@ -1,11 +1,6 @@
-import type {
-  MediaSearchItem,
-  StorageScanFile,
-  StorageScanFileCandidate,
-  StorageScanFileMatch,
-  StorageScanFileMedia,
-  StorageSummary,
-} from '@shared/types'
+import type { StorageScanFile, StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types/library'
+import type { MediaSearchItem } from '@shared/types/metadata'
+import type { StorageScanFileMedia, StorageSummary } from '@shared/types/storage'
 import { LoaderCircle } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'

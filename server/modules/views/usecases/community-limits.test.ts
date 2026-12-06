@@ -1,6 +1,8 @@
-import { createDownloader, createIndexer, meterHostedTraffic, updateIndexer } from '@server/modules/acquisition'
-import { createMemoryUserSettings } from '@server/modules/identity'
-import { updateSubtitlePreferences } from '@server/modules/library'
+import { meterHostedTraffic } from '@server/modules/acquisition'
+import { createDownloader } from '@server/modules/acquisition/usecases/downloaders'
+import { createIndexer, updateIndexer } from '@server/modules/acquisition/usecases/indexers'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { updateSubtitlePreferences } from '@server/modules/library/usecases/subtitles'
 import {
   assertProFeature,
   assertWithinLimit,
@@ -9,12 +11,12 @@ import {
   ProRequiredError,
 } from '@server/modules/platform'
 import { getFulfilmentRules, saveFulfilmentRules } from '@server/modules/requests/usecases/request-fulfilment'
-import { createStorage } from '@server/modules/storage'
+import { createStorage } from '@server/modules/storage/usecases/storages'
 import { addImportList } from '@server/modules/subscriptions/usecases/import-lists'
 import type { EditionLimit } from '@shared/editions'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
-import type { HostedRefusal } from '@shared/types'
-import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
+import type { HostedRefusal } from '@shared/types/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { getEditionSummary } from './edition'

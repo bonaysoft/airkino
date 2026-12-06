@@ -1,19 +1,20 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { downloadArchived, downloadCompleted, downloadFailed } from '@server/modules/acquisition'
 import { memberRemoved } from '@server/modules/identity'
-import { createMemoryLibraryCatalog, fileFiled } from '@server/modules/library'
+import { fileFiled } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { notify } from '@server/modules/notifications'
 import {
   createEvents,
-  createMemoryJobQueue,
-  createMemoryJobsRepo,
   createMemorySiteSettings,
   encryptConnectorPayload,
   eventDeliveryHandler,
   type Job,
   licenseSynced,
 } from '@server/modules/platform'
-import { createMemoryRequestsRepo, requestedItem, requestWithdrawn } from '@server/modules/requests'
+import { createMemoryJobQueue, createMemoryJobsRepo } from '@server/modules/platform/testing'
+import { requestedItem, requestWithdrawn } from '@server/modules/requests'
+import { createMemoryRequestsRepo } from '@server/modules/requests/testing'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
 import { type AppDeps, eventSubscribers } from './composition'

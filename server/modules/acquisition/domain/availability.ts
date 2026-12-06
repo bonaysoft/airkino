@@ -8,7 +8,9 @@
 
 import { readEpisode } from '@server/kernel/domain/media-file'
 import { releaseSeasons } from '@shared/release-season'
-import type { AvailabilityState, DownloadTaskStatus, MediaFileQuality, RequestStatus } from '@shared/types'
+import type { AvailabilityState, DownloadTaskStatus } from '@shared/types/acquisition'
+import type { MediaFileQuality } from '@shared/types/library'
+import type { RequestStatus } from '@shared/types/requests'
 import { isVideoFile } from './download-stream'
 
 /** Statuses of a download that is still bringing its title: not finished, failed or being canceled. */

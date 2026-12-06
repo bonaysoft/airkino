@@ -1,6 +1,6 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform'
-import type { StorageCredentialsInput } from '@shared/types'
+import type { StorageCredentialsInput } from '@shared/types/storage'
 import type { StorageDeps } from '../ports'
 import { type StorageSession, ZpanGrantError, type ZpanOAuth, type ZpanOAuthClient } from '../ports'
 

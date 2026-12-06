@@ -6,7 +6,7 @@
 
 import type { Env } from '@server/env'
 import type { DownloaderOrder } from '@shared/downloader-order'
-import { HOSTED_DOWNLOADER_KIND, NODE_DOWNLOADER_KINDS } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND, NODE_DOWNLOADER_KINDS } from '@shared/types/acquisition'
 import type { DownloaderRecord, DownloadRecord } from '../ports'
 import { startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
 import type { Deps } from './deps'

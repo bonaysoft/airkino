@@ -4,7 +4,7 @@ import type {
   AdminDownloadTaskPage,
   DownloaderJoinCode,
   DownloaderSummary,
-} from '@shared/types'
+} from '@shared/types/acquisition'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'

@@ -6,32 +6,23 @@
 
 export {
   albumKey,
-  albumTrackKey,
   artistKey,
   authorKey,
-  BOOK_ITEM_PROVIDERS,
   bookKey,
-  bookOfExternalId,
   type CatalogItemType,
   type CatalogKey,
-  catalogKeyOf,
-  type ExternalId,
   episodeKey,
   MARKED_WORK_TYPES,
   type MarkedWorkType,
-  mediaKeyOfIds,
   movieKey,
   PROVIDERS,
   seriesKey,
-  songAlbumKey,
-  songKey,
   WORK_KEY_PROVIDERS,
   workMediaKey,
 } from './domain/item-keys'
 export { type LibraryResourceIdentity, toLibraryResource } from './domain/library-resource'
 export { isAnimation } from './domain/library-title'
 export { bookLibraryLinks } from './http/book-library'
-export type { LibraryEnv } from './http/env'
 export { playTicketSecret } from './http/media-files'
 export { musicLibraryLinks } from './http/music-library'
 export {
@@ -47,30 +38,47 @@ export {
 } from './http/routes'
 export { libraryFileId } from './http/schemas'
 export { storageScanRoutes } from './http/storage-scans'
-export type * from './ports'
-export { SubtitleQuotaError } from './ports'
-export { createMemoryLibraryCatalog, type MemoryLibraryCatalog } from './testing'
-export {
-  type BookLibraryLinks,
-  type BookPlaces,
-  bookFormatItem,
-  getHeldBook,
-  listHeldBooks,
-  toProgress,
-} from './usecases/book-files'
-export type { LibraryDeps, LibraryMediaKinds } from './usecases/deps'
-export { type FilingDeps, fileStoredObject, type StorageScanDeps } from './usecases/files'
+export type {
+  BookCardRecord,
+  BookPlace,
+  CardDetails,
+  CatalogCard,
+  CatalogEntries,
+  CatalogEntry,
+  CatalogItemView,
+  CatalogNode,
+  FilePlacement,
+  ItemCardsRepo,
+  Library,
+  LibraryCatalog,
+  LibraryCollection,
+  LibraryFileRecord,
+  MediaFileRecord,
+  MediaFilesRepo,
+  MediaSegment,
+  SongInput,
+  SongRecord,
+  SongsRepo,
+  TitleCardRecord,
+  UnreferencedItem,
+} from './ports'
+export type { MemoryLibraryCatalog } from './testing'
+export { type BookLibraryLinks, bookFormatItem, getHeldBook, listHeldBooks, toProgress } from './usecases/book-files'
+export type { LibraryDeps } from './usecases/deps'
 export {
   describeTitleSoon,
   followedSeriesItem,
   followSeries,
   listUnneededWorks,
-  refreshItemCards,
   refreshTitleSoon,
   removeWorks,
 } from './usecases/item-refresh'
-export * from './usecases/kinds'
-export { fileArchivedFile, fileDownloadedFile, fileFiled, storedFilePlayback } from './usecases/library-files'
+export { kindOfItem } from './usecases/kinds'
+export { type BookLibraryKind, bookCard, createBookLibraryKind, downloadBookFormat } from './usecases/kinds/book'
+export type { ItemOfOptions, LibraryKind, LibraryKindDeps, LibraryKindReads } from './usecases/kinds/kind'
+export { completeAlbumCover, createMusicLibraryKind, isAlbumKey, type MusicLibraryKind } from './usecases/kinds/music'
+export { describeSeason, seasonKey, videoLibraryKind } from './usecases/kinds/video'
+export { fileDownloadedFile, fileFiled } from './usecases/library-files'
 export { enrichMediaExtras, refreshLibraryMetadata } from './usecases/metadata'
 export { claimMetadataRead } from './usecases/metadata-read-lease'
 export {
@@ -80,7 +88,7 @@ export {
   listLibraryTracks,
   type MusicLibraryLinks,
 } from './usecases/music-files'
-export { runStorageScanJob, type StorageScanRecord } from './usecases/storage-scans'
+export { runStorageScanJob } from './usecases/storage-scans'
 export { storageUsage } from './usecases/storage-usage'
 export {
   deriveStremioToken,
@@ -90,5 +98,5 @@ export {
   type PlayTicket,
   verifyStremioTicket,
 } from './usecases/stremio-ticket'
-export { searchSubtitles, updateSubtitlePreferences } from './usecases/subtitles'
-export { imageUrl, mediaCard, type TitleRef, titleCard, titleCards } from './usecases/title-cards'
+export { searchSubtitles } from './usecases/subtitles'
+export { imageUrl, mediaCard, titleCard, titleCards } from './usecases/title-cards'

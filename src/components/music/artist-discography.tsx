@@ -1,5 +1,7 @@
 import { ARTIST_RELEASE_KINDS, type ArtistReleaseKind } from '@shared/music-releases'
-import type { LibraryTrack, MusicAlbumDetails, RequestSummary } from '@shared/types'
+import type { LibraryTrack } from '@shared/types/library'
+import type { MusicAlbumDetails } from '@shared/types/metadata'
+import type { RequestSummary } from '@shared/types/requests'
 import { Check, ChevronRight, Disc3, Heart, LayoutGrid, List, Play, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'

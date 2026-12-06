@@ -1,5 +1,10 @@
 import { ResourceConflictError } from '@server/kernel/errors'
-import { METADATA_ADDON_IDS, type MetadataAddon, type MetadataAddonId, type MetadataAddonPatch } from '@shared/types'
+import {
+  METADATA_ADDON_IDS,
+  type MetadataAddon,
+  type MetadataAddonId,
+  type MetadataAddonPatch,
+} from '@shared/types/metadata'
 import type { AddonTarget, Metadata } from '../ports'
 import {
   ADDON_NAMES,

@@ -7,7 +7,7 @@ import type {
   NotificationRoutes,
   NotificationTestResult,
   NotificationWebhookSecret,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import { apiRequest, jsonBody, mergePatch } from './client'
 
 export async function listNotificationChannels() {

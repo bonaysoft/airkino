@@ -1,10 +1,5 @@
-import {
-  type MemberDetail,
-  type MemberDevice,
-  type MemberSummary,
-  type MemberWatching,
-  REQUEST_KINDS,
-} from '@shared/types'
+import { REQUEST_KINDS } from '@shared/types/common'
+import type { MemberDetail, MemberDevice, MemberSummary, MemberWatching } from '@shared/types/views'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Plus } from 'lucide-react'

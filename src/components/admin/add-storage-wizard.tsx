@@ -1,4 +1,4 @@
-import type { StorageHealth, StorageSummary } from '@shared/types'
+import type { StorageHealth, StorageSummary } from '@shared/types/storage'
 import {
   Check,
   ChevronDown,

@@ -2,7 +2,6 @@ import { StaleWriteError } from '@server/kernel/errors'
 import { patchStringMap } from '@server/modules/metadata'
 import { assertWithinLimit } from '@server/modules/platform'
 import type {
-  ConnectionPatch,
   IndexerActivity,
   IndexerDetails,
   IndexerHealth,
@@ -10,7 +9,8 @@ import type {
   IndexerMediaKind,
   IndexerSearchItem,
   IndexerSummary,
-} from '@shared/types'
+} from '@shared/types/acquisition'
+import type { ConnectionPatch } from '@shared/types/common'
 import {
   type FulfilmentSearchOutcome,
   IndexerNotConfiguredError,

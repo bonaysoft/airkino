@@ -1,4 +1,4 @@
-import { BOOK_ANNOTATION_COLORS, type BookAnnotation, type BookAnnotationColor } from '@shared/types'
+import { BOOK_ANNOTATION_COLORS, type BookAnnotation, type BookAnnotationColor } from '@shared/types/shelf'
 import { Copy, NotebookPen, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -1,4 +1,4 @@
-import type { PlaylistEntry } from '@shared/types'
+import type { PlaylistEntry } from '@shared/types/shelf'
 import { afterEach, describe, expect, it } from 'vitest'
 import { entryWatchPath, nextInQueue, queueItems, startQueue } from './play-queue'
 

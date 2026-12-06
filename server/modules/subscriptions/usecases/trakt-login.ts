@@ -10,7 +10,8 @@ import {
   encryptConnectorPayload,
   validateConnectorCredentialsSecret,
 } from '@server/modules/platform'
-import type { ConnectorAuthChallenge, TraktDeviceLogin } from '@shared/types'
+import type { ConnectorAuthChallenge } from '@shared/types/acquisition'
+import type { TraktDeviceLogin } from '@shared/types/subscriptions'
 import type { ConnectorLoginAttemptRecord } from '../ports'
 import { connectorPolicy, enqueueConnectorSync, toConnectorSummary } from './connectors'
 import type { Deps } from './deps'

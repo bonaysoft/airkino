@@ -7,12 +7,9 @@ import type { MediaSchedule } from '@server/modules/metadata'
 import { addonSources, noteMetadataBusy, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
-import {
-  AIRING_SERIES_STATUSES,
-  type MediaDetails,
-  type MediaSeasonDetails,
-  type StorageScanFileMedia,
-} from '@shared/types'
+import { AIRING_SERIES_STATUSES } from '@shared/types/library'
+import type { MediaDetails, MediaSeasonDetails } from '@shared/types/metadata'
+import type { StorageScanFileMedia } from '@shared/types/storage'
 import { type CatalogKey, type ExternalId, episodeKey, movieKey, PROVIDERS, seriesKey } from '../../domain/item-keys'
 import { rankScanCandidates } from '../../domain/scan-match'
 import type { CardDetails, CatalogCard, CatalogNode, FileMediaInfo, FilePlacement } from '../../ports'

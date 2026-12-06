@@ -5,52 +5,52 @@ Cloudflare Workers (serving the React SPA as static assets) + D1.
 
 ## Architecture (the `hono-cf-clean-arch` skill is the full spec)
 
-The server is cut into modules ([ADR 0024](docs/adr/0024-one-catalog-and-modules.md)),
-enforced by `.dependency-cruiser.cjs` (`pnpm lint:arch`). Each `server/modules/<module>/`
-holds its own `domain/` (pure rules), `usecases/` (over its `ports.ts`, taking `deps`
-first, typed in `usecases/deps.ts`), `repos/` (the only place drizzle and the schema are
-touched), `gateways/` and `providers/` (the only place `fetch` is called) and `http/`
-(Hono routes and zod validation, mounted as sub-apps from `http/routes.ts`).
+The server is cut twice and no further
+([ADR 0025](docs/adr/0025-modules-call-down-and-publish-up.md)): into modules, each one
+independent piece of the business, and inside each module into layers. A
+`server/modules/<module>/` holds `domain/` (pure rules), `usecases/` (over its `ports.ts`,
+taking `deps` first, typed in `usecases/deps.ts`), `repos/` (the only place drizzle and the
+schema are touched), `gateways/` and `providers/` (the only place `fetch` is called) and
+`http/` (Hono routes and zod validation, mounted from `http/routes.ts`).
 
-A module imports only the modules `USES` in `.dependency-cruiser.cjs` names for it
-([ADR 0025](docs/adr/0025-modules-call-down-and-publish-up.md)), through their `index.ts`, and
-tells the others by publishing an event (`deps.events.publish`) whose subscribers
-`composition.ts` lists. A repo writes only its module's tables and reads only those of the
-modules its module uses, as `server/test-support/table-ownership.test.ts` checks. The modules:
+Each module names the modules it uses in `USES` (`.dependency-cruiser.cjs`, checked by
+`pnpm lint:arch`). A module calls down: it imports a module it uses through that module's
+`index.ts`, which exports only what code outside the module imports, while files inside a
+module, its tests included, import each other directly. It
+tells a module it does not use by publishing up: `deps.events.publish` sends an event its
+publisher declares, and `eventSubscribers` in `composition.ts` is the one list of who handles
+it, in the order they run. A subscriber that throws is run again from `jobs`, so each is safe
+to run twice. `composition.ts` fills a port only from a module its owner uses or from the
+runtime. A repo writes only its module's tables and reads only those of the modules its
+module uses, as `server/test-support/table-ownership.test.ts` checks. A module that limits
+what it holds passes its own count to platform's `assertWithinLimit`.
 
-- `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, the edition's
-  limits and the license, background tasks, and the live connection, through which each module
-  announces the changes of its own repositories to open pages.
+The modules, each using only modules listed before it:
+
+- `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, the events,
+  the edition's limits and the license, background tasks, and the LiveHub through which each
+  module announces changes of its own repositories to open pages.
 - `identity` — accounts, members, app passwords and each member's settings.
 - `notifications` — the channels, the event matrix and the deliveries.
-- `metadata` — the outside sources of Admin › Metadata (`metadata_sources`), AirMeta and
-  the providers read through them, and the reads other modules make of them (a book, an
-  album, a song, an artist, an author and their works).
+- `metadata` — the outside sources of Admin › Metadata (`metadata_sources`), AirMeta and the
+  providers read through them, and the reads other modules make of them.
 - `storage` — the storages, their ZPan authorization and opening a stored or archived file.
 - `library` — the one catalog, the files filed in it, storage scans, subtitles, metadata
   refresh and preferences, and the built-in Jellyfin server's sign-in and storages.
-- `shelf` — each member's state on the catalog: marks, play state and continue watching,
-  song lists, playlists, collections, book places and annotations. It deletes a removed
-  member's rows on `member.removed`.
-- `acquisition` — indexers, music sources and platforms, downloaders, their nodes and the
-  order automatic downloads try them in, downloads and their uploads.
+- `shelf` — each member's state on the catalog, apart from the library because the library
+  does not need it: marks, play state, song lists, playlists, collections, book
+  places and annotations. It deletes a removed member's rows on `member.removed`.
+- `acquisition` — indexers, music sources and platforms, downloaders, their nodes and order,
+  downloads and their uploads.
 - `requests` — the requests with their fulfilment, quotas and each member's request policy.
   `composition.ts` assembles each media kind from the library's, acquisition's and requests'
   faces of it.
-- `subscriptions` — followed artists, authors and series, outside lists, synced playlists,
-  connected accounts and connectors, and the one subscription check.
-- `views` — what a screen or a client is shown from several modules: the home page, charts,
-  search, the calendar, a work's pages, the book and music pages, the sign-in backdrops,
-  Stremio's catalogue and streams, the members page, the edition summary and the sweep of works
-  nothing needs. It uses every module, keeps no table,
-  and no module imports it. Its routes read; a write goes to the module that owns the data.
-
-An event's subscribers run in the order `eventSubscribers` in `composition.ts` lists them, and
-one that throws is run again from `jobs`, so each is safe to run twice. `composition.ts` fills a
-module's port only from a module it uses or from the runtime. A module that limits what it
-holds passes its own count to platform's `assertWithinLimit`. Data shown from several modules
-is composed in views, and so is anything that asks several modules a question, such as which
-works the sweep may remove.
+- `subscriptions` — follows, outside lists, synced playlists, connected accounts and
+  connectors, and the one subscription check.
+- `views` — what a screen or a client is shown from several modules, and any question asked
+  of several modules, such as which works the sweep may remove. It uses every module, keeps no
+  table, and no module imports it. Its routes read; a write goes to the module that owns the
+  data.
 
 Outside the modules, `server/` holds only what `OUTSIDE_MODULES` names:
 
@@ -65,11 +65,11 @@ Outside the modules, `server/` holds only what `OUTSIDE_MODULES` names:
   `jellyfin.ts` (the airfin-core server, mounted from `worker.ts`), and `openapi/` (the
   document of the whole API).
 
-`shared/` is the API contract (DTOs and pure helpers) imported by both halves; `src/` is
-the React SPA, not governed by the server layers (see the skill's lightweight frontend
-rules), and `src/lib/api/` mirrors the server's routes. Path aliases: `@/` → `src/`,
-`@server/` → `server/`, `@shared/` → `shared/`. The two halves meet only through
-`@shared`. Use `@server/` to reach another module or the kernel, `./` within a module.
+`shared/` is the API contract imported by both halves: each module's DTOs in
+`shared/types/<module>.ts`, the kinds every module names in `shared/types/common.ts`, and
+pure helpers. `src/` is the React SPA, not governed by the server layers (see the skill's
+lightweight frontend rules), and `src/lib/api/` mirrors the server's routes. Path aliases:
+`@/` → `src/`, `@server/` → `server/`, `@shared/` → `shared/`. Use `@server/` to reach another module or the kernel, `./` within a module.
 
 ## API cost
 

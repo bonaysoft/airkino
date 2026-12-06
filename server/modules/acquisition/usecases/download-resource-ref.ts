@@ -1,5 +1,5 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { EncryptJWT, jwtDecrypt } from 'jose'
 
 const torrentRefPrefix = 'torrent-ref:v1:'

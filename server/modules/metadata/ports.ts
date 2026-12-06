@@ -1,11 +1,11 @@
 // What the metadata module reads and writes through: the outside sources an administrator sets
 // up, AirMeta, and the providers' own APIs.
 
+import type { HealthStatus, MediaKind } from '@shared/types/common'
 import type {
   BookDetails,
   BookEditionSummary,
   CalendarRange,
-  HealthStatus,
   MediaChartPage,
   MediaCollection,
   MediaDetails,
@@ -14,7 +14,6 @@ import type {
   MediaExternalIds,
   MediaExternalRating,
   MediaGenre,
-  MediaKind,
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
@@ -37,7 +36,7 @@ import type {
   PersonSearchItem,
   ResourcePage,
   SubtitleSourceId,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import type { MediaSchedule } from './domain/calendar'
 import type { RecordingCandidate } from './domain/music-match'
 

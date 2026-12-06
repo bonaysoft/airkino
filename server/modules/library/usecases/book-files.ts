@@ -4,7 +4,7 @@
 
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
-import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types'
+import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types/library'
 import { compareParts } from '../domain/book-file'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookPlace } from '../ports'
 import type { LibraryDeps } from './deps'

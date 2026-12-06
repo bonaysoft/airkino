@@ -1,4 +1,4 @@
-import type { PlaylistSummary, PlaylistTitle } from '@shared/types'
+import type { PlaylistSummary, PlaylistTitle } from '@shared/types/shelf'
 import { ListPlus, LoaderCircle, Plus } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'

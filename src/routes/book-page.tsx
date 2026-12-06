@@ -1,12 +1,7 @@
 import { bookKeyFromAddress } from '@shared/book-address'
-import type {
-  BookDetails,
-  BookFormat,
-  BookProgress,
-  LibraryBookDetails,
-  LibraryBookFile,
-  RequestSummary,
-} from '@shared/types'
+import type { BookFormat, BookProgress, LibraryBookDetails, LibraryBookFile } from '@shared/types/library'
+import type { BookDetails } from '@shared/types/metadata'
+import type { RequestSummary } from '@shared/types/requests'
 import {
   BookOpen,
   ChevronDown,

@@ -1,4 +1,4 @@
-import { MUSIC_ID_SOURCES, type MusicIdSource, type MusicIdType } from './types'
+import { MUSIC_ID_SOURCES, type MusicIdSource, type MusicIdType } from './types/metadata'
 
 // Deezer and Apple Music number their items; Spotify gives each a 22-character base-62 id.
 const ID_PATTERNS: Record<MusicIdSource, RegExp> = {

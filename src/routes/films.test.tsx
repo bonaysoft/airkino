@@ -1,4 +1,7 @@
-import type { LibraryStateItem, LibraryTitle, LibraryTitles, MediaSearchItem, Subscription } from '@shared/types'
+import type { LibraryTitle, LibraryTitles } from '@shared/types/library'
+import type { MediaSearchItem } from '@shared/types/metadata'
+import type { LibraryStateItem } from '@shared/types/shelf'
+import type { Subscription } from '@shared/types/subscriptions'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

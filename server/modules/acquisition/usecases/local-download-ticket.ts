@@ -1,4 +1,4 @@
-import type { DownloadSourceType } from '@shared/types'
+import type { DownloadSourceType } from '@shared/types/acquisition'
 import { EncryptJWT, jwtDecrypt } from 'jose'
 import type { MusicFileTags } from '../music-tags'
 import type { ResolvedMusicResource } from '../ports'

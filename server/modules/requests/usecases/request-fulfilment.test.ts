@@ -2,24 +2,28 @@ import type { Env } from '@server/env'
 import {
   DownloadStreamError,
   IndexerNotConfiguredError,
-  type IndexerRecord,
-  listIndexerActivity,
   probeEnabledIndexers,
   startStreamingDownload,
 } from '@server/modules/acquisition'
-import { createMemoryUserSettings } from '@server/modules/identity'
-import { bookKey, createMemoryLibraryCatalog, episodeKey } from '@server/modules/library'
+import type { IndexerRecord } from '@server/modules/acquisition/ports'
+import { listIndexerActivity } from '@server/modules/acquisition/usecases/indexers'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { bookKey, episodeKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { bookWork } from '@server/test-support/composed-books'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { plainlyRequested } from '@server/test-support/requested-items'
 import { proSiteSettings } from '@server/test-support/site-settings'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
-import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
+import { NO_WEEKLY_QUOTAS } from '@shared/types/requests'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryRequestsRepo, MISSING_FORMAT_SEARCH_MS, requestedItem } from '..'
+import { requestedItem } from '..'
 import type { RequestRecord } from '../ports'
+import { createMemoryRequestsRepo } from '../testing'
 import type { Deps } from './deps'
+import { MISSING_FORMAT_SEARCH_MS } from './kinds/book'
 import { fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import {
   fulfilDueRequests,

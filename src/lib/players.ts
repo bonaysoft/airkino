@@ -1,4 +1,4 @@
-import { PLAYER_KINDS, type PlayerKind } from '@shared/types'
+import { PLAYER_KINDS, type PlayerKind } from '@shared/types/library'
 
 /** The players the play menu lists, the web player first. */
 export const PLAYERS: readonly PlayerKind[] = PLAYER_KINDS

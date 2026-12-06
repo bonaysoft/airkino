@@ -18,15 +18,13 @@ import {
   resolveSourceTarget,
   servedByAirMeta,
 } from '@server/modules/metadata'
+import type { MemberMetadataPreferences, MetadataSample, MetadataSampleProvider } from '@shared/types/library'
 import type {
   MediaExternalRating,
   MediaSourceKind,
-  MemberMetadataPreferences,
   MetadataPreferences,
   MetadataRefreshInterval,
-  MetadataSample,
-  MetadataSampleProvider,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import type { LibraryDeps } from './deps'
 import { refreshItemCards } from './item-refresh'
 

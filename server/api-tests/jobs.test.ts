@@ -1,15 +1,8 @@
 import { env } from 'cloudflare:test'
 import { createDb } from '@server/db/client'
-import {
-  createMemoryJobQueue,
-  enqueueJob,
-  JOB_LEASE_MS,
-  type JobHandler,
-  type JobHandlers,
-  latestJob,
-  recoverJobs,
-  runJob,
-} from '@server/modules/platform'
+import { enqueueJob, type JobHandler, type JobHandlers, latestJob, recoverJobs, runJob } from '@server/modules/platform'
+import { createMemoryJobQueue } from '@server/modules/platform/testing'
+import { JOB_LEASE_MS } from '@server/modules/platform/usecases/jobs'
 import { createJobsRepo, createLeasesRepo } from '@server/modules/platform/wiring'
 import { describe, expect, it, vi } from 'vitest'
 

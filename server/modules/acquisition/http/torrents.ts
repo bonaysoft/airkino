@@ -4,7 +4,7 @@ import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/err
 import { problem, setPageLinks } from '@server/kernel/http'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
 import { analyzeIndexerRelease, getReleaseAvailabilityTier } from '@shared/release-analysis'
-import type { DownloadSearchTarget, IndexerSearchItem, Torrent, TorrentFull } from '@shared/types'
+import type { DownloadSearchTarget, IndexerSearchItem, Torrent, TorrentFull } from '@shared/types/acquisition'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { IndexerNotConfiguredError, IndexerSearchError } from '../ports'

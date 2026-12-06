@@ -1,5 +1,5 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaPerson, PersonCredit } from '@shared/types'
+import type { MediaPerson, PersonCredit } from '@shared/types/metadata'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams, useSearchParams } from 'react-router'

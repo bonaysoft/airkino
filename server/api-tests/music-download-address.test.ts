@@ -1,8 +1,10 @@
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
 import type { Env } from '@server/env'
-import { cancelDownload, newDownloadRecord, resolveMusicTrackDownload } from '@server/modules/acquisition'
+import { cancelDownload } from '@server/modules/acquisition'
+import { newDownloadRecord } from '@server/modules/acquisition/domain/download'
 import { signMusicDownloadKey } from '@server/modules/acquisition/usecases/music-download-address'
+import { resolveMusicTrackDownload } from '@server/modules/acquisition/usecases/music-downloads'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import { expect, it, vi } from 'vitest'
 

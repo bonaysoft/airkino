@@ -1,4 +1,4 @@
-import type { MediaSearchItem } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import { describe, expect, it } from 'vitest'
 import { normalizeTitle, rankScanCandidates } from './scan-match'
 

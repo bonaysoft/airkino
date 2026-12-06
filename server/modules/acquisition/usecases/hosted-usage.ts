@@ -1,5 +1,5 @@
 import { usagePeriod } from '@shared/editions'
-import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
 import type { DownloadersRepo, HostedUsageRepo } from '../ports'
 
 /**

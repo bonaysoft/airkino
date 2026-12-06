@@ -1,4 +1,4 @@
-import type { DownloadUploadPartGrant } from '@shared/types'
+import type { DownloadUploadPartGrant } from '@shared/types/storage'
 import type { StorageConfig, StorageGateway } from '../ports'
 
 const SERVICE = 's3'

@@ -10,7 +10,8 @@ import {
   listHeldBooks,
   toProgress,
 } from '@server/modules/library'
-import type { BookFormat, BookProgress, BookProgressInput, LibraryBook, LibraryBookDetails } from '@shared/types'
+import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails } from '@shared/types/library'
+import type { BookProgressInput } from '@shared/types/shelf'
 import type { ShelfDeps } from './deps'
 
 /** Past this share of a book, it counts as read, as the cards show it. */

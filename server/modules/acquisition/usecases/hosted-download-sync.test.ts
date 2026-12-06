@@ -1,25 +1,28 @@
 import {
-  type Cloud,
   CloudRefusedError,
-  type CloudSync,
-  CloudUnauthorizedError,
-  CloudUnavailableError,
   createEvents,
-  createMemoryJobQueue,
-  createMemoryJobsRepo,
-  createMemorySiteSettingsRepo,
-  createSecretSealer,
-  createSiteSettings,
-  type EventDelivery,
-  getLicense,
   licenseSynced,
   on,
   readInstanceIdentity,
-  startClaim,
   syncLicense,
 } from '@server/modules/platform'
+import {
+  type Cloud,
+  type CloudSync,
+  CloudUnauthorizedError,
+  CloudUnavailableError,
+} from '@server/modules/platform/ports'
+import {
+  createMemoryJobQueue,
+  createMemoryJobsRepo,
+  createMemorySiteSettingsRepo,
+} from '@server/modules/platform/testing'
+import type { EventDelivery } from '@server/modules/platform/usecases/events'
+import { getLicense, startClaim } from '@server/modules/platform/usecases/license'
+import { createSecretSealer } from '@server/modules/platform/usecases/secret-sealer'
+import { createSiteSettings } from '@server/modules/platform/usecases/site-settings'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
-import type { HostedAttachment } from '@shared/types'
+import type { HostedAttachment } from '@shared/types/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { DownloaderRecord } from '../ports'
 import type { Deps } from './deps'

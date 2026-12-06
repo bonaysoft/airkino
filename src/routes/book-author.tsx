@@ -1,5 +1,6 @@
 import { bookAuthorKey, parseBookAuthorId } from '@shared/book-address'
-import type { LibraryBook, RequestSummary } from '@shared/types'
+import type { LibraryBook } from '@shared/types/library'
+import type { RequestSummary } from '@shared/types/requests'
 import { Download, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -1,4 +1,4 @@
-import type { ConnectorAuthChallenge } from '@shared/types'
+import type { ConnectorAuthChallenge } from '@shared/types/acquisition'
 import type {
   ConnectedMusicAccount,
   ConnectorAuthContinueInput,

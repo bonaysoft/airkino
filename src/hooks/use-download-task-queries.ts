@@ -1,4 +1,4 @@
-import type { DownloadPage, DownloadTaskStatus } from '@shared/types'
+import type { DownloadPage, DownloadTaskStatus } from '@shared/types/acquisition'
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import {

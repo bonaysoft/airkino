@@ -1,14 +1,11 @@
+import type { BookFormat, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types/library'
 import type {
   BookAnnotation,
   BookAnnotationInput,
   BookAnnotationPatch,
-  BookFormat,
   BookProgressInput,
-  LibraryBook,
-  LibraryBookDetails,
-  LibraryBookFile,
   LibraryStateItem,
-} from '@shared/types'
+} from '@shared/types/shelf'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { type AudiobookChapter, type AudiobookSession, useMusicPlayer } from '@/contexts/music-player'

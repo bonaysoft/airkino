@@ -4,7 +4,7 @@ import type { Identity } from '@server/modules/identity'
 import type { Metadata } from '@server/modules/metadata'
 import type { Events, Platform } from '@server/modules/platform'
 import type { StorageDeps, StoredFileProxy } from '@server/modules/storage'
-import type { SubtitleSourceId } from '@shared/types'
+import type { SubtitleSourceId } from '@shared/types/metadata'
 import type { Library, SubtitleProvider, SubtitleTranslator } from '../ports'
 import type { LibraryKind, LibraryKindDeps, MusicLibraryKind } from './kinds'
 

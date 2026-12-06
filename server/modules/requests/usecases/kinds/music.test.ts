@@ -1,9 +1,10 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import type { DownloadRecord } from '@server/modules/acquisition'
-import type { MusicLibraryAlbumRecord } from '@server/modules/library'
-import { createMemoryLibraryCatalog } from '@server/modules/library'
+import type { MusicLibraryAlbumRecord } from '@server/modules/library/ports'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { testMediaKinds } from '@server/test-support/media-kinds'
-import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
+import type { MusicAlbumDetails } from '@shared/types/metadata'
+import type { MusicBrainzMatch } from '@shared/types/shelf'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from '../deps'
 

@@ -1,4 +1,4 @@
-import { createSecretSealer } from '@server/modules/platform'
+import { createSecretSealer } from '@server/modules/platform/usecases/secret-sealer'
 import { createStoredFileAccessCache } from '@server/modules/storage/gateways/stored-file-access-cache'
 import { describe, expect, it } from 'vitest'
 

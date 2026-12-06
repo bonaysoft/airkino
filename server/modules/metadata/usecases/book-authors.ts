@@ -1,5 +1,5 @@
 import { parseBookAuthorId } from '@shared/book-address'
-import type { BookAuthorDetails } from '@shared/types'
+import type { BookAuthorDetails } from '@shared/types/metadata'
 import { BookProviderError } from '../ports'
 import { bookImage, readBookPage, readComposedBook } from './books'
 import type { Deps } from './deps'

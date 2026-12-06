@@ -8,7 +8,7 @@ import {
   scoreResourceResults,
   uniqueReleases,
 } from '@shared/indexer-search'
-import type { DownloadSearchTarget, TorrentFull } from '@shared/types'
+import type { DownloadSearchTarget, TorrentFull } from '@shared/types/acquisition'
 import { searchIndexerOnce } from '@/lib/api'
 
 export interface ReleaseSearchProgress {

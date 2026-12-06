@@ -4,7 +4,7 @@ import type {
   ImportListSummary,
   ImportPolicy,
   TraktDeviceLogin,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import { apiRequest, mergePatch } from './client'
 
 export async function listImportLists() {

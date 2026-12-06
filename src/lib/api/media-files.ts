@@ -1,4 +1,4 @@
-import type { PlayAddress } from '@shared/types'
+import type { PlayAddress } from '@shared/types/library'
 import { apiRequest } from './client'
 
 /** A short-lived address of a version that an external player opens without signing in. */

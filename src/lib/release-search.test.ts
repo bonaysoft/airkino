@@ -1,4 +1,4 @@
-import type { TorrentFull } from '@shared/types'
+import type { TorrentFull } from '@shared/types/acquisition'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { searchIndexerOnce } from '@/lib/api'
 import { automaticReleaseResultLimit, searchMediaReleasesInSteps } from './release-search'

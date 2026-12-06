@@ -5,7 +5,7 @@ import {
   RequestAlreadyOpenError,
   RequestQuotaExceededError,
 } from '@server/modules/requests/usecases/requests'
-import type { ListEntry } from '@server/modules/shelf'
+import type { ListEntry } from '@server/modules/shelf/ports'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemorySubscriptionsRepo, subscriptionRecord } from '../testing'
 import type { Deps } from './deps'

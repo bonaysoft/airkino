@@ -1,4 +1,4 @@
-import type { CalendarItemRecord } from '@server/modules/library'
+import type { CalendarItemRecord } from '@server/modules/library/ports'
 import type { MarkedWork } from '@server/modules/shelf'
 import { describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'

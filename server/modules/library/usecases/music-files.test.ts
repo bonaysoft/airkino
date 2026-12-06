@@ -1,4 +1,4 @@
-import type { MusicAlbumDetails } from '@shared/types'
+import type { MusicAlbumDetails } from '@shared/types/metadata'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MusicLibraryAlbumRecord, MusicLibraryRepo, MusicLibraryTrackRow } from '../ports'
 import type { LibraryDeps as Deps } from './deps'

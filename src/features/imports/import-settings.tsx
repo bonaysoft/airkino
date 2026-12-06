@@ -6,7 +6,7 @@ import type {
   ImportListSummary,
   ImportPolicy,
   TraktDeviceLogin,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, Link2, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'

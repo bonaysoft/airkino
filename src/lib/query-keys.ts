@@ -1,5 +1,8 @@
 import type { SearchScope } from '@shared/global-search'
-import type { BookDiscoveryInput, CalendarRange, LibraryPageInput, MediaDiscoverInput, MediaKind } from '@shared/types'
+import type { MediaKind } from '@shared/types/common'
+import type { CalendarRange, MediaDiscoverInput } from '@shared/types/metadata'
+import type { LibraryPageInput } from '@shared/types/shelf'
+import type { BookDiscoveryInput } from '@shared/types/views'
 
 export const queryKeys = {
   library: {

@@ -5,7 +5,8 @@ import {
   parseMusicBrainzMediaKey,
 } from '@shared/media-key'
 import { parseMusicSourceRef } from '@shared/music-source'
-import type { MusicIdSource, MusicIdType, MusicSourceItem } from '@shared/types'
+import type { MusicIdSource, MusicIdType } from '@shared/types/metadata'
+import type { MusicSourceItem } from '@shared/types/views'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useParams } from 'react-router'

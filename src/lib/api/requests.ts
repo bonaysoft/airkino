@@ -1,11 +1,11 @@
+import type { BookFormat } from '@shared/types/library'
 import type {
-  BookFormat,
   OwnRequestPolicy,
   RequestListGroup,
   RequestRelease,
   RequestStatus,
   RequestSummary,
-} from '@shared/types'
+} from '@shared/types/requests'
 import { apiRequest, jsonBody, query } from './client'
 
 export interface RequestPage {

@@ -7,15 +7,9 @@ import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import type { Identity } from '@server/modules/identity'
 import type { Metadata } from '@server/modules/metadata'
 import type { Platform } from '@server/modules/platform'
-import type {
-  BookDetails,
-  BookFormat,
-  MusicAlbumDetails,
-  MusicRecordingDetails,
-  StorageScanCollectionType,
-  StorageScanFileMatch,
-  StorageScanFileMedia,
-} from '@shared/types'
+import type { BookFormat, StorageScanCollectionType, StorageScanFileMatch } from '@shared/types/library'
+import type { BookDetails, MusicAlbumDetails, MusicRecordingDetails } from '@shared/types/metadata'
+import type { StorageScanFileMedia } from '@shared/types/storage'
 import type { CatalogKey } from '../../domain/item-keys'
 import type {
   CatalogCard,

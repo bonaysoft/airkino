@@ -1,4 +1,4 @@
-import type { MusicArtistCredit } from '@shared/types'
+import type { MusicArtistCredit } from '@shared/types/metadata'
 import { Disc3, Download, Ellipsis, ExternalLink, Play, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Fragment } from 'react'

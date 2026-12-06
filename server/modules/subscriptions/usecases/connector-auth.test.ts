@@ -1,5 +1,6 @@
 import type { Env } from '@server/env'
-import type { MusicPlatform, MusicPlatformAuth, MusicSourceRecord } from '@server/modules/acquisition'
+import type { MusicPlatform } from '@server/modules/acquisition'
+import type { MusicPlatformAuth, MusicSourceRecord } from '@server/modules/acquisition/ports'
 import { decryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConnectorLoginAttemptRecord } from '../ports'

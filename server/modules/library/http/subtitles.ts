@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { pageRepresentation, requireMergePatch } from '@server/kernel/http'
-import { SUBTITLE_RETRY_DAYS, SUBTITLE_RETRY_INTERVALS, SUBTITLE_SOURCE_IDS } from '@shared/types'
+import { SUBTITLE_RETRY_DAYS, SUBTITLE_RETRY_INTERVALS } from '@shared/types/library'
+import { SUBTITLE_SOURCE_IDS } from '@shared/types/metadata'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {

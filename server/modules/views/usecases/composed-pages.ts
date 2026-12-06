@@ -24,7 +24,10 @@ import {
   syncedPlaylistOfList,
 } from '@server/modules/subscriptions'
 import { parseMusicBrainzArtistKey } from '@shared/media-key'
-import type { LibraryBook, MusicCollectionDetails, MusicCollectionSummary, MusicTrackRequest } from '@shared/types'
+import type { LibraryBook } from '@shared/types/library'
+import type { MusicTrackRequest } from '@shared/types/requests'
+import type { MusicCollectionSummary } from '@shared/types/shelf'
+import type { MusicCollectionDetails } from '@shared/types/views'
 import type { Deps } from './deps'
 
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())

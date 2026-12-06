@@ -13,7 +13,9 @@ import type {
 } from '@server/modules/acquisition'
 import type { CatalogKey, MediaFilesRepo } from '@server/modules/library'
 import type { FulfilmentRules, FulfilmentTarget, RejectionSummary, ReleasePick } from '@shared/fulfilment-rules'
-import type { BookFormat, FulfilmentMessage, RequestKind as RequestQuotaKind } from '@shared/types'
+import type { RequestKind as RequestQuotaKind } from '@shared/types/common'
+import type { BookFormat } from '@shared/types/library'
+import type { FulfilmentMessage } from '@shared/types/requests'
 import type { RequestFulfilmentPatch, RequestRecord } from '../../ports'
 
 /** What a kind's requests face reads: what its acquisition face does, and the files the library holds. */

@@ -2,7 +2,7 @@ import { zValidator } from '@hono/zod-validator'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
 import { credentialsSecret } from '@server/modules/storage'
-import { PLAYER_KINDS } from '@shared/types'
+import { PLAYER_KINDS } from '@shared/types/library'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {

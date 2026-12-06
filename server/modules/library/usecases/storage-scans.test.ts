@@ -1,15 +1,9 @@
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
-import { createMemoryUserSettings } from '@server/modules/identity'
-import {
-  createMemoryJobQueue,
-  createMemoryJobsRepo,
-  createMemorySiteSettings,
-  JOB_LEASE_MS,
-  type JobHandlers,
-  recoverJobs,
-  runJob,
-} from '@server/modules/platform'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { createMemorySiteSettings, type JobHandlers, recoverJobs, runJob } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
+import { createMemoryJobQueue, createMemoryJobsRepo } from '@server/modules/platform/testing'
+import { JOB_LEASE_MS } from '@server/modules/platform/usecases/jobs'
 import type { StorageGateway, StorageRecord, StoredFilePage } from '@server/modules/storage'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { testMediaKinds } from '@server/test-support/media-kinds'

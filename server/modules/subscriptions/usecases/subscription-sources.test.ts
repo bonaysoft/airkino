@@ -5,17 +5,14 @@ import {
   ResourceNotFoundError,
   ResourceUpstreamError,
 } from '@server/kernel/errors'
-import {
-  createMemoryLibraryCatalog,
-  type LibraryKind,
-  type MemoryLibraryCatalog,
-  movieKey,
-  seriesKey,
-} from '@server/modules/library'
+import { type LibraryKind, type MemoryLibraryCatalog, movieKey, seriesKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import type { TmdbTitleRef } from '@server/modules/metadata'
-import { createMemoryJobsRepo, type Job } from '@server/modules/platform'
+import type { Job } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
-import { createMemoryRequestsRepo, type MediaKinds } from '@server/modules/requests'
+import { createMemoryJobsRepo } from '@server/modules/platform/testing'
+import type { MediaKinds } from '@server/modules/requests'
+import { createMemoryRequestsRepo } from '@server/modules/requests/testing'
 import { saveLibraryState, setWatchedState } from '@server/modules/shelf'
 import { plainlyRequested } from '@server/test-support/requested-items'
 import { proSiteSettings } from '@server/test-support/site-settings'

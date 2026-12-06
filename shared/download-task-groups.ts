@@ -1,4 +1,4 @@
-import type { DownloadTaskGroup, DownloadTaskStatus } from './types'
+import type { DownloadTaskGroup, DownloadTaskStatus } from './types/acquisition'
 
 export type { DownloadTaskGroup }
 

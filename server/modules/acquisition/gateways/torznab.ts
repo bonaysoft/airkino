@@ -2,7 +2,7 @@
 // serves its indexers: `<endpoint>/api?apikey=…&t=search&q=…` answers an RSS feed whose
 // items carry `torznab:attr` elements (seeders, infohash, magneturl, …).
 
-import type { IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { type IndexerGateway, IndexerSearchError, type IndexerSearchInput } from '../ports'
 import { resolveProwlarrProxyDownloadUrl } from './download-source'
 

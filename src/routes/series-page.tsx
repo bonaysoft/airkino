@@ -1,11 +1,6 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type {
-  MediaDetails,
-  MediaEpisode,
-  MediaSeasonSummary,
-  SeasonAvailability,
-  TitleAvailability,
-} from '@shared/types'
+import type { MediaDetails, MediaEpisode, MediaSeasonSummary } from '@shared/types/metadata'
+import type { SeasonAvailability, TitleAvailability } from '@shared/types/views'
 import { CircleCheck, Clock3, Download, Play, Star, Video } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'

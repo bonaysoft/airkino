@@ -1,13 +1,9 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import {
-  createMemoryUserSettings,
-  type MemberRecord,
-  MemberSelfChangeError,
-  purgeRemovedMembers,
-  removeMember,
-} from '@server/modules/identity'
+import { type MemberRecord, MemberSelfChangeError, purgeRemovedMembers } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { removeMember } from '@server/modules/identity/usecases/members'
 import { proSiteSettings } from '@server/test-support/site-settings'
-import { NO_WEEKLY_QUOTAS } from '@shared/types'
+import { NO_WEEKLY_QUOTAS } from '@shared/types/requests'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { getMember, listMembers, updateMember } from './members'

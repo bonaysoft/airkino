@@ -1,6 +1,6 @@
 import { ResourceConflictError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
-import type { DownloadSourceType, LocalDownload } from '@shared/types'
+import type { DownloadSourceType, LocalDownload } from '@shared/types/acquisition'
 import type { Context, Hono } from 'hono'
 import { InvalidDownloadResourceRefError } from '../usecases/download-resource-ref'
 import { InvalidLocalDownloadTicketError, readLocalDownloadTicket } from '../usecases/local-download-ticket'

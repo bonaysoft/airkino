@@ -1,6 +1,7 @@
 import { pageRepresentation, setPageLinks } from '@server/kernel/http'
 import { buildTmdbMediaKey, parseMediaKey } from '@shared/media-key'
-import type { BookSearchItem, MediaSearchItem, MusicChartItem, MusicSearchItem, ResourcePage } from '@shared/types'
+import type { BookSearchItem, MediaSearchItem, MusicChartItem, ResourcePage } from '@shared/types/metadata'
+import type { MusicSearchItem } from '@shared/types/views'
 import type { Context } from 'hono'
 import type { ViewsEnv } from './env'
 

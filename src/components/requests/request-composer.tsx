@@ -1,4 +1,4 @@
-import type { RequestKind } from '@shared/types'
+import type { RequestKind } from '@shared/types/common'
 import { Inbox, LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'

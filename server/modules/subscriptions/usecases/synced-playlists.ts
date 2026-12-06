@@ -2,7 +2,7 @@
 // connector and whose list is the member's list of its songs. How it shows (its cover, owner and
 // song count) is what the connector's last sync read of the service's playlists.
 
-import type { ConnectorPlaylist } from '@shared/types'
+import type { ConnectorPlaylist } from '@shared/types/subscriptions'
 import type { ConnectorRecord, SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
 
