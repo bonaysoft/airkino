@@ -99,19 +99,9 @@ async function signIn(label: string, role: 'admin' | 'user', userId: string = cr
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-    ).bind(
-      userId,
-      label,
-      `${label}@airkino.test`,
-      role,
-      'https://issuer.airkino.test',
-      `subject-${userId}`,
-      now,
-      Date.now(),
-      Date.now(),
-    ),
+        (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, ?, ?)`,
+    ).bind(userId, label, `${label}@airkino.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, name: label, cookie: await sessionCookie(token) }

@@ -124,15 +124,15 @@ it('keeps a connector sync to the member who owns the connector', async () => {
 async function insertUser(id: string) {
   const now = Date.now()
   await env.DB.prepare(
-    `INSERT INTO users (id, name, role, disabled, issuer, subject, created_at, updated_at) VALUES (?, 'Concurrent user', 'user', 0, 'https://issuer.test', ?, ?, ?)`,
+    `INSERT INTO users (id, name, role, disabled, created_at, updated_at) VALUES (?, 'Concurrent user', 'user', 0, ?, ?)`,
   )
-    .bind(id, `subject-${id}`, now, now)
+    .bind(id, now, now)
     .run()
 }
 
 async function insertConnector(id: string, userId: string) {
   await env.DB.prepare(
-    `INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, created_at, updated_at) VALUES (?, ?, 'douban', ?, 'Concurrent connector', '2026-08-04T00:00:00.000Z', '2026-08-04T00:00:00.000Z')`,
+    `INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, created_at, updated_at) VALUES (?, ?, 'douban', ?, 'Concurrent connector', 1785801600000, 1785801600000)`,
   )
     .bind(id, userId, `external-${id}`)
     .run()

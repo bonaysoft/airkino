@@ -79,7 +79,6 @@ export async function addImportList(deps: Deps, userId: string, input: ImportLis
     checkedAt: null,
     createdAt: now,
     updatedAt: now,
-    endedAt: null,
   })
   if (!record) throw new ResourceConflictError('You already follow this list.')
   await queueImportListSync(deps, userId, record.id)

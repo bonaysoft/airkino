@@ -5382,7 +5382,6 @@ function schemas() {
         'subtitle',
         'imageUrl',
         'newCount',
-        'endedAt',
         'createdAt',
       ],
       properties: {
@@ -5412,10 +5411,6 @@ function schemas() {
           type: 'integer',
           minimum: 0,
           description: 'New works since the caller last looked.',
-        },
-        endedAt: {
-          ...nullableDateTime,
-          description: 'When the follow ended; null while it is followed.',
         },
         createdAt: dateTime,
       },

@@ -5,6 +5,7 @@ import type {
   ConnectorAuthChallenge,
   ConnectorKind,
   ConnectorLoginPurpose,
+  ConnectorLoginStatus,
   ConnectorPlaylist,
   ConnectorStatus,
   ConnectorSyncResult,
@@ -46,7 +47,6 @@ export interface SubscriptionRecord {
   checkedAt: number | null
   createdAt: number
   updatedAt: number
-  endedAt: number | null
 }
 
 /** A subscription due for its check, with whether its member is an administrator (no approval, no quota). */
@@ -58,6 +58,7 @@ export interface DueSubscriptionRecord extends SubscriptionRecord {
 export interface SubscriptionItemRecord {
   itemId: string
   state: SubscriptionItemState
+  /** When the subscription first saw the work. */
   firstSeenAt: number
 }
 
@@ -187,7 +188,7 @@ export interface ConnectorLoginAttemptRecord {
   method: string
   stateEncrypted: string | null
   challenge: ConnectorAuthChallenge | null
-  status: 'pending' | 'connected' | 'expired'
+  status: ConnectorLoginStatus
   expiresAt: string
   createdAt: string
   updatedAt: string

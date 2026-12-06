@@ -130,9 +130,10 @@ describe('password sign-in', () => {
     await setUpAdmin()
     for (let attempt = 1; attempt <= 4; attempt += 1) await signIn(ADMIN.email, `wrong-password-${attempt}`)
     expect((await signIn(ADMIN.email, ADMIN.password)).status).toBe(200)
-    for (let attempt = 1; attempt <= 4; attempt += 1) {
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
       expect((await signIn(ADMIN.email, `wrong-password-${attempt}`)).status).toBe(401)
     }
+    expect((await signIn(ADMIN.email, 'wrong-password-6')).status).toBe(429)
   })
 
   it('signs out by ending the session', async () => {

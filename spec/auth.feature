@@ -108,12 +108,6 @@ Feature: Authentication & access
     When it calls a protected API endpoint
     Then the API responds 401
 
-  @auth/migrated-accounts @api
-  Scenario: Accounts from the external-OIDC era keep their data and credentials
-    Given a user, their records, a Jellyfin app password and a Stremio link from before the migration
-    When the operator gives the user a password with the migration script
-    Then the user signs in with it, must replace it, and their records, app password and Stremio link still work
-
   @auth/agent-tokens-refused @api
   Scenario: The API accepts only account sessions
     Given a request that carries an access token from an authorization server and no session

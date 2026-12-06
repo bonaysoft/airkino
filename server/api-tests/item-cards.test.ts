@@ -77,7 +77,7 @@ describe('virtual works nothing needs', () => {
     expect(await testLibrary().libraryCatalog.find(movieKey(7001))).toBeNull()
   })
 
-  it('keeps a work a live subscription follows or has handled, and not one an ended one did', async () => {
+  it('keeps a work a live subscription follows or has handled, and not one a removed one did', async () => {
     const userId = 'sweep-subscriber'
     const now = Date.now()
     await env.DB.prepare(
@@ -120,11 +120,11 @@ describe('virtual works nothing needs', () => {
       ],
       now,
     )
-    // A film an ended subscription handled keeps nothing.
+    // A film a removed subscription handled keeps nothing.
     const dropped = await virtualFilm(7104)
-    const ended = await subscribe('list', 'tmdb:7104')
-    await deps.subscriptionsRepo.recordItems(ended.id, [{ itemId: dropped, state: 'seen' }], now)
-    await env.DB.prepare('UPDATE subscriptions SET ended_at = ? WHERE id = ?').bind(now, ended.id).run()
+    const removed = await subscribe('list', 'tmdb:7104')
+    await deps.subscriptionsRepo.recordItems(removed.id, [{ itemId: dropped, state: 'seen' }], now)
+    await deps.subscriptionsRepo.remove(removed.id)
 
     expect(await deps.subscriptionsRepo.keptItems([followed as string, listed, seasoned as string, dropped])).toEqual(
       new Set([followed, listed, seasoned]),

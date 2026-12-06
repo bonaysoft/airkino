@@ -39037,7 +39037,6 @@
           "subtitle",
           "imageUrl",
           "newCount",
-          "endedAt",
           "createdAt"
         ],
         "properties": {
@@ -39109,14 +39108,6 @@
             "type": "integer",
             "minimum": 0,
             "description": "New works since the caller last looked."
-          },
-          "endedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "When the follow ended; null while it is followed."
           },
           "createdAt": {
             "type": "string",

@@ -54,7 +54,6 @@ function toSubscription(record: SubscriptionRecord, view: SubjectView | undefine
     subtitle: null,
     imageUrl: view?.imageUrl ?? null,
     newCount: record.newCount,
-    endedAt: record.endedAt === null ? null : new Date(record.endedAt).toISOString(),
     createdAt: new Date(record.createdAt).toISOString(),
   }
 }
@@ -73,7 +72,7 @@ export async function listSubscriptions(
   return toSubscriptions(deps, await deps.subscriptionsRepo.listForUser(userId, subject ? [subject] : SUBJECTS))
 }
 
-/** The member's follow of a subject, live or ended; null when they never followed it. */
+/** The member's follow of a subject; null when they do not follow it. */
 export async function getSubscription(deps: Deps, userId: string, subjectKey: string): Promise<Subscription | null> {
   const record = await findFollow(deps, userId, subjectKey)
   return record ? ((await toSubscriptions(deps, [record]))[0] ?? null) : null
@@ -99,7 +98,7 @@ export async function followSubject(
   const subject = subscriptionSubject(subjectKey)
   if (!subject) throw new SubscriptionInvalidError('This cannot be followed.')
   const existing = await deps.subscriptionsRepo.find(userId, subject, subjectKey)
-  const settings = followSettings(subject, input, existing?.endedAt === null ? existing : null)
+  const settings = followSettings(subject, input, existing)
   const itemId = await subjectItem(deps, subject, subjectKey, language)
   const record = await deps.subscriptionsRepo.subscribe({
     id: generateUuidV7(now),
@@ -120,7 +119,6 @@ export async function followSubject(
     checkedAt: null,
     createdAt: now,
     updatedAt: now,
-    endedAt: null,
   })
   if (subject === 'series') refreshTitleSoon(deps, subjectKey)
   return (await toSubscriptions(deps, [record]))[0] as Subscription

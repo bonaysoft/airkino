@@ -21,7 +21,7 @@ export function useSubscriptionOf(
 ): Subscription | null | undefined {
   const follows = useSubscriptions(subject, enabled && subjectKey !== null)
   if (!follows.data) return undefined
-  return follows.data.find((follow) => follow.subjectKey === subjectKey && follow.endedAt === null) ?? null
+  return follows.data.find((follow) => follow.subjectKey === subjectKey) ?? null
 }
 
 function useSubscriptionMutation<T, R>(mutationFn: (input: T) => Promise<R>) {

@@ -37,9 +37,9 @@ async function signIn(role: 'admin' | 'user'): Promise<string> {
   const now = Date.now()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
-    ).bind(id, role, `${id}@airkino.test`, role, id, new Date().toISOString(), now, now),
+      `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, ?, ?)`,
+    ).bind(id, role, `${id}@airkino.test`, role, now, now),
     sessionInsert(env.DB, id, token),
   ])
   return await sessionCookie(token)

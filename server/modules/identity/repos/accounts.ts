@@ -2,12 +2,13 @@ import { passkey as passkeyPlugin } from '@better-auth/passkey'
 import type { AppConfig } from '@server/config'
 import type { createDb } from '@server/db/client'
 import { account, passkey, session, signInLockouts, user, verification } from '@server/db/schema'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import { NO_WEEKLY_QUOTAS } from '@shared/types'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api'
 import { admin } from 'better-auth/plugins'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { MIN_PASSWORD_LENGTH } from '../domain/credentials'
 import type { Accounts, AuthenticatedUser, Mailer, UserSettings } from '../ports'
 
@@ -56,8 +57,8 @@ export function createAccounts(
     async createFirstAdministrator(input, headers) {
       const context = await instance().$context
       const passwordHash = await context.password.hash(input.password)
-      const id = crypto.randomUUID()
       const now = Date.now()
+      const id = generateUuidV7(now)
       // One transaction: the user is inserted only into an empty table, and its password only
       // when that insert happened, so two concurrent first visits cannot both become administrator.
       const d1 = db.$client
@@ -67,13 +68,13 @@ export function createAccounts(
             `INSERT INTO users (id, name, email, email_verified, role, disabled, must_change_password, created_at, updated_at)
              SELECT ?, ?, ?, 0, 'admin', 0, 0, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)`,
           )
-          .bind(id, input.name, input.email, Math.floor(now / 1000), Math.floor(now / 1000)),
+          .bind(id, input.name, input.email, now, now),
         d1
           .prepare(
             `INSERT INTO accounts (id, account_id, provider_id, user_id, password, created_at, updated_at)
              SELECT ?, ?, 'credential', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)`,
           )
-          .bind(crypto.randomUUID(), id, id, passwordHash, now, now, id),
+          .bind(generateUuidV7(now), id, id, passwordHash, now, now, id),
       ])
       if (claimed.meta.changes !== 1) return null
       const signedIn = await instance().api.signInEmail({
@@ -154,7 +155,7 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
     advanced: {
       cookiePrefix: 'airkino',
       useSecureCookies: true,
-      database: { generateId: () => crypto.randomUUID() },
+      database: { generateId: () => generateUuidV7() },
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
@@ -210,7 +211,7 @@ function createLockouts(db: Db) {
       const rows = await db
         .select({ lockedUntil: signInLockouts.lockedUntil })
         .from(signInLockouts)
-        .where(eq(signInLockouts.email, email))
+        .where(and(eq(signInLockouts.email, email), isNull(signInLockouts.deletedAt)))
       const lockedUntil = rows[0]?.lockedUntil
       return Boolean(lockedUntil && lockedUntil.getTime() > now)
     },
@@ -219,10 +220,17 @@ function createLockouts(db: Db) {
     async recordFailure(email: string, now: number) {
       const rows = await db
         .insert(signInLockouts)
-        .values({ email, failures: 1, updatedAt: new Date(now) })
+        .values({ email, failures: 1, createdAt: new Date(now), updatedAt: new Date(now) })
         .onConflictDoUpdate({
           target: signInLockouts.email,
-          set: { failures: sql`${signInLockouts.failures} + 1`, updatedAt: new Date(now) },
+          // A cleared run starts again from its first failure.
+          set: {
+            failures: sql`CASE WHEN ${signInLockouts.deletedAt} IS NULL THEN ${signInLockouts.failures} + 1 ELSE 1 END`,
+            lockedUntil: sql`CASE WHEN ${signInLockouts.deletedAt} IS NULL THEN ${signInLockouts.lockedUntil} ELSE NULL END`,
+            createdAt: sql`CASE WHEN ${signInLockouts.deletedAt} IS NULL THEN ${signInLockouts.createdAt} ELSE ${now} END`,
+            updatedAt: new Date(now),
+            deletedAt: null,
+          },
         })
         .returning({ failures: signInLockouts.failures })
       if ((rows[0]?.failures ?? 0) < LOCKOUT_FAILURES) return
@@ -233,7 +241,11 @@ function createLockouts(db: Db) {
     },
 
     async clear(email: string) {
-      await db.delete(signInLockouts).where(eq(signInLockouts.email, email))
+      const now = new Date()
+      await db
+        .update(signInLockouts)
+        .set({ updatedAt: now, deletedAt: now })
+        .where(and(eq(signInLockouts.email, email), isNull(signInLockouts.deletedAt)))
     },
   }
 }

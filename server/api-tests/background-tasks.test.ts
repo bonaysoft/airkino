@@ -20,9 +20,9 @@ async function signIn(role: 'admin' | 'user') {
   const now = Date.now()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
-    ).bind(userId, role, role, userId, new Date(now).toISOString(), now, now),
+      `INSERT INTO users (id, name, role, disabled, created_at, updated_at)
+       VALUES (?, ?, ?, 0, ?, ?)`,
+    ).bind(userId, role, role, now, now),
     sessionInsert(env.DB, userId, token),
   ])
   return sessionCookie(token)

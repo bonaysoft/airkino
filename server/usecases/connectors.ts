@@ -87,7 +87,6 @@ async function accountSubscription(
     checkedAt: null,
     createdAt: now,
     updatedAt: now,
-    endedAt: null,
   })
   return (
     created ?? ((await deps.subscriptionsRepo.find(connector.userId, 'account', connector.kind)) as SubscriptionRecord)
@@ -445,7 +444,6 @@ async function choosePlaylists(deps: Deps, connector: ConnectorRecord, chosen: S
         checkedAt: null,
         createdAt: now,
         updatedAt: now,
-        endedAt: null,
       })
     }
   }

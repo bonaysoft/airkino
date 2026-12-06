@@ -4,6 +4,8 @@ import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
 import type { Db } from './jf'
 
+const live = isNull(unidentifiedFiles.deletedAt)
+
 export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
   const liveStorage = and(
     eq(storages.id, unidentifiedFiles.storageId),
@@ -17,7 +19,11 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
         .select({ status: unidentifiedFiles.status })
         .from(unidentifiedFiles)
         .where(
-          and(eq(unidentifiedFiles.storageId, record.storageId), eq(unidentifiedFiles.objectKey, record.objectKey)),
+          and(
+            eq(unidentifiedFiles.storageId, record.storageId),
+            eq(unidentifiedFiles.objectKey, record.objectKey),
+            live,
+          ),
         )
         .limit(1)
       if (existing && existing.status !== 'unidentified') return false
@@ -26,6 +32,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
         .values(toRow(record))
         .onConflictDoUpdate({
           target: [unidentifiedFiles.storageId, unidentifiedFiles.objectKey],
+          targetWhere: live,
           set: {
             scanId: record.scanId,
             path: record.path,
@@ -38,7 +45,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
             guessYear: record.guess.year,
             guessSeason: record.guess.seasonNumber,
             guessEpisode: record.guess.episodeNumber,
-            guessed: record.guessed,
+            isGuessed: record.guessed,
             mediaJson: record.media ? JSON.stringify(record.media) : null,
             updatedAt: record.updatedAt,
           },
@@ -48,7 +55,11 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
     },
 
     async get(id) {
-      const [row] = await db.select().from(unidentifiedFiles).where(eq(unidentifiedFiles.id, id)).limit(1)
+      const [row] = await db
+        .select()
+        .from(unidentifiedFiles)
+        .where(and(eq(unidentifiedFiles.id, id), live))
+        .limit(1)
       return row ? toRecord(row) : null
     },
 
@@ -60,6 +71,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
         .where(
           and(
             eq(unidentifiedFiles.status, input.status),
+            live,
             input.storageId ? eq(unidentifiedFiles.storageId, input.storageId) : undefined,
           ),
         )
@@ -79,7 +91,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
           matchEpisode: patch.match?.kind === 'tv' ? patch.match.episodeNumber : null,
           updatedAt: patch.updatedAt,
         })
-        .where(and(eq(unidentifiedFiles.id, id), eq(unidentifiedFiles.status, 'unidentified')))
+        .where(and(eq(unidentifiedFiles.id, id), eq(unidentifiedFiles.status, 'unidentified'), live))
         .returning({ id: unidentifiedFiles.id })
       return rows.length > 0
     },
@@ -103,7 +115,7 @@ function toRow(record: StorageScanFileRecord): typeof unidentifiedFiles.$inferIn
     guessYear: record.guess.year,
     guessSeason: record.guess.seasonNumber,
     guessEpisode: record.guess.episodeNumber,
-    guessed: record.guessed,
+    isGuessed: record.guessed,
     mediaJson: record.media ? JSON.stringify(record.media) : null,
     matchKind: record.match?.kind ?? null,
     matchTmdbId: record.match?.tmdbId ?? null,
@@ -133,7 +145,7 @@ function toRecord(row: typeof unidentifiedFiles.$inferSelect): StorageScanFileRe
       seasonNumber: row.guessSeason,
       episodeNumber: row.guessEpisode,
     },
-    guessed: row.guessed,
+    guessed: row.isGuessed,
     media: row.mediaJson ? (JSON.parse(row.mediaJson) as StorageScanFileMedia) : null,
     match: toMatch(row),
     createdAt: row.createdAt,

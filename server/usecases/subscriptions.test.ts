@@ -95,7 +95,6 @@ describe('following', () => {
       title: 'Radiohead',
       imageUrl: 'https://img.test/radiohead.jpg',
       newCount: 0,
-      endedAt: null,
       createdAt: new Date(NOW).toISOString(),
     })
     expect(subscriptions.rows[0]).toMatchObject({

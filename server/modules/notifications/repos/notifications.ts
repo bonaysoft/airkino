@@ -5,6 +5,9 @@ import type { NotificationPayload } from '../domain/notifications'
 import type { NotificationChannelRecord, NotificationDeliveryRecord, NotificationsRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
+
+const liveChannel = isNull(notificationChannels.deletedAt)
+const liveDelivery = isNull(notificationDeliveries.deletedAt)
 type ChannelRow = typeof notificationChannels.$inferSelect
 type DeliveryRow = typeof notificationDeliveries.$inferSelect
 
@@ -48,18 +51,24 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
       const rows = await db
         .select()
         .from(notificationChannels)
-        .where(isNull(notificationChannels.userId))
+        .where(and(isNull(notificationChannels.userId), liveChannel))
         .orderBy(asc(notificationChannels.createdAt), asc(notificationChannels.id))
       return rows.map(toChannel)
     },
 
     async getChannel(id) {
-      const [row] = await db.select().from(notificationChannels).where(eq(notificationChannels.id, id))
+      const [row] = await db
+        .select()
+        .from(notificationChannels)
+        .where(and(eq(notificationChannels.id, id), liveChannel))
       return row ? toChannel(row) : null
     },
 
     async getMemberChannel(userId) {
-      const [row] = await db.select().from(notificationChannels).where(eq(notificationChannels.userId, userId))
+      const [row] = await db
+        .select()
+        .from(notificationChannels)
+        .where(and(eq(notificationChannels.userId, userId), liveChannel))
       return row ? toChannel(row) : null
     },
 
@@ -85,13 +94,28 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
     },
 
     async deleteChannel(id) {
-      await db.delete(notificationChannels).where(eq(notificationChannels.id, id))
+      const now = Date.now()
+      await db
+        .update(notificationChannels)
+        .set({ updatedAt: now, deletedAt: now })
+        .where(and(eq(notificationChannels.id, id), liveChannel))
+      // What was still on its way to the channel goes with it.
+      await db
+        .update(notificationDeliveries)
+        .set({ updatedAt: now, deletedAt: now })
+        .where(
+          and(eq(notificationDeliveries.channelId, id), eq(notificationDeliveries.status, 'pending'), liveDelivery),
+        )
     },
 
     async recordChannelResult(id, result, now) {
       await db
         .update(notificationChannels)
-        .set(result.ok ? { lastSentAt: now, lastError: null } : { lastError: result.error })
+        .set(
+          result.ok
+            ? { lastSentAt: now, lastError: null, updatedAt: now }
+            : { lastError: result.error, updatedAt: now },
+        )
         .where(eq(notificationChannels.id, id))
     },
 
@@ -105,7 +129,9 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
     },
 
     async createDelivery(record) {
-      await db.insert(notificationDeliveries).values({ ...record, payload: { ...record.payload } })
+      await db
+        .insert(notificationDeliveries)
+        .values({ ...record, payload: { ...record.payload }, updatedAt: record.createdAt })
     },
 
     async findWaitingGroup(channelId, groupKey) {
@@ -118,6 +144,7 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
             eq(notificationDeliveries.groupKey, groupKey),
             eq(notificationDeliveries.status, 'pending'),
             eq(notificationDeliveries.attempts, 0),
+            liveDelivery,
           ),
         )
         .limit(1)
@@ -127,7 +154,7 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
     async updateDeliveryPayload(id, payload) {
       await db
         .update(notificationDeliveries)
-        .set({ payload: { ...payload } })
+        .set({ payload: { ...payload }, updatedAt: Date.now() })
         .where(eq(notificationDeliveries.id, id))
     },
 
@@ -139,21 +166,30 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
     async claimDelivery(id) {
       const rows = await db
         .update(notificationDeliveries)
-        .set({ status: 'sending' })
+        .set({ status: 'sending', updatedAt: Date.now() })
         .where(and(eq(notificationDeliveries.id, id), eq(notificationDeliveries.status, 'pending')))
         .returning({ id: notificationDeliveries.id })
       return rows.length > 0
     },
 
     async finishDelivery(id, patch) {
-      await db.update(notificationDeliveries).set(patch).where(eq(notificationDeliveries.id, id))
+      await db
+        .update(notificationDeliveries)
+        .set({ ...patch, updatedAt: Date.now() })
+        .where(eq(notificationDeliveries.id, id))
     },
 
     async listDueDeliveries(before, limit) {
       const rows = await db
         .select()
         .from(notificationDeliveries)
-        .where(and(eq(notificationDeliveries.status, 'pending'), lte(notificationDeliveries.deliverAfter, before)))
+        .where(
+          and(
+            eq(notificationDeliveries.status, 'pending'),
+            lte(notificationDeliveries.deliverAfter, before),
+            liveDelivery,
+          ),
+        )
         .orderBy(asc(notificationDeliveries.deliverAfter))
         .limit(limit)
       return rows.map(toDelivery)

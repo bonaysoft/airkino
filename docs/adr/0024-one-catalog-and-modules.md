@@ -34,7 +34,7 @@ The owner decided on 2026-12-05 that the catalog belongs in airfin-core, which m
 | identity | accounts, members, client credentials, member settings | the five Better Auth tables, `sign_in_lockouts`, `app_passwords`, `app_password_sessions`, `user_settings` |
 | metadata | the AirMeta gateway and the outside sources an administrator sees | `metadata_sources` |
 | storage | storage backends and opening a stored file | `storages` |
-| library | items, files, member state, lists, scans, subtitles, annotations; the only module that touches `jf_` tables | `unidentified_files`, `fetched_subtitles`, `subtitle_searches`, `book_annotations` |
+| library | items, files, member state, lists, scans, subtitles, annotations; the only module that touches `jf_` tables | `unidentified_files`, `fetched_subtitles`, `subtitle_searches`, `book_annotations`, `song_matches` |
 | acquisition | indexers, music sources, downloaders and nodes, downloads, uploads | `indexers`, `indexer_checks`, `music_sources`, `music_source_availability`, `release_searches`, `downloaders`, `downloader_nodes`, `downloader_join_codes`, `downloads`, `download_uploads`, `hosted_download_usage` |
 | requests | requests and their fulfilment | `requests` |
 | subscriptions | follows, lists, playlists' sync, connected accounts | `subscriptions`, `subscription_items`, `connectors`, `connector_login_attempts` |
@@ -43,7 +43,7 @@ The owner decided on 2026-12-05 that the catalog belongs in airfin-core, which m
 
 ## Consequences
 
-Airkino keeps 36 tables of its own. The other 35 go as follows.
+Airkino keeps 37 tables of its own. One of them, `song_matches`, is new: it holds what MusicBrainz says a music service's song is, or that it did not know the song when last asked. The songs it did not know are looked up again by when they were checked, and a value a query filters on is a column, not part of an item's card. The other 35 tables go as follows.
 
 | Table today | Becomes |
 | --- | --- |

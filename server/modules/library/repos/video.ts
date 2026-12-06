@@ -260,7 +260,7 @@ export function createLibraryVideoItems(db: Db): LibraryVideoItems {
         })
         .from(unidentifiedFiles)
         // A skipped file is still on the storage, outside the library.
-        .where(inArray(unidentifiedFiles.status, ['unidentified', 'skipped']))
+        .where(and(inArray(unidentifiedFiles.status, ['unidentified', 'skipped']), isNull(unidentifiedFiles.deletedAt)))
         .groupBy(unidentifiedFiles.storageId)
       type Usage = LibraryUsage['storages'][number]
       const storagesUsage = new Map<string, Usage>()

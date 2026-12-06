@@ -38,17 +38,9 @@ async function signIn(role: 'admin' | 'user' = 'admin') {
   const token = crypto.randomUUID()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, 'Tasks', ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
-    ).bind(
-      userId,
-      `${userId}@airkino.test`,
-      role,
-      `subject-${userId}`,
-      new Date().toISOString(),
-      Date.now(),
-      Date.now(),
-    ),
+      `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, 'Tasks', ?, ?, 0, ?, ?)`,
+    ).bind(userId, `${userId}@airkino.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }

@@ -1,14 +1,9 @@
-import { applyD1Migrations, env } from 'cloudflare:test'
+import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { bookWork } from '@server/test-support/composed-books'
-import { DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
-
-const LEGACY_KNABEN_ID = 'builtin-knaben'
-const INDEXER_UPGRADE_SUFFIX = '_add_public_indexers.sql'
-const KNABEN_OPT_IN_MIGRATION = '20261201051910_keep_builtin_knaben_on_existing_instances.sql'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -29,17 +24,9 @@ async function setupAdmin(): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, 'Admin', ?, 'admin', 0, ?, ?, ?, ?, ?)`,
-    ).bind(
-      'admin-user',
-      'admin@airkino.test',
-      'https://issuer.airkino.test',
-      'admin-subject',
-      now,
-      Date.now(),
-      Date.now(),
-    ),
+        (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
+    ).bind('admin-user', 'admin@airkino.test', Date.now(), Date.now()),
     sessionInsert(env.DB, 'admin-user', token),
   ])
   return await sessionCookie(token)
@@ -155,48 +142,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(prowlarrOnlyFetch).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps configured legacy indexers and removes the untouched disabled placeholder [spec: admin/knaben-opt-in]', async () => {
-    const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
-    const migrations = env.TEST_MIGRATIONS
-    const optIn = migrations.findIndex((migration) => migration.name === KNABEN_OPT_IN_MIGRATION)
-    expect(optIn).toBeGreaterThan(0)
-    await applyD1Migrations(db, migrations.slice(0, optIn))
-    await db
-      .prepare(
-        `INSERT INTO users (id, name, role, disabled, issuer, subject, created_at, updated_at) VALUES ('existing-admin', 'Admin', 'admin', 0, 'https://issuer.test', 'existing-admin', 1, 1)`,
-      )
-      .run()
-
-    // Up to the migration that reshapes indexers (ADR 0024), whose columns this reads by their old names.
-    await applyD1Migrations(db, migrations.slice(optIn, acquisitionTables(migrations)))
-
-    const row = await db
-      .prepare('SELECT kind, endpoint, enabled FROM indexers WHERE id = ?')
-      .bind(LEGACY_KNABEN_ID)
-      .first()
-    expect(row).toEqual({ kind: 'knaben', endpoint: DEFAULT_KNABEN_ENDPOINT, enabled: 1 })
-
-    const retire = migrations.find((migration) => migration.name.endsWith(INDEXER_UPGRADE_SUFFIX))
-    if (!retire) throw new Error('Missing Knaben retirement migration')
-    const applyRetirement = () => db.batch(retire.queries.map((query) => db.prepare(query)))
-
-    await db
-      .prepare("UPDATE indexers SET enabled = 0, endpoint = 'https://knaben.mirror.test/v1' WHERE id = ?")
-      .bind(LEGACY_KNABEN_ID)
-      .run()
-    await applyRetirement()
-    expect(
-      await db.prepare('SELECT endpoint, enabled FROM indexers WHERE id = ?').bind(LEGACY_KNABEN_ID).first(),
-    ).toEqual({ endpoint: 'https://knaben.mirror.test/v1', enabled: 0 })
-
-    await db
-      .prepare("UPDATE indexers SET endpoint = ?, description = 'Built-in Knaben public torrent search' WHERE id = ?")
-      .bind(DEFAULT_KNABEN_ENDPOINT, LEGACY_KNABEN_ID)
-      .run()
-    await applyRetirement()
-    expect(await db.prepare('SELECT id FROM indexers WHERE id = ?').bind(LEGACY_KNABEN_ID).first()).toBeNull()
-  })
-
   it('returns downloadable search results and health for the three public sources [spec: indexing/public-sources]', async () => {
     const cookie = await setupAdmin()
     await seedProLicense()
@@ -279,46 +224,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       const release = await request(`/api/torrents/${item.id}`, { cookie })
       expect(await release.json()).toMatchObject({ resourceRef: expect.any(String) })
     }
-  })
-
-  it('preserves indexer preferences and checks across the database upgrade [spec: indexing/expand-indexer-types]', async () => {
-    const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
-    const migrations = env.TEST_MIGRATIONS
-    const expand = migrations.findIndex((migration) => migration.name.endsWith(INDEXER_UPGRADE_SUFFIX))
-    expect(expand).toBeGreaterThan(0)
-    await applyD1Migrations(db, migrations.slice(0, expand))
-    await db.batch([
-      db.prepare(
-        `INSERT INTO indexers (id, kind, endpoint, created_at, updated_at)
-         VALUES ('existing-indexer', 'torznab', 'https://indexer.test', '2026-01-01', '2026-01-01')`,
-      ),
-      db.prepare(
-        `INSERT INTO indexer_preferences (indexer_id, priority, media_kinds_json)
-         VALUES ('existing-indexer', 4, '["music"]')`,
-      ),
-      db.prepare(
-        `INSERT INTO indexer_checks (id, indexer_id, kind, checked_at, ok, latency_ms)
-         VALUES ('existing-check', 'existing-indexer', 'probe', 1, 1, 42)`,
-      ),
-    ])
-
-    await applyD1Migrations(db, migrations.slice(expand, acquisitionTables(migrations)))
-    const preserved = await db
-      .prepare(
-        `SELECT i.kind, i.endpoint, p.priority, p.media_kinds_json, c.latency_ms
-         FROM indexers i
-         JOIN indexer_preferences p ON p.indexer_id = i.id
-         JOIN indexer_checks c ON c.indexer_id = i.id
-         WHERE i.id = 'existing-indexer'`,
-      )
-      .first()
-    expect(preserved).toEqual({
-      kind: 'torznab',
-      endpoint: 'https://indexer.test',
-      priority: 4,
-      media_kinds_json: '["music"]',
-      latency_ms: 42,
-    })
   })
 
   it('reports TMDB connections in /api/config and sends direct requests to TMDB [spec: admin/tmdb-connections]', async () => {
@@ -632,10 +537,3 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(reads.map((url) => url.pathname)).toEqual(['/v1/books/search', '/v1/books/works/OL45804W'])
   })
 })
-
-/** Where the migration that folds indexer preferences into indexers (ADR 0024) starts. */
-function acquisitionTables(migrations: typeof env.TEST_MIGRATIONS): number {
-  const index = migrations.findIndex((migration) => migration.name.endsWith('_acquisition_tables.sql'))
-  if (index < 0) throw new Error('Missing the acquisition tables migration')
-  return index
-}

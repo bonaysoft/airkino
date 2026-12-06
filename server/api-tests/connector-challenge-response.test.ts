@@ -11,7 +11,7 @@ it('keeps existing login attempts readable and persists accepted challenge respo
   await env.DB.prepare(
     'INSERT INTO connector_login_attempts (id, user_id, kind, method, status, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   )
-    .bind('attempt-1', 'challenge-user', 'netease', 'sms', 'pending', '2099-01-01T00:00:00.000Z', now, now)
+    .bind('attempt-1', 'challenge-user', 'netease', 'sms', 'pending', 4070908800000, Date.parse(now), Date.parse(now))
     .run()
   const repo = createSubscriptions(createDb(env)).connectorLoginAttemptsRepo
   expect(await repo.get('challenge-user', 'attempt-1')).toMatchObject({ responseHash: null, responseSubmittedAt: null })
