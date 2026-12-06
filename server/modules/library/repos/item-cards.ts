@@ -254,7 +254,10 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
             lt(jfMediaItems.createdAt, createdBefore),
             sql`not exists (select 1 from ${jfMediaItems} as ${part} where ${part.rootId} = ${jfMediaItems.id}
               and ${part.deletedAt} is null and ${part.addedAt} is not null)`,
+            // A member's row keeps the work while it says something: unsaving leaves the row, empty.
             sql`not exists (select 1 from ${jfUserPlayback} where ${jfUserPlayback.deletedAt} is null
+              and (${jfUserPlayback.favoritedAt} is not null or ${jfUserPlayback.isPlayed} = 1
+                or ${jfUserPlayback.positionTicks} > 0 or ${jfUserPlayback.textPosition} is not null)
               and ${inTree(sql`${jfUserPlayback.itemId}`)})`,
             sql`not exists (select 1 from ${jfCustomListItems} where ${jfCustomListItems.deletedAt} is null
               and ${inTree(sql`${jfCustomListItems.itemId}`)})`,

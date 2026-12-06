@@ -37,6 +37,15 @@ describe('virtual works nothing needs', () => {
     const unneeded = await virtualFilm(7001)
     await request(userId, await virtualFilm(7002))
     await markTitle({ userId, mediaType: 'movie', tmdbId: 7003 })
+    // A film a member saved and then removed: its row stays, saying nothing, and keeps nothing.
+    await markTitle({ userId, mediaType: 'movie', tmdbId: 7005 })
+    const unsaved = (await testLibrary().libraryCatalog.find(movieKey(7005))) as string
+    await env.DB.prepare(
+      `UPDATE jf_user_playback SET favorited_at = NULL, is_played = 0, position_ticks = 0, text_position = NULL
+       WHERE user_id = ? AND item_id = ?`,
+    )
+      .bind(userId, unsaved)
+      .run()
     // A request for a season keeps its series.
     const [series, season] = await testLibrary().libraryCatalog.describe({
       collection: 'tvshows',
@@ -55,10 +64,13 @@ describe('virtual works nothing needs', () => {
     // A work younger than the cutoff is kept.
     expect(await itemCards.listUnreferenced(now - 60_000, 50)).toEqual([])
     const found = await itemCards.listUnreferenced(Date.now() + 1_000, 50)
-    expect(found).toEqual([{ itemId: unneeded, mediaKey: 'tmdb:movie:7001' }])
+    expect(found).toEqual([
+      { itemId: unneeded, mediaKey: 'tmdb:movie:7001' },
+      { itemId: unsaved, mediaKey: 'tmdb:movie:7005' },
+    ])
     expect(found.map(({ itemId }) => itemId)).not.toContain(series)
 
-    await itemCards.remove([unneeded])
+    await itemCards.remove([unneeded, unsaved])
     expect(await itemCards.listUnreferenced(Date.now() + 1_000, 50)).toEqual([])
     expect(await testLibrary().libraryCatalog.find(movieKey(7001))).toBeNull()
   })
