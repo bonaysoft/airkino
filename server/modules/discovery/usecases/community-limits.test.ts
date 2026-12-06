@@ -316,6 +316,7 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
       allowanceBytes: 300 * 1024 ** 3,
       concurrentTasks: 3,
       refusal: 'quota-exhausted',
+      failure: null,
     })
   })
 

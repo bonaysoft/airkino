@@ -10,9 +10,12 @@ type StoredRow = Omit<RequestRow, 'download'> & { deletedAt: number | null }
 export interface MemoryRequestRows extends RequestRows {
   rows: Map<string, StoredRow>
   /** Downloads that fetch for requests, by download id. */
-  downloads: Map<string, RequestDownloadRecord & { requestId: string; createdAt: number }>
+  downloads: Map<string, RequestDownloadRecord & { requestId: string; createdAt: number; forUserId?: string | null }>
   /** Records a download fetching for a request; a later one is its newest. */
-  addDownload(requestId: string, download: Partial<RequestDownloadRecord> & { id: string }): void
+  addDownload(
+    requestId: string,
+    download: Partial<RequestDownloadRecord> & { id: string; forUserId?: string | null },
+  ): void
 }
 
 export function createMemoryRequestRows(): MemoryRequestRows {
@@ -150,6 +153,11 @@ export function createMemoryRequestRows(): MemoryRequestRows {
       return live()
         .filter((row) => ids.has(row.id))
         .map(toRow)
+    },
+    async listWithdrawnStillFetched(limit) {
+      const withdrawn = new Set([...rows.values()].filter((row) => row.deletedAt !== null).map((row) => row.id))
+      const ids = [...downloads.values()].filter((download) => download.forUserId && withdrawn.has(download.requestId))
+      return [...new Set(ids.map((download) => download.requestId))].slice(0, limit)
     },
     async listMadeSince(requestedByUserId, since) {
       return live()

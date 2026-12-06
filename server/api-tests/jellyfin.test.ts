@@ -2,12 +2,12 @@ import { createExecutionContext, env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { jobHandlers } from '@server/job-handlers'
+import { refileUnfiledUploads } from '@server/modules/acquisition'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
 import {
   albumKey,
   albumTrackKey,
   artistKey,
-  backfillLibraryFiles,
   bookKey,
   type CatalogKey,
   movieKey,
@@ -595,7 +595,7 @@ describe('built-in Jellyfin server', () => {
     await expect(turnedOn.json()).resolves.toMatchObject({ id: 'assrt', enabled: true, configured: true })
 
     const deps = createDeps(testEnv)
-    await backfillLibraryFiles(deps, CREDENTIALS_SECRET)
+    await refileUnfiledUploads(deps)
     const files = await apiFetch('/api/media-files?tmdbId=550&mediaType=movie', { cookie: instance.admin.cookie })
     const fileId = ((await files.json()) as { items: Array<{ id: string }> }).items[0].id
     // The run searches the newest videos first; earlier tests' videos may come along.

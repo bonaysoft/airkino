@@ -57,6 +57,7 @@ export async function startSongFromSources(
         track,
         idempotencyKey,
         requestId: request.id,
+        forUserId: request.requestedByUserId,
       })
     } catch (error) {
       // This source cannot serve the full song; another one may.

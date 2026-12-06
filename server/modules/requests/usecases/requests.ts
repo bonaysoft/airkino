@@ -1,5 +1,6 @@
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
+import { defineEvent } from '@server/modules/platform'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { getMediaKeyLibraryKind, musicRequestTarget } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
@@ -165,6 +166,36 @@ export async function getRequest(deps: Deps, actor: RequestActor, id: string): P
 }
 
 /**
+ * A request was withdrawn, cancelled or let go on unfollowing (ADR 0025): the downloads that
+ * fetched for it no longer fetch for its requester.
+ */
+export const requestWithdrawn = defineEvent<{ requestId: string }>('request.withdrawn')
+
+/**
+ * Withdraws the requests a subscription made that are open and not downloading, as its follower
+ * unfollows it, and tells of each. Returns their ids.
+ */
+export async function withdrawRequestsOfSubscription(deps: Deps, subscriptionId: string, now = Date.now()) {
+  const withdrawn = await deps.requestsRepo.withdrawForSubscription(subscriptionId, now)
+  for (const requestId of withdrawn) await deps.events.publish(requestWithdrawn({ requestId }))
+  return withdrawn
+}
+
+/** How many withdrawals one sweep tells of again. */
+const RETELL_LIMIT = 50
+
+/**
+ * Tells again of withdrawn requests whose downloads still fetch for their requester: a
+ * `request.withdrawn` whose subscriber failed and could not be kept for a retry is lost, and
+ * the requester would keep the downloads. Run with the due-request check. Returns how many.
+ */
+export async function retellWithdrawals(deps: Deps): Promise<number> {
+  const withdrawn = await deps.requestsRepo.listWithdrawnStillFetched(RETELL_LIMIT)
+  for (const requestId of withdrawn) await deps.events.publish(requestWithdrawn({ requestId }))
+  return withdrawn.length
+}
+
+/**
  * The requester withdraws a request that is not downloading: one waiting for approval, or an
  * approved one still waiting for a release. A downloading one is cancelled instead.
  */
@@ -177,6 +208,7 @@ export async function withdrawRequest(deps: Deps, actor: RequestActor, id: strin
   if (!(await deps.requestsRepo.withdraw(id, actor.userId, Date.now(), ['pending', 'approved']))) {
     throw new RequestStateConflictError('Only a request that is not downloading can be withdrawn.')
   }
+  await deps.events.publish(requestWithdrawn({ requestId: id }))
 }
 
 /**
@@ -197,6 +229,7 @@ export async function cancelRequest(
   if (!(await deps.requestsRepo.withdraw(id, request.requestedByUserId, Date.now(), ['approved']))) {
     throw new RequestStateConflictError('Only a downloading request can be cancelled.')
   }
+  await deps.events.publish(requestWithdrawn({ requestId: id }))
 }
 
 const TERMINAL_DOWNLOAD = new Set(['completed', 'failed', 'canceled'])
@@ -241,7 +274,7 @@ export async function assertRequestFulfillable(
   actor: RequestActor,
   id: string,
   release: { mediaKey: string; title: string },
-): Promise<void> {
+): Promise<RequestRecord> {
   if (!actor.isAdmin) throw new RequestForbiddenError('Only an administrator can fulfil a request.')
   const request = await deps.requestsRepo.get(id)
   if (!request) throw new ResourceNotFoundError('Request not found.')
@@ -253,6 +286,7 @@ export async function assertRequestFulfillable(
       `The request is for season ${request.seasonNumber}, but the release "${release.title}" does not name that season.`,
     )
   }
+  return request
 }
 
 async function decide(

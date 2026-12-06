@@ -130,11 +130,12 @@ describe('updateInstanceSettings', () => {
         trakt: { clientId: 'client', clientSecret: 'trakt-secret' },
         musicAutoTagging: true,
         stremioLiveStreamLimit: 4,
-        downloaderOrder: [ORDER_B, ORDER_A],
         pauseLimitMinutes: 90,
       },
       NOW,
     )
+    // The downloader order is acquisition's to save; the runtime reads it with the rest.
+    await store.deps.siteSettings.set('downloader_order', [ORDER_B, ORDER_A], NOW)
     const trakt = store.row('trakt_app')
     expect(trakt?.value).toBeNull()
     const sealed = trakt?.valueEncrypted as string
@@ -155,13 +156,8 @@ describe('updateInstanceSettings', () => {
       },
     })
 
-    // A downloader listed twice or not by its id, or a pause limit out of range, is refused before anything is written.
-    for (const change of [
-      { downloaderOrder: [ORDER_A, ORDER_A] },
-      { downloaderOrder: ['node-a'] },
-      { pauseLimitMinutes: 0 },
-      { pauseLimitMinutes: 1441 },
-    ]) {
+    // A pause limit out of range is refused before anything is written.
+    for (const change of [{ pauseLimitMinutes: 0 }, { pauseLimitMinutes: 1441 }]) {
       await expect(updateInstanceSettings(store.deps, ctx, change, NOW)).rejects.toBeInstanceOf(
         InvalidInstanceSettingError,
       )

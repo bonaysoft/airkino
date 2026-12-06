@@ -11,6 +11,7 @@ import { ADMIN_DOWNLOADER_KINDS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { InvalidNodeProofError } from '../ports'
+import { getDownloaderOrder, InvalidDownloaderOrderError, setDownloaderOrder } from '../usecases/download-routing'
 import {
   authenticateDownloaderSession,
   authenticateNodeSession,
@@ -31,6 +32,8 @@ import {
 import type { AcquisitionEnv } from './env'
 
 const downloaderIdParamsSchema = z.object({ downloaderId: z.string().uuid() })
+/** Admin › Instance's downloader order, first choice first. */
+const downloaderOrderSchema = z.object({ order: z.array(z.string().uuid()).max(100) }).strict()
 
 const downloaderSchema = z.object({
   description: z.string().trim().optional(),
@@ -177,6 +180,24 @@ function invalidNodeProof(c: Context<AcquisitionEnv>) {
 }
 
 export function registerDownloaderRoutes(routes: Hono<AcquisitionEnv>) {
+  routes.get('/downloader-order', requireAdminMiddleware, async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(await getDownloaderOrder(c.get('deps')))
+  })
+
+  routes.put('/downloader-order', requireAdminMiddleware, zValidator('json', downloaderOrderSchema), async (c) => {
+    try {
+      const saved = await setDownloaderOrder(c.get('deps'), c.req.valid('json').order)
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(saved)
+    } catch (error) {
+      if (error instanceof InvalidDownloaderOrderError) {
+        return problem(c, 422, 'invalid-downloader-order', 'The downloader order is not valid', error.message)
+      }
+      throw error
+    }
+  })
+
   routes.get('/downloaders', async (c) => {
     const deps = c.get('deps')
     const items = isAdministrator(c) ? await listDownloaders(deps) : await listDownloaderChoices(deps)

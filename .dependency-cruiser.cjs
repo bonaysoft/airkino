@@ -24,7 +24,7 @@ const USES = {
   notifications: ['platform', 'identity'],
   metadata: ['platform', 'identity'],
   storage: ['platform'],
-  library: ['platform', 'identity', 'metadata', 'storage'],
+  library: ['platform', 'identity', 'notifications', 'metadata', 'storage'],
   acquisition: ['platform', 'identity', 'notifications', 'metadata', 'storage', 'library'],
   requests: ['platform', 'identity', 'notifications', 'metadata', 'library', 'acquisition'],
   subscriptions: ['platform', 'identity', 'notifications', 'metadata', 'library', 'acquisition', 'requests'],
@@ -46,16 +46,7 @@ const MODULES = Object.keys(USES)
  * Imports today's code makes that ADR 0025's graph does not allow, each allowed only from the
  * files named, until the task named removes it. The list only shrinks.
  */
-const EXCEPTIONS = [
-  {
-    // A storage scan reports its unidentified files on the notification channels. RF19 has the
-    // library publish what it filed and the subscriber that knows whom to tell send it.
-    from: 'library',
-    to: 'notifications',
-    files: ['^server/modules/library/usecases/storage-scans\\.ts$', '^server/modules/library/usecases/files\\.ts$'],
-    task: 'RF19',
-  },
-]
+const EXCEPTIONS = []
 
 assertNoCycle(USES)
 

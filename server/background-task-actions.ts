@@ -1,14 +1,14 @@
 import {
   cancelLongPausedDownloads,
-  hostedDownloads,
   probeEnabledIndexers,
   recoverDownloadReconciliations,
+  refileUnfiledUploads,
   rerouteQueuedDownloads,
 } from '@server/modules/acquisition'
 import { refreshLibraryMetadata } from '@server/modules/library'
 import { deliverDueNotifications } from '@server/modules/notifications'
 import type { BackgroundTaskMode, BackgroundTaskStep } from '@server/modules/platform'
-import { checkInstanceHealth, fulfilDueRequests } from '@server/modules/requests'
+import { checkInstanceHealth, fulfilDueRequests, retellWithdrawals } from '@server/modules/requests'
 import {
   checkSubscriptions,
   matchMusicTracks,
@@ -18,7 +18,7 @@ import {
 import { type AppDeps, createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { purgeRemovedMembers } from './modules/identity'
-import { backfillLibraryFiles, backfillMusicArtwork, reconcileCollections, searchSubtitles } from './modules/library'
+import { backfillMusicArtwork, reconcileCollections, searchSubtitles } from './modules/library'
 import { recoverJobs, syncLicense } from './modules/platform'
 import { refreshZpanSessions } from './modules/storage'
 import type { TraceContext } from './observability/trace'
@@ -30,7 +30,11 @@ type ActionContext = { deps: AppDeps; env: Env; storageSecret: () => string; mod
 
 const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<unknown>> = {
   'probe-indexers': ({ deps }) => probeEnabledIndexers(deps),
-  'fulfil-requests': ({ deps, env }) => fulfilDueRequests(deps, env),
+  // The due-request check also tells acquisition again of withdrawals it did not hear of.
+  'fulfil-requests': async ({ deps, env }) => {
+    await fulfilDueRequests(deps, env)
+    await retellWithdrawals(deps)
+  },
   'rebuild-collections': ({ deps, mode }) => reconcileCollections(deps, { onlyWhenChanged: mode === 'frequent' }),
   'search-subtitles': ({ deps, storageSecret }) => searchSubtitles(deps, storageSecret()),
   'check-instance-health': ({ deps, storageSecret }) => checkInstanceHealth(deps, storageSecret()),
@@ -55,12 +59,13 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
       Date.now() - JOB_HISTORY_MS,
     ),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),
-  'backfill-library-files': ({ deps, storageSecret }) => backfillLibraryFiles(deps, storageSecret()),
+  // Acquisition hands the library again the uploads it never filed (`download.archived`).
+  'backfill-library-files': ({ deps }) => refileUnfiledUploads(deps),
   'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),
   'recover-storage-scans': ({ deps }) => recoverJobs(deps, 'storage_scan'),
   'refresh-zpan-sessions': ({ deps, storageSecret }) => refreshZpanSessions(deps, storageSecret()),
   'refresh-library-metadata': ({ deps, storageSecret }) => refreshLibraryMetadata(deps, storageSecret()),
-  'sync-license': ({ deps }) => syncLicense(deps, hostedDownloads(deps)),
+  'sync-license': ({ deps }) => syncLicense(deps),
 }
 
 export function backgroundTaskAction(env: Env) {

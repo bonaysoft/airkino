@@ -30,6 +30,7 @@ import {
   AVAILABILITY_STATES,
   CALENDAR_MAX_RANGE_DAYS,
   FULFILMENT_MESSAGES,
+  HOSTED_FAILURES,
   HOSTED_QUEUE_REASONS,
   IMPORT_LIST_FREQUENCIES,
   IMPORT_LIST_PROVIDERS,
@@ -362,6 +363,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/license/claims': licenseClaimsPath(),
       '/edition': editionPath(),
       '/instance-settings': instanceSettingsPath(),
+      '/downloader-order': downloaderOrderPath(),
       '/downloaders/{downloaderId}/session': downloaderSessionPath(),
       '/downloads/{downloadId}/manifest': downloadManifestPath(),
       '/downloads/{downloadId}/uploads/{uploadId}': downloadUploadItemPath(),
@@ -1437,6 +1439,12 @@ function schemas() {
     type: 'string',
     enum: ['account-required', 'quota-exhausted'],
     description: 'Why the cloud last refused to attach the hosted node; absent once it attaches.',
+  }
+  const hostedFailure = {
+    type: 'string',
+    enum: [...HOSTED_FAILURES],
+    description:
+      'Why provisioning the hosted node last failed, other than the cloud refusing it; absent once it attaches.',
   }
   const joiningNodeProperties = {
     nodePublicKey: { $ref: '#/components/schemas/NodePublicKey' },
@@ -4195,6 +4203,7 @@ function schemas() {
           },
         },
         hostedRefusal: hostedRefusal,
+        hostedFailure: hostedFailure,
         manageUrl: {
           type: ['string', 'null'],
           format: 'uri',
@@ -4294,6 +4303,7 @@ function schemas() {
             'allowanceBytes',
             'concurrentTasks',
             'refusal',
+            'failure',
           ],
           description:
             'This month’s hosted-download traffic, metered by the instance, against the allowance its account may use.',
@@ -4313,6 +4323,7 @@ function schemas() {
               description: 'Hosted tasks the account may run at once; null when unlimited or unavailable.',
             },
             refusal: { ...hostedRefusal, type: ['string', 'null'], enum: [...hostedRefusal.enum, null] },
+            failure: { ...hostedFailure, type: ['string', 'null'], enum: [...hostedFailure.enum, null] },
           },
         },
       },
@@ -4385,6 +4396,25 @@ function schemas() {
       },
     },
     DownloaderCollection: items('#/components/schemas/Downloader'),
+    DownloaderOrder: {
+      ...items('#/components/schemas/Downloader'),
+      description:
+        'The enabled node downloaders, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one.',
+    },
+    DownloaderOrderChange: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['order'],
+      properties: {
+        order: {
+          type: 'array',
+          maxItems: 100,
+          uniqueItems: true,
+          items: { type: 'string', format: 'uuid' },
+          description: 'Downloader ids, first choice first; enabled ones it leaves out follow it.',
+        },
+      },
+    },
     DownloaderInput: {
       type: 'object',
       additionalProperties: false,
@@ -5009,15 +5039,7 @@ function schemas() {
     InstanceSettings: {
       type: 'object',
       additionalProperties: false,
-      required: [
-        'site',
-        'mail',
-        'trakt',
-        'musicAutoTagging',
-        'stremioLiveStreamLimit',
-        'downloaderOrder',
-        'pauseLimitMinutes',
-      ],
+      required: ['site', 'mail', 'trakt', 'musicAutoTagging', 'stremioLiveStreamLimit', 'pauseLimitMinutes'],
       properties: {
         site: {
           type: 'object',
@@ -5045,14 +5067,6 @@ function schemas() {
         },
         musicAutoTagging: { type: 'boolean' },
         stremioLiveStreamLimit: { type: 'integer', minimum: 1, maximum: 20 },
-        downloaderOrder: {
-          type: 'array',
-          maxItems: 100,
-          uniqueItems: true,
-          items: { type: 'string', format: 'uuid' },
-          description:
-            'Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one.',
-        },
         pauseLimitMinutes: {
           type: 'integer',
           minimum: 1,
@@ -5075,14 +5089,6 @@ function schemas() {
         },
         musicAutoTagging: { type: 'boolean' },
         stremioLiveStreamLimit: { type: 'integer', minimum: 1, maximum: 20 },
-        downloaderOrder: {
-          type: 'array',
-          maxItems: 100,
-          uniqueItems: true,
-          items: { type: 'string', format: 'uuid' },
-          description:
-            'Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one.',
-        },
         pauseLimitMinutes: {
           type: 'integer',
           minimum: 1,
@@ -7453,6 +7459,38 @@ function instanceSettingsPath() {
         '409': problemResponse('site-origin-from-environment: PUBLIC_APP_ORIGIN sets the origin'),
         '415': problemResponse('unsupported-media-type: PATCH requires application/merge-patch+json'),
         '422': problemResponse('invalid-instance-setting: a value is not valid'),
+      },
+    },
+  }
+}
+
+function downloaderOrderPath() {
+  return {
+    get: {
+      operationId: 'getDownloaderOrder',
+      summary: 'Read the order automatic downloads try the downloaders in',
+      description: 'Admin › Instance shows it beside the instance settings; acquisition keeps it (ADR 0025).',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-airkino-local-role': 'admin',
+      parameters,
+      responses: { '200': success('#/components/schemas/DownloaderOrder'), ...errors },
+    },
+    put: {
+      operationId: 'setDownloaderOrder',
+      summary: 'Change the order automatic downloads try the downloaders in',
+      tags: ['configuration'],
+      security: sessionSecurity,
+      'x-airkino-local-role': 'admin',
+      parameters,
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/DownloaderOrderChange' } } },
+      },
+      responses: {
+        '200': success('#/components/schemas/DownloaderOrder'),
+        ...errors,
+        '422': problemResponse('invalid-downloader-order: a downloader is listed twice'),
       },
     },
   }

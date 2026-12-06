@@ -11,13 +11,13 @@ import type {
 } from '@server/modules/acquisition'
 import {
   claimHostedTask,
+  downloadFailedOf,
   meterHostedTraffic,
   recordNodePresence,
   requeueNodeDownloads,
   rerouteQueuedDownloads,
   STREAM_READAHEAD_BYTES,
 } from '@server/modules/acquisition'
-import { notifyDownloadFailed } from '@server/modules/requests'
 
 interface AgentSocketAttachment {
   downloaderId: string
@@ -515,7 +515,7 @@ export class DownloaderHub {
       })
       this.releaseStream(current.id)
       await deps.streamBuffer.deleteDownload(current.id)
-      if (failed && current.status !== 'failed') await notifyDownloadFailed(deps, failed)
+      if (failed && current.status !== 'failed') await deps.events.publish(downloadFailedOf(failed))
       return
     }
 

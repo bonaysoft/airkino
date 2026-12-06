@@ -35,9 +35,10 @@ const secret = '0123456789abcdef0123456789abcdef'
 const user1 = { userId: 'user-1', isAdmin: false }
 
 function fixture(
-  overrides: { download?: Partial<DownloadRecord>; wait?: StreamPieceWaitResult; requesterIds?: string[] } = {},
+  overrides: { download?: Partial<DownloadRecord>; wait?: StreamPieceWaitResult; forUserId?: string } = {},
 ) {
-  let download: DownloadRecord = { ...record(), ...overrides.download }
+  // The member a download fetches for, as the requests passed it when they started it.
+  let download: DownloadRecord = { ...record(), forUserId: overrides.forUserId ?? null, ...overrides.download }
   const uploads: DownloadUploadRecord[] = []
   const hub = {
     getStreamLayout: vi.fn(async () => layout as StreamLayout | null),
@@ -58,12 +59,6 @@ function fixture(
       findById: async (id: string) => (id === download.id ? download : null),
       getAssigned: async (downloaderId: string, id: string) =>
         downloaderId === download.downloaderId && id === download.id ? download : null,
-    },
-    downloadRequests: {
-      listByDownloads: async (ids: readonly string[]) =>
-        ids.includes(download.id)
-          ? (overrides.requesterIds ?? []).map((requestedByUserId) => ({ requestedByUserId, downloadId: download.id }))
-          : [],
     },
     downloadUploadsRepo: { listByDownload: async () => uploads },
     downloadersRepo: { listEnabled: async () => [{ id: 'downloader-1', kind: 'airkino_agent' }] },
@@ -129,16 +124,16 @@ describe('opening a stream', () => {
   })
 
   it("plays someone else's download only for an administrator or the member whose request it fulfils [spec: availability/play-requested-download]", async () => {
-    await expect(open(fixture({ requesterIds: ['user-3'] }).deps, { userId: 'user-2' })).rejects.toBeInstanceOf(
+    await expect(open(fixture({ forUserId: 'user-3' }).deps, { userId: 'user-2' })).rejects.toBeInstanceOf(
       ResourceNotFoundError,
     )
     await expect(
-      open(fixture({ requesterIds: ['user-2'], wait: 'offline' }).deps, { userId: 'user-2' }),
+      open(fixture({ forUserId: 'user-2', wait: 'offline' }).deps, { userId: 'user-2' }),
     ).rejects.toMatchObject({ reason: 'agent-offline' })
     await expect(open(fixture({ wait: 'offline' }).deps, { userId: 'admin', isAdmin: true })).rejects.toMatchObject({
       reason: 'agent-offline',
     })
-    const requested = fixture({ requesterIds: ['user-2'] })
+    const requested = fixture({ forUserId: 'user-2' })
     expect(await listStreamableFiles(requested.deps, { userId: 'user-2', isAdmin: false }, 'download-1')).toEqual([
       { fileIdx: 1, path: 'Sintel.mp4', sizeBytes: 60 },
     ])
@@ -391,6 +386,7 @@ function record(): DownloadRecord {
     updatedAt: '2026-12-01T00:00:00.000Z',
     completedAt: null,
     requestId: null,
+    forUserId: null,
     indexerId: null,
   }
 }

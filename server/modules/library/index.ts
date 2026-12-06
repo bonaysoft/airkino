@@ -1,7 +1,8 @@
 // The library module (ADR 0024): the catalog of items and the files that make an item held, a
 // member's state on items, lists, the storage scans that file what a storage holds and the files
 // they could not identify, the storages' usage, subtitles and annotations. It is the only module
-// that touches airfin-core's jf_ tables.
+// that touches airfin-core's jf_ tables. It files what a download archived on `download.archived`
+// and publishes `file.filed` (ADR 0025).
 
 export {
   albumKey,
@@ -50,7 +51,7 @@ export { SubtitleQuotaError } from './ports'
 export { createMemoryLibraryCatalog, type MemoryLibraryCatalog } from './testing'
 export { getLibraryBook, listLibraryBooks } from './usecases/book-files'
 export { reconcileCollections } from './usecases/collections'
-export type { ItemKeepers, LibraryDeps, LibraryMediaKinds, UnfiledUploads } from './usecases/deps'
+export type { ItemKeepers, LibraryDeps, LibraryMediaKinds } from './usecases/deps'
 export { type FilingDeps, fileStoredObject, type StorageScanDeps } from './usecases/files'
 export {
   describeTitleSoon,
@@ -60,12 +61,7 @@ export {
   removeUnreferencedItems,
 } from './usecases/item-refresh'
 export * from './usecases/kinds'
-export {
-  backfillLibraryFiles,
-  fileArchivedFile,
-  fileCompletedUpload,
-  storedFilePlayback,
-} from './usecases/library-files'
+export { fileArchivedFile, fileDownloadedFile, fileFiled, storedFilePlayback } from './usecases/library-files'
 export { saveLibraryState, setWatchedState } from './usecases/member-state'
 export { enrichMediaExtras, refreshLibraryMetadata } from './usecases/metadata'
 export { backfillMusicArtwork, type MusicLibraryLinks } from './usecases/music-files'

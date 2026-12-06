@@ -32,7 +32,6 @@ describe('module boundaries (ADR 0024, ADR 0025)', () => {
     expect((await violations()).sort()).toEqual([
       'discovery-keeps-no-tables: server/modules/discovery/http/reads-table.ts → server/db/schema.ts',
       'drizzle-only-in-repos: server/modules/discovery/http/reads-table.ts → server/db/schema.ts',
-      'module-library-uses-notifications-until-RF19: server/modules/library/usecases/new-notice.ts → server/modules/notifications/index.ts',
       'module-platform-uses-only-its-modules: server/modules/platform/usecases/depends-on-later-module.ts → server/modules/identity/index.ts',
       'module-storage-uses-only-its-modules: server/modules/storage/usecases/reads-sibling.ts → server/modules/metadata/index.ts',
       'module-usecases-no-infrastructure: server/modules/identity/usecases/reaches-repo.ts → server/modules/identity/repos/members.ts',

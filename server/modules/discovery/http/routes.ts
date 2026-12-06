@@ -8,6 +8,7 @@ import { registerBookPageRoutes, registerCalendarRoutes, registerMusicPageRoutes
 import type { DiscoveryEnv } from './env'
 import { registerMediaRoutes } from './media'
 import { registerMusicRoutes } from './music'
+import { registerNodeTaskRoutes } from './node-tasks'
 import { registerSearchRoutes } from './search'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes } from './stremio'
 
@@ -31,6 +32,8 @@ export const bookPageRoutes = routesOf(registerBookPageRoutes)
 export const bookCoverRoutes = routesOf(registerBookCoverRoutes)
 export const calendarRoutes = routesOf(registerCalendarRoutes)
 export const availabilityRoutes = routesOf(registerAvailabilityRoutes)
+/** Admin › Downloads › Tasks: the downloads with the requests they fetch for. */
+export const nodeTaskRoutes = routesOf(registerNodeTaskRoutes)
 export const stremioSettingsRoutes = routesOf(registerStremioSettingsRoutes)
 /** Stremio's addon, mounted under /stremio behind its own CORS. */
 export const stremioAddonRoutes = routesOf(registerStremioAddonRoutes)

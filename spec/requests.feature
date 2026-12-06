@@ -46,6 +46,13 @@ Feature: Requests
     When an administrator starts a download from that request and the download completes
     Then the request becomes completed
 
+  @requests/completes-after-filing-retry @usecase
+  Scenario: A request still completes when filing its download had to be retried
+    Given an approved request whose download finished
+    And filing the downloaded file fails the first time
+    When the filing is retried and succeeds
+    Then the request is completed and its requester is told once
+
   @requests/auto-fulfil @usecase
   Scenario: An auto-approved request starts downloading the release the rules choose
     Given a member whose requests are approved automatically, and indexers that find releases for a film

@@ -49,6 +49,8 @@ export interface NewJob<Payload> {
   dedupeKey?: string
   payload: Payload
   requestedByUserId?: string | null
+  /** When it is first due; now unless given. */
+  runAfter?: number
 }
 
 /**
@@ -68,7 +70,7 @@ export async function enqueueJob<Payload>(
     progress: null,
     status: 'queued',
     attempts: 0,
-    runAfter: now,
+    runAfter: input.runAfter ?? now,
     leaseOwner: null,
     leaseExpiresAt: null,
     result: null,

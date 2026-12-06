@@ -29,8 +29,8 @@ modules its module uses, as `server/test-support/table-ownership.test.ts` checks
 - `library` — the one catalog, the files filed in it, storage scans, each member's marks,
   play state, song lists, playlists, subtitles, book places and annotations, metadata
   refresh and preferences, and the built-in Jellyfin server's sign-in and storages.
-- `acquisition` — indexers, music sources and platforms, downloaders and their nodes,
-  downloads and their uploads.
+- `acquisition` — indexers, music sources and platforms, downloaders, their nodes and the
+  order automatic downloads try them in, downloads and their uploads.
 - `requests` — the requests with their fulfilment and quotas, the members page that shows
   them, and the live events of downloads, requests and jobs. `composition.ts` assembles each
   media kind from the library's, acquisition's and requests' faces of it.
@@ -40,11 +40,11 @@ modules its module uses, as `server/test-support/table-ownership.test.ts` checks
   catalogue and streams, and what counts against Community's limits. It composes the modules
   before it, keeps no table, and no module imports it.
 
-A module that needs a later one declares a port that `composition.ts` fills from it:
-acquisition's `downloadRequests` and `downloadEvents` from the requests, the library's
-`itemKeepers` and `unfiledUploads` from the subscriptions and acquisition, platform's
-`hostedDownloads` and `downloaderRouting` from acquisition, and `editionUsage`, which
-platform, identity and notifications read, from discovery. A page that shows one module's
+An event's subscribers run in the order `eventSubscribers` in `composition.ts` lists them, and
+one that throws is run again from `jobs`, so each is safe to run twice. A module that must ask
+a later one a question declares a port that `composition.ts` fills from it: the library's
+`itemKeepers` from the subscriptions, and `editionUsage`, which platform, identity and
+notifications read, from discovery. A page that shows one module's
 data beside a later one's is composed in the later module, usually discovery.
 
 Outside the modules, `server/` holds only what `OUTSIDE_MODULES` names:

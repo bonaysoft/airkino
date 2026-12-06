@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
+import { createDeps } from '@server/composition'
+import { retellWithdrawals } from '@server/modules/requests'
 import type { AdminDownloadTaskDetails, AdminDownloadTaskPage, DownloaderSummary } from '@shared/types'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { seedProLicense } from './pro-license'
@@ -146,8 +148,9 @@ describe('Admin › Downloads (node tasks)', () => {
     const requestId = crypto.randomUUID()
     const itemId = await requestedItemId('tmdb:movie:792307', '可怜的东西', 'https://image.test/poor.jpg')
     await insertRequest({ id: requestId, userId: mum.userId, itemId, status: 'completed' }).run()
-    await env.DB.prepare('UPDATE downloads SET request_id = ?, indexer_id = ? WHERE id = ?')
-      .bind(requestId, indexerId, done)
+    // A download started from a request keeps the member it is for (ADR 0025).
+    await env.DB.prepare('UPDATE downloads SET request_id = ?, for_user_id = ?, indexer_id = ? WHERE id = ?')
+      .bind(requestId, mum.userId, indexerId, done)
       .run()
 
     const all = await api('/api/node-tasks', admin)
@@ -211,5 +214,61 @@ describe('Admin › Downloads (node tasks)', () => {
     expect((await api(`/api/downloads/${failed}`, other, { method: 'DELETE' })).status).toBe(404)
     expect((await api(`/api/downloads/${failed}`, admin, { method: 'DELETE' })).status).toBe(204)
     expect((await api(`/api/downloads/${failed}`, user)).status).toBe(404)
+  })
+
+  it('a download fetches for its request’s requester only while the request is live', async () => {
+    const admin = await signIn('Admin', 'admin')
+    const mum = await signIn('妈妈', 'user')
+    const downloaderId = await createDownloader(admin, 'NAS')
+    // The administrator's downloads: one for mum's live request, one for a request she withdraws,
+    // and one for no request.
+    const fetchFor = async (title: string, mediaKey: string) => {
+      const requestId = crypto.randomUUID()
+      await insertRequest({
+        id: requestId,
+        userId: mum.userId,
+        itemId: await requestedItemId(mediaKey, title),
+        status: 'approved',
+      }).run()
+      const id = await insertDownload({ userId: admin.userId, downloaderId, status: 'failed', title })
+      await env.DB.prepare('UPDATE downloads SET request_id = ?, for_user_id = ? WHERE id = ?')
+        .bind(requestId, mum.userId, id)
+        .run()
+      return { id, requestId }
+    }
+    const live = await fetchFor('Past.Lives.2023', 'tmdb:movie:666277')
+    const withdrawn = await fetchFor('Aftersun.2022', 'tmdb:movie:965150')
+    const own = await insertDownload({ userId: admin.userId, downloaderId, status: 'failed', title: 'Own.Film' })
+    const requested = async (userId: string) =>
+      ((await (await api(`/api/node-tasks?requesterId=${userId}`, admin)).json()) as AdminDownloadTaskPage).items
+        .map((item) => item.id)
+        .sort()
+    const files = (download: string) => api(`/api/downloads/${download}/files`, mum)
+
+    expect(await requested(mum.userId)).toEqual([live.id, withdrawn.id].sort())
+    expect(await requested(admin.userId)).toEqual([own])
+    expect((await files(withdrawn.id)).status).not.toBe(404)
+
+    // Withdrawn, its download fetches for who started it, as if it had no request.
+    expect((await api(`/api/requests/${withdrawn.requestId}`, mum, { method: 'DELETE' })).status).toBe(204)
+    expect((await files(withdrawn.id)).status).toBe(404)
+    expect((await files(live.id)).status).not.toBe(404)
+    expect(await requested(mum.userId)).toEqual([live.id])
+    expect(await requested(admin.userId)).toEqual([withdrawn.id, own].sort())
+
+    // A withdrawal acquisition did not hear of (its delivery lost) is told again by the due-request check.
+    await env.DB.prepare('UPDATE downloads SET for_user_id = ? WHERE id = ?').bind(mum.userId, withdrawn.id).run()
+    expect((await files(withdrawn.id)).status).not.toBe(404)
+    expect(await retellWithdrawals(createDeps(testEnv))).toBe(1)
+    expect((await files(withdrawn.id)).status).toBe(404)
+    expect(await retellWithdrawals(createDeps(testEnv))).toBe(0)
+
+    // Retried, it still fetches for nobody else.
+    const retried = await api(`/api/downloads/${withdrawn.id}/retries`, admin, { method: 'POST', body: '{}' })
+    expect(retried.status).toBeLessThan(300)
+    const retry = ((await retried.json()) as { id: string }).id
+    expect(
+      await env.DB.prepare('SELECT request_id, for_user_id FROM downloads WHERE id = ?').bind(retry).first(),
+    ).toEqual({ request_id: withdrawn.requestId, for_user_id: null })
   })
 })

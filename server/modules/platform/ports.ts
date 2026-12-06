@@ -280,23 +280,6 @@ export interface HostedUsageReader {
 /** Asks the cloud to attach nodes to the hosted downloader, with a join code while none is bound. */
 export type HostedAttach = (input: { downloaderId: string; joinCode?: string }) => Promise<HostedAttachment>
 
-/**
- * The hosted downloader a license sync provisions or ends (ADR 0011, ADR 0014). Acquisition owns
- * the downloader, so whoever syncs the license passes the platform this.
- */
-/** The enabled downloaders in routing order, which acquisition keeps and `composition.ts` passes in. */
-export interface DownloaderRouting {
-  /** The downloaders ordered by Admin › Instance's `order`, with those it does not list after it. */
-  ordered(order: readonly string[]): Promise<Array<{ id: string }>>
-}
-
-export interface HostedDownloads {
-  /** Makes sure the hosted downloader exists and is enabled, then attaches nodes to it through `attach`. */
-  provision(attach: HostedAttach, now: number): Promise<void>
-  /** Disables the hosted downloader and fails its unfinished downloads. */
-  end(now: number): Promise<void>
-}
-
 /** The one LiveHub every browser connects to. */
 export const LIVE_HUB_NAME = 'live'
 

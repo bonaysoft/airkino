@@ -1,28 +1,17 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
+import { noteMetadataBusy } from '@server/modules/metadata'
 import { openStoredFile, requireStorageGateway } from '@server/modules/storage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryDeps as Deps } from './deps'
-import {
-  backfillLibraryFiles,
-  fileArchivedFile,
-  fileCompletedUpload,
-  removeLibraryFile,
-  storedFilePlayback,
-} from './library-files'
-import { claimMetadataRead } from './metadata-read-lease'
+import { fileArchivedFile, fileDownloadedFile, removeLibraryFile, storedFilePlayback } from './library-files'
 
 vi.mock('@server/modules/storage', () => ({
   resolveStorageConfig: vi.fn(async () => ({ config: { kind: 's3' } })),
   openStoredFile: vi.fn(),
   requireStorageGateway: vi.fn(),
 }))
-vi.mock('./metadata-read-lease', () => ({ claimMetadataRead: vi.fn() }))
-vi.mock('@server/modules/metadata', () => ({
-  metadataCooldownUntil: vi.fn(async () => null),
-  noteMetadataBusy: vi.fn(async () => true),
-}))
+vi.mock('@server/modules/metadata', () => ({ noteMetadataBusy: vi.fn(async () => true) }))
 
 const file = (over: Partial<ArchivedFile> = {}): ArchivedFile => ({
   downloadId: 'dl1',
@@ -49,20 +38,16 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
     file: vi.fn(async () => ({ id: 'f'.repeat(32) })),
     removeFile: vi.fn(async () => true),
   }
-  const downloadUploadsRepo = {
-    listUnfiled: vi.fn(async () => [] as Array<ArchivedFile & { uploadId: string }>),
-    deferFiling: vi.fn(async () => undefined),
-  }
+  const events = { publish: vi.fn(async () => undefined) }
   return {
     deps: {
       libraryCatalog,
-      unfiledUploads: downloadUploadsRepo,
-      leases: {},
+      events,
       mediaKinds: { library: [kind] },
       ...overrides,
     } as unknown as Deps,
     libraryCatalog,
-    downloadUploadsRepo,
+    events,
   }
 }
 
@@ -72,8 +57,6 @@ beforeEach(() => {
   kind.locate.mockResolvedValue(placement)
   locateUpload.mockResolvedValue('object-key')
   vi.mocked(requireStorageGateway).mockReturnValue({ locateUpload } as never)
-  vi.mocked(claimMetadataRead).mockResolvedValue(async () => undefined)
-  vi.mocked(metadataCooldownUntil).mockResolvedValue(null)
 })
 
 describe('fileArchivedFile', () => {
@@ -102,62 +85,40 @@ describe('fileArchivedFile', () => {
   })
 })
 
-describe('fileCompletedUpload', () => {
-  it('does not fail the upload when filing fails', async () => {
-    const { deps } = makeDeps()
+describe('fileDownloadedFile', () => {
+  it('files what a download archived and says so with file.filed', async () => {
+    const { deps, events } = makeDeps()
+    await fileDownloadedFile(deps, 'secret', file())
+    expect(events.publish).toHaveBeenCalledWith({
+      name: 'file.filed',
+      payload: { fileId: 'f'.repeat(32), downloadId: 'dl1' },
+    })
+  })
+
+  it('publishes nothing for a file the library does not hold', async () => {
+    const { deps, events } = makeDeps()
+    kind.owns.mockReturnValueOnce(false)
+    await fileDownloadedFile(deps, 'secret', file())
+    expect(events.publish).not.toHaveBeenCalled()
+  })
+
+  it('throws a failure so the filing is retried, and holds the cooldown for a busy AirMeta', async () => {
+    const { deps, events } = makeDeps()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     kind.locate.mockRejectedValueOnce(new TypeError('offline'))
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    await expect(fileCompletedUpload(deps, 'secret', file())).resolves.toBeUndefined()
+    await expect(fileDownloadedFile(deps, 'secret', file())).rejects.toBeInstanceOf(TypeError)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"errorClass":"TypeError"'))
-    warn.mockRestore()
-  })
-})
+    expect(noteMetadataBusy).not.toHaveBeenCalled()
 
-describe('backfillLibraryFiles', () => {
-  const now = 1_000_000
-
-  it('files unfiled uploads and defers the ones that file nothing or fail', async () => {
-    const { deps, downloadUploadsRepo } = makeDeps()
-    downloadUploadsRepo.listUnfiled.mockResolvedValue([
-      { ...file(), uploadId: 'u1' },
-      { ...file({ downloadId: 'dl2' }), uploadId: 'u2' },
-      { ...file({ downloadId: 'dl3' }), uploadId: 'u3' },
-    ])
-    kind.locate.mockResolvedValueOnce(placement).mockResolvedValueOnce(null).mockRejectedValueOnce('boom')
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
-    await expect(backfillLibraryFiles(deps, 'secret', now)).resolves.toEqual({ filed: 1, failed: 1 })
-    expect(downloadUploadsRepo.deferFiling).toHaveBeenCalledWith('u2', now + 24 * 3_600_000)
-    expect(downloadUploadsRepo.deferFiling).toHaveBeenCalledWith('u3', now + 3_600_000)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"errorClass":"UnknownError"'))
-    expect(info).toHaveBeenCalledWith(expect.stringContaining('library_file.backfill.completed'))
-    warn.mockRestore()
-    info.mockRestore()
-  })
-
-  it('stops at a busy metadata service and waits as long as it asks', async () => {
-    const { deps, downloadUploadsRepo } = makeDeps()
-    downloadUploadsRepo.listUnfiled.mockResolvedValue([
-      { ...file(), uploadId: 'u1' },
-      { ...file({ downloadId: 'dl2' }), uploadId: 'u2' },
-    ])
     const busy = new MetadataBusyError(60)
     kind.locate.mockRejectedValueOnce(busy)
-    await expect(backfillLibraryFiles(deps, 'secret', now)).resolves.toEqual({ filed: 0, failed: 0 })
-    expect(noteMetadataBusy).toHaveBeenCalledWith(deps, busy, now)
-    expect(downloadUploadsRepo.deferFiling).toHaveBeenCalledTimes(1)
-    expect(downloadUploadsRepo.deferFiling).toHaveBeenCalledWith('u1', now + 60_000)
-  })
-
-  it('does nothing during a metadata cooldown, while another run holds the lease, or without uploads', async () => {
-    const { deps, downloadUploadsRepo } = makeDeps()
-    vi.mocked(metadataCooldownUntil).mockResolvedValueOnce(now + 1)
-    await expect(backfillLibraryFiles(deps, 'secret', now)).resolves.toEqual({ filed: 0, failed: 0 })
-    vi.mocked(claimMetadataRead).mockResolvedValueOnce(null)
-    await expect(backfillLibraryFiles(deps, 'secret', now)).resolves.toEqual({ filed: 0, failed: 0 })
-    expect(downloadUploadsRepo.listUnfiled).not.toHaveBeenCalled()
-    const bare = makeDeps({ unfiledUploads: undefined })
-    await expect(backfillLibraryFiles(bare.deps, 'secret', now)).resolves.toEqual({ filed: 0, failed: 0 })
+    await expect(fileDownloadedFile(deps, 'secret', file())).rejects.toBe(busy)
+    expect(noteMetadataBusy).toHaveBeenCalledWith(deps, busy, expect.any(Number))
+    kind.locate.mockRejectedValueOnce('boom')
+    await expect(fileDownloadedFile(deps, 'secret', file())).rejects.toBe('boom')
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('"errorClass":"UnknownError"'))
+    expect(events.publish).not.toHaveBeenCalled()
+    warn.mockRestore()
   })
 })
 

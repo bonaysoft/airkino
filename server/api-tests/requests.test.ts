@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { downloadCompleted, downloadFailed } from '@server/modules/acquisition'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
+import { fileFiled } from '@server/modules/library'
 import worker from '@server/worker'
 import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -109,6 +111,9 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
 
+/** How many more times ZPan fails to find a file it holds, as when the library files it. */
+let unfoundFiles = 0
+
 function upstream() {
   // The files ZPan holds once their uploads finish, so the library can find and file them.
   const stored = new Set<string>()
@@ -140,6 +145,10 @@ function upstream() {
     // The film's folders do not exist yet, so ZPan lists none and the server creates them.
     if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'GET') {
       const name = url.searchParams.get('name')
+      if (name && stored.has(name) && unfoundFiles > 0) {
+        unfoundFiles -= 1
+        return new Response('unavailable', { status: 503 })
+      }
       const items = name && stored.has(name) ? [{ id: 'object-1', name, size: 1_000 }] : []
       return json({ items, nextPageToken: null })
     }
@@ -497,7 +506,144 @@ describe('requests API', () => {
     expect(uploaded.status).toBe(200)
     const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
     expect(done).toMatchObject({ status: 'completed', download: { status: 'completed', totalBytes: 1_000 } })
+
+    // The requests' subscribers are safe to run twice: delivered again, the request stays completed
+    // when it was, and nothing fails to be retried.
+    const deps = createDeps(testEnv)
+    await deps.events.publish(
+      downloadCompleted({ downloadId: download.id, requestId: asked.id, releaseTitle: 'Film.9001.2160p' }),
+    )
+    await deps.events.publish(fileFiled({ fileId: crypto.randomUUID(), downloadId: download.id }))
+    const again = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
+    expect(again).toMatchObject({ status: 'completed', download: { id: download.id, status: 'completed' } })
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE kind = 'event_delivery'`).first('n')).toBe(0)
     agent.close(1000, 'done')
+  })
+
+  it('a request still completes when filing its download had to be retried [spec: requests/completes-after-filing-retry]', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    // Alice hears of her requests on her own channel.
+    const bound = await api('/api/me/notification-channel', alice, {
+      method: 'PUT',
+      body: JSON.stringify({
+        kind: 'ntfy',
+        config: { topic: 'alice-airkino' },
+        language: 'en',
+        events: ['request-completed'],
+      }),
+    })
+    const channelId = ((await bound.json()) as { channel: { id: string } }).channel.id
+    const completedNotices = async () =>
+      (
+        await env.DB.prepare(
+          `SELECT COUNT(*) AS n FROM notification_deliveries WHERE channel_id = ? AND event = 'request-completed'`,
+        )
+          .bind(channelId)
+          .first<{ n: number }>()
+      )?.n
+
+    // Given an approved request whose download finished, and filing its file fails the first time.
+    const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9002' })).json()) as RequestBody
+    await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
+    const { downloaderId } = await configureDownloads(admin)
+    const agent = await connectAgent(admin, downloaderId)
+    const release = { title: 'Film.9002.1080p', magnetUrl: 'magnet:?xt=urn:btih:facefeed' } as IndexerSearchItem
+    const ref = await issueTorrentResourceRef(RESOURCE_REF_SECRET, admin.userId, 'tmdb:movie:9002', release)
+    const assigned = nextWsMessage(agent)
+    const started = await api('/api/downloads', admin, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'filing-retried' },
+      body: JSON.stringify({ resourceRef: ref.resourceRef, downloaderId, requestId: asked.id }),
+    })
+    expect(started.status).toBe(201)
+    const download = (await started.json()) as { id: string }
+    const { uploadToken } = JSON.parse(await assigned) as { uploadToken: string }
+    unfoundFiles = 1
+    // The queue's messages are held, so the job runner runs the kept filing when this test says.
+    const held: Array<{ type: string; jobId?: string }> = []
+    const queueEnv = {
+      ...testEnv,
+      MEDIA_DOWNLOAD_DISPATCH: { send: async (message: { type: string }) => void held.push(message) },
+    } as unknown as typeof testEnv
+    const uploaded = await app.fetch(
+      new Request(`https://airkino.test/api/downloads/${download.id}/manifest`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${uploadToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ files: [{ path: 'Film 9002.mkv', sizeBytes: 1_000 }], partSizeBytes: 1_000 }),
+      }),
+      queueEnv,
+    )
+    expect(uploaded.status).toBe(200)
+    expect(unfoundFiles).toBe(0)
+    const waiting = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
+    expect(waiting).toMatchObject({ status: 'approved', download: { status: 'completed' } })
+    expect(await completedNotices()).toBe(0)
+    const kept = await env.DB.prepare(`SELECT id, payload FROM jobs WHERE kind = 'event_delivery'`).all<{
+      id: string
+      payload: string
+    }>()
+    expect(kept.results).toHaveLength(1)
+    expect(JSON.parse(kept.results[0]?.payload ?? '{}')).toMatchObject({ subscriber: 'library.file-downloaded-file' })
+
+    // When the filing is retried by the job runner, from its queue message, and succeeds.
+    const jobId = kept.results[0]?.id as string
+    const message = held.find((sent) => sent.type === 'job' && sent.jobId === jobId)
+    expect(message).toBeDefined()
+    const deliver = async () => {
+      const ack = vi.fn()
+      const batch = { messages: [{ id: 'm1', body: message, ack, retry: vi.fn() }] }
+      await worker.queue(batch as unknown as Parameters<typeof worker.queue>[0], queueEnv)
+      expect(ack).toHaveBeenCalled()
+    }
+    await deliver()
+    expect(await env.DB.prepare('SELECT status FROM jobs WHERE id = ?').bind(jobId).first('status')).toBe('succeeded')
+
+    // Then the request is completed and its requester is told once.
+    const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
+    expect(done).toMatchObject({ status: 'completed' })
+    expect(await completedNotices()).toBe(1)
+    // The same message delivered again runs nothing and tells nobody twice.
+    await deliver()
+    expect(await completedNotices()).toBe(1)
+    agent.close(1000, 'done')
+    warn.mockRestore()
+    error.mockRestore()
+  })
+
+  it('tells the requester once of a failed download, however often its failure is delivered', async () => {
+    const bound = await api('/api/me/notification-channel', alice, {
+      method: 'PUT',
+      body: JSON.stringify({
+        kind: 'ntfy',
+        config: { topic: 'alice-airkino' },
+        language: 'en',
+        events: ['download-failed'],
+      }),
+    })
+    const channelId = ((await bound.json()) as { channel: { id: string } }).channel.id
+    const routed = await api('/api/notifications/routes/download-failed/requester', admin, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: true }),
+    })
+    expect(routed.status).toBe(200)
+    const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9003' })).json()) as RequestBody
+    const deps = createDeps(testEnv)
+    const failed = downloadFailed({
+      downloadId: crypto.randomUUID(),
+      requestId: asked.id,
+      title: 'Film.9003',
+      error: 'no peers',
+    })
+    await deps.events.publish(failed)
+    await deps.events.publish(failed)
+    const notices = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM notification_deliveries WHERE channel_id = ? AND event = 'download-failed'`,
+    )
+      .bind(channelId)
+      .first('n')
+    expect(notices).toBe(1)
   })
 
   it('a season request refuses a release for another season [spec: requests/fulfil]', async () => {

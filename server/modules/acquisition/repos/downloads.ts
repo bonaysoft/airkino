@@ -1,5 +1,5 @@
 import type { createDb } from '@server/db/client'
-import { downloads, requests, user } from '@server/db/schema'
+import { downloads, user } from '@server/db/schema'
 import { FINISHED_DOWNLOAD_STATUSES } from '@shared/downloads'
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, notInArray, type SQL, sql } from 'drizzle-orm'
 import type { AdminDownloadFilter, DownloadRecord, DownloadStatus, DownloadsRepo } from '../ports'
@@ -154,6 +154,10 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .returning()
       return rows[0] ? mapDownload(rows[0]) : null
     },
+    async forgetRequester(requestId) {
+      // A reference fixed up, not a change to the download: its version stays.
+      await db.update(downloads).set({ forUserId: null }).where(eq(downloads.requestId, requestId))
+    },
     async delete(userId, id, expectedUpdatedAt) {
       const now = Date.now()
       const rows = await db
@@ -273,8 +277,8 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
   }
 }
 
-/** Who asked for a download: the requester of the request it fetches for, or else the user who started it. */
-const requesterId = sql`coalesce((SELECT ${requests.requestedByUserId} FROM ${requests} WHERE ${requests.id} = ${downloads.requestId} AND ${requests.deletedAt} IS NULL), ${downloads.userId})`
+/** Who asked for a download: the member it fetches for, or else the user who started it. */
+const requesterId = sql`coalesce(${downloads.forUserId}, ${downloads.userId})`
 
 function adminFilter(filter: AdminDownloadFilter): SQL | undefined {
   return and(

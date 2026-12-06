@@ -1,8 +1,7 @@
 import { IdempotencyConflictError, NoArchivableFilesError, ResourceConflictError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemorySiteSettings, type DomainEvent } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
-import { downloadEventsOf } from '@server/modules/requests/usecases/fulfilment-ports'
 import type { StorageRecord } from '@server/modules/storage'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
@@ -20,13 +19,9 @@ import {
 
 // A book download's folder is named after the book AirMeta describes.
 const getBook = vi.hoisted(() => vi.fn())
-// The request a download fetches for is settled once it completes.
-const settled = vi.hoisted(() => [] as string[])
-vi.mock('@server/modules/requests/usecases/request-fulfilment', () => ({
-  settleRequestForDownload: vi.fn(async (_deps: unknown, download: { id: string; status: string } | null) => {
-    if (download?.status === 'completed') settled.push(download.id)
-  }),
-}))
+// What a download publishes: what it archived, then that it completed.
+const published: DomainEvent[] = []
+const settled: string[] = []
 vi.mock('@server/modules/metadata/usecases/books', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@server/modules/metadata/usecases/books')>()),
   getBook,
@@ -93,6 +88,7 @@ async function createUploadDeps() {
     updatedAt: '2026-11-30T00:00:00.000Z',
     completedAt: null,
     requestId: null,
+    forUserId: null,
     indexerId: null,
   }
 
@@ -111,6 +107,7 @@ async function createUploadDeps() {
   }
 
   settled.length = 0
+  published.length = 0
   const completedRequestDownloads = settled
   const deps = {
     siteSettings: createMemorySiteSettings(),
@@ -187,8 +184,13 @@ async function createUploadDeps() {
     storageGateways: { s3: storageGateway },
     streamBuffer,
     mediaKinds: testMediaKinds,
-    // What follows a download is the requests' and the library's, as composition wires it.
-    downloadEvents: downloadEventsOf(() => deps as never),
+    // What follows a download is the requests' and the library's, who subscribe to its events.
+    events: {
+      async publish(event: DomainEvent) {
+        published.push(event)
+        if (event.name === 'download.completed') settled.push(String(event.payload.downloadId))
+      },
+    },
   } as unknown as Deps
 
   const setDownload = (patch: Partial<DownloadRecord>) => {
@@ -255,6 +257,17 @@ describe('download upload usecases', () => {
     expect(getDownload().status).toBe('completed')
     expect(getDownload().resultObjectId).toBe(plannedKey)
     expect(completedRequestDownloads).toEqual(['download-1'])
+    // The file is published as archived before the download as completed, so the library files
+    // it before the requests settle the request (composition.ts lists them so).
+    expect(published.map((event) => event.name)).toEqual(['download.archived', 'download.completed'])
+    expect(published[0]?.payload).toMatchObject({
+      downloadId: 'download-1',
+      storageId: 'storage-1',
+      objectKey: plannedKey,
+      fileName: 'Movie.mkv',
+      category: null,
+    })
+    expect(published[1]?.payload).toEqual({ downloadId: 'download-1', requestId: null, releaseTitle: 'Movie' })
 
     const completedReplay = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, [
       { partNumber: 1, etag: '"e1"' },

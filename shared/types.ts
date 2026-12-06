@@ -1816,6 +1816,8 @@ export interface InstanceLicense {
   }
   /** Why the cloud last refused to attach the hosted node; absent once it attaches. */
   hostedRefusal?: HostedRefusal
+  /** Why provisioning the hosted node last failed, other than a refusal; absent once it attaches. */
+  hostedFailure?: HostedFailure
   /** Where the administrator manages the account and its instances in the cloud; null until a sync names it. */
   manageUrl: string | null
   syncedAt?: string
@@ -1838,6 +1840,10 @@ export interface InstanceClaim {
 /** Why the cloud refuses the hosted-download attachment (ADR 0011). */
 export const HOSTED_REFUSALS = ['account-required', 'quota-exhausted'] as const
 export type HostedRefusal = (typeof HOSTED_REFUSALS)[number]
+
+/** Why provisioning the hosted-download attachment failed, other than the cloud refusing it. */
+export const HOSTED_FAILURES = ['cloud-unavailable', 'cloud-unauthorized', 'instance-claimed', 'attach-failed'] as const
+export type HostedFailure = (typeof HOSTED_FAILURES)[number]
 
 export interface DownloaderNode {
   keyThumbprint: string

@@ -89,7 +89,9 @@ class MemoryNotifications implements NotificationsRepo {
     return counts
   }
   async createDelivery(record: NotificationDeliveryRecord) {
+    if (this.deliveries.has(record.id)) return false
     this.deliveries.set(record.id, { ...record })
+    return true
   }
   async findWaitingGroup(channelId: string, groupKey: string) {
     return (
@@ -411,8 +413,8 @@ describe('Admin › Notifications', () => {
     await deliverNotification(deps, 'x')
     await deliverDueNotifications(deps)
     await checkInstanceHealth(deps, 'secret')
-    await notifyRequestEpisode(deps, request({ seasonNumber: 1 }), { spec: { title: 'Dune.S01E01' } as never })
-    await notifyDownloadFailed(deps, { id: 'd', requestId: null, error: null, spec: {} as never, resultName: null })
+    await notifyRequestEpisode(deps, request({ seasonNumber: 1 }), 'Dune.S01E01')
+    await notifyDownloadFailed(deps, { downloadId: 'download-d', requestId: null, title: 'd', error: null })
   })
 })
 
@@ -526,10 +528,12 @@ describe('sending notifications', () => {
       config: { deviceKey: 'k' },
       language: 'en',
     })
-    const spec = { title: 'Some.Release.1080p' } as never
-    await notifyDownloadFailed(deps, { id: 'dl-1', requestId: 'req-1', error: 'no peers', spec, resultName: null })
-    await notifyDownloadFailed(deps, { id: 'dl-9', requestId: 'req-2', error: null, spec, resultName: null })
-    await notifyDownloadFailed(deps, { id: 'dl-8', requestId: null, error: 'x', spec, resultName: null })
+    const title = 'Some.Release.1080p'
+    await notifyDownloadFailed(deps, { downloadId: 'download-1', requestId: 'req-1', title, error: 'no peers' })
+    await notifyDownloadFailed(deps, { downloadId: 'download-2', requestId: 'req-2', title, error: null })
+    await notifyDownloadFailed(deps, { downloadId: 'download-3', requestId: null, title, error: 'x' })
+    // The same failure told again (its event delivered twice) reaches nobody a second time.
+    await notifyDownloadFailed(deps, { downloadId: 'download-1', requestId: 'req-1', title, error: 'no peers' })
     expect(sent.map((item) => [item.kind, item.text])).toEqual([
       ['bark', 'Dune failed to download: no peers'],
       ['ntfy', '《Dune》下载失败：no peers'],
@@ -548,11 +552,11 @@ describe('sending notifications', () => {
     vi.useFakeTimers({ now })
     try {
       for (const episode of [3, 5, 4]) {
-        await notifyRequestEpisode(deps, followed, { spec: { title: `Dune.S01E0${episode}.1080p` } as never })
+        await notifyRequestEpisode(deps, followed, `Dune.S01E0${episode}.1080p`)
       }
       // A season pack, or a download for a film, is not a new episode.
-      await notifyRequestEpisode(deps, followed, { spec: { title: 'Dune.S01.1080p' } as never })
-      await notifyRequestEpisode(deps, request(), { spec: { title: 'Dune.S01E01.1080p' } as never })
+      await notifyRequestEpisode(deps, followed, 'Dune.S01.1080p')
+      await notifyRequestEpisode(deps, request(), 'Dune.S01E01.1080p')
     } finally {
       vi.useRealTimers()
     }
@@ -632,7 +636,7 @@ describe('sending notifications', () => {
     vi.spyOn(repo, 'listChannels').mockRejectedValue(new Error('D1 down'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     await notifyRequest(deps, 'request-rejected', request({ status: 'rejected', rejectionReason: 'no' }))
-    await notifyDownloadFailed(deps, { id: 'd', requestId: null, error: null, spec: {} as never, resultName: null })
+    await notifyDownloadFailed(deps, { downloadId: 'download-d', requestId: null, title: 'd', error: null })
     expect(log).toHaveBeenCalled()
     log.mockRestore()
   })

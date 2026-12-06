@@ -31,6 +31,7 @@ export function editionSummary(
       allowanceBytes: null,
       concurrentTasks: null,
       refusal: null,
+      failure: null,
     },
     ...rest,
   }

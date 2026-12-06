@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { downloadArchivedOf, refileUnfiledUploads } from '@server/modules/acquisition'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
-import { backfillLibraryFiles } from '@server/modules/library'
 import type { MediaFile } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
@@ -328,8 +328,10 @@ describe('media index', () => {
     await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(movie.objectKeys[0]).run()
     expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([])
     tmdbRequests.length = 0
+    const unfiled = await (createDeps(testEnv).downloadUploadsRepo?.listUnfiled(Date.now(), 30) ?? [])
+    expect(unfiled).toHaveLength(1)
 
-    expect(await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)).toEqual({ filed: 1, failed: 0 })
+    expect(await refileUnfiledUploads(createDeps(testEnv))).toEqual({ published: 1 })
     // The library knows the film already, so filing reads nothing upstream.
     expect(tmdbRequests).toEqual([])
     expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([
@@ -340,7 +342,20 @@ describe('media index', () => {
       }),
     ])
     // Files the library holds are not filed twice.
-    expect(await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)).toEqual({ filed: 0, failed: 0 })
+    expect(await refileUnfiledUploads(createDeps(testEnv))).toEqual({ published: 0 })
+    // The library's subscriber is safe to run twice: the same upload delivered again files nothing new.
+    const files = async () =>
+      (
+        await env.DB.prepare('SELECT COUNT(*) AS n FROM jf_media_files WHERE remote_path = ?')
+          .bind(movie.objectKeys[0])
+          .first<{ n: number }>()
+      )?.n
+    expect(await files()).toBe(1)
+    const deps = createDeps(testEnv)
+    await deps.events.publish(downloadArchivedOf(unfiled[0]))
+    await deps.events.publish(downloadArchivedOf(unfiled[0]))
+    expect(await files()).toBe(1)
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE kind = 'event_delivery'`).first('n')).toBe(0)
 
     const user = await signIn('index-user', 'user')
     const forbidden = await apiFetch('/api/media-files?imdbId=tt0137523', { cookie: user.cookie })

@@ -61,7 +61,8 @@ export interface NotificationsRepo {
   recordChannelResult(id: string, result: { ok: boolean; error: string | null }, now: number): Promise<void>
   /** Deliveries sent since `since`, by channel id. */
   countSentSince(since: number): Promise<Record<string, number>>
-  createDelivery(record: NotificationDeliveryRecord): Promise<void>
+  /** Stores a delivery; false when one with its id is already stored, so nothing is. */
+  createDelivery(record: NotificationDeliveryRecord): Promise<boolean>
   /** A delivery with this group key still waiting to go to this channel. */
   findWaitingGroup(channelId: string, groupKey: string): Promise<NotificationDeliveryRecord | null>
   updateDeliveryPayload(id: string, payload: NotificationPayload): Promise<void>

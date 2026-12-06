@@ -332,6 +332,7 @@ async function insertRunningStream(userId: string, downloaderId: string, infoHas
     updatedAt: now,
     completedAt: null,
     requestId: null,
+    forUserId: null,
     indexerId: null,
   })
   expect(created).toBe(true)

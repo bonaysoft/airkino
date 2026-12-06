@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { refileUnfiledUploads } from '@server/modules/acquisition'
 import { getFavoriteSongs as readLikedSongs } from '@server/modules/discovery/usecases/composed-pages'
-import { backfillLibraryFiles } from '@server/modules/library'
 import { matchMusicTracks } from '@server/modules/subscriptions/usecases/music-matching'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -422,8 +422,8 @@ describe('music library', { timeout: 30_000 }, () => {
       (await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')).items,
     ).not.toContainEqual(expect.objectContaining({ title: 'Paranoid Android', format: 'mp3' }))
 
-    const result = await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)
-    expect(result.filed).toBeGreaterThanOrEqual(1)
+    const result = await refileUnfiledUploads(createDeps(testEnv))
+    expect(result.published).toBeGreaterThanOrEqual(1)
     expect((await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')).items).toContainEqual(
       expect.objectContaining({ title: 'Paranoid Android', format: 'mp3', trackNumber: 2 }),
     )
@@ -471,7 +471,7 @@ describe('music library', { timeout: 30_000 }, () => {
     await deps.songListsRepo.replace(liked.id, itemIds)
 
     // Not matched yet: the archived song is not in the library.
-    await backfillLibraryFiles(deps, CREDENTIALS_SECRET)
+    await refileUnfiledUploads(deps)
     const before = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
     expect(before.items.filter((track) => track.title === 'Paranoid Android' && track.format === 'flac')).toEqual([])
 
@@ -491,7 +491,7 @@ describe('music library', { timeout: 30_000 }, () => {
     // A song not found is not looked up again within the week.
     expect(await matchMusicTracks(deps, new Date(), 500)).toEqual({ matched: 0, notFound: 0 })
 
-    await backfillLibraryFiles(deps, CREDENTIALS_SECRET)
+    await refileUnfiledUploads(deps)
     const songs = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
     const filed = songs.items.find((track) => track.title === 'Paranoid Android' && track.format === 'flac')
     expect(filed).toMatchObject({

@@ -129,9 +129,12 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
     },
 
     async createDelivery(record) {
-      await db
+      const rows = await db
         .insert(notificationDeliveries)
         .values({ ...record, payload: { ...record.payload }, updatedAt: record.createdAt })
+        .onConflictDoNothing({ target: notificationDeliveries.id })
+        .returning({ id: notificationDeliveries.id })
+      return rows.length > 0
     },
 
     async findWaitingGroup(channelId, groupKey) {

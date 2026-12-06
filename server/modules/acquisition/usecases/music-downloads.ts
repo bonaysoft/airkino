@@ -102,11 +102,12 @@ export async function startSourceSongDownload(
     source: OpenMusicSource
     track: DownloadableSong
     idempotencyKey: string
-    /** The request the song is fetched for. */
+    /** The request the song is fetched for, and its requester. */
     requestId?: string
+    forUserId?: string
   },
 ): Promise<DownloadRecord> {
-  const { userId, source, track, idempotencyKey, requestId } = input
+  const { userId, source, track, idempotencyKey, requestId, forUserId } = input
   const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
   if (existing) return existing
   let resource: ResolvedMusicResource
@@ -156,6 +157,7 @@ export async function startSourceSongDownload(
       },
       isAutoRouted: true,
       requestId: requestId ?? null,
+      forUserId: forUserId ?? null,
     },
     now,
   )

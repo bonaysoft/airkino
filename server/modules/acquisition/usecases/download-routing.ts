@@ -5,13 +5,43 @@
 // online; one a node claimed stays where it is.
 
 import type { Env } from '@server/env'
+import type { DownloaderOrder } from '@shared/downloader-order'
 import { HOSTED_DOWNLOADER_KIND, NODE_DOWNLOADER_KINDS } from '@shared/types'
 import type { DownloaderRecord, DownloadRecord } from '../ports'
 import { startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
 import type { Deps } from './deps'
+import { listDownloaders } from './downloaders'
 
 /** How many waiting downloads one pass moves. */
 const REROUTE_BATCH = 20
+
+/** The most downloaders an order lists. */
+const MAX_DOWNLOADER_ORDER = 100
+
+/** An order that lists a downloader twice, or too many. */
+export class InvalidDownloaderOrderError extends Error {
+  constructor() {
+    super('The downloader order must list each downloader once, by its id.')
+    this.name = 'InvalidDownloaderOrderError'
+  }
+}
+
+/** Admin › Instance's downloader order: the enabled node downloaders, first choice first. */
+export async function getDownloaderOrder(deps: Deps): Promise<DownloaderOrder> {
+  const order = (await deps.siteSettings.get('downloader_order')) ?? []
+  const [ordered, summaries] = await Promise.all([orderedDownloaders(deps, order), listDownloaders(deps)])
+  const byId = new Map(summaries.map((summary) => [summary.id, summary]))
+  return { items: ordered.flatMap((downloader) => byId.get(downloader.id) ?? []) }
+}
+
+/** Saves the order automatic downloads try the downloaders in, and returns it as it now stands. */
+export async function setDownloaderOrder(deps: Deps, order: readonly string[], now = Date.now()) {
+  if (order.length > MAX_DOWNLOADER_ORDER || new Set(order).size !== order.length) {
+    throw new InvalidDownloaderOrderError()
+  }
+  await deps.siteSettings.set('downloader_order', [...order], now)
+  return getDownloaderOrder(deps)
+}
 
 export class NoDownloaderOnlineError extends Error {
   constructor() {

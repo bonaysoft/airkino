@@ -9,8 +9,11 @@ import {
   createMusicAcquisitionKind,
   createVideoAcquisitionKind,
   type DownloadReconciliationMessage,
-  hostedDownloads,
-  orderedDownloaders,
+  downloadArchived,
+  downloadCompleted,
+  downloadFailed,
+  followLicense,
+  forgetRequester,
   type TitleCardRead,
 } from './modules/acquisition'
 import {
@@ -24,6 +27,8 @@ import { createCloudflareMailer, createIdentity } from './modules/identity/wirin
 import {
   createBookLibraryKind,
   createMusicLibraryKind,
+  fileDownloadedFile,
+  fileFiled,
   type LibraryKindReads,
   titleCard,
   videoLibraryKind,
@@ -35,7 +40,13 @@ import {
   createSubtitleProviders,
   openAiCompatibleTranslator,
 } from './modules/library/wiring'
-import { getBook, readMusicAlbum, readMusicRecording, resolveSourceTarget } from './modules/metadata'
+import {
+  getBook,
+  metadataCooldownGate,
+  readMusicAlbum,
+  readMusicRecording,
+  resolveSourceTarget,
+} from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
 import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
@@ -44,6 +55,8 @@ import {
   type EventSubscribers,
   type Events,
   type JobMessage,
+  licenseSynced,
+  on,
   type PlatformRouteDeps,
   readInstanceIdentity,
   resolveRuntime,
@@ -58,13 +71,15 @@ import {
   signInstanceProof,
 } from './modules/platform/wiring'
 import {
+  completeRequestOfFiledFile,
   createBookRequestKind,
   createMusicRequestKind,
   createVideoRequestKind,
-  downloadEventsOf,
-  downloadRequestsOf,
   type MediaKinds,
+  notifyDownloadFailed,
   type RequestFulfilmentMessage,
+  requestWithdrawn,
+  settleRequestForDownload,
   withLiveDownloaders,
   withLiveDownloads,
   withLiveJobs,
@@ -89,9 +104,28 @@ export type AppDeps = DiscoveryDeps & PlatformRouteDeps & { events: Events }
 /**
  * Who reacts to each event, in the order they run (ADR 0025, decision 5): the only place a
  * publisher and its subscribers meet. A subscriber is listed with `on(event, name, handle)`.
+ * `credentialsSecret` opens the storages a filed file is in.
+ *
+ * Acquisition publishes `download.archived` for each file before `download.completed`, so the
+ * library has filed what a download brought before the requests settle its request; a filing that
+ * fails is retried from `jobs`, and its `file.filed` completes the request then.
  */
-export function eventSubscribers(_deps: AppDeps): EventSubscribers {
-  return []
+export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string): EventSubscribers {
+  return [
+    on(licenseSynced, 'acquisition.follow-license', (synced) => followLicense(deps, synced)),
+    on(
+      downloadArchived,
+      'library.file-downloaded-file',
+      (file) => fileDownloadedFile(deps, credentialsSecret(), file),
+      {
+        readsMetadata: true,
+      },
+    ),
+    on(fileFiled, 'requests.complete-request-of-filed-file', (filed) => completeRequestOfFiledFile(deps, filed)),
+    on(downloadCompleted, 'requests.settle-request', (download) => settleRequestForDownload(deps, download)),
+    on(downloadFailed, 'requests.notify-download-failed', (download) => notifyDownloadFailed(deps, download)),
+    on(requestWithdrawn, 'acquisition.forget-requester', (withdrawn) => forgetRequester(deps, withdrawn)),
+  ]
 }
 
 /** The reads the library and acquisition faces are given: a book's, an album's and a song's details, and a title's card. */
@@ -234,7 +268,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     ...subscriptions,
     itemKeepers: subscriptions.subscriptionsRepo,
-    unfiledUploads: acquisition.downloadUploadsRepo,
     libraryImporters: { douban: doubanLibraryImporter },
     importListFetcher: createImportListFetcher(),
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,
@@ -249,17 +282,14 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     }),
-    // What a limit counts, what downloads fetch for and what follows a download belong to the
-    // modules after platform and acquisition; each reads these deps when it is used.
+    // What a limit counts belongs to the modules after platform; it reads these deps when used.
     editionUsage: { counted: (limit) => editionUsage(deps).counted(limit) },
-    hostedDownloads: {
-      provision: (attach, now) => hostedDownloads(deps).provision(attach, now),
-      end: (now) => hostedDownloads(deps).end(now),
-    },
-    downloaderRouting: { ordered: (order) => orderedDownloaders(deps, order) },
-    downloadRequests: downloadRequestsOf(() => deps),
-    downloadEvents: downloadEventsOf(() => deps),
-    events: createEvents(platform, () => eventSubscribers(deps)),
+    events: createEvents(
+      platform,
+      () => eventSubscribers(deps, () => storageCredentialsSecret(env)),
+      Date.now,
+      metadataCooldownGate(platform),
+    ),
   }
   return deps
 }

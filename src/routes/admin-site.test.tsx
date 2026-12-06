@@ -13,7 +13,6 @@ const defaults: InstanceSettings = {
   trakt: { clientId: null, configured: false },
   musicAutoTagging: false,
   stremioLiveStreamLimit: 2,
-  downloaderOrder: [],
   pauseLimitMinutes: 30,
 }
 
@@ -50,7 +49,6 @@ function serveSettings(initial: InstanceSettings) {
           : {}),
         ...(patch.musicAutoTagging !== undefined ? { musicAutoTagging: patch.musicAutoTagging } : {}),
         ...(patch.stremioLiveStreamLimit ? { stremioLiveStreamLimit: patch.stremioLiveStreamLimit } : {}),
-        ...(patch.downloaderOrder ? { downloaderOrder: patch.downloaderOrder } : {}),
         ...(patch.pauseLimitMinutes ? { pauseLimitMinutes: patch.pauseLimitMinutes } : {}),
       }
       return HttpResponse.json(current)
@@ -70,7 +68,7 @@ function serveEdition(initial: EditionSummary) {
         ...(state.edition.account ? { account: ACCOUNT } : {}),
       }),
     ),
-    http.get('/api/downloaders', () => HttpResponse.json({ items: [] })),
+    http.get('/api/downloader-order', () => HttpResponse.json({ items: [] })),
     http.post('/api/license/syncs', () => {
       state.syncs += 1
       return HttpResponse.json({
@@ -86,16 +84,19 @@ function serveEdition(initial: EditionSummary) {
 describe('Admin › Site', () => {
   it('orders the downloaders for automatic downloads and sets the pause limit [spec: downloads/routing-order, downloads/pause-limit]', async () => {
     serveEdition(editionSummary())
-    const patches = serveSettings({ ...defaults, downloaderOrder: ['hosted-1', 'own-1'] })
+    const patches = serveSettings(defaults)
+    const hosted = { id: 'hosted-1', kind: 'airkino_cloud', description: null, enabled: true }
+    const own = { id: 'own-1', kind: 'airkino_agent', description: 'Home NAS', enabled: true }
+    const orders: unknown[] = []
+    // Acquisition keeps the order: it answers with the downloaders in it.
     server.use(
-      http.get('/api/downloaders', () =>
-        HttpResponse.json({
-          items: [
-            { id: 'own-1', kind: 'airkino_agent', description: 'Home NAS', enabled: true },
-            { id: 'hosted-1', kind: 'airkino_cloud', description: null, enabled: true },
-          ],
-        }),
-      ),
+      http.get('/api/downloader-order', () => HttpResponse.json({ items: [hosted, own] })),
+      http.put('/api/downloader-order', async ({ request }) => {
+        const body = (await request.json()) as { order: string[] }
+        orders.push(body)
+        const byId = new Map([hosted, own].map((item) => [item.id, item]))
+        return HttpResponse.json({ items: body.order.map((id) => byId.get(id)) })
+      }),
     )
     renderApp('/admin/site')
 
@@ -110,7 +111,14 @@ describe('Admin › Site', () => {
     )
     expect(within(order).getByRole('button', { name: 'Move Hosted download up' })).toBeDisabled()
     fireEvent.click(within(order).getByRole('button', { name: 'Move Home NAS up' }))
-    await waitFor(() => expect(patches.at(-1)).toEqual({ downloaderOrder: ['own-1', 'hosted-1'] }))
+    await waitFor(() => expect(orders.at(-1)).toEqual({ order: ['own-1', 'hosted-1'] }))
+    await waitFor(() =>
+      expect(
+        within(order)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual([expect.stringContaining('Home NAS'), expect.stringContaining('Hosted download')]),
+    )
 
     // The pause limit steps through whole durations: 30 minutes, then an hour.
     expect(within(downloads).getByLabelText('Pause limit')).toHaveTextContent('30 minutes')

@@ -22,6 +22,7 @@ import {
   RequestStateConflictError,
   rejectRequest,
   requestStage,
+  retellWithdrawals,
   withdrawRequest,
 } from './requests'
 
@@ -38,6 +39,7 @@ function createDeps() {
     userSettings: createMemoryUserSettings(),
     siteSettings: createMemorySiteSettings(),
     mediaKinds: plainlyRequested(),
+    events: { publish: vi.fn(async () => undefined) },
   } as unknown as Deps
   return { deps, requestsRepo, libraryCatalog }
 }
@@ -268,6 +270,7 @@ describe('requests', () => {
     await cancelRequest(deps, alice, asked.id, cancel)
     expect(cancel).toHaveBeenCalledWith('admin', 'download-1')
     expect(await requestsRepo.get(asked.id)).toBeNull()
+    expect(deps.events.publish).toHaveBeenCalledWith({ name: 'request.withdrawn', payload: { requestId: asked.id } })
 
     // A download that already ended is not cancelled again, and a lost race is a conflict.
     const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
@@ -319,10 +322,29 @@ describe('requests', () => {
     // Approved and still waiting for a release: the requester can withdraw it.
     requestsRepo.store.downloads.delete('download-1')
     await withdrawRequest(deps, alice, again.id)
+    // The downloads that fetched for each no longer fetch for its requester.
+    expect(vi.mocked(deps.events.publish).mock.calls).toEqual([
+      [{ name: 'request.withdrawn', payload: { requestId: pending.id } }],
+      [{ name: 'request.withdrawn', payload: { requestId: again.id } }],
+    ])
 
     const raced = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
     vi.spyOn(requestsRepo, 'withdraw').mockResolvedValueOnce(false)
     await expect(withdrawRequest(deps, alice, raced.id)).rejects.toBeInstanceOf(RequestStateConflictError)
+  })
+
+  it('tells again of a withdrawal whose downloads still fetch for its requester', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const kept = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const gone = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+    const told = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:3' })
+    requestsRepo.store.addDownload(kept.id, { id: 'd-kept', status: 'failed', forUserId: 'alice' })
+    requestsRepo.store.addDownload(gone.id, { id: 'd-gone', status: 'failed', forUserId: 'alice' })
+    requestsRepo.store.addDownload(told.id, { id: 'd-told', status: 'failed', forUserId: null })
+    await requestsRepo.withdraw(gone.id, 'alice', 1, ['pending'])
+    await requestsRepo.withdraw(told.id, 'alice', 1, ['pending'])
+    expect(await retellWithdrawals(deps)).toBe(1)
+    expect(deps.events.publish).toHaveBeenCalledWith({ name: 'request.withdrawn', payload: { requestId: gone.id } })
   })
 
   it('an administrator fulfils only an approved request, with a release for its item [spec: requests/fulfil]', async () => {

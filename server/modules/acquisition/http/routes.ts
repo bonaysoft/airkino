@@ -10,7 +10,6 @@ import { registerIndexerRoutes } from './indexers'
 import { registerPublicLocalDownloadRoutes } from './local-downloads'
 import { registerPublicMusicDownloadRoutes } from './music-downloads'
 import { registerMusicSourceRoutes } from './music-sources'
-import { registerNodeTaskRoutes } from './node-tasks'
 import { registerTorrentRoutes } from './torrents'
 
 function routesOf(register: (routes: Hono<AcquisitionEnv>) => void): Hono<AcquisitionEnv> {
@@ -29,5 +28,4 @@ export const musicSourceRoutes = routesOf(registerMusicSourceRoutes)
 export const torrentRoutes = routesOf(registerTorrentRoutes)
 export const downloaderRoutes = routesOf(registerDownloaderRoutes)
 export const downloadRoutes = routesOf(registerDownloadRoutes)
-export const nodeTaskRoutes = routesOf(registerNodeTaskRoutes)
 export const downloadStreamRoutes = routesOf(registerDownloadStreamRoutes)

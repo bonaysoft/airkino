@@ -14,6 +14,7 @@ import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from
 import { type DownloadedFile, planArchive } from '../domain/archive-layout'
 import type { DownloadRecord, DownloadUploadPartRecord, DownloadUploadRecord } from '../ports'
 import type { Deps } from './deps'
+import { downloadArchivedOf, downloadCompletedOf } from './download-events'
 import { releaseDownloadStream } from './download-streams'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from './download-upload-token'
 import { archiveSubject } from './kinds'
@@ -125,7 +126,7 @@ export async function submitDownloadManifest(
       continue
     }
     if (isInstant) {
-      await deps.downloadEvents.archived(archivedFile(download, record), credentialsSecret)
+      await deps.events.publish(downloadArchivedOf(archivedFile(download, record)))
       entries.push({ sourcePath: placement.sourcePath, upload: toSession(record, []) })
       continue
     }
@@ -231,8 +232,8 @@ export async function completeDownloadUpload(
   })
   if (!updatedUpload) throw new StaleWriteError()
 
-  // Filed before the download completes, so its request sees the library hold what it brought.
-  await deps.downloadEvents.archived(archivedFile(download, updatedUpload), credentialsSecret)
+  // Published before the download completes, so the library files it before the request settles.
+  await deps.events.publish(downloadArchivedOf(archivedFile(download, updatedUpload)))
   await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, now)
 
   return { session: toSession(updatedUpload), created: true }
@@ -287,7 +288,7 @@ async function completeDownloadIfArchived(
     })
     if (!completed) continue
     await releaseDownloadStream(deps, completed)
-    await deps.downloadEvents.completed(completed)
+    await deps.events.publish(downloadCompletedOf(completed))
     return
   }
   throw new StaleWriteError()

@@ -562,12 +562,7 @@ describe('automatic fulfilment', () => {
       }),
     )
     // Completion schedules the next upgrade search on the rules' interval.
-    await settleRequestForDownload(deps, {
-      id: 'download-old',
-      status: 'completed',
-      requestId: 'request-1',
-      spec: {} as never,
-    })
+    await settleRequestForDownload(deps, { requestId: 'request-1', releaseTitle: null })
     expect((await record('request-1'))?.nextSearchAt).toBe(NOW + DAY)
 
     await fulfilDueRequests(deps, env, NOW + DAY)
@@ -690,12 +685,7 @@ describe('books got whole [spec: books/get-whole]', () => {
       heldBookFormats: ['ebook'],
     })
     await put(requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', download: arrived(NOW - DAY) }))
-    await settleRequestForDownload(deps, {
-      id: 'download-0',
-      status: 'completed',
-      requestId: 'book',
-      spec: {} as never,
-    })
+    await settleRequestForDownload(deps, { requestId: 'book', releaseTitle: null })
     expect((await record('book'))?.nextSearchAt).toBeGreaterThan(NOW)
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
     expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'airkino:audiobook' })
@@ -722,12 +712,7 @@ describe('books got whole [spec: books/get-whole]', () => {
   it('looks for nothing more once the library holds both formats', async () => {
     const { deps, put, record } = createDeps({ heldBookFormats: ['ebook', 'audiobook'] })
     await put(requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', download: arrived(NOW - DAY) }))
-    await settleRequestForDownload(deps, {
-      id: 'download-0',
-      status: 'completed',
-      requestId: 'book',
-      spec: {} as never,
-    })
+    await settleRequestForDownload(deps, { requestId: 'book', releaseTitle: null })
     expect((await record('book'))?.nextSearchAt).toBeNull()
   })
 

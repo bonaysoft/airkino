@@ -2,7 +2,14 @@ import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { patchStringMap } from '@server/modules/metadata'
-import { assertWithinLimit, type HostedAttach, type HostedDownloads } from '@server/modules/platform'
+import {
+  assertWithinLimit,
+  attachHostedDownload,
+  CloudRefusedError,
+  type HostedAttach,
+  noteHostedFailure,
+  noteHostedRefusal,
+} from '@server/modules/platform'
 import {
   type ConnectionPatch,
   type CreateDownloadInput,
@@ -473,11 +480,39 @@ function toDetails(deps: Deps, record: DownloaderRecord): DownloaderDetails {
 const HOSTED_JOIN_CODE_TTL_MS = 60 * 60 * 1000
 const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
 
-/** The hosted downloader as a license sync provisions or ends it (ADR 0011, ADR 0014). */
-export function hostedDownloads(deps: Deps): HostedDownloads {
-  return {
-    provision: (attach, now) => provisionHostedDownload(deps, attach, now),
-    end: (now) => endHostedDownload(deps, now),
+/**
+ * After a license sync (`license.synced`): provisions the hosted downloader when the account may
+ * use the hosted-download service at `hostedDownloadEndpoint`, or ends it when it may not (ADR
+ * 0011, ADR 0014). It keeps what the service refused, or why provisioning failed otherwise, for
+ * the license to show and the sync to answer with; a failure is also thrown, so it is retried.
+ * Safe to run twice: provisioning makes sure the downloader exists and asks the service again,
+ * and ending one that already ended changes nothing.
+ */
+export async function followLicense(
+  deps: Deps,
+  synced: { hostedDownloadEndpoint: string | null },
+  now = Date.now(),
+): Promise<void> {
+  const endpoint = synced.hostedDownloadEndpoint
+  if (!endpoint) {
+    await endHostedDownload(deps, now)
+    await noteHostedRefusal(deps, null, now)
+    await noteHostedFailure(deps, null, now)
+    return
+  }
+  try {
+    await provisionHostedDownload(deps, (input) => attachHostedDownload(deps, endpoint, input), now)
+    await noteHostedRefusal(deps, null, now)
+    await noteHostedFailure(deps, null, now)
+  } catch (error) {
+    // A refusal is the administrator's to act on; anything else is retried.
+    if (error instanceof CloudRefusedError && error.reason !== 'instance-claimed') {
+      await noteHostedRefusal(deps, error.reason, now)
+      await noteHostedFailure(deps, null, now)
+      return
+    }
+    await noteHostedFailure(deps, error, now)
+    throw error
   }
 }
 

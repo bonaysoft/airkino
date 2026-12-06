@@ -24,19 +24,18 @@ const patchSchema = z
       .optional(),
     musicAutoTagging: z.boolean().optional(),
     stremioLiveStreamLimit: z.number().int().min(1).max(MAX_STREMIO_LIVE_STREAM_LIMIT).optional(),
-    downloaderOrder: z.array(z.string().uuid()).max(100).optional(),
     pauseLimitMinutes: z.number().int().min(1).max(MAX_PAUSE_LIMIT_MINUTES).optional(),
   })
   .strict()
 
 /**
- * Admin › Instance: the site origin, mail sender, Trakt app, music tagging, Stremio limit,
- * downloader order and pause limit.
+ * Admin › Instance: the site origin, mail sender, Trakt app, music tagging, Stremio limit and
+ * pause limit. The downloader order beside them is acquisition's (`/downloader-order`).
  */
 export function registerInstanceSettingsRoutes(routes: Hono<PlatformEnv>) {
   routes.get('/instance-settings', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(await view(c, c.env.PUBLIC_APP_ORIGIN, c.env.settings))
+    return c.json(view(c, c.env.PUBLIC_APP_ORIGIN, c.env.settings))
   })
 
   routes.patch('/instance-settings', requireAdminMiddleware, zValidator('json', patchSchema), async (c) => {
@@ -57,16 +56,11 @@ export function registerInstanceSettingsRoutes(routes: Hono<PlatformEnv>) {
     const saved = await readSettings(deps)
     const origin = c.env.siteOriginSource === 'environment' ? c.env.PUBLIC_APP_ORIGIN : saved.siteOrigin
     c.header('Cache-Control', 'private, no-store')
-    return c.json(await view(c, origin, saved.settings))
+    return c.json(view(c, origin, saved.settings))
   })
 }
 
-async function view(
-  c: Context<PlatformEnv>,
-  origin: string | undefined,
-  settings: RuntimeSettings,
-): Promise<InstanceSettings> {
-  const downloaders = await c.get('deps').downloaderRouting.ordered(settings.downloaderOrder)
+function view(c: Context<PlatformEnv>, origin: string | undefined, settings: RuntimeSettings): InstanceSettings {
   return {
     site: {
       origin: origin ?? null,
@@ -76,7 +70,6 @@ async function view(
     trakt: { clientId: settings.trakt?.clientId ?? null, configured: Boolean(settings.trakt) },
     musicAutoTagging: settings.musicAutoTagging,
     stremioLiveStreamLimit: settings.stremioLiveStreamLimit,
-    downloaderOrder: downloaders.map((downloader) => downloader.id),
     pauseLimitMinutes: settings.pauseLimitMinutes,
   }
 }

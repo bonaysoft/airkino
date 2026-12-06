@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
-import { backfillLibraryFiles } from '@server/modules/library'
+import { refileUnfiledUploads } from '@server/modules/acquisition'
 import { bookWork } from '@server/test-support/composed-books'
 import type { BookAnnotation, BookProgress, LibraryBook, LibraryBookDetails, RequestSummary } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -480,8 +480,8 @@ describe('book library', { timeout: 30_000 }, () => {
     for (const key of ebook.objectKeys) {
       await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(key).run()
     }
-    const result = await backfillLibraryFiles(createDeps(testEnv), CREDENTIALS_SECRET)
-    expect(result.filed).toBeGreaterThanOrEqual(1)
+    const result = await refileUnfiledUploads(createDeps(testEnv))
+    expect(result.published).toBeGreaterThanOrEqual(1)
     const details = await read<LibraryBookDetails>(
       reader.cookie,
       `/api/book-library/books/${encodeURIComponent(BOOK_KEY)}`,

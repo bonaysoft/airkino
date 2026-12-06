@@ -1,8 +1,9 @@
 // The acquisition module (ADR 0024): what is searched for, where it is downloaded, and the
 // downloads, their uploads and the hosted traffic they meter: indexers, music sources,
-// downloaders and their nodes, with their use cases and routes. What the modules after it do when
-// a download completes or fails, and the requests downloads fetch for, come in through the
-// `downloadEvents` and `downloadRequests` ports, which `composition.ts` fills.
+// downloaders and their nodes, with their use cases and routes. It tells the modules it does not
+// use what became of a download by publishing `download.archived`, `download.completed` and
+// `download.failed` (ADR 0025); the requests, which use it, check a request before they start a
+// download for it and pass the member it is for.
 
 export {
   availabilityState,
@@ -19,6 +20,7 @@ export {
 export { type NewDownloadInput, newDownloadRecord } from './domain/download'
 export type { StreamFile, StreamLayout } from './domain/download-stream'
 export { credentialsSecret, respondWithStream, streamError, viewer } from './http/download-streams'
+export { createdDownload, downloadProblem, publicDownloadError } from './http/downloads'
 export type { AcquisitionEnv } from './http/env'
 export {
   downloaderRoutes,
@@ -27,7 +29,6 @@ export {
   downloadUploadRoutes,
   indexerRoutes,
   musicSourceRoutes,
-  nodeTaskRoutes,
   publicDownloaderSessionRoutes,
   publicLocalDownloadRoutes,
   publicMusicDownloadRoutes,
@@ -37,7 +38,16 @@ export {
 export * from './ports'
 export { claimHostedTask, requeueNodeDownloads } from './usecases/agent-dispatch'
 export type { Deps as AcquisitionDeps } from './usecases/deps'
-export { orderedDownloaders, rerouteQueuedDownloads } from './usecases/download-routing'
+export {
+  type ArchivedDownloadFile,
+  downloadArchived,
+  downloadArchivedOf,
+  downloadCompleted,
+  downloadFailed,
+  downloadFailedOf,
+} from './usecases/download-events'
+export { resolveTorrentResourceRef } from './usecases/download-resource-ref'
+export { rerouteQueuedDownloads } from './usecases/download-routing'
 export {
   type DownloadStream,
   DownloadStreamError,
@@ -49,14 +59,16 @@ export {
 } from './usecases/download-streams'
 export {
   createDownloader,
-  hostedDownloads,
+  followLicense,
   ManagedDownloaderError,
   recordNodePresence,
 } from './usecases/downloaders'
 export {
   cancelDownload,
   cancelLongPausedDownloads,
+  createDownload,
   type DownloadReconciliationMessage,
+  forgetRequester,
   processDownloadReconciliation,
   recoverDownloadReconciliations,
   resumeDownload,
@@ -84,5 +96,7 @@ export {
   saveSignedInMusicSource,
   toMusicSourceSummary,
 } from './usecases/music-sources'
+export { getNodeTask, listNodeTasks, type NodeTaskQuery } from './usecases/node-tasks'
 export { startSongFromSources } from './usecases/song-sources'
+export { refileUnfiledUploads } from './usecases/unfiled-uploads'
 export type { VideoSearchPlan, VideoWanted } from './usecases/video-release-search'

@@ -1,12 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem, requireAdminMiddleware } from '@server/kernel/http'
+import { getNodeTask, listNodeTasks, publicDownloadError, type TaskRequests } from '@server/modules/acquisition'
+import { releaseGrade } from '@server/modules/requests'
 import { DOWNLOAD_TASK_GROUPS } from '@shared/download-task-groups'
 import type { AdminDownloadTask } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
-import { getNodeTask, listNodeTasks } from '../usecases/node-tasks'
-import { publicDownloadError } from './downloads'
-import type { AcquisitionEnv } from './env'
+import type { Deps } from '../usecases/deps'
+import type { DiscoveryEnv } from './env'
 
 const listQuerySchema = z.object({
   group: z.enum(DOWNLOAD_TASK_GROUPS).optional(),
@@ -18,18 +19,29 @@ const listQuerySchema = z.object({
 
 const paramsSchema = z.object({ downloadId: z.string().trim().min(1) })
 
-/** Admin › Downloads › Tasks (`/node-tasks`): every user's downloads, and one with its torrent's contents. */
-export function registerNodeTaskRoutes(routes: Hono<AcquisitionEnv>) {
+/**
+ * Admin › Downloads › Tasks (`/node-tasks`): every user's downloads, and one with its torrent's
+ * contents, with the request each fetches for. Acquisition holds the downloads and the requests
+ * the requests they fetch for, so the page is composed here (ADR 0025).
+ */
+export function registerNodeTaskRoutes(routes: Hono<DiscoveryEnv>) {
   routes.get('/node-tasks', requireAdminMiddleware, zValidator('query', listQuerySchema), async (c) => {
-    const page = await listNodeTasks(c.get('deps'), c.req.valid('query'))
+    const deps = c.get('deps')
+    const page = await listNodeTasks(deps, taskRequests(deps), c.req.valid('query'))
     return c.json({ ...page, items: page.items.map(redacted) })
   })
 
   routes.get('/node-tasks/:downloadId', requireAdminMiddleware, zValidator('param', paramsSchema), async (c) => {
-    const task = await getNodeTask(c.get('deps'), c.req.valid('param').downloadId)
+    const deps = c.get('deps')
+    const task = await getNodeTask(deps, taskRequests(deps), c.req.valid('param').downloadId)
     if (!task) return problem(c, 404, 'not-found', 'Download not found')
     return c.json(redacted(task))
   })
+}
+
+/** What the requests tell of the requests the tasks fetch for. */
+function taskRequests(deps: Deps): TaskRequests {
+  return { listByDownloads: (downloadIds) => deps.requestsRepo.listByDownloads(downloadIds), releaseGrade }
 }
 
 /** A failure reason may carry a tracker or source address with a private passkey. */

@@ -1,7 +1,8 @@
 // The platform module: what every other module stands on. The site's settings, the sealing of
 // secrets, jobs with the queue that wakes them, leases, and the edition with the license synced
-// from the cloud (ADR 0024). What the edition counts and the hosted downloader a sync provisions
-// belong to later modules, so their callers pass them in.
+// from the cloud (ADR 0024). What the edition counts belongs to later modules, so its callers pass
+// it in; the hosted downloader a sync provisions is acquisition's, which subscribes to
+// `license.synced`.
 
 export {
   ConnectorCredentialsUnreadableError,
@@ -20,12 +21,10 @@ export {
   CloudUnauthorizedError,
   CloudUnavailableError,
   type DomainEvent,
-  type DownloaderRouting,
   type EditionUsage,
   type EventPayload,
   type Events,
   type HostedAttach,
-  type HostedDownloads,
   type HostedTaskRef,
   type HostedTaskState,
   type HostedUsageReader,
@@ -71,6 +70,7 @@ export {
 } from './usecases/editions'
 export {
   createEvents,
+  type DeliveryCooldown,
   defineEvent,
   type EventDelivery,
   type EventSubscriber,
@@ -94,7 +94,17 @@ export {
   recoverJobs,
   runJob,
 } from './usecases/jobs'
-export { getLicense, type LicenseDeps, readInstanceIdentity, startClaim, syncLicense } from './usecases/license'
+export {
+  attachHostedDownload,
+  getLicense,
+  type LicenseDeps,
+  licenseSynced,
+  noteHostedFailure,
+  noteHostedRefusal,
+  readInstanceIdentity,
+  startClaim,
+  syncLicense,
+} from './usecases/license'
 export {
   adoptSiteOrigin,
   type ConfiguredRuntime,

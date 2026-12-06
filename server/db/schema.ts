@@ -349,6 +349,12 @@ export const downloads = sqliteTable(
     isAutoRouted: integer('is_auto_routed', { mode: 'boolean' }).notNull().default(false),
     /** The request it fetches for; a retry fetches for the same one (ADR 0024). */
     requestId: text('request_id').references((): AnySQLiteColumn => requests.id, { onDelete: 'set null' }),
+    /**
+     * The member it fetches for, the requester of its request, which the requests pass when it
+     * starts, so acquisition does not follow `request_id` (ADR 0025); null without a request. No
+     * foreign key: SQLite adds a column's without its ON DELETE, which would keep a removed member.
+     */
+    forUserId: text('for_user_id'),
     /** The indexer its release was found on, when automatic fulfilment chose it. */
     indexerId: text('indexer_id').references((): AnySQLiteColumn => indexers.id, { onDelete: 'set null' }),
     completedAt: integer('completed_at'),
