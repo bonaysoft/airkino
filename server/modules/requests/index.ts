@@ -27,4 +27,10 @@ export {
   type RequestFulfilmentMessage,
   settleRequestForDownload,
 } from './usecases/request-fulfilment'
-export { createRequest, requestStage } from './usecases/requests'
+export {
+  createRequest,
+  requestStage,
+  requestWithdrawn,
+  retellWithdrawals,
+  withdrawRequestsOfSubscription,
+} from './usecases/requests'

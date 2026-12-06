@@ -1,4 +1,4 @@
-import type { HostedRefusal } from './types'
+import type { HostedFailure, HostedRefusal } from './types'
 
 /**
  * Airkino's two editions (docs/redesign/information-architecture.md, Editions; ADR 0010, ADR 0011).
@@ -76,6 +76,8 @@ export interface HostedDownloadUsage {
   concurrentTasks: number | null
   /** Why the cloud last refused to attach the hosted node; null once it attaches. */
   refusal: HostedRefusal | null
+  /** Why provisioning the hosted node last failed, other than a refusal; null once it attaches. */
+  failure: HostedFailure | null
 }
 
 /** The edition this instance runs, with its usage against Community's limits (any administrator). */

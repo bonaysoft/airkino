@@ -1,6 +1,16 @@
-import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
+import { MetadataBusyError } from '@server/kernel/errors'
+import { metadataCooldownGate, noteMetadataBusy } from '@server/modules/metadata'
+import {
+  createEvents,
+  createMemoryJobQueue,
+  createMemoryJobsRepo,
+  createMemoryLeases,
+  createMemorySiteSettings,
+  on,
+} from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
+import { downloadArchived } from './download-events'
 import { refileUnfiledUploads } from './unfiled-uploads'
 
 const NOW = Date.now()
@@ -71,5 +81,41 @@ describe('refileUnfiledUploads', () => {
     expect(await refileUnfiledUploads({ ...setup().deps, downloadUploadsRepo: undefined } as Deps, NOW)).toEqual({
       published: 0,
     })
+  })
+
+  it('stops at a busy metadata service, and its filing waits out the cooldown', async () => {
+    const t = setup([upload('a'), upload('b'), upload('c')])
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    // The library's filing, as it meets AirMeta busy: it holds the cooldown and throws.
+    const filed: string[] = []
+    const jobsRepo = createMemoryJobsRepo()
+    t.deps.events = createEvents(
+      { jobsRepo, jobQueue: createMemoryJobQueue() },
+      () => [
+        on(
+          downloadArchived,
+          'library.file-downloaded-file',
+          async (file) => {
+            filed.push(file.downloadId)
+            const busy = new MetadataBusyError(120)
+            await noteMetadataBusy(t.deps, busy, Date.now())
+            throw busy
+          },
+          { readsMetadata: true },
+        ),
+      ],
+      Date.now,
+      metadataCooldownGate(t.deps),
+    )
+    expect(await refileUnfiledUploads(t.deps, NOW)).toEqual({ published: 1 })
+    expect(filed).toEqual(['download-a'])
+    expect(t.deferFiling).toHaveBeenCalledTimes(1)
+    const [job] = [...jobsRepo.rows.values()]
+    expect(job?.runAfter).toBeGreaterThanOrEqual(NOW + 120_000)
+    expect(await t.siteSettings.get('metadata_busy_until')).toBe(job?.runAfter)
+    // The next run hands nothing while the cooldown holds.
+    expect(await refileUnfiledUploads(t.deps, Date.now())).toEqual({ published: 0 })
+    error.mockRestore()
   })
 })

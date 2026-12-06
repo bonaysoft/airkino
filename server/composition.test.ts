@@ -12,7 +12,7 @@ import {
   type Job,
   licenseSynced,
 } from '@server/modules/platform'
-import { createMemoryRequestsRepo, requestedItem } from '@server/modules/requests'
+import { createMemoryRequestsRepo, requestedItem, requestWithdrawn } from '@server/modules/requests'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
 import { type AppDeps, eventSubscribers } from './composition'
@@ -141,6 +141,7 @@ describe('event subscribers (ADR 0025)', () => {
       `${fileFiled.name} → requests.complete-request-of-filed-file`,
       `${downloadCompleted.name} → requests.settle-request`,
       `${downloadFailed.name} → requests.notify-download-failed`,
+      `${requestWithdrawn.name} → acquisition.forget-requester`,
     ])
   })
 

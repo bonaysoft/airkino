@@ -30,6 +30,7 @@ import {
   AVAILABILITY_STATES,
   CALENDAR_MAX_RANGE_DAYS,
   FULFILMENT_MESSAGES,
+  HOSTED_FAILURES,
   HOSTED_QUEUE_REASONS,
   IMPORT_LIST_FREQUENCIES,
   IMPORT_LIST_PROVIDERS,
@@ -1438,6 +1439,12 @@ function schemas() {
     type: 'string',
     enum: ['account-required', 'quota-exhausted'],
     description: 'Why the cloud last refused to attach the hosted node; absent once it attaches.',
+  }
+  const hostedFailure = {
+    type: 'string',
+    enum: [...HOSTED_FAILURES],
+    description:
+      'Why provisioning the hosted node last failed, other than the cloud refusing it; absent once it attaches.',
   }
   const joiningNodeProperties = {
     nodePublicKey: { $ref: '#/components/schemas/NodePublicKey' },
@@ -4196,6 +4203,7 @@ function schemas() {
           },
         },
         hostedRefusal: hostedRefusal,
+        hostedFailure: hostedFailure,
         manageUrl: {
           type: ['string', 'null'],
           format: 'uri',
@@ -4295,6 +4303,7 @@ function schemas() {
             'allowanceBytes',
             'concurrentTasks',
             'refusal',
+            'failure',
           ],
           description:
             'This month’s hosted-download traffic, metered by the instance, against the allowance its account may use.',
@@ -4314,6 +4323,7 @@ function schemas() {
               description: 'Hosted tasks the account may run at once; null when unlimited or unavailable.',
             },
             refusal: { ...hostedRefusal, type: ['string', 'null'], enum: [...hostedRefusal.enum, null] },
+            failure: { ...hostedFailure, type: ['string', 'null'], enum: [...hostedFailure.enum, null] },
           },
         },
       },

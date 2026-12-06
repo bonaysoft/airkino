@@ -72,6 +72,7 @@ function setup() {
     libraryCatalog: catalog,
     requestsRepo: { withdrawForSubscription },
     mediaProvider: { seasons },
+    events: { publish: vi.fn(async () => undefined) },
   } as unknown as Deps
   artistPage.mockClear()
   return { deps, subscriptions, catalog, withdrawForSubscription, seasons }
@@ -242,6 +243,11 @@ describe('following', () => {
     const follow = await followSubject(deps, 'alice', ARTIST, { mode: 'auto' }, 'en', NOW)
     await expect(unfollowSubject(deps, 'alice', ARTIST, NOW + 1)).resolves.toEqual(['pending-request'])
     expect(withdrawForSubscription).toHaveBeenCalledWith(follow.id, NOW + 1)
+    // The downloads that fetched for it no longer fetch for its requester.
+    expect(deps.events.publish).toHaveBeenCalledWith({
+      name: 'request.withdrawn',
+      payload: { requestId: 'pending-request' },
+    })
     expect(subscriptions.rows).toEqual([])
     await expect(unfollowSubject(deps, 'alice', ARTIST)).rejects.toBeInstanceOf(ResourceNotFoundError)
   })

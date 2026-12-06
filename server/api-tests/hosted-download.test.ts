@@ -360,4 +360,48 @@ describe('hosted download', () => {
     expect(cleared.hostedRefusal).toBeUndefined()
     expect(h.cloud.attachmentRequests).toHaveLength(attached + 1)
   })
+
+  it('fails the sync when the cloud cannot attach the hosted node, and shows why until one attaches', async () => {
+    const h = withCloud()
+    const { cookie } = await createAdmin()
+    await provision(h, cookie)
+    // The hosted-download service cannot be reached; everything else of the cloud answers.
+    const cloudFetch = globalThis.fetch
+    let down = true
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      if (down && request.method === 'POST' && request.url === `${CLOUD}/v1/hosted-download/attachments`) {
+        return new Response('unavailable', { status: 503 })
+      }
+      return cloudFetch(input, init)
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const failed = await apiFetch(h.env, '/api/license/syncs', { method: 'POST', cookie })
+    expect(failed.status).toBe(502)
+    expect(await failed.json()).toMatchObject({
+      type: expect.stringContaining('/problems/license-sync-failed'),
+      title: 'The license could not be synced',
+    })
+    const license = await apiFetch(h.env, '/api/license', { cookie })
+    expect(await license.json()).toMatchObject({ account: ACCOUNT, hostedFailure: 'cloud-unavailable' })
+    const edition = await apiFetch(h.env, '/api/edition', { cookie })
+    expect(await edition.json()).toMatchObject({ hostedDownload: { failure: 'cloud-unavailable', refusal: null } })
+
+    // The kept retry has nothing left to do once a sync attaches.
+    const kept = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM jobs WHERE kind = 'event_delivery' AND status = 'queued'`,
+    ).first('n')
+    expect(kept).toBe(1)
+    await env.DB.prepare(`DELETE FROM jobs WHERE kind = 'event_delivery'`).run()
+
+    down = false
+    const attached = await syncLicense(h, cookie)
+    expect(attached).not.toHaveProperty('hostedFailure')
+    const after = await apiFetch(h.env, '/api/edition', { cookie })
+    expect(await after.json()).toMatchObject({ hostedDownload: { failure: null } })
+    warn.mockRestore()
+    error.mockRestore()
+  })
 })

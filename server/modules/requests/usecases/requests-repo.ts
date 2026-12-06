@@ -38,6 +38,7 @@ export function createRequestsRepo(rows: RequestRows, items: RequestItems): Requ
       return (await withItems(await rows.listOpen())).filter((request) => types.includes(request.itemType))
     },
     listByDownloads: async (downloadIds) => withItems(await rows.listByDownloads(downloadIds)),
+    listWithdrawnStillFetched: (limit) => rows.listWithdrawnStillFetched(limit),
     async listMadeSince(requestedByUserId, since) {
       const made = await rows.listMadeSince(requestedByUserId, since)
       const views = await items.views(made.map((request) => request.itemId))

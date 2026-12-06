@@ -1,10 +1,17 @@
 import type { CloudRegistration, CloudRegistrationKey } from '@shared/settings'
-import { HOSTED_DOWNLOAD_SERVICE, type HostedRefusal, type InstanceClaim, type InstanceLicense } from '@shared/types'
+import {
+  HOSTED_DOWNLOAD_SERVICE,
+  type HostedFailure,
+  type HostedRefusal,
+  type InstanceClaim,
+  type InstanceLicense,
+} from '@shared/types'
 import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
 import {
   type Cloud,
   CloudRefusedError,
   CloudUnauthorizedError,
+  CloudUnavailableError,
   type Events,
   type HostedAttach,
   type Licensing,
@@ -38,7 +45,8 @@ export async function getLicense(deps: Pick<LicenseDeps, 'siteSettings'>): Promi
  * longer known), syncs the license, and publishes `license.synced`, on which
  * acquisition provisions or ends hosted download to match the services its
  * account may use (ADR 0011). The answer is read after the subscribers ran, so it
- * shows what the hosted-download service refused.
+ * shows what the hosted-download service refused, and provisioning that failed
+ * otherwise fails the sync with the error it met.
  */
 export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<InstanceLicense> {
   const { licensing } = deps
@@ -49,6 +57,8 @@ export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<
   await saveRegistration(deps, { ...synced, syncedAt: now }, now)
   const service = synced.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
   await deps.events.publish(licenseSynced({ hostedDownloadEndpoint: service?.endpoint ?? null }))
+  const failure = (await deps.siteSettings.get('cloud_registration'))?.hostedFailure
+  if (failure) throw hostedFailureError(failure)
   return getLicense(deps)
 }
 
@@ -83,6 +93,45 @@ export async function noteHostedRefusal(
   const current = await deps.siteSettings.get('cloud_registration')
   if ((current?.hostedRefusal ?? null) === refusal) return
   await saveRegistration(deps, { hostedRefusal: refusal }, now)
+}
+
+/** Why provisioning hosted download failed, other than the cloud refusing it, as the license keeps it. */
+export interface HostedFailureRecord {
+  reason: HostedFailure
+  message: string
+}
+
+/**
+ * Keeps why provisioning the hosted node failed other than by a refusal, or null once it attached
+ * or hosted download ended, for the license to show and the next sync to answer with.
+ * Acquisition, which provisions it, says which.
+ */
+export async function noteHostedFailure(
+  deps: Pick<LicenseDeps, 'siteSettings'>,
+  error: unknown,
+  now: number,
+): Promise<void> {
+  const failure = error === null ? null : hostedFailureOf(error)
+  const current = (await deps.siteSettings.get('cloud_registration'))?.hostedFailure ?? null
+  if (current?.reason === failure?.reason && current?.message === failure?.message) return
+  await saveRegistration(deps, { hostedFailure: failure }, now)
+}
+
+function hostedFailureOf(error: unknown): HostedFailureRecord {
+  const message = error instanceof Error ? error.message : String(error)
+  if (error instanceof CloudUnavailableError) return { reason: 'cloud-unavailable', message }
+  if (error instanceof CloudUnauthorizedError) return { reason: 'cloud-unauthorized', message }
+  if (error instanceof CloudRefusedError && error.reason === 'instance-claimed')
+    return { reason: 'instance-claimed', message }
+  return { reason: 'attach-failed', message }
+}
+
+/** The error provisioning met, as the sync that ran it answers with it. */
+function hostedFailureError({ reason, message }: HostedFailureRecord): Error {
+  if (reason === 'cloud-unavailable') return new CloudUnavailableError(message)
+  if (reason === 'cloud-unauthorized') return new CloudUnauthorizedError(message)
+  if (reason === 'instance-claimed') return new CloudRefusedError('instance-claimed', message)
+  return new Error(message)
 }
 
 /**
@@ -204,6 +253,7 @@ function toInstanceLicense(registration: CloudRegistration | null): InstanceLice
         }
       : {}),
     ...(registration?.hostedRefusal ? { hostedRefusal: registration.hostedRefusal } : {}),
+    ...(registration?.hostedFailure ? { hostedFailure: registration.hostedFailure.reason } : {}),
     ...(registration?.syncedAt ? { syncedAt: new Date(registration.syncedAt).toISOString() } : {}),
   }
 }

@@ -29,7 +29,11 @@ export function jobHandlers(env: Env, deps: AppDeps, trace?: TraceContext): JobH
       return outcome
     }),
     // An event's subscriber that failed in the request that published the event, run again.
-    event_delivery: eventDeliveryHandler(eventSubscribers(deps, () => storageCredentialsSecret(env))),
+    // One that reads AirMeta waits out its cooldown, without using up an attempt.
+    event_delivery: eventDeliveryHandler(
+      eventSubscribers(deps, () => storageCredentialsSecret(env)),
+      cooldown,
+    ),
   }
 }
 

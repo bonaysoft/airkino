@@ -12,6 +12,7 @@ import {
   cancelLongPausedDownloads,
   createDownload,
   deleteDownload,
+  forgetRequester,
   pausable,
   processDownloadReconciliation,
   recoverDownloadReconciliations,
@@ -605,5 +606,15 @@ describe('airkino_agent download dispatch and cancellation', () => {
       },
     )
     expect(unknownHub.status).toBe('submissionUnknown')
+  })
+})
+
+describe('forgetRequester', () => {
+  it('stops a withdrawn request’s downloads fetching for its requester, safely twice', async () => {
+    const forget = vi.fn(async () => undefined)
+    const deps = { downloadsRepo: { forgetRequester: forget } } as unknown as Deps
+    await forgetRequester(deps, { requestId: 'request-1' })
+    await forgetRequester(deps, { requestId: 'request-1' })
+    expect(forget.mock.calls).toEqual([['request-1'], ['request-1']])
   })
 })

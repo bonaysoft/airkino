@@ -13,6 +13,7 @@ import {
   downloadCompleted,
   downloadFailed,
   followLicense,
+  forgetRequester,
   type TitleCardRead,
 } from './modules/acquisition'
 import {
@@ -39,7 +40,13 @@ import {
   createSubtitleProviders,
   openAiCompatibleTranslator,
 } from './modules/library/wiring'
-import { getBook, readMusicAlbum, readMusicRecording, resolveSourceTarget } from './modules/metadata'
+import {
+  getBook,
+  metadataCooldownGate,
+  readMusicAlbum,
+  readMusicRecording,
+  resolveSourceTarget,
+} from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
 import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
@@ -71,6 +78,7 @@ import {
   type MediaKinds,
   notifyDownloadFailed,
   type RequestFulfilmentMessage,
+  requestWithdrawn,
   settleRequestForDownload,
   withLiveDownloaders,
   withLiveDownloads,
@@ -105,10 +113,18 @@ export type AppDeps = DiscoveryDeps & PlatformRouteDeps & { events: Events }
 export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string): EventSubscribers {
   return [
     on(licenseSynced, 'acquisition.follow-license', (synced) => followLicense(deps, synced)),
-    on(downloadArchived, 'library.file-downloaded-file', (file) => fileDownloadedFile(deps, credentialsSecret(), file)),
+    on(
+      downloadArchived,
+      'library.file-downloaded-file',
+      (file) => fileDownloadedFile(deps, credentialsSecret(), file),
+      {
+        readsMetadata: true,
+      },
+    ),
     on(fileFiled, 'requests.complete-request-of-filed-file', (filed) => completeRequestOfFiledFile(deps, filed)),
     on(downloadCompleted, 'requests.settle-request', (download) => settleRequestForDownload(deps, download)),
     on(downloadFailed, 'requests.notify-download-failed', (download) => notifyDownloadFailed(deps, download)),
+    on(requestWithdrawn, 'acquisition.forget-requester', (withdrawn) => forgetRequester(deps, withdrawn)),
   ]
 }
 
@@ -268,7 +284,12 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     }),
     // What a limit counts belongs to the modules after platform; it reads these deps when used.
     editionUsage: { counted: (limit) => editionUsage(deps).counted(limit) },
-    events: createEvents(platform, () => eventSubscribers(deps, () => storageCredentialsSecret(env))),
+    events: createEvents(
+      platform,
+      () => eventSubscribers(deps, () => storageCredentialsSecret(env)),
+      Date.now,
+      metadataCooldownGate(platform),
+    ),
   }
   return deps
 }

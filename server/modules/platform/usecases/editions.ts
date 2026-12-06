@@ -111,6 +111,7 @@ export async function getHostedDownloadUsage(deps: EditionDeps, now = Date.now()
     allowanceBytes: service?.limits['hosted_download.bytes_per_month'] ?? null,
     concurrentTasks: service?.limits['hosted_download.concurrent_tasks'] ?? null,
     refusal: registration?.hostedRefusal ?? null,
+    failure: registration?.hostedFailure?.reason ?? null,
   }
 }
 

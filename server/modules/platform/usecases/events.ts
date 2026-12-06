@@ -1,6 +1,7 @@
 // Events (ADR 0025, decisions 5 and 6): how a module tells the modules it does not use what
 // happened. The publisher declares the event; `composition.ts` lists its subscribers in order,
 // and that list is the only place the two meet.
+import { MetadataBusyError } from '@server/kernel/errors'
 import type { DomainEvent, EventPayload, Events, Platform } from '../ports'
 import { dispatchJob, enqueueJob, type JobHandler } from './jobs'
 
@@ -30,6 +31,8 @@ export interface EventSubscriber {
   readonly event: string
   /** Who reacts, unique among the event's subscribers; a retry finds the subscriber by it. */
   readonly name: string
+  /** It reads AirMeta, so it waits out AirMeta's cooldown instead of running into it. */
+  readonly readsMetadata: boolean
   handle(payload: EventPayload): Promise<void>
 }
 
@@ -41,8 +44,33 @@ export function on<Payload extends EventPayload>(
   type: EventType<Payload>,
   name: string,
   handle: (payload: Payload) => Promise<void>,
+  options: { readsMetadata?: boolean } = {},
 ): EventSubscriber {
-  return { event: type.name, name, handle: (payload) => handle(payload as Payload) }
+  return {
+    event: type.name,
+    name,
+    readsMetadata: options.readsMetadata ?? false,
+    handle: (payload) => handle(payload as Payload),
+  }
+}
+
+/**
+ * AirMeta's cooldown as event delivery heeds it (the metadata module keeps it): when it ends, or
+ * null, and holding it when an error is AirMeta saying it is busy.
+ */
+export interface DeliveryCooldown {
+  until(): Promise<number | null>
+  note(error: unknown): Promise<boolean>
+}
+
+/**
+ * When a subscriber that met AirMeta busy, or that reads AirMeta while it cools down, runs again:
+ * when the cooldown ends, or after the busy answer's retry-after. Null for any other failure.
+ */
+async function busyUntil(cooldown: DeliveryCooldown | undefined, error: unknown, now: number) {
+  if (!(error instanceof MetadataBusyError)) return null
+  await cooldown?.note(error)
+  return (await cooldown?.until()) ?? now + error.retryAfterSeconds * 1000
 }
 
 /** What a retried subscriber's job carries: the event and who failed to react to it. */
@@ -56,35 +84,45 @@ type EventsDeps = Pick<Platform, 'jobsRepo' | 'jobQueue'>
 /**
  * Publishes to the subscribers `subscribers()` lists. Each runs in turn; one that throws is kept
  * as an `event_delivery` job and the next still runs. Publishing never throws for a subscriber.
+ * A subscriber that reads AirMeta does not run while it cools down, and one that met it busy is
+ * kept for when the cooldown ends.
  */
 export function createEvents(
   deps: EventsDeps,
   subscribers: () => EventSubscribers,
   now: () => number = Date.now,
+  cooldown?: DeliveryCooldown,
 ): Events {
   return {
     async publish(event) {
       for (const subscriber of subscribers()) {
         if (subscriber.event !== event.name) continue
+        const delivery = { event, subscriber: subscriber.name }
+        const waiting = subscriber.readsMetadata ? await cooldown?.until() : null
+        if (waiting) {
+          await keepForRetry(deps, delivery, null, now(), waiting)
+          continue
+        }
         try {
           await subscriber.handle(event.payload)
         } catch (error) {
-          await keepForRetry(deps, { event, subscriber: subscriber.name }, error, now())
+          const at = now()
+          await keepForRetry(deps, delivery, error, at, (await busyUntil(cooldown, error, at)) ?? at)
         }
       }
     },
   }
 }
 
-async function keepForRetry(deps: EventsDeps, delivery: EventDelivery, error: unknown, now: number) {
+async function keepForRetry(deps: EventsDeps, delivery: EventDelivery, error: unknown, now: number, runAfter: number) {
   const record = {
-    event: 'event.subscriber.failed',
+    event: error === null ? 'event.subscriber.deferred' : 'event.subscriber.failed',
     eventName: delivery.event.name,
     subscriber: delivery.subscriber,
-    errorClass: error instanceof Error ? error.name : 'UnknownError',
+    ...(error === null ? {} : { errorClass: error instanceof Error ? error.name : 'UnknownError' }),
   }
   try {
-    const { job } = await enqueueJob(deps, { kind: 'event_delivery', payload: delivery }, now)
+    const { job } = await enqueueJob(deps, { kind: 'event_delivery', payload: delivery, runAfter }, now)
     // A message that is not sent is sent by the next recovery.
     await dispatchJob(deps, job, now).catch(() => undefined)
     console.error(JSON.stringify({ ...record, jobId: job.id }))
@@ -96,14 +134,27 @@ async function keepForRetry(deps: EventsDeps, delivery: EventDelivery, error: un
 
 /**
  * Runs an `event_delivery` job: the named subscriber of the event, again. A subscriber that throws
- * has the job retried with the job runner's backoff; one no longer listed fails the job.
+ * has the job retried with the job runner's backoff; one no longer listed fails the job. Waiting
+ * out AirMeta's cooldown puts the job off without using up an attempt.
  */
-export function eventDeliveryHandler(subscribers: EventSubscribers): JobHandler {
+export function eventDeliveryHandler(
+  subscribers: EventSubscribers,
+  cooldown?: DeliveryCooldown,
+  now: () => number = Date.now,
+): JobHandler {
   return async (job) => {
     const { event, subscriber: name } = job.payload as EventDelivery
     const subscriber = subscribers.find((candidate) => candidate.event === event.name && candidate.name === name)
     if (!subscriber) return { status: 'failed', error: `${name} no longer subscribes to ${event.name}.` }
-    await subscriber.handle(event.payload)
+    const waiting = subscriber.readsMetadata ? await cooldown?.until() : null
+    if (waiting) return { status: 'queued', runAfter: waiting }
+    try {
+      await subscriber.handle(event.payload)
+    } catch (error) {
+      const runAfter = await busyUntil(cooldown, error, now())
+      if (runAfter === null) throw error
+      return { status: 'queued', runAfter }
+    }
     return { status: 'succeeded' }
   }
 }

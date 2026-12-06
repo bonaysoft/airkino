@@ -120,6 +120,14 @@ export async function createDownload(
  * sessions or its stream buffer) is replayed; it fetches for the same request, and the
  * earlier download is deleted.
  */
+/**
+ * A request was withdrawn (`request.withdrawn`): the downloads that fetched for it fall back to
+ * who started them, so its requester no longer sees them. Safe to run twice.
+ */
+export async function forgetRequester(deps: Deps, withdrawn: { requestId: string }): Promise<void> {
+  await deps.downloadsRepo.forgetRequester(withdrawn.requestId)
+}
+
 /** Runs a failed or canceled download again, on the same downloader unless the retry names another. */
 export async function retryDownload(
   deps: Deps,
@@ -151,6 +159,8 @@ export async function retryDownload(
     downloaderId,
     idempotencyKey: `${current.idempotencyKey}:retry:${retryId}`,
     infoHash: null,
+    // It fetches for whom the first attempt did: nobody once its request was withdrawn.
+    forUserId: current.forUserId,
     // Named by the retry, it stays there; otherwise it is routed as the first attempt was.
     isAutoRouted: input.downloaderId ? false : current.isAutoRouted,
   })

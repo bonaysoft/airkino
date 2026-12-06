@@ -36029,6 +36029,16 @@
             ],
             "description": "Why the cloud last refused to attach the hosted node; absent once it attaches."
           },
+          "hostedFailure": {
+            "type": "string",
+            "enum": [
+              "cloud-unavailable",
+              "cloud-unauthorized",
+              "instance-claimed",
+              "attach-failed"
+            ],
+            "description": "Why provisioning the hosted node last failed, other than the cloud refusing it; absent once it attaches."
+          },
           "manageUrl": {
             "type": [
               "string",
@@ -36219,7 +36229,8 @@
               "available",
               "allowanceBytes",
               "concurrentTasks",
-              "refusal"
+              "refusal",
+              "failure"
             ],
             "description": "This month’s hosted-download traffic, metered by the instance, against the allowance its account may use.",
             "properties": {
@@ -36272,6 +36283,20 @@
                   null
                 ],
                 "description": "Why the cloud last refused to attach the hosted node; absent once it attaches."
+              },
+              "failure": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "cloud-unavailable",
+                  "cloud-unauthorized",
+                  "instance-claimed",
+                  "attach-failed",
+                  null
+                ],
+                "description": "Why provisioning the hosted node last failed, other than the cloud refusing it; absent once it attaches."
               }
             }
           }

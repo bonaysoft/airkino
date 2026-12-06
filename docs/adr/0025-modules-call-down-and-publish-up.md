@@ -37,7 +37,7 @@ The line is the cause of the third and hides the first two. Notifications, metad
 | library | items, their files, storage scans, subtitles | platform, identity, notifications, metadata, storage | `file.filed` |
 | shelf | a member's state on items: saved, played, position, song lists, playlists, annotations | platform, identity, library | — |
 | acquisition | indexers, music sources, downloaders and nodes, downloads, uploads | platform, identity, notifications, metadata, storage, library | `download.completed`, `download.failed`, `download.archived` |
-| requests | requests, their fulfilment and quotas | platform, identity, notifications, metadata, library, acquisition | `request.completed` |
+| requests | requests, their fulfilment and quotas | platform, identity, notifications, metadata, library, acquisition | `request.completed`, `request.withdrawn` |
 | subscriptions | follows, lists, synced playlists, connected accounts | platform, identity, notifications, metadata, library, shelf, acquisition, requests | — |
 | views | what is shown from several modules | all | — |
 
@@ -51,8 +51,8 @@ Each hidden dependency of the Context ends in one of three ways.
 | --- | --- |
 | `downloadEvents` (acquisition, filled from requests) | `download.completed`, `download.failed` and `download.archived`. The library files an archived file and publishes `file.filed`; requests settles on `file.filed`, `download.completed` and `download.failed`; notifications are sent by the subscriber that knows whom to tell. |
 | `unfiledUploads` (library, filled from acquisition) | Removed. Filing that fails is the library's subscriber failing, retried from `jobs`. |
-| `hostedDownloads` (platform, filled from acquisition) | Acquisition subscribes to `license.synced` and provisions or ends the hosted downloader. What the cloud refused is acquisition's to store. |
-| `downloadRequests` (acquisition, filled from requests), and acquisition reading `requests` | Requests checks a request before it starts a download and passes what the download needs of it: the member it is for and the grade of the release. Acquisition keeps `downloads.request_id` as a reference it does not follow. |
+| `hostedDownloads` (platform, filled from acquisition) | Acquisition subscribes to `license.synced` and provisions or ends the hosted downloader. What the cloud refused, or why provisioning failed, is acquisition's to store, and the sync answers with that failure. |
+| `downloadRequests` (acquisition, filled from requests), and acquisition reading `requests` | Requests checks a request before it starts a download and passes what the download needs of it: the member it is for and the grade of the release. Acquisition keeps `downloads.request_id` as a reference it does not follow, and on `request.withdrawn` stops fetching that request's downloads for its requester. |
 | `itemKeepers` (library, filled from subscriptions), and the library reading `requests` | The sweep of unreferenced virtual items runs in views: the library lists candidates, each module that refers to items says which it keeps, and the library removes the rest. |
 | `editionUsage` (platform, identity, notifications, filled from discovery) | A module passes its own count when it asks platform whether one more is allowed. The edition summary, which shows every count, is composed in views. |
 | `downloaderRouting` (platform, filled from acquisition) | The order of downloaders is acquisition's setting, shown and changed by acquisition's route. |

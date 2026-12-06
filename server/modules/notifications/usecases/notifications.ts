@@ -307,6 +307,11 @@ export interface NotificationInput {
   requesterId?: string | null
   /** new-episode: deliveries with the same key within the hour go out as one message. */
   groupKey?: string
+  /**
+   * What happened, once: a second notification with the same key is not delivered again on any
+   * channel, so whoever tells of an event may tell of it twice (an event delivered again).
+   */
+  onceKey?: string
 }
 
 /**
@@ -364,7 +369,7 @@ async function enqueueDelivery(
   }
   const delay = input.groupKey ? NEW_EPISODE_WINDOW_MS : 0
   const delivery: NotificationDeliveryRecord = {
-    id: generateUuidV7(now),
+    id: input.onceKey ? await onceDeliveryId(channel.id, input.onceKey) : generateUuidV7(now),
     channelId: channel.id,
     event: input.event,
     groupKey: input.groupKey ?? null,
@@ -376,9 +381,18 @@ async function enqueueDelivery(
     sentAt: null,
     error: null,
   }
-  await repo.createDelivery(delivery)
+  if (!(await repo.createDelivery(delivery))) return
   if (deps.notificationQueue) await deps.notificationQueue.enqueue(delivery.id, delay / 1000)
   else if (!delay) await deliverNotification(deps, delivery.id, now)
+}
+
+/** The id a channel's delivery of a once-keyed notification has, the same each time it is told. */
+async function onceDeliveryId(channelId: string, key: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${channelId}\n${key}`))
+  const hex = [...new Uint8Array(digest).slice(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  // Shaped as a UUID (version 8, a name-based one), as every delivery id is.
+  const variant = ((Number.parseInt(hex[16] ?? '0', 16) & 0x3) | 0x8).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
 /**

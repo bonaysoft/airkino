@@ -3,6 +3,7 @@ import {
   CloudRefusedError,
   type CloudSync,
   CloudUnauthorizedError,
+  CloudUnavailableError,
   createEvents,
   createMemoryJobQueue,
   createMemoryJobsRepo,
@@ -304,16 +305,27 @@ describe('license sync', () => {
     expect((await syncLicense(t.deps, NOW)).hostedRefusal).toBe('account-required')
   })
 
-  it('keeps provisioning that fails for any other reason to retry, and the sync still succeeds', async () => {
+  it('fails the sync when the cloud cannot attach for any other reason, keeps why, and retries it', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService] })
     t.cloud.attach.mockRejectedValueOnce(new Error('boom'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const synced = await syncLicense(t.deps, NOW)
-    expect(synced).toMatchObject({ account: ACCOUNT })
-    expect(synced.hostedRefusal).toBeUndefined()
+    await expect(syncLicense(t.deps, NOW)).rejects.toThrow('boom')
+    // The license shows why, the edition too, and the subscriber is kept to run again.
+    expect(await getLicense(t.deps)).toMatchObject({ account: ACCOUNT, hostedFailure: 'attach-failed' })
+    expect((await getLicense(t.deps)).hostedRefusal).toBeUndefined()
     const [job] = [...t.jobsRepo.rows.values()]
     expect(job).toMatchObject({ kind: 'event_delivery', status: 'queued' })
     expect((job?.payload as EventDelivery).event).toEqual(licenseSynced({ hostedDownloadEndpoint: SERVICE }))
+
+    // The cloud's own errors fail it as they would any call to it.
+    t.cloud.attach.mockRejectedValueOnce(new CloudUnavailableError('down'))
+    await expect(syncLicense(t.deps, NOW)).rejects.toBeInstanceOf(CloudUnavailableError)
+    expect((await getLicense(t.deps)).hostedFailure).toBe('cloud-unavailable')
+    t.cloud.attach.mockRejectedValueOnce(new CloudRefusedError('instance-claimed', 'taken'))
+    await expect(syncLicense(t.deps, NOW)).rejects.toMatchObject({ reason: 'instance-claimed' })
+
+    // The next sync that attaches clears it.
+    expect((await syncLicense(t.deps, NOW)).hostedFailure).toBeUndefined()
     error.mockRestore()
   })
 

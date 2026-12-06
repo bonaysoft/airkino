@@ -142,6 +142,11 @@ export interface RequestRows {
   listOpen(): Promise<RequestRow[]>
   /** The live requests these downloads fetch for. */
   listByDownloads(downloadIds: readonly string[]): Promise<RequestRow[]>
+  /**
+   * Withdrawn requests whose downloads still fetch for their requester (`downloads.for_user_id`),
+   * because acquisition did not hear of the withdrawal: their ids, at most `limit`.
+   */
+  listWithdrawnStillFetched(limit: number): Promise<string[]>
   /** The requester's live requests since `since` that were not rejected: the item each asks for and when. */
   listMadeSince(requestedByUserId: string, since: number): Promise<Array<{ itemId: string; createdAt: number }>>
   /** How many live requests each user made since `since`, by user id. */
@@ -182,6 +187,7 @@ export interface RequestsRepo {
   /** Every open request for items of these types, so an artist's or author's page can mark its works being got. */
   listOpenOfTypes(types: readonly CatalogItemType[]): Promise<RequestRecord[]>
   listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
+  listWithdrawnStillFetched(limit: number): Promise<string[]>
   /** The requester's live requests since `since` that were not rejected: the kind of each and when. */
   listMadeSince(requestedByUserId: string, since: number): Promise<Array<{ kind: RequestKind; createdAt: number }>>
   countMadeSinceByUser(since: number): Promise<Map<string, number>>

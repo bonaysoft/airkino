@@ -8,7 +8,7 @@ import {
 import { refreshLibraryMetadata } from '@server/modules/library'
 import { deliverDueNotifications } from '@server/modules/notifications'
 import type { BackgroundTaskMode, BackgroundTaskStep } from '@server/modules/platform'
-import { checkInstanceHealth, fulfilDueRequests } from '@server/modules/requests'
+import { checkInstanceHealth, fulfilDueRequests, retellWithdrawals } from '@server/modules/requests'
 import {
   checkSubscriptions,
   matchMusicTracks,
@@ -30,7 +30,11 @@ type ActionContext = { deps: AppDeps; env: Env; storageSecret: () => string; mod
 
 const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<unknown>> = {
   'probe-indexers': ({ deps }) => probeEnabledIndexers(deps),
-  'fulfil-requests': ({ deps, env }) => fulfilDueRequests(deps, env),
+  // The due-request check also tells acquisition again of withdrawals it did not hear of.
+  'fulfil-requests': async ({ deps, env }) => {
+    await fulfilDueRequests(deps, env)
+    await retellWithdrawals(deps)
+  },
   'rebuild-collections': ({ deps, mode }) => reconcileCollections(deps, { onlyWhenChanged: mode === 'frequent' }),
   'search-subtitles': ({ deps, storageSecret }) => searchSubtitles(deps, storageSecret()),
   'check-instance-health': ({ deps, storageSecret }) => checkInstanceHealth(deps, storageSecret()),

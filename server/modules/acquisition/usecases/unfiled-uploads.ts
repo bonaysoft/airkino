@@ -16,7 +16,8 @@ const LEASE_KEY = 'backfill-library-files'
 
 /**
  * Publishes `download.archived` again for completed uploads the library holds no file for. Waits
- * out a metadata cooldown, since filing reads metadata, and runs one at a time under a lease.
+ * out a metadata cooldown, since filing reads metadata, stops at the first filing that meets
+ * AirMeta busy, and runs one at a time under a lease.
  */
 export async function refileUnfiledUploads(deps: Deps, now = Date.now()): Promise<{ published: number }> {
   const uploads = deps.downloadUploadsRepo
@@ -30,6 +31,8 @@ export async function refileUnfiledUploads(deps: Deps, now = Date.now()): Promis
       await uploads.deferFiling(uploadId, now + REFILE_RETRY_MS)
       await deps.events.publish(downloadArchivedOf(file))
       published += 1
+      // A filing that met AirMeta busy holds its cooldown: the rest wait for the next run.
+      if (await metadataCooldownUntil(deps, Date.now())) break
     }
   } finally {
     await deps.leases.release(LEASE_KEY, owner, Date.now())

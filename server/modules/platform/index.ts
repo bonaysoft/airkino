@@ -70,6 +70,7 @@ export {
 } from './usecases/editions'
 export {
   createEvents,
+  type DeliveryCooldown,
   defineEvent,
   type EventDelivery,
   type EventSubscriber,
@@ -98,6 +99,7 @@ export {
   getLicense,
   type LicenseDeps,
   licenseSynced,
+  noteHostedFailure,
   noteHostedRefusal,
   readInstanceIdentity,
   startClaim,

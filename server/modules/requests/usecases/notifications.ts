@@ -132,11 +132,11 @@ export async function notifyRequestEpisode(
 
 /**
  * A download failed (`download.failed`): the administrators, and the member whose request it
- * fulfils. It never throws, so it is never retried and nobody is told twice.
+ * fulfils. It never throws, so it is never retried, and a second delivery of the same failure tells nobody again.
  */
 export async function notifyDownloadFailed(
   deps: Deps,
-  download: { requestId: string | null; title: string; error: string | null },
+  download: { downloadId: string; requestId: string | null; title: string; error: string | null },
 ): Promise<void> {
   if (!deps.notificationsRepo) return
   try {
@@ -144,6 +144,8 @@ export async function notifyDownloadFailed(
     await notify(deps, {
       event: 'download-failed',
       requesterId: request?.requestedByUserId ?? null,
+      // A download fails once: told again (`download.failed` delivered twice), nobody hears twice.
+      onceKey: `download-failed:${download.downloadId}`,
       payload: {
         ...(request ? requestPayload(request) : { title: download.title }),
         reason: download.error,

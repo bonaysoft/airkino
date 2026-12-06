@@ -7,6 +7,7 @@ import {
   attachHostedDownload,
   CloudRefusedError,
   type HostedAttach,
+  noteHostedFailure,
   noteHostedRefusal,
 } from '@server/modules/platform'
 import {
@@ -482,9 +483,10 @@ const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
 /**
  * After a license sync (`license.synced`): provisions the hosted downloader when the account may
  * use the hosted-download service at `hostedDownloadEndpoint`, or ends it when it may not (ADR
- * 0011, ADR 0014), and keeps what the service refused for the license to show. Safe to run twice:
- * provisioning makes sure the downloader exists and asks the service again, and ending one that
- * already ended changes nothing.
+ * 0011, ADR 0014). It keeps what the service refused, or why provisioning failed otherwise, for
+ * the license to show and the sync to answer with; a failure is also thrown, so it is retried.
+ * Safe to run twice: provisioning makes sure the downloader exists and asks the service again,
+ * and ending one that already ended changes nothing.
  */
 export async function followLicense(
   deps: Deps,
@@ -495,15 +497,22 @@ export async function followLicense(
   if (!endpoint) {
     await endHostedDownload(deps, now)
     await noteHostedRefusal(deps, null, now)
+    await noteHostedFailure(deps, null, now)
     return
   }
   try {
     await provisionHostedDownload(deps, (input) => attachHostedDownload(deps, endpoint, input), now)
     await noteHostedRefusal(deps, null, now)
+    await noteHostedFailure(deps, null, now)
   } catch (error) {
     // A refusal is the administrator's to act on; anything else is retried.
-    if (!(error instanceof CloudRefusedError) || error.reason === 'instance-claimed') throw error
-    await noteHostedRefusal(deps, error.reason, now)
+    if (error instanceof CloudRefusedError && error.reason !== 'instance-claimed') {
+      await noteHostedRefusal(deps, error.reason, now)
+      await noteHostedFailure(deps, null, now)
+      return
+    }
+    await noteHostedFailure(deps, error, now)
+    throw error
   }
 }
 

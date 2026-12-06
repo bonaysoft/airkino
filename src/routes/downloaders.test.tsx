@@ -182,6 +182,7 @@ describe('Admin › Downloads › Nodes', () => {
       allowanceBytes: 300 * GIB,
       concurrentTasks: 3,
       refusal: null,
+      failure: null,
     }
     let refusal: 'quota-exhausted' | null = null
     server.use(

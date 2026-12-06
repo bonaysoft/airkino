@@ -5,7 +5,9 @@ import { z } from 'zod'
 import { type FulfilmentRules, fulfilmentRulesSchema } from './fulfilment-rules'
 import { INTERFACE_LANGUAGES, type InterfaceLanguage } from './identity'
 import {
+  HOSTED_FAILURES,
   HOSTED_REFUSALS,
+  type HostedFailure,
   type HostedRefusal,
   METADATA_LANGUAGES,
   METADATA_REFRESH_INTERVALS,
@@ -86,6 +88,8 @@ export interface CloudRegistration {
   links: CloudLinks | null
   /** Why the cloud last refused the hosted-download attachment; null once it attaches. */
   hostedRefusal: HostedRefusal | null
+  /** Why provisioning the hosted node last failed, other than a refusal, with the cloud's words. */
+  hostedFailure?: { reason: HostedFailure; message: string } | null
   syncedAt: number | null
 }
 
@@ -192,6 +196,10 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
       .object({ manage: z.string(), editions: stringRecord(z.string()), services: stringRecord(z.string()) })
       .nullable(),
     hostedRefusal: z.enum(HOSTED_REFUSALS).nullable(),
+    hostedFailure: z
+      .object({ reason: z.enum(HOSTED_FAILURES), message: z.string() })
+      .nullable()
+      .optional(),
     syncedAt: z.number().nullable(),
   }),
   cloud_registration_key: z.object({

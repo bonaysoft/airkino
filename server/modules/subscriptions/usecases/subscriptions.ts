@@ -14,6 +14,7 @@ import {
   titleCard,
 } from '@server/modules/library'
 import { getBookAuthor, getMusicArtistPage, resolveSourceTarget } from '@server/modules/metadata'
+import { withdrawRequestsOfSubscription } from '@server/modules/requests'
 import { bookAuthorIdFromKey, parseBookAuthorId } from '@shared/book-address'
 import { musicRequestTarget, parseMusicBrainzArtistKey, parseTmdbMediaKey } from '@shared/media-key'
 import type {
@@ -201,7 +202,7 @@ export async function unfollowSubject(
 ): Promise<string[]> {
   const current = await findFollow(deps, userId, subjectKey)
   if (!current) throw new ResourceNotFoundError('It is not followed.')
-  const withdrawn = await deps.requestsRepo.withdrawForSubscription(current.id, now)
+  const withdrawn = await withdrawRequestsOfSubscription(deps, current.id, now)
   await deps.subscriptionsRepo.remove(current.id)
   return withdrawn
 }

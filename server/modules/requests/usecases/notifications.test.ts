@@ -89,7 +89,9 @@ class MemoryNotifications implements NotificationsRepo {
     return counts
   }
   async createDelivery(record: NotificationDeliveryRecord) {
+    if (this.deliveries.has(record.id)) return false
     this.deliveries.set(record.id, { ...record })
+    return true
   }
   async findWaitingGroup(channelId: string, groupKey: string) {
     return (
@@ -412,7 +414,7 @@ describe('Admin › Notifications', () => {
     await deliverDueNotifications(deps)
     await checkInstanceHealth(deps, 'secret')
     await notifyRequestEpisode(deps, request({ seasonNumber: 1 }), 'Dune.S01E01')
-    await notifyDownloadFailed(deps, { requestId: null, title: 'd', error: null })
+    await notifyDownloadFailed(deps, { downloadId: 'download-d', requestId: null, title: 'd', error: null })
   })
 })
 
@@ -527,9 +529,11 @@ describe('sending notifications', () => {
       language: 'en',
     })
     const title = 'Some.Release.1080p'
-    await notifyDownloadFailed(deps, { requestId: 'req-1', title, error: 'no peers' })
-    await notifyDownloadFailed(deps, { requestId: 'req-2', title, error: null })
-    await notifyDownloadFailed(deps, { requestId: null, title, error: 'x' })
+    await notifyDownloadFailed(deps, { downloadId: 'download-1', requestId: 'req-1', title, error: 'no peers' })
+    await notifyDownloadFailed(deps, { downloadId: 'download-2', requestId: 'req-2', title, error: null })
+    await notifyDownloadFailed(deps, { downloadId: 'download-3', requestId: null, title, error: 'x' })
+    // The same failure told again (its event delivered twice) reaches nobody a second time.
+    await notifyDownloadFailed(deps, { downloadId: 'download-1', requestId: 'req-1', title, error: 'no peers' })
     expect(sent.map((item) => [item.kind, item.text])).toEqual([
       ['bark', 'Dune failed to download: no peers'],
       ['ntfy', '《Dune》下载失败：no peers'],
@@ -632,7 +636,7 @@ describe('sending notifications', () => {
     vi.spyOn(repo, 'listChannels').mockRejectedValue(new Error('D1 down'))
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     await notifyRequest(deps, 'request-rejected', request({ status: 'rejected', rejectionReason: 'no' }))
-    await notifyDownloadFailed(deps, { requestId: null, title: 'd', error: null })
+    await notifyDownloadFailed(deps, { downloadId: 'download-d', requestId: null, title: 'd', error: null })
     expect(log).toHaveBeenCalled()
     log.mockRestore()
   })

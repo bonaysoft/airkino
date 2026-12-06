@@ -224,6 +224,16 @@ export function createRequestRows(db: Db): RequestRows {
       return found
     },
 
+    async listWithdrawnStillFetched(limit) {
+      const rows = await db
+        .selectDistinct({ id: requests.id })
+        .from(requests)
+        .innerJoin(downloads, eq(downloads.requestId, requests.id))
+        .where(and(isNotNull(requests.deletedAt), isNotNull(downloads.forUserId)))
+        .limit(limit)
+      return rows.map((row) => row.id)
+    },
+
     async listMadeSince(requestedByUserId, since) {
       return db
         .select({ itemId: requests.itemId, createdAt: requests.createdAt })
