@@ -247,6 +247,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       watched: 0,
       requested: 0,
       unmatched: 0,
+      pending: 0,
       held: 0,
     })
   })
@@ -541,6 +542,7 @@ describe('the check', () => {
       watched: 0,
       requested: 1,
       unmatched: 0,
+      pending: 0,
       held: 0,
       more: false,
     })

@@ -60,7 +60,7 @@ export default defineConfig({
             miniflare: {
               compatibilityDate: '2026-06-03',
               compatibilityFlags: ['nodejs_compat'],
-              d1Databases: ['DB', 'MIGRATION_DB'],
+              d1Databases: ['DB'],
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations(path.join(__dirname, 'migrations')),
                 PUBLIC_APP_ORIGIN: 'https://airkino.test',

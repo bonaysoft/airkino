@@ -1544,6 +1544,8 @@ function coreFactsOf(
     directorId: details.directorId,
     logoUrl: details.logoUrl,
     hasPreferredLogo,
+    // The details read asks for a film's release dates, so a film made from it needs no other read.
+    ...(kind === 'movie' && payload.release_dates ? { releases: toMovieReleases(payload) } : {}),
   }
 }
 

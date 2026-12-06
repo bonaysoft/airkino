@@ -1,4 +1,4 @@
-import { MetadataBusyError } from '@server/kernel/errors'
+import { MetadataBusyError, ResourceUpstreamError } from '@server/kernel/errors'
 import type { FilmIdMap, MetadataCloud, TmdbTitleRef } from '../ports'
 
 interface IdsAnswer {
@@ -15,9 +15,11 @@ function toTitle(body: IdsAnswer | null): TmdbTitleRef | null | undefined {
 
 /**
  * AirMeta's `GET /v1/ids/{douban|letterboxd}/film/{id}`, read through its batch endpoint: the TMDB
- * film or series a Douban subject or a Letterboxd film is. A 503 is a film AirMeta is still
- * matching, asked again at a later run; a 429 is AirMeta's budget spent, which stops the read as
- * `MetadataBusyError` so that its caller pauses rather than counting every film as pending.
+ * film or series a Douban subject or a Letterboxd film is. Only a 503 AirMeta answered for an id
+ * is a film it is still matching, asked again at a later run. A 429 is AirMeta's budget spent,
+ * which stops the read as `MetadataBusyError` so that its caller pauses. A batch AirMeta did not
+ * answer, or an id it answered with any other error, fails the read, so that a caller keeps what
+ * it had rather than counting every film as pending.
  */
 export function createAirMetaFilmIds(cloud: Pick<MetadataCloud, 'batch'>): FilmIdMap {
   return {
@@ -30,6 +32,14 @@ export function createAirMetaFilmIds(cloud: Pick<MetadataCloud, 'batch'>): FilmI
       const busy = results.filter((result) => result.status === 429)
       if (busy.length > 0) {
         throw new MetadataBusyError(Math.max(...busy.map((result) => result.retryAfterSeconds ?? 60)))
+      }
+      const failed = results.find((result) => result.unanswered || (result.status !== 200 && result.status !== 503))
+      if (failed) {
+        throw new ResourceUpstreamError(
+          failed.unanswered
+            ? `AirMeta could not be reached to match films (${failed.status}).`
+            : `AirMeta could not match a film (${failed.status}).`,
+        )
       }
       return results.map((result) => (result.status === 200 ? toTitle(result.body as IdsAnswer | null) : undefined))
     },

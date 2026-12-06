@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from '../deps'
 import { videoSearchPlan } from '../video-release-search'
 import { requestedItem } from './index'
-import { videoKind } from './video'
+import { describeNewSeries, videoKind } from './video'
 
 vi.mock('../video-release-search', () => ({ videoSearchPlan: vi.fn() }))
 
@@ -302,5 +302,43 @@ describe('video requests', () => {
     expect(await libraryCatalog.holdsItems([id])).toEqual([false])
     await libraryCatalog.hold(episodeKey(95396, 2, 3))
     expect(await libraryCatalog.holdsItems([id])).toEqual([true])
+  })
+  it('makes a film from its details read alone when that read carried its releases', async () => {
+    const { deps, libraryCatalog, details } = requestDeps()
+    const releases = [{ date: '1999-03-31', release: 'theatrical' as const }]
+    const schedule = vi.fn()
+    Object.assign(deps.mediaProvider, {
+      schedule,
+      titleFacts: vi.fn(async () => ({ collectionId: null, releases })),
+    })
+    const id = await videoKind.itemOf(deps, 'tmdb:movie:603')
+    expect(details).toHaveBeenCalledTimes(1)
+    expect(schedule).not.toHaveBeenCalled()
+    expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ title: 'The Matrix' })
+
+    // Its refresh reads the details again, and nothing more.
+    await videoKind.refresh(deps, { itemId: id, key: movieKey(603) } as never)
+    expect(details).toHaveBeenCalledTimes(2)
+    expect(schedule).not.toHaveBeenCalled()
+  })
+
+  it('makes a series it does not know from one read of its card, and its episodes when asked [spec: series/follow-new-seasons]', async () => {
+    const { deps, libraryCatalog, details } = requestDeps()
+    const schedule = vi.fn(async () => ({
+      title: 'Severance',
+      posterUrl: null,
+      animation: false,
+      releases: [],
+      externalIds: null,
+      episodes: [{ date: '2025-01-17', seasonNumber: 2, episodeNumber: 1, episodeTitle: null, seasonFinale: false }],
+    }))
+    Object.assign(deps.mediaProvider, { schedule })
+    const series = await describeNewSeries(deps, 95396)
+    expect(details).toHaveBeenCalledTimes(1)
+    expect(schedule).not.toHaveBeenCalled()
+    expect(await libraryCatalog.find(seriesKey(95396))).toBe(series.itemId)
+    await series.recordEpisodes()
+    expect(schedule).toHaveBeenCalledTimes(1)
+    expect(await libraryCatalog.find(episodeKey(95396, 2, 1))).not.toBeNull()
   })
 })

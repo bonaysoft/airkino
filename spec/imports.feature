@@ -15,6 +15,19 @@ Feature: Imports
     When new entries appear
     Then only the new entries are looked up
 
+  @imports/pending-matches @usecase
+  Scenario: Films still being matched are counted and looked up again soon
+    Given a followed list some of whose films AirMeta is still matching
+    When it syncs
+    Then the films already matched are saved, and the result says how many are still being matched
+    And the list is checked again within the hour, asking only about those films
+
+  @imports/match-source-away @usecase
+  Scenario: A sync that cannot reach the matcher fails and keeps what it had
+    Given a followed list synced before, with films still to be matched
+    When it syncs while AirMeta cannot be reached
+    Then the sync fails with the reason, and the list keeps the films and the count it had
+
   @imports/trakt-sync @api
   Scenario: Connecting Trakt brings its watchlist, lists and history into the library
     Given an instance with a Trakt app
@@ -53,9 +66,3 @@ Feature: Imports
     When they paste their NetEase profile link or user id, or search their nickname and pick themselves
     Then NetEase is connected with their name and picture, with no sign-in
     And their public playlists are listed to choose which to sync, with a hint that a private playlist must be made public to sync
-
-  @imports/music-profile-migrated @usecase
-  Scenario: A member who signed in to NetEase before keeps their playlists
-    Given a member who signed in to NetEase before profiles could be linked
-    When the instance is upgraded
-    Then their NetEase is linked to the same profile, their sign-in is forgotten, and the playlists they chose keep syncing

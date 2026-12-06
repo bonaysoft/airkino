@@ -51,12 +51,6 @@ Feature: Indexing
     And choosing Torznab prefills the Jackett aggregate endpoint and submits a Torznab indexer
     And editing a previously saved Jackett indexer keeps its address and API key
 
-  @indexing/expand-indexer-types @api
-  Scenario: Adding public indexer types preserves existing settings and check history
-    Given an indexer has configured media kinds, a priority, and a saved connection check
-    When the public indexer types migration is applied
-    Then the indexer, its preferences, and its check are preserved
-
   @indexing/indexer-health @web
   Scenario: Each indexer shows its health history, priority and use
     Given indexers with a day of health probes and a week of searches

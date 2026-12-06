@@ -21,13 +21,6 @@ Feature: Admin connectors
     Then each request is refused as forbidden
     And the System group with Downloaders and Storages is not shown to them
 
-  @admin/ownership-migration @api
-  Scenario: Existing per-user storages and downloaders survive the move to shared configuration
-    Given two users who each configured their own storage, default storage and downloader before the upgrade
-    When the upgrade is applied
-    Then all of those storages and downloaders still exist and can be used
-    And exactly one storage is the default, the earliest of the former defaults
-
   @admin/knaben-opt-in @api
   Scenario: Knaben is available after an administrator adds it
     Given a freshly installed instance

@@ -1,31 +1,39 @@
 import type { createDb } from '@server/db/client'
 import { connectors } from '@server/db/schema'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { ConnectorSyncResult } from '@shared/types'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import type { ConnectorRecord, ConnectorsRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
+
+const live = isNull(connectors.deletedAt)
 
 export function createConnectorsRepo(db: Db): ConnectorsRepo {
   async function findByKind(userId: string, kind: ConnectorRecord['kind']): Promise<ConnectorRecord | null> {
     const rows = await db
       .select()
       .from(connectors)
-      .where(and(eq(connectors.userId, userId), eq(connectors.kind, kind)))
+      .where(and(eq(connectors.userId, userId), eq(connectors.kind, kind), live))
       .limit(1)
     return rows[0] ? toRecord(rows[0]) : null
   }
 
   return {
     async list(userId) {
-      return (await db.select().from(connectors).where(eq(connectors.userId, userId))).map(toRecord)
+      return (
+        await db
+          .select()
+          .from(connectors)
+          .where(and(eq(connectors.userId, userId), live))
+      ).map(toRecord)
     },
 
     async get(userId, id) {
       const rows = await db
         .select()
         .from(connectors)
-        .where(and(eq(connectors.userId, userId), eq(connectors.id, id)))
+        .where(and(eq(connectors.userId, userId), eq(connectors.id, id), live))
         .limit(1)
       return rows[0] ? toRecord(rows[0]) : null
     },
@@ -35,11 +43,16 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
     },
 
     async listEnabled() {
-      return (await db.select().from(connectors).where(eq(connectors.enabled, true))).map(toRecord)
+      return (
+        await db
+          .select()
+          .from(connectors)
+          .where(and(eq(connectors.isEnabled, true), live))
+      ).map(toRecord)
     },
 
     async save(userId, kind, input) {
-      const now = new Date().toISOString()
+      const now = Date.now()
       const existing = await findByKind(userId, kind)
       if (existing) {
         const rows = await db
@@ -51,7 +64,7 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
             settingsJson: JSON.stringify(input.settings),
             credentialsEncrypted: input.credentialsEncrypted,
             status: input.status,
-            enabled: input.enabled,
+            isEnabled: input.enabled,
             lastError: null,
             updatedAt: now,
           })
@@ -60,42 +73,45 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
         return toRecord(rows[0])
       }
 
-      const row = {
-        id: crypto.randomUUID(),
-        userId,
-        kind,
-        externalAccountId: input.externalAccountId,
-        displayName: input.displayName,
-        avatarUrl: input.avatarUrl,
-        settingsJson: JSON.stringify(input.settings),
-        credentialsEncrypted: input.credentialsEncrypted,
-        status: input.status,
-        enabled: input.enabled,
-        lastSyncedAt: null,
-        lastError: null,
-        lastResultJson: null,
-        playlists: [],
-        createdAt: now,
-        updatedAt: now,
-      }
-      await db.insert(connectors).values(row)
+      const [row] = await db
+        .insert(connectors)
+        .values({
+          id: generateUuidV7(now),
+          userId,
+          kind,
+          externalAccountId: input.externalAccountId,
+          displayName: input.displayName,
+          avatarUrl: input.avatarUrl,
+          settingsJson: JSON.stringify(input.settings),
+          credentialsEncrypted: input.credentialsEncrypted,
+          status: input.status,
+          isEnabled: input.enabled,
+          playlists: [],
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
       return toRecord(row)
     },
 
     async updateState(userId, id, input, expectedUpdatedAt) {
-      const { settings, ...values } = input
+      const { settings, enabled, ...values } = input
+      const expected = expectedUpdatedAt ? Date.parse(expectedUpdatedAt) : null
       const rows = await db
         .update(connectors)
         .set({
           ...values,
+          ...(enabled === undefined ? {} : { isEnabled: enabled }),
           ...(settings ? { settingsJson: JSON.stringify(settings) } : {}),
-          updatedAt: expectedUpdatedAt ? nextUpdatedAt(expectedUpdatedAt) : new Date().toISOString(),
+          // A change that names a revision moves it on, however close the clock.
+          updatedAt: expected === null ? Date.now() : Math.max(Date.now(), expected + 1),
         })
         .where(
           and(
             eq(connectors.userId, userId),
             eq(connectors.id, id),
-            ...(expectedUpdatedAt ? [eq(connectors.updatedAt, expectedUpdatedAt)] : []),
+            live,
+            ...(expected === null ? [] : [eq(connectors.updatedAt, expected)]),
           ),
         )
         .returning()
@@ -103,15 +119,24 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
     },
 
     async delete(userId, id, expectedUpdatedAt) {
+      const now = Date.now()
       const rows = await db
-        .delete(connectors)
-        .where(and(eq(connectors.userId, userId), eq(connectors.id, id), eq(connectors.updatedAt, expectedUpdatedAt)))
+        .update(connectors)
+        .set({ updatedAt: now, deletedAt: now })
+        .where(
+          and(
+            eq(connectors.userId, userId),
+            eq(connectors.id, id),
+            eq(connectors.updatedAt, Date.parse(expectedUpdatedAt)),
+            live,
+          ),
+        )
         .returning({ id: connectors.id })
       return rows.length > 0
     },
 
     async markSynced(id, result, error) {
-      const now = new Date().toISOString()
+      const now = Date.now()
       await db
         .update(connectors)
         .set({
@@ -137,8 +162,10 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
   }
 }
 
-function nextUpdatedAt(expectedUpdatedAt: string) {
-  return new Date(Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)).toISOString()
+function toIso(value: number): string
+function toIso(value: number | null): string | null
+function toIso(value: number | null): string | null {
+  return value === null ? null : new Date(value).toISOString()
 }
 
 function toRecord(row: typeof connectors.$inferSelect): ConnectorRecord {
@@ -152,12 +179,12 @@ function toRecord(row: typeof connectors.$inferSelect): ConnectorRecord {
     settings: JSON.parse(row.settingsJson) as Record<string, string>,
     credentialsEncrypted: row.credentialsEncrypted,
     status: row.status,
-    enabled: row.enabled,
-    lastSyncedAt: row.lastSyncedAt,
+    enabled: row.isEnabled,
+    lastSyncedAt: toIso(row.lastSyncedAt),
     lastError: row.lastError,
     lastResult: row.lastResultJson ? (JSON.parse(row.lastResultJson) as ConnectorSyncResult) : null,
     playlists: row.playlists,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    createdAt: toIso(row.createdAt),
+    updatedAt: toIso(row.updatedAt),
   }
 }

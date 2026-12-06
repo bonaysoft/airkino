@@ -49,7 +49,9 @@ describe('jobs in D1', () => {
     expect(await deps.jobsRepo.get(first.job.id)).toEqual(first.job)
     const again = await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: key, payload: { path: 'Other' } }, NOW + 1)
     expect(again).toEqual({ job: first.job, created: false })
-    expect((await enqueueJob(deps, { kind: 'connector_sync', dedupeKey: key, payload: null }, NOW)).created).toBe(true)
+    expect((await enqueueJob(deps, { kind: 'subscription_check', dedupeKey: key, payload: null }, NOW)).created).toBe(
+      true,
+    )
 
     await runJob(deps, first.job.id, handlers, () => NOW + 2)
     const next = await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: key, payload: { path: 'Next' } }, NOW + 3)
@@ -125,7 +127,7 @@ describe('jobs in D1', () => {
 
   it('lists a kind newest first, and purges only the old finished jobs of the kinds named', async () => {
     const { deps, handlers } = fixture()
-    const kind = 'import_list_sync'
+    const kind = 'subscription_check'
     const run = { ...handlers, [kind]: async () => ({ status: 'succeeded' }) } as JobHandlers
     const old = (await enqueueJob(deps, { kind, payload: 'old' }, NOW)).job
     const oldUnfinished = (await enqueueJob(deps, { kind, payload: 'old-unfinished' }, NOW)).job

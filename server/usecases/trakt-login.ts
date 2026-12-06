@@ -7,6 +7,7 @@ import {
   encryptConnectorPayload,
   validateConnectorCredentialsSecret,
 } from '@server/domain/connector-credentials'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { ConnectorAuthChallenge, TraktDeviceLogin } from '@shared/types'
@@ -31,7 +32,7 @@ export async function startTraktLogin(deps: Deps, env: Env, userId: string): Pro
     expiresAt: new Date(now.getTime() + code.expiresIn * 1000).toISOString(),
   }
   const record: ConnectorLoginAttemptRecord = {
-    id: crypto.randomUUID(),
+    id: generateUuidV7(now.getTime()),
     userId,
     kind: 'trakt',
     purpose: 'connector',

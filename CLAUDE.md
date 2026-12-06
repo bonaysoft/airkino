@@ -102,9 +102,9 @@ and `metadata-cloud.test.ts` when a provider has no row (spec
 
 - Env type is `Cloudflare.Env` (generated); edit bindings in `wrangler.toml`, not by hand.
 - Migrations are generated, never hand-written: edit `server/db/schema.ts`, then
-  `pnpm db:generate` (drizzle-kit) emits the diff into `migrations/`. The legacy
-  0001-0010 SQL predate drizzle-kit and stay as applied history; `migrations/meta/`
-  is drizzle's baseline snapshot. CI fails if `schema.ts` changed without generating.
+  `pnpm db:generate` (drizzle-kit) emits the diff into `migrations/`. The first file is
+  the baseline of ADR 0024, generated from an empty database. CI fails if `schema.ts`
+  changed without generating.
 - A setting is a key in `shared/settings.ts`, which gives its type: the site's in
   `site_settings`, read through `deps.siteSettings`, and a member's in `user_settings`, read
   through `deps.userSettings`. A new setting adds a key and regenerates the migration (the

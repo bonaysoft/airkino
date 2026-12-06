@@ -1686,7 +1686,6 @@ function artistFollow(subjectKey: string, title: string, extra: Partial<Subscrip
     subtitle: null,
     imageUrl: null,
     newCount: 0,
-    endedAt: null,
     createdAt: '2026-12-04T00:00:00Z',
     ...extra,
   }

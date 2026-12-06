@@ -31,7 +31,7 @@ export async function listCalendarEntries(
   const followed = new Set<string>()
   for (const follow of following.slice(0, MAX_FOLLOWED_SERIES)) {
     const title = parseTmdbMediaKey(follow.sourceKey)
-    if (title?.kind !== 'tv' || follow.endedAt !== null) continue
+    if (title?.kind !== 'tv') continue
     const itemId = await deps.libraryCatalog.find(seriesKey(title.tmdbId))
     if (!itemId) continue
     seriesItemIds.add(itemId)

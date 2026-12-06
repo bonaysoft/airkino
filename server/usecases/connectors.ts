@@ -87,7 +87,6 @@ async function accountSubscription(
     checkedAt: null,
     createdAt: now,
     updatedAt: now,
-    endedAt: null,
   })
   return (
     created ?? ((await deps.subscriptionsRepo.find(connector.userId, 'account', connector.kind)) as SubscriptionRecord)
@@ -209,8 +208,8 @@ export async function syncConnector(
   }
 }
 
-/** What a connector sync job is told: whose connector, and the request it was made from. */
-interface ConnectorSyncPayload {
+/** What a subscription check job of a connected account is told: whose connector, and the request it was made from. */
+export interface ConnectorSyncPayload {
   userId: string
   connectorId: string
   requestHash: string
@@ -232,10 +231,10 @@ export async function enqueueConnectorSync(
   const requestHash = await hashSecret(JSON.stringify({ connectorId }))
   const dedupeKey = `${userId}:${idempotencyKey}`
   const job =
-    ((await latestJob(deps, 'connector_sync', dedupeKey)) as ConnectorSyncJob | null) ??
+    ((await latestJob(deps, 'subscription_check', dedupeKey)) as ConnectorSyncJob | null) ??
     (
       await enqueueJob<ConnectorSyncPayload>(deps, {
-        kind: 'connector_sync',
+        kind: 'subscription_check',
         dedupeKey,
         payload: { userId, connectorId, requestHash },
         requestedByUserId: userId,
@@ -258,12 +257,12 @@ export async function getConnectorSyncJob(
   id: string,
 ): Promise<ConnectorSyncJobSummary | null> {
   const job = await deps.jobsRepo.get(id)
-  if (job?.kind !== 'connector_sync') return null
+  if (job?.kind !== 'subscription_check') return null
   const sync = job as ConnectorSyncJob
-  return sync.payload.userId === userId ? toConnectorSyncJobSummary(sync) : null
+  return sync.payload.userId === userId && sync.payload.connectorId ? toConnectorSyncJobSummary(sync) : null
 }
 
-/** Runs a connector sync job. AirMeta saying it is busy is thrown, for the caller to wait it out. */
+/** Syncs a connected account for its job. AirMeta saying it is busy is thrown, for the caller to wait it out. */
 export async function runConnectorSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
   const { userId, connectorId } = (job as ConnectorSyncJob).payload
   try {
@@ -445,7 +444,6 @@ async function choosePlaylists(deps: Deps, connector: ConnectorRecord, chosen: S
         checkedAt: null,
         createdAt: now,
         updatedAt: now,
-        endedAt: null,
       })
     }
   }
@@ -494,6 +492,7 @@ async function syncAccount(deps: Deps, env: Env, connector: ConnectorRecord): Pr
     saved: outcome.saved,
     watched: outcome.watched,
     unmatched: outcome.unmatched,
+    pending: outcome.pending,
     requested: outcome.requested,
   }
 }

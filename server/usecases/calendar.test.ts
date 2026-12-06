@@ -81,8 +81,7 @@ function depsWith(input: { marked?: MarkedWork[]; following?: string[]; records?
   const deps = {
     memberStateRepo: { listMarked: async () => ({ rows: input.marked ?? [], total: 0 }) },
     subscriptionsRepo: {
-      listForUser: async () =>
-        (input.following ?? []).map((sourceKey) => ({ sourceKey, source: 'series', endedAt: null })),
+      listForUser: async () => (input.following ?? []).map((sourceKey) => ({ sourceKey, source: 'series' })),
     },
     libraryCatalog: {
       find: async (key: { externalId: string }) => `series-${key.externalId}`,

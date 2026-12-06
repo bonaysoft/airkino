@@ -38,19 +38,18 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'cancel-paused-downloads': ({ deps, env }) => cancelLongPausedDownloads(deps, env),
   'reroute-downloads': ({ deps, env }) => rerouteQueuedDownloads(deps, env),
   'match-music': ({ deps }) => matchMusicTracks(deps),
-  'check-subscriptions': ({ deps, env }) => checkSubscriptions(deps, env),
-  'purge-removed-members': ({ deps }) => purgeRemovedMembers(deps, Date.now()),
-  'recover-connector-syncs': ({ deps }) => recoverJobs(deps, 'connector_sync'),
-  'sync-connectors': ({ deps, env }) => syncEnabledConnectors(deps, env),
-  'sync-import-lists': async ({ deps }) => {
-    await recoverJobs(deps, 'import_list_sync')
+  'check-subscriptions': async ({ deps, env }) => {
+    await checkSubscriptions(deps, env)
     await syncDueImportLists(deps)
   },
+  'purge-removed-members': ({ deps }) => purgeRemovedMembers(deps, Date.now()),
+  'recover-subscription-checks': ({ deps }) => recoverJobs(deps, 'subscription_check'),
+  'sync-connectors': ({ deps, env }) => syncEnabledConnectors(deps, env),
   'recover-download-reconciliations': ({ deps }) => recoverDownloadReconciliations(deps),
   'purge-expired-release-searches': ({ deps }) => deps.releaseSearchesRepo.purgeExpired(Date.now(), 1_000),
   // A storage scan is kept: Admin › Storages lists them, and unidentified files point at theirs.
   'purge-finished-jobs': ({ deps }) =>
-    deps.jobsRepo.purgeFinished(['background_task', 'connector_sync', 'import_list_sync'], Date.now() - JOB_HISTORY_MS),
+    deps.jobsRepo.purgeFinished(['background_task', 'subscription_check'], Date.now() - JOB_HISTORY_MS),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),
   'backfill-library-files': ({ deps, storageSecret }) => backfillLibraryFiles(deps, storageSecret()),
   'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),

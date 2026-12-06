@@ -22,17 +22,9 @@ async function setupAdmin(): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, 'Admin', ?, 'admin', 0, ?, ?, ?, ?, ?)`,
-    ).bind(
-      'admin-user',
-      'admin@airkino.test',
-      'https://issuer.airkino.test',
-      'admin-subject',
-      now,
-      Date.now(),
-      Date.now(),
-    ),
+        (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
+    ).bind('admin-user', 'admin@airkino.test', Date.now(), Date.now()),
     sessionInsert(env.DB, 'admin-user', token),
   ])
   return await sessionCookie(token)
@@ -147,7 +139,7 @@ describe('admin-managed connectors', () => {
     await env.DB.prepare(
       `INSERT INTO connectors
         (id, user_id, kind, external_account_id, display_name, created_at, updated_at)
-       VALUES ('connector-1', 'admin-user', 'douban', 'profile-1', 'Profile 1', '2026-08-04', '2026-08-04')`,
+       VALUES ('connector-1', 'admin-user', 'douban', 'profile-1', 'Profile 1', 1785801600000, 1785801600000)`,
     ).run()
 
     const noIdempotencyKey = await request('/api/connector-sync-jobs', {
@@ -175,7 +167,7 @@ describe('admin-managed connectors', () => {
     expect(
       await env.DB.prepare(
         `SELECT requested_by_user_id AS user_id, json_extract(payload, '$.connectorId') AS connector_id, status
-         FROM jobs WHERE id = ? AND kind = 'connector_sync'`,
+         FROM jobs WHERE id = ? AND kind = 'subscription_check'`,
       )
         .bind(job.id)
         .first(),
@@ -190,7 +182,7 @@ describe('admin-managed connectors', () => {
     expect(await retried.json()).toMatchObject({ id: job.id })
     expect(
       await env.DB.prepare(
-        "SELECT COUNT(*) AS total FROM jobs WHERE kind = 'connector_sync' AND requested_by_user_id = ?",
+        "SELECT COUNT(*) AS total FROM jobs WHERE kind = 'subscription_check' AND requested_by_user_id = ?",
       )
         .bind('admin-user')
         .first(),
@@ -199,7 +191,7 @@ describe('admin-managed connectors', () => {
     await env.DB.prepare(
       `INSERT INTO connectors
         (id, user_id, kind, external_account_id, display_name, created_at, updated_at)
-       VALUES ('connector-2', 'admin-user', 'netease', 'profile-2', 'Profile 2', '2026-08-04', '2026-08-04')`,
+       VALUES ('connector-2', 'admin-user', 'netease', 'profile-2', 'Profile 2', 1785801600000, 1785801600000)`,
     ).run()
     const conflict = await request('/api/connector-sync-jobs', {
       method: 'POST',
@@ -221,9 +213,9 @@ describe('admin-managed connectors', () => {
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO users
-          (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-         VALUES ('other-user', 'Other', 'user', 0, 'https://issuer.airkino.test', 'other-subject', ?, ?, ?)`,
-      ).bind(now, Date.now(), Date.now()),
+          (id, name, role, disabled, created_at, updated_at)
+         VALUES ('other-user', 'Other', 'user', 0, ?, ?)`,
+      ).bind(Date.now(), Date.now()),
       sessionInsert(env.DB, 'other-user', otherToken),
     ])
     const crossOwner = await request(`/api/connector-sync-jobs/${job.id}`, {

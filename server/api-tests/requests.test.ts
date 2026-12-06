@@ -44,9 +44,9 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   const now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
-    ).bind(userId, name, role, `subject-${userId}`, now, Date.now(), Date.now()),
+      `INSERT INTO users (id, name, role, disabled, created_at, updated_at)
+       VALUES (?, ?, ?, 0, ?, ?)`,
+    ).bind(userId, name, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -256,11 +256,11 @@ describe('requests API', () => {
   })
 
   it("lists a member's author follows, with what each gets, until unfollowed [spec: books/followed-authors]", async () => {
-    const follow = (userId: string, subjectKey: string, extra: { scope: string; formats: string; ended?: boolean }) =>
+    const follow = (userId: string, subjectKey: string, extra: { scope: string; formats: string }) =>
       env.DB.prepare(
-        `INSERT INTO subscriptions (id, user_id, source, source_key, action, scope, book_formats, created_at, updated_at, ended_at)
-         VALUES (?, ?, 'author', ?, 'request', ?, ?, ?, ?, ?)`,
-      ).bind(crypto.randomUUID(), userId, subjectKey, extra.scope, extra.formats, Date.now(), Date.now(), null)
+        `INSERT INTO subscriptions (id, user_id, source, source_key, action, scope, book_formats, created_at, updated_at)
+         VALUES (?, ?, 'author', ?, 'request', ?, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), userId, subjectKey, extra.scope, extra.formats, Date.now(), Date.now())
     await env.DB.batch([
       follow(alice.userId, 'openlibrary:author:OL31353A', { scope: 'new', formats: 'both' }),
       follow(alice.userId, 'doubanbook:author:4561353', { scope: 'all', formats: 'ebook' }),

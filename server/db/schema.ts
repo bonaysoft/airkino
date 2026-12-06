@@ -12,6 +12,8 @@ import {
   AUTHOR_FOLLOW_FORMATS,
   BOOK_ANNOTATION_COLORS,
   CONNECTOR_LOGIN_PURPOSES,
+  CONNECTOR_LOGIN_STATUSES,
+  CONNECTOR_STATUSES,
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
   HEALTH_STATUSES,
@@ -26,6 +28,7 @@ import {
   MUSIC_DOWNLOAD_STATUSES,
   MUSIC_SOURCE_STATUSES,
   NOTIFICATION_CHANNEL_KINDS,
+  NOTIFICATION_DELIVERY_STATUSES,
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
   type NotificationChannelConfig,
@@ -33,11 +36,18 @@ import {
   REQUEST_STATUSES,
   STORAGE_KINDS,
   STORAGE_SCAN_COLLECTION_TYPES,
+  STORAGE_SCAN_FILE_REASONS,
   STORAGE_SCAN_FILE_STATUSES,
+  STORAGE_SCAN_MATCH_KINDS,
   SUBSCRIPTION_ACTIONS,
   SUBSCRIPTION_ITEM_STATES,
   SUBSCRIPTION_SCOPES,
   SUBSCRIPTION_SOURCES,
+  SUBTITLE_FORMATS,
+  SUBTITLE_FOUND_IN,
+  SUBTITLE_LANGUAGES,
+  SUBTITLE_ORIGINS,
+  SUBTITLE_SEARCH_STATUSES,
 } from '@shared/types'
 import {
   customListItems as jfCustomListItems,
@@ -87,15 +97,11 @@ export const user = sqliteTable(
     mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
     /** Set when an administrator removed the member: they cannot sign in, and their data is deleted 30 days later. */
     removedAt: integer('removed_at', { mode: 'timestamp_ms' }),
-    /** The external identity of an ADR 0001 era account; kept, unread, since ADR 0013. */
-    issuer: text('issuer'),
-    subject: text('subject'),
-    identityBoundAt: text('identity_bound_at'),
-    createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
-    updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (table) => [
-    uniqueIndex('users_issuer_subject_idx').on(table.issuer, table.subject),
+    // Serves Better Auth's lookup of an account by email; an email names one member.
     uniqueIndex('users_email_idx').on(table.email),
   ],
 )
@@ -115,6 +121,7 @@ export const session = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
+  // Serves Better Auth's listing of a member's sessions, and the user_id foreign key.
   (table) => [index('sessions_user_idx').on(table.userId)],
 )
 
@@ -137,6 +144,7 @@ export const account = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
+  // Serves Better Auth's listing of a member's accounts, and the user_id foreign key.
   (table) => [index('accounts_user_idx').on(table.userId)],
 )
 
@@ -150,6 +158,7 @@ export const verification = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
+  // Serves Better Auth's lookup of a verification by its identifier.
   (table) => [index('verifications_identifier_idx').on(table.identifier)],
 )
 
@@ -170,15 +179,25 @@ export const passkey = sqliteTable(
     aaguid: text('aaguid'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }),
   },
-  (table) => [index('passkeys_user_idx').on(table.userId), index('passkeys_credential_idx').on(table.credentialID)],
+  (table) => [
+    // Serves Better Auth's listing of a member's passkeys, and the user_id foreign key.
+    index('passkeys_user_idx').on(table.userId),
+    // Serves Better Auth's lookup of the passkey a sign-in names.
+    index('passkeys_credential_idx').on(table.credentialID),
+  ],
 )
 
-/** Consecutive failed password sign-ins per email; five in a row lock that email for five minutes. */
+/**
+ * Consecutive failed password sign-ins per email; five in a row lock that email for five minutes.
+ * A successful sign-in tombstones the row, and the next failure starts it again.
+ */
 export const signInLockouts = sqliteTable('sign_in_lockouts', {
   email: text('email').primaryKey(),
   failures: integer('failures').notNull(),
   lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }),
 })
 
 /**
@@ -341,6 +360,10 @@ export const downloads = sqliteTable(
     check('downloads_status_check', oneOf(table.status, DOWNLOAD_STATUSES)),
     check('downloads_resource_kind_check', oneOf(table.resourceKind, DOWNLOAD_RESOURCE_KINDS)),
     check('downloads_stage_check', sql`${table.stage} IS NULL OR ${oneOf(table.stage, DOWNLOAD_STAGES)}`),
+    check(
+      'downloads_queue_reason_check',
+      sql`${table.queueReason} IS NULL OR ${oneOf(table.queueReason, HOSTED_QUEUE_REASONS)}`,
+    ),
     // One live download per member and idempotency key: the conflict downloadsRepo.create relies on.
     uniqueIndex('downloads_user_idempotency_live_idx')
       .on(table.userId, table.idempotencyKey)
@@ -410,13 +433,11 @@ export const hostedDownloadUsage = sqliteTable('hosted_download_usage', {
   period: text('period').primaryKey(),
   downloadedBytes: integer('downloaded_bytes').notNull().default(0),
   uploadedBytes: integer('uploaded_bytes').notNull().default(0),
-  // Zero on the months metered before the column existed.
-  createdAt: integer('created_at').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   deletedAt: integer('deleted_at'),
 })
 
-/** One-time codes a node joins a downloader with. Only the code's hash is kept. */
 /**
  * The node keys joined to a downloader (ADR 0007, ADR 0014). A node downloader has one live node,
  * which the next join replaces; the hosted downloader has one per node the cloud joins to it.
@@ -449,6 +470,7 @@ export const downloaderNodes = sqliteTable(
   ],
 )
 
+/** One-time codes a node joins a downloader with. Only the code's hash is kept. */
 export const downloaderJoinCodes = sqliteTable(
   'downloader_join_codes',
   {
@@ -613,6 +635,11 @@ export const metadataSources = sqliteTable(
   ],
 )
 
+/**
+ * A member's account at an outside service (a music platform, Douban, Trakt) that Airkino reads
+ * their lists and playlists from. `kind` names the connector in the registry of connectors.
+ * `updated_at` is also the revision a change must name.
+ */
 export const connectors = sqliteTable(
   'connectors',
   {
@@ -626,24 +653,33 @@ export const connectors = sqliteTable(
     avatarUrl: text('avatar_url'),
     settingsJson: text('settings_json').notNull().default('{}'),
     credentialsEncrypted: text('credentials_encrypted'),
-    status: text('status', { enum: ['connected', 'reauth_required', 'error'] })
-      .notNull()
-      .default('connected'),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-    lastSyncedAt: text('last_synced_at'),
+    status: text('status', { enum: CONNECTOR_STATUSES }).notNull().default('connected'),
+    isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(true),
+    lastSyncedAt: integer('last_synced_at'),
     lastError: text('last_error'),
     lastResultJson: text('last_result_json'),
     /** A music connector's playlists on its service, as the last sync read them. */
     playlists: text('playlists', { mode: 'json' }).$type<ConnectorPlaylist[]>().notNull().default(sql`'[]'`),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    uniqueIndex('connectors_user_kind_idx').on(table.userId, table.kind),
-    uniqueIndex('connectors_id_user_idx').on(table.id, table.userId),
+    check('connectors_status_check', oneOf(table.status, CONNECTOR_STATUSES)),
+    // A member has one live connector of a kind; serves connectorsRepo.findByKind and list.
+    uniqueIndex('connectors_user_kind_live_idx').on(table.userId, table.kind).where(sql`${table.deletedAt} IS NULL`),
+    // Serves connectorsRepo.listEnabled, the connectors the sync reads.
+    index('connectors_enabled_live_idx')
+      .on(table.isEnabled)
+      .where(sql`${table.isEnabled} = 1 AND ${table.deletedAt} IS NULL`),
   ],
 )
 
+/**
+ * One sign-in to an outside service in progress: the challenge shown and the state carried
+ * between its steps. `kind` names the connector and `method` the sign-in mode it offers. It is
+ * read only by its id.
+ */
 export const connectorLoginAttempts = sqliteTable(
   'connector_login_attempts',
   {
@@ -658,15 +694,19 @@ export const connectorLoginAttempts = sqliteTable(
     stateEncrypted: text('state_encrypted'),
     challengeJson: text('challenge_json'),
     responseHash: text('response_hash'),
-    responseSubmittedAt: text('response_submitted_at'),
-    status: text('status', { enum: ['pending', 'connected', 'expired'] })
-      .notNull()
-      .default('pending'),
-    expiresAt: text('expires_at').notNull(),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
+    responseSubmittedAt: integer('response_submitted_at'),
+    status: text('status', { enum: CONNECTOR_LOGIN_STATUSES }).notNull().default('pending'),
+    expiresAt: integer('expires_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
-  (table) => [check('connector_login_attempts_purpose_check', sql`${table.purpose} IN ('connector', 'music_source')`)],
+  (table) => [
+    check('connector_login_attempts_purpose_check', oneOf(table.purpose, CONNECTOR_LOGIN_PURPOSES)),
+    check('connector_login_attempts_status_check', oneOf(table.status, CONNECTOR_LOGIN_STATUSES)),
+    // Serves the user_id foreign key.
+    index('connector_login_attempts_user_idx').on(table.userId),
+  ],
 )
 
 /**
@@ -696,7 +736,7 @@ export const musicSources = sqliteTable(
   (table) => [
     // Serves finding a platform's live source; one live source per platform.
     uniqueIndex('music_sources_platform_live_idx').on(table.platform).where(sql`${table.deletedAt} IS NULL`),
-    check('music_sources_status_check', sql`${table.status} IN ('connected', 'reauth_required', 'error')`),
+    check('music_sources_status_check', oneOf(table.status, MUSIC_SOURCE_STATUSES)),
   ],
 )
 
@@ -795,8 +835,8 @@ export const storages = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('storages_kind_check', sql`${table.kind} IN ('s3', 'zpan', 'google_drive', 'onedrive')`),
-    check('storages_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
+    check('storages_kind_check', oneOf(table.kind, STORAGE_KINDS)),
+    check('storages_health_status_check', oneOf(table.healthStatus, HEALTH_STATUSES)),
     // Serves storagesRepo.list() over live storages ordered by creation time.
     index('storages_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
     // Enforces at most one live default storage per instance and serves storagesRepo.getDefault().
@@ -843,7 +883,7 @@ export const downloadUploads = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('download_uploads_status_check', sql`${table.status} IN ('open', 'completed', 'canceled')`),
+    check('download_uploads_status_check', oneOf(table.status, DOWNLOAD_UPLOAD_STATUSES)),
     // Serves downloadUploadsRepo.listByDownload(downloadId) for active/recent upload sessions.
     index('download_uploads_download_created_live_idx')
       .on(table.downloadId, table.createdAt)
@@ -888,7 +928,11 @@ export const requests = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('requests_status_check', sql`${table.status} IN ('pending', 'approved', 'completed', 'rejected')`),
+    check('requests_status_check', oneOf(table.status, REQUEST_STATUSES)),
+    check(
+      'requests_fulfilment_check',
+      sql`${table.fulfilment} IS NULL OR ${oneOf(table.fulfilment, REQUEST_FULFILMENT_STATES)}`,
+    ),
     // Enforces one open (pending or approved) request per item, whoever made it (ADR 0022, ADR 0024).
     uniqueIndex('requests_item_open_idx')
       .on(table.itemId)
@@ -920,13 +964,13 @@ export const fetchedSubtitles = sqliteTable(
     fileId: text('file_id')
       .notNull()
       .references(() => jfMediaFiles.id, { onDelete: 'cascade' }),
-    language: text('language', { enum: ['zh-Hans', 'zh-Hant', 'en'] }).notNull(),
+    language: text('language', { enum: SUBTITLE_LANGUAGES }).notNull(),
     isBilingual: integer('is_bilingual', { mode: 'boolean' }).notNull().default(false),
-    origin: text('origin', { enum: ['assrt', 'opensubtitles', 'machine'] }).notNull(),
+    origin: text('origin', { enum: SUBTITLE_ORIGINS }).notNull(),
     /** The site's own id for the subtitle, so it is not fetched twice. */
     sourceRef: text('source_ref'),
     releaseName: text('release_name'),
-    format: text('format', { enum: ['srt', 'vtt', 'ass', 'ssa'] }).notNull(),
+    format: text('format', { enum: SUBTITLE_FORMATS }).notNull(),
     content: text('content').notNull(),
     /** How the timings were fitted to the video: the scale and the shift (ms) applied. */
     syncScale: real('sync_scale'),
@@ -936,9 +980,9 @@ export const fetchedSubtitles = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('fetched_subtitles_language_check', sql`${table.language} IN ('zh-Hans', 'zh-Hant', 'en')`),
-    check('fetched_subtitles_origin_check', sql`${table.origin} IN ('assrt', 'opensubtitles', 'machine')`),
-    check('fetched_subtitles_format_check', sql`${table.format} IN ('srt', 'vtt', 'ass', 'ssa')`),
+    check('fetched_subtitles_language_check', oneOf(table.language, SUBTITLE_LANGUAGES)),
+    check('fetched_subtitles_origin_check', oneOf(table.origin, SUBTITLE_ORIGINS)),
+    check('fetched_subtitles_format_check', oneOf(table.format, SUBTITLE_FORMATS)),
     // Serves fetchedSubtitlesRepo.listForFile and the file_id foreign key.
     index('fetched_subtitles_file_idx').on(table.fileId),
     // Serves fetchedSubtitlesRepo.countSince over machine translations.
@@ -955,9 +999,9 @@ export const subtitleSearches = sqliteTable(
       .notNull()
       .references(() => jfMediaFiles.id, { onDelete: 'cascade' }),
     /** found: a Chinese subtitle exists; missing: still looked for, or no longer once nextSearchAt is null. */
-    status: text('status', { enum: ['found', 'missing'] }).notNull(),
+    status: text('status', { enum: SUBTITLE_SEARCH_STATUSES }).notNull(),
     /** found only: where the Chinese subtitle is. */
-    foundIn: text('found_in', { enum: ['fetched', 'stored', 'embedded'] }),
+    foundIn: text('found_in', { enum: SUBTITLE_FOUND_IN }),
     attempts: integer('attempts').notNull().default(0),
     firstSearchedAt: integer('first_searched_at').notNull(),
     lastSearchedAt: integer('last_searched_at').notNull(),
@@ -967,10 +1011,10 @@ export const subtitleSearches = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('subtitle_searches_status_check', sql`${table.status} IN ('found', 'missing')`),
+    check('subtitle_searches_status_check', oneOf(table.status, SUBTITLE_SEARCH_STATUSES)),
     check(
       'subtitle_searches_found_in_check',
-      sql`${table.foundIn} IS NULL OR ${table.foundIn} IN ('fetched', 'stored', 'embedded')`,
+      sql`${table.foundIn} IS NULL OR ${oneOf(table.foundIn, SUBTITLE_FOUND_IN)}`,
     ),
     // One search per live video file; serves the upsert fetchedSubtitlesRepo.saveSearch makes.
     uniqueIndex('subtitle_searches_file_live_idx').on(table.fileId).where(sql`${table.deletedAt} IS NULL`),
@@ -1063,35 +1107,40 @@ export const unidentifiedFiles = sqliteTable(
     sizeBytes: integer('size_bytes').notNull(),
     collectionType: text('collection_type', { enum: STORAGE_SCAN_COLLECTION_TYPES }).notNull(),
     status: text('status', { enum: STORAGE_SCAN_FILE_STATUSES }).notNull(),
-    reason: text('reason', { enum: ['no_match', 'failed'] }).notNull(),
+    reason: text('reason', { enum: STORAGE_SCAN_FILE_REASONS }).notNull(),
     error: text('error'),
     guessTitle: text('guess_title').notNull(),
     guessYear: integer('guess_year'),
     guessSeason: integer('guess_season'),
     guessEpisode: integer('guess_episode'),
     // Whether a TMDB search for the guessed title found a likely match when the scan recorded it.
-    guessed: integer('guessed', { mode: 'boolean' }).notNull().default(false),
+    isGuessed: integer('is_guessed', { mode: 'boolean' }).notNull().default(false),
     // What the storage reports about the video (StoredFileMedia as JSON), when it reports anything.
     mediaJson: text('media_json'),
-    matchKind: text('match_kind', { enum: ['movie', 'tv'] }),
+    matchKind: text('match_kind', { enum: STORAGE_SCAN_MATCH_KINDS }),
     matchTmdbId: integer('match_tmdb_id'),
     matchSeason: integer('match_season'),
     matchEpisode: integer('match_episode'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('unidentified_files_status_check', sql`${table.status} IN ('unidentified', 'matched', 'skipped')`),
-    check('unidentified_files_reason_check', sql`${table.reason} IN ('no_match', 'failed')`),
-    check('unidentified_files_collection_type_check', sql`${table.collectionType} IN ('movies', 'tvshows')`),
+    check('unidentified_files_status_check', oneOf(table.status, STORAGE_SCAN_FILE_STATUSES)),
+    check('unidentified_files_reason_check', oneOf(table.reason, STORAGE_SCAN_FILE_REASONS)),
+    check('unidentified_files_collection_type_check', oneOf(table.collectionType, STORAGE_SCAN_COLLECTION_TYPES)),
     check(
       'unidentified_files_match_kind_check',
-      sql`${table.matchKind} IS NULL OR ${table.matchKind} IN ('movie', 'tv')`,
+      sql`${table.matchKind} IS NULL OR ${oneOf(table.matchKind, STORAGE_SCAN_MATCH_KINDS)}`,
     ),
-    // One row per stored file; serves the upsert a scan makes.
-    uniqueIndex('unidentified_files_object_idx').on(table.storageId, table.objectKey),
+    // One live row per stored file; serves the upsert a scan makes.
+    uniqueIndex('unidentified_files_object_live_idx')
+      .on(table.storageId, table.objectKey)
+      .where(sql`${table.deletedAt} IS NULL`),
     // Serves unidentifiedFilesRepo.list, by status, oldest found first.
-    index('unidentified_files_status_idx').on(table.status, table.createdAt),
+    index('unidentified_files_status_live_idx')
+      .on(table.status, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
     // Serves the scan_id foreign key.
     index('unidentified_files_scan_idx').on(table.scanId),
   ],
@@ -1146,18 +1195,17 @@ export const notificationChannels = sqliteTable(
     secretHints: text('secret_hints', { mode: 'json' }).$type<NotificationChannelConfig>().notNull(),
     language: text('language', { enum: NOTIFICATION_LANGUAGES }).notNull(),
     events: text('events', { mode: 'json' }).$type<MemberNotificationEvent[]>(),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
     lastSentAt: integer('last_sent_at'),
     lastError: text('last_error'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    uniqueIndex('notification_channels_user_idx').on(table.userId),
-    check(
-      'notification_channels_kind_check',
-      sql`${table.kind} IN ('telegram', 'bark', 'wecom', 'email', 'ntfy', 'discord', 'webhook')`,
-    ),
-    check('notification_channels_language_check', sql`${table.language} IN ('zh', 'en')`),
+    // A member has one live channel; serves notificationsRepo.getMemberChannel and the user_id foreign key.
+    uniqueIndex('notification_channels_user_live_idx').on(table.userId).where(sql`${table.deletedAt} IS NULL`),
+    check('notification_channels_kind_check', oneOf(table.kind, NOTIFICATION_CHANNEL_KINDS)),
+    check('notification_channels_language_check', oneOf(table.language, NOTIFICATION_LANGUAGES)),
   ],
 )
 
@@ -1173,18 +1221,24 @@ export const notificationDeliveries = sqliteTable(
     event: text('event', { enum: NOTIFICATION_EVENTS }).notNull(),
     groupKey: text('group_key'),
     payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
-    status: text('status', { enum: ['pending', 'sending', 'sent', 'failed'] }).notNull(),
+    status: text('status', { enum: NOTIFICATION_DELIVERY_STATUSES }).notNull(),
     attempts: integer('attempts').notNull().default(0),
     deliverAfter: integer('deliver_after').notNull(),
-    createdAt: integer('created_at').notNull(),
     sentAt: integer('sent_at'),
     error: text('error'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
+    check('notification_deliveries_status_check', oneOf(table.status, NOTIFICATION_DELIVERY_STATUSES)),
+    check('notification_deliveries_event_check', oneOf(table.event, NOTIFICATION_EVENTS)),
+    // Serves notificationsRepo.findWaitingGroup, the delivery a new episode joins, and the channel_id foreign key.
     index('notification_deliveries_group_idx').on(table.channelId, table.groupKey, table.status),
+    // Serves notificationsRepo.listDueDeliveries.
     index('notification_deliveries_due_idx').on(table.status, table.deliverAfter),
-    index('notification_deliveries_sent_idx').on(table.channelId, table.sentAt),
-    check('notification_deliveries_status_check', sql`${table.status} IN ('pending', 'sending', 'sent', 'failed')`),
+    // Serves notificationsRepo.countSentSince.
+    index('notification_deliveries_sent_idx').on(table.status, table.sentAt),
   ],
 )
 
@@ -1210,10 +1264,7 @@ export const bookAnnotations = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check(
-      'book_annotations_color_check',
-      sql`${table.color} IN (${sql.raw(BOOK_ANNOTATION_COLORS.map((color) => `'${color}'`).join(', '))})`,
-    ),
+    check('book_annotations_color_check', oneOf(table.color, BOOK_ANNOTATION_COLORS)),
     // Serves the reader's list of the member's live annotations in one file.
     index('book_annotations_user_file_live_idx').on(table.userId, table.fileId).where(sql`${table.deletedAt} IS NULL`),
   ],
@@ -1224,8 +1275,7 @@ export type BookAnnotationRow = typeof bookAnnotations.$inferSelect
  * A member's standing instruction over a source of works (ADR 0024): a followed artist, author or
  * series, an outside list, a synced playlist or a connected account's lists. Each check reads the
  * source and marks, tells of or requests the works new to it; `subscription_items` records them.
- * A follow whose subject has ended is closed with `endedAt` and stays listed until the member
- * removes it.
+ * Removing one tombstones it with what it handled.
  */
 export const subscriptions = sqliteTable(
   'subscriptions',
@@ -1263,34 +1313,51 @@ export const subscriptions = sqliteTable(
     checkedAt: integer('checked_at'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
-    endedAt: integer('ended_at'),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    // One subscription per member and source.
-    uniqueIndex('subscriptions_user_source_idx').on(table.userId, table.source, table.sourceKey),
-    // Serves the check's lookup of a subject's live followers.
-    index('subscriptions_source_key_live_idx').on(table.sourceKey).where(sql`${table.endedAt} IS NULL`),
-    // Serves the check's due subscriptions, oldest first.
-    index('subscriptions_next_check_idx')
-      .on(table.nextCheckAt)
-      .where(sql`${table.nextCheckAt} IS NOT NULL AND ${table.endedAt} IS NULL`),
-    // Serve the foreign keys, and finding the subscription a connector or a list belongs to.
-    index('subscriptions_connector_idx').on(table.connectorId).where(sql`${table.connectorId} IS NOT NULL`),
-    index('subscriptions_list_idx').on(table.listId).where(sql`${table.listId} IS NOT NULL`),
-    index('subscriptions_item_idx').on(table.itemId).where(sql`${table.itemId} IS NOT NULL`),
+    check('subscriptions_source_check', oneOf(table.source, SUBSCRIPTION_SOURCES)),
+    check('subscriptions_action_check', oneOf(table.action, SUBSCRIPTION_ACTIONS)),
+    check('subscriptions_scope_check', sql`${table.scope} IS NULL OR ${oneOf(table.scope, SUBSCRIPTION_SCOPES)}`),
     check(
-      'subscriptions_source_check',
-      sql`${table.source} IN (${sql.raw(SUBSCRIPTION_SOURCES.map((source) => `'${source}'`).join(', '))})`,
+      'subscriptions_book_formats_check',
+      sql`${table.bookFormats} IS NULL OR ${oneOf(table.bookFormats, AUTHOR_FOLLOW_FORMATS)}`,
     ),
-    check('subscriptions_action_check', sql`${table.action} IN ('mark', 'notify', 'request')`),
+    check(
+      'subscriptions_frequency_check',
+      sql`${table.frequency} IS NULL OR ${oneOf(table.frequency, IMPORT_LIST_FREQUENCIES)}`,
+    ),
+    // One live subscription per member and source; serves subscriptionsRepo.find and listForUser.
+    uniqueIndex('subscriptions_user_source_live_idx')
+      .on(table.userId, table.source, table.sourceKey)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves subscriptionsRepo.listLive, a source's live subscriptions oldest first.
+    index('subscriptions_source_created_live_idx')
+      .on(table.source, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves subscriptionsRepo.listDue, the check's due subscriptions, oldest first.
+    index('subscriptions_next_check_live_idx')
+      .on(table.nextCheckAt)
+      .where(sql`${table.nextCheckAt} IS NOT NULL AND ${table.deletedAt} IS NULL`),
+    // Serves subscriptionsRepo.listForConnector and the connector_id foreign key.
+    index('subscriptions_connector_idx').on(table.connectorId).where(sql`${table.connectorId} IS NOT NULL`),
+    // Serves subscriptionsRepo.findByList and the list_id foreign key.
+    index('subscriptions_list_idx').on(table.listId).where(sql`${table.listId} IS NOT NULL`),
+    // Serves subscriptionsRepo.keptItems over followed subjects and the item_id foreign key.
+    index('subscriptions_item_idx').on(table.itemId).where(sql`${table.itemId} IS NOT NULL`),
   ],
 )
 export type SubscriptionRow = typeof subscriptions.$inferSelect
 
-/** The works a subscription has handled, so no check marks, tells of or requests one twice. */
+/**
+ * The works a subscription has handled, so no check marks, tells of or requests one twice.
+ * `created_at` is when the subscription first saw the work. A work its source no longer lists is
+ * tombstoned, so it is new again if it comes back.
+ */
 export const subscriptionItems = sqliteTable(
   'subscription_items',
   {
+    id: text('id').primaryKey(),
     subscriptionId: text('subscription_id')
       .notNull()
       .references(() => subscriptions.id, { onDelete: 'cascade' }),
@@ -1298,15 +1365,17 @@ export const subscriptionItems = sqliteTable(
       .notNull()
       .references(() => jfMediaItems.id, { onDelete: 'cascade' }),
     state: text('state', { enum: SUBSCRIPTION_ITEM_STATES }).notNull(),
-    firstSeenAt: integer('first_seen_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    primaryKey({ columns: [table.subscriptionId, table.itemId] }),
-    // Serves the item_id foreign key.
+    check('subscription_items_state_check', oneOf(table.state, SUBSCRIPTION_ITEM_STATES)),
+    // One live row per subscription and work; serves subscriptionsRepo.items and the upsert of recordItems.
+    uniqueIndex('subscription_items_subscription_item_live_idx')
+      .on(table.subscriptionId, table.itemId)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves subscriptionsRepo.keptItems over handled works and the item_id foreign key.
     index('subscription_items_item_idx').on(table.itemId),
-    check(
-      'subscription_items_state_check',
-      sql`${table.state} IN (${sql.raw(SUBSCRIPTION_ITEM_STATES.map((state) => `'${state}'`).join(', '))})`,
-    ),
   ],
 )

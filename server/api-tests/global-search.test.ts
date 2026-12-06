@@ -32,9 +32,9 @@ async function search(scope: string, options: { signal?: AbortSignal; statements
   const now = Date.now()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, 'Member', ?, 'user', 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
-    ).bind(id, `${id}@airkino.test`, id, new Date(now).toISOString(), now, now),
+      `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, 'Member', ?, 'user', 0, ?, ?)`,
+    ).bind(id, `${id}@airkino.test`, now, now),
     sessionInsert(env.DB, id, token),
   ])
   const cookie = await sessionCookie(token)

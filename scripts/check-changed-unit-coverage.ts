@@ -120,7 +120,8 @@ function parseLcov(source: string): Map<string, Map<number, number>> {
 function changedLines(baseRef: string, files: Set<string>): Map<string, Set<number>> {
   // The whole tree is diffed so that git pairs a moved file with its old path and counts only the
   // lines the move changed; a pathspec of the new paths alone would show each moved file as new.
-  const output = git(['diff', '--unified=0', '--no-color', '--find-renames', baseRef])!
+  // Generated SQL holds no covered lines, and a regenerated baseline alone can outgrow the buffer.
+  const output = git(['diff', '--unified=0', '--no-color', '--find-renames', baseRef, '--', '.', ':(exclude)migrations'])!
   const result = new Map<string, Set<number>>()
   let path: string | null = null
   for (const line of output.split('\n')) {
@@ -149,7 +150,12 @@ function resolveBase(): string {
 
 function git(args: string[], required = true): string | null {
   try {
-    return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    return execFileSync('git', args, {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 256 * 1024 * 1024,
+    }).trim()
   } catch {
     if (!required) return null
     throw new Error(`git ${args.join(' ')} failed`)

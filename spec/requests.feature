@@ -26,22 +26,6 @@ Feature: Requests
     And a work they had already marked, as wanted, watched or liked, keeps its mark
     And nothing is marked on another member's list
 
-  @requests/one-per-work-migration @usecase
-  Scenario: Duplicate open requests from before become one
-    Given several members had an open request for the same work
-    When the instance is upgraded
-    Then the earliest request stays open and the others are withdrawn
-    And each withdrawn requester has the work marked on their own list
-
-  @requests/follows-become-subscriptions @usecase
-  Scenario: Follows from before become subscriptions
-    Given members followed artists and authors by requesting them, followed seasons of series, and followed web novels
-    When the instance is upgraded
-    Then each artist or author follow becomes an automatic follow with its scope, formats and known works, and its follow request is withdrawn
-    And each followed season becomes an automatic follow of its series, knowing the seasons up to it
-    And each followed novel becomes a follow that tells, keeping its new chapters and whether it ended
-    And the album and book requests the old follows made are adopted by the follow at its first check
-
   @requests/visibility @web
   Scenario: Users see their own requests and administrators see all
     Given requests from several users

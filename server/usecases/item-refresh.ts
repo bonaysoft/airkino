@@ -4,11 +4,12 @@
 // download needs, and removes the virtual ones nothing needs any more.
 
 import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
-import type { DueItem } from '@server/modules/library'
+import { type DueItem, seriesKey } from '@server/modules/library'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
 import { MEDIA_KINDS, videoKind } from './media-kinds'
+import { describeNewSeries } from './media-kinds/video'
 import { claimMetadataRead } from './metadata-read-lease'
 
 const HOUR_MS = 3_600_000
@@ -22,6 +23,36 @@ const ORPHAN_BATCH = 50
 /** The item a member follows a series on, made with its card when the catalog does not know it. */
 export function followedSeriesItem(deps: Deps, subjectKey: string): Promise<string> {
   return videoKind.itemOf(deps, subjectKey)
+}
+
+/**
+ * The item a member starts following a series on, with the episodes the calendar shows. A series
+ * the catalog does not know is read once, card and episodes; one it knows is refreshed soon.
+ */
+export async function followSeries(deps: Deps, subjectKey: string): Promise<string> {
+  const title = parseTmdbMediaKey(subjectKey)
+  if (title?.kind !== 'tv') throw new Error(`Not a series key: ${subjectKey}`)
+  const known = await deps.libraryCatalog.find(seriesKey(title.tmdbId))
+  if (known) {
+    refreshTitleSoon(deps, subjectKey)
+    return known
+  }
+  const series = await describeNewSeries(deps, title.tmdbId)
+  deps.defer?.(async () => {
+    try {
+      await series.recordEpisodes()
+    } catch (error) {
+      // The refresher's next pass reads the series again, its episodes with it.
+      await deps.itemCards.deferRefresh(series.itemId, 0)
+      console.warn(
+        JSON.stringify({
+          event: 'item-cards.follow-episodes.failed',
+          errorClass: error instanceof Error ? error.name : 'UnknownError',
+        }),
+      )
+    }
+  })
+  return series.itemId
 }
 
 export interface RefreshWindow {

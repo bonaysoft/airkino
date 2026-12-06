@@ -19,17 +19,9 @@ async function signIn(): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
-        (id, name, email, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, 'Admin', ?, 'admin', 0, ?, ?, ?, ?, ?)`,
-    ).bind(
-      'admin-user',
-      'admin@airkino.test',
-      'https://issuer.airkino.test',
-      'admin-subject',
-      now,
-      Date.now(),
-      Date.now(),
-    ),
+        (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
+    ).bind('admin-user', 'admin@airkino.test', Date.now(), Date.now()),
     sessionInsert(env.DB, 'admin-user', token),
   ])
   return await sessionCookie(token)

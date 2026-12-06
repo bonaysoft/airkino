@@ -27,6 +27,8 @@ type TaskDefinition<Step extends string> = {
   frequent?: readonly Step[]
   maintenance?: readonly Step[]
   maintenanceRunKey?: string
+  /** What "Run now" runs, when it is not the maintenance steps (or, without them, the frequent ones). */
+  manual?: readonly Step[]
 }
 
 const tasks = {
@@ -45,11 +47,18 @@ const tasks = {
     canRunManually: true,
     frequent: ['search-subtitles'],
   },
-  // Followed artists, authors and series are read daily; a frequent pass reads only those due (ADR 0022).
+  // Every subscription, in one task (ADR 0024). A frequent pass reads the follows that are due
+  // (daily) and queues the lists due by their frequency; the maintenance pass syncs every
+  // connected account and its playlists, and takes over checks a worker left.
   'check-subscriptions': {
     area: 'discovery',
     canRunManually: true,
     frequent: ['check-subscriptions'],
+    maintenance: ['recover-subscription-checks', 'sync-connectors'],
+    // The six-hourly sync runs even while a frequent pass is busy or waits out AirMeta.
+    maintenanceRunKey: 'check-subscriptions:sync',
+    // Run now does both passes: take over left checks, sync the accounts, then check what is due.
+    manual: ['recover-subscription-checks', 'sync-connectors', 'check-subscriptions'],
   },
   'deliver-notifications': {
     area: 'system',
@@ -73,11 +82,6 @@ const tasks = {
     maintenance: ['recover-download-reconciliations'],
     // At the six-hour boundary the recovery pass must run even if the frequent pass is busy.
     maintenanceRunKey: 'maintain-download-queue:recovery',
-  },
-  'sync-external-libraries': {
-    area: 'library',
-    canRunManually: true,
-    maintenance: ['recover-connector-syncs', 'sync-connectors', 'sync-import-lists'],
   },
   'repair-library-index': {
     area: 'library',
@@ -117,7 +121,6 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'match-music',
   'check-subscriptions',
   'sync-connectors',
-  'sync-import-lists',
   'backfill-library-files',
   'backfill-music-artwork',
   'refresh-library-metadata',
@@ -277,7 +280,7 @@ export function backgroundTaskHandler(
   return async (job) => {
     const { taskId, mode } = (job as BackgroundTaskJob).payload
     const task = definitions.get(taskId)
-    const steps = mode === 'manual' ? (task?.maintenance ?? task?.frequent) : task?.[mode]
+    const steps = mode === 'manual' ? (task?.manual ?? task?.maintenance ?? task?.frequent) : task?.[mode]
     // The task was removed after this run was queued.
     if (!steps) return { status: 'failed', error: 'execution' }
     return executeTask(execute, cooldown, taskId, job.id, steps, mode, trace ?? continueTrace({}))

@@ -54,6 +54,7 @@ const OUTCOME: CheckOutcome = {
   watched: 1,
   requested: 0,
   unmatched: 1,
+  pending: 0,
   held: 0,
   more: false,
 }
@@ -282,6 +283,7 @@ describe('syncConnector', () => {
       saved: 1,
       watched: 1,
       unmatched: 1,
+      pending: 0,
       requested: 0,
     })
     const account = await f.subscriptions.find('user-1', 'account', 'douban')
@@ -594,7 +596,7 @@ function memoryJobs() {
 /** Runs the job as the queue consumer does, waiting out AirMeta's cooldown. */
 function runSync(deps: Deps, jobId: string) {
   const handlers = {
-    connector_sync: whileMetadataIdle(metadataCooldownGate(deps), (job) => runConnectorSyncJob(deps, env, job)),
+    subscription_check: whileMetadataIdle(metadataCooldownGate(deps), (job) => runConnectorSyncJob(deps, env, job)),
   } as JobHandlers
   return runJob(deps, jobId, handlers)
 }
@@ -696,7 +698,7 @@ describe('saveConnectorPlaylistSelection', () => {
     expect(await music.subscriptions.find('user-1', 'playlist', 'netease:remote-playlist-2')).toBeNull()
     expect(music.jobQueue.sent).toEqual([{ jobId: saved.syncJob.id }])
     expect(music.jobsRepo.rows.get(saved.syncJob.id)).toMatchObject({
-      kind: 'connector_sync',
+      kind: 'subscription_check',
       payload: { userId: 'user-1', connectorId: 'connector-1' },
     })
 
@@ -820,7 +822,7 @@ describe('enqueueConnectorSync', () => {
     await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).rejects.toThrow()
     const [orphan] = [...jobsRepo.rows.values()]
 
-    await expect(recoverJobs(deps, 'connector_sync', orphan.createdAt + 60 * 60_000)).resolves.toBe(1)
+    await expect(recoverJobs(deps, 'subscription_check', orphan.createdAt + 60 * 60_000)).resolves.toBe(1)
     expect(jobQueue.send).toHaveBeenLastCalledWith(orphan.id, undefined)
   })
 })
@@ -901,7 +903,7 @@ describe('connector sync job lifecycle', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const f = fixture([], memoryJobs())
     const { job } = await enqueueJob(f.deps, {
-      kind: 'connector_sync',
+      kind: 'subscription_check',
       payload: { userId: 'user-1', connectorId: 'missing', requestHash: 'hash' },
     })
 

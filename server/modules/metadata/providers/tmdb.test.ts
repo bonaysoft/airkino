@@ -416,6 +416,17 @@ describe('TMDB request boundaries', () => {
         title: '沙丘2',
         original_title: 'Dune: Part Two',
         release_date: '2024-02-27',
+        release_dates: {
+          results: [
+            {
+              iso_3166_1: 'US',
+              release_dates: [
+                { type: 3, release_date: '2024-03-01T00:00:00.000Z' },
+                { type: 4, release_date: '2024-04-16T00:00:00.000Z' },
+              ],
+            },
+          ],
+        },
         belongs_to_collection: { id: 726871, name: 'Dune Collection' },
         credits: { crew: [{ id: 137427, name: 'Denis Villeneuve', job: 'Director' }] },
         images: {
@@ -461,6 +472,11 @@ describe('TMDB request boundaries', () => {
     // The title's facts come from the same remembered read; once forgotten, they are read again.
     const facts = await createTmdbMediaProvider().titleFacts(source, 'movie', 693134)
     expect(facts).toMatchObject({ id: 693134, collectionId: 726871, directorId: 137427 })
+    // The details read carried the film's release dates, so a film made from it needs no schedule read.
+    expect(facts.releases).toEqual([
+      { date: '2024-03-01', release: 'theatrical' },
+      { date: '2024-04-16', release: 'digital' },
+    ])
     expect(fetch.mock.calls.filter(([input]) => input.toString().includes('/movie/693134')).length).toBe(
       movieReadsBeforeExtras,
     )

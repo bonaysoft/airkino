@@ -1,4 +1,4 @@
-import { MetadataBusyError } from '@server/kernel/errors'
+import { MetadataBusyError, ResourceUpstreamError } from '@server/kernel/errors'
 import { describe, expect, it, vi } from 'vitest'
 import type { MetadataRead, MetadataReadResult } from '../ports'
 import { createAirMetaFilmIds } from './airmeta-film-ids'
@@ -43,6 +43,29 @@ describe('createAirMetaFilmIds', () => {
         { source: 'douban', id: '2' },
       ]),
     ).rejects.toEqual(new MetadataBusyError(45))
+  })
+
+  it('fails the read when AirMeta did not answer a batch, rather than counting its films as pending', async () => {
+    const batch = vi.fn(
+      async (reads: MetadataRead[]): Promise<MetadataReadResult[]> =>
+        reads.map(() => ({ status: 502, body: null, unanswered: true })),
+    )
+    await expect(createAirMetaFilmIds({ batch }).match([{ source: 'douban', id: '1' }])).rejects.toEqual(
+      new ResourceUpstreamError('AirMeta could not be reached to match films (502).'),
+    )
+  })
+
+  it('fails the read when AirMeta answers an id with an error other than still matching', async () => {
+    const batch = vi.fn(
+      async (reads: MetadataRead[]): Promise<MetadataReadResult[]> =>
+        reads.map((_, index) => (index === 0 ? { status: 503, body: null } : { status: 500, body: null })),
+    )
+    await expect(
+      createAirMetaFilmIds({ batch }).match([
+        { source: 'douban', id: '1' },
+        { source: 'douban', id: '2' },
+      ]),
+    ).rejects.toEqual(new ResourceUpstreamError('AirMeta could not match a film (500).'))
   })
 
   it('reads nothing for no films', async () => {

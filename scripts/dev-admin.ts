@@ -18,11 +18,10 @@ if (!email || !password) {
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`
 const now = Date.now()
-const seconds = Math.floor(now / 1000)
 const userId = `(SELECT id FROM users WHERE email = ${quote(email)})`
 const statements = [
   `INSERT INTO users (id, name, email, email_verified, role, disabled, must_change_password, created_at, updated_at)
-   SELECT ${quote(crypto.randomUUID())}, 'Local Admin', ${quote(email)}, 1, 'admin', 0, 0, ${seconds}, ${seconds}
+   SELECT ${quote(crypto.randomUUID())}, 'Local Admin', ${quote(email)}, 1, 'admin', 0, 0, ${now}, ${now}
    WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ${quote(email)});`,
   `UPDATE users SET role = 'admin', disabled = 0, removed_at = NULL, must_change_password = 0 WHERE email = ${quote(email)};`,
   `DELETE FROM accounts WHERE provider_id = 'credential' AND user_id = ${userId};`,

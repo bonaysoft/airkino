@@ -57,7 +57,7 @@ describe('enqueueJob', () => {
     const again = await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: 'a', payload: 2 }, 2)
     expect(again).toEqual({ job: first.job, created: false })
     // Another kind and another key are other jobs, and so is a job without a key.
-    expect((await enqueueJob(deps, { kind: 'connector_sync', dedupeKey: 'a', payload: 3 }, 3)).created).toBe(true)
+    expect((await enqueueJob(deps, { kind: 'subscription_check', dedupeKey: 'a', payload: 3 }, 3)).created).toBe(true)
     expect((await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: 'b', payload: 4 }, 4)).created).toBe(true)
     expect((await enqueueJob(deps, { kind: 'storage_scan', payload: 5 }, 5)).created).toBe(true)
     expect((await enqueueJob(deps, { kind: 'storage_scan', payload: 6 }, 6)).created).toBe(true)
@@ -240,7 +240,7 @@ describe('runJob', () => {
 describe('recoverJobs', () => {
   it('wakes a kind’s queued jobs long due and its running jobs whose lease expired', async () => {
     const { deps } = fixture()
-    const create = async (kind: 'storage_scan' | 'connector_sync' = 'storage_scan') =>
+    const create = async (kind: 'storage_scan' | 'subscription_check' = 'storage_scan') =>
       (await enqueueJob(deps, { kind, payload: null }, 0)).job
     const [lost, abandoned, held, fresh, waiting, other] = [
       await create(),
@@ -248,7 +248,7 @@ describe('recoverJobs', () => {
       await create(),
       (await enqueueJob(deps, { kind: 'storage_scan', payload: null }, 55 * 60_000)).job,
       await create(),
-      await create('connector_sync'),
+      await create('subscription_check'),
     ]
     const now = 60 * 60_000
     await deps.jobsRepo.claim(abandoned.id, 'stopped', 0, JOB_LEASE_MS)

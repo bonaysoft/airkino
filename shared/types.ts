@@ -760,7 +760,9 @@ export interface LibraryMediaPage {
 export type ConnectorKind = string
 export type ConnectorCapability = 'library.import' | 'music.playlists.read' | 'music.tracks.download'
 export type ConnectorAuthMode = string
-export type ConnectorStatus = 'connected' | 'reauth_required' | 'error'
+/** Whether a member's connected account still works. */
+export const CONNECTOR_STATUSES = ['connected', 'reauth_required', 'error'] as const
+export type ConnectorStatus = (typeof CONNECTOR_STATUSES)[number]
 
 /** Whether an instance music source's sign-in still works (Admin › Indexers › Music sources). */
 export const MUSIC_SOURCE_STATUSES = ['connected', 'reauth_required', 'error'] as const
@@ -840,6 +842,8 @@ export interface LibraryImportSyncResult {
   saved: number
   watched: number
   unmatched: number
+  /** Films AirMeta is still matching; the account is read again within the hour. */
+  pending: number
   /** Requests started for new titles under the source's `request` policy (absent on older results). */
   requested?: number
 }
@@ -908,7 +912,9 @@ export interface ConnectorSummary {
   updatedAt: string
 }
 
-export type ConnectorLoginStatus = 'pending' | 'connected' | 'expired'
+/** Where a sign-in attempt stands: waiting for the member, signed in, or given up. */
+export const CONNECTOR_LOGIN_STATUSES = ['pending', 'connected', 'expired'] as const
+export type ConnectorLoginStatus = (typeof CONNECTOR_LOGIN_STATUSES)[number]
 
 export interface ConnectorAuthField {
   name: string
@@ -2104,6 +2110,8 @@ export interface SubscriptionCheckResult {
   requested: number
   /** Entries no work could be found for. */
   unmatched: number
+  /** Films AirMeta is still matching, or could not be asked about; checked again within the hour. */
+  pending: number
   /** Works the library holds, of those listed. */
   held: number
 }
@@ -2128,8 +2136,6 @@ export interface Subscription {
   imageUrl: string | null
   /** New works since the member last looked. */
   newCount: number
-  /** When the follow ended; null while it is followed. */
-  endedAt: string | null
   createdAt: string
 }
 
@@ -2423,6 +2429,11 @@ export interface StorageScan {
 }
 
 export const STORAGE_SCAN_FILE_STATUSES = ['unidentified', 'matched', 'skipped'] as const
+/** Why a stored file is unidentified: TMDB had no match for its name, or adding it failed. */
+export const STORAGE_SCAN_FILE_REASONS = ['no_match', 'failed'] as const
+export type StorageScanFileReason = (typeof STORAGE_SCAN_FILE_REASONS)[number]
+/** What an unidentified file was matched to by hand: a film, or an episode of a series. */
+export const STORAGE_SCAN_MATCH_KINDS = ['movie', 'tv'] as const
 /** Unidentified files wait for a match; matched ones joined the library; skipped ones are not offered again. */
 export type StorageScanFileStatus = (typeof STORAGE_SCAN_FILE_STATUSES)[number]
 
@@ -2463,7 +2474,7 @@ export interface StorageScanFile {
   collectionType: StorageScanCollectionType
   status: StorageScanFileStatus
   /** Why it is unidentified: TMDB had no match for its name, or adding it failed. */
-  reason: 'no_match' | 'failed'
+  reason: StorageScanFileReason
   error: string | null
   guess: StorageScanFileGuess
   /** A TMDB search for the guessed title found a likely match when the scan recorded the file. */
@@ -2938,6 +2949,14 @@ export type AdminDownloadTaskWatch =
 
 /** The subtitle languages Airkino looks for. */
 export const SUBTITLE_LANGUAGES = ['zh-Hans', 'zh-Hant', 'en'] as const
+/** Where a fetched subtitle came from: a subtitle site, or a machine translation. */
+export const SUBTITLE_ORIGINS = ['assrt', 'opensubtitles', 'machine'] as const
+/** The subtitle formats Airkino keeps. */
+export const SUBTITLE_FORMATS = ['srt', 'vtt', 'ass', 'ssa'] as const
+export type SubtitleFormat = (typeof SUBTITLE_FORMATS)[number]
+/** Whether a video's Chinese subtitle was found, and where. */
+export const SUBTITLE_SEARCH_STATUSES = ['found', 'missing'] as const
+export const SUBTITLE_FOUND_IN = ['fetched', 'stored', 'embedded'] as const
 export type SubtitleLanguage = (typeof SUBTITLE_LANGUAGES)[number]
 
 export const SUBTITLE_RETRY_INTERVALS = ['daily', 'weekly'] as const
@@ -3081,6 +3100,8 @@ export const NOTIFICATION_REQUESTER_TARGET = 'requester'
 
 /** The language a channel's messages are written in. */
 export const NOTIFICATION_LANGUAGES = ['zh', 'en'] as const
+/** Where a notification on its way to a channel stands. */
+export const NOTIFICATION_DELIVERY_STATUSES = ['pending', 'sending', 'sent', 'failed'] as const
 export type NotificationLanguage = (typeof NOTIFICATION_LANGUAGES)[number]
 
 /**
@@ -3200,6 +3221,8 @@ export interface ImportListSyncResult {
   requested: number
   /** Titles no film or series could be found for. */
   unmatched: number
+  /** Films AirMeta is still matching; the list is synced again within the hour. */
+  pending: number
 }
 
 /** A public list a member follows; its titles are saved, and new ones handled by `policy`. */

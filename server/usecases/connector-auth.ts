@@ -3,6 +3,7 @@ import {
   encryptConnectorPayload,
   validateConnectorCredentialsSecret,
 } from '@server/domain/connector-credentials'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
@@ -183,7 +184,7 @@ async function createAttempt(
 ): Promise<ConnectorLoginAttemptRecord> {
   const record = transitionRecord(
     {
-      id: crypto.randomUUID(),
+      id: generateUuidV7(Date.parse(now)),
       userId,
       kind,
       purpose: 'music_source',

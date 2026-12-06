@@ -37,7 +37,6 @@ export function subscriptionRecord(
     checkedAt: null,
     createdAt: 0,
     updatedAt: 0,
-    endedAt: null,
     ...input,
   }
 }
@@ -47,14 +46,13 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
   const rows: SubscriptionRecord[] = []
   const handled = new Map<string, Map<string, SubscriptionItemRecord>>()
   const copy = (record: SubscriptionRecord): SubscriptionRecord => ({ ...record })
-  const live = (record: SubscriptionRecord) => record.endedAt === null
   return {
     rows,
     handled,
     async listForUser(userId, sources) {
       return rows
         .filter((row) => row.userId === userId && (!sources?.length || sources.includes(row.source)))
-        .sort((a, b) => Number(!live(a)) - Number(!live(b)) || b.createdAt - a.createdAt)
+        .sort((a, b) => b.createdAt - a.createdAt)
         .map(copy)
     },
     async get(id) {
@@ -67,7 +65,7 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
     },
     async listLive(source, limit) {
       return rows
-        .filter((row) => row.source === source && live(row))
+        .filter((row) => row.source === source)
         .slice(0, limit)
         .map(copy)
     },
@@ -82,7 +80,7 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
     async keptItems(itemIds) {
       return new Set(
         itemIds.filter((itemId) =>
-          rows.some((row) => live(row) && (row.itemId === itemId || handled.get(row.id)?.has(itemId) === true)),
+          rows.some((row) => row.itemId === itemId || handled.get(row.id)?.has(itemId) === true),
         ),
       )
     },
@@ -94,19 +92,13 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
         rows.push(copy(record))
         return copy(record)
       }
-      const restart = !live(current)
-      if (restart) handled.delete(current.id)
       Object.assign(current, {
         action: record.action,
         scope: record.scope,
         bookFormats: record.bookFormats,
         itemId: record.itemId ?? current.itemId,
-        newCount: restart ? 0 : current.newCount,
-        checkedAt: restart ? null : current.checkedAt,
-        createdAt: restart ? record.createdAt : current.createdAt,
         nextCheckAt: record.nextCheckAt,
         updatedAt: record.updatedAt,
-        endedAt: null,
       })
       return copy(current)
     },
@@ -139,9 +131,7 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
     },
     async listDue(now, limit, sources) {
       return rows
-        .filter(
-          (row) => sources.includes(row.source) && live(row) && row.nextCheckAt !== null && row.nextCheckAt <= now,
-        )
+        .filter((row) => sources.includes(row.source) && row.nextCheckAt !== null && row.nextCheckAt <= now)
         .sort((a, b) => (a.nextCheckAt ?? 0) - (b.nextCheckAt ?? 0))
         .slice(0, limit)
         .map((row): DueSubscriptionRecord => ({ ...copy(row), memberIsAdmin: admins.has(row.userId) }))

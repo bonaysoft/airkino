@@ -36,9 +36,9 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   const now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users (id, name, role, disabled, issuer, subject, identity_bound_at, created_at, updated_at)
-       VALUES (?, ?, ?, 0, 'https://issuer.airkino.test', ?, ?, ?, ?)`,
-    ).bind(userId, name, role, `subject-${userId}`, now, Date.now(), Date.now()),
+      `INSERT INTO users (id, name, role, disabled, created_at, updated_at)
+       VALUES (?, ?, ?, 0, ?, ?)`,
+    ).bind(userId, name, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -64,6 +64,9 @@ async function drain(kind: string) {
 function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
+
+/** The TMDB films read, by id, once per read. */
+const filmReads: string[] = []
 
 /** Trakt, MDBList and TMDB as the sync reads them. */
 function upstream() {
@@ -104,7 +107,16 @@ function upstream() {
     if (url.hostname === 'api.themoviedb.org') {
       if (url.pathname.includes('/genre/')) return json({ genres: [] })
       const movie = url.pathname.match(/^\/3\/movie\/(\d+)$/)
-      if (movie) return json({ id: Number(movie[1]), title: `Film ${movie[1]}`, release_date: '2026-03-01' })
+      if (movie) {
+        filmReads.push(movie[1] as string)
+        // TMDB answers the release dates the read appends, an empty list included.
+        return json({
+          id: Number(movie[1]),
+          title: `Film ${movie[1]}`,
+          release_date: '2026-03-01',
+          release_dates: { results: [] },
+        })
+      }
       const season = url.pathname.match(/^\/3\/tv\/(\d+)\/season\/(\d+)$/)
       if (season) return json({ id: 1, season_number: Number(season[2]), name: 'Season', episodes: [] })
       const series = url.pathname.match(/^\/3\/tv\/(\d+)$/)
@@ -133,6 +145,7 @@ describe('imports', () => {
 
   beforeEach(async () => {
     sent.length = 0
+    filmReads.length = 0
     vi.stubGlobal('fetch', upstream())
     await addTmdbSource()
     admin = await signIn('Admin', 'admin')
@@ -212,20 +225,20 @@ describe('imports', () => {
     const readJob = async () => (await api(`/api/connector-sync-jobs/${id}`, member)).json()
 
     const subjects = ['9301', '9302', '9303']
-    expect(await drain('connector_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     expect(matches).toEqual([subjects])
     expect(await readJob()).toMatchObject({ status: 'queued', error: null })
     expect((await libraryStates(member)).size).toBe(0)
 
     // While AirMeta's Retry-After holds, the job waits without asking it again.
-    expect(await drain('connector_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     expect(matches).toEqual([subjects])
     expect(await readJob()).toMatchObject({ status: 'queued' })
 
     busy = false
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 46_000)
     try {
-      expect(await drain('connector_sync')).toBe(1)
+      expect(await drain('subscription_check')).toBe(1)
     } finally {
       clock.mockRestore()
     }
@@ -246,7 +259,7 @@ describe('imports', () => {
     expect(again.status).toBe(201)
     const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000)
     try {
-      expect(await drain('connector_sync')).toBe(1)
+      expect(await drain('subscription_check')).toBe(1)
     } finally {
       later.mockRestore()
     }
@@ -313,7 +326,7 @@ describe('imports', () => {
       body: JSON.stringify({ requestPolicy: 'request' }),
     })
     expect(patched.status).toBe(200)
-    expect(await drain('connector_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
 
     const states = await libraryStates(member)
     expect(states.get('tmdb:movie:9101')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
@@ -330,6 +343,73 @@ describe('imports', () => {
       watched: 1,
       requested: 2,
     })
+  })
+
+  it('fails a list sync that cannot reach AirMeta and keeps the films and count it had [spec: imports/match-source-away]', async () => {
+    const airMeta = 'https://airmeta.airkino.test'
+    await env.DB.prepare(`UPDATE metadata_sources SET connection = 'proxy' WHERE provider = 'tmdb'`).run()
+    const films: Record<string, number> = { harakiri: 9401, 'the-matrix': 9402 }
+    let reachable = true
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      if (url.hostname === 'letterboxd.com') {
+        const slugs = ['harakiri', 'the-matrix', 'still-matching']
+        return new Response(
+          `<meta property="og:title" content="Films">${slugs.map((slug) => `<li data-film-slug="${slug}"></li>`).join('')}`,
+        )
+      }
+      if (url.origin === airMeta) {
+        if (url.pathname === '/v1/providers') {
+          return json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        }
+        if (url.pathname.includes('/genre/')) return json({ genres: [] })
+        if (url.pathname === '/v1/batch') {
+          if (!reachable) throw new TypeError('Network connection lost.')
+          const { requests } = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
+          return json({
+            responses: requests.map(({ path }) => {
+              const id = films[/^\/v1\/ids\/letterboxd\/film\/(.+)$/.exec(path)?.[1] ?? '']
+              // AirMeta is still matching the third film: a 503 for its id.
+              return id ? { status: 200, body: { tmdb: { kind: 'movie', id } } } : { status: 503, body: null }
+            }),
+          })
+        }
+        const film = /^\/v1\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
+        if (film) return json({ id: Number(film[1]), title: `Film ${film[1]}`, release_date: '2020-01-01' })
+      }
+      return new Response(null, { status: 404 })
+    })
+    const created = await api('/api/import-lists', member, {
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://letterboxd.com/someone/list/films/', policy: 'save' }),
+    })
+    expect(created.status).toBe(201)
+    const { id } = (await created.json()) as { id: string }
+    const readList = async () =>
+      (
+        (await (await api('/api/import-lists', member)).json()) as {
+          items: Array<{ id: string; itemCount: number; lastError: string | null; lastResult: unknown }>
+        }
+      ).items.find((list) => list.id === id)
+    expect(await drain('subscription_check')).toBe(1)
+    const synced = await readList()
+    expect(synced).toMatchObject({ itemCount: 2, lastError: null, lastResult: { pending: 1 } })
+
+    // AirMeta out of reach: the sync fails with the reason, and the list keeps what it had.
+    reachable = false
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect((await api(`/api/import-lists/${id}/syncs`, member, { method: 'POST' })).status).toBe(202)
+    expect(await drain('subscription_check')).toBe(1)
+    const failed = await readList()
+    expect(failed?.lastError).toMatch(/AirMeta could not be reached/)
+    expect(failed).toMatchObject({ itemCount: 2, lastResult: synced?.lastResult })
+    expect([...(await libraryStates(member)).keys()].sort()).toEqual(['tmdb:movie:9401', 'tmdb:movie:9402'])
+    const job = await env.DB.prepare(
+      "SELECT status, error FROM jobs WHERE kind = 'subscription_check' AND dedupe_key = ? ORDER BY created_at DESC LIMIT 1",
+    )
+      .bind(id)
+      .first<{ status: string; error: string | null }>()
+    expect(job).toMatchObject({ status: 'failed', error: expect.stringMatching(/AirMeta could not be reached/) })
   })
 
   it('follows a list link, syncs it and requests its new titles [spec: imports/list-link-sync]', async () => {
@@ -366,7 +446,7 @@ describe('imports', () => {
     })
     expect(again.status).toBe(409)
 
-    expect(await drain('import_list_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     const lists = (await (await api('/api/import-lists', member)).json()) as {
       items: Array<Record<string, unknown>>
     }
@@ -380,10 +460,12 @@ describe('imports', () => {
         itemCount: 2,
         inLibraryCount: 0,
         lastError: null,
-        lastResult: { scanned: 2, added: 2, requested: 2, unmatched: 0 },
+        lastResult: { scanned: 2, added: 2, requested: 2, unmatched: 0, pending: 0 },
       }),
     ])
     expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201', 'tmdb:movie:9202'])
+    // Each film is made from one TMDB read, its card and its releases together.
+    expect(filmReads.sort()).toEqual(['9201', '9202'])
     // Other members do not see it.
     expect(((await (await api('/api/import-lists', admin)).json()) as { items: unknown[] }).items).toEqual([])
 
@@ -395,7 +477,7 @@ describe('imports', () => {
     expect(await patched.json()).toMatchObject({ frequency: 'weekly', policy: 'save' })
     const synced = await api(`/api/import-lists/${list.id}/syncs`, member, { method: 'POST' })
     expect(synced.status).toBe(202)
-    expect(await drain('import_list_sync')).toBe(1)
+    expect(await drain('subscription_check')).toBe(1)
     expect(await requestedKeys(member)).toHaveLength(2)
 
     expect((await api(`/api/import-lists/${list.id}`, admin, { method: 'DELETE' })).status).toBe(404)

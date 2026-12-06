@@ -65,6 +65,8 @@ export interface SourceRead {
   complete: boolean
   /** Entries no work could be found for. */
   unmatched: number
+  /** Films AirMeta is still matching, or could not be asked about. */
+  pending?: number
   /** Its name as read now, when it has one (a list's). */
   title?: string
 }
@@ -308,6 +310,7 @@ async function readList(deps: Deps, subscription: SubscriptionRecord): Promise<S
     ...(await titleWorks(deps, listed)),
     complete: matched.pending === 0,
     unmatched: matched.unmatched,
+    pending: matched.pending,
     title: fetched.title || undefined,
   }
 }
@@ -357,7 +360,12 @@ async function readAccount(deps: Deps, env: Env | null, subscription: Subscripti
     const title = matched.get(`douban:${entry.sourceId}`)
     if (title) listed.push({ ...title, status: entry.status === 'collect' ? 'watched' : 'saved', at: entry.markedAt })
   }
-  return { ...(await titleWorks(deps, listed)), complete: matched.pending === 0, unmatched: matched.unmatched }
+  return {
+    ...(await titleWorks(deps, listed)),
+    complete: matched.pending === 0,
+    unmatched: matched.unmatched,
+    pending: matched.pending,
+  }
 }
 
 /** The catalog's second id of a Douban subject or a Letterboxd film. */

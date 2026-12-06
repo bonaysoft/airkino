@@ -6,7 +6,7 @@ import { movieKey, seriesKey } from '@server/modules/library'
 import { subscriptionRecord } from '@server/modules/subscriptions'
 import { removeUnreferencedItems } from '@server/usecases/item-refresh'
 import { describe, expect, it } from 'vitest'
-import { markTitle, testLibrary } from './library-fixtures'
+import { fileVideo, markTitle, testLibrary } from './library-fixtures'
 
 async function virtualFilm(tmdbId: number): Promise<string> {
   const [itemId] = await testLibrary().libraryCatalog.describe({
@@ -61,6 +61,34 @@ describe('virtual works nothing needs', () => {
       ],
     })
     await request(userId, season as string, 'pending')
+    // A film only a member's list has.
+    const listed = await virtualFilm(7006)
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO jf_custom_lists (id, kind, owner_user_id, name, source, details, created_at, updated_at)
+         VALUES ('sweep-list', 'Playlist', ?, 'Watch later', 'manual', '{}', ?, ?)`,
+      ).bind(userId, now, now),
+      env.DB.prepare(
+        `INSERT INTO jf_custom_list_items (id, list_id, item_id, position, created_at, updated_at)
+         VALUES ('sweep-list-entry', 'sweep-list', ?, 0, ?, ?)`,
+      ).bind(listed, now, now),
+    ])
+    // A series the library holds one episode of: the held part keeps it.
+    await env.DB.prepare(
+      `INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, created_at, updated_at)
+       VALUES ('sweep-storage', 'Sweep', 's3', 'https://s3.test', 'media', 'encrypted', ?, ?)`,
+    )
+      .bind(now, now)
+      .run()
+    await fileVideo({
+      storageId: 'sweep-storage',
+      tmdbId: 7007,
+      mediaType: 'series',
+      season: 1,
+      episode: 1,
+      fileName: 'S01E01.mkv',
+    })
+    const held = (await testLibrary().libraryCatalog.find(seriesKey(7007))) as string
 
     const { itemCards } = createDeps(env)
     // A work younger than the cutoff is kept.
@@ -71,13 +99,15 @@ describe('virtual works nothing needs', () => {
       { itemId: unsaved, mediaKey: 'tmdb:movie:7005' },
     ])
     expect(found.map(({ itemId }) => itemId)).not.toContain(series)
+    expect(found.map(({ itemId }) => itemId)).not.toContain(listed)
+    expect(found.map(({ itemId }) => itemId)).not.toContain(held)
 
     await itemCards.remove([unneeded, unsaved])
     expect(await itemCards.listUnreferenced(Date.now() + 1_000, 50)).toEqual([])
     expect(await testLibrary().libraryCatalog.find(movieKey(7001))).toBeNull()
   })
 
-  it('keeps a work a live subscription follows or has handled, and not one an ended one did', async () => {
+  it('keeps a work a live subscription follows or has handled, and not one a removed one did', async () => {
     const userId = 'sweep-subscriber'
     const now = Date.now()
     await env.DB.prepare(
@@ -120,11 +150,11 @@ describe('virtual works nothing needs', () => {
       ],
       now,
     )
-    // A film an ended subscription handled keeps nothing.
+    // A film a removed subscription handled keeps nothing.
     const dropped = await virtualFilm(7104)
-    const ended = await subscribe('list', 'tmdb:7104')
-    await deps.subscriptionsRepo.recordItems(ended.id, [{ itemId: dropped, state: 'seen' }], now)
-    await env.DB.prepare('UPDATE subscriptions SET ended_at = ? WHERE id = ?').bind(now, ended.id).run()
+    const removed = await subscribe('list', 'tmdb:7104')
+    await deps.subscriptionsRepo.recordItems(removed.id, [{ itemId: dropped, state: 'seen' }], now)
+    await deps.subscriptionsRepo.remove(removed.id)
 
     expect(await deps.subscriptionsRepo.keptItems([followed as string, listed, seasoned as string, dropped])).toEqual(
       new Set([followed, listed, seasoned]),

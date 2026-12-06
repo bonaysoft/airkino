@@ -15,7 +15,7 @@ const OTHER_USER_ID = 'music-test-other-user'
 const OTHER_CONNECTOR_ID = 'music-test-other-connector'
 
 beforeEach(async () => {
-  const now = new Date().toISOString()
+  const now = Date.now()
   await env.DB.batch([
     env.DB.prepare('INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(
       USER_ID,
@@ -128,7 +128,7 @@ describe('songs, lists and synced playlists in D1', () => {
   })
 
   it('keeps one answer per music source and song, which every member sees [spec: music/source-availability]', async () => {
-    const now = new Date().toISOString()
+    const now = Date.now()
     await env.DB.batch([
       env.DB.prepare(
         'INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',

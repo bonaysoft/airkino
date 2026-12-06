@@ -1,6 +1,11 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
-import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import {
+  MetadataBusyError,
+  ResourceConflictError,
+  ResourceNotFoundError,
+  ResourceUpstreamError,
+} from '@server/kernel/errors'
 import { createMemoryLibraryCatalog, movieKey } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { createMemoryJobsRepo, type Job } from '@server/modules/platform'
@@ -64,7 +69,8 @@ vi.mock('./media-kinds', async (original) => {
 
 const SECRET = 'connector-secret-0123456789abcdef0123456789'
 const env = { connectorCredentialsSecret: SECRET } as Env
-const DAY = 24 * 60 * 60 * 1000
+const HOUR = 60 * 60 * 1000
+const DAY = 24 * HOUR
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
 const RECENT = '2026-11-25T00:00:00.000Z'
 const OLD = '2025-01-01T00:00:00.000Z'
@@ -89,7 +95,7 @@ function setup(
   const subscriptions = createMemorySubscriptionsRepo()
   const connectors = createMemoryConnectorsRepo()
   const jobsRepo = createMemoryJobsRepo()
-  const queued: Array<{ userId: string; listId: string }> = []
+  const queued: Array<{ userId: string; subscriptionId: string }> = []
   const films = options.films ?? {}
   const match = vi.fn(async (queries: Array<{ source: string; id: string }>) =>
     queries.map((query) => films[`${query.source}:${query.id}`]),
@@ -118,7 +124,7 @@ function setup(
     jobsRepo,
     jobQueue: {
       send: async (jobId: string) =>
-        void queued.push(jobsRepo.rows.get(jobId)?.payload as { userId: string; listId: string }),
+        void queued.push(jobsRepo.rows.get(jobId)?.payload as { userId: string; subscriptionId: string }),
     },
     filmIds: { match },
     importListFetcher: { fetch },
@@ -213,6 +219,75 @@ describe('a list subscription', () => {
     expect(sentToAirMeta(f.match)).toEqual(['letterboxd:unknown-film', 'letterboxd:parasite-2019'])
   })
 
+  it('counts the films AirMeta is still matching and reads the list again within the hour for them [spec: imports/pending-matches]', async () => {
+    const entries: ImportListEntry[] = [
+      { type: 'letterboxd', slug: 'harakiri' },
+      { type: 'letterboxd', slug: 'the-matrix' },
+    ]
+    // AirMeta knows Harakiri, and is still matching The Matrix (a 503 for its id).
+    const f = setup({ entries, films: { 'letterboxd:harakiri': film(14537) } })
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:a/films', action: 'mark', frequency: 'weekly' })
+    await expect(checkSubscription(f.deps, env, list, NOW)).resolves.toMatchObject({
+      scanned: 1,
+      saved: 1,
+      unmatched: 0,
+      pending: 1,
+    })
+    const checked = await f.deps.subscriptionsRepo.get(list.id)
+    expect(checked?.lastResult).toMatchObject({ saved: 1, pending: 1 })
+    expect(checked?.nextCheckAt).toBeGreaterThan(NOW)
+    expect(checked?.nextCheckAt).toBeLessThanOrEqual(NOW + HOUR)
+    await expect(handledKeys(f, list.id)).resolves.toEqual(['tmdb:movie:14537'])
+
+    // At that check AirMeta is asked only about The Matrix, which it has matched by then.
+    f.match.mockClear()
+    f.match.mockImplementation(async (queries) => queries.map(() => film(603)))
+    await expect(checkSubscription(f.deps, env, list, NOW + HOUR)).resolves.toMatchObject({ saved: 1, pending: 0 })
+    expect(sentToAirMeta(f.match)).toEqual(['letterboxd:the-matrix'])
+    // With nothing pending, the list keeps its weekly turn.
+    expect((await f.deps.subscriptionsRepo.get(list.id))?.nextCheckAt).toBe(NOW + HOUR + 7 * DAY)
+  })
+
+  it('fails a sync that cannot reach AirMeta and keeps the films and count the list had [spec: imports/match-source-away]', async () => {
+    const entries: ImportListEntry[] = [
+      { type: 'letterboxd', slug: 'harakiri' },
+      { type: 'letterboxd', slug: 'the-matrix' },
+    ]
+    const f = setup({ entries, films: { 'letterboxd:harakiri': film(14537) } })
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:a/films', action: 'mark', frequency: 'weekly' })
+    const job = { payload: { userId: 'user-1', subscriptionId: list.id } } as unknown as Job
+    await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({ status: 'succeeded' })
+    const before = await f.deps.subscriptionsRepo.get(list.id)
+    expect(before?.lastResult).toMatchObject({ scanned: 1, pending: 1 })
+
+    // The film-ids gateway throws when AirMeta gave no answer of its own.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    f.fetch.mockResolvedValue({ title: 'Films', entries: [...entries, { type: 'letterboxd', slug: 'parasite-2019' }] })
+    f.match.mockRejectedValue(new ResourceUpstreamError('AirMeta could not be reached to match films (502).'))
+    await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({
+      status: 'failed',
+      error: 'AirMeta could not be reached to match films (502).',
+    })
+    const after = await f.deps.subscriptionsRepo.get(list.id)
+    expect(after?.lastError).toBe('AirMeta could not be reached to match films (502).')
+    expect(after?.lastResult).toEqual(before?.lastResult)
+    await expect(handledKeys(f, list.id)).resolves.toEqual(['tmdb:movie:14537'])
+    // It is read again an hour later, not at its weekly turn.
+    expect(after?.nextCheckAt).toBeLessThanOrEqual(Date.now() + HOUR)
+  })
+
+  it('reads a connected account again within the hour while AirMeta is still matching its films', async () => {
+    const f = setup({ douban: [wish('101'), wish('102')], films: { 'douban:101': film(550) } })
+    const account = f.doubanAccount('mark')
+    await expect(checkSubscription(f.deps, env, account, NOW)).resolves.toMatchObject({ saved: 1, pending: 1 })
+    const due = (await f.deps.subscriptionsRepo.get(account.id))?.nextCheckAt
+    expect(due).toBeGreaterThan(NOW)
+    expect(due).toBeLessThanOrEqual(NOW + HOUR)
+    // The half-hourly check queues it once it is due.
+    await expect(syncDueImportLists(f.deps, NOW + HOUR)).resolves.toBe(1)
+    expect(f.queued).toEqual([{ userId: 'user-1', subscriptionId: account.id }])
+  })
+
   it('saves the list, requests new titles under its request policy and skips what is held [spec: imports/list-link-sync]', async () => {
     const f = setup({
       title: 'Letterboxd’s Top 500',
@@ -234,6 +309,7 @@ describe('a list subscription', () => {
       watched: 0,
       requested: 2,
       unmatched: 1,
+      pending: 0,
       held: 1,
       more: false,
     })
@@ -590,7 +666,7 @@ describe('list links', () => {
       lastSyncedAt: null,
       lastResult: null,
     })
-    expect(queued).toEqual([{ userId: 'user-1', listId: list.id }])
+    expect(queued).toEqual([{ userId: 'user-1', subscriptionId: list.id }])
     await expect(listImportLists(deps, 'user-1')).resolves.toHaveLength(1)
     await expect(
       addImportList(deps, 'user-1', { url: 'letterboxd.com/dave/list/best', frequency: 'weekly', policy: 'save' }),
@@ -651,7 +727,7 @@ describe('list links', () => {
     )
   })
 
-  it('queues the lists whose daily or weekly sync is due, an hour early', async () => {
+  it('queues the lists whose daily or weekly sync is due', async () => {
     const { deps, subscriptions, queued } = setup()
     for (const [id, nextCheckAt] of [
       ['never', NOW - DAY],
@@ -660,8 +736,8 @@ describe('list links', () => {
     ] as const) {
       subscriptions.rows.push(subscriptionRecord({ id, userId: 'u', source: 'list', sourceKey: id, nextCheckAt }))
     }
-    await expect(syncDueImportLists(deps, NOW)).resolves.toBe(2)
-    expect(queued.map((item) => item.listId)).toEqual(['never', 'soon'])
+    await expect(syncDueImportLists(deps, NOW)).resolves.toBe(1)
+    expect(queued.map((item) => item.subscriptionId)).toEqual(['never'])
   })
 
   it('syncs a list in its job, recording a failure on the list and waiting out AirMeta', async () => {
@@ -674,7 +750,7 @@ describe('list links', () => {
       frequency: 'daily',
       policy: 'request',
     })
-    const job = { payload: { userId: 'user-1', listId: list.id } } as unknown as Job
+    const job = { payload: { userId: 'user-1', subscriptionId: list.id } } as unknown as Job
     await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({ status: 'succeeded' })
     const [summary] = await listImportLists(f.deps, 'user-1')
     expect(summary).toMatchObject({
@@ -688,7 +764,7 @@ describe('list links', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     f.fetch.mockRejectedValueOnce(new Error('MDBList is down'))
-    await expect(syncImportList(f.deps, env, 'user-1', list.id)).resolves.toBeUndefined()
+    await expect(syncImportList(f.deps, env, 'user-1', list.id)).resolves.toBe('MDBList is down')
     expect((await listImportLists(f.deps, 'user-1'))[0]?.lastError).toBe('MDBList is down')
     expect(warn).toHaveBeenCalled()
 
@@ -705,4 +781,9 @@ describe('list links', () => {
 /** The films each read sent AirMeta, as `<source>:<id>`. */
 function sentToAirMeta(match: { mock: { calls: Array<Array<Array<{ source: string; id: string }>>> } }): string[] {
   return match.mock.calls.flatMap(([queries]) => (queries ?? []).map((query) => `${query.source}:${query.id}`))
+}
+
+/** The media keys of the works a subscription has handled, sorted. */
+async function handledKeys(f: ReturnType<typeof setup>, id: string): Promise<string[]> {
+  return Object.keys(await f.handled(id)).sort()
 }

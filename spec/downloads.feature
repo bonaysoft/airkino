@@ -78,12 +78,6 @@ Feature: Download monitoring
     Then only the Airkino downloader can be added, named and switched on or off and nothing more, and they receive a join token for a download node to join with
     And deleting it asks them to confirm first
 
-  @downloads/legacy-downloaders-removed @api
-  Scenario: Migrating removes external downloaders
-    Given an instance with a legacy qBittorrent downloader and its past downloads
-    When the instance is migrated
-    Then that downloader and its downloads no longer exist, and Airkino downloaders and their downloads are untouched
-
   @downloads/stream-while-downloading @e2e
   Scenario: Play a film while it downloads
     Given a public-domain film the Airkino downloader is downloading

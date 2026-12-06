@@ -1,1 +1,0 @@
-ALTER TABLE `users` ADD `interface_language` text;

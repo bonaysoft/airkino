@@ -263,6 +263,8 @@ export interface MetadataReadResult {
   body: unknown
   /** Present when AirMeta refused this read while busy. */
   retryAfterSeconds?: number
+  /** Present when AirMeta gave this read no answer of its own: its batch was refused or never answered. */
+  unanswered?: true
 }
 
 /**
@@ -402,6 +404,8 @@ export interface MediaDetailsCoreFacts {
   directorId: number | null
   logoUrl: string | null
   hasPreferredLogo: boolean
+  /** A film's dated releases by kind, when the read that gave these facts carried its release dates. */
+  releases?: MediaSchedule['releases']
 }
 
 /** TMDB-side extras for a title page, returned with the core facts add-ons need. */
