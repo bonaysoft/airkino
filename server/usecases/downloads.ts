@@ -275,14 +275,8 @@ async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadR
   }
   const laneKey = `download-submission:${record.id}`
   const owner = crypto.randomUUID()
-  const now = new Date()
-  const lease = await deps.dispatchLanesRepo.acquire(
-    laneKey,
-    owner,
-    now.toISOString(),
-    new Date(now.getTime() + 30_000).toISOString(),
-  )
-  if (!lease.acquired) return record
+  const now = Date.now()
+  if (!(await deps.leases.acquire(laneKey, owner, now, now + 30_000))) return record
   try {
     const current = await deps.downloadsRepo.get(record.userId, record.id)
     if (!current || current.externalTaskId || !['submitting', 'submissionUnknown'].includes(current.status))
@@ -304,8 +298,7 @@ async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadR
       return unknown
     }
   } finally {
-    const releasedAt = new Date().toISOString()
-    await deps.dispatchLanesRepo.release(laneKey, owner, releasedAt, releasedAt)
+    await deps.leases.release(laneKey, owner, Date.now())
   }
 }
 

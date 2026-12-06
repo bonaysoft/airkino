@@ -19,7 +19,7 @@ const CUSTOM_FIRST_USE_LIMIT = 150
 const REFRESH_LIMIT = 50
 // Warm a bounded number of titles per scheduled metadata refresh pass.
 const WARM_LIMIT = 100
-// One instance-wide calendar refresher runs at a time, held in `dispatch_lanes`.
+// One instance-wide calendar refresher runs at a time, held in `leases`.
 const CALENDAR_REFRESH_LANE = 'calendar:refresh'
 const REFRESH_LEASE_MS = 2 * 60 * 1000
 // At most this many series look up TVmaze air times in one fetch batch.
@@ -283,11 +283,8 @@ async function scheduleLeasedRefresh(
 
 async function acquireCalendarRefreshLease(deps: Deps, now: number): Promise<string | null> {
   const owner = crypto.randomUUID()
-  const acquiredAt = new Date(now).toISOString()
-  const leaseExpiresAt = new Date(now + REFRESH_LEASE_MS).toISOString()
   try {
-    const { acquired } = await deps.dispatchLanesRepo.acquire(CALENDAR_REFRESH_LANE, owner, acquiredAt, leaseExpiresAt)
-    return acquired ? owner : null
+    return (await deps.leases.acquire(CALENDAR_REFRESH_LANE, owner, now, now + REFRESH_LEASE_MS)) ? owner : null
   } catch (error) {
     logCacheFailure('write', error)
     return null
@@ -295,9 +292,8 @@ async function acquireCalendarRefreshLease(deps: Deps, now: number): Promise<str
 }
 
 async function releaseCalendarRefreshLease(deps: Deps, owner: string, now: number): Promise<void> {
-  const releasedAt = new Date(now).toISOString()
-  await deps.dispatchLanesRepo
-    .release(CALENDAR_REFRESH_LANE, owner, releasedAt, releasedAt)
+  await deps.leases
+    .release(CALENDAR_REFRESH_LANE, owner, now)
     .catch((error: unknown) => logCacheFailure('write', error))
 }
 

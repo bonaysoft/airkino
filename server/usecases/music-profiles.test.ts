@@ -1,5 +1,6 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { createMemoryJobsRepo } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -40,7 +41,8 @@ function fixture(
       updatedAt: '2026-12-04T00:00:00.000Z',
     }),
   )
-  const enqueue = vi.fn(async () => undefined)
+  const enqueue = vi.fn(async (_jobId: string) => undefined)
+  const jobsRepo = createMemoryJobsRepo()
   const deps = {
     musicPlatforms: new Map([
       [
@@ -58,10 +60,10 @@ function fixture(
     ]),
     musicSourcesRepo: { findByPlatform: async () => input.source ?? null },
     connectorsRepo: { findByKind: async () => input.current ?? null, get: async () => ({ id: 'connector-1' }), save },
-    connectorSyncJobsRepo: { findByIdempotency: async () => null, create: async () => true },
-    connectorSyncQueue: { enqueue },
+    jobsRepo,
+    jobQueue: { send: enqueue },
   } as never as Deps
-  return { deps, opened, findProfile, save, enqueue }
+  return { deps, opened, findProfile, save, enqueue, jobsRepo }
 }
 
 function linked(values: Partial<ConnectorRecord>): ConnectorRecord {
@@ -147,7 +149,12 @@ describe('music profiles [spec: imports/music-profile-link]', () => {
       authModes: ['profile'],
       status: 'connected',
     })
-    expect(f.enqueue).toHaveBeenCalledWith({ userId: 'user-1', connectorId: 'connector-1', jobId: expect.any(String) })
+    expect(f.enqueue).toHaveBeenCalledOnce()
+    expect(f.jobsRepo.rows.get(f.enqueue.mock.calls[0][0])).toMatchObject({
+      kind: 'connector_sync',
+      status: 'queued',
+      payload: { userId: 'user-1', connectorId: 'connector-1' },
+    })
   })
 
   it('keeps the chosen playlists when the same profile is linked again, and starts over for another', async () => {

@@ -145,7 +145,7 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
     migratedEnv,
   )
   expect(queued.status).toBe(201)
-  for (const body of sent.filter((message) => message.type === 'connector_sync')) {
+  for (const body of sent.filter((message) => message.type === 'job')) {
     await worker.queue(
       { messages: [{ body, ack: vi.fn(), retry: vi.fn() }] } as unknown as MessageBatch<never>,
       migratedEnv as never,

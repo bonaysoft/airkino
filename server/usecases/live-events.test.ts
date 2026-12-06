@@ -1,3 +1,4 @@
+import { createMemoryJobsRepo, enqueueJob } from '@server/modules/platform'
 import type { LiveEvent } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -6,17 +7,10 @@ import {
   resetLiveEventThrottle,
   withLiveDownloaders,
   withLiveDownloads,
+  withLiveJobs,
   withLiveRequests,
-  withLiveStorageScans,
 } from './live-events'
-import type {
-  DownloadersRepo,
-  DownloadRecord,
-  DownloadsRepo,
-  LiveEventsGateway,
-  RequestsRepo,
-  StorageScansRepo,
-} from './ports'
+import type { DownloadersRepo, DownloadRecord, DownloadsRepo, LiveEventsGateway, RequestsRepo } from './ports'
 
 const base: DownloadRecord = {
   id: 'download-1',
@@ -188,7 +182,7 @@ describe('withLiveDownloads, writes other than a node report', () => {
   })
 })
 
-describe('withLiveRequests, withLiveStorageScans and withLiveDownloaders', () => {
+describe('withLiveRequests, withLiveJobs and withLiveDownloaders', () => {
   it('tell members a request changed only when a write took effect', async () => {
     const inner = {
       create: async () => ({ id: 'r1' }),
@@ -208,12 +202,13 @@ describe('withLiveRequests, withLiveStorageScans and withLiveDownloaders', () =>
   })
 
   it('tell administrators which scan or downloader changed', async () => {
-    const scans = withLiveStorageScans(
-      { create: async () => undefined, update: async () => null } as unknown as StorageScansRepo,
-      live,
-    )
-    await scans.create({ id: 's1' } as never)
-    await scans.update('s1', 0, {} as never)
+    const jobsRepo = withLiveJobs(createMemoryJobsRepo(), live)
+    const { job: scan } = await enqueueJob({ jobsRepo }, { kind: 'storage_scan', payload: {} }, 0)
+    await jobsRepo.claim(scan.id, 'worker', 1, 60_000)
+    // A write that did not happen, and a job that is no scan, say nothing.
+    await jobsRepo.finish(scan.id, 'someone-else', { status: 'succeeded', result: null, error: null, now: 2 })
+    await enqueueJob({ jobsRepo }, { kind: 'background_task', payload: {} }, 0)
+    await jobsRepo.finish(scan.id, 'worker', { status: 'succeeded', result: null, error: null, now: 2 })
     const downloaders = withLiveDownloaders(
       {
         update: async () => ({ id: 'd1' }),
@@ -229,12 +224,15 @@ describe('withLiveRequests, withLiveStorageScans and withLiveDownloaders', () =>
     await downloaders.recordNodePresence('d4', {} as never)
 
     expect(vi.mocked(live.publish).mock.calls).toEqual([
-      [{ type: 'storage-scan.changed', id: 's1' }, 'admins'],
+      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
+      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
+      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
       [{ type: 'downloader.changed', id: 'd1' }, 'admins'],
       [{ type: 'downloader.changed', id: 'd2' }, 'admins'],
       [{ type: 'downloader.changed', id: 'd4' }, 'admins'],
     ])
-    expect(withLiveStorageScans({} as StorageScansRepo, undefined)).toEqual({})
+    const inner = createMemoryJobsRepo()
+    expect(withLiveJobs(inner, undefined)).toBe(inner)
     expect(withLiveDownloaders({} as DownloadersRepo, undefined)).toEqual({})
   })
 })

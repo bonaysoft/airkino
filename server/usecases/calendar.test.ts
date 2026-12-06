@@ -1,13 +1,13 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
 import type { CalendarRange, MediaKind, MediaSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'
 import { calendarScheduleKey, warmCalendarSchedules, warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
-import type { CalendarScheduleRecord, DispatchLaneRecord, LibraryRecord, MediaFileRecord } from './ports'
+import type { CalendarScheduleRecord, LibraryRecord, MediaFileRecord } from './ports'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
@@ -751,7 +751,6 @@ function depsWith(
   const calls: unknown[] = []
   const cache = new Map<string, CalendarScheduleRecord>()
   const settings = createMemorySiteSettings()
-  const lanes = new Map<string, DispatchLaneRecord>()
   const titleSummariesRepo = memoryTitleSummaries()
   const deps = {
     userSettings: createMemoryUserSettings(),
@@ -770,32 +769,7 @@ function depsWith(
     },
     titleSummariesRepo,
     siteSettings: settings,
-    dispatchLanesRepo: {
-      acquire: async (key: string, owner: string, acquiredAt: string, leaseExpiresAt: string) => {
-        const current = lanes.get(key)
-        if (
-          current &&
-          ((current.leaseExpiresAt && current.leaseExpiresAt > acquiredAt) ||
-            (current.nextAllowedAt && current.nextAllowedAt > acquiredAt))
-        ) {
-          return { lane: current, acquired: false }
-        }
-        const lane: DispatchLaneRecord = {
-          key,
-          leaseOwner: owner,
-          leaseExpiresAt,
-          nextAllowedAt: current?.nextAllowedAt ?? null,
-          updatedAt: acquiredAt,
-        }
-        lanes.set(key, lane)
-        return { lane, acquired: true }
-      },
-      release: async (key: string, owner: string, nextAllowedAt: string, releasedAt: string) => {
-        const current = lanes.get(key)
-        if (current?.leaseOwner !== owner) return
-        lanes.set(key, { key, leaseOwner: null, leaseExpiresAt: null, nextAllowedAt, updatedAt: releasedAt })
-      },
-    },
+    leases: createMemoryLeases(),
     libraryRepo: {
       listAll: async (userId: string) => {
         calls.push({ userId })
@@ -829,5 +803,5 @@ function depsWith(
       },
     },
   }
-  return { deps: deps as never as Deps, calls, cache, settings, lanes, titleSummariesRepo }
+  return { deps: deps as never as Deps, calls, cache, settings, titleSummariesRepo }
 }

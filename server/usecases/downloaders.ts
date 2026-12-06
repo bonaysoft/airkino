@@ -394,12 +394,12 @@ async function verifyNodeProof(
   now: number,
 ): Promise<NodeProof> {
   const proof = await deps.nodeProofVerifier.verify(request.proof, request)
-  const accepted = await deps.proofReplays.record(
-    NODE_PROOF_ISSUER,
-    proof.jti,
+  // The proof holds its own lease until it is too old to be accepted, so it is accepted once.
+  const accepted = await deps.leases.acquire(
+    `dpop-proof:${NODE_PROOF_ISSUER}:${proof.keyThumbprint}:${proof.jti}`,
     proof.keyThumbprint,
-    new Date((proof.iat + NODE_PROOF_REPLAY_SECONDS) * 1000).toISOString(),
-    new Date(now).toISOString(),
+    now,
+    (proof.iat + NODE_PROOF_REPLAY_SECONDS) * 1000,
   )
   if (!accepted) throw new InvalidNodeProofError('The DPoP proof was already used.')
   return proof

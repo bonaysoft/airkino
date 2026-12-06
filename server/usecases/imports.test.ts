@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import { createMemoryJobsRepo, createMemorySiteSettings, type Job } from '@server/modules/platform'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -10,6 +10,7 @@ import {
   listImportLists,
   RESOLVE_BUDGET,
   requestImportListSync,
+  runImportListSyncJob,
   syncDueImportLists,
   syncImportList,
   updateImportList,
@@ -255,6 +256,7 @@ function listDeps(
   const base = importDeps({ heldMovies: options.heldMovies, role: 'admin' })
   const lists = new Map<string, ImportListRecord>()
   const queued: Array<{ userId: string; listId: string }> = []
+  const jobsRepo = createMemoryJobsRepo()
   const cache = new Map<string, ImportRefResolution>()
   const lookups: string[] = []
   const deps = Object.assign(base.deps, {
@@ -298,7 +300,11 @@ function listDeps(
         )
       },
     },
-    importListSyncQueue: { enqueue: async (input: { userId: string; listId: string }) => void queued.push(input) },
+    jobsRepo,
+    jobQueue: {
+      send: async (jobId: string) =>
+        void queued.push(jobsRepo.rows.get(jobId)?.payload as { userId: string; listId: string }),
+    },
     importRefCache: {
       get: async (refs: readonly string[]) =>
         new Map(
@@ -454,10 +460,12 @@ describe('syncing a list', () => {
       policy: 'save',
     })
 
-    await expect(syncImportList(deps, env, 'user-1', list.id)).resolves.toBe(true)
+    // Each run of the list's sync job looks up what its budget allows, and asks to run again.
+    const job = { payload: { userId: 'user-1', listId: list.id } } as unknown as Job
+    await expect(runImportListSyncJob(deps, env, job)).resolves.toMatchObject({ status: 'queued' })
     expect(lookups).toHaveLength(RESOLVE_BUDGET)
     expect(lists.get(list.id)?.itemCount).toBe(RESOLVE_BUDGET + 2)
-    await expect(syncImportList(deps, env, 'user-1', list.id)).resolves.toBe(false)
+    await expect(runImportListSyncJob(deps, env, job)).resolves.toEqual({ status: 'succeeded' })
     expect(lookups).toHaveLength(RESOLVE_BUDGET + 2)
   })
 

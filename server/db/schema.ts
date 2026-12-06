@@ -1,6 +1,6 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
 import { APP_PASSWORD_KINDS } from '@shared/identity'
+import { JOB_KINDS, JOB_STATUSES } from '@shared/jobs'
 import {
   METADATA_SOURCE_HEALTH_STATUSES,
   METADATA_SOURCE_PROVIDERS,
@@ -36,23 +36,12 @@ import {
   STORAGE_KINDS,
   STORAGE_SCAN_COLLECTION_TYPES,
   STORAGE_SCAN_FILE_STATUSES,
-  STORAGE_SCAN_STATUSES,
   SUBSCRIPTION_MODES,
   SUBSCRIPTION_SCOPES,
   SUBSCRIPTION_SUBJECTS,
 } from '@shared/types'
 import { type Column, sql } from 'drizzle-orm'
-import {
-  check,
-  foreignKey,
-  index,
-  integer,
-  primaryKey,
-  real,
-  sqliteTable,
-  text,
-  uniqueIndex,
-} from 'drizzle-orm/sqlite-core'
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 /** `column IN (...values)`, for a CHECK that holds a column to the values shared code defines. */
 function oneOf(column: Column, values: readonly string[]) {
@@ -210,17 +199,69 @@ export const userSettings = sqliteTable(
   ],
 )
 
-export const dpopReplays = sqliteTable(
-  'dpop_replays',
+/**
+ * Every queued or leased run (ADR 0024): a run of a background task, a connector sync, a list sync
+ * or a storage scan. `payload` says what to do, `progress` where a run in several passes has got
+ * to and `result` what it produced, each as JSON its kind defines. A queued job waits for
+ * `run_after`; a running one is held by `lease_owner` until `lease_expires_at`, after which
+ * anyone may take it over. Rows are never deleted by a member, so there is no tombstone: finished
+ * runs of the kinds that keep no history are purged once they are old.
+ */
+export const jobs = sqliteTable(
+  'jobs',
   {
-    issuer: text('issuer').notNull(),
-    proofJti: text('proof_jti').notNull(),
-    keyThumbprint: text('key_thumbprint').notNull(),
-    expiresAt: text('expires_at').notNull(),
-    createdAt: text('created_at').notNull(),
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: JOB_KINDS }).notNull(),
+    // At most one unfinished job of a kind holds a key; finished jobs keep theirs as history.
+    dedupeKey: text('dedupe_key'),
+    payload: text('payload').notNull(),
+    progress: text('progress'),
+    status: text('status', { enum: JOB_STATUSES }).notNull(),
+    // Starts since the job last moved on; a job started too often without moving on fails.
+    attempts: integer('attempts').notNull().default(0),
+    runAfter: integer('run_after').notNull(),
+    leaseOwner: text('lease_owner'),
+    leaseExpiresAt: integer('lease_expires_at'),
+    result: text('result'),
+    error: text('error'),
+    requestedByUserId: text('requested_by_user_id').references(() => user.id, { onDelete: 'set null' }),
+    startedAt: integer('started_at'),
+    finishedAt: integer('finished_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
-  (table) => [uniqueIndex('dpop_replays_issuer_jti_key_idx').on(table.issuer, table.proofJti, table.keyThumbprint)],
+  (table) => [
+    check('jobs_kind_check', oneOf(table.kind, JOB_KINDS)),
+    check('jobs_status_check', oneOf(table.status, JOB_STATUSES)),
+    // One live unfinished job per kind and key: the conflict jobsRepo.insert relies on. Also
+    // serves jobsRepo.listUnfinished.
+    uniqueIndex('jobs_kind_key_unfinished_idx')
+      .on(table.kind, table.dedupeKey)
+      .where(sql`${table.status} IN ('queued', 'running') AND ${table.deletedAt} IS NULL`),
+    // Serves jobsRepo.listRecentByKeys: the latest jobs that held a key.
+    index('jobs_kind_key_created_idx').on(table.kind, table.dedupeKey, table.createdAt),
+    // Serves jobsRepo.list (a kind's jobs, newest first) and jobsRepo.purgeFinished.
+    index('jobs_kind_created_idx').on(table.kind, table.createdAt),
+    // Serves the requested_by_user_id foreign key.
+    index('jobs_requester_idx').on(table.requestedByUserId),
+  ],
 )
+
+/**
+ * Short claims on a key (ADR 0024): one worker at a time on a connector login, a token refresh
+ * or a metadata backfill, and each accepted DPoP proof until it could no longer be replayed. A
+ * claim ends when it expires; releasing one expires it at once. A tombstoned claim holds nothing.
+ * Expired rows are purged.
+ */
+export const leases = sqliteTable('leases', {
+  key: text('key').primaryKey(),
+  owner: text('owner').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+})
 
 export const downloads = sqliteTable(
   'downloads',
@@ -728,36 +769,6 @@ export const musicSources = sqliteTable(
   ],
 )
 
-export const connectorSyncJobs = sqliteTable(
-  'connector_sync_jobs',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    connectorId: text('connector_id').notNull(),
-    idempotencyKey: text('idempotency_key').notNull(),
-    requestHash: text('request_hash').notNull(),
-    status: text('status', { enum: ['queued', 'running', 'completed', 'failed'] }).notNull(),
-    resultJson: text('result_json'),
-    error: text('error'),
-    leaseOwner: text('lease_owner'),
-    leaseExpiresAt: text('lease_expires_at'),
-    createdAt: text('created_at').notNull(),
-    startedAt: text('started_at'),
-    completedAt: text('completed_at'),
-  },
-  (table) => [
-    index('connector_sync_jobs_user_created_idx').on(table.userId, table.createdAt),
-    uniqueIndex('connector_sync_jobs_user_idempotency_idx').on(table.userId, table.idempotencyKey),
-    foreignKey({
-      columns: [table.connectorId, table.userId],
-      foreignColumns: [connectors.id, connectors.userId],
-      name: 'connector_sync_jobs_connector_owner_fk',
-    }).onDelete('cascade'),
-  ],
-)
-
 export const musicCollections = sqliteTable(
   'music_collections',
   {
@@ -940,15 +951,6 @@ export const musicDownloadKeys = sqliteTable(
   },
   (table) => [uniqueIndex('music_download_keys_key_hash_idx').on(table.keyHash)],
 )
-
-// Short leases that keep one worker at a time on a connector login, a sync or a token refresh.
-export const dispatchLanes = sqliteTable('dispatch_lanes', {
-  key: text('key').primaryKey(),
-  leaseOwner: text('lease_owner'),
-  leaseExpiresAt: text('lease_expires_at'),
-  nextAllowedAt: text('next_allowed_at'),
-  updatedAt: text('updated_at').notNull(),
-})
 
 export const storages = sqliteTable(
   'storages',
@@ -1268,55 +1270,16 @@ export const appPasswordSessions = sqliteTable(
   ],
 )
 
-/** Scans of a storage folder that add the videos found there to the Jellyfin libraries. */
-export const storageScans = sqliteTable(
-  'storage_scans',
-  {
-    id: text('id').primaryKey(),
-    storageId: text('storage_id')
-      .notNull()
-      .references(() => storages.id, { onDelete: 'restrict' }),
-    requestedByUserId: text('requested_by_user_id').references(() => user.id, { onDelete: 'set null' }),
-    path: text('path').notNull(),
-    collectionType: text('collection_type', { enum: STORAGE_SCAN_COLLECTION_TYPES }).notNull(),
-    status: text('status', { enum: STORAGE_SCAN_STATUSES }).notNull(),
-    // Where the next page of the listing starts; null before the first page and after the last.
-    cursor: text('cursor'),
-    addedCount: integer('added_count').notNull().default(0),
-    updatedCount: integer('updated_count').notNull().default(0),
-    failedCount: integer('failed_count').notNull().default(0),
-    unidentifiedCount: integer('unidentified_count').notNull().default(0),
-    lastError: text('last_error'),
-    finishedAt: integer('finished_at'),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    check('storage_scans_collection_type_check', sql`${table.collectionType} IN ('movies', 'tvshows')`),
-    check('storage_scans_status_check', sql`${table.status} IN ('queued', 'running', 'completed', 'failed')`),
-    // Serves storageScansRepo.list, newest first.
-    index('storage_scans_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
-    // Serves storageScansRepo.listStalled.
-    index('storage_scans_unfinished_idx')
-      .on(table.updatedAt)
-      .where(sql`${table.status} IN ('queued', 'running') AND ${table.deletedAt} IS NULL`),
-    // Serves the storage_id foreign key.
-    index('storage_scans_storage_idx').on(table.storageId),
-    // Serves the requested_by_user_id foreign key.
-    index('storage_scans_requester_idx').on(table.requestedByUserId),
-  ],
-)
-
 // Video files a storage scan could not identify, one row per stored file (G19). A later scan
 // refreshes an unidentified row but never offers a skipped or matched file again.
-export const storageScanFiles = sqliteTable(
-  'storage_scan_files',
+export const unidentifiedFiles = sqliteTable(
+  'unidentified_files',
   {
     id: text('id').primaryKey(),
+    // The storage scan (a job) that last found the file unidentified.
     scanId: text('scan_id')
       .notNull()
-      .references(() => storageScans.id, { onDelete: 'cascade' }),
+      .references(() => jobs.id, { onDelete: 'cascade' }),
     storageId: text('storage_id')
       .notNull()
       .references(() => storages.id, { onDelete: 'cascade' }),
@@ -1345,19 +1308,19 @@ export const storageScanFiles = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
   },
   (table) => [
-    check('storage_scan_files_status_check', sql`${table.status} IN ('unidentified', 'matched', 'skipped')`),
-    check('storage_scan_files_reason_check', sql`${table.reason} IN ('no_match', 'failed')`),
-    check('storage_scan_files_collection_type_check', sql`${table.collectionType} IN ('movies', 'tvshows')`),
+    check('unidentified_files_status_check', sql`${table.status} IN ('unidentified', 'matched', 'skipped')`),
+    check('unidentified_files_reason_check', sql`${table.reason} IN ('no_match', 'failed')`),
+    check('unidentified_files_collection_type_check', sql`${table.collectionType} IN ('movies', 'tvshows')`),
     check(
-      'storage_scan_files_match_kind_check',
+      'unidentified_files_match_kind_check',
       sql`${table.matchKind} IS NULL OR ${table.matchKind} IN ('movie', 'tv')`,
     ),
     // One row per stored file; serves the upsert a scan makes.
-    uniqueIndex('storage_scan_files_object_idx').on(table.storageId, table.objectKey),
-    // Serves storageScanFilesRepo.list, by status, oldest found first.
-    index('storage_scan_files_status_idx').on(table.status, table.createdAt),
+    uniqueIndex('unidentified_files_object_idx').on(table.storageId, table.objectKey),
+    // Serves unidentifiedFilesRepo.list, by status, oldest found first.
+    index('unidentified_files_status_idx').on(table.status, table.createdAt),
     // Serves the scan_id foreign key.
-    index('storage_scan_files_scan_idx').on(table.scanId),
+    index('unidentified_files_scan_idx').on(table.scanId),
   ],
 )
 
@@ -1397,13 +1360,11 @@ export type LibraryItem = typeof library.$inferSelect
 export type NewLibraryItem = typeof library.$inferInsert
 export type Connector = typeof connectors.$inferSelect
 export type ConnectorLoginAttempt = typeof connectorLoginAttempts.$inferSelect
-export type ConnectorSyncJob = typeof connectorSyncJobs.$inferSelect
 export type MusicCollection = typeof musicCollections.$inferSelect
 export type MusicTrackRow = typeof musicTracks.$inferSelect
 export type MusicReleaseRow = typeof musicReleases.$inferSelect
 export type MusicReleaseTrackRow = typeof musicReleaseTracks.$inferSelect
 export type MusicDownloadKey = typeof musicDownloadKeys.$inferSelect
-export type DispatchLane = typeof dispatchLanes.$inferSelect
 export type MediaFileRow = typeof mediaFiles.$inferSelect
 
 // Notification channels: an administrator's (user_id null, routed by the event matrix) or a
@@ -1640,37 +1601,6 @@ export type BookLibraryBookRow = typeof bookLibraryBooks.$inferSelect
 export type BookAnnotationRow = typeof bookAnnotations.$inferSelect
 export type BookLibraryFileRow = typeof bookLibraryFiles.$inferSelect
 export type BookProgressRow = typeof bookProgress.$inferSelect
-
-export const backgroundTasks = sqliteTable(
-  'background_tasks',
-  {
-    id: text('id').primaryKey(),
-    runId: text('run_id').notNull(),
-    status: text('status', { enum: BACKGROUND_TASK_STATUSES }).notNull(),
-    trigger: text('trigger', { enum: BACKGROUND_TASK_TRIGGERS }).notNull(),
-    failure: text('failure', { enum: BACKGROUND_TASK_FAILURES }),
-    queuedAt: integer('queued_at').notNull(),
-    startedAt: integer('started_at'),
-    finishedAt: integer('finished_at'),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    check(
-      'background_task_status',
-      sql`${table.status} in (${sql.raw(BACKGROUND_TASK_STATUSES.map((value) => `'${value}'`).join(', '))})`,
-    ),
-    check(
-      'background_task_trigger',
-      sql`${table.trigger} in (${sql.raw(BACKGROUND_TASK_TRIGGERS.map((value) => `'${value}'`).join(', '))})`,
-    ),
-    check(
-      'background_task_failure',
-      sql`${table.failure} in (${sql.raw(BACKGROUND_TASK_FAILURES.map((value) => `'${value}'`).join(', '))})`,
-    ),
-  ],
-)
 
 /**
  * A member following an artist, an author or a series for its new works (ADR 0022).

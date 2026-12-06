@@ -1,8 +1,14 @@
 import { env } from 'cloudflare:test'
-import { createBackgroundTasksRepo } from '@server/adapters/repos/background-tasks'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'
-import { type BackgroundTaskMessage, runCronTasks } from '@server/usecases/background-tasks'
+import { createMemoryJobQueue, type JobHandlers, type JobMessage } from '@server/modules/platform'
+import { createJobsRepo } from '@server/modules/platform/wiring'
+import {
+  backgroundTaskHandler,
+  listBackgroundTasks,
+  type MetadataCooldownGate,
+  runCronTasks,
+} from '@server/usecases/background-tasks'
 import worker from '@server/worker'
 import { backgroundTaskCollectionSchema, backgroundTaskRunSchema } from '@shared/background-tasks'
 import { expect, it, vi } from 'vitest'
@@ -24,7 +30,7 @@ async function signIn(role: 'admin' | 'user') {
 
 it('authorizes, deduplicates, and records manual task runs [spec: admin/background-tasks]', async () => {
   const send = vi
-    .fn<(message: BackgroundTaskMessage) => Promise<QueueSendResponse>>()
+    .fn<(message: JobMessage) => Promise<QueueSendResponse>>()
     .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })
   const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
   const path = '/api/background-tasks'
@@ -71,7 +77,12 @@ it('authorizes, deduplicates, and records manual task runs [spec: admin/backgrou
   expect(ack).toHaveBeenCalledTimes(2)
   const completed = await readTask()
   expect(completed?.run).toMatchObject({ id: run.id, status: 'succeeded', trigger: 'manual', failure: null })
+  expect(completed?.runs).toEqual([completed?.run])
   expect(completed?.schedules.map(({ intervalMinutes }) => intervalMinutes)).toEqual([30])
+
+  // Each run stays in the task's history.
+  expect((await api(runPath, admin, 'POST')).status).toBe(202)
+  expect((await readTask())?.runs.map(({ status }) => status)).toEqual(['queued', 'succeeded'])
 })
 
 it('reports a dispatch failure and allows another attempt', async () => {
@@ -96,13 +107,15 @@ it('reports a dispatch failure and allows another attempt', async () => {
 })
 
 it('reports the deferred run and resumes maintenance on a frequent pass [spec: admin/background-yields-when-busy]', async () => {
-  const repo = createBackgroundTasksRepo(createDb(env))
+  const deps = { jobsRepo: createJobsRepo(createDb(env)), jobQueue: createMemoryJobQueue() }
   const admin = await signIn('admin')
   const execute = vi.fn()
-  const busy = { until: async () => Date.now() + 60_000, note: async () => false }
-  const idle = { ...busy, until: async () => null }
+  const busy: MetadataCooldownGate = { until: async () => Date.now() + 60_000, note: async () => false }
+  const idle: MetadataCooldownGate = { ...busy, until: async () => null }
+  const handlers = (cooldown: MetadataCooldownGate) =>
+    ({ background_task: backgroundTaskHandler(execute, cooldown) }) as unknown as JobHandlers
 
-  await runCronTasks(repo, execute, busy, 'maintenance')
+  await runCronTasks(deps, handlers(busy), 'maintenance')
   expect(execute).not.toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.anything())
   const response = await app.fetch(
     new Request('https://airkino.test/api/background-tasks', {
@@ -118,11 +131,13 @@ it('reports the deferred run and resumes maintenance on a frequent pass [spec: a
     failure: null,
   })
 
+  // The next frequent pass after the cooldown ended finishes the maintenance run.
   execute.mockClear()
-  await runCronTasks(repo, execute, idle, 'frequent')
+  await runCronTasks(deps, handlers(idle), 'frequent', () => Date.now() + 61_000)
   expect(execute).toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.anything())
   expect(execute).not.toHaveBeenCalledWith('refresh-zpan-sessions', 'maintenance', expect.anything())
-  expect((await repo.list()).find(({ taskId }) => taskId === 'refresh-library-metadata')).toMatchObject({
+  const task = (await listBackgroundTasks(deps)).find(({ id }) => id === 'refresh-library-metadata')
+  expect(task?.runs.find(({ trigger }) => trigger === 'scheduled')).toMatchObject({
     status: 'succeeded',
     failure: null,
   })

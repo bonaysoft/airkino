@@ -1,7 +1,7 @@
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
-import { syncImportList } from '@server/usecases/import-lists'
+import { fulfilRequest } from '@server/usecases/request-fulfilment'
 import worker from '@server/worker'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -15,9 +15,9 @@ vi.mock('@server/modules/metadata', async (importOriginal) => ({
   metadataCooldownUntil: vi.fn(async () => null),
   noteMetadataBusy: vi.fn(async () => false),
 }))
-vi.mock('@server/usecases/import-lists', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@server/usecases/import-lists')>()),
-  syncImportList: vi.fn(async () => false),
+vi.mock('@server/usecases/request-fulfilment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@server/usecases/request-fulfilment')>()),
+  fulfilRequest: vi.fn(async () => undefined),
 }))
 
 const executionContext = {
@@ -83,7 +83,7 @@ describe('queued work while AirMeta is busy [spec: admin/background-yields-when-
     const send = vi.fn(async () => undefined)
     const { env } = createEnv()
     const message = {
-      body: { type: 'import_list_sync', userId: 'user-1', listId: 'list-1' },
+      body: { type: 'request_fulfilment', requestId: 'request-1' },
       ack: vi.fn(),
       retry: vi.fn(),
     }
@@ -95,7 +95,7 @@ describe('queued work while AirMeta is busy [spec: admin/background-yields-when-
     const { env, message, batch, send } = queued()
     vi.mocked(metadataCooldownUntil).mockResolvedValueOnce(Date.now() + 45_000)
     await worker.queue(batch, env)
-    expect(syncImportList).not.toHaveBeenCalled()
+    expect(fulfilRequest).not.toHaveBeenCalled()
     expect(send).toHaveBeenCalledExactlyOnceWith(message.body, { delaySeconds: expect.any(Number) })
     const [, options] = send.mock.calls[0] as unknown as [unknown, { delaySeconds: number }]
     expect(options.delaySeconds).toBeGreaterThanOrEqual(44)
@@ -119,13 +119,13 @@ describe('queued work while AirMeta is busy [spec: admin/background-yields-when-
 
   it('defers the message, spending no retry, when its work is told AirMeta is busy', async () => {
     const { env, message, batch, send } = queued()
-    vi.mocked(syncImportList).mockRejectedValueOnce(new MetadataBusyError(60))
+    vi.mocked(fulfilRequest).mockRejectedValueOnce(new MetadataBusyError(60))
     vi.mocked(noteMetadataBusy).mockResolvedValueOnce(true)
     vi.mocked(metadataCooldownUntil)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(Date.now() + 60_000)
     await worker.queue(batch, env)
-    expect(syncImportList).toHaveBeenCalledOnce()
+    expect(fulfilRequest).toHaveBeenCalledOnce()
     expect(send).toHaveBeenCalledOnce()
     expect(message.ack).toHaveBeenCalledOnce()
     expect(message.retry).not.toHaveBeenCalled()

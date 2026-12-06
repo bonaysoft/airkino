@@ -1,3 +1,4 @@
+import type { Job, JobsRepo } from '@server/modules/platform'
 import type { LiveDownloadProgress, LiveEvent } from '@shared/types'
 import type {
   DownloadersRepo,
@@ -6,7 +7,6 @@ import type {
   LiveAudience,
   LiveEventsGateway,
   RequestsRepo,
-  StorageScansRepo,
 } from './ports'
 
 /** A download's progress goes out at most this often; a node reports every two seconds. */
@@ -164,12 +164,14 @@ export function withLiveRequests(repo: RequestsRepo, live: LiveEventsGateway | u
   )
 }
 
-/** Storage scans that tell administrators when one moved on. */
-export function withLiveStorageScans(repo: StorageScansRepo, live: LiveEventsGateway | undefined): StorageScansRepo {
+/** Jobs that tell administrators when a storage scan was queued or moved on. */
+export function withLiveJobs(repo: JobsRepo, live: LiveEventsGateway | undefined): JobsRepo {
   if (!live) return repo
-  return announcing(repo, ['create', 'update'] as const, async (method, args, result) => {
-    const id = method === 'create' ? (args[0] as { id: string }).id : result ? (args[0] as string) : null
-    if (id) await publish(live, { type: 'storage-scan.changed', id }, 'admins', Date.now())
+  return announcing(repo, ['insert', 'claim', 'requeue', 'finish'] as const, async (method, args, result) => {
+    const job = (method === 'insert' ? result && args[0] : result) as Job | null | false
+    if (job && job.kind === 'storage_scan') {
+      await publish(live, { type: 'storage-scan.changed', id: job.id }, 'admins', Date.now())
+    }
   })
 }
 

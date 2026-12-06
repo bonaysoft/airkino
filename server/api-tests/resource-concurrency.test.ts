@@ -1,53 +1,47 @@
 import { env } from 'cloudflare:test'
-import { createConnectorSyncJobsRepo } from '@server/adapters/repos/connector-sync-jobs'
 import { createDownloadersRepo } from '@server/adapters/repos/downloaders'
 import { createIndexersRepo } from '@server/adapters/repos/indexers'
+import { createDeps } from '@server/composition'
 import { createDb } from '@server/db/client'
 import { createMetadataSourcesRepos } from '@server/modules/metadata/wiring'
-import { plainSealer } from '@server/modules/platform'
-import { enqueueConnectorSync, recoverQueuedConnectorSyncJobs } from '@server/usecases/connectors'
-import type { ConnectorSyncJobRecord } from '@server/usecases/ports'
+import { enqueueJob, latestJob, plainSealer, recoverJobs } from '@server/modules/platform'
+import { createJobsRepo } from '@server/modules/platform/wiring'
+import { ConnectorNotFoundError, enqueueConnectorSync, getConnectorSyncJob } from '@server/usecases/connectors'
 import { expect, it, vi } from 'vitest'
 
 it('recovers an expired connector sync lease and rejects stale completion', async () => {
-  const repo = createConnectorSyncJobsRepo(createDb(env))
+  const repo = createJobsRepo(createDb(env))
   const userId = crypto.randomUUID()
   const connectorId = crypto.randomUUID()
-  const job: ConnectorSyncJobRecord = {
-    id: crypto.randomUUID(),
-    userId,
-    connectorId,
-    idempotencyKey: 'connector-sync-once',
-    requestHash: 'request-hash',
-    status: 'queued',
-    result: null,
-    error: null,
-    leaseOwner: null,
-    leaseExpiresAt: null,
-    createdAt: '2026-08-04T00:00:00.000Z',
-    startedAt: null,
-    completedAt: null,
-  }
   await insertUser(userId)
   await insertConnector(connectorId, userId)
-  expect(await repo.create(job)).toBe(true)
-  expect(await repo.create({ ...job, id: crypto.randomUUID() })).toBe(false)
-  const enqueue = vi.fn(async () => undefined)
-  await expect(
-    recoverQueuedConnectorSyncJobs({ connectorSyncJobsRepo: repo, connectorSyncQueue: { enqueue } } as never),
-  ).resolves.toBe(1)
-  expect(enqueue).toHaveBeenCalledWith({ userId, connectorId, jobId: job.id })
-  expect(await repo.claim(job.id, 'expired-worker', '2026-08-04T00:00:00.000Z', '2026-08-04T00:01:00.000Z')).toBe(true)
-  expect(await repo.claim(job.id, 'early-worker', '2026-08-04T00:00:30.000Z', '2026-08-04T00:05:30.000Z')).toBe(false)
-  expect(await repo.claim(job.id, 'recovery-worker', '2026-08-04T00:02:00.000Z', '2026-08-04T00:07:00.000Z')).toBe(true)
-  expect(await repo.renew(job.id, 'recovery-worker', '2026-08-04T00:06:00.000Z', '2026-08-04T00:11:00.000Z')).toBe(true)
+  const send = vi.fn(async () => undefined)
+  const deps = { jobsRepo: repo, jobQueue: { send } }
+  const input = {
+    kind: 'connector_sync' as const,
+    dedupeKey: `${userId}:connector-sync-once`,
+    payload: { userId, connectorId, requestHash: 'request-hash' },
+    requestedByUserId: userId,
+  }
+  const minute = 60_000
+  const { job, created } = await enqueueJob(deps, input, 0)
+  expect(created).toBe(true)
+  expect(await enqueueJob(deps, input, 0)).toMatchObject({ created: false, job: { id: job.id } })
+  // A job whose first message was lost is woken again once it has waited long enough.
+  await expect(recoverJobs(deps, 'connector_sync', 11 * minute)).resolves.toBe(1)
+  expect(send).toHaveBeenCalledWith(job.id, undefined)
+  expect(await repo.claim(job.id, 'expired-worker', 0, minute)).not.toBeNull()
+  expect(await repo.claim(job.id, 'early-worker', minute / 2, 5 * minute)).toBeNull()
+  expect(await repo.claim(job.id, 'recovery-worker', 2 * minute, 7 * minute)).not.toBeNull()
+  expect(await repo.renew(job.id, 'recovery-worker', 6 * minute, 11 * minute)).toBe(true)
   const result = { capability: 'library.import' as const, scanned: 1, imported: 1, saved: 1, watched: 0, unmatched: 0 }
-  expect(await repo.complete(job.id, 'expired-worker', result, '2026-08-04T00:03:00.000Z')).toBe(false)
-  expect(await repo.complete(job.id, 'recovery-worker', result, '2026-08-04T00:03:00.000Z')).toBe(true)
+  const done = { status: 'succeeded' as const, result, error: null, now: 3 * minute }
+  expect(await repo.finish(job.id, 'expired-worker', done)).toBeNull()
+  expect(await repo.finish(job.id, 'recovery-worker', done)).toMatchObject({ status: 'succeeded', result })
 })
 
 it('recovers an uncertain first queue delivery with the same durable job and one atomic claim', async () => {
-  const repo = createConnectorSyncJobsRepo(createDb(env))
+  const repo = createJobsRepo(createDb(env))
   const userId = crypto.randomUUID()
   const connectorId = crypto.randomUUID()
   await insertUser(userId)
@@ -55,21 +49,21 @@ it('recovers an uncertain first queue delivery with the same durable job and one
   let publicationAttempts = 0
   const deps = {
     connectorsRepo: { get: async () => ({ id: connectorId }) },
-    connectorSyncJobsRepo: repo,
-    connectorSyncQueue: {
-      enqueue: async () => {
+    jobsRepo: repo,
+    jobQueue: {
+      send: async () => {
         publicationAttempts += 1
         if (publicationAttempts === 1) throw new Error('Delivery receipt was lost.')
       },
     },
   } as never
   await expect(enqueueConnectorSync(deps, userId, connectorId, 'uncertain-delivery')).rejects.toThrow()
-  const queued = await repo.findByIdempotency(userId, 'uncertain-delivery')
+  const queued = await latestJob({ jobsRepo: repo }, 'connector_sync', `${userId}:uncertain-delivery`)
   const retried = await enqueueConnectorSync(deps, userId, connectorId, 'uncertain-delivery')
   expect(retried.id).toBe(queued?.id)
   const claims = await Promise.all([
-    repo.claim(retried.id, 'worker-one', '2026-08-04T00:00:00.000Z', '2026-08-04T00:05:00.000Z'),
-    repo.claim(retried.id, 'worker-two', '2026-08-04T00:00:00.000Z', '2026-08-04T00:05:00.000Z'),
+    repo.claim(retried.id, 'worker-one', Date.now(), Date.now() + 300_000),
+    repo.claim(retried.id, 'worker-two', Date.now(), Date.now() + 300_000),
   ])
   expect(claims.filter(Boolean)).toHaveLength(1)
 })
@@ -112,20 +106,20 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
   expect(await sourceRepo.get(sourceId)).toMatchObject({ healthStatus: 'online', healthMessage: 'newer' })
 })
 
-it('enforces connector sync ownership in D1', async () => {
+it('keeps a connector sync to the member who owns the connector', async () => {
+  const deps = createDeps({ ...env, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } } as never)
   const ownerId = crypto.randomUUID()
   const otherId = crypto.randomUUID()
   const connectorId = crypto.randomUUID()
   await insertUser(ownerId)
   await insertUser(otherId)
   await insertConnector(connectorId, ownerId)
-  await expect(
-    env.DB.prepare(
-      `INSERT INTO connector_sync_jobs (id, user_id, connector_id, idempotency_key, request_hash, status, created_at) VALUES (?, ?, ?, 'wrong-owner', 'hash', 'queued', '2026-08-04T00:00:00.000Z')`,
-    )
-      .bind(crypto.randomUUID(), otherId, connectorId)
-      .run(),
-  ).rejects.toThrow()
+  await expect(enqueueConnectorSync(deps, otherId, connectorId, 'wrong-owner')).rejects.toBeInstanceOf(
+    ConnectorNotFoundError,
+  )
+  const job = await enqueueConnectorSync(deps, ownerId, connectorId, 'owner')
+  expect(await getConnectorSyncJob(deps, ownerId, job.id)).toMatchObject({ id: job.id, connectorId })
+  expect(await getConnectorSyncJob(deps, otherId, job.id)).toBeNull()
 })
 
 async function insertUser(id: string) {

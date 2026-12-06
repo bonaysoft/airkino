@@ -8,6 +8,7 @@ import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { resolveSourceTarget } from '@server/modules/metadata'
+import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type {
   ImportListFrequency,
@@ -27,15 +28,6 @@ export const RESOLVE_BUDGET = 150
 const FREQUENCY_MS: Record<ImportListFrequency, number> = {
   daily: 24 * 60 * 60 * 1000,
   weekly: 7 * 24 * 60 * 60 * 1000,
-}
-
-/** A list sync to run in the background. */
-export interface ImportListSyncMessage {
-  type: 'import_list_sync'
-  userId: string
-  listId: string
-  traceparent?: string
-  tracestate?: string
 }
 
 /** The link is not a public list on a supported site. */
@@ -81,7 +73,7 @@ export async function addImportList(deps: Deps, userId: string, input: ImportLis
     updatedAt: now,
   }
   if (!(await deps.importListsRepo.create(record))) throw new ResourceConflictError('You already follow this list.')
-  await deps.importListSyncQueue.enqueue({ userId, listId: record.id })
+  await queueImportListSync(deps, userId, record.id)
   return toSummary(record)
 }
 
@@ -104,7 +96,7 @@ export async function deleteImportList(deps: Deps, userId: string, id: string): 
 export async function requestImportListSync(deps: Deps, userId: string, id: string): Promise<ImportListSummary> {
   const list = await deps.importListsRepo.get(userId, id)
   if (!list) throw new ResourceNotFoundError('List not found.')
-  await deps.importListSyncQueue.enqueue({ userId, listId: id })
+  await queueImportListSync(deps, userId, id)
   return toSummary(list)
 }
 
@@ -113,8 +105,32 @@ export async function syncDueImportLists(deps: Deps, now = Date.now()): Promise<
   const due = (await deps.importListsRepo.listAll()).filter(
     (list) => !list.lastSyncedAt || now - Date.parse(list.lastSyncedAt) >= FREQUENCY_MS[list.frequency] - 60 * 60_000,
   )
-  for (const list of due) await deps.importListSyncQueue.enqueue({ userId: list.userId, listId: list.id })
+  for (const list of due) await queueImportListSync(deps, list.userId, list.id)
   return due.length
+}
+
+/** What a list sync job is told: whose list. */
+interface ImportListSyncPayload {
+  userId: string
+  listId: string
+}
+
+/** Queues a sync of the list, or wakes the one already waiting for it. */
+async function queueImportListSync(deps: Deps, userId: string, listId: string): Promise<void> {
+  const { job } = await enqueueJob<ImportListSyncPayload>(deps, {
+    kind: 'import_list_sync',
+    dedupeKey: listId,
+    payload: { userId, listId },
+    requestedByUserId: userId,
+  })
+  if (job.status === 'queued') await dispatchJob(deps, job)
+}
+
+/** Runs a list sync job. A long Letterboxd list is looked up over several runs. */
+export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
+  const { userId, listId } = (job as Job<ImportListSyncPayload>).payload
+  const more = await syncImportList(deps, env, userId, listId)
+  return more ? { status: 'queued', runAfter: Date.now() + 5_000 } : { status: 'succeeded' }
 }
 
 /**

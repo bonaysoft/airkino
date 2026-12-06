@@ -3,23 +3,62 @@ import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import type { SourceTarget } from '@server/modules/metadata'
 import { resolveSourceTarget } from '@server/modules/metadata'
-import type { StorageScanCollectionType, StorageScanFileGuess } from '@shared/types'
+import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
+import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus } from '@shared/types'
 import type { Deps } from './deps'
 import { notifyScanUnidentified } from './notifications'
-import type { StorageScanPatch, StorageScanRecord, StoredFile, StoredFilePage } from './ports'
+import type { StoredFile, StoredFilePage } from './ports'
 import { resolveStorageConfig } from './storages'
 import { requireStorageGateway } from './stored-files'
 
-/** The queue message that has one page of a scan processed. */
-export interface StorageScanMessage {
-  type: 'storage_scan'
-  scanId: string
-  traceparent?: string
+/** What a storage scan job is told to scan. */
+interface StorageScanPayload {
+  storageId: string
+  path: string
+  collectionType: StorageScanCollectionType
 }
 
-/** A queued or running scan untouched for this long lost its queue message and is queued again. */
-const STALLED_AFTER_MS = 10 * 60 * 1000
-const STALLED_RECOVERY_LIMIT = 20
+/** How far a scan has got: where the next page of the listing starts, and what it counted. */
+interface StorageScanProgress {
+  /** Null before the first page and after the last. */
+  cursor: string | null
+  addedCount: number
+  updatedCount: number
+  failedCount: number
+  unidentifiedCount: number
+  lastError: string | null
+}
+type StorageScanJob = Job<StorageScanPayload, StorageScanProgress, never>
+
+/** A scan of a storage folder, as its job holds it. */
+export interface StorageScanRecord extends StorageScanPayload, Omit<StorageScanProgress, 'cursor'> {
+  id: string
+  status: StorageScanStatus
+  createdAt: number
+  finishedAt: number | null
+}
+
+const NOT_STARTED: StorageScanProgress = {
+  cursor: null,
+  addedCount: 0,
+  updatedCount: 0,
+  failedCount: 0,
+  unidentifiedCount: 0,
+  lastError: null,
+}
+
+function toRecord(job: Job): StorageScanRecord {
+  const scan = job as StorageScanJob
+  const { cursor: _cursor, ...counts } = scan.progress ?? NOT_STARTED
+  return {
+    id: scan.id,
+    ...scan.payload,
+    ...counts,
+    status: scan.status === 'succeeded' ? 'completed' : scan.status,
+    createdAt: scan.createdAt,
+    finishedAt: scan.finishedAt,
+  }
+}
 
 /** Queues a scan of a storage folder, which adds the videos found there to the Jellyfin libraries. */
 export async function createStorageScan(
@@ -30,75 +69,50 @@ export async function createStorageScan(
   if (!(await requireStoragesRepo(deps).getEnabled(input.storageId))) {
     throw new ResourceNotFoundError('Storage not found.')
   }
-  const record: StorageScanRecord = {
-    id: generateUuidV7(now),
-    storageId: input.storageId,
-    requestedByUserId: input.requestedByUserId,
-    path: input.path.trim().replace(/^\/+|\/+$/gu, ''),
-    collectionType: input.collectionType,
-    status: 'queued',
-    cursor: null,
-    addedCount: 0,
-    updatedCount: 0,
-    failedCount: 0,
-    unidentifiedCount: 0,
-    lastError: null,
-    finishedAt: null,
-    createdAt: now,
-    updatedAt: now,
-  }
-  await deps.storageScansRepo.create(record)
-  await deps.storageScanQueue.enqueue({ scanId: record.id })
-  return record
+  const { job } = await enqueueJob<StorageScanPayload>(
+    deps,
+    {
+      kind: 'storage_scan',
+      payload: {
+        storageId: input.storageId,
+        path: input.path.trim().replace(/^\/+|\/+$/gu, ''),
+        collectionType: input.collectionType,
+      },
+      requestedByUserId: input.requestedByUserId,
+    },
+    now,
+  )
+  await dispatchJob(deps, job, now)
+  return toRecord(job)
 }
 
 /**
- * Scans one page of a scan's listing and adds its videos and subtitles. Returns true when more
- * pages remain, so the caller queues the scan again. A file that cannot be added is counted and
+ * Scans one page of a scan's listing and adds its videos and subtitles; a scan with pages left
+ * goes back in the queue with where it has got to. A file that cannot be added is counted and
  * the scan goes on; a listing that fails ends the scan as failed.
  */
-export async function processStorageScan(
+export async function runStorageScanJob(
   deps: Deps,
   credentialsSecret: string,
-  scanId: string,
+  job: Job,
   now: () => number = Date.now,
-): Promise<boolean> {
-  const scan = await deps.storageScansRepo.get(scanId)
-  if (!scan || scan.status === 'completed' || scan.status === 'failed') return false
-
-  const base: StorageScanPatch = {
-    status: 'running',
-    cursor: scan.cursor,
-    addedCount: scan.addedCount,
-    updatedCount: scan.updatedCount,
-    failedCount: scan.failedCount,
-    unidentifiedCount: scan.unidentifiedCount,
-    lastError: scan.lastError,
-    finishedAt: null,
-    updatedAt: now(),
-  }
-  const running = await deps.storageScansRepo.update(scan.id, scan.updatedAt, base)
-  // Another delivery of the same message took the scan.
-  if (!running) return false
+): Promise<JobOutcome> {
+  const { id, payload: scan, progress: saved } = job as StorageScanJob
+  const progress = { ...(saved ?? NOT_STARTED) }
 
   let page: StoredFilePage
   let source: SourceTarget
   try {
     source = await resolveSourceTarget(deps, 'tmdb')
     const { config } = await resolveStorageConfig(deps, credentialsSecret, scan.storageId)
-    page = await requireStorageGateway(deps, config.kind).listFiles(config, { path: scan.path, cursor: scan.cursor })
-  } catch (error) {
-    await deps.storageScansRepo.update(scan.id, running.updatedAt, {
-      ...base,
-      status: 'failed',
-      lastError: errorMessage(error),
-      finishedAt: now(),
-      updatedAt: now(),
+    page = await requireStorageGateway(deps, config.kind).listFiles(config, {
+      path: scan.path,
+      cursor: progress.cursor,
     })
-    return false
+  } catch (error) {
+    return { status: 'failed', error: errorMessage(error), progress: { ...progress, lastError: errorMessage(error) } }
   }
 
-  const patch = { ...base }
   for (const file of page.files) {
     let unidentified: { reason: 'no_match' | 'failed'; error: string | null } | null = null
     try {
@@ -109,29 +123,23 @@ export async function processStorageScan(
         name: file.name,
         sizeBytes: file.sizeBytes,
       })
-      if (result.outcome === 'added') patch.addedCount += 1
-      else if (result.outcome === 'updated') patch.updatedCount += 1
+      if (result.outcome === 'added') progress.addedCount += 1
+      else if (result.outcome === 'updated') progress.updatedCount += 1
       if (!result.identified) unidentified = { reason: 'no_match', error: null }
     } catch (error) {
-      patch.failedCount += 1
-      patch.lastError = `${file.key}: ${errorMessage(error)}`
+      progress.failedCount += 1
+      progress.lastError = `${file.key}: ${errorMessage(error)}`
       unidentified = { reason: 'failed', error: errorMessage(error) }
     }
-    if (unidentified && (await recordUnidentifiedFile(deps, source, scan, file, unidentified, now()))) {
-      patch.unidentifiedCount += 1
+    if (unidentified && (await recordUnidentifiedFile(deps, source, id, scan, file, unidentified, now()))) {
+      progress.unidentifiedCount += 1
     }
   }
 
-  const done = page.cursor === null
-  const saved = await deps.storageScansRepo.update(scan.id, running.updatedAt, {
-    ...patch,
-    status: done ? 'completed' : 'running',
-    cursor: page.cursor,
-    finishedAt: done ? now() : null,
-    updatedAt: now(),
-  })
-  if (done && saved) await notifyScanUnidentified(deps, patch.unidentifiedCount, scan.path)
-  return !done
+  progress.cursor = page.cursor
+  if (page.cursor !== null) return { status: 'queued', progress }
+  await notifyScanUnidentified(deps, progress.unidentifiedCount, scan.path)
+  return { status: 'succeeded', progress }
 }
 
 /**
@@ -141,7 +149,8 @@ export async function processStorageScan(
 async function recordUnidentifiedFile(
   deps: Deps,
   source: SourceTarget,
-  scan: StorageScanRecord,
+  scanId: string,
+  scan: StorageScanPayload,
   file: StoredFile,
   unidentified: { reason: 'no_match' | 'failed'; error: string | null },
   now: number,
@@ -149,9 +158,9 @@ async function recordUnidentifiedFile(
   const guess = deps.mediaServerCatalog.readScannedFile(scan.collectionType, file.key)
   if (!guess) return false
   const guessed = await hasLikelyMatch(deps, source, scan.collectionType, guess)
-  return deps.storageScanFilesRepo.record({
+  return deps.unidentifiedFilesRepo.record({
     id: generateUuidV7(now),
-    scanId: scan.id,
+    scanId,
     storageId: scan.storageId,
     objectKey: file.key,
     path: file.key,
@@ -186,19 +195,14 @@ async function hasLikelyMatch(
   }
 }
 
-export function getStorageScan(deps: Deps, id: string): Promise<StorageScanRecord | null> {
-  return deps.storageScansRepo.get(id)
+export async function getStorageScan(deps: Deps, id: string): Promise<StorageScanRecord | null> {
+  const job = await deps.jobsRepo.get(id)
+  return job?.kind === 'storage_scan' ? toRecord(job) : null
 }
 
-export function listStorageScans(deps: Deps, input: { page: number; pageSize: number }) {
-  return deps.storageScansRepo.list(input)
-}
-
-/** Queues again the scans whose queue message was lost, such as after a failed delivery. */
-export async function recoverStorageScans(deps: Deps, now = Date.now()): Promise<number> {
-  const stalled = await deps.storageScansRepo.listStalled(now - STALLED_AFTER_MS, STALLED_RECOVERY_LIMIT)
-  for (const scan of stalled) await deps.storageScanQueue.enqueue({ scanId: scan.id })
-  return stalled.length
+export async function listStorageScans(deps: Deps, input: { page: number; pageSize: number }) {
+  const { items, total } = await deps.jobsRepo.list({ kind: 'storage_scan', ...input })
+  return { items: items.map(toRecord), total }
 }
 
 function requireStoragesRepo(deps: Deps) {

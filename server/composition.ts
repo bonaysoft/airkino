@@ -21,15 +21,12 @@ import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTraktGateway } from './adapters/providers/trakt'
-import { createBackgroundTasksRepo } from './adapters/repos/background-tasks'
 import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
 import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules'
 import { createCollectionsRepo } from './adapters/repos/collections'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
-import { createConnectorSyncJobsRepo } from './adapters/repos/connector-sync-jobs'
 import { createConnectorsRepo } from './adapters/repos/connectors'
-import { createDispatchLanesRepo } from './adapters/repos/dispatch-lanes'
 import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
@@ -48,16 +45,14 @@ import { createMusicLibraryRepo } from './adapters/repos/music-library'
 import { createMusicSourcesRepo } from './adapters/repos/music-sources'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
-import { createProofReplayRepo } from './adapters/repos/proof-replays'
 import { createReadingCardsRepo } from './adapters/repos/reading-cards'
 import { createRequestsRepo } from './adapters/repos/requests'
-import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
-import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
 import { createSubtitlesRepo } from './adapters/repos/subtitles'
 import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
+import { createUnidentifiedFilesRepo } from './adapters/repos/unidentified-files'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
@@ -67,18 +62,14 @@ import { resolveSourceTarget } from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
 import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
-import { resolveRuntime } from './modules/platform'
+import { type JobMessage, resolveRuntime } from './modules/platform'
 import { createPlatform, createSiteSettingsRepo } from './modules/platform/wiring'
 import { type TraceContext, traceCarrier } from './observability/trace'
-import type { BackgroundTaskMessage } from './usecases/background-tasks'
-import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
-import type { ImportListSyncMessage } from './usecases/import-lists'
 import { readInstanceIdentity } from './usecases/license'
-import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStorageScans } from './usecases/live-events'
+import { withLiveDownloaders, withLiveDownloads, withLiveJobs, withLiveRequests } from './usecases/live-events'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
-import type { StorageScanMessage } from './usecases/storage-scans'
 
 /**
  * The environment with the secrets, the site origin and the Admin › Instance settings filled in
@@ -110,7 +101,12 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
-  const platform = createPlatform(db, () => storageCredentialsSecret(env))
+  const platform = createPlatform(db, () => storageCredentialsSecret(env), {
+    async send(jobId, delaySeconds) {
+      const message: JobMessage = { type: 'job', jobId, ...traceCarrier(trace) }
+      await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
+    },
+  })
   const { siteSettings, secretSealer } = platform
   const metadataTransport = createMetadataTransport(
     metadataWiring(config, () => readInstanceIdentity({ siteSettings })),
@@ -118,18 +114,11 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
-  const dispatchLanesRepo = createDispatchLanesRepo(db)
   return {
     ...platform,
+    jobsRepo: withLiveJobs(platform.jobsRepo, live),
     ...createIdentity(db, config, mailer),
     ...createMetadata(db, platform, metadataTransport, { cacheListing: config.metadataListingCache !== false }),
-    backgroundTasksRepo: createBackgroundTasksRepo(db),
-    backgroundTaskQueue: {
-      async enqueue(taskId, runId) {
-        const message: BackgroundTaskMessage = { type: 'background_task', taskId, runId, ...traceCarrier(trace) }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message)
-      },
-    },
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
         await env.MEDIA_DOWNLOAD_DISPATCH.send(
@@ -140,7 +129,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     },
     downloadSourceContent: downloadSourceContentGateway,
     nodeProofVerifier: createNodeProofVerifier(),
-    proofReplays: createProofReplayRepo(db),
     libraryRepo: createLibraryRepo(db),
     readingCardsRepo: createReadingCardsRepo(db),
     titleSummariesRepo: createTitleSummariesRepo(db),
@@ -149,13 +137,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
     musicSourcesRepo: createMusicSourcesRepo(db),
-    connectorSyncJobsRepo: createConnectorSyncJobsRepo(db),
-    connectorSyncQueue: {
-      async enqueue(input) {
-        const message: ConnectorSyncMessage = { type: 'connector_sync', ...input, ...traceCarrier(trace) }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message)
-      },
-    },
     musicCollectionsRepo: createMusicCollectionsRepo(db),
     musicDownloadKeysRepo: createMusicDownloadKeysRepo(db),
     downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
@@ -177,7 +158,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
-    dispatchLanesRepo,
     downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
     hostedUsageRepo: createHostedUsageRepo(db),
     licensing: {
@@ -200,14 +180,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     fetchedSubtitlesRepo: createFetchedSubtitlesRepo(db),
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
-    storageScansRepo: withLiveStorageScans(createStorageScansRepo(db), live),
-    storageScanFilesRepo: createStorageScanFilesRepo(db),
-    storageScanQueue: {
-      async enqueue(input) {
-        const message: StorageScanMessage = { type: 'storage_scan', ...input, ...traceCarrier(trace) }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message)
-      },
-    },
+    unidentifiedFilesRepo: createUnidentifiedFilesRepo(db),
     storageGateways,
     zpanOAuth: createZpanOAuth(),
     storedFileProxy,
@@ -228,12 +201,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     importListsRepo: createImportListsRepo(db),
     importRefCache: createImportRefCache(db),
     importListFetcher: createImportListFetcher(),
-    importListSyncQueue: {
-      async enqueue(input, delaySeconds) {
-        const message: ImportListSyncMessage = { type: 'import_list_sync', ...input, ...traceCarrier(trace) }
-        await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
-      },
-    },
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,
     musicPlatforms: createMusicPlatformRegistry(),
     ...createNotifications(db, mailer, {

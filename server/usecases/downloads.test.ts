@@ -50,17 +50,11 @@ describe('unified download management', () => {
       resourceRef: issued.resourceRef,
     })
     expect(first.status).toBe('submissionUnknown')
-    f.deps.dispatchLanesRepo.acquire = async () => ({
-      acquired: false,
-      lane: { key: 'test', leaseOwner: null, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: 'now' },
-    })
+    f.deps.leases.acquire = async () => false
     const message = { type: 'download_reconciliation' as const, userId: 'user-1', downloadId: first.id }
     expect(await processDownloadReconciliation(f.deps, env, message)).toBeNull()
     expect(f.dispatched).toHaveLength(1)
-    f.deps.dispatchLanesRepo.acquire = async () => ({
-      acquired: true,
-      lane: { key: 'test', leaseOwner: null, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: 'now' },
-    })
+    f.deps.leases.acquire = async () => true
     expect(await processDownloadReconciliation(f.deps, env, message)).toBeNull()
     expect(await f.deps.downloadsRepo.get('user-1', first.id)).toMatchObject({ status: 'submissionUnknown' })
     f.hub.outcome = 'delivered'
@@ -448,7 +442,7 @@ function submissionFixture() {
         return { delivered: true, queued: false }
       },
     },
-    dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release: async () => undefined },
+    leases: { acquire: async () => true, release: async () => undefined },
     downloadReconciliationQueue: { enqueue: async () => undefined },
   } as unknown as Deps
   return { deps, dispatched, hub, creations: () => created }

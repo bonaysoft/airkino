@@ -92,13 +92,10 @@ describe('connector authentication state machine', () => {
     const f = loginFixture(
       fakePlatform({ start: async () => ({ status: 'expired' }), continue: async () => ({ status: 'expired' }) }),
     )
-    f.deps.dispatchLanesRepo.acquire = async () => ({
-      acquired: false,
-      lane: { key: 'test', leaseOwner: null, leaseExpiresAt: null, nextAllowedAt: null, updatedAt: 'now' },
-    })
+    f.deps.leases.acquire = async () => false
     const message = { type: 'connector_login_poll' as const, userId: 'user-1', attemptId: 'busy' }
     expect(await processConnectorLoginPoll(f.deps, env, message)).toBe(2)
-    f.deps.dispatchLanesRepo.acquire = async () => {
+    f.deps.leases.acquire = async () => {
       throw new Error('Lease unavailable')
     }
     await expect(processConnectorLoginPoll(f.deps, env, message)).rejects.toThrow('Lease unavailable')
@@ -282,7 +279,7 @@ function loginFixture(platform: MusicPlatform) {
       },
     },
     connectorLoginQueue: { enqueue },
-    dispatchLanesRepo: { acquire: async () => ({ acquired: true }), release },
+    leases: { acquire: async () => true, release },
   } as unknown as Deps
   return { deps, enqueue, release, saveSource, record: () => current }
 }

@@ -15,7 +15,7 @@ import type { MediaServerTitle, StorageScanFileRecord } from './ports'
 export const UNIDENTIFIED_FILES_LIMIT = 200
 
 export function listUnidentifiedFiles(deps: Deps, input: { storageId?: string }): Promise<StorageScanFileRecord[]> {
-  return deps.storageScanFilesRepo.list({ status: 'unidentified', ...input, limit: UNIDENTIFIED_FILES_LIMIT })
+  return deps.unidentifiedFilesRepo.list({ status: 'unidentified', ...input, limit: UNIDENTIFIED_FILES_LIMIT })
 }
 
 /** The system's guesses for a file: a TMDB search for the title its name gives, ranked. */
@@ -67,7 +67,7 @@ export async function matchScanFile(
     createdAt: now,
     updatedAt: now,
   })
-  if (!(await deps.storageScanFilesRepo.resolve(id, { status: 'matched', match, updatedAt: now }))) {
+  if (!(await deps.unidentifiedFilesRepo.resolve(id, { status: 'matched', match, updatedAt: now }))) {
     throw new ResourceConflictError('The file was matched or skipped meanwhile.')
   }
   return { ...file, status: 'matched', match, updatedAt: now }
@@ -76,14 +76,14 @@ export async function matchScanFile(
 /** Skips a file: it leaves the workspace, and later scans do not offer it again. */
 export async function skipScanFile(deps: Deps, id: string, now = Date.now()): Promise<StorageScanFileRecord> {
   const file = await requireUnidentified(deps, id)
-  if (!(await deps.storageScanFilesRepo.resolve(id, { status: 'skipped', match: null, updatedAt: now }))) {
+  if (!(await deps.unidentifiedFilesRepo.resolve(id, { status: 'skipped', match: null, updatedAt: now }))) {
     throw new ResourceConflictError('The file was matched or skipped meanwhile.')
   }
   return { ...file, status: 'skipped', updatedAt: now }
 }
 
 async function requireUnidentified(deps: Deps, id: string): Promise<StorageScanFileRecord> {
-  const file = await deps.storageScanFilesRepo.get(id)
+  const file = await deps.unidentifiedFilesRepo.get(id)
   if (!file) throw new ResourceNotFoundError('File not found.')
   if (file.status !== 'unidentified') throw new ResourceConflictError('The file is no longer unidentified.')
   return file

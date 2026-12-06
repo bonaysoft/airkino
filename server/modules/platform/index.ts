@@ -1,9 +1,40 @@
-// The platform module: what every other module stands on. For now the site's settings and the
-// sealing of secrets; jobs, leases and the queue follow (ADR 0024).
-import type { SecretSealer, SiteSettings, SiteSettingsRepo } from './ports'
+// The platform module: what every other module stands on. The site's settings, the sealing of
+// secrets, jobs with the queue that wakes them, and leases (ADR 0024).
+import type { JobQueue, JobsRepo, Leases, SecretSealer, SiteSettings, SiteSettingsRepo } from './ports'
 
-export type { SecretSealer, SiteSettingRow, SiteSettings, SiteSettingsRepo } from './ports'
-export { createMemorySiteSettings, createMemorySiteSettingsRepo, plainSealer } from './testing'
+export type {
+  Job,
+  JobQueue,
+  JobsRepo,
+  Leases,
+  SecretSealer,
+  SiteSettingRow,
+  SiteSettings,
+  SiteSettingsRepo,
+} from './ports'
+export {
+  createMemoryJobQueue,
+  createMemoryJobsRepo,
+  createMemoryLeases,
+  createMemorySiteSettings,
+  createMemorySiteSettingsRepo,
+  plainSealer,
+} from './testing'
+export {
+  dispatchJob,
+  enqueueJob,
+  JOB_LEASE_MS,
+  JOB_MAX_ATTEMPTS,
+  JobDispatchError,
+  type JobHandler,
+  type JobHandlers,
+  type JobMessage,
+  type JobOutcome,
+  latestJob,
+  type NewJob,
+  recoverJobs,
+  runJob,
+} from './usecases/jobs'
 export {
   adoptSiteOrigin,
   type ConfiguredRuntime,
@@ -27,4 +58,7 @@ export interface Platform {
   siteSettings: SiteSettings
   siteSettingsRepo: SiteSettingsRepo
   secretSealer: SecretSealer
+  jobsRepo: JobsRepo
+  jobQueue: JobQueue
+  leases: Leases
 }

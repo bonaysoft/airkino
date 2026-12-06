@@ -39,7 +39,7 @@ async function signIn(name: string): Promise<Session> {
 
 /** Runs the queued connector syncs through the Worker's queue handler. */
 async function drainSyncs() {
-  const messages = sent.filter((message) => message.type === 'connector_sync')
+  const messages = sent.filter((message) => message.type === 'job')
   sent.length = 0
   for (const body of messages) {
     await worker.queue(

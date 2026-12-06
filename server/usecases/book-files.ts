@@ -84,7 +84,7 @@ export async function indexArchivedBookFile(deps: Deps, file: ArchivedFile, now 
 export async function backfillBookFiles(deps: Deps): Promise<{ indexed: number; failed: number }> {
   const counts = { indexed: 0, failed: 0 }
   if (await metadataCooldownUntil(deps, Date.now())) return counts
-  const release = await claimMetadataRead(deps.dispatchLanesRepo, 'backfill-book-files')
+  const release = await claimMetadataRead(deps.leases, 'backfill-book-files')
   if (!release) return counts
   try {
     const files = await deps.bookLibraryRepo.listUnindexedArchivedFiles(BACKFILL_LIMIT)

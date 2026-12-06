@@ -1,14 +1,14 @@
 import type { createDb } from '@server/db/client'
-import { storageScanFiles, storages } from '@server/db/schema'
-import type { StorageScanFileRecord, StorageScanFilesRepo } from '@server/usecases/ports'
+import { storages, unidentifiedFiles } from '@server/db/schema'
+import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '@server/usecases/ports'
 import type { StorageScanFileMatch, StorageScanFileMedia } from '@shared/types'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 
 type Db = ReturnType<typeof createDb>
 
-export function createStorageScanFilesRepo(db: Db): StorageScanFilesRepo {
+export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
   const liveStorage = and(
-    eq(storages.id, storageScanFiles.storageId),
+    eq(storages.id, unidentifiedFiles.storageId),
     isNull(storages.deletedAt),
     eq(storages.isEnabled, true),
   )
@@ -16,16 +16,18 @@ export function createStorageScanFilesRepo(db: Db): StorageScanFilesRepo {
   return {
     async record(record) {
       const [existing] = await db
-        .select({ status: storageScanFiles.status })
-        .from(storageScanFiles)
-        .where(and(eq(storageScanFiles.storageId, record.storageId), eq(storageScanFiles.objectKey, record.objectKey)))
+        .select({ status: unidentifiedFiles.status })
+        .from(unidentifiedFiles)
+        .where(
+          and(eq(unidentifiedFiles.storageId, record.storageId), eq(unidentifiedFiles.objectKey, record.objectKey)),
+        )
         .limit(1)
       if (existing && existing.status !== 'unidentified') return false
       await db
-        .insert(storageScanFiles)
+        .insert(unidentifiedFiles)
         .values(toRow(record))
         .onConflictDoUpdate({
-          target: [storageScanFiles.storageId, storageScanFiles.objectKey],
+          target: [unidentifiedFiles.storageId, unidentifiedFiles.objectKey],
           set: {
             scanId: record.scanId,
             path: record.path,
@@ -42,35 +44,35 @@ export function createStorageScanFilesRepo(db: Db): StorageScanFilesRepo {
             mediaJson: record.media ? JSON.stringify(record.media) : null,
             updatedAt: record.updatedAt,
           },
-          setWhere: eq(storageScanFiles.status, 'unidentified'),
+          setWhere: eq(unidentifiedFiles.status, 'unidentified'),
         })
       return true
     },
 
     async get(id) {
-      const [row] = await db.select().from(storageScanFiles).where(eq(storageScanFiles.id, id)).limit(1)
+      const [row] = await db.select().from(unidentifiedFiles).where(eq(unidentifiedFiles.id, id)).limit(1)
       return row ? toRecord(row) : null
     },
 
     async list(input) {
       const rows = await db
-        .select({ file: storageScanFiles })
-        .from(storageScanFiles)
+        .select({ file: unidentifiedFiles })
+        .from(unidentifiedFiles)
         .innerJoin(storages, liveStorage)
         .where(
           and(
-            eq(storageScanFiles.status, input.status),
-            input.storageId ? eq(storageScanFiles.storageId, input.storageId) : undefined,
+            eq(unidentifiedFiles.status, input.status),
+            input.storageId ? eq(unidentifiedFiles.storageId, input.storageId) : undefined,
           ),
         )
-        .orderBy(asc(storageScanFiles.createdAt), asc(storageScanFiles.id))
+        .orderBy(asc(unidentifiedFiles.createdAt), asc(unidentifiedFiles.id))
         .limit(input.limit)
       return rows.map((row) => toRecord(row.file))
     },
 
     async resolve(id, patch) {
       const rows = await db
-        .update(storageScanFiles)
+        .update(unidentifiedFiles)
         .set({
           status: patch.status,
           matchKind: patch.match?.kind ?? null,
@@ -79,14 +81,14 @@ export function createStorageScanFilesRepo(db: Db): StorageScanFilesRepo {
           matchEpisode: patch.match?.kind === 'tv' ? patch.match.episodeNumber : null,
           updatedAt: patch.updatedAt,
         })
-        .where(and(eq(storageScanFiles.id, id), eq(storageScanFiles.status, 'unidentified')))
-        .returning({ id: storageScanFiles.id })
+        .where(and(eq(unidentifiedFiles.id, id), eq(unidentifiedFiles.status, 'unidentified')))
+        .returning({ id: unidentifiedFiles.id })
       return rows.length > 0
     },
   }
 }
 
-function toRow(record: StorageScanFileRecord): typeof storageScanFiles.$inferInsert {
+function toRow(record: StorageScanFileRecord): typeof unidentifiedFiles.$inferInsert {
   return {
     id: record.id,
     scanId: record.scanId,
@@ -114,7 +116,7 @@ function toRow(record: StorageScanFileRecord): typeof storageScanFiles.$inferIns
   }
 }
 
-function toRecord(row: typeof storageScanFiles.$inferSelect): StorageScanFileRecord {
+function toRecord(row: typeof unidentifiedFiles.$inferSelect): StorageScanFileRecord {
   return {
     id: row.id,
     scanId: row.scanId,
@@ -141,7 +143,7 @@ function toRecord(row: typeof storageScanFiles.$inferSelect): StorageScanFileRec
   }
 }
 
-function toMatch(row: typeof storageScanFiles.$inferSelect): StorageScanFileMatch | null {
+function toMatch(row: typeof unidentifiedFiles.$inferSelect): StorageScanFileMatch | null {
   if (row.matchKind === null || row.matchTmdbId === null) return null
   if (row.matchKind === 'movie') return { kind: 'movie', tmdbId: row.matchTmdbId }
   return {

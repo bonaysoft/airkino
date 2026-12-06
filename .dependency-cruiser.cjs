@@ -67,7 +67,7 @@ module.exports = {
         'A module stands on the kernel, the shared domain and earlier modules; it never reaches back into the layers still being cut up.',
       severity: 'error',
       from: { path: '^server/modules/' },
-      to: { path: '^server/(usecases|adapters|http|background-task-actions)(/|\\.)|^server/(composition|app|worker)\\.ts$' },
+      to: { path: '^server/(usecases|adapters|http|background-task-actions|job-handlers)(/|\\.)|^server/(composition|app|worker)\\.ts$' },
     },
     {
       name: 'kernel-is-below-everything',
