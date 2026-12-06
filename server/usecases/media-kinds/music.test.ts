@@ -231,4 +231,55 @@ describe('music kind', () => {
     })
     expect(await musicKind.archiveSubject(failing.deps, download(ALBUM_KEY))).toMatchObject({ folder: 'Music/OKC' })
   })
+
+  it('names the folder though the catalog cannot keep the album, and keeps a known album MusicBrainz cannot complete', async () => {
+    const download = { id: 'd', resourceKind: 'release', resourceKey: ALBUM_KEY, spec: { title: 'OKC' } }
+    const { deps, described } = fakeDeps()
+    described.mockRejectedValueOnce(new Error('D1 down') as never)
+    expect(await musicKind.archiveSubject(deps, download as unknown as DownloadRecord)).toMatchObject({
+      folder: 'Music/Radiohead/OK Computer (1997)',
+    })
+
+    const degraded = fakeDeps(async () => album({ preferredRelease: null }))
+    degraded.known.set(ALBUM_KEY, {
+      itemId: 'item-1',
+      albumKey: ALBUM_KEY,
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      artistKey: `musicbrainz:artist:${ARTIST}`,
+      releaseYear: null,
+      coverUrl: null,
+      genres: [],
+      tracks: [],
+    })
+    expect(await musicKind.archiveSubject(degraded.deps, download as unknown as DownloadRecord)).toMatchObject({
+      folder: 'Music/Radiohead/OK Computer',
+    })
+    expect(degraded.described).not.toHaveBeenCalled()
+    await expect(locate(fakeDeps(async () => album({ preferredRelease: null })).deps, archived())).rejects.toThrow(
+      'Complete album details are unavailable.',
+    )
+  })
+
+  it('searches for an album by its artist and title, and names the items its keys hold', async () => {
+    const { deps } = fakeDeps()
+    const request = { mediaKey: ALBUM_KEY } as Parameters<typeof musicKind.searchPlan>[1]
+    expect(await musicKind.searchPlan(deps, request, {} as never)).toMatchObject({
+      display: { title: 'OK Computer', year: '1997', imageUrl: 'https://cover/250' },
+      target: { kind: 'music' },
+      inputs: [
+        { query: 'Radiohead OK Computer', searchType: 'audiosearch', categories: [3000, 3040] },
+        { query: 'Radiohead OK Computer', searchType: 'audiosearch' },
+      ],
+    })
+    expect(musicKind.itemKey(ALBUM_KEY)).toMatchObject({ type: 'MusicAlbum', externalId: GROUP })
+    expect(musicKind.itemKey(`musicbrainz:release:${GROUP}`)).toEqual({
+      type: 'MusicAlbum',
+      provider: 'musicbrainz-release',
+      externalId: GROUP,
+    })
+    expect(musicKind.itemKey(`musicbrainz:recording:${GROUP}`)).toMatchObject({ type: 'Audio', externalId: GROUP })
+    expect(musicKind.itemKey(`musicbrainz:artist:${ARTIST}`)).toMatchObject({ type: 'MusicArtist' })
+    expect(musicKind.itemKey('tmdb:movie:1')).toBeNull()
+  })
 })

@@ -4,7 +4,10 @@ import { type CatalogKey, episodeKey, movieKey, PROVIDERS, seriesKey } from '@se
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from '../deps'
+import { videoSearchPlan } from '../video-release-search'
 import { videoKind } from './video'
+
+vi.mock('../video-release-search', () => ({ videoSearchPlan: vi.fn() }))
 
 function archived(overrides: Partial<ArchivedFile>): ArchivedFile {
   return {
@@ -112,5 +115,107 @@ describe('video kind', () => {
     })
     expect(placed?.items.map((item) => item.key)).toEqual([seriesKey(37854)])
     expect(unlisted.airing).not.toHaveBeenCalled()
+  })
+
+  it('files a scanned file as the title its path names, with the codecs the scan read', async () => {
+    const { deps } = fakeDeps()
+    const guesses: Record<string, unknown> = {
+      'Movies/Fight Club (1999).mkv': { title: 'Fight Club', year: 1999, seasonNumber: null, episodeNumber: null },
+      'TV/Lost/S01E02.mkv': { title: 'Lost', year: null, seasonNumber: 1, episodeNumber: 2 },
+      'Movies/Unknown.mkv': { title: 'Nothing Like It', year: 2001, seasonNumber: null, episodeNumber: null },
+      'Movies/blank.mkv': { title: ' ', year: null, seasonNumber: null, episodeNumber: null },
+    }
+    const search = vi.fn(async (_source: unknown, title: string) =>
+      title === 'Fight Club'
+        ? [{ kind: 'movie', id: 550, title: 'Fight Club', originalTitle: 'Fight Club', releaseYear: '1999' }]
+        : title === 'Lost'
+          ? [{ kind: 'tv', id: 4607, title: 'Lost', originalTitle: 'Lost', releaseYear: '2004' }]
+          : [{ kind: 'movie', id: 1, title: 'Else', originalTitle: 'Else', releaseYear: '1980' }],
+    )
+    const scanning = {
+      ...deps,
+      scannedFiles: { read: (_type: string, path: string) => guesses[path] ?? null },
+      mediaProvider: { search },
+    } as unknown as Deps
+    const scan = (collectionType: 'movies' | 'tvshows', path: string, media: unknown = null) =>
+      videoKind.locate(scanning, { from: 'scan', collectionType, path, media: media as never })
+
+    expect(
+      await scan('movies', 'Movies/Fight Club (1999).mkv', {
+        videoCodec: 'hevc',
+        audioCodec: 'eac3',
+        audioChannels: 6,
+      }),
+    ).toEqual({
+      collection: 'movies',
+      items: [{ key: movieKey(550) }],
+      mediaInfo: { videoCodec: 'hevc', audioCodec: 'eac3', channels: 6 },
+    })
+    expect(
+      await scan('tvshows', 'TV/Lost/S01E02.mkv', { videoCodec: null, audioCodec: null, audioChannels: null }),
+    ).toMatchObject({
+      collection: 'tvshows',
+      items: [{ key: seriesKey(4607) }, { key: season(4607, 1) }, { key: episodeKey(4607, 1, 2) }],
+      mediaInfo: undefined,
+    })
+    expect(await scan('movies', 'Movies/Unknown.mkv')).toBeNull()
+    expect(await scan('movies', 'Movies/blank.mkv')).toBeNull()
+    expect(await scan('movies', 'Movies/unread.mkv')).toBeNull()
+  })
+
+  it('names an episode TMDB does not list by its number', async () => {
+    const { deps } = fakeDeps()
+    const reading = {
+      ...deps,
+      libraryCatalog: { knows: async (key: CatalogKey) => key.type !== 'Episode' },
+      mediaProvider: { season: async () => ({ episodes: [] }) },
+    } as unknown as Deps
+    const placed = await videoKind.locate(reading, {
+      from: 'match',
+      path: 'x.mkv',
+      match: { kind: 'tv', tmdbId: 4607, seasonNumber: 1, episodeNumber: 9 } as never,
+    })
+    expect(placed?.items.at(-1)).toEqual({
+      key: episodeKey(4607, 1, 9),
+      indexNumber: 9,
+      parentIndexNumber: 1,
+      card: { title: 'Episode 9' },
+    })
+  })
+
+  it('searches for a film or an episode of a series, and names the items its keys hold', async () => {
+    const { deps } = fakeDeps()
+    const plan = {
+      summary: { title: 'Lost', releaseYear: '2004', posterUrl: null },
+      target: { kind: 'tv' },
+      inputs: [{ query: 'Lost', searchType: 'tvsearch' }],
+    }
+    vi.mocked(videoSearchPlan).mockResolvedValue(plan as never)
+    const request = (mediaKey: string, seasonNumber: number | null = null) => ({ mediaKey, seasonNumber })
+    expect(await videoKind.searchPlan(deps, request('tmdb:tv:4607', 2), { episode: { number: 3 } } as never)).toEqual({
+      display: { title: 'Lost', year: '2004', imageUrl: null },
+      mediaKind: 'video',
+      target: plan.target,
+      inputs: plan.inputs,
+      unreleased: false,
+    })
+    expect(videoSearchPlan).toHaveBeenLastCalledWith(
+      deps,
+      { kind: 'tv', tmdbId: 4607 },
+      { seasonNumber: 2, episodeNumber: 3, episodeCount: null },
+    )
+    vi.mocked(videoSearchPlan).mockResolvedValue({
+      ...plan,
+      summary: { ...plan.summary, releaseYear: '2999' },
+    } as never)
+    expect(await videoKind.searchPlan(deps, request('tmdb:movie:550'), {} as never)).toMatchObject({ unreleased: true })
+    expect(videoSearchPlan).toHaveBeenLastCalledWith(deps, { kind: 'movie', tmdbId: 550 }, {})
+    await expect(videoKind.searchPlan(deps, request('openlibrary:work:OL1W'), {} as never)).rejects.toThrow(
+      'Not a film or series key.',
+    )
+
+    expect(videoKind.itemKey('tmdb:movie:550')).toEqual(movieKey(550))
+    expect(videoKind.itemKey('tmdb:tv:4607')).toEqual(seriesKey(4607))
+    expect(videoKind.itemKey('openlibrary:work:OL1W')).toBeNull()
   })
 })

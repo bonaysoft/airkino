@@ -167,6 +167,39 @@ describe('book index', () => {
     expect(await bookKind.archiveSubject(deps, download(null, 'tmdb:movie:1'))).toBeNull()
   })
 
+  it('searches for the asked-for format, and names its folder though the catalog cannot keep the book', async () => {
+    const { deps } = fakeDeps()
+    const request = { mediaKey: BOOK_KEY } as Parameters<typeof bookKind.searchPlan>[1]
+    const ebook = await bookKind.searchPlan(deps, request, { bookFormat: 'ebook' })
+    expect(ebook).toMatchObject({
+      display: { title: 'The Three-Body Problem', year: '2008', imageUrl: 'https://covers/1.jpg' },
+      target: { kind: 'book', bookFormat: 'ebook' },
+      inputs: [
+        { query: 'The Three-Body Problem Liu Cixin', searchType: 'booksearch', categories: [7000, 7020] },
+        { query: 'The Three-Body Problem Liu Cixin', searchType: 'booksearch' },
+      ],
+    })
+    const audiobook = await bookKind.searchPlan(deps, request, { bookFormat: 'audiobook' })
+    expect(audiobook).toMatchObject({
+      target: { kind: 'book', bookFormat: 'audiobook' },
+      inputs: [
+        { query: 'The Three-Body Problem Liu Cixin', searchType: 'search', categories: [3030] },
+        { query: 'The Three-Body Problem Liu Cixin audiobook', searchType: 'search' },
+      ],
+    })
+    expect(bookKind.itemKey(BOOK_KEY)).toMatchObject({ type: 'Book' })
+    expect(bookKind.itemKey(BOOK_KEY, 'audiobook')).toMatchObject({ type: 'AudioBook' })
+
+    const failing = {
+      ...deps,
+      libraryCatalog: { describe: async () => Promise.reject(new Error('D1 down')) },
+    } as unknown as Deps
+    const download = { id: 'd', resourceKey: BOOK_KEY, spec: { title: 'Three Body', category: null } }
+    await expect(bookKind.archiveSubject(failing, download as unknown as DownloadRecord)).resolves.toMatchObject({
+      folder: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)',
+    })
+  })
+
   it('keeps the reading card of a book filed by its ISBN, read once', async () => {
     const mediaKey = 'isbn:book:9787536692930'
     const { deps, file } = fakeDeps()
