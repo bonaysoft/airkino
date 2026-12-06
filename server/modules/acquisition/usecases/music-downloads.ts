@@ -1,8 +1,6 @@
-import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { SongRecord } from '@server/modules/library'
-import { buildMusicFileTags, type MusicFileTags } from '@server/music-tags'
-import { readMusicDownloadKey, signMusicDownloadKey } from '@server/security/music-download-address'
 import {
   buildMusicDownloadFilename,
   buildMusicDownloadSubdirectory,
@@ -12,6 +10,7 @@ import {
 import { isDownloadFinished } from '@shared/downloads'
 import type { MusicDownloadQuality } from '@shared/types'
 import { newDownloadRecord } from '../domain/download'
+import { buildMusicFileTags, type MusicFileTags } from '../music-tags'
 import {
   type DownloadRecord,
   MusicResourceUnavailableError,
@@ -21,6 +20,7 @@ import {
 import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
 import { pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
+import { readMusicDownloadKey, signMusicDownloadKey } from './music-download-address'
 import { musicPlatformCanDownload } from './music-platforms'
 import { type OpenMusicSource, openPlatformMusicSource, recordMusicSourceAnswer } from './music-sources'
 

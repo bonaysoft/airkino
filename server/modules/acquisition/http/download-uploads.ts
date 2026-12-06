@@ -1,12 +1,12 @@
 import { IdempotencyConflictError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
+import type { Context, Hono } from 'hono'
+import { z } from 'zod'
 import {
   InvalidDownloadUploadTokenError,
   UploadTokenScopeMismatchError,
   verifyDownloadUploadToken,
-} from '@server/security/download-upload-token'
-import type { Context, Hono } from 'hono'
-import { z } from 'zod'
+} from '../usecases/download-upload-token'
 import {
   cancelDownloadUpload,
   completeDownloadUpload,

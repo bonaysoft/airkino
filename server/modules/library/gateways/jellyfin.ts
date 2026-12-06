@@ -1,4 +1,3 @@
-import { FETCHED_SUBTITLE_STORAGE_ID } from '@server/domain/subtitle-search'
 import {
   type Identity,
   type MediaServerUser,
@@ -14,6 +13,7 @@ import type {
   StorageProvider,
   StorageRegistry,
 } from '@tftt/airfin-core'
+import { FETCHED_SUBTITLE_STORAGE_ID } from '../domain/subtitle-search'
 import type { LibraryDeps } from '../usecases/deps'
 import { storedFilePlayback } from '../usecases/library-files'
 

@@ -1,8 +1,8 @@
-import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import { memorySongAvailability, memorySongs } from '@server/test-support/memory-music'
-import type { MusicSourceRecord, MusicTrackAvailabilityCheckResult } from '@server/usecases/ports'
 import { describe, expect, it, vi } from 'vitest'
+import type { MusicSourceRecord, MusicTrackAvailabilityCheckResult } from '../ports'
 import type { Deps } from './deps'
 import {
   checkMusicSourceHealth,

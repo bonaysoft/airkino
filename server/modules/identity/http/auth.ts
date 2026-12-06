@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { readConfig } from '@server/config'
 import { problem } from '@server/kernel/http'
+import { assertWithinLimit } from '@server/modules/platform'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { MIN_PASSWORD_LENGTH } from '../domain/credentials'
@@ -16,6 +17,13 @@ const choosePasswordSchema = z.object({ password }).strict()
 
 /** Account routes under /auth: Airkino's own (session, setup, first password) and Better Auth's. */
 export const authRoutes = new Hono<IdentityEnv>()
+
+// Community counts members, administrator included (ADR 0010): adding one past the limit needs Pro.
+// Registered ahead of Better Auth's routes, so the limit is checked before the account is created.
+authRoutes.post('/auth/admin/create-user', async (c, next) => {
+  await assertWithinLimit(c.get('deps'), 'members', c.get('deps').editionUsage)
+  await next()
+})
 
 authRoutes.get('/auth/session', async (c) => {
   c.header('Cache-Control', 'private, no-store')

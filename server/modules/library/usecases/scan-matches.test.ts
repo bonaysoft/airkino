@@ -1,19 +1,12 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import {
-  episodeKey,
-  type FilePlacement,
-  movieKey,
-  PROVIDERS,
-  type StoredObject,
-  seriesKey,
-} from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import type { Deps } from '@server/usecases/deps'
-import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '@server/usecases/ports'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
+import { episodeKey, movieKey, PROVIDERS, seriesKey } from '../domain/item-keys'
+import type { FilePlacement, StorageScanFileRecord, StoredObject, UnidentifiedFilesRepo } from '../ports'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from './scan-matches'
 
 function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFileRecord {

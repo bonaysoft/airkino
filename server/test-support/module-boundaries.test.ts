@@ -29,12 +29,16 @@ async function violations() {
 describe('module boundaries (ADR 0024)', () => {
   it('fails each way of going around a module, and nothing else', async () => {
     expect((await violations()).sort()).toEqual([
+      'discovery-keeps-no-tables: server/modules/discovery/http/reads-table.ts → server/db/schema.ts',
+      'drizzle-only-in-repos: server/modules/discovery/http/reads-table.ts → server/db/schema.ts',
       'module-platform-depends-only-on-earlier-modules: server/modules/platform/usecases/depends-on-later-module.ts → server/modules/identity/index.ts',
       'module-usecases-no-infrastructure: server/modules/identity/usecases/reaches-repo.ts → server/modules/identity/repos/members.ts',
-      'module-wiring-only-from-composition: server/usecases/reaches-wiring.ts → server/modules/identity/wiring.ts',
+      'module-wiring-only-from-composition: server/job-handlers.ts → server/modules/identity/wiring.ts',
       'modules-meet-only-through-index: server/modules/identity/usecases/bypasses-index.ts → server/modules/platform/usecases/settings.ts',
-      'modules-not-into-legacy-layers: server/modules/identity/usecases/reaches-legacy-layer.ts → server/usecases/uses-module-index.ts',
-      'modules-only-through-index: server/usecases/reaches-into-module.ts → server/modules/identity/usecases/members.ts',
+      'modules-not-into-entry: server/modules/identity/usecases/reaches-entry.ts → server/app.ts',
+      'modules-only-through-index: server/worker.ts → server/modules/identity/usecases/members.ts',
+      'nothing-outside-modules-is-imported: server/app.ts → server/helpers/leaf.ts',
+      'server-code-in-modules: server/helpers/outside.ts → server/modules/identity/index.ts',
     ])
   })
 })

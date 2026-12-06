@@ -1,7 +1,8 @@
 import type { Env } from '@server/env'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import type { DownloaderRecord, DownloadRecord } from '@server/usecases/ports'
 import { describe, expect, it, vi } from 'vitest'
+import type { DownloadRecord } from '../domain/download'
+import type { DownloaderRecord } from '../ports'
 import type { Deps } from './deps'
 import {
   NoDownloaderOnlineError,

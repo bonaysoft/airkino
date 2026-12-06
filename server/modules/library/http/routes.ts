@@ -6,6 +6,7 @@ import { registerCollectionRoutes } from './collections'
 import type { LibraryEnv } from './env'
 import { registerLibraryRoutes } from './library'
 import { registerMediaFileRoutes, registerPublicPlayRoutes } from './media-files'
+import { registerMemberMetadataRoutes, registerMetadataRoutes } from './metadata'
 import { registerMusicLibraryRoutes } from './music-library'
 import { registerPlaybackRoutes } from './playback'
 import { registerPlaylistRoutes } from './playlists'
@@ -26,3 +27,5 @@ export const playlistRoutes = routesOf(registerPlaylistRoutes)
 export const subtitleRoutes = routesOf(registerSubtitleRoutes)
 export const mediaFileRoutes = routesOf(registerMediaFileRoutes)
 export const playbackRoutes = routesOf(registerPlaybackRoutes)
+export const metadataSettingRoutes = routesOf(registerMetadataRoutes)
+export const memberMetadataRoutes = routesOf(registerMemberMetadataRoutes)

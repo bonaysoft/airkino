@@ -11,10 +11,10 @@ import {
   startClaim,
   syncLicense,
 } from '@server/modules/platform'
-import type { DownloaderRecord } from '@server/usecases/ports'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
 import type { HostedAttachment } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
+import type { DownloaderRecord } from '../ports'
 import type { Deps } from './deps'
 import { hostedDownloads } from './downloaders'
 

@@ -1,10 +1,9 @@
-import type { Viewer } from '@server/domain/availability'
 import type { Env } from '@server/env'
 import { isAdministrator, problem, type RequestEnv } from '@server/kernel/http'
 import { archivedFileError, respondWithArchivedFile } from '@server/modules/storage'
-import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
+import type { Viewer } from '../domain/availability'
 import {
   type DownloadStream,
   DownloadStreamError,
@@ -12,6 +11,7 @@ import {
   openDownloadStream,
   storeStreamPiece,
 } from '../usecases/download-streams'
+import { UploadTokenScopeMismatchError } from '../usecases/download-upload-token'
 import { authenticateUploadToken } from './download-uploads'
 import type { AcquisitionEnv } from './env'
 

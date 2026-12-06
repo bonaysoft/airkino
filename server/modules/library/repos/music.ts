@@ -2,12 +2,12 @@
 // (MusicAlbum) under the album's artist (MusicArtist). An album's Audio items are every track its
 // release lists, held or not.
 import { jfMediaFiles, jfMediaItems, jfUserPlayback, storages } from '@server/db/schema'
-import type { AlbumTrack } from '@server/domain/music-file'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { PROVIDERS } from '../domain/item-keys'
+import type { AlbumTrack } from '../domain/music-file'
 import type { FileMediaInfo, MusicLibraryAlbumRecord, MusicLibraryRepo, MusicLibraryTrackRow } from '../ports'
 import { chunks, type Db, externalIdOf, itemsByExternalIds, liveItem } from './jf'
 

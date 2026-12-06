@@ -5,28 +5,28 @@ import {
   recoverDownloadReconciliations,
   rerouteQueuedDownloads,
 } from '@server/modules/acquisition'
+import { refreshLibraryMetadata } from '@server/modules/library'
 import { deliverDueNotifications } from '@server/modules/notifications'
-import { createDeps, storageCredentialsSecret } from './composition'
+import type { BackgroundTaskMode, BackgroundTaskStep } from '@server/modules/platform'
+import { checkInstanceHealth, fulfilDueRequests } from '@server/modules/requests'
+import {
+  checkSubscriptions,
+  matchMusicTracks,
+  syncDueImportLists,
+  syncEnabledConnectors,
+} from '@server/modules/subscriptions'
+import { type AppDeps, createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { purgeRemovedMembers } from './modules/identity'
 import { backfillLibraryFiles, backfillMusicArtwork, reconcileCollections, searchSubtitles } from './modules/library'
 import { recoverJobs, syncLicense } from './modules/platform'
 import { refreshZpanSessions } from './modules/storage'
 import type { TraceContext } from './observability/trace'
-import type { BackgroundTaskMode, BackgroundTaskStep } from './usecases/background-tasks'
-import { syncEnabledConnectors } from './usecases/connectors'
-import type { Deps } from './usecases/deps'
-import { syncDueImportLists } from './usecases/import-lists'
-import { refreshLibraryMetadata } from './usecases/metadata'
-import { matchMusicTracks } from './usecases/music-matching'
-import { checkInstanceHealth } from './usecases/notifications'
-import { fulfilDueRequests } from './usecases/request-fulfilment'
-import { checkSubscriptions } from './usecases/subscription-check'
 
 /** How long a finished run stays in Admin › Background tasks and can be read back by its id. */
 const JOB_HISTORY_MS = 14 * 24 * 60 * 60 * 1000
 
-type ActionContext = { deps: Deps; env: Env; storageSecret: () => string; mode: BackgroundTaskMode }
+type ActionContext = { deps: AppDeps; env: Env; storageSecret: () => string; mode: BackgroundTaskMode }
 
 const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<unknown>> = {
   'probe-indexers': ({ deps }) => probeEnabledIndexers(deps),

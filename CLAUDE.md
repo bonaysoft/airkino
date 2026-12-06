@@ -3,54 +3,65 @@
 Media discovery SPA that saves remote resources into downloaders. Hono API on
 Cloudflare Workers (serving the React SPA as static assets) + D1.
 
-## Architecture (clean architecture; the `hono-cf-clean-arch` skill is the full spec)
+## Architecture (the `hono-cf-clean-arch` skill is the full spec)
 
-The server is layered; dependencies point inward and are enforced by
-`.dependency-cruiser.cjs` (`pnpm lint:arch`). It is being cut into modules
-([ADR 0024](docs/adr/0024-one-catalog-and-modules.md)); the layers below hold what has not
-moved yet:
+The server is cut into modules ([ADR 0024](docs/adr/0024-one-catalog-and-modules.md)),
+enforced by `.dependency-cruiser.cjs` (`pnpm lint:arch`). Each `server/modules/<module>/`
+holds its own `domain/` (pure rules), `usecases/` (over its `ports.ts`, taking `deps`
+first, typed in `usecases/deps.ts`), `repos/` (the only place drizzle and the schema are
+touched), `gateways/` and `providers/` (the only place `fetch` is called) and `http/`
+(Hono routes and zod validation, mounted as sub-apps from `http/routes.ts`).
 
-- `server/domain/` — pure business rules, zero outward imports.
-- `server/usecases/` — application operations over `ports.ts`; takes `deps` first.
-- `server/adapters/` — port implementations: `repos/` (with a module's `repos/`, the only
-  place drizzle/the schema are touched), `providers/` + `gateways/` (with a module's, the only place `fetch` is called).
-- `server/http/` — Hono routes (split by resource), zod validation, error mapping.
-- `server/modules/<module>/` — one module of ADR 0024, with its own `domain/`, `usecases/`,
-  `ports.ts`, `repos/`, `gateways/`, `providers/` and `http/`. Everything outside it, another module included, imports
-  only its `index.ts` (`composition.ts` also imports its `wiring.ts`, which builds it over D1
-  and is kept out of `index.ts` so that a use case importing a module does not load drizzle), and a module imports only the modules before it in `MODULES`
-  (`.dependency-cruiser.cjs`). `platform` holds the site's settings and `identity` accounts,
-  members, app passwords and each member's settings. `metadata` holds the outside sources of
-  Admin › Metadata (`metadata_sources`), AirMeta and the providers read through them,
-  `storage` the storages, their ZPan authorization and opening a stored or archived file,
-  `acquisition` the indexers, music sources, downloaders and their nodes, downloads and their
-  uploads, `library` the one catalog, the files filed in it, the storage scans that find them,
-  each member's marks, play state, lists of songs, playlists, subtitles and book places and
-  annotations, and the built-in Jellyfin server's sign-in and storages, `requests` the
-  requests, each read with the item it asks for, `subscriptions` a member's subscriptions to
-  followed artists, authors and series, outside lists, synced playlists and connected accounts,
-  the works each has handled, and the connectors, and `notifications` the channels, the event
-  matrix and the deliveries. A module that needs a later one declares a port that
-  `composition.ts` fills from it, as acquisition's `downloadRequests` and `downloadEvents` are
-  filled from the requests (`usecases/fulfilment-ports.ts`) and the library's `itemKeepers` and
-  `unfiledUploads` from the subscriptions and acquisition. A page that shows a module's data
-  beside a later one's, such as a list of songs with the playlist it syncs and each song's
-  request, merges them above both, in `usecases/composed-pages.ts` until discovery is a module.
-  The use cases and routes of requests and subscriptions stay in `usecases/` and `http/` until
-  editions is a module; one loop,
-  `usecases/subscription-check.ts`, checks every subscription over the sources of
-  `usecases/subscription-sources.ts`.
-- `server/kernel/` — errors, HTTP helpers and health-check streaks every module and layer stands on.
-- `server/composition.ts` — `createDeps(env)`, the only place adapters and modules are constructed.
-- `server/worker.ts` — the Workers entry (fetch + scheduled).
-- `shared/` — the API contract (DTOs + pure helpers), imported by both halves.
-- `src/` — the React SPA; not governed by the server layers (see the skill's
-  lightweight frontend rules). `src/lib/api/` mirrors `server/http/`.
+Modules come in the order of `MODULES` in `.dependency-cruiser.cjs`, and a module imports
+only those before it, through their `index.ts`:
 
-Path aliases: `@/` → `src/`, `@server/` → `server/`, `@shared/` → `shared/`. The two
-halves meet only through `@shared`; both cross-import directions are forbidden by
-dependency-cruiser. Use `@server/` for cross-directory server imports, `./` for
-same-directory siblings.
+- `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, edition
+  and license, background tasks and the live connection.
+- `identity` — accounts, members, app passwords and each member's settings.
+- `notifications` — the channels, the event matrix and the deliveries.
+- `metadata` — the outside sources of Admin › Metadata (`metadata_sources`), AirMeta and
+  the providers read through them, and the public pages read from them (books, authors,
+  artists, charts, sign-in backdrops).
+- `storage` — the storages, their ZPan authorization and opening a stored or archived file.
+- `library` — the one catalog, the files filed in it, storage scans, each member's marks,
+  play state, song lists, playlists, subtitles, book places and annotations, metadata
+  refresh and preferences, and the built-in Jellyfin server's sign-in and storages.
+- `acquisition` — indexers, music sources and platforms, downloaders and their nodes,
+  downloads and their uploads.
+- `requests` — the requests with their fulfilment and quotas, the members page that shows
+  them, the media kinds assembled from each module's face, and the live events of downloads,
+  requests and jobs.
+- `subscriptions` — followed artists, authors and series, outside lists, synced playlists,
+  connected accounts and connectors, and the one subscription check.
+- `discovery` — the home page, charts, search, the calendar, a work's pages, Stremio's
+  catalogue and streams, and what counts against Community's limits. It composes the modules
+  before it, keeps no table, and no module imports it.
+
+A module that needs a later one declares a port that `composition.ts` fills from it:
+acquisition's `downloadRequests` and `downloadEvents` from the requests, the library's
+`itemKeepers` and `unfiledUploads` from the subscriptions and acquisition, platform's
+`hostedDownloads` and `downloaderRouting` from acquisition, and `editionUsage`, which
+platform, identity and notifications read, from discovery. A page that shows one module's
+data beside a later one's is composed in the later module, usually discovery.
+
+Outside the modules, `server/` holds only what `OUTSIDE_MODULES` names:
+
+- `kernel/` — errors, HTTP helpers, the request protocol and health-check streaks, and in
+  `kernel/domain/` the pure rules several modules share.
+- `db/` — the schema and client; `observability/` — tracing; `env.ts`, `config.ts`.
+- The Workers entry: `composition.ts` (`createDeps(env)`, which builds each module over D1
+  through its `wiring.ts`, the only file besides the API tests allowed to import a
+  `wiring.ts`, so that importing a module's `index.ts` does not load drizzle), `app.ts`
+  (mounts each module's routes, public ones before the auth middleware), `worker.ts` (fetch,
+  scheduled, queues), `job-handlers.ts` and `background-task-actions.ts`, `durable-objects/`,
+  `jellyfin.ts` (the airfin-core server, mounted from `worker.ts`), and `openapi/` (the
+  document of the whole API).
+
+`shared/` is the API contract (DTOs and pure helpers) imported by both halves; `src/` is
+the React SPA, not governed by the server layers (see the skill's lightweight frontend
+rules), and `src/lib/api/` mirrors the server's routes. Path aliases: `@/` → `src/`,
+`@server/` → `server/`, `@shared/` → `shared/`. The two halves meet only through
+`@shared`. Use `@server/` to reach another module or the kernel, `./` within a module.
 
 ## API cost
 

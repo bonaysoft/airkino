@@ -2,8 +2,15 @@
 // secrets, jobs with the queue that wakes them, leases, and the edition with the license synced
 // from the cloud (ADR 0024). What the edition counts and the hosted downloader a sync provisions
 // belong to later modules, so their callers pass them in.
-import type { JobQueue, JobsRepo, Leases, SecretSealer, SiteSettings, SiteSettingsRepo } from './ports'
 
+export {
+  ConnectorCredentialsUnreadableError,
+  decryptConnectorPayload,
+  encryptConnectorPayload,
+  validateConnectorCredentialsSecret,
+} from './domain/connector-credentials'
+export type { PlatformRouteDeps } from './http/env'
+export { backgroundTaskRoutes, instanceSettingsRoutes, licenseRoutes, liveRoutes } from './http/routes'
 export {
   type Cloud,
   type CloudClaim,
@@ -12,6 +19,7 @@ export {
   type CloudSync,
   CloudUnauthorizedError,
   CloudUnavailableError,
+  type DownloaderRouting,
   type EditionUsage,
   type HostedAttach,
   type HostedDownloads,
@@ -24,7 +32,11 @@ export {
   type JobQueue,
   type JobsRepo,
   type Leases,
+  LIVE_HUB_NAME,
   type Licensing,
+  type LiveAudience,
+  type LiveEventsGateway,
+  type Platform,
   type SecretSealer,
   type SiteSettingRow,
   type SiteSettings,
@@ -38,6 +50,13 @@ export {
   createMemorySiteSettingsRepo,
   plainSealer,
 } from './testing'
+export {
+  type BackgroundTaskMode,
+  type BackgroundTaskStep,
+  backgroundTaskHandler,
+  FREQUENT_CRON,
+  runCronTasks,
+} from './usecases/background-tasks'
 export {
   assertProFeature,
   assertWithinLimit,
@@ -80,13 +99,3 @@ export {
 } from './usecases/runtime'
 export { createSecretSealer } from './usecases/secret-sealer'
 export { createSiteSettings } from './usecases/site-settings'
-
-/** What the platform module gives the rest of the server. */
-export interface Platform {
-  siteSettings: SiteSettings
-  siteSettingsRepo: SiteSettingsRepo
-  secretSealer: SecretSealer
-  jobsRepo: JobsRepo
-  jobQueue: JobQueue
-  leases: Leases
-}

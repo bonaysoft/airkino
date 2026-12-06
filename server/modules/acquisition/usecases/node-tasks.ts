@@ -1,5 +1,4 @@
-import { downloadEpisodes, isStreamableNow, type TorrentFile } from '@server/domain/availability'
-import { readEpisode } from '@server/domain/media-file'
+import { readEpisode } from '@server/kernel/domain/media-file'
 import { titleCards } from '@server/modules/library'
 import {
   DOWNLOAD_TASK_GROUP_STATUSES,
@@ -15,6 +14,7 @@ import type {
   AdminDownloadTaskWatch,
   MediaSearchItem,
 } from '@shared/types'
+import { downloadEpisodes, isStreamableNow, type TorrentFile } from '../domain/availability'
 import type {
   AdminDownloadFilter,
   DownloadRecord,

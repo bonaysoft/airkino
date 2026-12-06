@@ -199,7 +199,8 @@ function productionProfiles(): Set<'api' | 'unit' | 'web' | 'e2e'> {
   const profiles = new Set<'api' | 'unit' | 'web' | 'e2e'>()
   const unclassified: string[] = []
   for (const path of changed) {
-    if (/\.(?:test|spec)\.tsx?$/.test(path)) continue
+    // Tests verify themselves, and a declaration file has nothing to run.
+    if (/\.(?:test|spec)\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue
     if (path.startsWith('migrations/') && path.endsWith('.sql')) profiles.add('api')
     else if (path.startsWith('e2e/') && /\.tsx?$/.test(path)) profiles.add('e2e')
     else if (path.startsWith('src/') && /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path)) profiles.add('web')
@@ -217,12 +218,10 @@ function productionProfiles(): Set<'api' | 'unit' | 'web' | 'e2e'> {
 function isUnitSource(path: string) {
   return (
     path === 'server/config.ts' ||
-    path.startsWith('server/domain/') ||
-    (path.startsWith('server/usecases/') && !['server/usecases/deps.ts', 'server/usecases/ports.ts'].includes(path)) ||
-    path.startsWith('server/adapters/gateways/') ||
-    path.startsWith('server/adapters/providers/') ||
-    /^server\/modules\/[^/]+\/(domain|usecases|gateways|providers)\//.test(path) ||
-    ['server/http/openapi.ts', 'server/http/protocol.ts'].includes(path)
+    path.startsWith('server/kernel/domain/') ||
+    ['server/kernel/errors.ts', 'server/kernel/protocol.ts', 'server/openapi/openapi.ts'].includes(path) ||
+    (/^server\/modules\/[^/]+\/(domain|usecases|gateways|providers)\//.test(path) &&
+      !/\/usecases\/deps\.ts$/.test(path))
   )
 }
 

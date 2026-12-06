@@ -1,6 +1,5 @@
 /**
- * Architecture enforcement for the hono-cf-clean-arch layout.
- * Copy to repo root as `.dependency-cruiser.cjs`.
+ * Architecture enforcement for the server's modules (ADR 0024).
  *
  *   pnpm add -D dependency-cruiser
  *   package.json: "lint:arch": "depcruise server/ shared/ --config .dependency-cruiser.cjs"
@@ -29,6 +28,29 @@ const MODULES = [
   'discovery',
 ]
 
+/**
+ * What may live in server/ outside a module, named one by one: the kernel every module stands on,
+ * the database schema, the runtime's environment and configuration, tracing, and the Workers entry
+ * (the composition, the app that mounts each module's routes, the worker, its jobs and Durable
+ * Objects, the Jellyfin server it mounts, and the OpenAPI document of the whole API). Tests and
+ * their helpers are exempt. Everything else is business code and belongs to a module.
+ */
+const OUTSIDE_MODULES = [
+  '^server/kernel/',
+  '^server/db/',
+  '^server/observability/',
+  '^server/durable-objects/',
+  '^server/openapi/',
+  '^server/api-tests/',
+  '^server/test-support/',
+  '^server/(env|config|composition|app|worker|job-handlers|background-task-actions|jellyfin|jellyfin-web-notice)\\.ts$',
+  '^server/worker-configuration\\.d\\.ts$',
+]
+
+/** The Workers entry: what assembles the modules and mounts them. No module imports it. */
+const ENTRY =
+  '^server/(composition|app|worker|job-handlers|background-task-actions|jellyfin|jellyfin-web-notice)\\.ts$|^server/(durable-objects|openapi|api-tests|test-support)/'
+
 /** One rule per module: it may not import itself-or-later modules' siblings. */
 const moduleDirectionRules = MODULES.slice(0, -1).map((name, index) => ({
   name: `module-${name}-depends-only-on-earlier-modules`,
@@ -43,7 +65,7 @@ module.exports = {
   forbidden: [
     {
       name: 'modules-only-through-index',
-      comment: 'Code outside a module reaches it only through its index.ts (wiring.ts has its own rule).',
+      comment: 'The entry reaches a module only through its index.ts (wiring.ts has its own rule).',
       severity: 'error',
       from: { pathNot: '^server/modules/' },
       to: { path: '^server/modules/[^/]+/', pathNot: '^server/modules/[^/]+/(index|wiring)\\.ts$' },
@@ -65,26 +87,54 @@ module.exports = {
     },
     ...moduleDirectionRules,
     {
-      name: 'modules-not-into-legacy-layers',
+      name: 'server-code-in-modules',
       comment:
-        'A module stands on the kernel, the shared domain and earlier modules; it never reaches back into the layers still being cut up.',
+        'Business code lives in a module (ADR 0024). Outside the modules, server/ holds only what OUTSIDE_MODULES names.',
+      severity: 'error',
+      from: { path: '^server/', pathNot: ['^server/modules/', ...OUTSIDE_MODULES] },
+      to: {},
+    },
+    {
+      name: 'nothing-outside-modules-is-imported',
+      comment: 'A file in server/ outside the modules and OUTSIDE_MODULES is business code out of place, even when it imports nothing.',
+      severity: 'error',
+      from: {},
+      to: { path: '^server/', pathNot: ['^server/modules/', ...OUTSIDE_MODULES] },
+    },
+    {
+      name: 'modules-not-into-entry',
+      comment: 'A module stands on the kernel and earlier modules; it never reaches the entry that assembles and mounts it.',
       severity: 'error',
       from: { path: '^server/modules/' },
-      to: { path: '^server/(usecases|adapters|http|background-task-actions|job-handlers)(/|\\.)|^server/(composition|app|worker)\\.ts$' },
+      to: { path: ENTRY },
+    },
+    {
+      name: 'discovery-keeps-no-tables',
+      comment: 'discovery composes the modules before it and keeps nothing of its own: no repos, no schema, no drizzle.',
+      severity: 'error',
+      from: { path: '^server/modules/discovery/' },
+      to: { path: '^server/db/|^server/modules/discovery/repos/|node_modules/drizzle-orm' },
     },
     {
       name: 'kernel-is-below-everything',
-      comment: 'kernel/ is what every module and layer stands on; it imports only itself, domain/ and shared/.',
+      comment: 'kernel/ is what every module stands on; it imports only itself, the environment, tracing and shared/.',
       severity: 'error',
       from: { path: '^server/kernel/' },
-      to: { path: '^server/', pathNot: '^server/(kernel|domain)/|^server/(env|config)\\.ts$|^server/observability/' },
+      to: { path: '^server/', pathNot: '^server/kernel/|^server/(env|config)\\.ts$|^server/observability/' },
+    },
+    {
+      name: 'kernel-domain-stays-pure',
+      comment: 'kernel/domain/ holds the pure rules several modules share; it imports only itself and shared/.',
+      severity: 'error',
+      from: { path: '^server/kernel/domain/' },
+      to: { pathNot: '^server/kernel/domain/|^shared' },
     },
     {
       name: 'module-domain-stays-pure',
-      comment: 'A module\'s domain/ imports only domain code and shared/. No frameworks, no I/O.',
+      comment: 'A module\'s domain/ imports only its own domain, the kernel\'s and shared/. No frameworks, no I/O.',
       severity: 'error',
       from: { path: '^server/modules/([^/]+)/domain/' },
-      to: { pathNot: '^server/modules/$1/domain/|^server/domain/|^shared' },
+      to: { pathNot: '^server/modules/$1/domain/|^server/kernel/domain/|^shared' },
     },
     {
       name: 'module-usecases-no-infrastructure',
@@ -117,39 +167,11 @@ module.exports = {
       to: { circular: true },
     },
     {
-      name: 'domain-stays-pure',
-      comment: 'domain/ may only import domain/ and shared/. No frameworks, no I/O.',
-      severity: 'error',
-      from: { path: '^server/domain' },
-      to: { pathNot: '^server/domain|^shared' },
-    },
-    {
-      name: 'usecases-no-infrastructure',
-      comment: 'usecases/ must not reach outward to adapters, http, db, or composition.',
-      severity: 'error',
-      from: { path: '^server/usecases' },
-      to: { path: '^server/(adapters|http|db)|^server/composition' },
-    },
-    {
-      name: 'usecases-no-framework-packages',
-      comment: 'usecases/ must not import delivery or persistence frameworks.',
-      severity: 'error',
-      from: { path: '^server/usecases' },
-      to: { path: 'node_modules/(hono|drizzle-orm|zod)' },
-    },
-    {
-      name: 'adapters-not-into-delivery',
-      comment: 'adapters/ implement ports; they never know about http/ or composition.',
-      severity: 'error',
-      from: { path: '^server/adapters' },
-      to: { path: '^server/(http|composition)' },
-    },
-    {
       name: 'netease-platform-is-isolated',
       comment: 'A music platform may not import another platform or the platform registry.',
       severity: 'error',
-      from: { path: '^server/adapters/music-platforms/netease' },
-      to: { path: '^server/adapters/music-platforms/(?!netease(?:/|$))' },
+      from: { path: '^server/modules/acquisition/providers/music-platforms/netease' },
+      to: { path: '^server/modules/acquisition/providers/music-platforms/(?!netease(?:/|$))' },
     },
     {
       name: 'netease-platform-ui-is-isolated',
@@ -160,17 +182,10 @@ module.exports = {
     },
     {
       name: 'drizzle-only-in-repos',
-      comment: 'Persistence is confined to adapters/repos/, a module\'s repos/ and db/.',
+      comment: 'Persistence is confined to a module\'s repos/ and db/.',
       severity: 'error',
-      from: { path: '^server', pathNot: '^server/(adapters/repos|db)|^server/modules/[^/]+/repos/' },
+      from: { path: '^server', pathNot: '^server/db|^server/modules/[^/]+/repos/' },
       to: { path: 'node_modules/drizzle-orm|^server/db/schema' },
-    },
-    {
-      name: 'http-not-into-adapters',
-      comment: 'http/ gets dependencies from context, never constructs adapters.',
-      severity: 'error',
-      from: { path: '^server/http' },
-      to: { path: '^server/adapters' },
     },
     {
       name: 'shared-is-a-leaf',

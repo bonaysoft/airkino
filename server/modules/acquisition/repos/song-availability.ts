@@ -1,6 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { musicSourceAvailability } from '@server/db/schema'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { SongAvailability, SongAvailabilityRepo } from '../ports'
 

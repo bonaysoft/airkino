@@ -1,5 +1,5 @@
 // A download: what it fetches, where it runs and how far it has got (ADR 0014).
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { DownloadStatus } from '@shared/downloads'
 import type { CreateDownloadInput, HostedQueueReason } from '@shared/types'
 

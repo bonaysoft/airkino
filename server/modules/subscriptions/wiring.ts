@@ -13,3 +13,6 @@ export function createSubscriptions(db: ReturnType<typeof createDb>): Subscripti
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
   }
 }
+export { doubanLibraryImporter } from './providers/douban'
+export { createImportListFetcher } from './providers/import-lists'
+export { createTraktGateway } from './providers/trakt'

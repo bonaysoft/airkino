@@ -2,9 +2,8 @@
 // Season under its Series. A series file whose episode is unknown goes on its season, or on the
 // series.
 
-import type { MediaSchedule } from '@server/domain/calendar'
-import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode } from '@server/domain/media-file'
-import { rankScanCandidates } from '@server/domain/scan-match'
+import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode } from '@server/kernel/domain/media-file'
+import type { MediaSchedule } from '@server/modules/metadata'
 import { addonSources, noteMetadataBusy, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
@@ -15,6 +14,7 @@ import {
   type StorageScanFileMedia,
 } from '@shared/types'
 import { type CatalogKey, type ExternalId, episodeKey, movieKey, PROVIDERS, seriesKey } from '../../domain/item-keys'
+import { rankScanCandidates } from '../../domain/scan-match'
 import type { CardDetails, CatalogCard, CatalogNode, FileMediaInfo, FilePlacement } from '../../ports'
 import type { LibraryKind, LibraryKindDeps } from './kind'
 

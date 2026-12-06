@@ -1,5 +1,4 @@
-import { rankScanCandidates } from '@server/domain/scan-match'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import type { SourceTarget } from '@server/modules/metadata'
 import { resolveSourceTarget } from '@server/modules/metadata'
@@ -12,6 +11,7 @@ import {
   type StoredFilePage,
 } from '@server/modules/storage'
 import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus } from '@shared/types'
+import { rankScanCandidates } from '../domain/scan-match'
 import { fileStoredObject, type StorageScanDeps } from './files'
 
 /** What a storage scan job is told to scan. */

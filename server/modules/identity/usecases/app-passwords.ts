@@ -1,4 +1,4 @@
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { hashSecret } from '../domain/credentials'
 import type { AppPasswordClient, AppPasswordRecord, AppPasswordsRepo, MediaServerUser } from '../ports'
 

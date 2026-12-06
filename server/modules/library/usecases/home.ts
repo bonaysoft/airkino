@@ -2,10 +2,10 @@
 // come straight from other lists (requests, the library by rating, TMDB trending) are read
 // by the web from those lists.
 
-import { latestEpisodeAddition } from '@server/domain/library-title'
-import { isResumable, TICKS_PER_SECOND } from '@server/domain/play-state'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { ContinueWatching, ContinueWatchingItem, RecentLibraryTitles } from '@shared/types'
+import { latestEpisodeAddition } from '../domain/library-title'
+import { isResumable, TICKS_PER_SECOND } from '../domain/play-state'
 import type { InProgressRecord } from '../ports'
 import type { LibraryDeps } from './deps'
 import { listLibraryTitles } from './library-titles'

@@ -49,3 +49,5 @@ export function createLibrary(db: ReturnType<typeof createDb>, fetchFn?: typeof 
     unidentifiedFilesRepo: createUnidentifiedFilesRepo(db),
   }
 }
+export { openAiCompatibleTranslator } from './gateways/subtitle-translator'
+export { createSubtitleProviders } from './providers/subtitle-sources'

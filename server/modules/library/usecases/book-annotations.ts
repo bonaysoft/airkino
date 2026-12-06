@@ -1,4 +1,4 @@
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch } from '@shared/types'
 import type { BookAnnotationRecord } from '../ports'

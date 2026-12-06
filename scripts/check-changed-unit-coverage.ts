@@ -88,15 +88,14 @@ console.log(
 export function isUnitOwnedSource(path: string): boolean {
   if (!path.endsWith('.ts') || path.endsWith('.test.ts') || path.endsWith('.d.ts')) return false
   if (path === 'server/config.ts') return true
-  if (path.startsWith('server/domain/')) return true
-  if (path.startsWith('server/usecases/')) return !['server/usecases/deps.ts', 'server/usecases/ports.ts'].includes(path)
-  // A module keeps its business rules in domain/ and usecases/, as the layers above do (ADR 0024).
-  if (/^server\/modules\/[^/]+\/(domain|usecases)\//.test(path)) return true
-  if (path === 'server/kernel/errors.ts') return true
-  if (path.startsWith('server/adapters/gateways/') || path.startsWith('server/adapters/providers/')) return true
-  // A module's gateways/ and providers/ are the same adapters, kept beside the ports they implement.
+  // The pure rules several modules share, and the errors and protocol every route stands on.
+  if (path.startsWith('server/kernel/domain/')) return true
+  if (['server/kernel/errors.ts', 'server/kernel/protocol.ts'].includes(path)) return true
+  // A module keeps its business rules in domain/ and usecases/ (ADR 0024).
+  if (/^server\/modules\/[^/]+\/(domain|usecases)\//.test(path)) return !/\/usecases\/deps\.ts$/.test(path)
+  // A module's gateways/ and providers/ are the adapters it keeps beside the ports they implement.
   if (/^server\/modules\/[^/]+\/(gateways|providers)\//.test(path)) return true
-  if (['server/http/openapi.ts', 'server/http/protocol.ts'].includes(path)) return true
+  if (path === 'server/openapi/openapi.ts') return true
   return path.startsWith('shared/') && path !== 'shared/types.ts'
 }
 

@@ -6,33 +6,11 @@ import {
   ResourceUpstreamError,
   StaleWriteError,
 } from '@server/kernel/errors'
-import { problem, requireAdminMiddleware } from '@server/kernel/http'
+import { problem, type RouteEnv, requireAdminMiddleware } from '@server/kernel/http'
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { Hono, type MiddlewareHandler } from 'hono'
-import { createDeps } from './composition'
-import { registerAvailabilityRoutes } from './http/availability'
-import { registerBackgroundTaskRoutes } from './http/background-tasks'
-import { registerBookCoverRoutes, registerBookRoutes } from './http/books'
-import { registerChartRoutes } from './http/charts'
-import { registerBookPageRoutes, registerCalendarRoutes, registerMusicPageRoutes } from './http/composed-pages'
-import { registerConnectorRoutes, registerMusicSourceSignInRoutes } from './http/connectors'
-import type { AppEnv } from './http/context'
-import { registerFulfilmentRoutes } from './http/fulfilment-rules'
-import { registerImportListRoutes } from './http/import-lists'
-import { registerInstanceSettingsRoutes } from './http/instance-settings'
-import { registerLicenseRoutes } from './http/license'
-import { registerLiveRoutes } from './http/live'
-import { registerMediaRoutes } from './http/media'
-import { registerMemberRoutes } from './http/members'
-import { registerMemberMetadataRoutes, registerMetadataRoutes } from './http/metadata'
-import { registerMusicRoutes } from './http/music'
-import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './http/protocol'
-import { registerRequestRoutes } from './http/requests'
-import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
-import { registerSearchRoutes } from './http/search'
-import { registerSignInRoutes } from './http/sign-in'
-import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
-import { registerSubscriptionRoutes } from './http/subscriptions'
+import { type AppDeps, createDeps } from './composition'
+import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './kernel/protocol'
 import {
   downloaderRoutes,
   downloadRoutes,
@@ -48,12 +26,33 @@ import {
   streamPieceRoutes,
   torrentRoutes,
 } from './modules/acquisition'
-import { accountRoutes, appPasswordRoutes, authRoutes, requireAuthMiddleware } from './modules/identity'
+import {
+  availabilityRoutes,
+  bookCoverRoutes,
+  bookPageRoutes,
+  calendarRoutes,
+  catalogRoutes,
+  chartRoutes,
+  musicPageRoutes,
+  searchRoutes,
+  stremioAddonRoutes,
+  stremioCorsMiddleware,
+  stremioSettingsRoutes,
+} from './modules/discovery'
+import {
+  type AuthenticatedUser,
+  accountRoutes,
+  appPasswordRoutes,
+  authRoutes,
+  requireAuthMiddleware,
+} from './modules/identity'
 import {
   bookLibraryRoutes,
   collectionRoutes,
   libraryRoutes,
   mediaFileRoutes,
+  memberMetadataRoutes,
+  metadataSettingRoutes,
   musicLibraryRoutes,
   playbackRoutes,
   playlistRoutes,
@@ -61,11 +60,22 @@ import {
   storageScanRoutes,
   subtitleRoutes,
 } from './modules/library'
-import { metadataRoutes, noteMetadataBusy } from './modules/metadata'
+import { metadataRoutes, noteMetadataBusy, signInBackdropRoutes } from './modules/metadata'
 import { notificationRoutes } from './modules/notifications'
-import { assertWithinLimit, ProRequiredError } from './modules/platform'
+import {
+  backgroundTaskRoutes,
+  instanceSettingsRoutes,
+  licenseRoutes,
+  liveRoutes,
+  ProRequiredError,
+} from './modules/platform'
+import { fulfilmentRuleRoutes, memberRoutes, requestRoutes } from './modules/requests'
 import { storageRoutes, ZpanAuthorizationError } from './modules/storage'
-import { editionUsage } from './usecases/limit-usage'
+import { connectorRoutes, importListRoutes, musicSourceSignInRoutes, subscriptionRoutes } from './modules/subscriptions'
+import { publicContractRoutes } from './openapi/routes'
+
+/** Every route is given the deps `composition.ts` assembles from the modules. */
+type AppEnv = RouteEnv<AppDeps, { user: AuthenticatedUser }>
 
 const app = new Hono<AppEnv>()
 
@@ -82,13 +92,13 @@ const withDependencies: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next()
 }
 app.use('/auth/*', withDependencies)
-registerSignInRoutes(app)
+app.route('/', signInBackdropRoutes)
 app.route('/', authRoutes)
 
 const routes = new Hono<AppEnv>()
 routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.url).origin}/api/openapi.json` }))
 routes.get('/health', (c) => c.json({ ok: true, name: 'airkino' }))
-registerPublicContractRoutes(routes)
+routes.route('/', publicContractRoutes)
 routes.use('*', withDependencies)
 routes.route('/', publicMusicDownloadRoutes)
 routes.route('/', publicLocalDownloadRoutes)
@@ -114,66 +124,56 @@ routes.use('/media-sources', requireAdminMiddleware)
 routes.use('/media-sources/*', requireAdminMiddleware)
 routes.use('/metadata/*', requireAdminMiddleware)
 routes.use('/notifications/*', requireAdminMiddleware)
-const catalog = new Hono<AppEnv>()
-registerResourceApiRoutes(catalog)
-registerMediaRoutes(catalog)
-registerBookRoutes(catalog)
-registerMusicRoutes(catalog)
-routes.route('/catalog', catalog)
-registerSearchRoutes(routes)
-registerChartRoutes(routes)
+routes.route('/catalog', catalogRoutes)
+routes.route('/', searchRoutes)
+routes.route('/', chartRoutes)
 routes.route('/', musicLibraryRoutes)
-registerMusicPageRoutes(routes)
+routes.route('/', musicPageRoutes)
 routes.route('/', bookLibraryRoutes)
-registerBookPageRoutes(routes)
-registerSubscriptionRoutes(routes)
-registerBookCoverRoutes(routes)
-registerConnectorRoutes(routes)
-registerImportListRoutes(routes)
+routes.route('/', bookPageRoutes)
+routes.route('/', subscriptionRoutes)
+routes.route('/', bookCoverRoutes)
+routes.route('/', connectorRoutes)
+routes.route('/', importListRoutes)
 routes.route('/', indexerRoutes)
 routes.route('/', musicSourceRoutes)
-registerMusicSourceSignInRoutes(routes)
+routes.route('/', musicSourceSignInRoutes)
 routes.route('/', torrentRoutes)
 routes.route('/', libraryRoutes)
-registerCalendarRoutes(routes)
+routes.route('/', calendarRoutes)
 routes.route('/', collectionRoutes)
 routes.route('/', playlistRoutes)
 routes.route('/', metadataRoutes)
-registerMetadataRoutes(routes)
-registerMemberMetadataRoutes(routes)
+routes.route('/', metadataSettingRoutes)
+routes.route('/', memberMetadataRoutes)
 routes.route('/', subtitleRoutes)
-// Community counts notification channels (ADR 0010): adding one past the limit needs Pro.
-routes.post('/notifications/channels', async (c, next) => {
-  await assertWithinLimit(c.get('deps'), 'notificationChannels', editionUsage(c.get('deps')))
-  await next()
-})
 routes.route('/', notificationRoutes)
 routes.route('/', downloaderRoutes)
-registerLicenseRoutes(routes)
-registerInstanceSettingsRoutes(routes)
+routes.route('/', licenseRoutes)
+routes.route('/', instanceSettingsRoutes)
 routes.route('/', storageRoutes)
 routes.route('/', downloadRoutes)
 routes.route('/', nodeTaskRoutes)
 routes.route('/', downloadStreamRoutes)
-registerRequestRoutes(routes)
-registerFulfilmentRoutes(routes)
-registerMemberRoutes(routes)
+routes.route('/', requestRoutes)
+routes.route('/', fulfilmentRuleRoutes)
+routes.route('/', memberRoutes)
 routes.route('/', mediaFileRoutes)
-registerAvailabilityRoutes(routes)
+routes.route('/', availabilityRoutes)
 routes.route('/', playbackRoutes)
 routes.route('/', accountRoutes)
 routes.route('/', appPasswordRoutes)
-registerBackgroundTaskRoutes(routes)
+routes.route('/', backgroundTaskRoutes)
 routes.route('/', storageScanRoutes)
-registerStremioSettingsRoutes(routes)
-registerLiveRoutes(routes)
+routes.route('/', stremioSettingsRoutes)
+routes.route('/', liveRoutes)
 
 app.route('/api', routes)
 
 const stremio = new Hono<AppEnv>()
 stremio.use('*', stremioCorsMiddleware)
 stremio.use('*', withDependencies)
-registerStremioAddonRoutes(stremio)
+stremio.route('/', stremioAddonRoutes)
 app.route('/stremio', stremio)
 app.notFound((c) => problem(c, 404, 'not-found', 'Resource not found'))
 app.onError(async (error, c) => {

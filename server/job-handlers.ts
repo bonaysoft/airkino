@@ -1,20 +1,18 @@
+import { backgroundTaskHandler } from '@server/modules/platform'
+import { runConnectorSyncJob, runImportListSyncJob } from '@server/modules/subscriptions'
 import { backgroundTaskAction } from './background-task-actions'
-import { storageCredentialsSecret } from './composition'
+import { type AppDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { reconcileCollections, runStorageScanJob } from './modules/library'
 import { metadataCooldownGate, whileMetadataIdle } from './modules/metadata'
 import type { JobHandlers } from './modules/platform'
 import type { TraceContext } from './observability/trace'
-import { backgroundTaskHandler } from './usecases/background-tasks'
-import { runConnectorSyncJob } from './usecases/connectors'
-import type { Deps } from './usecases/deps'
-import { runImportListSyncJob } from './usecases/import-lists'
 
 /**
  * What runs a job of each kind. The kinds that read AirMeta wait out its cooldown; a background
  * task skips only its steps that read it.
  */
-export function jobHandlers(env: Env, deps: Deps, trace?: TraceContext): JobHandlers {
+export function jobHandlers(env: Env, deps: AppDeps, trace?: TraceContext): JobHandlers {
   const cooldown = metadataCooldownGate(deps)
   return {
     background_task: backgroundTaskHandler(backgroundTaskAction(env), cooldown, trace),
@@ -33,7 +31,7 @@ export function jobHandlers(env: Env, deps: Deps, trace?: TraceContext): JobHand
   }
 }
 
-async function rebuildCollections(deps: Deps, trace: TraceContext | undefined) {
+async function rebuildCollections(deps: AppDeps, trace: TraceContext | undefined) {
   try {
     await reconcileCollections(deps, { onlyWhenChanged: true })
   } catch (error) {

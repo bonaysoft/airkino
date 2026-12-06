@@ -3,13 +3,6 @@
 // kept in D1. The site origin is PUBLIC_APP_ORIGIN, or the one saved here, which the first
 // request sets until an administrator changes it.
 import { parseSiteOrigin } from '@server/config'
-import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
-import {
-  type DerivedSecretPurpose,
-  deriveSecret,
-  generateInstanceSecret,
-  validateInstanceSecret,
-} from '@server/domain/instance-secret'
 import type { RuntimeSettings } from '@server/env'
 import {
   MAX_PAUSE_LIMIT_MINUTES,
@@ -18,6 +11,13 @@ import {
   type SiteSettingValues,
   type TraktApp,
 } from '@shared/settings'
+import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
+import {
+  type DerivedSecretPurpose,
+  deriveSecret,
+  generateInstanceSecret,
+  validateInstanceSecret,
+} from '../domain/instance-secret'
 import type { SecretSealer, SiteSettings, SiteSettingsRepo } from '../ports'
 import { createSecretSealer } from './secret-sealer'
 import { createSiteSettings, decodeSiteSetting } from './site-settings'

@@ -1,4 +1,4 @@
-import { episodeKey } from '@server/domain/calendar'
+import { episodeKey } from '../domain/calendar'
 import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'
 import type { AirTimeProvider } from '../ports'

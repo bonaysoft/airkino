@@ -2,7 +2,7 @@
 // fetched as one pack when it has ended, otherwise episode by episode as they air; a completed
 // film may be upgraded to a better release.
 
-import { readEpisode } from '@server/domain/media-file'
+import { readEpisode } from '@server/kernel/domain/media-file'
 import type { AcquisitionKind } from '@server/modules/acquisition'
 import { describeSeason, type LibraryKind, movieKey, seasonKey } from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'

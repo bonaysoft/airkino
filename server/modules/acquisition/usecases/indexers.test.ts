@@ -1,8 +1,8 @@
 import { knabenIndexerGateway } from '@server/modules/acquisition/gateways/knaben'
 import { prowlarrIndexerGateway } from '@server/modules/acquisition/gateways/prowlarr'
-import type { IndexerRecord } from '@server/usecases/ports'
 import { DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { IndexerRecord } from '../ports'
 import type { Deps } from './deps'
 import {
   checkIndexerHealth,

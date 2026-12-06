@@ -1,6 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { connectors } from '@server/db/schema'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { ConnectorSyncResult } from '@shared/types'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { ConnectorRecord, ConnectorsRepo } from '../ports'

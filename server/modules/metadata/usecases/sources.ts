@@ -1,4 +1,3 @@
-import { patchStringMap } from '@server/domain/connection-patch'
 import { ResourceUnavailableError, StaleWriteError } from '@server/kernel/errors'
 import type { UserSettings } from '@server/modules/identity'
 import type { SiteSettings } from '@server/modules/platform'
@@ -15,6 +14,7 @@ import {
   type MetadataPreferences,
   type TmdbRuntimeConfig,
 } from '@shared/types'
+import { patchStringMap } from '../domain/connection-patch'
 import type {
   MediaSourceRecord,
   Metadata,

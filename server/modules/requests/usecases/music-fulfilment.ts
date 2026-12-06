@@ -2,9 +2,8 @@
 // none has it, or for a song, the instance's music sources are searched for each song and the song
 // they serve is downloaded and filed under its MusicBrainz album.
 
-import { pickAlbum } from '@server/domain/music-match'
 import type { DownloadRecord } from '@server/modules/acquisition'
-import { askOnce, type MusicSourceTargets, resolveMusicTargets } from '@server/modules/metadata'
+import { askOnce, type MusicSourceTargets, pickAlbum, resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types'
 import { ACTIVE_DOWNLOAD } from './kinds/fetch'

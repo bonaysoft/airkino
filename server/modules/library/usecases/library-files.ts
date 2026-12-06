@@ -2,7 +2,7 @@
 // storage scan found it, is placed by its media kind and filed in the one catalog that the web
 // app's libraries and Jellyfin clients both read.
 
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import {

@@ -32,34 +32,11 @@ pnpm dev              # http://localhost:7171
 `.dev.vars.example` is also the source of binding/var names for `wrangler types`, so
 keep its keys in sync when you add a binding.
 
-## Project layout (clean architecture)
+## Project layout
 
-The server is layered; **dependencies point inward** and are enforced by
-`.dependency-cruiser.cjs` (`pnpm lint:arch`). The `hono-cf-clean-arch` skill is the
-full spec, but in short:
-
-- `server/domain/` — pure business rules, zero outward imports.
-- `server/usecases/` — application operations defined over `ports.ts`; each takes its
-  `deps` first.
-- `server/adapters/` — port implementations:
-  - `repos/` — the **only** place Drizzle and the schema are touched.
-  - `providers/` + `gateways/` — the **only** place `fetch` is called (TMDB, Open
-    Library, ListenBrainz, Prowlarr, downloaders, …).
-- `server/http/` — Hono routes (split by resource), Zod validation, versioning,
-  Problem Details, session and download-node authorization, and OpenAPI publication.
-- `server/composition.ts` — `createDeps(env)`, the only place adapters are constructed.
-- `server/worker.ts` — the Workers entry (`fetch` + `scheduled`).
-- `shared/` — the API contract (DTOs + pure helpers), imported by both halves.
-- `src/` — the React SPA; `src/lib/api/` mirrors `server/http/`.
-
-### Import boundaries
-
-Path aliases: `@/` → `src/`, `@server/` → `server/`, `@shared/` → `shared/`.
-
-- The frontend (`src/`) and backend (`server/`) meet **only** through `@shared`. Both
-  cross-import directions are forbidden by dependency-cruiser.
-- Use `@server/` for cross-directory server imports and `./` for same-directory
-  siblings.
+The server is cut into modules ([ADR 0024](docs/adr/0024-one-catalog-and-modules.md));
+[CLAUDE.md](CLAUDE.md#architecture-the-hono-cf-clean-arch-skill-is-the-full-spec) describes
+each module and what may live outside them, and `pnpm lint:arch` enforces it.
 
 ## Gates
 

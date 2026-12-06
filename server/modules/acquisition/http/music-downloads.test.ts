@@ -1,6 +1,6 @@
-import type { MusicFileTags } from '@server/music-tags'
 import { parseBuffer } from 'music-metadata'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MusicFileTags } from '../music-tags'
 import { deliverMusicResource, redirectMusicResource } from './music-downloads'
 
 const tags: MusicFileTags = {

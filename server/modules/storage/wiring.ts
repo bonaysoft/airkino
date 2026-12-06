@@ -23,3 +23,4 @@ export function createStorage(db: ReturnType<typeof createDb>, sealer: SecretSea
     }),
   }
 }
+export { createZpanOAuth } from './gateways/zpan-oauth'

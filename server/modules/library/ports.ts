@@ -1,7 +1,6 @@
 // What the library module needs from the outside, and the records it gives back. The library is
 // airfin-core's catalog (ADR 0024): items for every work, and the files that make an item held.
-import type { AlbumTrack } from '@server/domain/music-file'
-import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
+
 import type { SourceTarget, SubtitleSourceCredentials } from '@server/modules/metadata'
 import type {
   BookAnnotationColor,
@@ -21,6 +20,8 @@ import type {
   SubtitleSourceId,
 } from '@shared/types'
 import type { CatalogItemType, CatalogKey, ExternalId, MarkedWorkType } from './domain/item-keys'
+import type { AlbumTrack } from './domain/music-file'
+import type { SubtitleCandidateInfo } from './domain/subtitle-search'
 
 /** The four libraries Jellyfin clients browse, by their Jellyfin collection type. */
 export type LibraryCollection = 'movies' | 'tvshows' | 'music' | 'books'

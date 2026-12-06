@@ -1,7 +1,7 @@
 // The library's films and series, read from the catalog: a film's file is on its Movie item; a
 // series' files are on its episodes, or on a season or the series when they could not be placed.
 import { jfMediaFiles, jfMediaItems, storages, unidentifiedFiles } from '@server/db/schema'
-import { readFileQuality } from '@server/domain/media-file'
+import { readFileQuality } from '@server/kernel/domain/media-file'
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, max, or, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { PROVIDERS } from '../domain/item-keys'

@@ -1,6 +1,6 @@
-import { decryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { SiteSettingKey } from '@shared/settings'
 import { describe, expect, it } from 'vitest'
+import { decryptConnectorPayload } from '../domain/connector-credentials'
 import { createMemorySiteSettingsRepo } from '../testing'
 import {
   adoptSiteOrigin,

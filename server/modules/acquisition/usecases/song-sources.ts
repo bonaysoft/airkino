@@ -1,8 +1,8 @@
 // Songs fetched from the instance's music sources for a request (ADR 0016): what a run of
 // fulfilment starts when it asks for a song (`FulfilmentRun.startSong`).
 
-import { matchSourceSong } from '@server/domain/music-match'
 import type { Env } from '@server/env'
+import { matchSourceSong } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import { type DownloadRecord, MusicResourceUnavailableError, type WantedSong } from '../ports'
 import type { Deps } from './deps'

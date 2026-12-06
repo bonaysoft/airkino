@@ -3,7 +3,7 @@
 import { env } from 'cloudflare:test'
 import type { CatalogItemType, LibraryCollection } from '@server/modules/library'
 import { requestedItem } from '@server/modules/requests'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import { testLibrary } from './library-fixtures'
 
 const COLLECTIONS: Partial<Record<CatalogItemType, LibraryCollection>> = {

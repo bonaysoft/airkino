@@ -1,15 +1,12 @@
 import type { Env } from '@server/env'
 import { DownloadNotTerminalError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
-import { downloadEventsOf, downloadRequestsOf } from '@server/usecases/fulfilment-ports'
-import {
-  type DownloadRecord,
-  DownloadSubmissionRejectedError,
-  DownloadSubmissionUnknownError,
-} from '@server/usecases/ports'
+import { downloadEventsOf, downloadRequestsOf } from '@server/modules/requests/usecases/fulfilment-ports'
 import type { IndexerSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
+import type { DownloadRecord } from '../domain/download'
+import { DownloadSubmissionRejectedError, DownloadSubmissionUnknownError } from '../ports'
 import type { Deps } from './deps'
+import { issueTorrentResourceRef } from './download-resource-ref'
 import {
   cancelDownload,
   cancelLongPausedDownloads,

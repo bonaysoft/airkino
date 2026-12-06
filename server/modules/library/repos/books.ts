@@ -1,8 +1,8 @@
 // The library's books, read from the catalog: an ebook's files are on its Book item and an
 // audiobook's parts on its AudioBook item. Both items of one work carry the work's media key.
 import { jfMediaFiles, jfMediaItemExternalIds, jfMediaItems, storages } from '@server/db/schema'
-import { placeBookFile } from '@server/domain/book-file'
 import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
+import { placeBookFile } from '../domain/book-file'
 import { BOOK_ITEM_PROVIDERS, bookKey, bookOfExternalId } from '../domain/item-keys'
 import type { BookLibraryFileRow, BookLibraryRepo, CardDetails } from '../ports'
 import type { Db } from './jf'

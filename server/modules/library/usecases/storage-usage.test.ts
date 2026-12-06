@@ -1,7 +1,7 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { ResourceUnavailableError } from '@server/kernel/errors'
-import type { Deps } from '@server/usecases/deps'
-import type { StorageRecord } from '@server/usecases/ports'
+import type { Deps } from '@server/modules/discovery/usecases/deps'
+import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
+import type { StorageRecord } from '@server/modules/storage'
 import { describe, expect, it, vi } from 'vitest'
 import { storageUsage } from './storage-usage'
 

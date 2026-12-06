@@ -1,4 +1,3 @@
-import type { MediaSchedule } from '@server/domain/calendar'
 import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/kernel/errors'
 import type {
   CalendarMovieRelease,
@@ -23,6 +22,7 @@ import type {
   PersonCredit,
   PersonSearchItem,
 } from '@shared/types'
+import type { MediaSchedule } from '../domain/calendar'
 import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'
 import type {

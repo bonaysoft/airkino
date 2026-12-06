@@ -1,4 +1,4 @@
-import { signInstanceProof as signProof } from '@server/adapters/gateways/cloud'
+import { signInstanceProof as signProof } from '@server/modules/platform/gateways/cloud'
 import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose'
 import { expect, it, vi } from 'vitest'
 import { createTvmazeAirTimes } from '../providers/tvmaze'

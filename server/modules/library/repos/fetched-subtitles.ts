@@ -6,9 +6,9 @@ import {
   storages,
   subtitleSearches,
 } from '@server/db/schema'
-import { FETCHED_SUBTITLE_STORAGE_ID } from '@server/domain/subtitle-search'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { and, asc, count, desc, eq, gte, inArray, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
+import { FETCHED_SUBTITLE_STORAGE_ID } from '../domain/subtitle-search'
 import type { FetchedSubtitleRecord, FetchedSubtitlesRepo, SubtitleSearchState, SubtitleSearchTarget } from '../ports'
 import { type Db, liveItem } from './jf'
 import { fileColumns, onEnabledStorage, top, topItem, toRecord, VIDEO_TYPES } from './video'

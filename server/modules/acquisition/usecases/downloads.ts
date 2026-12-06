@@ -1,5 +1,5 @@
-import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import {
   DownloadNotTerminalError,
   IdempotencyConflictError,
@@ -8,7 +8,6 @@ import {
   StaleWriteError,
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
-import { resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { newDownloadRecord } from '../domain/download'
@@ -21,6 +20,7 @@ import {
 } from '../ports'
 import { dispatchToHub, resumeHostedDownload, startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
 import type { Deps } from './deps'
+import { resolveTorrentResourceRef } from './download-resource-ref'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
 

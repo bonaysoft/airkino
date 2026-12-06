@@ -1,6 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { jfMediaItems, type SubscriptionRow, subscriptionItems, subscriptions, user } from '@server/db/schema'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
 import type { SubscriptionItemRecord, SubscriptionRecord, SubscriptionsRepo } from '../ports'
 

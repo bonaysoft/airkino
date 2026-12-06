@@ -1,9 +1,9 @@
 // The drive's film library for members: every film and series it holds (G15).
 // Rules for kinds and ordering live in domain/library-title.ts.
 
-import { compareLibraryTitles, isAnimation, matchesLibraryKind } from '@server/domain/library-title'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { LibraryTitle, LibraryTitleKind, LibraryTitleSort, LibraryTitles } from '@shared/types'
+import { compareLibraryTitles, isAnimation, matchesLibraryKind } from '../domain/library-title'
 import type { IndexedTitle } from '../ports'
 import type { LibraryDeps } from './deps'
 import { imageUrl } from './title-cards'

@@ -113,3 +113,8 @@ export function appendLink<E extends RequestEnv>(c: Context<E>, value: string): 
   const existing = c.res.headers.get('Link')
   c.header('Link', existing ? `${existing}, ${value}` : value)
 }
+
+/** Who titles are read for: the signed-in member, and the interface language they asked in. */
+export function readerOf(c: { get(key: 'principal'): { userId: string } }, language: string | undefined) {
+  return { userId: c.get('principal').userId, language }
+}

@@ -9,7 +9,7 @@ import type {
   SiteSettingKey,
   SiteSettingValues,
 } from '@shared/settings'
-import type { HostedAttachment, HostedQueueReason, HostedRefusal } from '@shared/types'
+import type { HostedAttachment, HostedQueueReason, HostedRefusal, LiveEvent } from '@shared/types'
 
 /** A site setting as stored: its JSON in `value`, or sealed in `valueEncrypted` for a secret. */
 export interface SiteSettingRow {
@@ -266,9 +266,37 @@ export type HostedAttach = (input: { downloaderId: string; joinCode?: string }) 
  * The hosted downloader a license sync provisions or ends (ADR 0011, ADR 0014). Acquisition owns
  * the downloader, so whoever syncs the license passes the platform this.
  */
+/** The enabled downloaders in routing order, which acquisition keeps and `composition.ts` passes in. */
+export interface DownloaderRouting {
+  /** The downloaders ordered by Admin › Instance's `order`, with those it does not list after it. */
+  ordered(order: readonly string[]): Promise<Array<{ id: string }>>
+}
+
 export interface HostedDownloads {
   /** Makes sure the hosted downloader exists and is enabled, then attaches nodes to it through `attach`. */
   provision(attach: HostedAttach, now: number): Promise<void>
   /** Disables the hosted downloader and fails its unfinished downloads. */
   end(now: number): Promise<void>
+}
+
+/** The one LiveHub every browser connects to. */
+export const LIVE_HUB_NAME = 'live'
+
+/** Who a live event goes to: every signed-in member, or administrators only. */
+export type LiveAudience = 'members' | 'admins'
+
+/** Pushes events to the browsers connected to `GET /api/live`. */
+export interface LiveEventsGateway {
+  /** Sends the event to the audience's open connections; returns how many there were. */
+  publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
+}
+
+/** What the platform module gives the rest of the server. */
+export interface Platform {
+  siteSettings: SiteSettings
+  siteSettingsRepo: SiteSettingsRepo
+  secretSealer: SecretSealer
+  jobsRepo: JobsRepo
+  jobQueue: JobQueue
+  leases: Leases
 }

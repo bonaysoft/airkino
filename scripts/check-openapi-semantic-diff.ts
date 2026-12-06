@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { openapiDocument } from '../server/http/openapi'
+import { openapiDocument } from '../server/openapi/openapi'
 
 const baselinePath = join(process.cwd(), 'docs/quality/openapi-operation-baseline.json')
 const config = { resourceUrl: 'https://airkino.example.test/api' }

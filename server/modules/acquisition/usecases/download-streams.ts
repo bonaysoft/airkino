@@ -7,7 +7,12 @@
 // archived, its pieces are deleted and playback is a redirect to a short-lived
 // link of the archived file.
 
-import { mayOpenDownload, type Viewer } from '@server/domain/availability'
+import type { Env } from '@server/env'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { hashSecret } from '@server/modules/identity'
+import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
+import { mayOpenDownload, type Viewer } from '../domain/availability'
+import { newDownloadRecord } from '../domain/download'
 import {
   type ByteRange,
   isVideoFile,
@@ -18,17 +23,12 @@ import {
   type StreamFile,
   type StreamLayout,
   streamContentType,
-} from '@server/domain/download-stream'
-import type { Env } from '@server/env'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { hashSecret } from '@server/modules/identity'
-import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
-import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
-import { newDownloadRecord } from '../domain/download'
+} from '../domain/download-stream'
 import type { DownloadActor, DownloaderRecord, DownloadRecord } from '../ports'
 import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
 import { NoDownloaderOnlineError, pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
+import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from './download-upload-token'
 
 const MiB = 1024 * 1024
 

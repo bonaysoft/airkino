@@ -1,8 +1,10 @@
 import type { Env } from '@server/env'
+import type { HostedTaskState } from '@server/modules/platform'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import type { DownloaderRecord, DownloadRecord, HostedTaskState } from '@server/usecases/ports'
-import { registrationWith } from '@server/usecases/testing/site-settings'
+import { registrationWith } from '@server/test-support/site-settings'
 import { describe, expect, it, vi } from 'vitest'
+import type { DownloadRecord } from '../domain/download'
+import type { DownloaderRecord } from '../ports'
 import {
   claimHostedTask,
   requeueNodeDownloads,

@@ -2,7 +2,6 @@
 // ones made in a Jellyfin client. A TMDB series' page lists every part, with what the library
 // holds and what can still be got.
 
-import { collectionName, collectionPartState } from '@server/domain/collections'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type {
@@ -13,6 +12,7 @@ import type {
   Collections,
   MediaSearchItem,
 } from '@shared/types'
+import { collectionName, collectionPartState } from '../domain/collections'
 import type { CatalogEntry, CollectionRecord } from '../ports'
 import type { LibraryDeps } from './deps'
 import { imageUrl } from './title-cards'

@@ -1,43 +1,69 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
-import type { DownloadReconciliationMessage } from '@server/modules/acquisition'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
-import { CLOUD_ORIGIN, createCloud, signInstanceProof } from './adapters/gateways/cloud'
-import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
-import { createLiveHubGateway } from './adapters/gateways/live-hub'
-import { createCloudflareMailer } from './adapters/gateways/mailer'
-import { createStreamBuffer } from './adapters/gateways/stream-buffer'
-import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
-import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
-import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
-import { doubanLibraryImporter } from './adapters/providers/douban'
-import { createImportListFetcher } from './adapters/providers/import-lists'
-import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
-import { createTraktGateway } from './adapters/providers/trakt'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
-import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
 import type { Env, RawEnv } from './env'
-import { createAcquisition } from './modules/acquisition/wiring'
-import { createIdentity } from './modules/identity/wiring'
-import { createJellyfinAuth, createJellyfinStorageRegistry, createLibrary } from './modules/library/wiring'
+import { type DownloadReconciliationMessage, hostedDownloads, orderedDownloaders } from './modules/acquisition'
+import {
+  createAcquisition,
+  createMusicPlatformRegistry,
+  createStreamBuffer,
+  downloadSourceContentGateway,
+} from './modules/acquisition/wiring'
+import { type DiscoveryDeps, editionUsage } from './modules/discovery'
+import { createCloudflareMailer, createIdentity } from './modules/identity/wiring'
+import {
+  createJellyfinAuth,
+  createJellyfinStorageRegistry,
+  createLibrary,
+  createSubtitleProviders,
+  openAiCompatibleTranslator,
+} from './modules/library/wiring'
 import { resolveSourceTarget } from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
 import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
-import { type JobMessage, readInstanceIdentity, resolveRuntime } from './modules/platform'
-import { createPlatform, createSiteSettingsRepo } from './modules/platform/wiring'
-import { assembleMediaKinds } from './modules/requests'
+import {
+  type JobMessage,
+  type PlatformRouteDeps,
+  readInstanceIdentity,
+  resolveRuntime,
+  validateConnectorCredentialsSecret,
+} from './modules/platform'
+import {
+  CLOUD_ORIGIN,
+  createCloud,
+  createLiveHubGateway,
+  createPlatform,
+  createSiteSettingsRepo,
+  signInstanceProof,
+} from './modules/platform/wiring'
+import {
+  assembleMediaKinds,
+  downloadEventsOf,
+  downloadRequestsOf,
+  type RequestFulfilmentMessage,
+  withLiveDownloaders,
+  withLiveDownloads,
+  withLiveJobs,
+  withLiveRequests,
+} from './modules/requests'
 import { createRequests } from './modules/requests/wiring'
-import { createStorage } from './modules/storage/wiring'
-import { createSubscriptions } from './modules/subscriptions/wiring'
+import { createStorage, createZpanOAuth } from './modules/storage/wiring'
+import {
+  createImportListFetcher,
+  createSubscriptions,
+  createTraktGateway,
+  doubanLibraryImporter,
+} from './modules/subscriptions/wiring'
 import { type TraceContext, traceCarrier } from './observability/trace'
-import type { Deps } from './usecases/deps'
-import { downloadEventsOf, downloadRequestsOf } from './usecases/fulfilment-ports'
-import { editionUsage } from './usecases/limit-usage'
-import { withLiveDownloaders, withLiveDownloads, withLiveJobs, withLiveRequests } from './usecases/live-events'
-import { mediaKindReads } from './usecases/media-kind-reads'
-import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
+
+/**
+ * What every route and job is given: the deps of the last module, which reads every module before
+ * it, and what the platform routes are passed of the modules after the platform.
+ */
+export type AppDeps = DiscoveryDeps & PlatformRouteDeps
 
 /**
  * The environment with the secrets, the site origin and the Admin › Instance settings filled in
@@ -65,7 +91,7 @@ export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Pr
   }
 }
 
-export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']): Deps {
+export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defer']): AppDeps {
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
@@ -86,7 +112,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const library = createLibrary(db, metadataTransport.fetch)
   const { requestsRepo } = createRequests(db, library.libraryCatalog)
   const subscriptions = createSubscriptions(db)
-  const deps: Deps = {
+  const deps: AppDeps = {
     ...platform,
     jobsRepo: withLiveJobs(platform.jobsRepo, live),
     ...createIdentity(db, config, mailer),
@@ -104,7 +130,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     defer,
     downloadsRepo: withLiveDownloads(acquisition.downloadsRepo, live),
     requestsRepo: withLiveRequests(requestsRepo, live),
-    mediaKinds: assembleMediaKinds(mediaKindReads),
+    mediaKinds: assembleMediaKinds(),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
         const message: RequestFulfilmentMessage = { type: 'request_fulfilment', ...input, ...traceCarrier(trace) }
@@ -153,6 +179,11 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     // What a limit counts, what downloads fetch for and what follows a download belong to the
     // modules after platform and acquisition; each reads these deps when it is used.
     editionUsage: { counted: (limit) => editionUsage(deps).counted(limit) },
+    hostedDownloads: {
+      provision: (attach, now) => hostedDownloads(deps).provision(attach, now),
+      end: (now) => hostedDownloads(deps).end(now),
+    },
+    downloaderRouting: { ordered: (order) => orderedDownloaders(deps, order) },
     downloadRequests: downloadRequestsOf(() => deps),
     downloadEvents: downloadEventsOf(() => deps),
   }

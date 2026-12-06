@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
+import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
 import type { LibraryTitles, PlayAddress, SeasonAvailability, TitleAvailability } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeTitle, fileVideo } from './library-fixtures'

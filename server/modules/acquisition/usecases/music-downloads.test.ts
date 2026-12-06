@@ -1,16 +1,13 @@
-import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
-import { signMusicDownloadKey } from '@server/security/music-download-address'
-import type { Deps } from '@server/usecases/deps'
-import {
-  type DownloadRecord,
-  MusicResourceUnavailableError,
-  type MusicSourceRecord,
-  type SongRecord,
-} from '@server/usecases/ports'
+import type { Deps } from '@server/modules/discovery/usecases/deps'
+import type { SongRecord } from '@server/modules/library'
+import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { DownloadRecord } from '../domain/download'
+import { MusicResourceUnavailableError, type MusicSourceRecord } from '../ports'
 import { startDownloadTask } from './agent-dispatch'
 import { rerouteQueuedDownloads } from './download-routing'
+import { signMusicDownloadKey } from './music-download-address'
 import {
   downloadableSong,
   resolveLocalMusicDownload,

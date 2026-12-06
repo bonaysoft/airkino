@@ -2,10 +2,10 @@
 // AudioBook item; a member may hold either or both. The work is an Open Library work, or a book
 // Open Library does not know, by its ISBN-13 or its Douban id.
 
-import { placeBookFile } from '@server/domain/book-file'
 import { isBookMediaKey } from '@shared/book-address'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import type { BookDetails, BookFormat } from '@shared/types'
+import { placeBookFile } from '../../domain/book-file'
 import { bookKey } from '../../domain/item-keys'
 import type { CatalogCard, CatalogNode } from '../../ports'
 import type { LibraryKind, LibraryKindDeps, LibraryKindReads } from './kind'

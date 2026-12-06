@@ -4,10 +4,10 @@
 // account. Members never sign in: they link a public profile, which is read with the source's
 // account when there is one.
 
-import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/domain/connector-credentials'
-import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
+import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/modules/platform'
 import type {
   MusicSourceHealthCheck,
   MusicSourcePlatformSummary,

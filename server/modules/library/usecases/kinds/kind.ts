@@ -3,7 +3,7 @@
 // requests modules give each kind a face of their own over this one. Code that files or lists
 // asks a kind and never branches on what the work is.
 
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import type { Identity } from '@server/modules/identity'
 import type { Metadata } from '@server/modules/metadata'
 import type { Platform } from '@server/modules/platform'

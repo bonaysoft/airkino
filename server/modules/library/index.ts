@@ -25,6 +25,7 @@ export {
   songAlbumKey,
   songKey,
 } from './domain/item-keys'
+export { isAnimation } from './domain/library-title'
 export { likedSongsListId } from './domain/liked-songs'
 export { bookLibraryLinks } from './http/book-library'
 export type { LibraryEnv } from './http/env'
@@ -35,6 +36,8 @@ export {
   collectionRoutes,
   libraryRoutes,
   mediaFileRoutes,
+  memberMetadataRoutes,
+  metadataSettingRoutes,
   musicLibraryRoutes,
   playbackRoutes,
   playlistRoutes,
@@ -64,6 +67,7 @@ export {
   storedFilePlayback,
 } from './usecases/library-files'
 export { saveLibraryState, setWatchedState } from './usecases/member-state'
+export { enrichMediaExtras, refreshLibraryMetadata } from './usecases/metadata'
 export { backfillMusicArtwork, type MusicLibraryLinks } from './usecases/music-files'
 export { type MusicLibraryPageState, readMusicLibraryState } from './usecases/music-page-state'
 export {
@@ -83,5 +87,13 @@ export {
 } from './usecases/song-lists'
 export { runStorageScanJob, type StorageScanRecord } from './usecases/storage-scans'
 export { storageUsage } from './usecases/storage-usage'
+export {
+  deriveStremioToken,
+  InvalidStremioTicketError,
+  issueStremioTicket,
+  type LiveTicket,
+  type PlayTicket,
+  verifyStremioTicket,
+} from './usecases/stremio-ticket'
 export { searchSubtitles, updateSubtitlePreferences } from './usecases/subtitles'
 export { imageUrl, mediaCard, type TitleRef, titleCard, titleCards } from './usecases/title-cards'
