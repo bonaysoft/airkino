@@ -55,8 +55,9 @@ import { registerTorrentRoutes } from './http/torrents'
 import { accountRoutes, appPasswordRoutes, authRoutes, requireAuthMiddleware } from './modules/identity'
 import { metadataRoutes, noteMetadataBusy } from './modules/metadata'
 import { notificationRoutes } from './modules/notifications'
+import { assertWithinLimit, ProRequiredError } from './modules/platform'
 import { ManagedDownloaderError } from './usecases/downloaders'
-import { assertWithinLimit, ProRequiredError } from './usecases/editions'
+import { editionUsage } from './usecases/limit-usage'
 import { ZpanAuthorizationError } from './usecases/zpan-authorization'
 
 const app = new Hono<AppEnv>()
@@ -132,7 +133,7 @@ registerMemberMetadataRoutes(routes)
 registerSubtitleRoutes(routes)
 // Community counts notification channels (ADR 0010): adding one past the limit needs Pro.
 routes.post('/notifications/channels', async (c, next) => {
-  await assertWithinLimit(c.get('deps'), 'notificationChannels')
+  await assertWithinLimit(c.get('deps'), 'notificationChannels', editionUsage(c.get('deps')))
   await next()
 })
 routes.route('/', notificationRoutes)

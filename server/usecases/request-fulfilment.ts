@@ -6,6 +6,7 @@
 
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { assertProFeature } from '@server/modules/platform'
 import {
   DEFAULT_FULFILMENT_RULES,
   type FulfilmentRules,
@@ -20,7 +21,6 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
-import { assertProFeature } from './editions'
 import { searchIndexersInPriority } from './indexers'
 import {
   type Found,

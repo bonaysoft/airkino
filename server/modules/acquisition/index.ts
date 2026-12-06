@@ -1,7 +1,7 @@
 // The acquisition module (ADR 0024): what is searched for, where it is downloaded, and the
-// downloads, their uploads and the hosted traffic they meter. Its use cases and routes still
-// live in `server/usecases/` and `server/http/` while the code they call (editions, requests,
-// the library, storage) is cut into modules; they reach it through this file.
+// downloads, their uploads and the hosted traffic they meter. Most of its use cases and routes
+// still live in `server/usecases/` and `server/http/` while the code they call (requests, the
+// library, storage) is cut into modules; they reach it through this file.
 import type { DownloaderKind, IndexerKind } from '@shared/types'
 import type {
   DownloaderGateway,
@@ -21,6 +21,7 @@ import type {
 
 export { type NewDownloadInput, newDownloadRecord } from './domain/download'
 export * from './ports'
+export { meterHostedTraffic } from './usecases/hosted-usage'
 
 /** What the acquisition module gives the rest of the server. */
 export interface Acquisition {

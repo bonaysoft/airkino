@@ -18,6 +18,7 @@ import {
   seriesKey,
 } from '@server/modules/library'
 import { addonSources, noteMetadataBusy, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
+import { isPro } from '@server/modules/platform'
 import { RequestItemInvalidError } from '@server/modules/requests'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { type FulfilmentRules, isUpgrade, type VideoTier } from '@shared/fulfilment-rules'
@@ -29,7 +30,6 @@ import {
   type StorageScanFileMedia,
 } from '@shared/types'
 import type { Deps } from '../deps'
-import { isPro } from '../editions'
 import { videoSearchPlan } from '../video-release-search'
 import { ACTIVE_DOWNLOAD, fetchOnce } from './fetch'
 import type { FulfilmentOutcome, FulfilmentRun, MediaKind } from './kind'

@@ -5,6 +5,7 @@
 import type { StreamLayout } from '@server/domain/download-stream'
 import type { ArchivedFile } from '@server/domain/media-file'
 import type { FailureStreaks } from '@server/kernel/health'
+import type { HostedUsageReader } from '@server/modules/platform'
 import type { DownloadStatus } from '@shared/downloads'
 import type {
   CreateDownloadInput,
@@ -24,6 +25,7 @@ import type {
 import type { DownloadRecord } from './domain/download'
 
 export type { FailureStreak, FailureStreaks } from '@server/kernel/health'
+export type { HostedUsageRecord } from '@server/modules/platform'
 export type { DownloadRecord, DownloadSpec } from './domain/download'
 export type { DownloadStatus }
 
@@ -285,16 +287,8 @@ export interface DownloadersRepo extends FailureStreaks {
   revokeHosted(id: string, now: number): Promise<DownloaderRecord | null>
 }
 
-/** This instance's registration with the cloud (ADR 0008 Contract 5). */
-/** Hosted-download traffic this instance metered, per UTC month (ADR 0010). */
-export interface HostedUsageRecord {
-  period: string
-  downloadedBytes: number
-  uploadedBytes: number
-}
-
-export interface HostedUsageRepo {
-  get(period: string): Promise<HostedUsageRecord>
+/** Hosted-download traffic this instance metered, per UTC month (ADR 0010); the platform reads it for the license page. */
+export interface HostedUsageRepo extends HostedUsageReader {
   /** Adds to a month's counters, creating the month at zero. */
   add(period: string, input: { downloadedBytes: number; uploadedBytes: number; now: number }): Promise<void>
 }

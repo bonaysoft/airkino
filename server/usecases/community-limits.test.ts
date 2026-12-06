@@ -1,22 +1,23 @@
+import { meterHostedTraffic } from '@server/modules/acquisition'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import { createMemorySiteSettings } from '@server/modules/platform'
+import {
+  assertProFeature,
+  assertWithinLimit,
+  createMemorySiteSettings,
+  getEditionSummary,
+  type HostedUsageRecord,
+  ProRequiredError,
+} from '@server/modules/platform'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
 import type { HostedRefusal } from '@shared/types'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { createDownloader } from './downloaders'
-import {
-  assertProFeature,
-  assertWithinLimit,
-  getEditionSummary,
-  meterHostedTraffic,
-  ProRequiredError,
-} from './editions'
 import { addImportList } from './import-lists'
 import { createIndexer, updateIndexer } from './indexers'
+import { editionUsage } from './limit-usage'
 import { updateMember } from './members'
-import type { HostedUsageRecord } from './ports'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
 import { createStorage } from './storages'
 import { updateSubtitlePreferences } from './subtitles'
@@ -120,6 +121,8 @@ function setup(
   return { deps: deps as unknown as Deps, fakes: deps, usage, siteSettings, userSettings }
 }
 
+const summaryOf = (deps: Deps) => getEditionSummary(deps, editionUsage(deps), NOW)
+
 const proRequired = (requirement: object) =>
   expect.objectContaining({ name: 'ProRequiredError', requirement: expect.objectContaining(requirement) })
 
@@ -133,10 +136,10 @@ describe('Community limits [spec: editions/community-limit]', () => {
       proRequired({ limit: 'downloadNodes' }),
     )
     await expect(createIndexer(deps, { kind: 'torznab' } as never)).rejects.toEqual(proRequired({ limit: 'indexers' }))
-    await expect(assertWithinLimit(deps, 'notificationChannels')).rejects.toEqual(
+    await expect(assertWithinLimit(deps, 'notificationChannels', editionUsage(deps))).rejects.toEqual(
       proRequired({ limit: 'notificationChannels' }),
     )
-    await expect(assertWithinLimit(deps, 'members')).rejects.toBeInstanceOf(ProRequiredError)
+    await expect(assertWithinLimit(deps, 'members', editionUsage(deps))).rejects.toBeInstanceOf(ProRequiredError)
     expect(fakes.storagesRepo.create).not.toHaveBeenCalled()
     expect(fakes.downloadersRepo.create).not.toHaveBeenCalled()
     expect(fakes.indexersRepo.create).not.toHaveBeenCalled()
@@ -144,7 +147,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
 
   it('counts all configured indexers, excludes the hosted downloader and starts with no synced lists', async () => {
     const { deps } = setup()
-    const summary = await getEditionSummary(deps, NOW)
+    const summary = await summaryOf(deps)
     expect(Object.fromEntries(summary.usage.map((item) => [item.limit, [item.used, item.max]]))).toEqual({
       storages: [1, 1],
       downloadNodes: [1, 1],
@@ -155,7 +158,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
     })
     expect(summary.usage.find((item) => item.limit === 'downloadNodes')?.names).toEqual(['nas'])
     expect(summary.usage.find((item) => item.limit === 'indexers')?.names).toEqual(['knaben', 'Prowlarr'])
-    await expect(assertWithinLimit(deps, 'listLinks')).resolves.toBeUndefined()
+    await expect(assertWithinLimit(deps, 'listLinks', editionUsage(deps))).resolves.toBeUndefined()
   })
 
   it('refuses following a second list link across the library', async () => {
@@ -187,7 +190,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
   it('lets Pro add past every limit', async () => {
     const { deps, fakes } = setup({ license: proLicense })
     for (const limit of ['storages', 'downloadNodes', 'members', 'indexers', 'notificationChannels'] as const) {
-      await expect(assertWithinLimit(deps, limit)).resolves.toBeUndefined()
+      await expect(assertWithinLimit(deps, limit, editionUsage(deps))).resolves.toBeUndefined()
     }
     await createDownloader(deps, { kind: 'airkino_agent' } as never).catch(() => undefined)
     expect(fakes.downloadersRepo.create).toHaveBeenCalled()
@@ -195,13 +198,11 @@ describe('Community limits [spec: editions/community-limit]', () => {
 
   it('stays Pro on the synced licence, and is Community with a licence that only grants hosted download', async () => {
     // Pro is perpetual: a synced Pro licence keeps counting while the cloud is unreachable.
-    expect((await getEditionSummary(setup({ license: proLicense }).deps)).edition).toBe('pro')
-    expect((await getEditionSummary(setup().deps)).edition).toBe('community')
+    expect((await summaryOf(setup({ license: proLicense }).deps)).edition).toBe('pro')
+    expect((await summaryOf(setup().deps)).edition).toBe('community')
     const hostedOnly = { ...proLicense, entitlements: ['hosted_download'] }
-    expect((await getEditionSummary(setup({ license: hostedOnly }).deps)).edition).toBe('community')
-    expect((await getEditionSummary(setup({ license: { ...proLicense, status: 'expired' } }).deps)).edition).toBe(
-      'community',
-    )
+    expect((await summaryOf(setup({ license: hostedOnly }).deps)).edition).toBe('community')
+    expect((await summaryOf(setup({ license: { ...proLicense, status: 'expired' } }).deps)).edition).toBe('community')
   })
 })
 
@@ -244,7 +245,7 @@ describe('Pro-only features [spec: editions/pro-features]', () => {
 describe('edition summary [spec: editions/license-page]', () => {
   it('shows the licence details, the account and no limits on Pro', async () => {
     const { deps } = setup({ license: proLicense, account: ACCOUNT })
-    const summary = await getEditionSummary(deps, NOW)
+    const summary = await summaryOf(deps)
     expect(summary.edition).toBe('pro')
     expect(summary.usage.every((item) => item.max === null)).toBe(true)
     expect(summary.license).toEqual({ id: 'lic_pro', edition: 'pro', syncedAt: '2026-12-02T10:00:00.000Z' })
@@ -255,7 +256,7 @@ describe('edition summary [spec: editions/license-page]', () => {
   })
 
   it('has no licence details or account on an unconnected Community instance', async () => {
-    const summary = await getEditionSummary(setup().deps, NOW)
+    const summary = await summaryOf(setup().deps)
     expect(summary).toMatchObject({ edition: 'community', license: null, account: null })
   })
 })
@@ -302,7 +303,7 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
   it('reports usage against the account’s allowance and concurrent tasks [spec: editions/hosted-usage-card]', async () => {
     const { deps, usage } = setup({ account: ACCOUNT, services: [hostedService], hostedRefusal: 'quota-exhausted' })
     usage.set('2026-12', { period: '2026-12', downloadedBytes: 100 * 1024 ** 3, uploadedBytes: 86 * 1024 ** 3 })
-    const { hostedDownload } = await getEditionSummary(deps, NOW)
+    const { hostedDownload } = await summaryOf(deps)
     expect(hostedDownload).toEqual({
       period: '2026-12',
       resetsAt: '2027-01-01T00:00:00.000Z',
@@ -317,12 +318,9 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
   })
 
   it('reports no allowance while the account may not use hosted download, and none for a missing limit', async () => {
-    const none = await getEditionSummary(setup({ license: proLicense }).deps, NOW)
+    const none = await summaryOf(setup({ license: proLicense }).deps)
     expect(none.hostedDownload).toMatchObject({ available: false, allowanceBytes: null, concurrentTasks: null })
-    const unlimited = await getEditionSummary(
-      setup({ account: ACCOUNT, services: [{ ...hostedService, limits: {} }] }).deps,
-      NOW,
-    )
+    const unlimited = await summaryOf(setup({ account: ACCOUNT, services: [{ ...hostedService, limits: {} }] }).deps)
     expect(unlimited.hostedDownload).toMatchObject({ available: true, allowanceBytes: null, concurrentTasks: null })
   })
 })

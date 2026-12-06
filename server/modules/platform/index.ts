@@ -1,16 +1,34 @@
 // The platform module: what every other module stands on. The site's settings, the sealing of
-// secrets, jobs with the queue that wakes them, and leases (ADR 0024).
+// secrets, jobs with the queue that wakes them, leases, and the edition with the license synced
+// from the cloud (ADR 0024). What the edition counts and the hosted downloader a sync provisions
+// belong to later modules, so their callers pass them in.
 import type { JobQueue, JobsRepo, Leases, SecretSealer, SiteSettings, SiteSettingsRepo } from './ports'
 
-export type {
-  Job,
-  JobQueue,
-  JobsRepo,
-  Leases,
-  SecretSealer,
-  SiteSettingRow,
-  SiteSettings,
-  SiteSettingsRepo,
+export {
+  type Cloud,
+  type CloudClaim,
+  type CloudRefusal,
+  CloudRefusedError,
+  type CloudSync,
+  CloudUnauthorizedError,
+  CloudUnavailableError,
+  type EditionUsage,
+  type HostedAttach,
+  type HostedDownloads,
+  type HostedTaskRef,
+  type HostedTaskState,
+  type HostedUsageReader,
+  type HostedUsageRecord,
+  type InstanceKey,
+  type Job,
+  type JobQueue,
+  type JobsRepo,
+  type Leases,
+  type Licensing,
+  type SecretSealer,
+  type SiteSettingRow,
+  type SiteSettings,
+  type SiteSettingsRepo,
 } from './ports'
 export {
   createMemoryJobQueue,
@@ -20,6 +38,15 @@ export {
   createMemorySiteSettingsRepo,
   plainSealer,
 } from './testing'
+export {
+  assertProFeature,
+  assertWithinLimit,
+  type EditionDeps,
+  getEditionSummary,
+  getHostedDownloadUsage,
+  isPro,
+  ProRequiredError,
+} from './usecases/editions'
 export {
   dispatchJob,
   enqueueJob,
@@ -35,6 +62,7 @@ export {
   recoverJobs,
   runJob,
 } from './usecases/jobs'
+export { getLicense, type LicenseDeps, readInstanceIdentity, startClaim, syncLicense } from './usecases/license'
 export {
   adoptSiteOrigin,
   type ConfiguredRuntime,

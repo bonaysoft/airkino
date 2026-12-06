@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
-import { assertWithinLimit } from '@server/usecases/editions'
+import { assertWithinLimit } from '@server/modules/platform'
+import { editionUsage } from '@server/usecases/limit-usage'
 import { listSignInBackdrops } from '@server/usecases/sign-in-backdrops'
 import type { Hono } from 'hono'
 import { z } from 'zod'
@@ -21,7 +22,7 @@ export function registerSignInRoutes(app: Hono<AppEnv>) {
 
   // Community counts members, administrator included (ADR 0010): adding one past the limit needs Pro.
   app.post('/auth/admin/create-user', async (c, next) => {
-    await assertWithinLimit(c.get('deps'), 'members')
+    await assertWithinLimit(c.get('deps'), 'members', editionUsage(c.get('deps')))
     await next()
   })
 }

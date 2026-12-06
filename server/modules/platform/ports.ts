@@ -1,5 +1,15 @@
+import type { EditionLimit } from '@shared/editions'
 import type { JobKind, JobStatus } from '@shared/jobs'
-import type { SiteSettingKey, SiteSettingValues } from '@shared/settings'
+import type {
+  CloudAccount,
+  CloudLicense,
+  CloudLinks,
+  CloudRegistrationKey,
+  CloudService,
+  SiteSettingKey,
+  SiteSettingValues,
+} from '@shared/settings'
+import type { HostedAttachment, HostedQueueReason, HostedRefusal } from '@shared/types'
 
 /** A site setting as stored: its JSON in `value`, or sealed in `valueEncrypted` for a secret. */
 export interface SiteSettingRow {
@@ -122,4 +132,143 @@ export interface Leases {
   release(key: string, owner: string, now: number): Promise<void>
   /** Removes the claims that expired before `expiredBefore`. */
   purgeExpired(expiredBefore: number): Promise<number>
+}
+
+/** The instance, its account, the services the account may use and its license, as the cloud's sync returns them (ADR 0011). */
+export interface CloudSync {
+  instanceId: string
+  account: CloudAccount | null
+  services: CloudService[]
+  /** The cloud's pages for this instance; null when the cloud sent none. */
+  links: CloudLinks | null
+  license: CloudLicense | null
+}
+
+/** What the cloud answers a claim with: the code an account holder approves in the cloud, and where (RFC 8628 style). */
+export interface CloudClaim {
+  userCode: string
+  verificationUri: string
+  verificationUriComplete: string
+  expiresIn: number
+}
+
+/** The instance's Ed25519 key as a private JWK, and its RFC 7638 thumbprint. */
+export type InstanceKey = CloudRegistrationKey
+
+/**
+ * The cloud as Airkino consumes it (ADR 0008, ADR 0011): registration, claims, license sync and
+ * hosted-download attachments, each authenticated by a DPoP proof of the instance key alone.
+ */
+export interface Cloud {
+  generateKey(): Promise<InstanceKey>
+  register(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<{ instanceId: string }>
+  /**
+   * Starts a claim an account holder approves in the cloud. Throws CloudUnauthorizedError when
+   * The cloud does not know the key, and CloudRefusedError `instance-claimed` when it belongs to an account.
+   */
+  claim(key: InstanceKey): Promise<CloudClaim>
+  /** Throws CloudUnauthorizedError when the cloud does not know the key. */
+  sync(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<CloudSync>
+  /** Throws CloudRefusedError `account-required` or `quota-exhausted` when the cloud refuses it. */
+  attach(
+    key: InstanceKey,
+    serviceEndpoint: string,
+    input: { instanceUrl: string; joinUrl: string; downloaderId: string; joinCode?: string },
+  ): Promise<HostedAttachment>
+  /**
+   * Submits a hosted task to the cloud's queue by its ids alone (ADR 0014). Submitting a
+   * download again returns its current state.
+   */
+  submitTask(key: InstanceKey, task: HostedTaskRef): Promise<HostedTaskState>
+  /** Queues a paused hosted task again, pinned to the node that holds its data. */
+  resumeTask(key: InstanceKey, task: HostedTaskRef): Promise<HostedTaskState>
+  /** Withdraws a queued hosted task; a running one is canceled through its node instead. */
+  withdrawTask(key: InstanceKey, task: HostedTaskRef): Promise<void>
+}
+
+/** A hosted task as the cloud knows it: the download, under the attachment of the service at `serviceEndpoint`. */
+export interface HostedTaskRef {
+  serviceEndpoint: string
+  attachmentId: string
+  downloadId: string
+}
+
+/** Where a submitted hosted task stands: waiting in the queue, and why, or about to start on a node. */
+export interface HostedTaskState {
+  downloadId: string
+  status: 'queued' | 'starting'
+  reason?: HostedQueueReason
+}
+
+/** Where this instance licenses itself; absent when no cloud is configured. */
+export interface Licensing {
+  cloud: Cloud
+  /** This instance's public origin, the `instanceUrl` the cloud registers it with. */
+  instanceUrl: string
+  version: string
+}
+
+/** Why the cloud refuses a claim or an attachment (ADR 0011). */
+export type CloudRefusal = HostedRefusal | 'instance-claimed'
+
+/** The cloud refused the call for a reason the administrator can act on. */
+export class CloudRefusedError extends Error {
+  constructor(
+    readonly reason: CloudRefusal,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'CloudRefusedError'
+  }
+}
+
+/** The cloud does not know the instance key, so the instance registers again. */
+export class CloudUnauthorizedError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'CloudUnauthorizedError'
+  }
+}
+
+/** The cloud could not be reached, or answered with an error other than an unknown key. */
+export class CloudUnavailableError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'CloudUnavailableError'
+  }
+}
+
+/**
+ * What counts against Community's limits (ADR 0010). The things counted belong to later modules,
+ * so whoever asks the platform about a limit passes it this.
+ */
+export interface EditionUsage {
+  /** The names of what counts against the limit, one per counted item. */
+  counted(limit: EditionLimit): Promise<string[]>
+}
+
+/** Hosted-download traffic this instance metered, per UTC month (ADR 0010). */
+export interface HostedUsageRecord {
+  period: string
+  downloadedBytes: number
+  uploadedBytes: number
+}
+
+/** Reads the metered months; acquisition, which meters them, keeps them. */
+export interface HostedUsageReader {
+  get(period: string): Promise<HostedUsageRecord>
+}
+
+/** Asks the cloud to attach nodes to the hosted downloader, with a join code while none is bound. */
+export type HostedAttach = (input: { downloaderId: string; joinCode?: string }) => Promise<HostedAttachment>
+
+/**
+ * The hosted downloader a license sync provisions or ends (ADR 0011, ADR 0014). Acquisition owns
+ * the downloader, so whoever syncs the license passes the platform this.
+ */
+export interface HostedDownloads {
+  /** Makes sure the hosted downloader exists and is enabled, then attaches nodes to it through `attach`. */
+  provision(attach: HostedAttach, now: number): Promise<void>
+  /** Disables the hosted downloader and fails its unfinished downloads. */
+  end(now: number): Promise<void>
 }

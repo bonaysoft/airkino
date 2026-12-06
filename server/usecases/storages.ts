@@ -1,6 +1,7 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceNotFoundError, ResourceUnavailableError, StaleWriteError } from '@server/kernel/errors'
+import { assertWithinLimit } from '@server/modules/platform'
 import type {
   StorageChoice,
   StorageCredentialsInput,
@@ -11,7 +12,7 @@ import type {
   StorageSummary,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { assertWithinLimit } from './editions'
+import { editionUsage } from './limit-usage'
 import type { StorageConfig, StorageRecord } from './ports'
 import { createZpanSession, redeemZpanGrant, ZpanAuthorizationError } from './zpan-authorization'
 
@@ -84,7 +85,7 @@ export async function createStorage(
   input: StorageInput,
 ): Promise<StorageSummary> {
   const repo = requireStoragesRepo(deps)
-  await assertWithinLimit(deps, 'storages')
+  await assertWithinLimit(deps, 'storages', editionUsage(deps))
   const now = Date.now()
   const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
   const credentials =

@@ -2,6 +2,7 @@ import { patchStringMap } from '@server/domain/connection-patch'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
+import { assertWithinLimit, type HostedAttach, type HostedDownloads } from '@server/modules/platform'
 import {
   type ConnectionPatch,
   type CreateDownloadInput,
@@ -14,10 +15,11 @@ import {
   type DownloaderJoinInput,
   type DownloaderJoinResult,
   type DownloaderSummary,
+  ENTITLEMENT_ENDED_ERROR,
   HOSTED_DOWNLOADER_KIND,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { assertWithinLimit } from './editions'
+import { editionUsage } from './limit-usage'
 import {
   type DownloaderNodePresence,
   type DownloaderNodeRecord,
@@ -69,7 +71,7 @@ export class ManagedDownloaderError extends Error {
 }
 
 export async function createDownloader(deps: Deps, input: DownloaderInput): Promise<DownloaderSummary> {
-  await assertWithinLimit(deps, 'downloadNodes')
+  await assertWithinLimit(deps, 'downloadNodes', editionUsage(deps))
   return toSummary(deps, await deps.downloadersRepo.create(input))
 }
 
@@ -466,4 +468,63 @@ function toDetails(deps: Deps, record: DownloaderRecord): DownloaderDetails {
     configuredCredentials: Object.keys(record.config.credentials).sort(),
     options: record.config.options,
   }
+}
+
+/** How long the join code handed to the cloud for the hosted downloader is valid (ADR 0007 Contract 1). */
+const HOSTED_JOIN_CODE_TTL_MS = 60 * 60 * 1000
+const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
+
+/** The hosted downloader as a license sync provisions or ends it (ADR 0011, ADR 0014). */
+export function hostedDownloads(deps: Deps): HostedDownloads {
+  return {
+    provision: (attach, now) => provisionHostedDownload(deps, attach, now),
+    end: (now) => endHostedDownload(deps, now),
+  }
+}
+
+/**
+ * Makes sure the enabled hosted downloader exists and asks the hosted-download service to
+ * attach nodes to it, with a fresh join code while no node is bound. While the cloud has
+ * joined fewer nodes than it wants, another code refreshes the attachment, and the cloud
+ * hands it to a node not yet joined (ADR 0014).
+ */
+async function provisionHostedDownload(deps: Deps, attach: HostedAttach, now: number) {
+  const timestamp = new Date(now).toISOString()
+  const existing = await deps.downloadersRepo.ensureHosted({
+    description: HOSTED_DOWNLOADER_DESCRIPTION,
+    now: timestamp,
+  })
+  // Enabled before the cloud hears of it, so the node it sends can join at once.
+  const downloader = existing.enabled
+    ? existing
+    : ((await deps.downloadersRepo.provisionHosted(existing.id, existing.attachment, timestamp)) ?? existing)
+  const attachWith = async (withCode: boolean) => {
+    const joinCode = withCode
+      ? (await issueJoinCode(deps, downloader.id, deps.licensing.instanceUrl, HOSTED_JOIN_CODE_TTL_MS, now)).joinCode
+      : undefined
+    return attach({ downloaderId: downloader.id, ...(joinCode ? { joinCode } : {}) })
+  }
+  const withCode = downloader.nodes.length === 0
+  let attachment = await attachWith(withCode)
+  if (!withCode && (attachment.nodes?.length ?? 1) < (attachment.nodesWanted ?? 1)) attachment = await attachWith(true)
+  await deps.downloadersRepo.provisionHosted(downloader.id, attachment, timestamp)
+}
+
+/**
+ * Disables the hosted downloader, forgets its node and unused join codes,
+ * closes its sessions and fails its unfinished downloads with
+ * `entitlement_ended`, so they can be retried on another downloader. The cloud
+ * is not called: it has already stopped serving the attachment.
+ */
+async function endHostedDownload(deps: Deps, now: number) {
+  const hosted = await deps.downloadersRepo.getHosted()
+  if (!hosted) return
+  await deps.downloadersRepo.revokeHosted(hosted.id, now)
+  await deps.downloaderHub?.closeSessions(hosted.id)
+  const failed = await deps.downloadsRepo.failUnfinished(
+    hosted.id,
+    ENTITLEMENT_ENDED_ERROR,
+    new Date(now).toISOString(),
+  )
+  for (const download of failed) await deps.streamBuffer.deleteDownload(download.id)
 }

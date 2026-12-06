@@ -1,12 +1,8 @@
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
-import type { CloudAccount, CloudLicense, CloudLinks, CloudRegistrationKey, CloudService } from '@shared/settings'
 import type {
   ConnectorAuthChallenge,
   ConnectorAuthMode,
-  HostedAttachment,
-  HostedQueueReason,
-  HostedRefusal,
   ImportListProvider,
   LiveEvent,
   MusicAvailabilityReason,
@@ -74,7 +70,19 @@ export {
   IndexerSearchError,
   InvalidNodeProofError,
 } from '@server/modules/acquisition'
-
+export {
+  type Cloud,
+  type CloudClaim,
+  type CloudRefusal,
+  CloudRefusedError,
+  type CloudSync,
+  CloudUnauthorizedError,
+  CloudUnavailableError,
+  type HostedTaskRef,
+  type HostedTaskState,
+  type InstanceKey,
+  type Licensing,
+} from '@server/modules/platform'
 export type {
   NewRequestRow,
   RequestDisplay,
@@ -85,110 +93,6 @@ export type {
 } from '@server/modules/requests'
 export { REQUEST_LIST_GROUPS } from '@shared/types'
 export type { RequestListGroup }
-
-/** The instance, its account, the services the account may use and its license, as the cloud's sync returns them (ADR 0011). */
-export interface CloudSync {
-  instanceId: string
-  account: CloudAccount | null
-  services: CloudService[]
-  /** The cloud's pages for this instance; null when the cloud sent none. */
-  links: CloudLinks | null
-  license: CloudLicense | null
-}
-
-/** What the cloud answers a claim with: the code an account holder approves in the cloud, and where (RFC 8628 style). */
-export interface CloudClaim {
-  userCode: string
-  verificationUri: string
-  verificationUriComplete: string
-  expiresIn: number
-}
-
-/** The instance's Ed25519 key as a private JWK, and its RFC 7638 thumbprint. */
-export type InstanceKey = CloudRegistrationKey
-
-/**
- * The cloud as Airkino consumes it (ADR 0008, ADR 0011): registration, claims, license sync and
- * hosted-download attachments, each authenticated by a DPoP proof of the instance key alone.
- */
-export interface Cloud {
-  generateKey(): Promise<InstanceKey>
-  register(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<{ instanceId: string }>
-  /**
-   * Starts a claim an account holder approves in the cloud. Throws CloudUnauthorizedError when
-   * The cloud does not know the key, and CloudRefusedError `instance-claimed` when it belongs to an account.
-   */
-  claim(key: InstanceKey): Promise<CloudClaim>
-  /** Throws CloudUnauthorizedError when the cloud does not know the key. */
-  sync(key: InstanceKey, input: { instanceUrl: string; version: string }): Promise<CloudSync>
-  /** Throws CloudRefusedError `account-required` or `quota-exhausted` when the cloud refuses it. */
-  attach(
-    key: InstanceKey,
-    serviceEndpoint: string,
-    input: { instanceUrl: string; joinUrl: string; downloaderId: string; joinCode?: string },
-  ): Promise<HostedAttachment>
-  /**
-   * Submits a hosted task to the cloud's queue by its ids alone (ADR 0014). Submitting a
-   * download again returns its current state.
-   */
-  submitTask(key: InstanceKey, task: HostedTaskRef): Promise<HostedTaskState>
-  /** Queues a paused hosted task again, pinned to the node that holds its data. */
-  resumeTask(key: InstanceKey, task: HostedTaskRef): Promise<HostedTaskState>
-  /** Withdraws a queued hosted task; a running one is canceled through its node instead. */
-  withdrawTask(key: InstanceKey, task: HostedTaskRef): Promise<void>
-}
-
-/** A hosted task as the cloud knows it: the download, under the attachment of the service at `serviceEndpoint`. */
-export interface HostedTaskRef {
-  serviceEndpoint: string
-  attachmentId: string
-  downloadId: string
-}
-
-/** Where a submitted hosted task stands: waiting in the queue, and why, or about to start on a node. */
-export interface HostedTaskState {
-  downloadId: string
-  status: 'queued' | 'starting'
-  reason?: HostedQueueReason
-}
-
-/** Where this instance licenses itself; absent when no cloud is configured. */
-export interface Licensing {
-  cloud: Cloud
-  /** This instance's public origin, the `instanceUrl` the cloud registers it with. */
-  instanceUrl: string
-  version: string
-}
-
-/** Why the cloud refuses a claim or an attachment (ADR 0011). */
-export type CloudRefusal = HostedRefusal | 'instance-claimed'
-
-/** The cloud refused the call for a reason the administrator can act on. */
-export class CloudRefusedError extends Error {
-  constructor(
-    readonly reason: CloudRefusal,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'CloudRefusedError'
-  }
-}
-
-/** The cloud does not know the instance key, so the instance registers again. */
-export class CloudUnauthorizedError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'CloudUnauthorizedError'
-  }
-}
-
-/** The cloud could not be reached, or answered with an error other than an unknown key. */
-export class CloudUnavailableError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'CloudUnavailableError'
-  }
-}
 
 export interface MusicReleaseInput extends Omit<MusicLibraryRelease, 'id' | 'discNumber' | 'trackNumber'> {
   discNumber: number | null

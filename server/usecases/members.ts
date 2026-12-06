@@ -1,6 +1,7 @@
 import { monthStart } from '@server/domain/request-quota'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { changeMemberRole, type MemberRecord } from '@server/modules/identity'
+import { assertProFeature } from '@server/modules/platform'
 import type { RequestPolicy } from '@shared/settings'
 import {
   type MemberDetail,
@@ -11,7 +12,6 @@ import {
   type WeeklyQuotas,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { assertProFeature } from './editions'
 import { imageUrl } from './library-titles'
 
 // Admin › Users shows each member beside their requests and what they are watching, so these
