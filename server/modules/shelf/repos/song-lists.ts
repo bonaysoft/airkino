@@ -2,10 +2,11 @@
 // Jellyfin server's playlists are: a member's liked songs, and each playlist they sync from a music
 // service. An entry may be a virtual item, which Jellyfin clients are not shown until it is held.
 import { jfCustomListItems, jfCustomLists } from '@server/db/schema'
+import type { SongsRepo } from '@server/modules/library'
 import { generateId } from '@tftt/airfin-core'
 import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { likedSongsListId } from '../domain/liked-songs'
-import type { SongListsRepo, SongsRepo } from '../ports'
+import type { SongListsRepo } from '../ports'
 import { chunks, type Db } from './jf'
 
 // D1 limits a statement to 100 bound parameters; an entry row binds six.

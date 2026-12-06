@@ -2,14 +2,14 @@ import { zValidator } from '@hono/zod-validator'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { getCollection, getTmdbCollection, listCollections } from '../usecases/collections'
-import type { LibraryEnv } from './env'
+import type { ShelfEnv } from './env'
 
 const languageQuerySchema = z.object({ language: z.string().trim().min(2).optional() }).strict()
 const collectionParamsSchema = z.object({ collectionId: z.string().trim().min(1).max(200) })
 const tmdbCollectionParamsSchema = z.object({ tmdbCollectionId: z.coerce.number().int().positive() })
 
 /** Collections (Jellyfin BoxSets): TMDB film series, smart collections, and ones made in a client. */
-export function registerCollectionRoutes(routes: Hono<LibraryEnv>) {
+export function registerCollectionRoutes(routes: Hono<ShelfEnv>) {
   routes.get('/collections', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await listCollections(c.get('deps')))

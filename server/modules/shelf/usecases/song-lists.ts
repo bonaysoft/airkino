@@ -3,14 +3,15 @@
 // library keeps the lists and their songs; which list follows a playlist on a music service, and
 // whether it requests what it gains, is the subscriptions' to say, and the pages merge the two.
 
+import type { SongInput } from '@server/modules/library'
 import type {
   MusicCollectionSummary,
   MusicFavoriteTrackInput,
   MusicLibraryTrack,
   MusicTrackRequest,
 } from '@shared/types'
-import type { ListEntry, SongInput, SongList } from '../ports'
-import type { LibraryDeps } from './deps'
+import type { ListEntry, SongList } from '../ports'
+import type { ShelfDeps } from './deps'
 
 /** How the liked songs list is addressed beside synced playlists. */
 export const LIKED_SONGS = { provider: 'airkino', externalId: 'favorite-songs', title: 'Favorite Songs' } as const
@@ -84,13 +85,13 @@ export interface SongFetchState {
 }
 
 /** The member's lists of songs, newest first, with how many songs each has. */
-export function listSongLists(deps: LibraryDeps, userId: string): Promise<Array<SongList & { songCount: number }>> {
+export function listSongLists(deps: ShelfDeps, userId: string): Promise<Array<SongList & { songCount: number }>> {
   return deps.songListsRepo.list(userId)
 }
 
 /** A member's list with its songs in order; null when the list is not theirs. */
 export async function readSongList(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   listId: string,
 ): Promise<{ list: SongList; entries: ListEntry[] } | null> {
@@ -182,7 +183,7 @@ export function songListTrack(
 }
 
 /** Deletes a member's list of songs; false when it is not theirs. */
-export async function deleteSongList(deps: LibraryDeps, userId: string, listId: string): Promise<boolean> {
+export async function deleteSongList(deps: ShelfDeps, userId: string, listId: string): Promise<boolean> {
   const list = await deps.songListsRepo.get(userId, listId)
   if (!list) return false
   await deps.songListsRepo.delete(listId)
@@ -191,7 +192,7 @@ export async function deleteSongList(deps: LibraryDeps, userId: string, listId: 
 
 /** Likes a song or unlikes it: one entry of the member's liked songs. Returns the liked songs' list id. */
 export async function setFavoriteSong(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   track: MusicFavoriteTrackInput,
   selected: boolean,
@@ -205,7 +206,7 @@ export async function setFavoriteSong(
   return liked.id
 }
 
-export async function removeFavoriteSong(deps: LibraryDeps, userId: string, mediaKey: string): Promise<void> {
+export async function removeFavoriteSong(deps: ShelfDeps, userId: string, mediaKey: string): Promise<void> {
   const song = await deps.songsRepo.findByMediaKey(mediaKey)
   if (!song) return
   const liked = await deps.songListsRepo.likedSongs(userId)
@@ -217,7 +218,7 @@ export async function removeFavoriteSong(deps: LibraryDeps, userId: string, medi
  * service's song, recorded as the service describes it.
  */
 export async function songItem(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   track: Pick<MusicFavoriteTrackInput, 'mediaKey'> & Partial<MusicFavoriteTrackInput>,
 ): Promise<string> {
   const known = await deps.songsRepo.findByMediaKey(track.mediaKey)

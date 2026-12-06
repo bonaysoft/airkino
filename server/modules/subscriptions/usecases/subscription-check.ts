@@ -5,7 +5,6 @@
 
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
-import { saveLibraryState, setWatchedState } from '@server/modules/library'
 import { notify } from '@server/modules/notifications'
 import {
   createRequest,
@@ -15,6 +14,7 @@ import {
   type RequestTarget,
   requestedItem,
 } from '@server/modules/requests'
+import { saveLibraryState, setWatchedState } from '@server/modules/shelf'
 import type {
   SubscriptionCheckResult,
   SubscriptionItemState,

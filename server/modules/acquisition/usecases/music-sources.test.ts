@@ -64,6 +64,7 @@ function fixture(
       delete: vi.fn(async () => Boolean(source)),
     },
     songsRepo: songs.repo,
+    listedSongsRepo: songs.listedRepo,
     songAvailabilityRepo: availability.repo,
     musicPlatforms: new Map([
       [

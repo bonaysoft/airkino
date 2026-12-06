@@ -158,6 +158,10 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
       // A reference fixed up, not a change to the download: its version stays.
       await db.update(downloads).set({ forUserId: null }).where(eq(downloads.requestId, requestId))
     },
+    async forgetMember(userId) {
+      // A reference fixed up, not a change to the download: its version stays.
+      await db.update(downloads).set({ forUserId: null }).where(eq(downloads.forUserId, userId))
+    },
     async delete(userId, id, expectedUpdatedAt) {
       const now = Date.now()
       const rows = await db

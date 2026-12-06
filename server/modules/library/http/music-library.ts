@@ -12,47 +12,8 @@ import {
   type MusicLibraryLinks,
   openLibraryTrack,
 } from '../usecases/music-files'
-import { removeFavoriteSong, setFavoriteSong } from '../usecases/song-lists'
 import type { LibraryEnv } from './env'
-import { libraryFileId, mediaKeyParamsSchema } from './schemas'
-
-const favoriteTrackSchema = z.object({
-  track: z.object({
-    provider: z.string().trim().min(1),
-    externalId: z.string().trim().min(1),
-    mediaKey: z.string().trim().min(1),
-    title: z.string().trim().min(1),
-    artists: z.array(z.string()),
-    release: z
-      .object({
-        id: z.string().trim().min(1),
-        provider: z.string().trim().min(1),
-        externalId: z.string().trim().min(1),
-        title: z.string().trim().min(1),
-        artists: z.array(z.string()),
-        releaseDate: z.string().nullable(),
-        releaseType: z.enum([
-          'album',
-          'single',
-          'ep',
-          'compilation',
-          'soundtrack',
-          'live',
-          'broadcast',
-          'other',
-          'unknown',
-        ]),
-        providerReleaseType: z.string().nullable(),
-        coverUrl: z.string().url().nullable(),
-        discNumber: z.number().int().positive().nullable(),
-        trackNumber: z.number().int().positive().nullable(),
-      })
-      .nullable(),
-    coverUrl: z.string().url().nullable(),
-    durationMs: z.number().int().nonnegative().nullable(),
-    isrcs: z.array(z.string()),
-  }),
-})
+import { libraryFileId } from './schemas'
 
 const albumKeyParamsSchema = z.object({
   mediaKey: z
@@ -71,7 +32,7 @@ export function musicLibraryLinks(c: { req: { url: string } }): MusicLibraryLink
 }
 
 /** Music → Library: the albums, artists and tracks the drive holds, and playing a track. */
-function registerMusicIndexRoutes(routes: Hono<LibraryEnv>) {
+export function registerMusicLibraryRoutes(routes: Hono<LibraryEnv>) {
   routes.get('/music-library/albums', async (c) => c.json({ items: await listLibraryAlbums(c.get('deps')) }))
   routes.get('/music-library/artists', async (c) => c.json({ items: await listLibraryArtists(c.get('deps')) }))
   routes.get('/music-library/tracks', async (c) =>
@@ -94,26 +55,5 @@ function registerMusicIndexRoutes(routes: Hono<LibraryEnv>) {
     } catch (error) {
       return archivedFileError(c, error)
     }
-  })
-}
-
-export function registerMusicLibraryRoutes(routes: Hono<LibraryEnv>) {
-  registerMusicIndexRoutes(routes)
-  routes.put(
-    '/library/music/favorites/tracks/:mediaKey',
-    zValidator('param', mediaKeyParamsSchema),
-    zValidator('json', favoriteTrackSchema),
-    async (c) => {
-      const input = c.req.valid('json')
-      if (input.track.mediaKey !== c.req.valid('param').mediaKey)
-        return c.json({ error: 'Track identity does not match the resource URI.' }, 422)
-      await setFavoriteSong(c.get('deps'), c.get('user').id, input.track, true)
-      return c.body(null, 204)
-    },
-  )
-
-  routes.delete('/library/music/favorites/tracks/:mediaKey', zValidator('param', mediaKeyParamsSchema), async (c) => {
-    await removeFavoriteSong(c.get('deps'), c.get('user').id, c.req.valid('param').mediaKey)
-    return c.body(null, 204)
   })
 }

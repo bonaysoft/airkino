@@ -89,20 +89,21 @@ describe('virtual works nothing needs', () => {
     })
     const held = (await testLibrary().libraryCatalog.find(seriesKey(7007))) as string
 
-    const { itemCards } = createDeps(env)
+    const { itemCards, itemKeepers } = createDeps(env)
     // A work younger than the cutoff is kept.
     expect(await itemCards.listUnreferenced(now - 60_000, 50)).toEqual([])
-    const found = await itemCards.listUnreferenced(Date.now() + 1_000, 50)
-    expect(found).toEqual([
-      { itemId: unneeded, mediaKey: 'tmdb:movie:7001' },
-      { itemId: unsaved, mediaKey: 'tmdb:movie:7005' },
-    ])
-    expect(found.map(({ itemId }) => itemId)).not.toContain(series)
-    expect(found.map(({ itemId }) => itemId)).not.toContain(listed)
-    expect(found.map(({ itemId }) => itemId)).not.toContain(held)
+    // The library lists what it and requests do not keep; the shelf keeps what a member marks or lists.
+    const candidates = (await itemCards.listUnreferenced(Date.now() + 1_000, 50)).map(({ itemId }) => itemId)
+    expect(candidates).not.toContain(series)
+    expect(candidates).not.toContain(held)
+    const kept = await itemKeepers.keptItems(candidates)
+    const found = candidates.filter((itemId) => !kept.has(itemId))
+    expect(found).toEqual([unneeded, unsaved])
+    expect(kept).toContain(listed)
 
     await itemCards.remove([unneeded, unsaved])
-    expect(await itemCards.listUnreferenced(Date.now() + 1_000, 50)).toEqual([])
+    const rest = (await itemCards.listUnreferenced(Date.now() + 1_000, 50)).map(({ itemId }) => itemId)
+    expect([...(await itemKeepers.keptItems(rest))].sort()).toEqual([...rest].sort())
     expect(await testLibrary().libraryCatalog.find(movieKey(7001))).toBeNull()
   })
 

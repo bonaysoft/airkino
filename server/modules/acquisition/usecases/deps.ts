@@ -1,7 +1,8 @@
 // What the acquisition use cases are given (ADR 0024): the module's own ports, the modules it
 // uses, the events it publishes (ADR 0025), and what `composition.ts` passes in from the runtime.
-import type { MediaFilesRepo, SongListsRepo, SongsRepo } from '@server/modules/library'
+import type { MediaFilesRepo, SongsRepo } from '@server/modules/library'
 import type { Events, Licensing, Platform } from '@server/modules/platform'
+import type { Shelf } from '@server/modules/shelf'
 import type { StorageDeps, StoredFileProxy } from '@server/modules/storage'
 import type {
   Acquisition,
@@ -15,11 +16,11 @@ import type { AcquisitionKind, AcquisitionKindDeps } from './kinds'
 export type Deps = Acquisition &
   AcquisitionKindDeps &
   StorageDeps &
-  Pick<Platform, 'leases' | 'siteSettings'> & {
+  Pick<Platform, 'leases' | 'siteSettings'> &
+  Pick<Shelf, 'songListsRepo' | 'listedSongsRepo'> & {
     storedFileProxy: StoredFileProxy
     mediaFilesRepo: MediaFilesRepo
     songsRepo: SongsRepo
-    songListsRepo: SongListsRepo
     /** Each media kind's acquisition face (ADR 0024, decision 9). */
     mediaKinds: { acquisition: readonly AcquisitionKind[] }
     /** The cloud a hosted download is queued in, and this instance's address there. */

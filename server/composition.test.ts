@@ -1,5 +1,6 @@
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { downloadArchived, downloadCompleted, downloadFailed } from '@server/modules/acquisition'
+import { memberRemoved } from '@server/modules/identity'
 import { createMemoryLibraryCatalog, fileFiled } from '@server/modules/library'
 import { notify } from '@server/modules/notifications'
 import {
@@ -142,6 +143,8 @@ describe('event subscribers (ADR 0025)', () => {
       `${downloadCompleted.name} → requests.settle-request`,
       `${downloadFailed.name} → requests.notify-download-failed`,
       `${requestWithdrawn.name} → acquisition.forget-requester`,
+      `${memberRemoved.name} → shelf.forget-member`,
+      `${memberRemoved.name} → acquisition.forget-member`,
     ])
   })
 

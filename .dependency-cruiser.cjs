@@ -13,10 +13,10 @@
  * it names here, and only through their index.ts. A module it does not use it tells by publishing
  * an event. The uses form no cycle; loading this file fails when they do.
  *
- * ADR 0025's table names eleven modules, and two of them do not exist yet: shelf is still inside
- * the library, and views is still called discovery. Until they do, library stands for library and
- * shelf (shelf uses only modules the library uses, and the library itself), and discovery stands
- * for views, which uses every module.
+ * ADR 0025's table names eleven modules, and one of them does not exist yet: views is still called
+ * discovery, which uses every module. Acquisition and requests use shelf too: a member's download
+ * of a song checks that it is in one of their lists, the music sources check the songs members
+ * list, and a request marks its work on the member's shelf.
  */
 const USES = {
   platform: [],
@@ -25,9 +25,19 @@ const USES = {
   metadata: ['platform', 'identity'],
   storage: ['platform'],
   library: ['platform', 'identity', 'notifications', 'metadata', 'storage'],
-  acquisition: ['platform', 'identity', 'notifications', 'metadata', 'storage', 'library'],
-  requests: ['platform', 'identity', 'notifications', 'metadata', 'library', 'acquisition'],
-  subscriptions: ['platform', 'identity', 'notifications', 'metadata', 'library', 'acquisition', 'requests'],
+  shelf: ['platform', 'identity', 'metadata', 'library'],
+  acquisition: ['platform', 'identity', 'notifications', 'metadata', 'storage', 'library', 'shelf'],
+  requests: ['platform', 'identity', 'notifications', 'metadata', 'library', 'shelf', 'acquisition'],
+  subscriptions: [
+    'platform',
+    'identity',
+    'notifications',
+    'metadata',
+    'library',
+    'shelf',
+    'acquisition',
+    'requests',
+  ],
   discovery: [
     'platform',
     'identity',
@@ -35,6 +45,7 @@ const USES = {
     'metadata',
     'storage',
     'library',
+    'shelf',
     'acquisition',
     'requests',
     'subscriptions',

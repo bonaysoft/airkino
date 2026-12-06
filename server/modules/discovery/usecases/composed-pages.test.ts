@@ -1,4 +1,4 @@
-import { removeFavoriteSong, setFavoriteSong, songItem } from '@server/modules/library'
+import { removeFavoriteSong, setFavoriteSong, songItem } from '@server/modules/shelf'
 import {
   connectorRecord,
   createMemoryConnectorsRepo,

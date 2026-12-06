@@ -68,12 +68,10 @@ export interface MembersRepo {
   setRole(userId: string, role: 'admin' | 'user', now: number): Promise<boolean>
   /** Stops the member signing in, ends their sessions and stamps the removal; their data stays. */
   remove(userId: string, now: number): Promise<boolean>
-  /** Deletes the members removed before `before`, with their data; returns how many. */
-  purgeRemoved(before: number): Promise<number>
+  /** Deletes the members removed before `before`, with identity's rows of theirs; returns their ids. */
+  purgeRemoved(before: number): Promise<string[]>
   /** Live browser sessions and Jellyfin clients, most recently seen first. */
   listDevices(userId: string): Promise<MemberDeviceRecord[]>
-  /** Films and episodes the member played since `since`. */
-  countPlayedSince(userId: string, since: number): Promise<number>
 }
 
 export interface MediaServerUser {

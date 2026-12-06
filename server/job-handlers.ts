@@ -3,9 +3,10 @@ import { runConnectorSyncJob, runImportListSyncJob } from '@server/modules/subsc
 import { backgroundTaskAction } from './background-task-actions'
 import { type AppDeps, eventSubscribers, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
-import { reconcileCollections, runStorageScanJob } from './modules/library'
+import { runStorageScanJob } from './modules/library'
 import { metadataCooldownGate, whileMetadataIdle } from './modules/metadata'
 import type { JobHandlers } from './modules/platform'
+import { reconcileCollections } from './modules/shelf'
 import type { TraceContext } from './observability/trace'
 
 /**

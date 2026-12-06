@@ -4,7 +4,7 @@ import { memoryItemCards } from '@server/test-support/item-cards'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
 import { bookKey, movieKey } from '../domain/item-keys'
-import type { DueItem } from '../ports'
+import type { DueItem, UnreferencedItem } from '../ports'
 import type { LibraryDeps as Deps } from './deps'
 import { describeTitleSoon, refreshItemCards, refreshTitleSoon, removeUnreferencedItems } from './item-refresh'
 import { titleCard, titleCards } from './title-cards'
@@ -17,7 +17,9 @@ function depsWith(overrides: Record<string, unknown> = {}) {
     ...memoryItemCards([{ kind: 'tv', id: 7, title: 'Severance', posterUrl: '/severance.jpg' }]),
     listDue: vi.fn(async (): Promise<DueItem[]> => []),
     deferRefresh: vi.fn(async () => {}),
-    listUnreferenced: vi.fn(async () => [] as Array<{ itemId: string; mediaKey: string }>),
+    listUnreferenced: vi.fn(
+      async (_createdBefore: number, _limit: number, _after?: unknown) => [] as UnreferencedItem[],
+    ),
     remove: vi.fn(async () => {}),
   }
   const mediaProvider = {
@@ -152,17 +154,36 @@ describe('the card refresher', () => {
 })
 
 describe('virtual works nothing needs', () => {
-  it('removes those no live subscription keeps either', async () => {
+  it('removes those no keeper keeps', async () => {
     const { deps, itemCards } = depsWith()
     expect(await removeUnreferencedItems(deps, 10_000)).toBe(0)
     itemCards.listUnreferenced.mockResolvedValueOnce([
-      { itemId: 'a', mediaKey: 'tmdb:movie:1' },
-      { itemId: 'c', mediaKey: 'tmdb:tv:3' },
+      { itemId: 'a', mediaKey: 'tmdb:movie:1', createdAt: 1 },
+      { itemId: 'c', mediaKey: 'tmdb:tv:3', createdAt: 2 },
     ])
     expect(await removeUnreferencedItems(deps, 100_000_000)).toBe(1)
-    expect(itemCards.listUnreferenced).toHaveBeenLastCalledWith(100_000_000 - 86_400_000, 50)
+    expect(itemCards.listUnreferenced).toHaveBeenLastCalledWith(100_000_000 - 86_400_000, 50, null)
     expect(itemCards.remove).toHaveBeenCalledWith(['a'])
     expect(deps.itemKeepers.keptItems).toHaveBeenCalledWith(['a', 'c'])
+  })
+
+  it('reads past a full page of works the keepers keep, a few pages at most', async () => {
+    const { deps, itemCards } = depsWith()
+    const page = (from: number) =>
+      Array.from({ length: 50 }, (_, index) => ({
+        itemId: from === 0 && index === 0 ? 'c' : `kept-${from + index}`,
+        mediaKey: `tmdb:movie:${from + index}`,
+        createdAt: from + index,
+      }))
+    vi.mocked(deps.itemKeepers.keptItems).mockImplementation(
+      async (ids) => new Set(ids.filter((id) => id.startsWith('kept-'))),
+    )
+    for (let from = 0; from < 10 * 50; from += 50) itemCards.listUnreferenced.mockResolvedValueOnce(page(from))
+    expect(await removeUnreferencedItems(deps, 100_000_000)).toBe(1)
+    // Each page starts after the last work of the one before, and the sweep stops after five.
+    expect(itemCards.listUnreferenced).toHaveBeenCalledTimes(5)
+    expect(itemCards.listUnreferenced.mock.calls[1]?.[2]).toMatchObject({ itemId: 'kept-49', createdAt: 49 })
+    expect(itemCards.remove).toHaveBeenCalledWith(['c'])
   })
 })
 

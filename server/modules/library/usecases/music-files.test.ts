@@ -1,12 +1,8 @@
-import { MetadataBusyError } from '@server/kernel/errors'
-import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MusicAlbumDetails } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MusicLibraryAlbumRecord, MusicLibraryRepo, MusicLibraryTrackRow } from '../ports'
 import type { LibraryDeps as Deps } from './deps'
 import {
-  ARTWORK_BACKFILL_ALBUM_LIMIT,
-  backfillMusicArtwork,
   getLibraryAlbum,
   listLibraryAlbums,
   listLibraryArtists,
@@ -21,7 +17,7 @@ const ALBUM_KEY = `musicbrainz:release-group:${GROUP}`
 const RADIOHEAD = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const links = { trackStream: (id: string) => `/api/music-library/tracks/${id}/stream` }
 
-function album(overrides: Partial<MusicAlbumDetails> = {}): MusicAlbumDetails {
+function _album(overrides: Partial<MusicAlbumDetails> = {}): MusicAlbumDetails {
   return {
     mediaKey: ALBUM_KEY,
     provider: 'musicbrainz',
@@ -125,7 +121,6 @@ function fakeDeps(rows: MusicLibraryTrackRow[] = []) {
         (row) => (!albumKey || row.album.albumKey === albumKey) && (!recordingKey || row.recordingKey === recordingKey),
       )
     },
-    listAlbumsDueForCover: async () => [],
     updateAlbumCover: async () => {},
   }
   return { deps: { musicLibraryRepo: repo } as unknown as Deps }
@@ -177,74 +172,5 @@ describe('music library', () => {
     await expect(openLibraryTrack(deps, 'secret', { trackId: 'missing', method: 'GET' })).rejects.toThrow(
       'Track not found',
     )
-  })
-})
-
-describe('held album cover refresh', () => {
-  function fixture() {
-    const { deps } = fakeDeps()
-    const existing = { itemId: 'held', albumKey: ALBUM_KEY }
-    const listAlbumsDueForCover = vi.fn(async () => [existing])
-    const updateAlbumCover = vi.fn(async () => {})
-    const read = vi.fn(async () => ({ ...album(), degraded: false }))
-    const siteSettings = createMemorySiteSettings()
-    const raise = vi.spyOn(siteSettings, 'raise')
-    const acquire = vi.fn(async () => true)
-    const release = vi.fn(async () => {})
-    Object.assign(deps, {
-      musicDetail: { album: read },
-      metadataCloud: { baseUrl: () => 'mb', providers: async () => ['deezer'] },
-      siteSettings,
-      leases: { acquire, release },
-    })
-    Object.assign(deps.musicLibraryRepo, { listAlbumsDueForCover, updateAlbumCover })
-    return { deps, read, acquire, release, listAlbumsDueForCover, updateAlbumCover, raise }
-  }
-
-  it('reads due albums under a lease and writes a complete cover to the album itself', async () => {
-    const { deps, read, release, listAlbumsDueForCover, updateAlbumCover } = fixture()
-    await backfillMusicArtwork(deps, 100)
-    expect(listAlbumsDueForCover).toHaveBeenCalledWith(
-      { retryBefore: 100 - 86_400_000, refreshBefore: 100 - 30 * 86_400_000 },
-      ARTWORK_BACKFILL_ALBUM_LIMIT,
-    )
-    expect(read).toHaveBeenCalledWith(GROUP)
-    expect(updateAlbumCover).toHaveBeenCalledWith('held', 'https://cover/250')
-    expect(release).toHaveBeenCalledOnce()
-  })
-
-  it('refreshes the cover of a saved album no file holds, on its own catalog item', async () => {
-    const { deps, listAlbumsDueForCover, updateAlbumCover } = fixture()
-    // A saved album is a virtual item of the catalog, due for its cover like a held one.
-    listAlbumsDueForCover.mockResolvedValueOnce([{ itemId: 'saved', albumKey: ALBUM_KEY }])
-    await backfillMusicArtwork(deps, 100)
-    expect(updateAlbumCover).toHaveBeenCalledExactlyOnceWith('saved', 'https://cover/250')
-  })
-
-  it('keeps the previous cover on degraded responses, missing editions and failures', async () => {
-    const { deps, read, updateAlbumCover } = fixture()
-    read.mockResolvedValueOnce({ ...album(), degraded: true })
-    read.mockResolvedValueOnce({ ...album({ preferredRelease: null }), degraded: false })
-    read.mockRejectedValueOnce(new Error('upstream unavailable'))
-    for (let i = 0; i < 3; i++) await backfillMusicArtwork(deps, 100)
-    // The read is recorded, so the album waits a day before it is tried again.
-    expect(updateAlbumCover.mock.calls).toEqual(Array.from({ length: 3 }, () => ['held', null]))
-  })
-
-  it('stops when the lease is held or AirMeta asks for a cooldown', async () => {
-    const { deps, read, listAlbumsDueForCover, updateAlbumCover, acquire, raise } = fixture()
-    acquire.mockResolvedValueOnce(false)
-    await backfillMusicArtwork(deps, 100)
-    expect(listAlbumsDueForCover).not.toHaveBeenCalled()
-    listAlbumsDueForCover.mockResolvedValueOnce([
-      { itemId: 'held', albumKey: ALBUM_KEY },
-      { itemId: 'later', albumKey: ALBUM_KEY },
-    ])
-    read.mockRejectedValueOnce(new MetadataBusyError(30))
-    await backfillMusicArtwork(deps, 100)
-    expect(raise).toHaveBeenCalledWith('metadata_busy_until', 30_100, 100)
-    // A busy read leaves the album due, and the rest wait for the cooldown.
-    expect(updateAlbumCover).not.toHaveBeenCalled()
-    expect(read).toHaveBeenCalledOnce()
   })
 })

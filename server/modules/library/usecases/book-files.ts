@@ -1,17 +1,10 @@
 // The book library (R17): books the library holds, filed by the book kind as the files of a book
 // request's download are archived, and listed as Books → Library. A book can be held as an ebook,
-// an audiobook or both; each member's place in each format is kept apart.
+// an audiobook or both; each member's place in each format is kept apart, by the shelf.
 
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
-import type {
-  BookFormat,
-  BookProgress,
-  BookProgressInput,
-  LibraryBook,
-  LibraryBookDetails,
-  LibraryBookFile,
-} from '@shared/types'
+import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types'
 import { compareParts } from '../domain/book-file'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookPlace } from '../ports'
 import type { LibraryDeps } from './deps'
@@ -23,21 +16,24 @@ export interface BookLibraryLinks {
 
 // ─── Listing ────────────────────────────────────────────────────────────────
 
+/** A member's place in each of these book items (an ebook's, an audiobook's), which the shelf keeps. */
+export type BookPlaces = (itemIds: string[]) => Promise<Map<string, BookPlace & { updatedAt: number }>>
+
 /** Every book the drive holds, newest addition first, with the member's progress in each format. */
-export async function listLibraryBooks(deps: LibraryDeps, userId: string): Promise<LibraryBook[]> {
+export async function listHeldBooks(deps: LibraryDeps, places: BookPlaces): Promise<LibraryBook[]> {
   const rows = await deps.bookLibraryRepo.listFiles()
-  return groupBooks(rows, await placesOf(deps, userId, rows))
+  return groupBooks(rows, await places(itemIdsOf(rows)))
 }
 
 /** A book the drive holds, with its files in reading and listening order; null when it holds none of it. */
-export async function getLibraryBook(
+export async function getHeldBook(
   deps: LibraryDeps,
-  userId: string,
   bookKey: string,
   links: BookLibraryLinks,
+  places: BookPlaces,
 ): Promise<LibraryBookDetails | null> {
   const rows = await deps.bookLibraryRepo.listFiles(bookKey)
-  const [book] = groupBooks(rows, await placesOf(deps, userId, rows))
+  const [book] = groupBooks(rows, await places(itemIdsOf(rows)))
   if (!book) return null
   return { book, files: orderFiles(rows).map((row) => toFile(row, links)) }
 }
@@ -72,38 +68,26 @@ export async function openLibraryBookFile(
 }
 
 /**
- * Records where the member is in one format of a held book: on the ebook's item or the
- * audiobook's, so each keeps its own place. A book nearly finished counts as read (Played).
+ * The item of one format of a held book that a place in `fileId` is kept on: the ebook's item or
+ * the audiobook's, so each keeps its own place.
  */
-export async function saveBookProgress(
+export async function bookFormatItem(
   deps: LibraryDeps,
-  userId: string,
   bookKey: string,
   format: BookFormat,
-  input: BookProgressInput,
-  now = Date.now(),
-): Promise<BookProgress> {
-  const file = await deps.bookLibraryRepo.getFile(input.fileId)
+  fileId: string,
+): Promise<string> {
+  const file = await deps.bookLibraryRepo.getFile(fileId)
   if (!file || file.book.bookKey !== bookKey) throw new ResourceNotFoundError('Book file not found.')
   if (file.format !== format) throw new ResourceConflictError(`The file is not part of the ${format}.`)
-  const place: BookPlace = {
-    fileId: input.fileId,
-    location: input.location,
-    fraction: Math.min(1, Math.max(0, input.fraction)),
-    chapter: input.chapter ?? null,
-  }
-  await deps.memberStateRepo.savePlace(userId, file.itemId, place, place.fraction >= FINISHED_SHARE, now)
-  return toProgress(format, { ...place, updatedAt: now })
+  return file.itemId
 }
-
-/** Past this share of a book, it counts as read, as the cards show it. */
-const FINISHED_SHARE = 0.98
 
 type Places = Map<string, BookPlace & { updatedAt: number }>
 
-/** The member's place in each item these files are on. */
-function placesOf(deps: LibraryDeps, userId: string, rows: BookLibraryFileRow[]): Promise<Places> {
-  return deps.memberStateRepo.placesOf(userId, [...new Set(rows.map((row) => row.itemId))])
+/** The items these files are on. */
+function itemIdsOf(rows: BookLibraryFileRow[]): string[] {
+  return [...new Set(rows.map((row) => row.itemId))]
 }
 
 function groupBooks(rows: BookLibraryFileRow[], places: Places): LibraryBook[] {
@@ -167,7 +151,7 @@ function toFile(row: BookLibraryFileRow, links: BookLibraryLinks): LibraryBookFi
   }
 }
 
-function toProgress(format: BookFormat, place: BookPlace & { updatedAt: number }): BookProgress {
+export function toProgress(format: BookFormat, place: BookPlace & { updatedAt: number }): BookProgress {
   return {
     format,
     fileId: place.fileId,

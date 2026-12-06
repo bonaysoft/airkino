@@ -18,8 +18,9 @@ import {
 import { type AppDeps, createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { purgeRemovedMembers } from './modules/identity'
-import { backfillMusicArtwork, reconcileCollections, searchSubtitles } from './modules/library'
+import { searchSubtitles } from './modules/library'
 import { recoverJobs, syncLicense } from './modules/platform'
+import { backfillMusicArtwork, reconcileCollections } from './modules/shelf'
 import { refreshZpanSessions } from './modules/storage'
 import type { TraceContext } from './observability/trace'
 

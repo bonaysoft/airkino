@@ -128,6 +128,14 @@ export async function forgetRequester(deps: Deps, withdrawn: { requestId: string
   await deps.downloadsRepo.forgetRequester(withdrawn.requestId)
 }
 
+/**
+ * A member was deleted for good (`member.removed`): the downloads fetched for them, which other
+ * members started, keep no id of theirs. Safe to run twice.
+ */
+export async function forgetMember(deps: Pick<Deps, 'downloadsRepo'>, removed: { userId: string }): Promise<void> {
+  await deps.downloadsRepo.forgetMember(removed.userId)
+}
+
 /** Runs a failed or canceled download again, on the same downloader unless the retry names another. */
 export async function retryDownload(
   deps: Deps,

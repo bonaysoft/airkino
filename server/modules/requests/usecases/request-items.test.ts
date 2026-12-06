@@ -1,4 +1,4 @@
-import { saveLibraryState } from '@server/modules/library'
+import { saveLibraryState } from '@server/modules/shelf'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RequestRecord } from '../ports'
 import type { Deps } from './deps'
@@ -13,8 +13,8 @@ vi.mock('./requests', async (actual) => ({
     mediaKey: input.mediaKey,
   })),
 }))
-vi.mock('@server/modules/library', async (original) => ({
-  ...(await original<typeof import('@server/modules/library')>()),
+vi.mock('@server/modules/shelf', async (original) => ({
+  ...(await original<typeof import('@server/modules/shelf')>()),
   saveLibraryState: vi.fn(async () => ({})),
 }))
 

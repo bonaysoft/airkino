@@ -1,10 +1,11 @@
-import type { ListEntry, SongRecord } from '@server/modules/library'
+import type { SongRecord } from '@server/modules/library'
 import type { RequestRecord } from '@server/modules/requests'
 import {
   createRequest,
   RequestAlreadyOpenError,
   RequestQuotaExceededError,
 } from '@server/modules/requests/usecases/requests'
+import type { ListEntry } from '@server/modules/shelf'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemorySubscriptionsRepo, subscriptionRecord } from '../testing'
 import type { Deps } from './deps'

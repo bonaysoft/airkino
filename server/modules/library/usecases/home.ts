@@ -1,73 +1,12 @@
-// Home (home.html): where the member left off and what the drive gained lately. Rows that
-// come straight from other lists (requests, the library by rating, TMDB trending) are read
-// by the web from those lists.
+// Home (home.html): what the drive gained lately. Where the member left off is the shelf's; rows
+// that come straight from other lists (requests, the library by rating, TMDB trending) are read by
+// the web from those lists.
 
-import { buildTmdbMediaKey } from '@shared/media-key'
-import type { ContinueWatching, ContinueWatchingItem, RecentLibraryTitles } from '@shared/types'
+import type { RecentLibraryTitles } from '@shared/types'
 import { latestEpisodeAddition } from '../domain/library-title'
-import { isResumable, TICKS_PER_SECOND } from '../domain/play-state'
-import type { InProgressRecord } from '../ports'
 import type { LibraryDeps } from './deps'
 import { listLibraryTitles } from './library-titles'
-import { imageUrl, titleCards } from './title-cards'
-
-/**
- * Films and episodes the member stopped partway through, from the play state Jellyfin clients
- * share, most recently played first. A series appears once, at the episode played last.
- */
-export async function listContinueWatching(
-  deps: LibraryDeps,
-  userId: string,
-  limit: number,
-): Promise<ContinueWatching> {
-  // Episodes of one series collapse into one entry, so read past the limit.
-  const records = await deps.playStateRepo.listInProgress(userId, limit * 4)
-  const seen = new Set<string>()
-  const items: ContinueWatchingItem[] = []
-  for (const record of records) {
-    const key = `${record.kind === 'movie' ? 'movie' : 'tv'}:${record.tmdbId}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    if (!isResumable(record, record.runtimeTicks)) continue
-    items.push(continueWatchingItem(record))
-    if (items.length === limit) break
-  }
-  const titles = items.map((item) => ({
-    kind: item.kind === 'movie' ? ('movie' as const) : ('tv' as const),
-    tmdbId: item.tmdbId,
-  }))
-  const summaries = await titleCards(deps, titles)
-  return {
-    items: items.map((item, index) => {
-      const title = titles[index]
-      const summary = summaries.get(buildTmdbMediaKey(title.kind, title.tmdbId))
-      return summary
-        ? {
-            ...item,
-            title: summary.title,
-            logoUrl: summary.logoUrl,
-            backdropUrl: item.backdropUrl ?? summary.backdropUrl,
-          }
-        : item
-    }),
-  }
-}
-
-function continueWatchingItem(record: InProgressRecord): ContinueWatchingItem {
-  return {
-    kind: record.kind,
-    tmdbId: record.tmdbId,
-    seasonNumber: record.seasonNumber,
-    episodeNumber: record.episodeNumber,
-    title: record.title,
-    episodeTitle: record.episodeTitle,
-    backdropUrl: imageUrl(record.backdropPath, 'w1280'),
-    stillUrl: imageUrl(record.stillPath, 'w780'),
-    positionSeconds: Math.round(record.positionTicks / TICKS_PER_SECOND),
-    durationSeconds: record.runtimeTicks ? Math.round(record.runtimeTicks / TICKS_PER_SECOND) : null,
-    lastPlayedAt: new Date(record.lastPlayedAt).toISOString(),
-  }
-}
+import { titleCards } from './title-cards'
 
 /**
  * The drive's newest additions, newest first. A series that gained episodes says which season

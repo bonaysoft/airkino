@@ -2,6 +2,8 @@ import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { DownloadRecord } from '@server/modules/acquisition'
 import { createMemorySiteSettings } from '@server/modules/platform'
+// A member's place in a held book is the shelf's, which lists the library's books with it.
+import { type ShelfDeps as Deps, getLibraryBook, listLibraryBooks, saveBookProgress } from '@server/modules/shelf'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { memoryMemberState } from '@server/test-support/memory-music'
 import type { BookDetails } from '@shared/types'
@@ -9,8 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { placeBookFile } from '../domain/book-file'
 import type { CatalogKey } from '../domain/item-keys'
 import type { BookLibraryFileRow, BookLibraryRepo, CatalogCard } from '../ports'
-import { getLibraryBook, listLibraryBooks, openLibraryBookFile, saveBookProgress } from './book-files'
-import type { LibraryDeps as Deps } from './deps'
+import { openLibraryBookFile } from './book-files'
 import { downloadBookFormat } from './kinds/book'
 
 const book = testMediaKinds.book

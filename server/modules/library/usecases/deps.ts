@@ -15,7 +15,10 @@ export interface LibraryMediaKinds {
   music: { library: MusicLibraryKind }
 }
 
-/** What else keeps an item the library would otherwise sweep: the subscriptions, passed in by `composition.ts`. */
+/**
+ * What else keeps an item the library would otherwise sweep: the shelf's member rows and the
+ * subscriptions, passed in by `composition.ts` until the sweep moves to views (RF21).
+ */
 export interface ItemKeepers {
   /** Of these items, the ones something outside the library still needs. */
   keptItems(itemIds: readonly string[]): Promise<Set<string>>

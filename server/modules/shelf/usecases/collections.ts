@@ -3,6 +3,7 @@
 // holds and what can still be got.
 
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import { type CatalogEntry, imageUrl } from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type {
   CollectionDetails,
@@ -13,15 +14,14 @@ import type {
   MediaSearchItem,
 } from '@shared/types'
 import { collectionName, collectionPartState } from '../domain/collections'
-import type { CatalogEntry, CollectionRecord } from '../ports'
-import type { LibraryDeps } from './deps'
-import { imageUrl } from './title-cards'
+import type { CollectionRecord } from '../ports'
+import type { ShelfDeps } from './deps'
 
 /** Smart collections first (Top rated, then Recently added), then film series, then the rest; by name within each. */
 const SOURCE_ORDER: CollectionSource[] = ['smart', 'tmdb', 'manual']
 const SMART_ORDER = ['smart-top-rated', 'smart-recent-added']
 
-export async function listCollections(deps: LibraryDeps): Promise<Collections> {
+export async function listCollections(deps: ShelfDeps): Promise<Collections> {
   const lists = await deps.collectionsRepo.list()
   const rank = (list: { id: string; source: string }) => [
     SOURCE_ORDER.indexOf(collectionSource(list.source)),
@@ -53,7 +53,7 @@ export async function listCollections(deps: LibraryDeps): Promise<Collections> {
 }
 
 /** A collection by its BoxSet id; a TMDB series reads its parts from TMDB when TMDB is configured. */
-export async function getCollection(deps: LibraryDeps, id: string, language?: string): Promise<CollectionDetails> {
+export async function getCollection(deps: ShelfDeps, id: string, language?: string): Promise<CollectionDetails> {
   const list = await deps.collectionsRepo.get(id)
   if (!list) throw new ResourceNotFoundError('Collection not found.')
   if (list.tmdbCollectionId !== null) {
@@ -76,7 +76,7 @@ export async function getCollection(deps: LibraryDeps, id: string, language?: st
 }
 
 /** A TMDB film series by its TMDB collection id, whether or not the library keeps it as a BoxSet. */
-export async function getTmdbCollection(deps: LibraryDeps, tmdbCollectionId: number, language?: string) {
+export async function getTmdbCollection(deps: ShelfDeps, tmdbCollectionId: number, language?: string) {
   const list = await deps.collectionsRepo.findByTmdbCollection(tmdbCollectionId)
   const details = await readTmdbCollection(deps, tmdbCollectionId, language, list)
   if (!details) throw new ResourceNotFoundError('Collection not found.')
@@ -84,7 +84,7 @@ export async function getTmdbCollection(deps: LibraryDeps, tmdbCollectionId: num
 }
 
 async function readTmdbCollection(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   tmdbCollectionId: number,
   language: string | undefined,
   list: CollectionRecord | null,
@@ -146,7 +146,7 @@ function entryMedia(entry: CatalogEntry): MediaSearchItem | null {
 }
 
 /** Rebuilds the system's collections; the scheduled jobs call it. */
-export async function reconcileCollections(deps: LibraryDeps, options: { onlyWhenChanged: boolean }): Promise<boolean> {
+export async function reconcileCollections(deps: ShelfDeps, options: { onlyWhenChanged: boolean }): Promise<boolean> {
   let source: Awaited<ReturnType<typeof resolveSourceTarget>> | null = null
   try {
     source = await resolveSourceTarget(deps, 'tmdb')

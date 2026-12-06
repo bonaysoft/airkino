@@ -166,7 +166,7 @@ export async function refreshMusicSourceAvailability(deps: Deps, env: Env, platf
   let checkedTracks = 0
   let after: string | null = null
   while (true) {
-    const listed = await deps.songsRepo.listListed(source.platform, after, MUSIC_AVAILABILITY_CHECK_PAGE_SIZE)
+    const listed = await deps.listedSongsRepo.listListed(source.platform, after, MUSIC_AVAILABILITY_CHECK_PAGE_SIZE)
     if (listed.length === 0) return
     after = listed.at(-1)?.id ?? null
     const answers = await deps.songAvailabilityRepo.forItems(

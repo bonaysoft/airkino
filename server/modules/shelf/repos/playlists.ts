@@ -1,8 +1,8 @@
 import { jfCustomListItems, jfCustomLists, jfMediaItems } from '@server/db/schema'
+import type { CatalogEntries } from '@server/modules/library'
 import { generateId } from '@tftt/airfin-core'
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { PlaylistEntryRecord, PlaylistRecord, PlaylistsRepo } from '../ports'
-import { toCatalogEntries } from './catalog-entries'
 import { CHUNK, type Db, iso, itemByTmdbId, liveItem } from './jf'
 
 type ListRow = typeof jfCustomLists.$inferSelect
@@ -17,29 +17,28 @@ const liveEntry = isNull(jfCustomListItems.deletedAt)
  * Playlists in airfin-core's `jf_custom_lists` (kind Playlist), the same rows the built-in
  * Jellyfin server's /Playlists endpoints read and write, so every client sees one list.
  */
-export function createPlaylistsRepo(db: Db): PlaylistsRepo {
+export function createPlaylistsRepo(db: Db, catalogEntries: CatalogEntries): PlaylistsRepo {
   const entriesOf = async (listIds: string[]) => {
-    const rows: Array<{ listId: string; entryId: string; item: typeof jfMediaItems.$inferSelect }> = []
+    const rows: Array<{ listId: string; entryId: string; itemId: string }> = []
     for (let start = 0; start < listIds.length; start += CHUNK) {
       rows.push(
         ...(await db
-          .select({ listId: jfCustomListItems.listId, entryId: jfCustomListItems.id, item: jfMediaItems })
+          .select({ listId: jfCustomListItems.listId, entryId: jfCustomListItems.id, itemId: jfMediaItems.id })
           .from(jfCustomListItems)
           .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfCustomListItems.itemId))
           .where(and(inArray(jfCustomListItems.listId, listIds.slice(start, start + CHUNK)), liveEntry, liveItem))
           .orderBy(asc(jfCustomListItems.position), asc(jfCustomListItems.createdAt))),
       )
     }
-    const items = await toCatalogEntries(
-      db,
-      rows.map((row) => row.item),
-    )
+    const items = await catalogEntries.of(rows.map((row) => row.itemId))
     const byList = new Map<string, PlaylistEntryRecord[]>()
-    rows.forEach((row, index) => {
+    for (const row of rows) {
+      const item = items.get(row.itemId)
+      if (!item) continue
       const entries = byList.get(row.listId) ?? []
-      entries.push({ entryId: row.entryId, item: items[index] as PlaylistEntryRecord['item'] })
+      entries.push({ entryId: row.entryId, item })
       byList.set(row.listId, entries)
-    })
+    }
     return byList
   }
 

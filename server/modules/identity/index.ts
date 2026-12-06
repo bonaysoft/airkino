@@ -39,6 +39,7 @@ export {
 export {
   changeMemberRole,
   MemberSelfChangeError,
+  memberRemoved,
   purgeRemovedMembers,
   REMOVED_MEMBER_RETENTION_MS,
   removeMember,

@@ -1,16 +1,18 @@
 // A member's marks on works, in airfin-core's `jf_user_playback`: saved is Favorite and watched
 // or read is Played (ADR 0024), so a Jellyfin client and the web show one state.
 import { jfMediaItemExternalIds, jfMediaItems, jfUserPlayback } from '@server/db/schema'
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/sqlite-core'
 import {
+  type BookPlace,
+  type CardDetails,
   MARKED_WORK_TYPES,
   type MarkedWorkType,
   PROVIDERS,
   WORK_KEY_PROVIDERS,
   workMediaKey,
-} from '../domain/item-keys'
-import type { BookPlace, CardDetails, ItemMark, MarkedWork, MarkedWorksFilter, MemberStateRepo } from '../ports'
+} from '@server/modules/library'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
+import type { ItemMark, MarkedWork, MarkedWorksFilter, MemberStateRepo } from '../ports'
 import { CHUNK, type Db, liveItem } from './jf'
 
 const live = isNull(jfUserPlayback.deletedAt)

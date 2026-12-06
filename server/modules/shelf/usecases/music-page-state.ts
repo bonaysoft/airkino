@@ -2,17 +2,17 @@
 // albums of an artist it holds, and what the member saved and liked. The page merges it with the
 // member's requests and follows.
 
-import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
-import type { MusicPageState } from '@shared/types'
-import { likedSongsListId } from '../domain/liked-songs'
-import type { LibraryDeps } from './deps'
 import {
   getLibraryAlbum,
   listArtistLibrary,
   listLibraryAlbums,
   listLibraryTracks,
   type MusicLibraryLinks,
-} from './music-files'
+} from '@server/modules/library'
+import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import type { MusicPageState } from '@shared/types'
+import { likedSongsListId } from '../domain/liked-songs'
+import type { ShelfDeps } from './deps'
 
 export type MusicLibraryPageState = Pick<
   MusicPageState,
@@ -20,7 +20,7 @@ export type MusicLibraryPageState = Pick<
 >
 
 export async function readMusicLibraryState(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   mediaKey: string,
   requestedKey: string | undefined,
@@ -53,13 +53,13 @@ export async function readMusicLibraryState(
 }
 
 /** The albums the member saved, by media key. */
-async function savedAlbumKeys(deps: LibraryDeps, userId: string): Promise<string[]> {
+async function savedAlbumKeys(deps: ShelfDeps, userId: string): Promise<string[]> {
   const { rows } = await deps.memberStateRepo.listMarked(userId, { types: ['MusicAlbum'], status: 'all' }, null)
   return rows.filter((row) => row.favoritedAt !== null).map((row) => row.mediaKey)
 }
 
 /** The songs the member liked, by media key; reading them makes no list. */
-async function likedSongs(deps: LibraryDeps, userId: string): Promise<string[]> {
+async function likedSongs(deps: ShelfDeps, userId: string): Promise<string[]> {
   const entries = await deps.songListsRepo.entries(await likedSongsListId(userId))
   return entries.map((entry) => entry.song.mediaKey)
 }

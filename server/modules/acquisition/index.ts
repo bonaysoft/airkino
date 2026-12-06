@@ -68,6 +68,7 @@ export {
   cancelLongPausedDownloads,
   createDownload,
   type DownloadReconciliationMessage,
+  forgetMember,
   forgetRequester,
   processDownloadReconciliation,
   recoverDownloadReconciliations,

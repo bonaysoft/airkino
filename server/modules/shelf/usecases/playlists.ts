@@ -3,26 +3,26 @@
 // own playlists and those without an owner.
 
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { imageUrl } from '@server/modules/library'
 import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, Playlists, PlaylistTitle } from '@shared/types'
 import { moveEntry } from '../domain/collections'
 import { TICKS_PER_SECOND } from '../domain/play-state'
 import type { PlaylistEntryRecord, PlaylistRecord } from '../ports'
-import type { LibraryDeps } from './deps'
-import { imageUrl } from './title-cards'
+import type { ShelfDeps } from './deps'
 
 type StoredPlaylist = PlaylistRecord & { entries: PlaylistEntryRecord[] }
 
-export async function listPlaylists(deps: LibraryDeps, userId: string): Promise<Playlists> {
+export async function listPlaylists(deps: ShelfDeps, userId: string): Promise<Playlists> {
   const playlists = await deps.playlistsRepo.listVisible(userId)
   return { items: playlists.map(summary) }
 }
 
-export async function getPlaylist(deps: LibraryDeps, userId: string, id: string): Promise<PlaylistDetails> {
+export async function getPlaylist(deps: ShelfDeps, userId: string, id: string): Promise<PlaylistDetails> {
   return details(await visiblePlaylist(deps, userId, id))
 }
 
 export async function createPlaylist(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   input: { name: string; titles: PlaylistTitle[] },
 ): Promise<PlaylistDetails> {
@@ -31,14 +31,14 @@ export async function createPlaylist(
   return getPlaylist(deps, userId, created.id)
 }
 
-export async function deletePlaylist(deps: LibraryDeps, userId: string, id: string): Promise<void> {
+export async function deletePlaylist(deps: ShelfDeps, userId: string, id: string): Promise<void> {
   await visiblePlaylist(deps, userId, id)
   await deps.playlistsRepo.delete(id)
 }
 
 /** Adds titles at the end: a film, a series' episodes in order, or one episode. */
 export async function addPlaylistTitles(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   id: string,
   titles: PlaylistTitle[],
@@ -48,19 +48,14 @@ export async function addPlaylistTitles(
   return getPlaylist(deps, userId, id)
 }
 
-export async function removePlaylistEntry(
-  deps: LibraryDeps,
-  userId: string,
-  id: string,
-  entryId: string,
-): Promise<void> {
+export async function removePlaylistEntry(deps: ShelfDeps, userId: string, id: string, entryId: string): Promise<void> {
   await visiblePlaylist(deps, userId, id)
   if (!(await deps.playlistsRepo.removeEntry(id, entryId))) throw new ResourceNotFoundError('Playlist entry not found.')
 }
 
 /** Moves one entry to a new place (0 is first); the others keep their order. */
 export async function movePlaylistEntry(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   id: string,
   entryId: string,
@@ -74,7 +69,7 @@ export async function movePlaylistEntry(
   return getPlaylist(deps, userId, id)
 }
 
-async function visiblePlaylist(deps: LibraryDeps, userId: string, id: string): Promise<StoredPlaylist> {
+async function visiblePlaylist(deps: ShelfDeps, userId: string, id: string): Promise<StoredPlaylist> {
   const playlist = await deps.playlistsRepo.get(id)
   // Someone else's playlist is not shown to anyone but them, so it reads as missing.
   if (!playlist || (playlist.ownerUserId !== null && playlist.ownerUserId !== userId)) {
@@ -83,7 +78,7 @@ async function visiblePlaylist(deps: LibraryDeps, userId: string, id: string): P
   return playlist
 }
 
-async function titleItems(deps: LibraryDeps, titles: PlaylistTitle[]): Promise<string[]> {
+async function titleItems(deps: ShelfDeps, titles: PlaylistTitle[]): Promise<string[]> {
   const itemIds: string[] = []
   for (const title of titles) {
     const found = await deps.playlistsRepo.findTitleItems(title)

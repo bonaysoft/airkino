@@ -62,6 +62,8 @@ export interface DownloadsRepo {
   findById(id: string): Promise<DownloadRecord | null>
   /** Downloads that fetched for this request fetch for nobody else from now on: `forUserId` is cleared. */
   forgetRequester(requestId: string): Promise<void>
+  /** Downloads fetched for a member deleted for good fetch for nobody: their `forUserId` is cleared. */
+  forgetMember(userId: string): Promise<void>
   /** Release downloads of any user for these media keys whose status is one of `statuses`, newest first. */
   listForMedia(mediaKeys: readonly string[], statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
   /** A download of any user that runs on the given (shared) downloader. */

@@ -1,60 +1,15 @@
 // The music library (R16, IA D5 and G7): albums the library holds, filed by the music kind as an
 // album request's download, or a connector song matched to MusicBrainz, is archived, and listed as
-// Music → Library. Each held album's cover is read again on a schedule.
+// Music → Library. Each held or saved album's cover is read again on a schedule, by the shelf.
 
-import { MetadataBusyError, ResourceNotFoundError } from '@server/kernel/errors'
-import { metadataCooldownUntil, noteMetadataBusy, readMusicAlbum } from '@server/modules/metadata'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from '../ports'
 import type { LibraryDeps } from './deps'
-import { completeAlbumCover } from './kinds'
-import { claimMetadataRead } from './metadata-read-lease'
-
-/** How many album covers one run reads. */
-export const ARTWORK_BACKFILL_ALBUM_LIMIT = 6
-const COVER_RETRY_MS = 24 * 60 * 60 * 1000
-const COVER_REFRESH_MS = 30 * COVER_RETRY_MS
 
 export interface MusicLibraryLinks {
   trackStream(trackId: string): string
-}
-
-/**
- * Reads again the covers of the albums the library holds or members saved, whose cover is missing
- * or old, by when each album's card was last read.
- */
-export async function backfillMusicArtwork(deps: LibraryDeps, now = Date.now()): Promise<void> {
-  const repo = deps.musicLibraryRepo
-  if (!deps.musicDetail || (await isMetadataCoolingDown(deps, now))) return
-  const release = await claimMetadataRead(deps.leases, 'music-library-artwork-backfill')
-  if (!release) return
-  try {
-    const due = await repo.listAlbumsDueForCover(
-      { retryBefore: now - COVER_RETRY_MS, refreshBefore: now - COVER_REFRESH_MS },
-      ARTWORK_BACKFILL_ALBUM_LIMIT,
-    )
-    for (const album of due) {
-      if (await isMetadataCoolingDown(deps, now)) break
-      let cover: string | null | undefined
-      try {
-        cover = completeAlbumCover(await readMusicAlbum(deps, album.albumKey))
-      } catch (error) {
-        // A busy read leaves the album due, since it is due by when its card was last read.
-        if (error instanceof MetadataBusyError) {
-          await noteMetadataBusy(deps, error, now)
-          break
-        }
-      }
-      await repo.updateAlbumCover(album.itemId, cover ?? null)
-    }
-  } finally {
-    await release()
-  }
-}
-
-async function isMetadataCoolingDown(deps: LibraryDeps, now: number): Promise<boolean> {
-  return (await metadataCooldownUntil(deps, now)) !== null
 }
 
 // ─── Listing ────────────────────────────────────────────────────────────────

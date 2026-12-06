@@ -1,7 +1,7 @@
 import { jfMediaItems, jfUserPlayback } from '@server/db/schema'
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm'
+import { and, count, desc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm'
 import type { InProgressRecord, PlayStateRecord, PlayStateRepo } from '../ports'
-import { CHUNK, type Db, iso, itemByTmdbId, liveItem, tmdbIdOf } from './jf'
+import { CHUNK, type Db, iso, itemByTmdbId, itemTmdbId, liveItem } from './jf'
 
 /**
  * The play state of the built-in Jellyfin server (airfin-core's `jf_user_playback`), read and
@@ -129,7 +129,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
       const rows = await db
         .select({
           type: jfMediaItems.type,
-          tmdbId: tmdbIdOf(jfMediaItems.id),
+          tmdbId: itemTmdbId,
           seriesId: jfMediaItems.rootId,
           title: jfMediaItems.title,
           seasonNumber: jfMediaItems.parentIndexNumber,
@@ -166,7 +166,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
         const found = await db
           .select({
             id: jfMediaItems.id,
-            tmdbId: tmdbIdOf(jfMediaItems.id),
+            tmdbId: itemTmdbId,
             title: jfMediaItems.title,
             details: jfMediaItems.details,
           })
@@ -224,6 +224,24 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
         })
       }
       return items
+    },
+
+    async countPlayedSince(userId, since) {
+      const rows = await db
+        .select({ value: count() })
+        .from(jfUserPlayback)
+        .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfUserPlayback.itemId))
+        .where(
+          and(
+            eq(jfUserPlayback.userId, userId),
+            inArray(jfMediaItems.type, ['Movie', 'Episode']),
+            gte(
+              sql`coalesce(${jfUserPlayback.lastPlayedAt}, ${jfUserPlayback.updatedAt})`,
+              new Date(since).toISOString(),
+            ),
+          ),
+        )
+      return rows[0]?.value ?? 0
     },
   }
 }

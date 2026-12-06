@@ -54,7 +54,8 @@ function fixture(tracks: SongRecord[], search: (title: string) => Promise<Record
   const setMusicBrainzMatch = vi.fn(async () => undefined)
   const findRecordings = vi.fn(async (_targets: unknown, input: { title: string }) => search(input.title))
   const deps = {
-    songsRepo: { listToMatch: listTracksToMatch, setMatch: setMusicBrainzMatch },
+    songsRepo: { setMatch: setMusicBrainzMatch },
+    listedSongsRepo: { listToMatch: listTracksToMatch },
     musicProvider: { findRecordings },
   } as unknown as Deps
   return { deps, listTracksToMatch, setMusicBrainzMatch, findRecordings }
