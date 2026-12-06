@@ -9,8 +9,15 @@ import { checkSubscriptions, SUBSCRIPTION_CHECK_MS } from './subscription-check'
 
 const notify = vi.hoisted(() => vi.fn(async () => {}))
 const notifyRequest = vi.hoisted(() => vi.fn(async () => {}))
-vi.mock('./notifications', () => ({ notify, notifyRequest, notifyDownloadCompleted: vi.fn() }))
-vi.mock('./media-sources', () => ({ resolveMusicTargets: vi.fn(async () => ({})) }))
+vi.mock('./notifications', () => ({ notifyRequest, notifyDownloadCompleted: vi.fn() }))
+vi.mock('@server/modules/notifications', async (original) => ({
+  ...(await original<typeof import('@server/modules/notifications')>()),
+  notify,
+}))
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
+  resolveMusicTargets: vi.fn(async () => ({})),
+}))
 vi.mock('./title-summaries', async (original) => ({
   ...(await original<typeof import('./title-summaries')>()),
   warmTitleSummaries: vi.fn(),

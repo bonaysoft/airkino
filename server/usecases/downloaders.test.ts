@@ -1,3 +1,4 @@
+import { StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import type { CreateDownloadInput } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
@@ -30,7 +31,6 @@ import {
   InvalidNodeProofError,
   type NodeProof,
   type ResolvedDownloadSource,
-  StaleWriteError,
 } from './ports'
 
 const downloader: DownloaderRecord = {

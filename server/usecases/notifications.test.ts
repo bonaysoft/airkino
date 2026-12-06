@@ -1,10 +1,10 @@
-import { NEW_EPISODE_WINDOW_MS } from '@server/domain/notifications'
 import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
-import type { MemberNotificationEvent } from '@shared/types'
-import { describe, expect, it, vi } from 'vitest'
-import type { Deps } from './deps'
+import type {
+  NotificationChannelRecord,
+  NotificationDeliveryRecord,
+  NotificationsRepo,
+} from '@server/modules/notifications'
 import {
-  checkInstanceHealth,
   createNotificationChannel,
   deleteMemberNotifications,
   deleteNotificationChannel,
@@ -13,12 +13,9 @@ import {
   getMemberNotifications,
   getNotificationRoutes,
   listNotificationChannels,
+  NEW_EPISODE_WINDOW_MS,
   NotificationConfigError,
   notify,
-  notifyDownloadCompleted,
-  notifyDownloadFailed,
-  notifyRequest,
-  notifyScanUnidentified,
   revealMemberWebhookSecret,
   revealNotificationWebhookSecret,
   setMemberNotifications,
@@ -26,15 +23,41 @@ import {
   testMemberNotifications,
   testNotificationChannel,
   updateNotificationChannel,
+} from '@server/modules/notifications'
+import type { MemberNotificationEvent } from '@shared/types'
+import { describe, expect, it, vi } from 'vitest'
+import type { Deps } from './deps'
+import {
+  checkInstanceHealth,
+  notifyDownloadCompleted,
+  notifyDownloadFailed,
+  notifyRequest,
+  notifyScanUnidentified,
 } from './notifications'
-import type { NotificationChannelRecord, NotificationDeliveryRecord, NotificationsRepo, RequestRecord } from './ports'
+import type { FailureStreak, FailureStreaks, RequestRecord } from './ports'
 import { settleRequestForDownload } from './requests'
 import { proSiteSettings } from './testing/site-settings'
+
+/** The run of failed checks a node's, storage's or indexer's row keeps. */
+function memoryStreaks(): FailureStreaks {
+  const runs = new Map<string, FailureStreak>()
+  return {
+    async recordHealthCheck(id, ok) {
+      const run = ok ? { failures: 0, alerted: false } : (runs.get(id) ?? { failures: 0, alerted: false })
+      if (!ok) run.failures += 1
+      runs.set(id, run)
+      return { ...run }
+    },
+    async markFailureAlerted(id) {
+      const run = runs.get(id)
+      if (run) run.alerted = true
+    },
+  }
+}
 
 class MemoryNotifications implements NotificationsRepo {
   channels = new Map<string, NotificationChannelRecord>()
   deliveries = new Map<string, NotificationDeliveryRecord>()
-  health = new Map<string, { failures: number; alerted: boolean }>()
 
   async listChannels() {
     return [...this.channels.values()].filter((channel) => channel.userId === null)
@@ -99,20 +122,6 @@ class MemoryNotifications implements NotificationsRepo {
     return [...this.deliveries.values()]
       .filter((delivery) => delivery.status === 'pending' && delivery.deliverAfter <= before)
       .slice(0, limit)
-  }
-  async recordHealth(subject: string, ok: boolean) {
-    if (ok) {
-      this.health.delete(subject)
-      return { failures: 0, alerted: false }
-    }
-    const state = this.health.get(subject) ?? { failures: 0, alerted: false }
-    state.failures += 1
-    this.health.set(subject, state)
-    return { ...state }
-  }
-  async markHealthAlerted(subject: string) {
-    const state = this.health.get(subject)
-    if (state) state.alerted = true
   }
 }
 
@@ -654,11 +663,13 @@ describe('health notifications', () => {
     const full = {
       ...deps,
       indexersRepo: {
+        ...memoryStreaks(),
         async listEnabled() {
           return [{ id: 'ix', description: 'Knaben', kind: 'knaben', healthStatus: state.indexer }]
         },
       },
       downloadersRepo: {
+        ...memoryStreaks(),
         async listEnabled() {
           return [
             { id: 'node-1', description: null, node: { lastSeenAt: '2026-12-01', nodeName: 'NAS' }, attachment: null },
@@ -674,6 +685,7 @@ describe('health notifications', () => {
         },
       },
       storagesRepo: {
+        ...memoryStreaks(),
         async listEnabled() {
           return [
             { id: 'st', name: 'Drive', kind: 'zpan' },

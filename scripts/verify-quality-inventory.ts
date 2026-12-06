@@ -221,6 +221,7 @@ function isUnitSource(path: string) {
     (path.startsWith('server/usecases/') && !['server/usecases/deps.ts', 'server/usecases/ports.ts'].includes(path)) ||
     path.startsWith('server/adapters/gateways/') ||
     path.startsWith('server/adapters/providers/') ||
+    /^server\/modules\/[^/]+\/(domain|usecases|gateways|providers)\//.test(path) ||
     ['server/http/openapi.ts', 'server/http/protocol.ts'].includes(path)
   )
 }

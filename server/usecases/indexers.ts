@@ -1,4 +1,5 @@
 import { patchStringMap } from '@server/domain/connection-patch'
+import { StaleWriteError } from '@server/kernel/errors'
 import type {
   ConnectionPatch,
   IndexerActivity,
@@ -11,13 +12,7 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { assertWithinLimit } from './editions'
-import {
-  IndexerNotConfiguredError,
-  type IndexerRecord,
-  IndexerSearchError,
-  type IndexerSearchInput,
-  StaleWriteError,
-} from './ports'
+import { IndexerNotConfiguredError, type IndexerRecord, IndexerSearchError, type IndexerSearchInput } from './ports'
 
 export async function listIndexers(deps: Deps): Promise<IndexerSummary[]> {
   const records = await deps.indexersRepo.list()

@@ -3,11 +3,13 @@ import { type StorageRow, storages } from '@server/db/schema'
 import type { StorageOptions, StorageRecord, StoragesRepo } from '@server/usecases/ports'
 import { and, asc, count, eq, exists, isNull, lt, ne, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
+import { createFailureStreaks } from './failure-streaks'
 
 type Db = ReturnType<typeof createDb>
 
 export function createStoragesRepo(db: Db): StoragesRepo {
   return {
+    ...createFailureStreaks(db, storages),
     async list(input) {
       const where = isNull(storages.deletedAt)
       const [rows, totals] = await Promise.all([
@@ -76,6 +78,8 @@ export function createStoragesRepo(db: Db): StoragesRepo {
         healthStatus: 'unknown',
         healthMessage: null,
         healthCheckedAt: null,
+        failedCheckCount: 0,
+        isFailureAlerted: false,
         createdAt: input.createdAt,
         updatedAt: input.updatedAt,
         deletedAt: null,

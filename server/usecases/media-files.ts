@@ -5,13 +5,13 @@ import {
   readAbsoluteEpisode,
 } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import type { SourceTarget } from '@server/modules/metadata'
+import { addonSources, resolveSourceTarget } from '@server/modules/metadata'
 import { indexArchivedBookFile, isBookKey } from './book-files'
 import type { Deps } from './deps'
 import { catalogIndexedFile } from './media-server'
-import { resolveSourceTarget } from './media-sources'
-import { addonSources } from './metadata-addon-state'
 import { indexArchivedMusicFile, isAlbumKey } from './music-files'
-import type { MediaFileRecord, SourceTarget } from './ports'
+import type { MediaFileRecord } from './ports'
 
 /** How many unindexed uploads one backfill run reads, and how many of them it indexes. */
 const BACKFILL_SCAN_LIMIT = 500

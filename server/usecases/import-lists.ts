@@ -6,6 +6,8 @@
 import { type ImportListRef, isImdbLink, parseImportListUrl } from '@server/domain/imports'
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import type { TmdbTitleRef } from '@server/modules/metadata'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type {
   ImportListFrequency,
@@ -17,8 +19,7 @@ import type {
 import type { Deps } from './deps'
 import { assertWithinLimit } from './editions'
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
-import { resolveSourceTarget } from './media-sources'
-import type { ImportListEntry, ImportListRecord, TmdbTitleRef } from './ports'
+import type { ImportListEntry, ImportListRecord } from './ports'
 
 /** How many Letterboxd films one run looks up; a long list continues in the next run. */
 export const RESOLVE_BUDGET = 150

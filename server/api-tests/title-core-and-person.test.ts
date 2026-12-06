@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
-import { resetMetadataCloudListings } from '@server/adapters/gateways/metadata-cloud'
-import { resetTmdbGenreLists, resetTmdbTitleCoreMemo } from '@server/adapters/providers/tmdb'
 import { app } from '@server/app'
+import { resetMetadataCloudListings } from '@server/modules/metadata/gateways/metadata-cloud'
+import { resetTmdbGenreLists, resetTmdbTitleCoreMemo } from '@server/modules/metadata/providers/tmdb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
 

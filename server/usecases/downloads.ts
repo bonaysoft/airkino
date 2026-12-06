@@ -4,6 +4,7 @@ import {
   IdempotencyConflictError,
   ResourceConflictError,
   ResourceNotFoundError,
+  StaleWriteError,
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { resolveTorrentResourceRef } from '@server/security/download-resource-ref'
@@ -19,7 +20,6 @@ import {
   type DownloadStatus,
   DownloadSubmissionRejectedError,
   DownloadSubmissionUnknownError,
-  StaleWriteError,
 } from './ports'
 import { assertRequestFulfillable, attachRequestDownload, type RequestActor } from './requests'
 

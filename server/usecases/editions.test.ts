@@ -16,7 +16,6 @@ import {
 import { addImportList } from './import-lists'
 import { createIndexer, updateIndexer } from './indexers'
 import { updateMember } from './members'
-import { createNotificationChannel } from './notifications'
 import type { HostedUsageRecord } from './ports'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
 import { createStorage } from './storages'
@@ -134,14 +133,13 @@ describe('Community limits [spec: editions/community-limit]', () => {
       proRequired({ limit: 'downloadNodes' }),
     )
     await expect(createIndexer(deps, { kind: 'torznab' } as never)).rejects.toEqual(proRequired({ limit: 'indexers' }))
-    await expect(
-      createNotificationChannel(deps, { kind: 'ntfy', label: 'n', config: {}, language: 'en-US' } as never),
-    ).rejects.toEqual(proRequired({ limit: 'notificationChannels' }))
+    await expect(assertWithinLimit(deps, 'notificationChannels')).rejects.toEqual(
+      proRequired({ limit: 'notificationChannels' }),
+    )
     await expect(assertWithinLimit(deps, 'members')).rejects.toBeInstanceOf(ProRequiredError)
     expect(fakes.storagesRepo.create).not.toHaveBeenCalled()
     expect(fakes.downloadersRepo.create).not.toHaveBeenCalled()
     expect(fakes.indexersRepo.create).not.toHaveBeenCalled()
-    expect(fakes.notificationsRepo.saveChannel).not.toHaveBeenCalled()
   })
 
   it('counts all configured indexers, excludes the hosted downloader and starts with no synced lists', async () => {

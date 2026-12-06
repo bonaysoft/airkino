@@ -437,10 +437,10 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(created.status).toBe(201)
     const { id } = await created.json<{ id: string }>()
     const stored = async () => {
-      const options = await env.DB.prepare('SELECT options_json FROM media_sources WHERE id = ?')
+      const row = await env.DB.prepare('SELECT connection, options FROM metadata_sources WHERE id = ?')
         .bind(id)
-        .first<string>('options_json')
-      return JSON.parse(options ?? '{}')
+        .first<{ connection: string; options: string }>()
+      return { connection: row?.connection, ...JSON.parse(row?.options ?? '{}') }
     }
     expect(await stored()).toEqual({ connection: 'direct', language: 'en-US' })
 

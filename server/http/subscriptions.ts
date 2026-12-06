@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
-import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
+import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
 import {
   changeSubscription,
   followSubject,

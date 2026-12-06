@@ -8,12 +8,12 @@
 
 import { subtitleFormatOf, subtitleLanguageOf } from '@server/domain/subtitle-search'
 import { ResourceUpstreamError } from '@server/kernel/errors'
+import type { SubtitleSourceCredentials } from '@server/modules/metadata'
 import {
   type SubtitleCandidate,
   type SubtitleProvider,
   type SubtitleQuery,
   SubtitleQuotaError,
-  type SubtitleSourceCredentials,
 } from '@server/usecases/ports'
 import type { SubtitleLanguage, SubtitleSourceId } from '@shared/types'
 

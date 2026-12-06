@@ -4,6 +4,7 @@ import {
   ResourceNotFoundError,
   ResourceUnavailableError,
   ResourceUpstreamError,
+  StaleWriteError,
 } from '@server/kernel/errors'
 import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
@@ -31,7 +32,6 @@ import { registerLiveRoutes } from './http/live'
 import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
 import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-files'
-import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
 import { registerMemberRoutes } from './http/members'
 import { registerMemberMetadataRoutes, registerMetadataRoutes } from './http/metadata'
 import { registerMusicRoutes } from './http/music'
@@ -39,7 +39,6 @@ import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
 import { registerMusicSourceRoutes } from './http/music-sources'
 import { registerNodeTaskRoutes } from './http/node-tasks'
-import { registerMemberNotificationRoutes, registerNotificationRoutes } from './http/notifications'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './http/protocol'
@@ -54,10 +53,10 @@ import { registerSubscriptionRoutes } from './http/subscriptions'
 import { registerSubtitleRoutes } from './http/subtitles'
 import { registerTorrentRoutes } from './http/torrents'
 import { accountRoutes, appPasswordRoutes, authRoutes, requireAuthMiddleware } from './modules/identity'
+import { metadataRoutes, noteMetadataBusy } from './modules/metadata'
+import { notificationRoutes } from './modules/notifications'
 import { ManagedDownloaderError } from './usecases/downloaders'
-import { ProRequiredError } from './usecases/editions'
-import { noteMetadataBusy } from './usecases/metadata-cooldown'
-import { StaleWriteError } from './usecases/ports'
+import { assertWithinLimit, ProRequiredError } from './usecases/editions'
 import { ZpanAuthorizationError } from './usecases/zpan-authorization'
 
 const app = new Hono<AppEnv>()
@@ -127,13 +126,16 @@ registerTorrentRoutes(routes)
 registerLibraryRoutes(routes)
 registerCollectionRoutes(routes)
 registerPlaylistRoutes(routes)
-registerConfigRoutes(routes)
-registerMediaSourceRoutes(routes)
+routes.route('/', metadataRoutes)
 registerMetadataRoutes(routes)
 registerMemberMetadataRoutes(routes)
 registerSubtitleRoutes(routes)
-registerNotificationRoutes(routes)
-registerMemberNotificationRoutes(routes)
+// Community counts notification channels (ADR 0010): adding one past the limit needs Pro.
+routes.post('/notifications/channels', async (c, next) => {
+  await assertWithinLimit(c.get('deps'), 'notificationChannels')
+  await next()
+})
+routes.route('/', notificationRoutes)
 registerDownloaderRoutes(routes)
 registerLicenseRoutes(routes)
 registerInstanceSettingsRoutes(routes)

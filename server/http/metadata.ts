@@ -3,29 +3,18 @@ import { requireMergePatch } from '@server/kernel/http'
 import {
   getMemberMetadataPreferences,
   getMetadataPreferences,
-  listMetadataAddons,
   readMetadataSample,
   requestMetadataRefresh,
   setMemberMetadataPreferences,
-  updateMetadataAddon,
   updateMetadataPreferences,
 } from '@server/usecases/metadata'
-import {
-  METADATA_ADDON_IDS,
-  METADATA_LANGUAGES,
-  METADATA_REFRESH_INTERVALS,
-  METADATA_SAMPLE_PROVIDERS,
-} from '@shared/types'
+import { METADATA_LANGUAGES, METADATA_REFRESH_INTERVALS, METADATA_SAMPLE_PROVIDERS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { viewer } from './download-streams'
 import { credentialsSecret } from './storages'
 
-const addonParams = z.object({ id: z.enum(METADATA_ADDON_IDS) })
-const addonPatch = z
-  .object({ enabled: z.boolean().optional(), apiKey: z.string().max(200).optional() })
-  .refine((value) => Object.keys(value).length > 0)
 const preferencesPatch = z
   .object({
     language: z.enum(METADATA_LANGUAGES).nullable().optional(),
@@ -47,16 +36,8 @@ export function registerMemberMetadataRoutes(routes: Hono<AppEnv>) {
   )
 }
 
-/** Admin › Metadata: the optional providers, the live samples and the preferences. */
+/** Admin › Metadata: the live samples and the preferences. The sources themselves are the metadata module's. */
 export function registerMetadataRoutes(routes: Hono<AppEnv>) {
-  routes.get('/metadata/addons', async (c) => c.json({ items: await listMetadataAddons(c.get('deps')) }))
-
-  routes.patch('/metadata/addons/:id', zValidator('param', addonParams), zValidator('json', addonPatch), async (c) => {
-    const unsupported = requireMergePatch(c)
-    if (unsupported) return unsupported
-    return c.json(await updateMetadataAddon(c.get('deps'), c.req.valid('param').id, c.req.valid('json')))
-  })
-
   routes.get(
     '/metadata/samples/:provider',
     zValidator('param', z.object({ provider: z.enum(METADATA_SAMPLE_PROVIDERS) })),

@@ -160,7 +160,8 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
   return { deps, albums, files, unindexed, detailsSpy, songs }
 }
 
-vi.mock('./media-sources', () => ({
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 

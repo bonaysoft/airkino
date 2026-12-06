@@ -2,6 +2,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:
 import { app } from '@server/app'
 import { afterEach, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
+import { addTmdbSource } from './tmdb-source'
 
 const AIRMETA = 'https://title-summaries.airkino.test'
 
@@ -190,12 +191,8 @@ it('keeps a stale title after concurrent refresh attempts and backs off after a 
 it('keeps Downloads and Home recent titles available when the TMDB source is unavailable', async () => {
   const { userId, cookie } = await member()
   const now = new Date().toISOString()
+  await addTmdbSource({ description: 'Unavailable TMDB', credentials: {}, options: { connection: 'direct' } })
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO media_sources (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-      VALUES ('broken-source', 'Unavailable TMDB', 'tmdb', '{}', '{"connection":"direct"}', 1, 'unknown', ?, ?)`).bind(
-      now,
-      now,
-    ),
     env.DB.prepare(`INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, is_enabled, created_at, updated_at)
       VALUES ('home-storage', 'Home', 's3', 'https://storage.test', 'test', '', 1, 0, 0)`),
     env.DB.prepare(`INSERT INTO media_files (id, tmdb_id, media_type, storage_id, object_key, file_name, size_bytes, quality_json, created_at, updated_at)

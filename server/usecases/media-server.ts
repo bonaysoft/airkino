@@ -1,6 +1,6 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
 import type { MediaFileRecord, MediaServerTitle } from './ports'
 import { resolveStorageConfig } from './storages'
 import { openStoredFile, requireStorageGateway, type StoredFileAccess } from './stored-files'

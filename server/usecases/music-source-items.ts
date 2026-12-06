@@ -1,7 +1,7 @@
+import { MusicProviderError } from '@server/modules/metadata'
 import { musicSourceUrl } from '@shared/music-source'
 import type { MusicIdSource, MusicIdType, MusicSourceItem } from '@shared/types'
 import type { Deps } from './deps'
-import { MusicProviderError } from './ports'
 
 /**
  * A Deezer, Spotify or Apple Music item by its id there, with the MusicBrainz ids AirMeta matched

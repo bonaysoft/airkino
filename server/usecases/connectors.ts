@@ -1,8 +1,14 @@
 import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
 import { chooseBestMatch } from '@server/domain/douban-match'
 import type { Env } from '@server/env'
-import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
+import {
+  metadataCooldownUntil,
+  noteMetadataBusy,
+  resolveSourceTarget,
+  type SourceTarget,
+} from '@server/modules/metadata'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import {
   type ConnectorSummary,
@@ -18,22 +24,18 @@ import {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { applyImport, type ImportedTitle } from './imports'
-import { resolveSourceTarget } from './media-sources'
-import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
 import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
 import { checkPlaylistRequests } from './playlist-requests'
-import {
-  type ConnectorRecord,
-  type ConnectorSyncJobRecord,
-  type ImportedLibraryEntry,
-  type ImportedMusicTrack,
-  type MusicPlatform,
-  type MusicPlatformSession,
-  type MusicReleaseMetadata,
-  type SourceTarget,
-  StaleWriteError,
+import type {
+  ConnectorRecord,
+  ConnectorSyncJobRecord,
+  ImportedLibraryEntry,
+  ImportedMusicTrack,
+  MusicPlatform,
+  MusicPlatformSession,
+  MusicReleaseMetadata,
 } from './ports'
 import { syncTraktConnector } from './trakt'
 

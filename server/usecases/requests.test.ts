@@ -1,11 +1,11 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { BookProviderError } from '@server/modules/metadata'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { bookWork } from '@server/test-support/composed-books'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type { NewRequestRecord, RequestRecord, RequestsRepo } from './ports'
-import { BookProviderError } from './ports'
 import {
   approveRequest,
   assertRequestFulfillable,

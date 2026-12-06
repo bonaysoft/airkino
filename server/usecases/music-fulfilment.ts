@@ -4,20 +4,15 @@
 
 import { matchSourceSong, pickAlbum } from '@server/domain/music-match'
 import type { Env } from '@server/env'
+import { type MusicSourceTargets, resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveMusicTargets } from './media-sources'
 import { startSourceSongDownload } from './music-downloads'
 import { openMusicSources } from './music-sources'
 import { askOnce } from './musicbrainz-busy'
 import { notifyDownloadCompleted } from './notifications'
-import {
-  type DownloadRecord,
-  MusicResourceUnavailableError,
-  type MusicSourceTargets,
-  type RequestRecord,
-} from './ports'
+import { type DownloadRecord, MusicResourceUnavailableError, type RequestRecord } from './ports'
 
 /** How many songs of one album start from the music sources in one run. */
 const SONGS_PER_RUN = 10

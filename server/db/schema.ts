@@ -1,6 +1,11 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
 import { APP_PASSWORD_KINDS } from '@shared/identity'
+import {
+  METADATA_SOURCE_HEALTH_STATUSES,
+  METADATA_SOURCE_PROVIDERS,
+  METADATA_SOURCE_ROLES,
+} from '@shared/metadata-sources'
 import { SITE_SETTING_KEYS, USER_SETTING_KEYS } from '@shared/settings'
 import type { ReadingCard } from '@shared/types'
 import {
@@ -18,7 +23,7 @@ import {
   IMPORT_POLICIES,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
-  METADATA_ADDON_IDS,
+  MEDIA_SOURCE_CONNECTIONS,
   type MediaSearchItem,
   type MemberNotificationEvent,
   MUSIC_SOURCE_STATUSES,
@@ -303,6 +308,10 @@ export const downloaders = sqliteTable(
       .default('unknown'),
     healthMessage: text('health_message'),
     healthCheckedAt: text('health_checked_at'),
+    /** Health checks failed in a row; a passing check sets it back to zero. */
+    failedCheckCount: integer('failed_check_count').notNull().default(0),
+    /** The administrators were told about this run of failed checks. */
+    isFailureAlerted: integer('is_failure_alerted', { mode: 'boolean' }).notNull().default(false),
     /** The hosted downloader's attachment at the cloud's hosted-download service. */
     attachmentId: text('attachment_id'),
     attachmentStatus: text('attachment_status', { enum: HOSTED_ATTACHMENT_STATUSES }),
@@ -432,6 +441,10 @@ export const indexers = sqliteTable(
       .default('unknown'),
     healthMessage: text('health_message'),
     healthCheckedAt: text('health_checked_at'),
+    /** Health checks failed in a row; a passing check sets it back to zero. */
+    failedCheckCount: integer('failed_check_count').notNull().default(0),
+    /** The administrators were told about this run of failed checks. */
+    isFailureAlerted: integer('is_failure_alerted', { mode: 'boolean' }).notNull().default(false),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -477,47 +490,50 @@ export const indexerChecks = sqliteTable(
   ],
 )
 
-export const mediaSources = sqliteTable(
-  'media_sources',
+/**
+ * The outside sources an administrator sets up on Admin › Metadata, one row each: the primary
+ * catalogues (role `primary`, any number per provider), the add-ons and the subtitle sites (one
+ * live row per provider). `connection` is a primary source's choice between AirMeta's mirror and
+ * the provider itself; the others derive theirs from whether a key is stored.
+ */
+export const metadataSources = sqliteTable(
+  'metadata_sources',
   {
     id: text('id').primaryKey(),
+    provider: text('provider', { enum: METADATA_SOURCE_PROVIDERS }).notNull(),
+    role: text('role', { enum: METADATA_SOURCE_ROLES }).notNull(),
+    connection: text('connection', { enum: MEDIA_SOURCE_CONNECTIONS }),
     description: text('description'),
-    kind: text('kind', { enum: ['tmdb', 'musicbrainz', 'openlibrary'] }).notNull(),
-    credentialsJson: text('credentials_json').notNull().default('{}'),
-    optionsJson: text('options_json').notNull().default('{}'),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-    healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
-      .notNull()
-      .default('unknown'),
+    /** The provider's API key or account, sealed with the credentials secret. */
+    credentialsEncrypted: text('credentials_encrypted'),
+    /** Shown or passed on, never filtered by: a primary source's `language`, OpenSubtitles' `username`. */
+    options: text('options', { mode: 'json' }).$type<Record<string, string>>().notNull(),
+    isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull(),
+    healthStatus: text('health_status', { enum: METADATA_SOURCE_HEALTH_STATUSES }).notNull().default('unknown'),
     healthMessage: text('health_message'),
-    healthCheckedAt: text('health_checked_at'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
+    healthCheckedAt: integer('health_checked_at'),
+    /** When a source that ran out of quota may be called again. */
+    healthRetryAt: integer('health_retry_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
+    check('metadata_sources_provider_check', oneOf(table.provider, METADATA_SOURCE_PROVIDERS)),
+    check('metadata_sources_role_check', oneOf(table.role, METADATA_SOURCE_ROLES)),
     check(
-      'media_sources_connection_check',
-      sql`json_extract(${table.optionsJson}, '$.connection') IN ('proxy', 'direct')`,
+      'metadata_sources_connection_check',
+      sql`(${table.role} = 'primary') = (${table.connection} IS NOT NULL) AND (${table.connection} IS NULL OR ${oneOf(table.connection, MEDIA_SOURCE_CONNECTIONS)})`,
     ),
-    check('media_sources_kind_check', sql`${table.kind} IN ('tmdb', 'musicbrainz', 'openlibrary')`),
-    check('media_sources_health_status_check', sql`${table.healthStatus} IN ('unknown', 'online', 'offline')`),
-  ],
-)
-
-// Saved add-on settings. The database constraint also accepts other retired IDs in existing stores.
-export const metadataAddons = sqliteTable(
-  'metadata_addons',
-  {
-    id: text('id', { enum: METADATA_ADDON_IDS }).primaryKey(),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
-    apiKey: text('api_key'),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    check(
-      'metadata_addons_id_check',
-      sql`${table.id} IN ('omdb', 'fanart', 'mdblist', 'bangumi', 'deezer', 'applemusic', 'kworb', 'listenbrainz', 'wikipedia', 'tvmaze', 'anizip', 'doubanbook', 'googlebooks')`,
-    ),
+    check('metadata_sources_health_status_check', oneOf(table.healthStatus, METADATA_SOURCE_HEALTH_STATUSES)),
+    // Enforces one live row per add-on and per subtitle site, and serves reading them by role.
+    uniqueIndex('metadata_sources_single_live_idx')
+      .on(table.role, table.provider)
+      .where(sql`${table.role} <> 'primary' AND ${table.deletedAt} IS NULL`),
+    // Serves listing the primary sources oldest first and finding the enabled one of a provider.
+    index('metadata_sources_primary_live_idx')
+      .on(table.provider, table.createdAt)
+      .where(sql`${table.role} = 'primary' AND ${table.deletedAt} IS NULL`),
   ],
 )
 
@@ -953,6 +969,10 @@ export const storages = sqliteTable(
     healthStatus: text('health_status', { enum: HEALTH_STATUSES }).notNull().default('unknown'),
     healthMessage: text('health_message'),
     healthCheckedAt: integer('health_checked_at'),
+    /** Checks that found it nearly full, in a row; a passing check sets it back to zero. */
+    failedCheckCount: integer('failed_check_count').notNull().default(0),
+    /** The administrators were told about this run of failed checks. */
+    isFailureAlerted: integer('is_failure_alerted', { mode: 'boolean' }).notNull().default(false),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
@@ -1135,23 +1155,6 @@ export const mediaFiles = sqliteTable(
 )
 
 // ─── Subtitles (Admin › Metadata › Subtitles) ───────────────────────────────
-
-// The subtitle sites Airkino searches, one row per site, with how its last call went.
-export const subtitleSources = sqliteTable(
-  'subtitle_sources',
-  {
-    id: text('id', { enum: ['assrt', 'opensubtitles'] }).primaryKey(),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
-    /** The site's API key (and, for OpenSubtitles, account), encrypted with the connector credentials secret. */
-    credentialsEncrypted: text('credentials_encrypted'),
-    username: text('username'),
-    status: text('status', { enum: ['ok', 'quota', 'error'] }),
-    message: text('message'),
-    resetAt: text('reset_at'),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [check('subtitle_sources_id_check', sql`${table.id} IN ('assrt', 'opensubtitles')`)],
-)
 
 // Subtitles Airkino fetched or translated for an indexed video. Their text lives here; the
 // built-in Jellyfin server lists them through jf_media_subtitles rows under a virtual storage.
@@ -1390,8 +1393,6 @@ export type NewTorrentSnapshot = typeof torrentSnapshots.$inferInsert
 export type Indexer = typeof indexers.$inferSelect
 export type IndexerCheckRow = typeof indexerChecks.$inferSelect
 export type NewIndexer = typeof indexers.$inferInsert
-export type MediaSource = typeof mediaSources.$inferSelect
-export type NewMediaSource = typeof mediaSources.$inferInsert
 export type LibraryItem = typeof library.$inferSelect
 export type NewLibraryItem = typeof library.$inferInsert
 export type Connector = typeof connectors.$inferSelect
@@ -1462,15 +1463,6 @@ export const notificationDeliveries = sqliteTable(
     check('notification_deliveries_status_check', sql`${table.status} IN ('pending', 'sending', 'sent', 'failed')`),
   ],
 )
-
-// Health checks failing in a row (node:<id>, storage:<id>, indexer:<id>); a passing check
-// deletes the row. alerted: the administrators were told about this run.
-export const notificationHealth = sqliteTable('notification_health', {
-  subject: text('subject').primaryKey(),
-  failures: integer('failures').notNull(),
-  alerted: integer('alerted', { mode: 'boolean' }).notNull().default(false),
-  updatedAt: integer('updated_at').notNull(),
-})
 
 /** Albums the drive holds (instance-wide), named by MusicBrainz; their tracks are music_library_files. */
 export const musicLibraryAlbums = sqliteTable(

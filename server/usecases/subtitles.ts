@@ -5,7 +5,6 @@
 // up. Fetched subtitles reach Jellyfin clients as external subtitles and the web player as text
 // tracks.
 
-import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import {
   applySyncFit,
   type Cue,
@@ -26,6 +25,7 @@ import {
 import { canConvertToWebVtt } from '@server/domain/subtitles'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceConflictError } from '@server/kernel/errors'
+import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
 import {
   SUBTITLE_SOURCE_IDS,
   type SubtitleCoverage,
@@ -47,8 +47,6 @@ import {
   SubtitleQuotaError,
   type SubtitleSearchState,
   type SubtitleSearchTarget,
-  type SubtitleSourceCredentials,
-  type SubtitleSourceRecord,
   type SubtitleTranslationConfig,
 } from './ports'
 
@@ -138,8 +136,8 @@ function toSource(
   return {
     id,
     enabled: record?.enabled ?? false,
-    configured: Boolean(record?.credentialsEncrypted),
-    username: record?.username ?? null,
+    configured: Boolean(record?.credentials),
+    username: record?.credentials?.username || null,
     status: quotaOver ? 'ok' : (record?.status ?? null),
     message: quotaOver ? null : (record?.message ?? null),
     resetAt: quotaOver ? null : (record?.resetAt ?? null),
@@ -149,14 +147,11 @@ function toSource(
 
 export async function updateSubtitleSource(
   deps: Deps,
-  secret: string,
   id: SubtitleSourceId,
   patch: SubtitleSourcePatch,
 ): Promise<SubtitleSource> {
   const current = (await deps.subtitleSettingsRepo.listSources()).find((record) => record.id === id)
-  const stored = current?.credentialsEncrypted
-    ? ((await decryptConnectorPayload(secret, current.credentialsEncrypted)) as SubtitleSourceCredentials)
-    : null
+  const stored = current?.credentials ?? null
   const changed = patch.apiKey !== undefined || patch.username !== undefined || patch.password !== undefined
   const credentials: SubtitleSourceCredentials | null = changed
     ? {
@@ -183,8 +178,7 @@ export async function updateSubtitleSource(
   const record: SubtitleSourceRecord = {
     id,
     enabled,
-    credentialsEncrypted: credentials?.apiKey ? await encryptConnectorPayload(secret, credentials) : null,
-    username: credentials?.username || null,
+    credentials: credentials?.apiKey ? credentials : null,
     // New credentials get a fresh start.
     status: changed ? null : (current?.status ?? null),
     message: changed ? null : (current?.message ?? null),
@@ -268,7 +262,7 @@ export async function searchSubtitles(
 ): Promise<{ searched: number; linked: number }> {
   const linked = await linkFetchedSubtitles(deps)
   const preferences = await getSubtitlePreferences(deps)
-  const sources = await enabledSources(deps, secret, now)
+  const sources = await enabledSources(deps, now)
   // Machine translation runs only on Pro, even when it was turned on before the licence ended.
   const translation = (await isPro(deps)) ? await translationConfig(deps, preferences) : null
   const targets = await deps.fetchedSubtitlesRepo.listDue(now, SEARCH_BATCH)
@@ -308,16 +302,13 @@ function linkFetchedSubtitles(deps: Deps): Promise<number> {
   )
 }
 
-async function enabledSources(deps: Deps, secret: string, now: number): Promise<EnabledSource[]> {
+async function enabledSources(deps: Deps, now: number): Promise<EnabledSource[]> {
   const records = await deps.subtitleSettingsRepo.listSources()
   const sources: EnabledSource[] = []
   for (const record of records) {
-    if (!record.enabled || !record.credentialsEncrypted) continue
+    if (!record.enabled || !record.credentials) continue
     if (record.status === 'quota' && record.resetAt && Date.parse(record.resetAt) > now) continue
-    sources.push({
-      id: record.id,
-      credentials: (await decryptConnectorPayload(secret, record.credentialsEncrypted)) as SubtitleSourceCredentials,
-    })
+    sources.push({ id: record.id, credentials: record.credentials })
   }
   // assrt.net first: its subtitles are mostly Chinese, and its calls cost no daily quota.
   return sources.sort((a, b) => SUBTITLE_SOURCE_IDS.indexOf(a.id) - SUBTITLE_SOURCE_IDS.indexOf(b.id))

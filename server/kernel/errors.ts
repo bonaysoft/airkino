@@ -21,3 +21,10 @@ export class MetadataBusyError extends Error {
     this.name = 'MetadataBusyError'
   }
 }
+
+export class StaleWriteError extends Error {
+  constructor() {
+    super('The resource changed after it was read.')
+    this.name = 'StaleWriteError'
+  }
+}

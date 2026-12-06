@@ -85,24 +85,27 @@ module.exports = {
     },
     {
       name: 'module-usecases-no-infrastructure',
-      comment: 'A module\'s usecases/ work over its ports; they never reach its repos, its routes or the database.',
+      comment:
+        'A module\'s usecases/ work over its ports; they never reach its repos, its gateways and providers, its routes or the database.',
       severity: 'error',
       from: { path: '^server/modules/[^/]+/usecases/' },
-      to: { path: '^server/modules/[^/]+/(repos|http)/|^server/db/|node_modules/(hono|drizzle-orm|zod)' },
+      to: {
+        path: '^server/modules/[^/]+/(repos|gateways|providers|http)/|^server/db/|node_modules/(hono|drizzle-orm|zod)',
+      },
     },
     {
       name: 'module-repos-not-into-delivery',
-      comment: 'A module\'s repos/ implement its ports; they never know about its routes.',
+      comment: 'A module\'s repos/, gateways/ and providers/ implement its ports; they never know about its routes.',
       severity: 'error',
-      from: { path: '^server/modules/[^/]+/repos/' },
+      from: { path: '^server/modules/[^/]+/(repos|gateways|providers)/' },
       to: { path: '^server/modules/[^/]+/http/' },
     },
     {
       name: 'module-http-not-into-repos',
-      comment: 'A module\'s routes get their dependencies from context; they never construct repositories.',
+      comment: 'A module\'s routes get their dependencies from context; they never construct repositories or gateways.',
       severity: 'error',
       from: { path: '^server/modules/[^/]+/http/' },
-      to: { path: '^server/modules/[^/]+/repos/' },
+      to: { path: '^server/modules/[^/]+/(repos|gateways|providers)/' },
     },
     {
       name: 'no-circular',

@@ -94,6 +94,8 @@ export function isUnitOwnedSource(path: string): boolean {
   if (/^server\/modules\/[^/]+\/(domain|usecases)\//.test(path)) return true
   if (path === 'server/kernel/errors.ts') return true
   if (path.startsWith('server/adapters/gateways/') || path.startsWith('server/adapters/providers/')) return true
+  // A module's gateways/ and providers/ are the same adapters, kept beside the ports they implement.
+  if (/^server\/modules\/[^/]+\/(gateways|providers)\//.test(path)) return true
   if (['server/http/openapi.ts', 'server/http/protocol.ts'].includes(path)) return true
   return path.startsWith('shared/') && path !== 'shared/types.ts'
 }
@@ -116,13 +118,15 @@ function parseLcov(source: string): Map<string, Map<number, number>> {
 }
 
 function changedLines(baseRef: string, files: Set<string>): Map<string, Set<number>> {
-  const output = git(['diff', '--unified=0', '--no-color', baseRef, '--', ...files])!
+  // The whole tree is diffed so that git pairs a moved file with its old path and counts only the
+  // lines the move changed; a pathspec of the new paths alone would show each moved file as new.
+  const output = git(['diff', '--unified=0', '--no-color', '--find-renames', baseRef])!
   const result = new Map<string, Set<number>>()
   let path: string | null = null
   for (const line of output.split('\n')) {
-    if (line.startsWith('+++ b/')) {
-      path = line.slice(6)
-      result.set(path, result.get(path) ?? new Set())
+    if (line.startsWith('+++ ')) {
+      path = line.startsWith('+++ b/') && files.has(line.slice(6)) ? line.slice(6) : null
+      if (path) result.set(path, result.get(path) ?? new Set())
       continue
     }
     if (!path || !line.startsWith('@@')) continue

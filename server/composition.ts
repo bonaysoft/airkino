@@ -1,15 +1,7 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
-import { createAirMetaArtistAlbums } from './adapters/gateways/airmeta-artist-albums'
-import { createAirMetaBooks } from './adapters/gateways/airmeta-books'
-import { createAirMetaMusicCharts } from './adapters/gateways/airmeta-music-charts'
-import { createAirMetaMusicDetail } from './adapters/gateways/airmeta-music-detail'
-import { createAirMetaMusicIds } from './adapters/gateways/airmeta-music-ids'
-import { createAirMetaMusicSearch } from './adapters/gateways/airmeta-music-search'
-import { createAirMetaTransport } from './adapters/gateways/airmeta-transport'
-import { CLOUD_ORIGIN, createCloud } from './adapters/gateways/cloud'
-import { readDoubanCoverImage } from './adapters/gateways/douban-cover'
+import { CLOUD_ORIGIN, createCloud, signInstanceProof } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
 import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
 import { downloaderGateways } from './adapters/gateways/downloaders'
@@ -17,26 +9,18 @@ import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createLiveHubGateway } from './adapters/gateways/live-hub'
 import { createCloudflareMailer } from './adapters/gateways/mailer'
-import { AIRMETA_ORIGIN, createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
-import { createNotifier } from './adapters/gateways/notifiers'
 import { storageGateways } from './adapters/gateways/storages'
 import { createStoredFileAccessCache } from './adapters/gateways/stored-file-access-cache'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
 import { createStreamBuffer } from './adapters/gateways/stream-buffer'
 import { openAiCompatibleTranslator } from './adapters/gateways/subtitle-translator'
 import { createZpanOAuth } from './adapters/gateways/zpan-oauth'
-import { createMusicBrainzMusicProvider } from './adapters/music-catalogs/musicbrainz'
 import { createMusicPlatformRegistry } from './adapters/music-platforms/registry'
-import { createAniZipEpisodes } from './adapters/providers/anizip'
-import { createOpenLibraryBookProvider } from './adapters/providers/books'
 import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
-import { createMetadataAddonsProvider } from './adapters/providers/metadata-addons'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
-import { createTmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
-import { createTvmazeAirTimes } from './adapters/providers/tvmaze'
 import { createBackgroundTasksRepo } from './adapters/repos/background-tasks'
 import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
@@ -58,13 +42,10 @@ import { createLibraryRepo } from './adapters/repos/library'
 import { createMediaFilesRepo } from './adapters/repos/media-files'
 import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
 import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
-import { createMediaSourcesRepo } from './adapters/repos/media-sources'
-import { createMetadataSettingsRepo } from './adapters/repos/metadata-settings'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
 import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
 import { createMusicSourcesRepo } from './adapters/repos/music-sources'
-import { createNotificationsRepo } from './adapters/repos/notifications'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
 import { createProofReplayRepo } from './adapters/repos/proof-replays'
@@ -74,7 +55,6 @@ import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
-import { createSubtitleSettingsRepo } from './adapters/repos/subtitle-settings'
 import { createSubtitlesRepo } from './adapters/repos/subtitles'
 import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
 import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
@@ -83,6 +63,10 @@ import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
 import type { Env, RawEnv } from './env'
 import { createIdentity } from './modules/identity/wiring'
+import { resolveSourceTarget } from './modules/metadata'
+import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
+import type { NotificationDeliveryMessage } from './modules/notifications'
+import { createNotifications } from './modules/notifications/wiring'
 import { resolveRuntime } from './modules/platform'
 import { createPlatform, createSiteSettingsRepo } from './modules/platform/wiring'
 import { type TraceContext, traceCarrier } from './observability/trace'
@@ -93,9 +77,6 @@ import type { DownloadReconciliationMessage } from './usecases/downloads'
 import type { ImportListSyncMessage } from './usecases/import-lists'
 import { readInstanceIdentity } from './usecases/license'
 import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStorageScans } from './usecases/live-events'
-import { resolveSourceTarget } from './usecases/media-sources'
-import { holdMetadataCooldown } from './usecases/metadata-cooldown'
-import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 import type { StorageScanMessage } from './usecases/storage-scans'
 
@@ -131,16 +112,9 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
   const platform = createPlatform(db, () => storageCredentialsSecret(env))
   const { siteSettings, secretSealer } = platform
-  const metadata = createAirMetaTransport(config.metadataOrigin ?? AIRMETA_ORIGIN, () =>
-    readInstanceIdentity({ siteSettings }),
+  const metadataTransport = createMetadataTransport(
+    metadataWiring(config, () => readInstanceIdentity({ siteSettings })),
   )
-  const metadataCloud = createMetadataCloud(metadata.origin, metadata.fetch, Date.now, {
-    cacheListing: config.metadataListingCache !== false,
-    onBusy: (seconds) => holdMetadataCooldown({ siteSettings }, seconds, Date.now()),
-  })
-  const metadataAddons = createMetadataAddonsProvider(metadata)
-  const charts = createAirMetaMusicCharts(metadata.origin, metadata.fetch)
-  const metadataSettingsRepo = createMetadataSettingsRepo(db)
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
@@ -148,6 +122,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   return {
     ...platform,
     ...createIdentity(db, config, mailer),
+    ...createMetadata(db, platform, metadataTransport, { cacheListing: config.metadataListingCache !== false }),
     backgroundTasksRepo: createBackgroundTasksRepo(db),
     backgroundTaskQueue: {
       async enqueue(taskId, runId) {
@@ -216,14 +191,13 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicLibraryRepo: createMusicLibraryRepo(db),
     bookLibraryRepo: createBookLibraryRepo(db),
     bookAnnotationsRepo: createBookAnnotationsRepo(db),
-    mediaServerCatalog: createMediaServerCatalog(db, metadata.fetch),
+    mediaServerCatalog: createMediaServerCatalog(db, metadataTransport.fetch),
     playStateRepo: createPlayStateRepo(db),
     collectionsRepo: createCollectionsRepo(db),
     playlistsRepo: createPlaylistsRepo(db),
     mediaSegments: createMediaSegmentsGateway(db),
     subtitlesRepo: createSubtitlesRepo(db),
     fetchedSubtitlesRepo: createFetchedSubtitlesRepo(db),
-    subtitleSettingsRepo: createSubtitleSettingsRepo(db),
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
     storageScansRepo: withLiveStorageScans(createStorageScansRepo(db), live),
@@ -246,28 +220,9 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     indexersRepo: createIndexersRepo(db),
     torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
-    mediaSourcesRepo: createMediaSourcesRepo(db),
-    metadataSettingsRepo,
-    metadataAddons,
-    metadataCloud,
     downloaderGateways,
     indexerGateways,
-    mediaProvider: createTmdbMediaProvider(metadataCloud, metadata),
-    composedBooks: createAirMetaBooks(metadata.origin, metadata.fetch),
-    doubanCover: readDoubanCoverImage,
-    bookProvider: createOpenLibraryBookProvider(metadata),
-    musicProvider: createMusicBrainzMusicProvider(metadata),
-    composedMusicSearch: createAirMetaMusicSearch(metadata.origin, metadata.fetch),
-    musicDetail: createAirMetaMusicDetail(metadata.origin, metadata.fetch),
-    artistAlbums: createAirMetaArtistAlbums(metadata.origin, metadata.fetch),
-    musicCharts: charts.deezer,
-    musicCountryCharts: charts.appleMusic,
-    spotifyCharts: charts.spotify,
-    listenBrainzCharts: charts.listenBrainz,
-    musicIds: createAirMetaMusicIds(metadataCloud),
-    airTimes: createTvmazeAirTimes(metadata),
     subscriptionsRepo: createSubscriptionsRepo(db),
-    animeEpisodes: createAniZipEpisodes(metadata),
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),
     importListsRepo: createImportListsRepo(db),
@@ -281,9 +236,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     },
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,
     musicPlatforms: createMusicPlatformRegistry(),
-    notificationsRepo: createNotificationsRepo(db),
-    notifier: createNotifier(mailer),
-    notificationQueue: {
+    ...createNotifications(db, mailer, {
       async enqueue(deliveryId, delaySeconds) {
         const message: NotificationDeliveryMessage = {
           type: 'notification_delivery',
@@ -292,7 +245,20 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
         }
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
-    },
+    }),
+  }
+}
+
+/** How this instance reaches AirMeta: at the configured origin, as the registered instance. */
+function metadataWiring(
+  config: ReturnType<typeof readConfig>,
+  registration: Parameters<typeof createMetadataTransport>[0]['registration'],
+) {
+  return {
+    origin: config.metadataOrigin,
+    registration,
+    signProof: signInstanceProof,
+    cacheListing: config.metadataListingCache !== false,
   }
 }
 
@@ -307,9 +273,7 @@ export function storageCredentialsSecret(env: Env): string {
 export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
   const deps = createDeps(env)
   const cache = new MemoryCache()
-  const metadata = createAirMetaTransport(readConfig(env).metadataOrigin ?? AIRMETA_ORIGIN, () =>
-    readInstanceIdentity(deps),
-  )
+  const metadata = createMetadataTransport(metadataWiring(readConfig(env), () => readInstanceIdentity(deps)))
   return {
     db: createDb(env),
     auth: createJellyfinAuth(deps),

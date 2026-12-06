@@ -5,6 +5,7 @@ import worker from '@server/worker'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
+import { addTmdbSource } from './tmdb-source'
 
 // These tests follow several lists, which Community allows only once, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
@@ -129,14 +130,7 @@ describe('imports', () => {
   beforeEach(async () => {
     sent.length = 0
     vi.stubGlobal('fetch', upstream())
-    const now = new Date().toISOString()
-    await env.DB.prepare(
-      `INSERT INTO media_sources
-        (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, 'TMDB', 'tmdb', '{"apiKey":"tmdb-test"}', '{"language":"en-US"}', 1, 'online', ?, ?)`,
-    )
-      .bind(crypto.randomUUID(), now, now)
-      .run()
+    await addTmdbSource()
     admin = await signIn('Admin', 'admin')
     member = await signIn('Member', 'user')
     // The Trakt app as an administrator saves it in Admin › Instance, for the queue's requests.
@@ -152,9 +146,7 @@ describe('imports', () => {
 
   it('pauses a Douban sync on an AirMeta 429 and resumes the same job without repeating a match', async () => {
     const airMeta = 'https://airmeta.airkino.test'
-    await env.DB.prepare(
-      `UPDATE media_sources SET options_json = '{"connection":"proxy","language":"en-US"}' WHERE kind = 'tmdb'`,
-    ).run()
+    await env.DB.prepare(`UPDATE metadata_sources SET connection = 'proxy' WHERE provider = 'tmdb'`).run()
     const films = new Map([
       ['First Film', 9301],
       ['Second Film', 9302],

@@ -1,4 +1,4 @@
-import { createAirMetaBooks } from '@server/adapters/gateways/airmeta-books'
+import { createAirMetaBooks } from '@server/modules/metadata/gateways/airmeta-books'
 import { bookWork } from '@server/test-support/composed-books'
 import { describe, expect, it, vi } from 'vitest'
 import { getBookAuthor, listBookAuthorWorks, listRelatedBookWorks } from './book-authors'

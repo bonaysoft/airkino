@@ -1,11 +1,11 @@
 // A followed author's works (BK6, ADR 0022), read for the subscription check: Open Library's for an
 // Open Library author and Douban's for a Douban author, newest first.
 
+import { addonSources } from '@server/modules/metadata'
 import { parseBookAuthorId } from '@shared/book-address'
 import type { BookSearchItem, SubscriptionScope } from '@shared/types'
 import { listBookAuthorWorks } from './book-authors'
 import type { Deps } from './deps'
-import { addonSources } from './metadata-addon-state'
 
 /** Open Library works read per page, newest first. */
 const OPEN_LIBRARY_PAGE = 50

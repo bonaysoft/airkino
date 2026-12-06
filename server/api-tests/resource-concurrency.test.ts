@@ -2,8 +2,9 @@ import { env } from 'cloudflare:test'
 import { createConnectorSyncJobsRepo } from '@server/adapters/repos/connector-sync-jobs'
 import { createDownloadersRepo } from '@server/adapters/repos/downloaders'
 import { createIndexersRepo } from '@server/adapters/repos/indexers'
-import { createMediaSourcesRepo } from '@server/adapters/repos/media-sources'
 import { createDb } from '@server/db/client'
+import { createMetadataSourcesRepos } from '@server/modules/metadata/wiring'
+import { plainSealer } from '@server/modules/platform'
 import { enqueueConnectorSync, recoverQueuedConnectorSyncJobs } from '@server/usecases/connectors'
 import type { ConnectorSyncJobRecord } from '@server/usecases/ports'
 import { expect, it, vi } from 'vitest'
@@ -89,14 +90,14 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
       `INSERT INTO indexers (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at) VALUES (?, 'Indexer', 'prowlarr', 'https://prowlarr.test', '{}', '{}', 1, 'unknown', ?, ?)`,
     ).bind(indexerId, createdAt, createdAt),
     env.DB.prepare(
-      `INSERT INTO media_sources (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at) VALUES (?, 'Source', 'tmdb', '{}', '{}', 1, 'unknown', ?, ?)`,
-    ).bind(sourceId, createdAt, createdAt),
+      `INSERT INTO metadata_sources (id, description, provider, role, connection, options, is_enabled, created_at, updated_at) VALUES (?, 'Source', 'tmdb', 'primary', 'proxy', '{}', 1, ?, ?)`,
+    ).bind(sourceId, Date.parse(createdAt), Date.parse(createdAt)),
   ])
   const newer = { status: 'online' as const, message: 'newer', checkedAt: '2026-08-04T00:02:00.000Z' }
   const older = { status: 'offline' as const, message: 'older', checkedAt: '2026-08-04T00:01:00.000Z' }
   const downloaderRepo = createDownloadersRepo(db)
   const indexerRepo = createIndexersRepo(db)
-  const sourceRepo = createMediaSourcesRepo(db)
+  const sourceRepo = createMetadataSourcesRepos(db, plainSealer).mediaSourcesRepo
   await downloaderRepo.setHealth(downloaderId, newer)
   await downloaderRepo.setHealth(downloaderId, older)
   await indexerRepo.setHealth(indexerId, newer)

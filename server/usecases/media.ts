@@ -1,3 +1,5 @@
+import type { SourceTarget } from '@server/modules/metadata'
+import { type ReaderLanguage, resolveSourceTarget } from '@server/modules/metadata'
 import type {
   MediaDetails,
   MediaDiscoverInput,
@@ -12,9 +14,7 @@ import type {
   PersonSearchItem,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { type ReaderLanguage, resolveSourceTarget } from './media-sources'
 import { enrichMediaExtras } from './metadata'
-import type { SourceTarget } from './ports'
 
 export async function searchMedia(deps: Deps, query: string, language?: ReaderLanguage): Promise<MediaSearchItem[]> {
   const source = await resolveSourceTarget(deps, 'tmdb', language)

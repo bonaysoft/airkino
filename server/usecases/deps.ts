@@ -1,19 +1,15 @@
 import type { Identity } from '@server/modules/identity'
+import type { Metadata } from '@server/modules/metadata'
+import type { Notifications } from '@server/modules/notifications'
 import type { Platform } from '@server/modules/platform'
 import type { DownloaderKind, IndexerKind, StorageKind, SubtitleSourceId } from '@shared/types'
 import type {
-  AirTimeProvider,
-  AnimeEpisodeProvider,
-  ArtistAlbumsProvider,
   BackgroundTaskQueue,
   BackgroundTasksRepo,
   BookAnnotationsRepo,
   BookLibraryRepo,
-  BookProvider,
   CalendarSchedulesRepo,
   CollectionsRepo,
-  ComposedBooks,
-  ComposedMusicSearch,
   ConnectorLoginAttemptsRepo,
   ConnectorSyncJobsRepo,
   ConnectorSyncQueue,
@@ -38,35 +34,20 @@ import type {
   LibraryEntryImporter,
   LibraryRepo,
   Licensing,
-  ListenBrainzChartProvider,
   MediaFilesRepo,
-  MediaProvider,
   MediaSegmentsGateway,
   MediaServerCatalog,
-  MediaSourcesRepo,
-  MetadataAddonsProvider,
-  MetadataCloud,
-  MetadataSettingsRepo,
-  MusicChartProvider,
   MusicCollectionsRepo,
-  MusicCountryChartProvider,
-  MusicDetailProvider,
   MusicDownloadKeysRepo,
-  MusicIdMap,
   MusicLibraryRepo,
   MusicPlatform,
-  MusicProvider,
   MusicSourcesRepo,
   NodeProofVerifier,
-  NotificationQueue,
-  NotificationsRepo,
-  NotifierGateway,
   PlaylistsRepo,
   PlayStateRepo,
   ProofReplayRepo,
   ReadingCardsRepo,
   RequestsRepo,
-  SpotifyChartProvider,
   StorageGateway,
   StorageScanFilesRepo,
   StorageScanQueue,
@@ -77,7 +58,6 @@ import type {
   StreamBuffer,
   SubscriptionsRepo,
   SubtitleProvider,
-  SubtitleSettingsRepo,
   SubtitlesRepo,
   SubtitleTranslator,
   TitleSummariesRepo,
@@ -90,7 +70,7 @@ import type {
  * What the use cases outside the modules are given: each module's interface (ADR 0024), and the
  * ports of the code that has not moved into a module yet.
  */
-export interface Deps extends Platform, Identity {
+export interface Deps extends Platform, Identity, Metadata, Notifications {
   backgroundTasksRepo: BackgroundTasksRepo
   backgroundTaskQueue: BackgroundTaskQueue
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
@@ -135,7 +115,6 @@ export interface Deps extends Platform, Identity {
   mediaSegments: MediaSegmentsGateway
   subtitlesRepo: SubtitlesRepo
   fetchedSubtitlesRepo: FetchedSubtitlesRepo
-  subtitleSettingsRepo: SubtitleSettingsRepo
   subtitleProviders: Record<SubtitleSourceId, SubtitleProvider>
   subtitleTranslator: SubtitleTranslator
   storageScansRepo: StorageScansRepo
@@ -149,39 +128,13 @@ export interface Deps extends Platform, Identity {
   streamBuffer: StreamBuffer
   indexersRepo: IndexersRepo
   torrentSnapshotsRepo: TorrentSnapshotsRepo
-  mediaSourcesRepo: MediaSourcesRepo
-  metadataSettingsRepo: MetadataSettingsRepo
-  metadataAddons: MetadataAddonsProvider
-  /** AirMeta, the metadata mirror for proxy connections. */
-  metadataCloud?: MetadataCloud
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
   indexerGateways: Record<IndexerKind, IndexerGateway>
   indexerChecksRepo?: IndexerChecksRepo
   /** Starts automatic fulfilment of a request in the background. */
   requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
-  mediaProvider: MediaProvider
-  bookProvider: BookProvider
-  composedBooks?: ComposedBooks
-  doubanCover?(url: string): Promise<Response | null>
-  /** Douban Book and Google Books, which add to what Open Library knows of a book. */
-  musicProvider: MusicProvider
-  composedMusicSearch?: ComposedMusicSearch
-  musicDetail?: MusicDetailProvider
-  artistAlbums?: ArtistAlbumsProvider
-  /** Deezer's music charts, read through AirMeta. */
-  musicCharts?: MusicChartProvider
-  /** Apple Music's country charts, read through AirMeta. */
-  musicCountryCharts?: MusicCountryChartProvider
-  /** Spotify's country song charts from kworb.net, read through AirMeta. */
-  spotifyCharts?: SpotifyChartProvider
-  listenBrainzCharts?: ListenBrainzChartProvider
-  /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
-  musicIds?: MusicIdMap
-  /** AirMeta's map of ISBNs and Douban books to Open Library works. */
-  airTimes: AirTimeProvider
   /** Members' follows of artists, authors and series. */
   subscriptionsRepo: SubscriptionsRepo
-  animeEpisodes: AnimeEpisodeProvider
   libraryImporters: { douban: LibraryEntryImporter }
   /** What film connectors and followed lists brought in, to tell new titles from known ones. */
   importItemsRepo: ImportItemsRepo
@@ -193,8 +146,4 @@ export interface Deps extends Platform, Identity {
   /** Trakt with this instance's Trakt app; absent until Admin › Instance sets the Trakt app. */
   trakt?: TraktGateway
   musicPlatforms: ReadonlyMap<string, MusicPlatform>
-  /** Admin › Notifications and members' own channels; absent, nothing is notified. */
-  notificationsRepo?: NotificationsRepo
-  notifier?: NotifierGateway
-  notificationQueue?: NotificationQueue
 }

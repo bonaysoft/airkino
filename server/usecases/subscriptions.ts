@@ -5,12 +5,12 @@
 
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { MediaSeasonSummary, Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types'
 import { getBookAuthor } from './book-authors'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
 import { getMusicArtistPage } from './music-artist'
 import type { SubscriptionDisplay, SubscriptionRecord } from './ports'
 import { readTitleSummary } from './title-summaries'

@@ -1,4 +1,6 @@
 import type { Viewer } from '@server/domain/availability'
+import type { MetadataReadOptions } from '@server/modules/metadata'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import {
   SEARCH_PAGE_SIZE,
   SEARCH_PREVIEW_LIMIT,
@@ -11,9 +13,7 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import { type AvailabilityLinks, getTitleAvailability } from './availability'
 import { searchBooks } from './books'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
 import { musicSearch } from './music-search'
-import type { MetadataReadOptions } from './ports'
 
 /** Starts only the requested catalogs. Related catalogs share target and provider reads. */
 export function startGlobalSearch(

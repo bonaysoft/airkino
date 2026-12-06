@@ -1,9 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem } from '@server/kernel/http'
+import {
+  BookProviderError,
+  isAirMetaAvailable,
+  MusicProviderError,
+  resolveSourceTarget,
+} from '@server/modules/metadata'
 import { discoverBooks, readDoubanBookChart } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
-import { resolveSourceTarget } from '@server/usecases/media-sources'
-import { isAirMetaAvailable } from '@server/usecases/metadata-addon-state'
 import {
   isMusicChartSource,
   musicChartSourceAvailable,
@@ -13,7 +17,6 @@ import {
   readNewMusicReleases,
   readSpotifyChart,
 } from '@server/usecases/music-charts'
-import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
 import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS, SPOTIFY_CHART_COUNTRIES } from '@shared/music-charts'
 import type { BookSearchItem, MediaSearchItem, MusicChartItem, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Context, Hono } from 'hono'

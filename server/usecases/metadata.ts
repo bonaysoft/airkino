@@ -1,13 +1,26 @@
-import { MetadataBusyError, ResourceConflictError } from '@server/kernel/errors'
+import { MetadataBusyError } from '@server/kernel/errors'
+import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from '@server/modules/metadata'
+import {
+  ADDON_NAMES,
+  addonRecords,
+  addonSources,
+  addonTarget,
+  bangumiSource,
+  enabledAddons,
+  fanartTarget,
+  getAppRuntimeConfig,
+  type KeyedAddonId,
+  metadataCooldownUntil,
+  noteMetadataBusy,
+  resolveMusicTargets,
+  resolveSourceTarget,
+  servedByAirMeta,
+} from '@server/modules/metadata'
 import {
   AIRING_SERIES_STATUSES,
-  METADATA_ADDON_IDS,
   type MediaExternalRating,
   type MediaSourceKind,
   type MemberMetadataPreferences,
-  type MetadataAddon,
-  type MetadataAddonId,
-  type MetadataAddonPatch,
   type MetadataPreferences,
   type MetadataRefreshInterval,
   type MetadataSample,
@@ -17,24 +30,7 @@ import { getBook } from './books'
 import { warmCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
 import { catalogArchivedFile } from './media-server'
-import { getAppRuntimeConfig, resolveMusicTargets, resolveSourceTarget } from './media-sources'
-import {
-  ADDON_NAMES,
-  addonRecords,
-  addonSources,
-  addonTarget,
-  bangumiSource,
-  enabledAddons,
-  isOn,
-  isSwitchable,
-  type KeyedAddonId,
-  needsOwnKey,
-  servedByAirMeta,
-  toAddon,
-} from './metadata-addon-state'
-import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { readMusicChart } from './music-charts'
-import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
 // Potter and the Philosopher's Stone, and Frieren.
@@ -55,43 +51,6 @@ const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
 }
 /** How many library files one refresh pass re-reads; the next pass continues. */
 const REFRESH_BATCH_LIMIT = 40
-
-export async function listMetadataAddons(deps: Deps): Promise<MetadataAddon[]> {
-  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
-  return METADATA_ADDON_IDS.map((id) => toAddon(id, records.get(id), served.has(id)))
-}
-
-export async function updateMetadataAddon(
-  deps: Deps,
-  id: MetadataAddonId,
-  patch: MetadataAddonPatch,
-): Promise<MetadataAddon> {
-  if (id === 'airmeta') throw new ResourceConflictError('AirMeta has no settings and is always on when available.')
-  const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
-  const current = records.get(id)
-  const apiKey = patch.apiKey === undefined ? (current?.apiKey ?? null) : patch.apiKey.trim() || null
-  const next = { id, apiKey, enabled: current?.enabled ?? false, updatedAt: null }
-  const enabled = patch.enabled ?? isOn(id, isSwitchable(id) ? current : next, served.has(id))
-  if (!isSwitchable(id) && patch.enabled === false) {
-    throw new ResourceConflictError(`${ADDON_NAMES[id]} is always on when available.`)
-  }
-  if (enabled && !toAddon(id, next, served.has(id)).available) {
-    throw new ResourceConflictError(
-      id === 'fanart'
-        ? 'AirMeta does not serve fanart.tv and no instance key is set.'
-        : `${ADDON_NAMES[id]} is read only through AirMeta, which does not serve it now.`,
-    )
-  }
-  if (enabled && needsOwnKey(id, served.has(id)) && !apiKey) {
-    throw new ResourceConflictError(`${ADDON_NAMES[id]} needs an API key before it can be turned on.`)
-  }
-  return toAddon(id, await deps.metadataSettingsRepo.saveAddon(id, { enabled, apiKey }), served.has(id))
-}
-
-/** Where fanart.tv is read, or null when neither AirMeta nor an instance key is available. */
-export async function fanartTarget(deps: Deps): Promise<AddonTarget | null> {
-  return (await enabledAddons(deps)).targets.fanart ?? null
-}
 
 const DEFAULT_METADATA_PREFERENCES: MetadataPreferences = {
   language: null,

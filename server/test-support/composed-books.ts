@@ -1,4 +1,4 @@
-import type { ComposedBookResponses } from '@server/usecases/ports'
+import type { ComposedBookResponses } from '@server/modules/metadata'
 
 export function bookWork(overrides: Partial<ComposedBookResponses['work']> = {}): ComposedBookResponses['work'] {
   return {

@@ -1,6 +1,7 @@
 import { type LibraryResourceIdentity, toLibraryResource } from '@server/domain/library-resource'
 import { planSaveTransition, planWatchedTransition } from '@server/domain/library-state'
 import { planMarkPlayed, reconcileWatched, seriesPlayedMark } from '@server/domain/play-state'
+import type { TmdbTitleRef } from '@server/modules/metadata'
 import type {
   LibraryMediaInput,
   LibraryMediaItem,
@@ -12,7 +13,7 @@ import type {
 } from '@shared/types'
 import { listLibraryBooks } from './book-files'
 import type { Deps } from './deps'
-import type { LibraryRecord, TmdbTitleRef } from './ports'
+import type { LibraryRecord } from './ports'
 import { listReadingCards, warmReadingCards } from './reading-cards'
 import { listTitleSummaries, summaryValue, warmTitleSummaries } from './title-summaries'
 

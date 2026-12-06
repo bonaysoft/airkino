@@ -1,5 +1,11 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import {
+  listMetadataAddons,
+  type MetadataAddonRecord,
+  type SourceTarget,
+  updateMetadataAddon,
+} from '@server/modules/metadata'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { bookWork } from '@server/test-support/composed-books'
 import type { MediaDetails, MetadataPreferences } from '@shared/types'
@@ -9,15 +15,13 @@ import {
   enrichMediaExtras,
   getMemberMetadataPreferences,
   getMetadataPreferences,
-  listMetadataAddons,
   readMetadataSample,
   refreshLibraryMetadata,
   requestMetadataRefresh,
   setMemberMetadataPreferences,
-  updateMetadataAddon,
   updateMetadataPreferences,
 } from './metadata'
-import type { MediaFileRecord, MetadataAddonRecord, SourceTarget } from './ports'
+import type { MediaFileRecord } from './ports'
 import { metadataPreferences } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 

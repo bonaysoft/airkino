@@ -1,7 +1,7 @@
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
+import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import { syncImportList } from '@server/usecases/import-lists'
-import { metadataCooldownUntil, noteMetadataBusy } from '@server/usecases/metadata-cooldown'
 import worker from '@server/worker'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -10,8 +10,8 @@ vi.mock('@server/composition', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@server/composition')>()),
   resolveRuntimeEnv: async (env: Env) => env,
 }))
-vi.mock('@server/usecases/metadata-cooldown', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@server/usecases/metadata-cooldown')>()),
+vi.mock('@server/modules/metadata', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@server/modules/metadata')>()),
   metadataCooldownUntil: vi.fn(async () => null),
   noteMetadataBusy: vi.fn(async () => false),
 }))

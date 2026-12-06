@@ -1,9 +1,9 @@
 import { MetadataBusyError } from '@server/kernel/errors'
+import { MusicProviderError } from '@server/modules/metadata'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { essentialAlbums, getMusicArtistPage } from './music-artist'
-import { MusicProviderError } from './ports'
 
 const requested = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const canonical = 'a74b1b7f-71a5-4011-9441-d0b5e4122712'

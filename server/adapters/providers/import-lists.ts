@@ -1,7 +1,8 @@
 // Public lists a member follows by link: Letterboxd (list and film pages) and MDBList (a list's
 // /json export). TMDB lists go through the TMDB provider.
 
-import type { ImportListEntry, ImportListFetcher, TmdbTitleRef } from '@server/usecases/ports'
+import type { TmdbTitleRef } from '@server/modules/metadata'
+import type { ImportListEntry, ImportListFetcher } from '@server/usecases/ports'
 
 const BROWSER_HEADERS = {
   Accept: 'text/html,application/xhtml+xml,application/json',

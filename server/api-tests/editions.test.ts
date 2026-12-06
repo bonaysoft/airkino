@@ -235,6 +235,30 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     )
   })
 
+  it('refuses a second notification channel on Community before it is saved [spec: editions/community-limit]', async () => {
+    const h = withCloud()
+    const { cookie } = await createUser('admin')
+    const channel = (label: string) =>
+      apiFetch(h.env, '/api/notifications/channels', {
+        method: 'POST',
+        cookie,
+        body: JSON.stringify({
+          kind: 'telegram',
+          label,
+          config: { botToken: '1:abc', chatId: '-1001' },
+          language: 'en',
+        }),
+      })
+    const before = (await edition(h.env, cookie)).usage.find((item) => item.limit === 'notificationChannels')?.used ?? 0
+    if (before === 0) expect((await channel('first')).status).toBe(201)
+    const response = await channel('second')
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ limit: 'notificationChannels', max: 1 })
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM notification_channels WHERE label = 'second'").first('n'),
+    ).toBe(0)
+  })
+
   it('needs an administrator to read the edition or start a claim', async () => {
     const { cookie } = await createUser('user')
     const testEnv = { ...env, connectorCredentialsSecret: SECRET }

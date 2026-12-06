@@ -1,7 +1,7 @@
 import { Scalar } from '@scalar/hono-api-reference'
 import { readResourceConfig } from '@server/config'
 import { problem } from '@server/kernel/http'
-import { resolveSourceTarget } from '@server/usecases/media-sources'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogPage } from './catalog-representations'

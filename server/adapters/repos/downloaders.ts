@@ -14,6 +14,7 @@ import type {
 } from '@server/usecases/ports'
 import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types'
 import { and, asc, eq, exists, gt, inArray, isNull, lt, notExists, or } from 'drizzle-orm'
+import { createFailureStreaks } from './failure-streaks'
 
 type Db = ReturnType<typeof createDb>
 
@@ -47,6 +48,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
   }
 
   return {
+    ...createFailureStreaks(db, downloaders),
     async list() {
       return withNodes(await db.select().from(downloaders).orderBy(downloaders.createdAt, downloaders.id))
     },
@@ -86,6 +88,8 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         healthStatus: 'unknown',
         healthMessage: null,
         healthCheckedAt: null,
+        failedCheckCount: 0,
+        isFailureAlerted: false,
         attachmentId: null,
         attachmentStatus: null,
         attachmentError: null,

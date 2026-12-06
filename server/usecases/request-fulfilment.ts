@@ -7,6 +7,7 @@
 import { readEpisode } from '@server/domain/media-file'
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { resolveMusicTargets, resolveSourceTarget } from '@server/modules/metadata'
 import {
   audiobookFormat,
   DEFAULT_FULFILMENT_RULES,
@@ -34,7 +35,6 @@ import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { assertProFeature, isPro } from './editions'
 import { type FulfilmentSearchOutcome, searchIndexersInPriority } from './indexers'
-import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import { notifyRequest, notifyRequestCompleted } from './notifications'
 import { IndexerNotConfiguredError, IndexerSearchError, type IndexerSearchInput, type RequestRecord } from './ports'

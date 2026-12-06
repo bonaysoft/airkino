@@ -7,6 +7,7 @@ import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
+import { addTmdbSource } from './tmdb-source'
 import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
 
 const RESOURCE_REF_SECRET = env.downloadResourceRefSecret
@@ -152,14 +153,7 @@ describe('requests API', () => {
 
   beforeEach(async () => {
     vi.stubGlobal('fetch', upstream())
-    const now = new Date().toISOString()
-    await env.DB.prepare(
-      `INSERT INTO media_sources
-        (id, description, kind, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, 'TMDB', 'tmdb', '{"apiKey":"tmdb-test"}', '{"language":"en-US"}', 1, 'online', ?, ?)`,
-    )
-      .bind(crypto.randomUUID(), now, now)
-      .run()
+    await addTmdbSource()
     alice = await signIn('Alice', 'user')
     bob = await signIn('Bob', 'user')
     admin = await signIn('Admin', 'admin')
