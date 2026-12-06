@@ -26,7 +26,6 @@ export {
   downloadStreamRoutes,
   downloadUploadRoutes,
   indexerRoutes,
-  instanceSettingsRoutes,
   musicSourceRoutes,
   nodeTaskRoutes,
   publicDownloaderSessionRoutes,

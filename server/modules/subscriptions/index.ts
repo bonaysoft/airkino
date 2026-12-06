@@ -26,7 +26,6 @@ export { type ConnectorLoginPollMessage, processConnectorLoginPoll } from './use
 export { runConnectorSyncJob, syncEnabledConnectors } from './usecases/connectors'
 export type { Deps as SubscriptionsDeps } from './usecases/deps'
 export { runImportListSyncJob, syncDueImportLists } from './usecases/import-lists'
-export { editionUsage } from './usecases/limit-usage'
 export { matchMusicTracks } from './usecases/music-matching'
 export { disablePlaylistRequests, enablePlaylistRequests, PlaylistRequestsError } from './usecases/playlist-requests'
 export { checkSubscriptions } from './usecases/subscription-check'

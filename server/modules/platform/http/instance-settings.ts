@@ -1,18 +1,17 @@
 import { zValidator } from '@hono/zod-validator'
 import type { RuntimeSettings } from '@server/env'
 import { problem, requireAdminMiddleware, requireMergePatch } from '@server/kernel/http'
+import type { InstanceSettings } from '@shared/platform'
+import { MAX_PAUSE_LIMIT_MINUTES, MAX_STREMIO_LIVE_STREAM_LIMIT } from '@shared/settings'
+import type { Context, Hono } from 'hono'
+import { z } from 'zod'
 import {
   InvalidInstanceSettingError,
   readSettings,
   SiteOriginFromEnvironmentError,
   updateInstanceSettings,
-} from '@server/modules/platform'
-import type { InstanceSettings } from '@shared/platform'
-import { MAX_PAUSE_LIMIT_MINUTES, MAX_STREMIO_LIVE_STREAM_LIMIT } from '@shared/settings'
-import type { Context, Hono } from 'hono'
-import { z } from 'zod'
-import { orderedDownloaders } from '../usecases/download-routing'
-import type { AcquisitionEnv } from './env'
+} from '../usecases/runtime'
+import type { PlatformEnv } from './env'
 
 const patchSchema = z
   .object({
@@ -34,7 +33,7 @@ const patchSchema = z
  * Admin › Instance: the site origin, mail sender, Trakt app, music tagging, Stremio limit,
  * downloader order and pause limit.
  */
-export function registerInstanceSettingsRoutes(routes: Hono<AcquisitionEnv>) {
+export function registerInstanceSettingsRoutes(routes: Hono<PlatformEnv>) {
   routes.get('/instance-settings', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await view(c, c.env.PUBLIC_APP_ORIGIN, c.env.settings))
@@ -63,11 +62,11 @@ export function registerInstanceSettingsRoutes(routes: Hono<AcquisitionEnv>) {
 }
 
 async function view(
-  c: Context<AcquisitionEnv>,
+  c: Context<PlatformEnv>,
   origin: string | undefined,
   settings: RuntimeSettings,
 ): Promise<InstanceSettings> {
-  const downloaders = await orderedDownloaders(c.get('deps'), settings.downloaderOrder)
+  const downloaders = await c.get('deps').downloaderRouting.ordered(settings.downloaderOrder)
   return {
     site: {
       origin: origin ?? null,

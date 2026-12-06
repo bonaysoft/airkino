@@ -12,13 +12,13 @@ import {
 import { updateMember } from '@server/modules/requests/usecases/members'
 import { getFulfilmentRules, saveFulfilmentRules } from '@server/modules/requests/usecases/request-fulfilment'
 import { createStorage } from '@server/modules/storage'
+import { addImportList } from '@server/modules/subscriptions/usecases/import-lists'
 import type { EditionLimit } from '@shared/editions'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
 import type { HostedRefusal } from '@shared/types'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { addImportList } from './import-lists'
 import { editionUsage } from './limit-usage'
 
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
@@ -172,6 +172,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
         create,
       },
     } as unknown as Deps
+    withList.editionUsage = editionUsage(withList)
     await expect(
       addImportList(withList, 'mum', {
         url: 'https://letterboxd.com/dave/list/official-top-250-narrative-feature-films/',

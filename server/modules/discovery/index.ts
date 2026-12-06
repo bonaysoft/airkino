@@ -17,3 +17,4 @@ export {
 export { stremioCorsMiddleware } from './http/stremio'
 export { chartDefinitions } from './usecases/charts'
 export type { Deps as DiscoveryDeps } from './usecases/deps'
+export { editionUsage } from './usecases/limit-usage'

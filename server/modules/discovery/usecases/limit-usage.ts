@@ -4,8 +4,8 @@ import type { Deps } from './deps'
 
 /**
  * What counts against Community's limits, read from the modules that own each thing counted
- * (ADR 0010). The platform module holds the limits but comes before these modules, so the code
- * that asks about a limit passes it this.
+ * (ADR 0010): storage, acquisition, identity, notifications and subscriptions. The platform module
+ * holds the limits but comes before them, so `composition.ts` passes this in as `editionUsage`.
  */
 export function editionUsage(deps: Deps): EditionUsage {
   return {

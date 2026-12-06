@@ -17,7 +17,6 @@ import {
   downloadStreamRoutes,
   downloadUploadRoutes,
   indexerRoutes,
-  instanceSettingsRoutes,
   ManagedDownloaderError,
   musicSourceRoutes,
   nodeTaskRoutes,
@@ -63,7 +62,13 @@ import {
 } from './modules/library'
 import { metadataRoutes, noteMetadataBusy, signInBackdropRoutes } from './modules/metadata'
 import { notificationRoutes } from './modules/notifications'
-import { backgroundTaskRoutes, licenseRoutes, liveRoutes, ProRequiredError } from './modules/platform'
+import {
+  backgroundTaskRoutes,
+  instanceSettingsRoutes,
+  licenseRoutes,
+  liveRoutes,
+  ProRequiredError,
+} from './modules/platform'
 import { fulfilmentRuleRoutes, memberRoutes, requestRoutes } from './modules/requests'
 import { storageRoutes, ZpanAuthorizationError } from './modules/storage'
 import { connectorRoutes, importListRoutes, musicSourceSignInRoutes, subscriptionRoutes } from './modules/subscriptions'

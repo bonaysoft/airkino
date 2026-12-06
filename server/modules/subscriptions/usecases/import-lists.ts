@@ -17,7 +17,6 @@ import type {
 import { type ImportListRef, isImdbLink, parseImportListUrl } from '../domain/imports'
 import type { SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
-import { editionUsage } from './limit-usage'
 import { checkSubscription } from './subscription-check'
 import { listKey, parseListKey } from './subscription-sources'
 
@@ -51,7 +50,7 @@ export async function addImportList(deps: Deps, userId: string, input: ImportLis
   const ref = parseImportListUrl(input.url)
   if (!ref) throw new ImportListUrlError(isImdbLink(input.url) ? 'imdb' : 'unsupported')
   // Community syncs one list link across the library (ADR 0010).
-  await assertWithinLimit(deps, 'listLinks', editionUsage(deps))
+  await assertWithinLimit(deps, 'listLinks', deps.editionUsage)
   const now = Date.now()
   const record = await deps.subscriptionsRepo.create({
     id: generateUuidV7(now),

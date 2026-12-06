@@ -15,8 +15,8 @@ touched), `gateways/` and `providers/` (the only place `fetch` is called) and `h
 Modules come in the order of `MODULES` in `.dependency-cruiser.cjs`, and a module imports
 only those before it, through their `index.ts`:
 
-- `platform` — the site's settings, secrets, jobs, leases, edition and license, background
-  tasks and the live connection.
+- `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, edition
+  and license, background tasks and the live connection.
 - `identity` — accounts, members, app passwords and each member's settings.
 - `notifications` — the channels, the event matrix and the deliveries.
 - `metadata` — the outside sources of Admin › Metadata (`metadata_sources`), AirMeta and
@@ -27,22 +27,22 @@ only those before it, through their `index.ts`:
   play state, song lists, playlists, subtitles, book places and annotations, metadata
   refresh and preferences, and the built-in Jellyfin server's sign-in and storages.
 - `acquisition` — indexers, music sources and platforms, downloaders and their nodes,
-  downloads and their uploads, and Admin › Instance settings.
+  downloads and their uploads.
 - `requests` — the requests with their fulfilment and quotas, the members page that shows
   them, the media kinds assembled from each module's face, and the live events of downloads,
   requests and jobs.
 - `subscriptions` — followed artists, authors and series, outside lists, synced playlists,
-  connected accounts and connectors, the one subscription check, and what counts against
-  Community's limits.
-- `discovery` — the home page, charts, search, the calendar, a work's pages and Stremio's
-  catalogue and streams. It keeps no table and no module imports it.
+  connected accounts and connectors, and the one subscription check.
+- `discovery` — the home page, charts, search, the calendar, a work's pages, Stremio's
+  catalogue and streams, and what counts against Community's limits. It composes the modules
+  before it, keeps no table, and no module imports it.
 
-A module that needs a later one declares a port that `composition.ts` fills from it, as
-acquisition's `downloadRequests` and `downloadEvents` are filled from the requests, the
-library's `itemKeepers` and `unfiledUploads` from the subscriptions and acquisition, and
-`editionUsage` and `hostedDownloads` for platform, identity and notifications. A page that
-shows one module's data beside a later one's is composed in the later module, usually
-discovery.
+A module that needs a later one declares a port that `composition.ts` fills from it:
+acquisition's `downloadRequests` and `downloadEvents` from the requests, the library's
+`itemKeepers` and `unfiledUploads` from the subscriptions and acquisition, platform's
+`hostedDownloads` and `downloaderRouting` from acquisition, and `editionUsage`, which
+platform, identity and notifications read, from discovery. A page that shows one module's
+data beside a later one's is composed in the later module, usually discovery.
 
 Outside the modules, `server/` holds only what `OUTSIDE_MODULES` names:
 

@@ -7,7 +7,6 @@ import { registerDownloaderRoutes, registerPublicDownloaderSessionRoutes } from 
 import { registerDownloadRoutes } from './downloads'
 import type { AcquisitionEnv } from './env'
 import { registerIndexerRoutes } from './indexers'
-import { registerInstanceSettingsRoutes } from './instance-settings'
 import { registerPublicLocalDownloadRoutes } from './local-downloads'
 import { registerPublicMusicDownloadRoutes } from './music-downloads'
 import { registerMusicSourceRoutes } from './music-sources'
@@ -32,4 +31,3 @@ export const downloaderRoutes = routesOf(registerDownloaderRoutes)
 export const downloadRoutes = routesOf(registerDownloadRoutes)
 export const nodeTaskRoutes = routesOf(registerNodeTaskRoutes)
 export const downloadStreamRoutes = routesOf(registerDownloadStreamRoutes)
-export const instanceSettingsRoutes = routesOf(registerInstanceSettingsRoutes)

@@ -4,14 +4,14 @@ import { version } from '../package.json'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import type { Env, RawEnv } from './env'
-import { type DownloadReconciliationMessage, hostedDownloads } from './modules/acquisition'
+import { type DownloadReconciliationMessage, hostedDownloads, orderedDownloaders } from './modules/acquisition'
 import {
   createAcquisition,
   createMusicPlatformRegistry,
   createStreamBuffer,
   downloadSourceContentGateway,
 } from './modules/acquisition/wiring'
-import type { DiscoveryDeps } from './modules/discovery'
+import { type DiscoveryDeps, editionUsage } from './modules/discovery'
 import { createCloudflareMailer, createIdentity } from './modules/identity/wiring'
 import {
   createJellyfinAuth,
@@ -51,7 +51,6 @@ import {
 } from './modules/requests'
 import { createRequests } from './modules/requests/wiring'
 import { createStorage, createZpanOAuth } from './modules/storage/wiring'
-import { editionUsage } from './modules/subscriptions'
 import {
   createImportListFetcher,
   createSubscriptions,
@@ -184,6 +183,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
       provision: (attach, now) => hostedDownloads(deps).provision(attach, now),
       end: (now) => hostedDownloads(deps).end(now),
     },
+    downloaderRouting: { ordered: (order) => orderedDownloaders(deps, order) },
     downloadRequests: downloadRequestsOf(() => deps),
     downloadEvents: downloadEventsOf(() => deps),
   }

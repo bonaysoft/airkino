@@ -10,7 +10,7 @@ export {
   validateConnectorCredentialsSecret,
 } from './domain/connector-credentials'
 export type { PlatformRouteDeps } from './http/env'
-export { backgroundTaskRoutes, licenseRoutes, liveRoutes } from './http/routes'
+export { backgroundTaskRoutes, instanceSettingsRoutes, licenseRoutes, liveRoutes } from './http/routes'
 export {
   type Cloud,
   type CloudClaim,
@@ -19,6 +19,7 @@ export {
   type CloudSync,
   CloudUnauthorizedError,
   CloudUnavailableError,
+  type DownloaderRouting,
   type EditionUsage,
   type HostedAttach,
   type HostedDownloads,
