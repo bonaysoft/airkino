@@ -7,6 +7,7 @@ import {
   METADATA_SOURCE_ROLES,
 } from '@shared/metadata-sources'
 import { SITE_SETTING_KEYS, USER_SETTING_KEYS } from '@shared/settings'
+import type { ConnectorPlaylist, SubscriptionCheckResult } from '@shared/types'
 import {
   AUTHOR_FOLLOW_FORMATS,
   BOOK_ANNOTATION_COLORS,
@@ -17,8 +18,6 @@ import {
   HOSTED_ATTACHMENT_STATUSES,
   HOSTED_QUEUE_REASONS,
   IMPORT_LIST_FREQUENCIES,
-  IMPORT_LIST_PROVIDERS,
-  IMPORT_POLICIES,
   INDEXER_CHECK_KINDS,
   INDEXER_KINDS,
   MEDIA_SOURCE_CONNECTIONS,
@@ -35,9 +34,10 @@ import {
   STORAGE_KINDS,
   STORAGE_SCAN_COLLECTION_TYPES,
   STORAGE_SCAN_FILE_STATUSES,
-  SUBSCRIPTION_MODES,
+  SUBSCRIPTION_ACTIONS,
+  SUBSCRIPTION_ITEM_STATES,
   SUBSCRIPTION_SCOPES,
-  SUBSCRIPTION_SUBJECTS,
+  SUBSCRIPTION_SOURCES,
 } from '@shared/types'
 import {
   customListItems as jfCustomListItems,
@@ -633,6 +633,8 @@ export const connectors = sqliteTable(
     lastSyncedAt: text('last_synced_at'),
     lastError: text('last_error'),
     lastResultJson: text('last_result_json'),
+    /** A music connector's playlists on its service, as the last sync read them. */
+    playlists: text('playlists', { mode: 'json' }).$type<ConnectorPlaylist[]>().notNull().default(sql`'[]'`),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -641,110 +643,6 @@ export const connectors = sqliteTable(
     uniqueIndex('connectors_id_user_idx').on(table.id, table.userId),
   ],
 )
-
-/** How a connector playlist shows; nothing filters on it. */
-export interface ConnectorPlaylistDetails {
-  description: string | null
-  coverUrl: string | null
-  ownerName: string | null
-  /** How many songs the service lists. */
-  trackCount: number
-  /** When the service last changed the playlist (epoch ms). */
-  remoteUpdatedAt: number | null
-}
-
-/**
- * A playlist of a member's music connector. One the member chose to sync is a list of their own
- * (`list_id`), whose entries are the playlist's songs; the others are only offered for choosing.
- */
-export const connectorPlaylists = sqliteTable(
-  'connector_playlists',
-  {
-    id: text('id').primaryKey(),
-    connectorId: text('connector_id')
-      .notNull()
-      .references(() => connectors.id, { onDelete: 'cascade' }),
-    externalId: text('external_id').notNull(),
-    title: text('title').notNull(),
-    details: text('details', { mode: 'json' }).$type<ConnectorPlaylistDetails>().notNull(),
-    /** The member's list the playlist syncs into; null while it is not chosen. */
-    listId: text('list_id').references(() => jfCustomLists.id, { onDelete: 'set null' }),
-    /** Request each song matched to MusicBrainz as the member (ADR 0022). */
-    isRequestingSongs: integer('is_requesting_songs', { mode: 'boolean' }).notNull().default(false),
-    /** When automatic requests last checked the playlist's songs. */
-    requestsCheckedAt: integer('requests_checked_at'),
-    syncedAt: integer('synced_at'),
-    createdAt: integer('created_at').notNull(),
-    updatedAt: integer('updated_at').notNull(),
-    deletedAt: integer('deleted_at'),
-  },
-  (table) => [
-    // Serves a connector's playlists, and the upsert of a sync.
-    uniqueIndex('connector_playlists_connector_external_live_idx')
-      .on(table.connectorId, table.externalId)
-      .where(sql`${table.deletedAt} IS NULL`),
-    // Serves finding the playlist a list syncs, and the list_id foreign key.
-    index('connector_playlists_list_idx').on(table.listId),
-  ],
-)
-
-/**
- * A public list a member follows (Letterboxd, TMDB, MDBList). Its titles are saved to the
- * member's library on each sync, and new ones are requested under the `request` policy.
- */
-export const importLists = sqliteTable(
-  'import_lists',
-  {
-    id: text('id').primaryKey(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    provider: text('provider', { enum: IMPORT_LIST_PROVIDERS }).notNull(),
-    externalId: text('external_id').notNull(),
-    url: text('url').notNull(),
-    title: text('title').notNull(),
-    frequency: text('frequency', { enum: IMPORT_LIST_FREQUENCIES }).notNull(),
-    policy: text('policy', { enum: IMPORT_POLICIES }).notNull(),
-    itemCount: integer('item_count').notNull().default(0),
-    inLibraryCount: integer('in_library_count').notNull().default(0),
-    lastSyncedAt: text('last_synced_at'),
-    lastError: text('last_error'),
-    lastResultJson: text('last_result_json'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [uniqueIndex('import_lists_user_list_idx').on(table.userId, table.provider, table.externalId)],
-)
-
-/**
- * The titles an import source (a film connector or a list) has brought in, so a sync can tell
- * new titles from known ones and never asks for the same title twice.
- */
-export const importItems = sqliteTable(
-  'import_items',
-  {
-    id: text('id').primaryKey(),
-    connectorId: text('connector_id').references(() => connectors.id, { onDelete: 'cascade' }),
-    listId: text('list_id').references(() => importLists.id, { onDelete: 'cascade' }),
-    mediaKey: text('media_key').notNull(),
-    status: text('status', { enum: ['saved', 'watched'] }).notNull(),
-    requestState: text('request_state', { enum: ['none', 'requested', 'skipped'] }),
-    firstSeenAt: text('first_seen_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('import_items_connector_media_idx').on(table.connectorId, table.mediaKey),
-    uniqueIndex('import_items_list_media_idx').on(table.listId, table.mediaKey),
-  ],
-)
-
-/** Letterboxd films already looked up on TMDB (`ref` like `letterboxd:harakiri`). */
-export const importRefCache = sqliteTable('import_ref_cache', {
-  ref: text('ref').primaryKey(),
-  /** Null when TMDB knows no such title. */
-  mediaKey: text('media_key'),
-  resolvedAt: text('resolved_at').notNull(),
-})
 
 export const connectorLoginAttempts = sqliteTable(
   'connector_login_attempts',
@@ -1323,9 +1221,11 @@ export const bookAnnotations = sqliteTable(
 export type BookAnnotationRow = typeof bookAnnotations.$inferSelect
 
 /**
- * A member following an artist, an author or a series for its new works (ADR 0022).
- * `notify` tells them and counts the works in `newCount`; `auto` requests each one as the member.
- * A follow whose subject has ended is closed with `endedAt` and stays listed until the member removes it.
+ * A member's standing instruction over a source of works (ADR 0024): a followed artist, author or
+ * series, an outside list, a synced playlist or a connected account's lists. Each check reads the
+ * source and marks, tells of or requests the works new to it; `subscription_items` records them.
+ * A follow whose subject has ended is closed with `endedAt` and stays listed until the member
+ * removes it.
  */
 export const subscriptions = sqliteTable(
   'subscriptions',
@@ -1334,36 +1234,79 @@ export const subscriptions = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    subjectType: text('subject_type', { enum: SUBSCRIPTION_SUBJECTS }).notNull(),
-    subjectKey: text('subject_key').notNull(),
-    mode: text('mode', { enum: SUBSCRIPTION_MODES }).notNull(),
-    // An automatic artist or author follow: the works out from the day of the follow (`new`), or every one.
+    source: text('source', { enum: SUBSCRIPTION_SOURCES }).notNull(),
+    // The source by its key: a followed subject's media key, a list's `<provider>:<id>`, a
+    // playlist's id on its service, a connected account's kind.
+    sourceKey: text('source_key').notNull(),
+    // The followed artist, author or series, as the catalog shows it.
+    itemId: text('item_id').references(() => jfMediaItems.id, { onDelete: 'set null' }),
+    // A synced playlist's or a connected account's connector.
+    connectorId: text('connector_id').references(() => connectors.id, { onDelete: 'cascade' }),
+    // A synced playlist's list of the member's, whose entries are its songs.
+    listId: text('list_id').references(() => jfCustomLists.id, { onDelete: 'cascade' }),
+    action: text('action', { enum: SUBSCRIPTION_ACTIONS }).notNull(),
+    // A requesting artist or author follow: the works out from the day of the follow (`new`), or every one.
     scope: text('scope', { enum: SUBSCRIPTION_SCOPES }),
     // An author follow: the formats each book is got in.
     bookFormats: text('book_formats', { enum: AUTHOR_FOLLOW_FORMATS }),
-    // The works (JSON array of media keys; a series' season numbers) the follow has already
-    // handled, told of or requested, so no check repeats them. Null before the first check.
-    knownJson: text('known_json'),
+    // An outside list: its name as last read, its address and how often it is read.
+    title: text('title'),
+    url: text('url'),
+    frequency: text('frequency', { enum: IMPORT_LIST_FREQUENCIES }),
     // New works since the member last looked.
     newCount: integer('new_count').notNull().default(0),
-    // How the subject is shown ({ title, subtitle, imageUrl }), taken when it was followed.
-    displayJson: text('display_json').notNull(),
-    // When the check reads the subject next.
+    // What the last check found, and why it failed when it did.
+    lastResult: text('last_result', { mode: 'json' }).$type<SubscriptionCheckResult>(),
+    lastError: text('last_error'),
+    // When the check reads the source next; null for a source read when its connector syncs.
     nextCheckAt: integer('next_check_at'),
     checkedAt: integer('checked_at'),
     createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
     endedAt: integer('ended_at'),
   },
   (table) => [
-    // One follow per member and subject.
-    uniqueIndex('subscriptions_user_subject_idx').on(table.userId, table.subjectType, table.subjectKey),
+    // One subscription per member and source.
+    uniqueIndex('subscriptions_user_source_idx').on(table.userId, table.source, table.sourceKey),
     // Serves the check's lookup of a subject's live followers.
-    index('subscriptions_subject_live_idx').on(table.subjectKey).where(sql`${table.endedAt} IS NULL`),
-    // Serves the check's due follows, oldest first.
+    index('subscriptions_source_key_live_idx').on(table.sourceKey).where(sql`${table.endedAt} IS NULL`),
+    // Serves the check's due subscriptions, oldest first.
     index('subscriptions_next_check_idx')
       .on(table.nextCheckAt)
       .where(sql`${table.nextCheckAt} IS NOT NULL AND ${table.endedAt} IS NULL`),
-    check('subscriptions_mode_check', sql`${table.mode} IN ('notify', 'auto')`),
+    // Serve the foreign keys, and finding the subscription a connector or a list belongs to.
+    index('subscriptions_connector_idx').on(table.connectorId).where(sql`${table.connectorId} IS NOT NULL`),
+    index('subscriptions_list_idx').on(table.listId).where(sql`${table.listId} IS NOT NULL`),
+    index('subscriptions_item_idx').on(table.itemId).where(sql`${table.itemId} IS NOT NULL`),
+    check(
+      'subscriptions_source_check',
+      sql`${table.source} IN (${sql.raw(SUBSCRIPTION_SOURCES.map((source) => `'${source}'`).join(', '))})`,
+    ),
+    check('subscriptions_action_check', sql`${table.action} IN ('mark', 'notify', 'request')`),
   ],
 )
 export type SubscriptionRow = typeof subscriptions.$inferSelect
+
+/** The works a subscription has handled, so no check marks, tells of or requests one twice. */
+export const subscriptionItems = sqliteTable(
+  'subscription_items',
+  {
+    subscriptionId: text('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    itemId: text('item_id')
+      .notNull()
+      .references(() => jfMediaItems.id, { onDelete: 'cascade' }),
+    state: text('state', { enum: SUBSCRIPTION_ITEM_STATES }).notNull(),
+    firstSeenAt: integer('first_seen_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.subscriptionId, table.itemId] }),
+    // Serves the item_id foreign key.
+    index('subscription_items_item_idx').on(table.itemId),
+    check(
+      'subscription_items_state_check',
+      sql`${table.state} IN (${sql.raw(SUBSCRIPTION_ITEM_STATES.map((state) => `'${state}'`).join(', '))})`,
+    ),
+  ],
+)

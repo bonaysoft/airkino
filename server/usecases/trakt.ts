@@ -1,13 +1,14 @@
-// Trakt sync: the watchlist, the member's own lists and series in progress become saved titles,
-// and what they watched (films, and series with every aired episode) becomes watched. Tokens are
-// stored encrypted with the connector credentials secret and refreshed shortly before they expire.
+// Trakt, a connected account: the watchlist, the member's own lists and series in progress are
+// saved titles, and what they watched (films, and series with every aired episode) is watched.
+// Tokens are stored encrypted with the connector credentials secret and refreshed shortly before
+// they expire.
 
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
-import type { ImportPolicy, LibraryImportSyncResult } from '@shared/types'
+import type { TmdbTitleRef } from '@server/modules/metadata'
+import type { ConnectorRecord, ImportedStatus } from '@server/modules/subscriptions'
 import type { Deps } from './deps'
-import { applyImport, type ImportedTitle } from './imports'
-import type { ConnectorRecord, TraktGateway, TraktTokens } from './ports'
+import type { TraktGateway, TraktTokens } from './ports'
 
 const REFRESH_MARGIN_MS = 10 * 60_000
 
@@ -22,34 +23,25 @@ export function requireTrakt(deps: Deps): TraktGateway {
   return deps.trakt
 }
 
-export async function syncTraktConnector(
+/** The titles a Trakt account lists, saved or watched, with when it says they were. */
+export async function readTraktTitles(
   deps: Deps,
   env: Env,
   connector: ConnectorRecord,
-  policy: ImportPolicy,
-): Promise<LibraryImportSyncResult> {
+): Promise<Array<TmdbTitleRef & { status: ImportedStatus; at: string | null }>> {
   const trakt = requireTrakt(deps)
   if (!connector.credentialsEncrypted) throw new Error('Trakt session expired.')
   const tokens = await freshTokens(deps, env, trakt, connector)
   const library = await trakt.library(tokens.accessToken)
-  const titles: ImportedTitle[] = [
-    ...[...library.watchlist, ...library.inProgress, ...library.lists.flatMap((list) => list.items)].map(
-      (item): ImportedTitle => ({ kind: item.kind, tmdbId: item.tmdbId, status: 'saved', at: item.at }),
-    ),
-    ...library.watched.map((item): ImportedTitle => ({ ...item, status: 'watched' })),
+  return [
+    ...[...library.watchlist, ...library.inProgress, ...library.lists.flatMap((list) => list.items)].map((item) => ({
+      kind: item.kind,
+      tmdbId: item.tmdbId,
+      status: 'saved' as const,
+      at: item.at,
+    })),
+    ...library.watched.map((item) => ({ ...item, status: 'watched' as const })),
   ]
-  const outcome = await applyImport(deps, env, connector.userId, { connectorId: connector.id }, titles, policy, {
-    prune: true,
-  })
-  return {
-    capability: 'library.import',
-    scanned: outcome.titles,
-    imported: outcome.added,
-    saved: outcome.saved,
-    watched: outcome.watched,
-    unmatched: 0,
-    requested: outcome.requested,
-  }
 }
 
 async function freshTokens(

@@ -1,302 +1,401 @@
-// The subscription check (ADR 0022): one scheduled pass reads each followed subject that is due
-// once, finds the works its follows have not handled, and either tells the follower (`notify`) or
-// requests each one as the follower through createRequest (`auto`), under approval and
-// quota.
+// The subscription check (ADR 0022, ADR 0024): one loop for every source of works. A source only
+// reads the works it lists now (subscription-sources.ts); the check compares them with the works
+// the subscription has handled (`subscription_items`) and marks, tells of or requests the rest as
+// the member, through the same path as the member's own requests, under approval and quota.
 
+import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
-import { resolveMusicTargets } from '@server/modules/metadata'
 import { notify } from '@server/modules/notifications'
-import { bookAuthorIdFromKey } from '@shared/book-address'
-import { parseTmdbMediaKey } from '@shared/media-key'
-import { isStudioAlbumOrEp } from '@shared/music-releases'
-import type { SubscriptionSubject } from '@shared/types'
-import { readAuthorWorks } from './author-follows'
+import {
+  chooseImportRequests,
+  type DueSubscriptionRecord,
+  type SubscriptionItemRecord,
+  type SubscriptionRecord,
+} from '@server/modules/subscriptions'
+import type {
+  SubscriptionCheckResult,
+  SubscriptionItemState,
+  SubscriptionSource,
+  SubscriptionSubject,
+} from '@shared/types'
 import type { Deps } from './deps'
-import type { DueSubscriptionRecord, RequestDisplay } from './ports'
+import { saveLibraryState, setWatchedState } from './library'
+import { type RequestTarget, requestedItem } from './media-kinds'
 import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
-import { airedSeasons, readSeries } from './subscriptions'
+import {
+  type SourceRead,
+  SUBSCRIPTION_SOURCE_READERS,
+  type SubscribedWork,
+  type SubscriptionSourceReader,
+} from './subscription-sources'
 
-/** How often a followed artist, author or series is read. */
-export const SUBSCRIPTION_CHECK_MS = 24 * 60 * 60 * 1000
-/** A subject that could not be read is tried again this soon. */
-const RETRY_MS = 60 * 60 * 1000
-/** A follow with more works to request than one check makes continues this soon. */
-const CONTINUE_MS = 30 * 60 * 1000
-/** How many follows one check reads; the rest wait for the next run. */
+/** A source that could not be read is tried again this soon. */
+export const RETRY_MS = 60 * 60 * 1000
+/** How many followed subjects one scheduled check reads; the rest wait for the next run. */
 const CHECK_LIMIT = 50
-/** How many requests one follow makes in one check. */
-const REQUESTS_PER_CHECK = 20
 
-/** A work a followed subject brought out: an album, a book or a season. */
-export interface FollowedWork {
-  /** The key the follow knows it by: the work's media key, or a season's number. */
-  key: string
-  mediaKey: string
-  seasonNumber: number | null
-  display: RequestDisplay
-  /** Whether it came out after the follow began (a season: after the seasons the follow knew). */
-  isNew: (follow: DueSubscriptionRecord) => boolean
+/** What one check did. */
+export interface CheckOutcome extends SubscriptionCheckResult {
+  /** Works were left for a later check. */
+  more: boolean
 }
 
-export async function checkSubscriptions(deps: Deps, now = Date.now()): Promise<void> {
-  const due = await deps.subscriptionsRepo.listDue(now, CHECK_LIMIT)
-  const bySubject = new Map<string, DueSubscriptionRecord[]>()
-  for (const follow of due) bySubject.set(follow.subjectKey, [...(bySubject.get(follow.subjectKey) ?? []), follow])
-  for (const follows of bySubject.values()) {
-    // Null when the subject cannot be read now: it is read again a day later, or an hour after a failure.
-    let works: FollowedWork[] | null
-    let wait = SUBSCRIPTION_CHECK_MS
-    try {
-      works = await readWorks(deps, follows, now)
-    } catch (error) {
-      // AirMeta is cooling down: stop, and the runner holds the cooldown.
-      if (error instanceof MetadataBusyError) throw error
-      console.warn(
-        JSON.stringify({
-          event: 'subscription.check.failed',
-          subjectKey: follows[0]?.subjectKey,
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      )
-      works = null
-      wait = RETRY_MS
-    }
-    for (const follow of follows) {
-      if (works === null) {
-        // Nothing read, nothing known: a first check waits until the subject can be read.
-        await deps.subscriptionsRepo.recordCheck(follow.id, {
-          known: follow.known,
-          added: 0,
-          checkedAt: follow.checkedAt,
-          nextCheckAt: now + wait,
-        })
-        continue
-      }
-      await checkFollow(deps, follow, works, now)
-    }
+/** Checks the followed artists, authors and series that are due, each subject read once. */
+export async function checkSubscriptions(deps: Deps, env: Env | null, now = Date.now()): Promise<void> {
+  const due = await deps.subscriptionsRepo.listDue(now, CHECK_LIMIT, ['artist', 'author', 'series'])
+  const bySource = new Map<string, DueSubscriptionRecord[]>()
+  for (const subscription of due) {
+    const key = `${subscription.source} ${subscription.sourceKey}`
+    bySource.set(key, [...(bySource.get(key) ?? []), subscription])
   }
-}
-
-/** The works of one subject, read once for all its due follows; null when it cannot be read now. */
-async function readWorks(deps: Deps, follows: DueSubscriptionRecord[], now: number): Promise<FollowedWork[] | null> {
-  const [first] = follows
-  if (!first) return []
-  const subject: SubscriptionSubject = first.subject
-  if (subject === 'artist') {
-    const artist = await deps.musicProvider.artist(await resolveMusicTargets(deps), first.subjectKey)
-    // Following an artist counts their own studio albums and EPs, never singles, live albums,
-    // compilations or the releases another artist leads.
-    return artist.albums.filter(isStudioAlbumOrEp).map((album) => ({
-      key: album.mediaKey,
-      mediaKey: album.mediaKey,
-      seasonNumber: null,
-      display: {
-        title: album.title,
-        year: album.releaseYear,
-        imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl ?? null,
-      },
-      isNew: (follow) => Boolean(album.firstReleaseDate && album.firstReleaseDate >= isoDate(follow.createdAt)),
-    }))
-  }
-  if (subject === 'author') {
-    const authorId = bookAuthorIdFromKey(first.subjectKey)
-    if (!authorId) return []
-    const every = follows.some((follow) => follow.mode === 'auto' && follow.scope === 'all')
-    // Null while Douban Book is off for a Douban author.
-    const works = await readAuthorWorks(deps, authorId, every ? 'all' : 'new')
-    if (!works) return null
-    return works.map((work) => ({
-      key: work.mediaKey,
-      mediaKey: work.mediaKey,
-      seasonNumber: null,
-      display: {
-        title: work.title,
-        year: work.firstPublishYear ? String(work.firstPublishYear) : null,
-        imageUrl: work.coverUrl,
-      },
-      isNew: (follow) =>
-        work.firstPublishYear !== null && work.firstPublishYear >= new Date(follow.createdAt).getUTCFullYear(),
-    }))
-  }
-  if (subject === 'series') {
-    if (parseTmdbMediaKey(first.subjectKey)?.kind !== 'tv') return []
-    const series = await readSeries(deps, first.subjectKey)
-    const aired = new Set(airedSeasons(series.seasons, now))
-    return series.seasons
-      .filter((season) => aired.has(season.seasonNumber))
-      .map((season) => ({
-        key: String(season.seasonNumber),
-        mediaKey: first.subjectKey,
-        seasonNumber: season.seasonNumber,
-        display: {
-          title: series.display.title,
-          year: season.airDate?.slice(0, 4) ?? null,
-          imageUrl: season.posterUrl ?? series.display.imageUrl,
-        },
-        isNew: (follow) => season.seasonNumber > Math.max(0, ...(follow.known ?? []).map(Number)),
-      }))
-  }
-  return []
-}
-
-/** One follow's check: what it has not handled yet is told of, or requested. */
-async function checkFollow(
-  deps: Deps,
-  follow: DueSubscriptionRecord,
-  works: FollowedWork[],
-  now: number,
-): Promise<void> {
-  // What is not new: on the first check, an author's works of the follow's year already out or a
-  // series' aired seasons (an artist's albums from the day of the follow are new); then what the
-  // follow has handled.
-  const baseline =
-    follow.known ??
-    (follow.subject === 'artist' ? [] : works.filter((work) => work.isNew(follow)).map((work) => work.key))
-  const baselineKeys = new Set(baseline)
-  const fresh = works.filter((work) => !baselineKeys.has(work.key) && work.isNew({ ...follow, known: baseline }))
-  if (follow.mode === 'notify') {
-    await deps.subscriptionsRepo.recordCheck(follow.id, {
-      known: [...baseline, ...fresh.map((work) => work.key)],
-      added: fresh.length,
-      checkedAt: now,
-      nextCheckAt: now + SUBSCRIPTION_CHECK_MS,
-    })
-    if (fresh.length > 0) await tellOfNewWorks(deps, follow, fresh, now)
-    return
-  }
-  // Every work: what the follow has not handled yet, the works already out included.
-  const every = follow.scope === 'all'
-  const known = every && follow.known === null ? [] : baseline
-  const knownKeys = new Set(known)
-  const wanted = every ? works.filter((work) => !knownKeys.has(work.key)) : fresh
-  const outcome = await requestWorks(deps, follow, wanted, new Set(fresh.map((work) => work.key)), known, now)
-  await deps.subscriptionsRepo.recordCheck(follow.id, {
-    known: outcome.known,
-    added: 0,
-    checkedAt: now,
-    nextCheckAt: outcome.more ? now + CONTINUE_MS : now + SUBSCRIPTION_CHECK_MS,
-  })
+  for (const subscriptions of bySource.values()) await checkGroup(deps, env, subscriptions, now)
 }
 
 /**
- * Requests each wanted work as the follower. A work the follower asked for before (a withdrawn
- * request stays withdrawn), that the library holds, that is already requested or that is never
- * got is skipped; a work refused for the quota is requested at the next check. Returns the works
- * the follow now knows, and whether some are left for a later run.
+ * Checks one subscription now: a list or a connected account at its sync, a synced playlist after
+ * its songs change. Throws MetadataBusyError while AirMeta cools down; any other failure is
+ * recorded on the subscription and returned as null.
+ */
+export async function checkSubscription(
+  deps: Deps,
+  env: Env | null,
+  subscription: SubscriptionRecord,
+  now = Date.now(),
+): Promise<CheckOutcome | null> {
+  const memberIsAdmin = (await deps.membersRepo.get(subscription.userId))?.role === 'admin'
+  const [outcome] = await checkGroup(deps, env, [{ ...subscription, memberIsAdmin }], now, true)
+  return outcome ?? null
+}
+
+/** Reads one source for its due subscriptions, then checks each; a failure is recorded on each. */
+async function checkGroup(
+  deps: Deps,
+  env: Env | null,
+  subscriptions: DueSubscriptionRecord[],
+  now: number,
+  rethrow = false,
+): Promise<Array<CheckOutcome | null>> {
+  const [first] = subscriptions
+  if (!first) return []
+  const reader = SUBSCRIPTION_SOURCE_READERS[first.source]
+  let read: SourceRead | null
+  let error: string | null = null
+  try {
+    read = await reader.read(deps, env, subscriptions, now)
+  } catch (failure) {
+    // AirMeta is cooling down: stop, and the runner holds the cooldown.
+    if (failure instanceof MetadataBusyError) throw failure
+    console.warn(
+      JSON.stringify({
+        event: 'subscription.check.failed',
+        source: first.source,
+        sourceKey: first.sourceKey,
+        message: failure instanceof Error ? failure.message : String(failure),
+      }),
+    )
+    read = null
+    error = failure instanceof Error ? failure.message : 'The source could not be read.'
+    if (rethrow) {
+      await recordUnread(deps, first, now, error)
+      throw failure
+    }
+  }
+  const outcomes: Array<CheckOutcome | null> = []
+  for (const subscription of subscriptions) {
+    if (read === null) {
+      await recordUnread(deps, subscription, now, error)
+      outcomes.push(null)
+      continue
+    }
+    outcomes.push(await checkOne(deps, reader, subscription, read, now))
+  }
+  return outcomes
+}
+
+/** Nothing read, nothing handled: it is read again an hour later, or at its next turn when nothing failed. */
+async function recordUnread(deps: Deps, subscription: SubscriptionRecord, now: number, error: string | null) {
+  const reader = SUBSCRIPTION_SOURCE_READERS[subscription.source]
+  await deps.subscriptionsRepo.recordCheck(subscription.id, {
+    added: 0,
+    checkedAt: subscription.checkedAt,
+    nextCheckAt: error ? now + RETRY_MS : reader.nextCheckAt(subscription, now, false),
+    ...(error ? { error } : {}),
+  })
+}
+
+/** One subscription's check over what its source lists now. */
+async function checkOne(
+  deps: Deps,
+  reader: SubscriptionSourceReader,
+  subscription: DueSubscriptionRecord,
+  read: SourceRead,
+  now: number,
+): Promise<CheckOutcome> {
+  const handled = await deps.subscriptionsRepo.items(subscription.id)
+  const works = uniqueWorks(read.works)
+  const unseen = (work: SubscribedWork) => !handled.has(work.itemId)
+  const outcome: CheckOutcome = {
+    scanned: works.length,
+    added: works.filter(unseen).length,
+    saved: 0,
+    watched: 0,
+    requested: 0,
+    unmatched: read.unmatched,
+    held: 0,
+    more: false,
+  }
+  const states = new Map<string, SubscriptionItemState>()
+
+  // Marks: what the source lists as saved or watched, the first time or when it moved to watched.
+  for (const work of works) {
+    if (!work.mark) continue
+    const before = handled.get(work.itemId)
+    const watched = work.mark.status === 'watched'
+    if (before && (before.state === 'watched') === watched) continue
+    if (watched) {
+      await setWatchedState(deps, subscription.userId, work.mark.resource, true, work.at ?? undefined, {
+        prefetch: false,
+      })
+      outcome.watched += 1
+      states.set(work.itemId, 'watched')
+    } else {
+      await saveLibraryState(deps, subscription.userId, work.mark.resource, work.at ?? undefined, { prefetch: false })
+      outcome.saved += 1
+      states.set(work.itemId, before?.state ?? 'seen')
+    }
+  }
+
+  // Tells: what is new to the subscription.
+  const fresh = works.filter((work) => unseen(work) && work.isNew(subscription))
+  if (subscription.action === 'notify') {
+    for (const work of works) if (unseen(work)) states.set(work.itemId, 'seen')
+    if (fresh.length > 0) await tellOfNewWorks(deps, subscription, fresh, now)
+  }
+
+  // Requests: what is new to it, or every work it lists when it takes every one, and what the
+  // quota held back before. A work never requested is passed over once; one not chosen from a
+  // long backlog is never requested.
+  if (subscription.action === 'request') {
+    const every = subscription.scope === 'all'
+    const wanted = works.filter(
+      (work) =>
+        work.request !== null &&
+        work.mark?.status !== 'watched' &&
+        (handled.get(work.itemId)?.state === 'waiting' || (unseen(work) && (every || work.isNew(subscription)))),
+    )
+    for (const work of works) {
+      if (unseen(work) && work.request !== null && !states.has(work.itemId) && !wanted.includes(work))
+        states.set(work.itemId, 'seen')
+    }
+    const chosen = reader.requestsRecentBacklog ? chooseFrom(wanted, handled, now) : wanted
+    for (const work of wanted) if (!chosen.includes(work)) states.set(work.itemId, 'seen')
+    const requested = await requestWorks(deps, reader, subscription, chosen, new Set(fresh), now)
+    for (const [itemId, state] of requested.states) states.set(itemId, state)
+    outcome.requested = requested.made
+    outcome.more = requested.more
+  }
+
+  const writes = [...states].flatMap(([itemId, state]) =>
+    handled.get(itemId)?.state === state ? [] : [{ itemId, state }],
+  )
+  if (writes.length > 0) await deps.subscriptionsRepo.recordItems(subscription.id, writes, now)
+  if (read.complete && reader.forgetsDropped) {
+    await deps.subscriptionsRepo.forgetItemsExcept(
+      subscription.id,
+      works.map((work) => work.itemId),
+    )
+  }
+  outcome.held = (await deps.libraryCatalog.holdsItems(works.map((work) => work.itemId))).filter(Boolean).length
+  await deps.subscriptionsRepo.recordCheck(subscription.id, {
+    added: subscription.action === 'notify' ? fresh.length : 0,
+    checkedAt: now,
+    nextCheckAt: reader.nextCheckAt(subscription, now, outcome.more),
+    result: {
+      scanned: outcome.scanned,
+      added: outcome.added,
+      saved: outcome.saved,
+      watched: outcome.watched,
+      requested: outcome.requested,
+      unmatched: outcome.unmatched,
+      held: outcome.held,
+    },
+    error: null,
+  })
+  if (read.title && read.title !== subscription.title) {
+    await deps.subscriptionsRepo.update(subscription.id, { title: read.title }, now)
+  }
+  return outcome
+}
+
+/** The works a source lists, each once; one listed twice keeps its watched mark. */
+function uniqueWorks(works: readonly SubscribedWork[]): SubscribedWork[] {
+  const byItem = new Map<string, SubscribedWork>()
+  for (const work of works) {
+    const current = byItem.get(work.itemId)
+    if (!current || (current.mark?.status === 'saved' && work.mark?.status === 'watched')) byItem.set(work.itemId, work)
+  }
+  return [...byItem.values()]
+}
+
+/** Of a list's wanted titles, those a sync requests: a first sync's long backlog by its recent marks. */
+function chooseFrom(
+  wanted: SubscribedWork[],
+  handled: ReadonlyMap<string, SubscriptionItemRecord>,
+  now: number,
+): SubscribedWork[] {
+  const chosen = chooseImportRequests(
+    wanted.map((work) => ({
+      mediaKey: work.itemId,
+      at: work.at,
+      retry: handled.get(work.itemId)?.state === 'waiting',
+    })),
+    handled.size === 0,
+    now,
+  )
+  return wanted.filter((work) => chosen.has(work.itemId))
+}
+
+/**
+ * Requests each chosen work as the member. A work they asked for before (a withdrawn request stays
+ * withdrawn), the library holds or that is already requested or never got is skipped; a work
+ * refused for the quota waits for the next check, and so do the rest.
  */
 async function requestWorks(
   deps: Deps,
-  follow: DueSubscriptionRecord,
-  wanted: FollowedWork[],
-  fresh: ReadonlySet<string>,
-  known: string[],
+  reader: SubscriptionSourceReader,
+  subscription: DueSubscriptionRecord,
+  chosen: SubscribedWork[],
+  fresh: ReadonlySet<SubscribedWork>,
   now: number,
-): Promise<{ known: string[]; more: boolean }> {
-  const handled = [...known]
-  if (wanted.length === 0) return { known: handled, more: false }
+): Promise<{ states: Map<string, SubscriptionItemState>; made: number; more: boolean }> {
+  const states = new Map<string, SubscriptionItemState>()
+  if (chosen.length === 0) return { states, made: 0, more: false }
+  const targets = chosen.map((work) => work.request as RequestTarget)
   const asked = await deps.requestsRepo.listForRequester(
-    follow.userId,
-    wanted.map((work) => work.mediaKey),
+    subscription.userId,
+    [...new Set(targets.map((target) => target.mediaKey))],
     { includeWithdrawn: true },
   )
-  // The first check of a follow adopts the open requests the follower made since it began: the
-  // requests a follow made before follows were subscriptions.
-  if (follow.checkedAt === null) {
-    const wantedKeys = new Set(wanted.map((work) => work.mediaKey))
-    const adopt = asked.filter(
-      (request) =>
-        wantedKeys.has(request.mediaKey) &&
-        request.subscriptionId === null &&
-        request.createdAt >= follow.createdAt &&
-        (request.status === 'pending' || request.status === 'approved'),
-    )
-    if (adopt.length > 0) {
-      await deps.requestsRepo.adoptForSubscription(
-        follow.id,
-        adopt.map((request) => request.id),
-        now,
-      )
-    }
-  }
-  // A book asked for in one format only, before books were got whole, still counts as asked for.
-  const askedKeys = new Set(asked.map((request) => workKey(request.mediaKey, request.seasonNumber)))
-  const heldBooks =
-    follow.subject === 'author'
-      ? new Set((await deps.bookLibraryRepo.listFiles()).map((row) => workKey(row.book.bookKey, null)))
-      : new Set<string>()
-  const actor = { userId: follow.userId, isAdmin: follow.followerIsAdmin }
+  await adoptRequests(deps, subscription, asked, now)
+  const askedKeys = new Set(asked.map((request) => workKey(request.mediaKey, request.seasonNumber ?? undefined)))
+  const actor = { userId: subscription.userId, isAdmin: subscription.memberIsAdmin }
   let made = 0
-  for (const work of wanted) {
-    if (made >= REQUESTS_PER_CHECK) return { known: handled, more: true }
-    if (follow.subject === 'artist' && (await deps.musicLibraryRepo.findAlbum(work.mediaKey))) {
-      handled.push(work.key)
+  for (const [index, work] of chosen.entries()) {
+    if (made >= reader.requestsPerCheck) return { states, made, more: true }
+    const target = targets[index] as RequestTarget
+    if (askedKeys.has(workKey(target.mediaKey, target.seasonNumber)) || (await isHeld(deps, work, target))) {
+      states.set(work.itemId, 'skipped')
       continue
     }
-    const key = workKey(work.mediaKey, work.seasonNumber)
-    if (!askedKeys.has(key) && !heldBooks.has(key)) {
-      try {
-        const created = await createRequest(deps, actor, {
-          mediaKey: work.mediaKey,
-          ...(work.seasonNumber !== null ? { seasonNumber: work.seasonNumber } : {}),
-          subscriptionId: follow.id,
-        })
-        made += 1
-        if (created.status === 'approved') {
-          // Searched by the next scheduled run.
-          await deps.requestsRepo.setFulfilment(
-            created.id,
-            { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: null, nextSearchAt: now },
-            now,
-          )
-        }
-        if (follow.subject === 'author' && fresh.has(work.key)) {
-          await notify(
-            deps,
-            {
-              event: 'new-book',
-              requesterId: follow.userId,
-              payload: { title: work.display.title, year: work.display.year, author: follow.display.title },
-            },
-            now,
-          )
-        }
-      } catch (error) {
-        // The quota is spent: the rest are requested at the next check.
-        if (error instanceof RequestQuotaExceededError) return { known: handled, more: false }
-        if (!(error instanceof RequestAlreadyOpenError) && !(error instanceof RequestItemInvalidError)) throw error
+    try {
+      const created = await createRequest(deps, actor, { ...target, subscriptionId: subscription.id })
+      made += 1
+      states.set(work.itemId, 'requested')
+      // Searched by the next scheduled run, a batch at a time.
+      if (created.status === 'approved') {
+        await deps.requestsRepo.setFulfilment(
+          created.id,
+          { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: null, nextSearchAt: now },
+          now,
+        )
       }
+      if (reader.tellsOfRequests && fresh.has(work)) await tellOfRequestedWork(deps, subscription, work, now)
+    } catch (error) {
+      // The quota is spent: the rest are requested at the next check.
+      if (error instanceof RequestQuotaExceededError) {
+        for (const left of chosen.slice(index)) states.set(left.itemId, 'waiting')
+        return { states, made, more: false }
+      }
+      if (!(error instanceof RequestAlreadyOpenError) && !(error instanceof RequestItemInvalidError)) throw error
+      states.set(work.itemId, 'skipped')
     }
-    handled.push(work.key)
   }
-  return { known: handled, more: false }
+  return { states, made, more: false }
 }
 
-async function tellOfNewWorks(deps: Deps, follow: DueSubscriptionRecord, works: FollowedWork[], now: number) {
-  const subject = follow.subject as 'artist' | 'author' | 'series'
+/**
+ * The first check of a follow adopts the open requests its member made for its works since it
+ * began, so ending the follow withdraws them as it does its own.
+ */
+async function adoptRequests(
+  deps: Deps,
+  subscription: SubscriptionRecord,
+  asked: Awaited<ReturnType<Deps['requestsRepo']['listForRequester']>>,
+  now: number,
+): Promise<void> {
+  if (subscription.checkedAt !== null) return
+  const adopt = asked.filter(
+    (request) =>
+      request.subscriptionId === null &&
+      request.createdAt >= subscription.createdAt &&
+      (request.status === 'pending' || request.status === 'approved'),
+  )
+  if (adopt.length === 0) return
+  await deps.requestsRepo.adoptForSubscription(
+    subscription.id,
+    adopt.map((request) => request.id),
+    now,
+  )
+}
+
+async function isHeld(deps: Deps, work: SubscribedWork, target: RequestTarget): Promise<boolean> {
+  let keys = work.heldKeys
+  if (!keys) {
+    try {
+      const named = requestedItem(target)
+      keys = named ? [named.key] : []
+    } catch {
+      keys = []
+    }
+  }
+  if (keys.length === 0) return false
+  return (await deps.libraryCatalog.holds(keys)).some(Boolean)
+}
+
+async function tellOfNewWorks(deps: Deps, subscription: SubscriptionRecord, works: SubscribedWork[], now: number) {
+  const followed = subjectOf(subscription.source)
+  if (!followed) return
+  const title = await subjectTitle(deps, subscription)
   const newest = works.at(-1)
   await notify(
     deps,
     {
       event: 'new-works',
-      requesterId: follow.userId,
+      requesterId: subscription.userId,
       payload:
-        subject === 'series'
-          ? { title: follow.display.title, seasonNumber: newest?.seasonNumber ?? null, followed: subject }
-          : {
-              title: follow.display.title,
-              count: works.length,
-              works: works.slice(0, 5).map((work) => work.display.title),
-              followed: subject,
-            },
+        followed === 'series'
+          ? { title, seasonNumber: newest?.seasonNumber ?? null, followed }
+          : { title, count: works.length, works: works.slice(0, 5).map((work) => work.title), followed },
     },
     now,
   )
 }
 
-function workKey(mediaKey: string, seasonNumber: number | null): string {
-  return `${mediaKey} ${seasonNumber ?? ''}`
+async function tellOfRequestedWork(deps: Deps, subscription: SubscriptionRecord, work: SubscribedWork, now: number) {
+  const view = (await deps.libraryCatalog.views([work.itemId])).get(work.itemId)
+  await notify(
+    deps,
+    {
+      event: 'new-book',
+      requesterId: subscription.userId,
+      payload: { title: work.title, year: view?.year ?? null, author: await subjectTitle(deps, subscription) },
+    },
+    now,
+  )
 }
 
-function isoDate(epochMs: number): string {
-  return new Date(epochMs).toISOString().slice(0, 10)
+/** The followed artist's, author's or series' name, as the catalog shows it. */
+export async function subjectTitle(deps: Deps, subscription: SubscriptionRecord): Promise<string> {
+  if (!subscription.itemId) return subscription.title ?? subscription.sourceKey
+  return (
+    (await deps.libraryCatalog.views([subscription.itemId])).get(subscription.itemId)?.title ?? subscription.sourceKey
+  )
+}
+
+function subjectOf(source: SubscriptionSource): SubscriptionSubject | null {
+  return source === 'artist' || source === 'author' || source === 'series' ? source : null
+}
+
+function workKey(mediaKey: string, seasonNumber: number | undefined): string {
+  return `${mediaKey} ${seasonNumber ?? ''}`
 }

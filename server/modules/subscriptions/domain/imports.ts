@@ -1,7 +1,7 @@
 // Imports (settings.html › Imports): which public list a link names, and what one sync does
 // with each title a source lists. Pure rules; the use cases fetch and write.
 
-import type { ImportListProvider, ImportPolicy } from '@shared/types'
+import type { ImportListProvider } from '@shared/types'
 
 /** A list link reduced to the list it names. */
 export interface ImportListRef {
@@ -69,51 +69,6 @@ export function isImdbLink(input: string): boolean {
 
 /** How a source lists a title: wanted (watchlist, want-to-watch, a list) or watched. */
 export type ImportedStatus = 'saved' | 'watched'
-
-/**
- * Whether a title still has to be requested, or why it never will be: `none` when the source's
- * policy only saves or the title is watched, `requested`, or `skipped` (held, or
- * already asked for). A title whose request was refused by the weekly quota stays `null`, so a
- * later sync tries again.
- */
-export type ImportRequestState = 'none' | 'requested' | 'skipped'
-
-/** What a source already brought in for one title. */
-export interface ImportedItemState {
-  status: ImportedStatus
-  requestState: ImportRequestState | null
-}
-
-export interface ImportItemPlan {
-  /** Mark the title saved in the member's library. */
-  save: boolean
-  /** Mark the title watched in the member's library. */
-  watch: boolean
-  /** Ask for the title (subject to the library and the quota). */
-  request: boolean
-  /** The request state to record when nothing is requested. */
-  requestState: ImportRequestState | null
-}
-
-/**
- * What a sync does with one listed title, given what earlier syncs did. A title is saved or
- * marked watched the first time it appears and when it moves to watched; only titles new to
- * the source, or ones a quota held back, are requested, and only under the `request` policy.
- * Switching a source to `request` therefore asks for titles added from then on.
- */
-export function planImportItem(
-  previous: ImportedItemState | null,
-  status: ImportedStatus,
-  policy: ImportPolicy,
-): ImportItemPlan {
-  const changed = !previous || previous.status !== status
-  const save = changed && status === 'saved'
-  const watch = changed && status === 'watched'
-  if (status === 'watched') return { save, watch, request: false, requestState: previous?.requestState ?? 'none' }
-  if (previous?.requestState) return { save, watch, request: false, requestState: previous.requestState }
-  if (policy === 'save') return { save, watch, request: false, requestState: 'none' }
-  return { save, watch, request: true, requestState: null }
-}
 
 /** How many wanted titles a first import requests on its own; past it, only recent ones are. */
 export const IMPORT_FIRST_REQUESTS = 10

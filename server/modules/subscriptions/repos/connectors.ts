@@ -1,8 +1,8 @@
 import type { createDb } from '@server/db/client'
 import { connectors } from '@server/db/schema'
-import type { ConnectorRecord, ConnectorsRepo } from '@server/usecases/ports'
 import type { ConnectorSyncResult } from '@shared/types'
 import { and, eq } from 'drizzle-orm'
+import type { ConnectorRecord, ConnectorsRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
 
@@ -74,6 +74,7 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
         lastSyncedAt: null,
         lastError: null,
         lastResultJson: null,
+        playlists: [],
         createdAt: now,
         updatedAt: now,
       }
@@ -126,6 +127,13 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
     async updateCredentials(id, credentialsEncrypted) {
       await db.update(connectors).set({ credentialsEncrypted }).where(eq(connectors.id, id))
     },
+
+    async setPlaylists(id, playlists) {
+      await db
+        .update(connectors)
+        .set({ playlists: [...playlists] })
+        .where(eq(connectors.id, id))
+    },
   }
 }
 
@@ -148,6 +156,7 @@ function toRecord(row: typeof connectors.$inferSelect): ConnectorRecord {
     lastSyncedAt: row.lastSyncedAt,
     lastError: row.lastError,
     lastResult: row.lastResultJson ? (JSON.parse(row.lastResultJson) as ConnectorSyncResult) : null,
+    playlists: row.playlists,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }

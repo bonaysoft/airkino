@@ -242,6 +242,22 @@ export interface MusicIdMap {
   match(queries: MusicIdQuery[], options?: MetadataReadOptions): Promise<(MusicIdMatch | null | undefined)[]>
 }
 
+/** A film site's film AirMeta maps to TMDB: a Douban subject id, or a Letterboxd slug. */
+export interface FilmIdQuery {
+  source: 'douban' | 'letterboxd'
+  id: string
+}
+
+/** AirMeta's map of Douban and Letterboxd films to TMDB films and series. */
+export interface FilmIdMap {
+  /**
+   * Each film's TMDB title, in order: null where AirMeta knows of none, undefined where it has no
+   * answer yet (it matches the film in the background) or could not answer. Throws when AirMeta
+   * cannot be reached.
+   */
+  match(queries: FilmIdQuery[], options?: MetadataReadOptions): Promise<(TmdbTitleRef | null | undefined)[]>
+}
+
 export interface MetadataReadResult {
   status: number
   body: unknown
@@ -635,6 +651,8 @@ export interface Metadata {
   listenBrainzCharts?: ListenBrainzChartProvider
   /** AirMeta's map of Deezer, Spotify and Apple Music ids to MusicBrainz ids. */
   musicIds?: MusicIdMap
+  /** AirMeta's map of Douban and Letterboxd films to TMDB. */
+  filmIds?: FilmIdMap
   airTimes: AirTimeProvider
   animeEpisodes: AnimeEpisodeProvider
 }

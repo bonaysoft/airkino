@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
-import { createConnectorLoginAttemptsRepo } from '@server/adapters/repos/connector-login-attempts'
 import { createDb } from '@server/db/client'
+import { createSubscriptions } from '@server/modules/subscriptions/wiring'
 import { expect, it } from 'vitest'
 
 it('keeps existing login attempts readable and persists accepted challenge response metadata', async () => {
@@ -13,7 +13,7 @@ it('keeps existing login attempts readable and persists accepted challenge respo
   )
     .bind('attempt-1', 'challenge-user', 'netease', 'sms', 'pending', '2099-01-01T00:00:00.000Z', now, now)
     .run()
-  const repo = createConnectorLoginAttemptsRepo(createDb(env))
+  const repo = createSubscriptions(createDb(env)).connectorLoginAttemptsRepo
   expect(await repo.get('challenge-user', 'attempt-1')).toMatchObject({ responseHash: null, responseSubmittedAt: null })
   await repo.update('challenge-user', 'attempt-1', {
     responseHash: 'salted-private-response-hash',

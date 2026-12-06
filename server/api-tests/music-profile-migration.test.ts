@@ -173,8 +173,12 @@ it('turns every NetEase sign-in into a link to the same profile that keeps its p
       }),
     },
   ])
-  expect(await all('SELECT external_id, list_id FROM connector_playlists ORDER BY external_id')).toEqual([
-    { external_id: '9001', list_id: null },
-    { external_id: '9002', list_id: null },
-  ])
+  // The service's playlists are offered for choosing; none is synced until the member chooses it again.
+  const [offered] = await all("SELECT playlists FROM connectors WHERE id = 'netease-member'")
+  expect(
+    (JSON.parse(String(offered?.playlists ?? '[]')) as Array<{ externalId: string }>)
+      .map((item) => item.externalId)
+      .sort(),
+  ).toEqual(['9001', '9002'])
+  expect(await all("SELECT id FROM subscriptions WHERE source = 'playlist'")).toEqual([])
 })

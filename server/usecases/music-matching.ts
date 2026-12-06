@@ -3,7 +3,7 @@ import { resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
 import { askOnce } from './musicbrainz-busy'
-import { checkPlaylistRequests } from './playlist-requests'
+import { checkRequestingPlaylists } from './playlist-requests'
 
 /** How many songs one run looks up; MusicBrainz answers about one a second. */
 const MATCH_BATCH = 50
@@ -35,7 +35,7 @@ export async function matchMusicTracks(
 ): Promise<{ matched: number; notFound: number }> {
   const tracks = await deps.songsRepo.listToMatch(now.getTime() - RECHECK_AFTER_MS, limit)
   if (tracks.length === 0) {
-    await requestPlaylistSongs(deps)
+    await checkRequestingPlaylists(deps)
     return { matched: 0, notFound: 0 }
   }
   const targets = await resolveMusicTargets(deps)
@@ -71,26 +71,6 @@ export async function matchMusicTracks(
   }
   // A song archived before it was matched is filed under its album at the backfill's next run.
   await deps.downloadUploadsRepo?.resumeFiling(matchedKeys)
-  await requestPlaylistSongs(deps)
+  await checkRequestingPlaylists(deps)
   return { matched: matchedIds.length, notFound }
-}
-
-/**
- * Each playlist with automatic requests requests its songs matched since, and those a previous
- * check left for later: one check requests a batch, so a long playlist is requested run by run.
- */
-async function requestPlaylistSongs(deps: Deps): Promise<void> {
-  for (const playlist of await deps.connectorPlaylistsRepo.listRequestingSongs()) {
-    try {
-      await checkPlaylistRequests(deps, playlist)
-    } catch (error) {
-      console.error(
-        JSON.stringify({
-          event: 'music.playlist.requests.failed',
-          playlistId: playlist.id,
-          message: error instanceof Error ? error.message : String(error),
-        }),
-      )
-    }
-  }
 }

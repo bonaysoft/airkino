@@ -40,7 +40,7 @@ function depsWith(overrides: Record<string, unknown> = {}) {
     libraryCatalog,
     bookProvider: { details: vi.fn() },
     composedBooks: { read: vi.fn(async () => null) },
-    subscriptionsRepo: { followedSubjectKeys: vi.fn(async () => new Set(['tmdb:tv:3'])) },
+    subscriptionsRepo: { keptItems: vi.fn(async () => new Set(['c'])) },
     ...overrides,
   } as unknown as Deps
   return { deps, jobs, itemCards, mediaProvider, libraryCatalog }
@@ -149,7 +149,7 @@ describe('the card refresher', () => {
 })
 
 describe('virtual works nothing needs', () => {
-  it('removes those no follow names either', async () => {
+  it('removes those no live subscription keeps either', async () => {
     const { deps, itemCards } = depsWith()
     expect(await removeUnreferencedItems(deps, 10_000)).toBe(0)
     itemCards.listUnreferenced.mockResolvedValueOnce([
@@ -159,6 +159,7 @@ describe('virtual works nothing needs', () => {
     expect(await removeUnreferencedItems(deps, 100_000_000)).toBe(1)
     expect(itemCards.listUnreferenced).toHaveBeenLastCalledWith(100_000_000 - 86_400_000, 50)
     expect(itemCards.remove).toHaveBeenCalledWith(['a'])
+    expect(deps.subscriptionsRepo.keptItems).toHaveBeenCalledWith(['a', 'c'])
   })
 })
 

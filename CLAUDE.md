@@ -24,9 +24,12 @@ moved yet:
   Admin › Metadata (`metadata_sources`), AirMeta and the providers read through them,
   `acquisition` the indexers, music sources, downloaders and their nodes, downloads and their
   uploads, `library` the one catalog and the files filed in it, `requests` the requests, each read
-  with the item it asks for, and `notifications` the channels, the event matrix and the
-  deliveries. The use cases and routes of acquisition and requests stay in `usecases/` and
-  `http/` until editions is a module.
+  with the item it asks for, `subscriptions` a member's subscriptions to followed artists,
+  authors and series, outside lists, synced playlists and connected accounts, the works each has
+  handled, and the connectors, and `notifications` the channels, the event matrix and the
+  deliveries. The use cases and routes of acquisition, requests and subscriptions stay in
+  `usecases/` and `http/` until editions is a module; one loop, `usecases/subscription-check.ts`,
+  checks every subscription over the sources of `usecases/subscription-sources.ts`.
 - `server/kernel/` — errors, HTTP helpers and health-check streaks every module and layer stands on.
 - `server/composition.ts` — `createDeps(env)`, the only place adapters and modules are constructed.
 - `server/worker.ts` — the Workers entry (fetch + scheduled).

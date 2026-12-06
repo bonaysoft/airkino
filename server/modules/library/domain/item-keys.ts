@@ -28,6 +28,9 @@ export const PROVIDERS = {
   openLibraryWork: 'openlibrary-work',
   isbn: 'isbn',
   doubanBook: 'douban-book',
+  /** A book's author a member follows, by their Open Library or Douban id. */
+  openLibraryAuthor: 'openlibrary-author',
+  doubanAuthor: 'douban-author',
 } as const
 
 /** The suffix of an audiobook's provider: a book and its audiobook are two items of one work. */
@@ -75,6 +78,15 @@ export function episodeKey(tmdbId: number, seasonNumber: number, episodeNumber: 
 
 export function artistKey(mbid: string): CatalogKey {
   return { type: 'MusicArtist', provider: PROVIDERS.musicbrainzArtist, externalId: mbid }
+}
+
+/** A book's author, by their Open Library id (`OL23919A`) or their Douban id. */
+export function authorKey(source: 'openlibrary' | 'douban', id: string): CatalogKey {
+  return {
+    type: 'Person',
+    provider: source === 'openlibrary' ? PROVIDERS.openLibraryAuthor : PROVIDERS.doubanAuthor,
+    externalId: id,
+  }
 }
 
 export function albumKey(releaseGroupMbid: string): CatalogKey {

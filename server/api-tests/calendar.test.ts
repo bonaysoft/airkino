@@ -5,6 +5,7 @@ import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import { movieKey } from '@server/modules/library'
+import { subscriptionRecord } from '@server/modules/subscriptions'
 import { refreshItemCards } from '@server/usecases/item-refresh'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileVideo, markTitle, testLibrary } from './library-fixtures'
@@ -58,29 +59,26 @@ async function saveFilm(userId: string, tmdbId: number, premiereDate: string) {
 
 /** A member follows a series: its item, and the follow. */
 async function followSeries(userId: string, tmdbId: number) {
-  await testLibrary().libraryCatalog.describe({
+  const [itemId] = await testLibrary().libraryCatalog.describe({
     collection: 'tvshows',
     items: [
       { key: { type: 'Series', provider: 'tmdb-tv', externalId: String(tmdbId) }, card: { title: 'Beta Series' } },
     ],
   })
   const now = Date.now()
-  await createDeps(env).subscriptionsRepo.follow({
-    id: generateUuidV7(now),
-    userId,
-    subject: 'series',
-    subjectKey: `tmdb:tv:${tmdbId}`,
-    mode: 'notify',
-    scope: null,
-    bookFormats: null,
-    known: [],
-    newCount: 0,
-    display: { title: 'Beta Series', subtitle: null, imageUrl: null },
-    nextCheckAt: now,
-    checkedAt: null,
-    createdAt: now,
-    endedAt: null,
-  })
+  await createDeps(env).subscriptionsRepo.subscribe(
+    subscriptionRecord({
+      id: generateUuidV7(now),
+      userId,
+      source: 'series',
+      sourceKey: `tmdb:tv:${tmdbId}`,
+      itemId: itemId ?? null,
+      action: 'notify',
+      nextCheckAt: now,
+      createdAt: now,
+      updatedAt: now,
+    }),
+  )
 }
 
 type ScheduledEpisode = { date: string; season: number; episode: number; finale?: boolean }

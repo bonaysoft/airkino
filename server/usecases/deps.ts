@@ -5,23 +5,17 @@ import type { Metadata } from '@server/modules/metadata'
 import type { Notifications } from '@server/modules/notifications'
 import type { Platform } from '@server/modules/platform'
 import type { Storage } from '@server/modules/storage'
+import type { Subscriptions } from '@server/modules/subscriptions'
 import type { SubtitleSourceId } from '@shared/types'
 import type {
-  ConnectorLoginAttemptsRepo,
-  ConnectorPlaylistsRepo,
-  ConnectorsRepo,
   DownloadReconciliationQueue,
   DownloadSourceContentGateway,
-  ImportItemsRepo,
   ImportListFetcher,
-  ImportListsRepo,
-  ImportRefCache,
   LibraryEntryImporter,
   Licensing,
   MusicPlatform,
   RequestsRepo,
   StreamBuffer,
-  SubscriptionsRepo,
   SubtitleProvider,
   SubtitleTranslator,
   TraktGateway,
@@ -35,14 +29,18 @@ import type {
 /** The storage module, whose storages and gateways tests that do not touch storages leave out. */
 type StorageDeps = Pick<Storage, 'storedFileProxy'> & Partial<Omit<Storage, 'storedFileProxy'>>
 
-export interface Deps extends Platform, Identity, Metadata, Acquisition, Notifications, Library, StorageDeps {
+export interface Deps
+  extends Platform,
+    Identity,
+    Metadata,
+    Acquisition,
+    Notifications,
+    Library,
+    Subscriptions,
+    StorageDeps {
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
   defer?: (work: () => Promise<void>) => void
-  connectorsRepo: ConnectorsRepo
-  connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo
-  /** The playlists of members' music connectors, and which of them each member syncs. */
-  connectorPlaylistsRepo: ConnectorPlaylistsRepo
   requestsRepo: RequestsRepo
   downloadReconciliationQueue?: DownloadReconciliationQueue
   /** cloud licensing: every instance registers with the built-in cloud (ADR 0012). */
@@ -53,13 +51,7 @@ export interface Deps extends Platform, Identity, Metadata, Acquisition, Notific
   streamBuffer: StreamBuffer
   /** Starts automatic fulfilment of a request in the background. */
   requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
-  /** Members' follows of artists, authors and series. */
-  subscriptionsRepo: SubscriptionsRepo
   libraryImporters: { douban: LibraryEntryImporter }
-  /** What film connectors and followed lists brought in, to tell new titles from known ones. */
-  importItemsRepo: ImportItemsRepo
-  importListsRepo: ImportListsRepo
-  importRefCache: ImportRefCache
   importListFetcher: ImportListFetcher
   /** Trakt with this instance's Trakt app; absent until Admin › Instance sets the Trakt app. */
   trakt?: TraktGateway

@@ -258,18 +258,9 @@ describe('requests API', () => {
   it("lists a member's author follows, with what each gets, until unfollowed [spec: books/followed-authors]", async () => {
     const follow = (userId: string, subjectKey: string, extra: { scope: string; formats: string; ended?: boolean }) =>
       env.DB.prepare(
-        `INSERT INTO subscriptions (id, user_id, subject_type, subject_key, mode, scope, book_formats, display_json, created_at, ended_at)
-         VALUES (?, ?, 'author', ?, 'auto', ?, ?, ?, ?, ?)`,
-      ).bind(
-        crypto.randomUUID(),
-        userId,
-        subjectKey,
-        extra.scope,
-        extra.formats,
-        JSON.stringify({ title: subjectKey, subtitle: null, imageUrl: null }),
-        Date.now(),
-        null,
-      )
+        `INSERT INTO subscriptions (id, user_id, source, source_key, action, scope, book_formats, created_at, updated_at, ended_at)
+         VALUES (?, ?, 'author', ?, 'request', ?, ?, ?, ?, ?)`,
+      ).bind(crypto.randomUUID(), userId, subjectKey, extra.scope, extra.formats, Date.now(), Date.now(), null)
     await env.DB.batch([
       follow(alice.userId, 'openlibrary:author:OL31353A', { scope: 'new', formats: 'both' }),
       follow(alice.userId, 'doubanbook:author:4561353', { scope: 'all', formats: 'ebook' }),
@@ -322,15 +313,9 @@ describe('requests API', () => {
       ).bind(id, alice.userId, id, id, status, requestId, now, now)
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO subscriptions (id, user_id, subject_type, subject_key, mode, scope, display_json, created_at)
-         VALUES (?, ?, 'artist', ?, 'auto', 'new', ?, ?)`,
-      ).bind(
-        subscriptionId,
-        alice.userId,
-        artist,
-        JSON.stringify({ title: 'Radiohead', subtitle: null, imageUrl: null }),
-        now,
-      ),
+        `INSERT INTO subscriptions (id, user_id, source, source_key, action, scope, title, created_at, updated_at)
+         VALUES (?, ?, 'artist', ?, 'request', 'new', 'Radiohead', ?, ?)`,
+      ).bind(subscriptionId, alice.userId, artist, now, now),
       env.DB.prepare(
         `INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at) VALUES ('unfollow-node', 'airkino_agent', 'https://node.test', ?, ?)`,
       ).bind(now, now),

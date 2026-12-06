@@ -1,18 +1,14 @@
-// A synced playlist is an import (ADR 0022): its automatic-requests setting requests each of its
-// songs that is matched to MusicBrainz as the member, under their approval and quota, the way an
-// import list's policy requests its titles. A song that is not matched is never requested.
+// A synced playlist is a subscription (ADR 0022, ADR 0024): turning automatic requests on makes it
+// request each of its songs that is matched to MusicBrainz as the member, under their approval
+// and quota, the way a list's `request` policy requests its titles. A song that is not matched is
+// never requested; it is requested at the check after it is matched.
 
-import type { MusicAutomaticRequests, MusicAutomaticRequestsResult } from '@shared/types'
+import type { SubscriptionRecord } from '@server/modules/subscriptions'
+import type { MusicAutomaticRequestsResult } from '@shared/types'
 import type { Deps } from './deps'
-import type { ConnectorPlaylistRecord, RequestRecord } from './ports'
-import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
-import { requestsByKey } from './song-lists'
+import { checkSubscription } from './subscription-check'
 
-/**
- * How many songs one check of a playlist requests. Each request looks its song up on MusicBrainz,
- * one a second, so a long playlist is requested over several checks (every sync and matching run).
- */
-export const SONGS_REQUESTED_PER_CHECK = 50
+export { SONGS_REQUESTED_PER_CHECK } from './subscription-sources'
 
 export class PlaylistRequestsError extends Error {
   constructor(
@@ -25,9 +21,9 @@ export class PlaylistRequestsError extends Error {
 }
 
 /** The synced playlist a member's list is, when it is theirs. */
-async function playlistOf(deps: Deps, userId: string, listId: string): Promise<ConnectorPlaylistRecord | null> {
-  const playlist = await deps.connectorPlaylistsRepo.findByList(listId)
-  return playlist?.userId === userId ? playlist : null
+async function playlistOf(deps: Deps, userId: string, listId: string): Promise<SubscriptionRecord | null> {
+  const playlist = await deps.subscriptionsRepo.findByList(listId)
+  return playlist?.userId === userId && playlist.source === 'playlist' ? playlist : null
 }
 
 export async function enablePlaylistRequests(
@@ -42,10 +38,15 @@ export async function enablePlaylistRequests(
     }
     throw new PlaylistRequestsError('Music collection was not found.', 404)
   }
-  const enabled = await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, true, Date.now())
+  const now = Date.now()
+  const enabled = await deps.subscriptionsRepo.update(playlist.id, { action: 'request' }, now)
   if (!enabled) throw new PlaylistRequestsError('Music collection was not found.', 404)
-  const result = await requestMatchedSongs(deps, enabled)
-  return { automaticRequests: { enabled: true, checkedAt: result.checkedAt }, ...result.counts }
+  const outcome = await checkSubscription(deps, null, enabled, now)
+  return {
+    automaticRequests: { enabled: true, checkedAt: new Date(now).toISOString() },
+    requested: outcome?.requested ?? 0,
+    unmatched: outcome?.unmatched ?? 0,
+  }
 }
 
 export async function disablePlaylistRequests(
@@ -54,69 +55,29 @@ export async function disablePlaylistRequests(
   listId: string,
 ): Promise<MusicAutomaticRequestsResult> {
   const playlist = await playlistOf(deps, userId, listId)
-  const disabled = playlist && (await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, Date.now()))
+  const disabled = playlist && (await deps.subscriptionsRepo.update(playlist.id, { action: 'mark' }, Date.now()))
   if (!disabled) throw new PlaylistRequestsError('Music collection was not found.', 404)
-  // Songs already requested stay requested, as titles an import list requested do.
-  return { automaticRequests: toAutomaticRequests(disabled), requested: 0, unmatched: 0 }
+  // Songs already requested stay requested, as titles a list requested do.
+  return { automaticRequests: { enabled: false, checkedAt: null }, requested: 0, unmatched: 0 }
 }
 
-/** Requests the songs a playlist with automatic requests gained or that were matched since. */
-export async function checkPlaylistRequests(deps: Deps, playlist: ConnectorPlaylistRecord): Promise<void> {
-  if (!playlist.isRequestingSongs || !playlist.listId) return
-  await requestMatchedSongs(deps, playlist)
-}
-
-async function requestMatchedSongs(
-  deps: Deps,
-  playlist: ConnectorPlaylistRecord,
-): Promise<{ counts: { requested: number; unmatched: number }; checkedAt: string }> {
-  if (!playlist.listId) throw new PlaylistRequestsError('Music collection was not found.', 404)
-  const entries = await deps.songListsRepo.entries(playlist.listId)
-  // Each song is placed under the album the playlist matched it to, so MusicBrainz is asked only for that album.
-  const songs = new Map<string, string | null>()
-  for (const { song } of entries) {
-    const key = song.musicbrainz.status === 'matched' ? song.musicbrainz.recordingKey : null
-    if (!key || songs.has(key)) continue
-    songs.set(key, song.musicbrainz.albumKey)
-  }
-  const recordingKeys = [...songs.keys()]
-  const unmatched = entries.filter(({ song }) => song.musicbrainz.status !== 'matched').length
-  const asked = await requestsByKey(deps, playlist.userId, recordingKeys)
-  const actor = {
-    userId: playlist.userId,
-    isAdmin: (await deps.membersRepo.get(playlist.userId))?.role === 'admin',
-  }
-  const now = Date.now()
-  let requested = 0
-  for (const mediaKey of recordingKeys) {
-    if (requested >= SONGS_REQUESTED_PER_CHECK) break
-    if (asked.has(mediaKey)) continue
-    let request: RequestRecord
+/**
+ * Each playlist with automatic requests requests its songs matched since, and those a previous
+ * check left for later: one check requests a batch, so a long playlist is requested run by run.
+ */
+export async function checkRequestingPlaylists(deps: Deps): Promise<void> {
+  for (const playlist of await deps.subscriptionsRepo.listLive('playlist', 1000)) {
+    if (playlist.action !== 'request') continue
     try {
-      const albumKey = songs.get(mediaKey)
-      request = await createRequest(deps, actor, { mediaKey, ...(albumKey ? { albumKey } : {}) })
+      await checkSubscription(deps, null, playlist)
     } catch (error) {
-      if (error instanceof RequestQuotaExceededError) break
-      if (error instanceof RequestAlreadyOpenError || error instanceof RequestItemInvalidError) continue
-      throw error
-    }
-    requested += 1
-    // Approved songs are searched by the next scheduled run, a batch at a time.
-    if (request.status === 'approved') {
-      await deps.requestsRepo.setFulfilment(
-        request.id,
-        { fulfilment: null, fulfilmentMessage: null, lastSearchedAt: null, nextSearchAt: now },
-        now,
+      console.error(
+        JSON.stringify({
+          event: 'music.playlist.requests.failed',
+          subscriptionId: playlist.id,
+          message: error instanceof Error ? error.message : String(error),
+        }),
       )
     }
-  }
-  await deps.connectorPlaylistsRepo.markRequestsChecked(playlist.id, now)
-  return { counts: { requested, unmatched }, checkedAt: new Date(now).toISOString() }
-}
-
-function toAutomaticRequests(playlist: ConnectorPlaylistRecord): MusicAutomaticRequests {
-  return {
-    enabled: playlist.isRequestingSongs,
-    checkedAt: playlist.requestsCheckedAt === null ? null : new Date(playlist.requestsCheckedAt).toISOString(),
   }
 }

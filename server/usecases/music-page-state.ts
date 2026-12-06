@@ -9,7 +9,7 @@ import {
   listLibraryTracks,
   type MusicLibraryLinks,
 } from './music-files'
-import { toSubscription } from './subscriptions'
+import { getSubscription } from './subscriptions'
 
 export async function readMusicPageState(
   deps: Deps,
@@ -26,7 +26,7 @@ export async function readMusicPageState(
   const [requests, follow, held, recordings, library, savedAlbums, favorites, albumRequests] = await Promise.all([
     // An artist is followed by the member; an album's or a song's request is the library's (ADR 0022).
     artist ? [] : deps.requestsRepo.listForItems(userId, keys),
-    artist ? deps.subscriptionsRepo.get(userId, mediaKey) : null,
+    artist ? getSubscription(deps, userId, mediaKey) : null,
     album ? getLibraryAlbum(deps, mediaKey, links) : null,
     song ? listLibraryTracks(deps, links, mediaKey) : [],
     // An artist page lists the artist's held tracks too, so each album shows what of it is held.
@@ -42,7 +42,7 @@ export async function readMusicPageState(
   ])
   return {
     request: requests.find((request) => request.status !== 'rejected') ?? null,
-    follow: follow ? toSubscription(follow) : null,
+    follow,
     tracks: held?.tracks ?? (artist ? library.tracks : recordings),
     heldAlbum: held?.album ?? null,
     artistAlbums: library.albums.filter((item) => item.artistKey === (artist ? mediaKey : artistKey)),

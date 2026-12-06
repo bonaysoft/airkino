@@ -1,0 +1,211 @@
+// What the subscriptions module keeps (ADR 0024): a member's standing instructions over sources of
+// works, the works each has handled, and the connected accounts and playlists they read.
+import type {
+  AuthorFollowFormat,
+  ConnectorAuthChallenge,
+  ConnectorKind,
+  ConnectorLoginPurpose,
+  ConnectorPlaylist,
+  ConnectorStatus,
+  ConnectorSyncResult,
+  ImportListFrequency,
+  SubscriptionAction,
+  SubscriptionCheckResult,
+  SubscriptionItemState,
+  SubscriptionScope,
+  SubscriptionSource,
+} from '@shared/types'
+
+/** A member's subscription to a source of works. */
+export interface SubscriptionRecord {
+  id: string
+  userId: string
+  source: SubscriptionSource
+  /**
+   * The source by its key: a followed artist's, author's or series' media key, a list's
+   * `<provider>:<id>`, a playlist's `<service>:<id>`, a connected account's kind.
+   */
+  sourceKey: string
+  /** The followed artist, author or series, as the catalog shows it. */
+  itemId: string | null
+  /** A synced playlist's or a connected account's connector. */
+  connectorId: string | null
+  /** A synced playlist's list of the member's, whose entries are its songs. */
+  listId: string | null
+  action: SubscriptionAction
+  scope: SubscriptionScope | null
+  bookFormats: AuthorFollowFormat | null
+  /** An outside list's name as last read, and its address. */
+  title: string | null
+  url: string | null
+  frequency: ImportListFrequency | null
+  newCount: number
+  lastResult: SubscriptionCheckResult | null
+  lastError: string | null
+  nextCheckAt: number | null
+  checkedAt: number | null
+  createdAt: number
+  updatedAt: number
+  endedAt: number | null
+}
+
+/** A subscription due for its check, with whether its member is an administrator (no approval, no quota). */
+export interface DueSubscriptionRecord extends SubscriptionRecord {
+  memberIsAdmin: boolean
+}
+
+/** A work a subscription has handled. */
+export interface SubscriptionItemRecord {
+  itemId: string
+  state: SubscriptionItemState
+  firstSeenAt: number
+}
+
+export type SubscriptionPatch = Partial<
+  Pick<
+    SubscriptionRecord,
+    | 'action'
+    | 'scope'
+    | 'bookFormats'
+    | 'itemId'
+    | 'title'
+    | 'frequency'
+    | 'listId'
+    | 'nextCheckAt'
+    | 'lastResult'
+    | 'lastError'
+    | 'checkedAt'
+  >
+>
+
+export interface SubscriptionsRepo {
+  /** The member's subscriptions from these sources (every one when none): live ones first, newest first. */
+  listForUser(userId: string, sources?: readonly SubscriptionSource[]): Promise<SubscriptionRecord[]>
+  get(id: string): Promise<SubscriptionRecord | null>
+  /** The member's subscription to one source. */
+  find(userId: string, source: SubscriptionSource, sourceKey: string): Promise<SubscriptionRecord | null>
+  /** Live subscriptions from one source across members, oldest first. */
+  listLive(source: SubscriptionSource, limit: number): Promise<SubscriptionRecord[]>
+  /** The subscription a member's list syncs, a synced playlist's. */
+  findByList(listId: string): Promise<SubscriptionRecord | null>
+  /** The subscriptions a connector reads: its playlists, or its account's lists. */
+  listForConnector(connectorId: string): Promise<SubscriptionRecord[]>
+  /**
+   * Of these works, those a live subscription keeps: its followed subject, or a work it handled,
+   * itself or a part of it (a followed series' season). The sweep of unneeded items leaves them.
+   */
+  keptItems(itemIds: readonly string[]): Promise<Set<string>>
+  /**
+   * Adds the subscription. Subscribing again to a source already subscribed to changes its
+   * settings; one that had ended starts again with nothing new and nothing handled. Returns it as stored.
+   */
+  subscribe(record: SubscriptionRecord): Promise<SubscriptionRecord>
+  /** Adds the subscription; null when the member already has one to the source. */
+  create(record: SubscriptionRecord): Promise<SubscriptionRecord | null>
+  update(id: string, patch: SubscriptionPatch, now: number): Promise<SubscriptionRecord | null>
+  /** Removes it, with what it handled; returns it as it was. */
+  remove(id: string): Promise<SubscriptionRecord | null>
+  /** The member looked: nothing is new to them any more. */
+  markSeen(id: string): Promise<void>
+  /** Live subscriptions from these sources whose next check is due, longest waiting first. */
+  listDue(now: number, limit: number, sources: readonly SubscriptionSource[]): Promise<DueSubscriptionRecord[]>
+  /** Records a check: how many works are new to the member, what it found, and when it is read next. */
+  recordCheck(
+    id: string,
+    check: {
+      added: number
+      checkedAt: number | null
+      nextCheckAt: number | null
+      result?: SubscriptionCheckResult | null
+      error?: string | null
+    },
+  ): Promise<void>
+  /** The works the subscription has handled, by item. */
+  items(subscriptionId: string): Promise<Map<string, SubscriptionItemRecord>>
+  /** Records what the subscription did with these works; a work handled before keeps when it was first seen. */
+  recordItems(
+    subscriptionId: string,
+    items: ReadonlyArray<{ itemId: string; state: SubscriptionItemState }>,
+    now: number,
+  ): Promise<void>
+  /** Forgets the works it handled that are not among these, so one that comes back is new again. */
+  forgetItemsExcept(subscriptionId: string, itemIds: readonly string[]): Promise<void>
+}
+
+export interface ConnectorRecord {
+  id: string
+  userId: string
+  kind: ConnectorKind
+  externalAccountId: string
+  displayName: string
+  avatarUrl: string | null
+  settings: Record<string, string>
+  credentialsEncrypted: string | null
+  status: ConnectorStatus
+  enabled: boolean
+  lastSyncedAt: string | null
+  lastError: string | null
+  lastResult: ConnectorSyncResult | null
+  /** A music connector's playlists on its service, as the last sync read them. */
+  playlists: ConnectorPlaylist[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ConnectorsRepo {
+  list(userId: string): Promise<ConnectorRecord[]>
+  get(userId: string, id: string): Promise<ConnectorRecord | null>
+  findByKind(userId: string, kind: ConnectorKind): Promise<ConnectorRecord | null>
+  listEnabled(): Promise<ConnectorRecord[]>
+  save(
+    userId: string,
+    kind: ConnectorKind,
+    input: Omit<
+      ConnectorRecord,
+      'id' | 'userId' | 'kind' | 'lastSyncedAt' | 'lastError' | 'lastResult' | 'playlists' | 'createdAt' | 'updatedAt'
+    >,
+  ): Promise<ConnectorRecord>
+  updateState(
+    userId: string,
+    id: string,
+    input: { enabled?: boolean; status?: ConnectorStatus; settings?: Record<string, string> },
+    expectedUpdatedAt?: string,
+  ): Promise<ConnectorRecord | null>
+  delete(userId: string, id: string, expectedUpdatedAt: string): Promise<boolean>
+  markSynced(id: string, result: ConnectorSyncResult | null, error: string | null): Promise<void>
+  /** Replaces the encrypted session, such as after a token refresh. */
+  updateCredentials(id: string, credentialsEncrypted: string): Promise<void>
+  /** Records the playlists a music connector's service lists now. */
+  setPlaylists(id: string, playlists: readonly ConnectorPlaylist[]): Promise<void>
+}
+
+export interface ConnectorLoginAttemptRecord {
+  id: string
+  userId: string
+  kind: string
+  purpose: ConnectorLoginPurpose
+  method: string
+  stateEncrypted: string | null
+  challenge: ConnectorAuthChallenge | null
+  status: 'pending' | 'connected' | 'expired'
+  expiresAt: string
+  createdAt: string
+  updatedAt: string
+  responseHash?: string | null
+  responseSubmittedAt?: string | null
+}
+
+export interface ConnectorLoginAttemptsRepo {
+  create(record: ConnectorLoginAttemptRecord): Promise<void>
+  get(userId: string, id: string): Promise<ConnectorLoginAttemptRecord | null>
+  update(
+    userId: string,
+    id: string,
+    patch: Partial<
+      Pick<
+        ConnectorLoginAttemptRecord,
+        'stateEncrypted' | 'challenge' | 'status' | 'expiresAt' | 'updatedAt' | 'responseHash' | 'responseSubmittedAt'
+      >
+    >,
+  ): Promise<ConnectorLoginAttemptRecord | null>
+}

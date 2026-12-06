@@ -3,6 +3,8 @@
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
 import { movieKey, seriesKey } from '@server/modules/library'
+import { subscriptionRecord } from '@server/modules/subscriptions'
+import { removeUnreferencedItems } from '@server/usecases/item-refresh'
 import { describe, expect, it } from 'vitest'
 import { markTitle, testLibrary } from './library-fixtures'
 
@@ -73,5 +75,64 @@ describe('virtual works nothing needs', () => {
     await itemCards.remove([unneeded, unsaved])
     expect(await itemCards.listUnreferenced(Date.now() + 1_000, 50)).toEqual([])
     expect(await testLibrary().libraryCatalog.find(movieKey(7001))).toBeNull()
+  })
+
+  it('keeps a work a live subscription follows or has handled, and not one an ended one did', async () => {
+    const userId = 'sweep-subscriber'
+    const now = Date.now()
+    await env.DB.prepare(
+      `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
+       VALUES (?, ?, ?, 'user', 0, ?, ?)`,
+    )
+      .bind(userId, userId, `${userId}@airkino.test`, now, now)
+      .run()
+    const deps = createDeps(env)
+    const subscribe = (source: 'series' | 'list', sourceKey: string, itemId: string | null = null) =>
+      deps.subscriptionsRepo.subscribe(
+        subscriptionRecord({ userId, source, sourceKey, itemId, action: 'notify', createdAt: now, updatedAt: now }),
+      )
+    // A followed series, only the subject of its subscription.
+    const [followed] = await testLibrary().libraryCatalog.describe({
+      collection: 'tvshows',
+      items: [{ key: seriesKey(7101), card: { title: 'Followed' } }],
+    })
+    await subscribe('series', 'tmdb:tv:7101', followed as string)
+    // A film only a list subscription has handled.
+    const listed = await virtualFilm(7102)
+    const list = await subscribe('list', 'tmdb:7102')
+    // A series of which a subscription handled only a season.
+    const [seasoned, season] = await testLibrary().libraryCatalog.describe({
+      collection: 'tvshows',
+      items: [
+        { key: seriesKey(7103), card: { title: 'Seasoned' } },
+        {
+          key: { type: 'Season', series: { provider: 'tmdb-tv', externalId: '7103' }, seasonNumber: 1 },
+          indexNumber: 1,
+          card: { title: 'Season 1' },
+        },
+      ],
+    })
+    await deps.subscriptionsRepo.recordItems(
+      list.id,
+      [
+        { itemId: listed, state: 'seen' },
+        { itemId: season as string, state: 'seen' },
+      ],
+      now,
+    )
+    // A film an ended subscription handled keeps nothing.
+    const dropped = await virtualFilm(7104)
+    const ended = await subscribe('list', 'tmdb:7104')
+    await deps.subscriptionsRepo.recordItems(ended.id, [{ itemId: dropped, state: 'seen' }], now)
+    await env.DB.prepare('UPDATE subscriptions SET ended_at = ? WHERE id = ?').bind(now, ended.id).run()
+
+    expect(await deps.subscriptionsRepo.keptItems([followed as string, listed, seasoned as string, dropped])).toEqual(
+      new Set([followed, listed, seasoned]),
+    )
+    expect(await removeUnreferencedItems(deps, Date.now() + 2 * 86_400_000)).toBe(1)
+    expect(await testLibrary().libraryCatalog.find(movieKey(7104))).toBeNull()
+    expect(await testLibrary().libraryCatalog.find(movieKey(7102))).toBe(listed)
+    expect(await testLibrary().libraryCatalog.find(seriesKey(7101))).toBe(followed)
+    expect(await testLibrary().libraryCatalog.find(seriesKey(7103))).toBe(seasoned)
   })
 })

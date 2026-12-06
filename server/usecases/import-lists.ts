@@ -1,15 +1,18 @@
 // List links (settings.html › Imports): a member follows a public list on Letterboxd, TMDB or
-// MDBList. Each sync saves its titles to their library, and under the `request` policy asks
-// for the ones new to the list; the library is respected. Lists sync daily
-// or weekly from the six-hourly cron, and at once when added or when the member asks.
+// MDBList, a subscription whose source is the list. Each sync saves its titles to their library,
+// and under the `request` policy asks for the ones new to the list; the library is respected.
+// Lists sync daily or weekly from the six-hourly cron, and at once when added or when the member asks.
 
-import { type ImportListRef, isImdbLink, parseImportListUrl } from '@server/domain/imports'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import type { TmdbTitleRef } from '@server/modules/metadata'
-import { resolveSourceTarget } from '@server/modules/metadata'
+import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
-import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
+import {
+  type ImportListRef,
+  isImdbLink,
+  parseImportListUrl,
+  type SubscriptionRecord,
+} from '@server/modules/subscriptions'
 import type {
   ImportListFrequency,
   ImportListInput,
@@ -19,16 +22,8 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { assertWithinLimit } from './editions'
-import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
-import type { ImportListEntry, ImportListRecord } from './ports'
-
-/** How many Letterboxd films one run looks up; a long list continues in the next run. */
-export const RESOLVE_BUDGET = 150
-
-const FREQUENCY_MS: Record<ImportListFrequency, number> = {
-  daily: 24 * 60 * 60 * 1000,
-  weekly: 7 * 24 * 60 * 60 * 1000,
-}
+import { checkSubscription } from './subscription-check'
+import { listKey, parseListKey } from './subscription-sources'
 
 /** The link is not a public list on a supported site. */
 export class ImportListUrlError extends Error {
@@ -46,7 +41,14 @@ export class ImportListUrlError extends Error {
 }
 
 export async function listImportLists(deps: Deps, userId: string): Promise<ImportListSummary[]> {
-  return (await deps.importListsRepo.list(userId)).map(toSummary)
+  return (await deps.subscriptionsRepo.listForUser(userId, ['list'])).map(toSummary)
+}
+
+/** The member's list subscription, by id. */
+async function ownList(deps: Deps, userId: string, id: string): Promise<SubscriptionRecord> {
+  const list = await deps.subscriptionsRepo.get(id)
+  if (!list || list.userId !== userId || list.source !== 'list') throw new ResourceNotFoundError('List not found.')
+  return list
 }
 
 export async function addImportList(deps: Deps, userId: string, input: ImportListInput): Promise<ImportListSummary> {
@@ -54,25 +56,32 @@ export async function addImportList(deps: Deps, userId: string, input: ImportLis
   if (!ref) throw new ImportListUrlError(isImdbLink(input.url) ? 'imdb' : 'unsupported')
   // Community syncs one list link across the library (ADR 0010).
   await assertWithinLimit(deps, 'listLinks')
-  const now = new Date().toISOString()
-  const record: ImportListRecord = {
-    id: crypto.randomUUID(),
+  const now = Date.now()
+  const record = await deps.subscriptionsRepo.create({
+    id: generateUuidV7(now),
     userId,
-    provider: ref.provider,
-    externalId: ref.externalId,
-    url: ref.url,
+    source: 'list',
+    sourceKey: listKey(ref.provider, ref.externalId),
+    itemId: null,
+    connectorId: null,
+    listId: null,
+    action: actionOf(input.policy),
+    scope: null,
+    bookFormats: null,
     title: placeholderTitle(ref),
+    url: ref.url,
     frequency: input.frequency,
-    policy: input.policy,
-    itemCount: 0,
-    inLibraryCount: 0,
-    lastSyncedAt: null,
-    lastError: null,
+    newCount: 0,
     lastResult: null,
+    lastError: null,
+    // Synced at once by its job; the scheduled sync takes it from then on.
+    nextCheckAt: null,
+    checkedAt: null,
     createdAt: now,
     updatedAt: now,
-  }
-  if (!(await deps.importListsRepo.create(record))) throw new ResourceConflictError('You already follow this list.')
+    endedAt: null,
+  })
+  if (!record) throw new ResourceConflictError('You already follow this list.')
   await queueImportListSync(deps, userId, record.id)
   return toSummary(record)
 }
@@ -83,28 +92,35 @@ export async function updateImportList(
   id: string,
   input: { frequency?: ImportListFrequency; policy?: ImportPolicy },
 ): Promise<ImportListSummary> {
-  const record = await deps.importListsRepo.update(userId, id, input, new Date().toISOString())
+  await ownList(deps, userId, id)
+  const record = await deps.subscriptionsRepo.update(
+    id,
+    {
+      ...(input.frequency ? { frequency: input.frequency } : {}),
+      ...(input.policy ? { action: actionOf(input.policy) } : {}),
+    },
+    Date.now(),
+  )
   if (!record) throw new ResourceNotFoundError('List not found.')
   return toSummary(record)
 }
 
 export async function deleteImportList(deps: Deps, userId: string, id: string): Promise<void> {
-  if (!(await deps.importListsRepo.delete(userId, id))) throw new ResourceNotFoundError('List not found.')
+  await ownList(deps, userId, id)
+  await deps.subscriptionsRepo.remove(id)
 }
 
 /** Queues a sync of the list now; returns the list as it stands. */
 export async function requestImportListSync(deps: Deps, userId: string, id: string): Promise<ImportListSummary> {
-  const list = await deps.importListsRepo.get(userId, id)
-  if (!list) throw new ResourceNotFoundError('List not found.')
+  const list = await ownList(deps, userId, id)
   await queueImportListSync(deps, userId, id)
   return toSummary(list)
 }
 
 /** Queues the lists whose daily or weekly sync is due. */
 export async function syncDueImportLists(deps: Deps, now = Date.now()): Promise<number> {
-  const due = (await deps.importListsRepo.listAll()).filter(
-    (list) => !list.lastSyncedAt || now - Date.parse(list.lastSyncedAt) >= FREQUENCY_MS[list.frequency] - 60 * 60_000,
-  )
+  // An hour early, so a list synced at a cron run is due again at the same run a day or a week later.
+  const due = await deps.subscriptionsRepo.listDue(now + 60 * 60_000, 500, ['list'])
   for (const list of due) await queueImportListSync(deps, list.userId, list.id)
   return due.length
 }
@@ -126,125 +142,25 @@ async function queueImportListSync(deps: Deps, userId: string, listId: string): 
   if (job.status === 'queued') await dispatchJob(deps, job)
 }
 
-/** Runs a list sync job. A long Letterboxd list is looked up over several runs. */
+/** Runs a list sync job: the list is checked once; films AirMeta is still matching come in at a later sync. */
 export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
   const { userId, listId } = (job as Job<ImportListSyncPayload>).payload
-  const more = await syncImportList(deps, env, userId, listId)
-  return more ? { status: 'queued', runAfter: Date.now() + 5_000 } : { status: 'succeeded' }
+  await syncImportList(deps, env, userId, listId)
+  return { status: 'succeeded' }
 }
 
-/**
- * Reads the list and applies it. Returns true when titles are still to be looked up, so the
- * caller runs it again; titles dropped from the list are forgotten only once it is complete.
- */
-export async function syncImportList(deps: Deps, env: Env, userId: string, id: string): Promise<boolean> {
-  const list = await deps.importListsRepo.get(userId, id)
-  if (!list) return false
-  const now = () => new Date().toISOString()
-  try {
-    const fetched = await fetchList(deps, list)
-    const resolved = await resolveEntries(deps, fetched.entries)
-    const titles = resolved.titles.map(
-      (title): ImportedTitle => ({ kind: title.kind, tmdbId: title.tmdbId, status: 'saved', at: null }),
-    )
-    const outcome = await applyImport(deps, env, userId, { listId: list.id }, titles, list.policy, {
-      prune: !resolved.more,
-    })
-    const keys = [...new Set(resolved.titles.map((title) => buildTmdbMediaKey(title.kind, title.tmdbId)))]
-    const held = await heldMediaKeys(deps, keys)
-    await deps.importListsRepo.markSynced(
-      list.id,
-      {
-        title: fetched.title || list.title,
-        itemCount: keys.length + resolved.pending,
-        inLibraryCount: held.size,
-        result: {
-          scanned: fetched.entries.length,
-          added: outcome.added,
-          requested: outcome.requested,
-          unmatched: resolved.unmatched,
-        },
-      },
-      now(),
-    )
-    return resolved.more
-  } catch (error) {
-    console.warn(
-      JSON.stringify({
-        event: 'import_list.sync.failed',
-        listId: list.id,
-        provider: list.provider,
-        errorClass: error instanceof Error ? error.name : 'UnknownError',
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    )
-    await deps.importListsRepo.markSynced(
-      list.id,
-      { error: error instanceof Error ? error.message : 'The list could not be read.' },
-      now(),
-    )
-    return false
-  }
+/** Reads the list and applies it; a failure is recorded on the list. */
+export async function syncImportList(deps: Deps, env: Env, userId: string, id: string): Promise<void> {
+  const list = await deps.subscriptionsRepo.get(id)
+  if (!list || list.userId !== userId || list.source !== 'list') return
+  await checkSubscription(deps, env, list).catch((error) => {
+    // A failure is on the list already; AirMeta cooling down waits the job out.
+    if (error instanceof MetadataBusyError) throw error
+  })
 }
 
-async function fetchList(deps: Deps, list: ImportListRecord): Promise<{ title: string; entries: ImportListEntry[] }> {
-  if (list.provider !== 'tmdb') return deps.importListFetcher.fetch(list.provider, list.externalId)
-  const found = await deps.mediaProvider.list(await resolveSourceTarget(deps, 'tmdb'), list.externalId)
-  if (!found) throw new Error('The list was not found. Is it public?')
-  return { title: found.name, entries: found.items.map((item) => ({ type: 'tmdb', ...item })) }
-}
-
-/**
- * Turns entries into TMDB titles. Letterboxd films are looked up once and cached; at most RESOLVE_BUDGET new look-ups run at a time.
- */
-async function resolveEntries(deps: Deps, entries: ImportListEntry[]) {
-  const now = new Date().toISOString()
-  const titles: TmdbTitleRef[] = []
-  const refs = entries.flatMap((entry) => (entry.type === 'tmdb' ? [] : [refOf(entry)]))
-  const cached = await deps.importRefCache.get(refs)
-  const fresh: Array<{ ref: string; mediaKey: string | null }> = []
-  let unmatched = 0
-  let pending = 0
-  let budget = RESOLVE_BUDGET
-  for (const entry of entries) {
-    if (entry.type === 'tmdb') {
-      titles.push({ kind: entry.kind, tmdbId: entry.tmdbId })
-      continue
-    }
-    const ref = refOf(entry)
-    let mediaKey = cached.get(ref)?.mediaKey
-    if (mediaKey === undefined) {
-      if (budget <= 0) {
-        pending += 1
-        continue
-      }
-      budget -= 1
-      let found: TmdbTitleRef | null
-      try {
-        found = await deps.importListFetcher.resolveLetterboxdFilm(entry.slug)
-      } catch {
-        // Looked up again in a later run.
-        pending += 1
-        continue
-      }
-      mediaKey = found ? buildTmdbMediaKey(found.kind, found.tmdbId) : null
-      fresh.push({ ref, mediaKey })
-      cached.set(ref, { mediaKey, resolvedAt: now })
-    }
-    if (!mediaKey) {
-      unmatched += 1
-      continue
-    }
-    const parsed = parseTmdbMediaKey(mediaKey)
-    if (parsed) titles.push(parsed)
-  }
-  if (fresh.length > 0) await deps.importRefCache.put(fresh, now)
-  // Run again only while look-ups make progress, so a site that keeps refusing cannot loop.
-  return { titles, unmatched, pending, more: pending > 0 && fresh.length > 0 }
-}
-
-function refOf(entry: Exclude<ImportListEntry, { type: 'tmdb' }>): string {
-  return `letterboxd:${entry.slug}`
+function actionOf(policy: ImportPolicy): SubscriptionRecord['action'] {
+  return policy === 'request' ? 'request' : 'mark'
 }
 
 const PROVIDER_NAMES: Record<ImportListProvider, string> = {
@@ -258,20 +174,24 @@ function placeholderTitle(ref: ImportListRef): string {
   return `${PROVIDER_NAMES[ref.provider]} ${ref.externalId}`
 }
 
-function toSummary(record: ImportListRecord): ImportListSummary {
+function toSummary(record: SubscriptionRecord): ImportListSummary {
+  const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
+  const result = record.lastResult
   return {
     id: record.id,
-    provider: record.provider,
-    url: record.url,
-    title: record.title,
-    frequency: record.frequency,
-    policy: record.policy,
-    itemCount: record.itemCount,
-    inLibraryCount: record.inLibraryCount,
-    lastSyncedAt: record.lastSyncedAt,
+    provider: parseListKey(record.sourceKey)?.provider ?? 'tmdb',
+    url: record.url ?? '',
+    title: record.title ?? record.sourceKey,
+    frequency: record.frequency ?? 'daily',
+    policy: record.action === 'request' ? 'request' : 'save',
+    itemCount: result?.scanned ?? 0,
+    inLibraryCount: result?.held ?? 0,
+    lastSyncedAt: iso(record.checkedAt),
     lastError: record.lastError,
-    lastResult: record.lastResult,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
+    lastResult: result
+      ? { scanned: result.scanned, added: result.added, requested: result.requested, unmatched: result.unmatched }
+      : null,
+    createdAt: new Date(record.createdAt).toISOString(),
+    updatedAt: new Date(record.updatedAt).toISOString(),
   }
 }

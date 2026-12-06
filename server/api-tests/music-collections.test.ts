@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
 import { albumKey, albumTrackKey, artistKey, PROVIDERS } from '@server/modules/library'
+import { type SubscriptionRecord, subscriptionRecord } from '@server/modules/subscriptions'
 import { listMusicCollections } from '@server/usecases/music-library'
 import type { SongInput } from '@server/usecases/ports'
 import { readSongList } from '@server/usecases/song-lists'
@@ -33,48 +34,78 @@ beforeEach(async () => {
   ])
 })
 
-/** A synced playlist chosen into a list of the member's. */
+/** A synced playlist chosen into a list of the member's: a playlist subscription over the list. */
 async function chosenPlaylist(deps: ReturnType<typeof createDeps>, userId: string, connectorId: string, id: string) {
-  const playlist = await deps.connectorPlaylistsRepo.upsert(connectorId, playlistInput(id), Date.now())
   const list = await deps.songListsRepo.create(userId, id)
-  await deps.connectorPlaylistsRepo.setList(playlist.id, list.id, Date.now())
-  return { playlist, listId: list.id }
+  const playlist = await deps.subscriptionsRepo.create(
+    subscriptionRecord({
+      userId,
+      source: 'playlist',
+      sourceKey: `netease:${id}`,
+      connectorId,
+      listId: list.id,
+      action: 'mark',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    }),
+  )
+  return { playlist: playlist as SubscriptionRecord, listId: list.id }
 }
 
 describe('songs, lists and synced playlists in D1', () => {
-  it('removes stale playlists when the remote account has more than 100 playlists', async () => {
+  it('keeps every playlist the service lists on the connector, more than 100 included', async () => {
     const deps = createDeps(env)
-    for (let index = 0; index < 105; index += 1) {
-      await deps.connectorPlaylistsRepo.upsert(CONNECTOR_ID, playlistInput(`playlist-${index}`), Date.now())
-    }
+    const offered = Array.from({ length: 105 }, (_, index) => playlistInput(`playlist-${index}`))
+    await deps.connectorsRepo.setPlaylists(CONNECTOR_ID, offered)
+    expect((await deps.connectorsRepo.get(USER_ID, CONNECTOR_ID))?.playlists).toHaveLength(105)
 
-    const remoteIds = Array.from({ length: 104 }, (_, index) => `playlist-${index}`)
-    const removed = await deps.connectorPlaylistsRepo.removeMissing(CONNECTOR_ID, remoteIds, Date.now())
-
-    expect(removed.map((item) => item.externalId)).toEqual(['playlist-104'])
-    const remaining = await deps.connectorPlaylistsRepo.listForConnector(CONNECTOR_ID)
-    expect(remaining).toHaveLength(104)
-    expect(remaining.every((item) => item.provider === 'netease' && item.userId === USER_ID)).toBe(true)
+    await deps.connectorsRepo.setPlaylists(CONNECTOR_ID, offered.slice(0, 104))
+    const remaining = (await deps.connectorsRepo.get(USER_ID, CONNECTOR_ID))?.playlists ?? []
+    expect(remaining.map((item) => item.externalId)).not.toContain('playlist-104')
+    expect(remaining).toEqual(offered.slice(0, 104))
   }, 15_000)
 
-  it("keeps a playlist's automatic requests as its own setting [spec: music/playlist-auto-download-matched]", async () => {
+  it("keeps a playlist's automatic requests as its subscription's action [spec: music/playlist-auto-download-matched]", async () => {
     const deps = createDeps(env)
     const { playlist, listId } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'auto-requests')
-    expect(playlist).toMatchObject({ isRequestingSongs: false, requestsCheckedAt: null })
+    expect(playlist).toMatchObject({ action: 'mark', checkedAt: null })
+    // The same playlist is one subscription of the member's.
+    expect(
+      await deps.subscriptionsRepo.create(
+        subscriptionRecord({ userId: USER_ID, source: 'playlist', sourceKey: 'netease:auto-requests' }),
+      ),
+    ).toBeNull()
 
-    expect(await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, true, 1_000)).toMatchObject({
-      isRequestingSongs: true,
+    expect(await deps.subscriptionsRepo.update(playlist.id, { action: 'request' }, 1_000)).toMatchObject({
+      action: 'request',
       listId,
     })
-    await deps.connectorPlaylistsRepo.markRequestsChecked(playlist.id, 2_000)
-    expect(await deps.connectorPlaylistsRepo.findByList(listId)).toMatchObject({ requestsCheckedAt: 2_000 })
-    expect((await deps.connectorPlaylistsRepo.listRequestingSongs()).map((item) => item.id)).toContain(playlist.id)
-    // A sync rewriting the playlist keeps the setting and the choice.
-    await deps.connectorPlaylistsRepo.upsert(CONNECTOR_ID, playlistInput('auto-requests'), 3_000)
-    expect(await deps.connectorPlaylistsRepo.get(playlist.id)).toMatchObject({ isRequestingSongs: true, listId })
+    await deps.subscriptionsRepo.recordCheck(playlist.id, { added: 0, checkedAt: 2_000, nextCheckAt: null })
+    expect(await deps.subscriptionsRepo.findByList(listId)).toMatchObject({ checkedAt: 2_000, action: 'request' })
+    const requesting = async () =>
+      (await deps.subscriptionsRepo.listLive('playlist', 500))
+        .filter((item) => item.action === 'request')
+        .map((item) => item.id)
+    expect(await requesting()).toContain(playlist.id)
 
-    await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, 4_000)
-    expect((await deps.connectorPlaylistsRepo.listRequestingSongs()).map((item) => item.id)).not.toContain(playlist.id)
+    await deps.subscriptionsRepo.update(playlist.id, { action: 'mark' }, 4_000)
+    expect(await requesting()).not.toContain(playlist.id)
+  })
+
+  it('keeps the songs a playlist subscription has handled, once each, until it ends', async () => {
+    const deps = createDeps(env)
+    const { playlist } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'handled')
+    const ids = await deps.songsRepo.record([songInput('h-1'), songInput('h-2')])
+    await deps.subscriptionsRepo.recordItems(
+      playlist.id,
+      ids.map((itemId) => ({ itemId, state: 'seen' as const })),
+      1_000,
+    )
+    await deps.subscriptionsRepo.recordItems(playlist.id, [{ itemId: ids[0] as string, state: 'requested' }], 2_000)
+    const handled = await deps.subscriptionsRepo.items(playlist.id)
+    expect(handled.get(ids[0] as string)).toMatchObject({ state: 'requested', firstSeenAt: 1_000 })
+    await deps.subscriptionsRepo.forgetItemsExcept(playlist.id, [ids[0] as string])
+    expect([...(await deps.subscriptionsRepo.items(playlist.id)).keys()]).toEqual([ids[0]])
   })
 
   it('replaces a playlist of more than 25 songs, and adds or removes one song as one entry', async () => {
@@ -212,6 +243,7 @@ describe('songs, lists and synced playlists in D1', () => {
 
 function playlistInput(externalId: string) {
   return {
+    id: crypto.randomUUID(),
     externalId,
     title: externalId,
     description: null,

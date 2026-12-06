@@ -27,6 +27,7 @@ export {
   albumKey,
   albumTrackKey,
   artistKey,
+  authorKey,
   BOOK_ITEM_PROVIDERS,
   bookKey,
   bookOfExternalId,

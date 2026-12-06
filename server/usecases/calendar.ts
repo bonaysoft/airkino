@@ -24,13 +24,13 @@ export async function listCalendarEntries(
 ): Promise<CalendarEntry[]> {
   const [marked, following] = await Promise.all([
     deps.memberStateRepo.listMarked(userId, { types: ['Movie', 'Series'], status: 'all' }, null),
-    deps.subscriptionsRepo.listForUser(userId, 'series'),
+    deps.subscriptionsRepo.listForUser(userId, ['series']),
   ])
   const movieItemIds = marked.rows.filter((row) => row.type === 'Movie').map((row) => row.itemId)
   const seriesItemIds = new Set(marked.rows.filter((row) => row.type === 'Series').map((row) => row.itemId))
   const followed = new Set<string>()
   for (const follow of following.slice(0, MAX_FOLLOWED_SERIES)) {
-    const title = parseTmdbMediaKey(follow.subjectKey)
+    const title = parseTmdbMediaKey(follow.sourceKey)
     if (title?.kind !== 'tv' || follow.endedAt !== null) continue
     const itemId = await deps.libraryCatalog.find(seriesKey(title.tmdbId))
     if (!itemId) continue

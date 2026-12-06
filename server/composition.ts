@@ -14,11 +14,6 @@ import { doubanLibraryImporter } from './adapters/providers/douban'
 import { createImportListFetcher } from './adapters/providers/import-lists'
 import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTraktGateway } from './adapters/providers/trakt'
-import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
-import { createConnectorPlaylistsRepo } from './adapters/repos/connector-playlists'
-import { createConnectorsRepo } from './adapters/repos/connectors'
-import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
-import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
@@ -34,6 +29,7 @@ import { type JobMessage, resolveRuntime } from './modules/platform'
 import { createPlatform, createSiteSettingsRepo } from './modules/platform/wiring'
 import { createRequests } from './modules/requests/wiring'
 import { createStorage } from './modules/storage/wiring'
+import { createSubscriptions } from './modules/subscriptions/wiring'
 import { type TraceContext, traceCarrier } from './observability/trace'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
@@ -103,9 +99,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     },
     downloadSourceContent: downloadSourceContentGateway,
     defer,
-    connectorsRepo: createConnectorsRepo(db),
-    connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
-    connectorPlaylistsRepo: createConnectorPlaylistsRepo(db),
     downloadsRepo: withLiveDownloads(acquisition.downloadsRepo, live),
     requestsRepo: withLiveRequests(requestsRepo, live),
     requestFulfilmentQueue: {
@@ -136,11 +129,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     ...createStorage(db, secretSealer),
     zpanOAuth: createZpanOAuth(),
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
-    subscriptionsRepo: createSubscriptionsRepo(db),
+    ...createSubscriptions(db),
     libraryImporters: { douban: doubanLibraryImporter },
-    importItemsRepo: createImportItemsRepo(db),
-    importListsRepo: createImportListsRepo(db),
-    importRefCache: createImportRefCache(db),
     importListFetcher: createImportListFetcher(),
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,
     musicPlatforms: createMusicPlatformRegistry(),

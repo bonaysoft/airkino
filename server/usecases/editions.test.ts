@@ -104,7 +104,7 @@ function setup(
       listChannels: async () => [{ id: 'tg', label: 'Telegram' }],
       saveChannel: vi.fn(),
     },
-    importListsRepo: { listAll: async () => [] as Array<{ title: string }> },
+    subscriptionsRepo: { listLive: async () => [] as Array<{ title: string }> },
     hostedUsageRepo: {
       get: async (period: string) => usage.get(period) ?? { period, downloadedBytes: 0, uploadedBytes: 0 },
       add: vi.fn(async (period: string, input: { downloadedBytes: number; uploadedBytes: number }) => {
@@ -163,7 +163,10 @@ describe('Community limits [spec: editions/community-limit]', () => {
     const create = vi.fn()
     const withList = {
       ...deps,
-      importListsRepo: { listAll: async () => [{ title: 'Letterboxd · 2020s' }], create },
+      subscriptionsRepo: {
+        listLive: async () => [{ title: 'Letterboxd · 2020s', sourceKey: 'letterboxd:dave/x' }],
+        create,
+      },
     } as unknown as Deps
     await expect(
       addImportList(withList, 'mum', {

@@ -1,54 +1,45 @@
 import type { Env } from '@server/env'
 import {
-  memoryConnectorPlaylists,
-  memorySongAvailability,
-  memorySongLists,
-  memorySongs,
-} from '@server/test-support/memory-music'
-import { describe, expect, it } from 'vitest'
+  connectorRecord,
+  createMemoryConnectorsRepo,
+  createMemorySubscriptionsRepo,
+  subscriptionRecord,
+} from '@server/modules/subscriptions'
+import { memorySongAvailability, memorySongLists, memorySongs } from '@server/test-support/memory-music'
+import { describe, expect, it, vi } from 'vitest'
 import { syncConnector } from './connectors'
 import type { Deps } from './deps'
-import type { ConnectorRecord, MusicPlatform } from './ports'
+import type { MusicPlatform } from './ports'
+import { checkSubscription } from './subscription-check'
+
+vi.mock('./subscription-check', () => ({ checkSubscription: vi.fn(async () => undefined) }))
 
 describe('music connector contract', () => {
   it('synchronizes a second provider through the registry without provider-specific branches', async () => {
     const secret = 'fake-provider-secret-at-least-32-characters'
-    const connector: ConnectorRecord = {
+    const connector = connectorRecord({
       id: 'connector-fake',
       userId: 'user-1',
       kind: 'fake-music',
       externalAccountId: 'account-1',
       displayName: 'Fake Music',
-      avatarUrl: null,
-      settings: {},
-      credentialsEncrypted: null,
-      status: 'connected',
-      enabled: true,
-      lastSyncedAt: null,
-      lastError: null,
-      lastResult: null,
-      createdAt: '2026-07-21T00:00:00.000Z',
-      updatedAt: '2026-07-21T00:00:00.000Z',
-    }
+    })
+    const connectors = createMemoryConnectorsRepo([connector])
+    const subscriptions = createMemorySubscriptionsRepo()
     const songs = memorySongs()
     const lists = memorySongLists(songs)
-    const playlists = memoryConnectorPlaylists({ 'connector-fake': { userId: 'user-1', kind: 'fake-music' } })
     // The member chose the playlist before: it syncs into a list of theirs.
-    const chosen = await playlists.repo.upsert(
-      'connector-fake',
-      {
-        externalId: 'playlist-1',
-        title: 'Playlist',
-        description: null,
-        coverUrl: null,
-        ownerName: null,
-        trackCount: 0,
-        remoteUpdatedAt: null,
-      },
-      1,
-    )
     const list = await lists.repo.create('user-1', 'Playlist')
-    await playlists.repo.setList(chosen.id, list.id, 1)
+    const chosen = await subscriptions.subscribe(
+      subscriptionRecord({
+        userId: 'user-1',
+        source: 'playlist',
+        sourceKey: 'fake-music:playlist-1',
+        connectorId: 'connector-fake',
+        listId: list.id,
+        title: 'Playlist',
+      }),
+    )
     const platform = {
       id: 'fake-music',
       capabilities: ['profiles', 'download'],
@@ -94,14 +85,11 @@ describe('music connector contract', () => {
       },
     } as never as MusicPlatform
     const deps = {
-      connectorsRepo: {
-        get: async () => connector,
-        markSynced: async () => undefined,
-      },
+      connectorsRepo: connectors,
+      subscriptionsRepo: subscriptions,
       musicPlatforms: new Map([['fake-music', platform]]),
       songsRepo: songs.repo,
       songListsRepo: lists.repo,
-      connectorPlaylistsRepo: playlists.repo,
       songAvailabilityRepo: memorySongAvailability().repo,
       // No music source is set up: the sync checks no availability.
       musicSourcesRepo: { findByPlatform: async () => null },
@@ -113,5 +101,10 @@ describe('music connector contract', () => {
     expect((await lists.repo.entries(list.id)).map((entry) => [entry.song.provider, entry.song.externalId])).toEqual([
       ['fake-music', 'track-1'],
     ])
+    // The service's playlists are offered on the connector, and the chosen one is checked once its songs are in.
+    expect((await connectors.get('user-1', connector.id))?.playlists.map((playlist) => playlist.trackCount)).toEqual([
+      1,
+    ])
+    expect(checkSubscription).toHaveBeenCalledWith(deps, expect.anything(), expect.objectContaining({ id: chosen.id }))
   })
 })

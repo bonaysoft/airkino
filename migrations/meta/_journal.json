@@ -841,6 +841,27 @@
       "when": 1796554172451,
       "tag": "20261206104932_item_cards_on_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "6",
+      "when": 1796556259980,
+      "tag": "20261206112419_clear_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "6",
+      "when": 1796556273879,
+      "tag": "20261206112433_drop_subscriptions_before_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "6",
+      "when": 1796556278145,
+      "tag": "20261206112438_subscriptions_over_catalog",
+      "breakpoints": true
     }
   ]
 }

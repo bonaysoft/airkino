@@ -156,9 +156,10 @@ describe('imports', () => {
       ['Second Film', 9302],
       ['Third Film', 9303],
     ])
-    const searches: string[] = []
+    // Each batch AirMeta is asked, as the Douban subjects it maps to TMDB.
+    const matches: string[][] = []
     let busy = true
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input)
       if (url.hostname === 'movie.douban.com') {
         const items =
@@ -175,14 +176,17 @@ describe('imports', () => {
           return json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
         }
         if (url.pathname.includes('/genre/')) return json({ genres: [] })
-        if (url.pathname === '/v1/tmdb/search/multi') {
-          const title = url.searchParams.get('query') ?? ''
-          searches.push(title)
-          if (title === 'Second Film' && busy) {
-            return new Response(null, { status: 429, headers: { 'Retry-After': '45' } })
-          }
-          const id = films.get(title)
-          return json({ results: id ? [{ id, title, media_type: 'movie' }] : [] })
+        if (url.pathname === '/v1/batch') {
+          const { requests } = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
+          const subjects = requests.map(({ path }) => /^\/v1\/ids\/douban\/film\/(\d+)$/.exec(path)?.[1] ?? path)
+          matches.push(subjects)
+          if (busy) return new Response(null, { status: 429, headers: { 'Retry-After': '45' } })
+          return json({
+            responses: subjects.map((subject) => ({
+              status: 200,
+              body: { tmdb: { kind: 'movie', id: Number(subject) } },
+            })),
+          })
         }
         // Saving a title names its item: the film as TMDB has it.
         const film = /^\/v1\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
@@ -207,13 +211,15 @@ describe('imports', () => {
     const { id } = (await queued.json()) as { id: string }
     const readJob = async () => (await api(`/api/connector-sync-jobs/${id}`, member)).json()
 
+    const subjects = ['9301', '9302', '9303']
     expect(await drain('connector_sync')).toBe(1)
-    expect(searches).toEqual(['First Film', 'Second Film'])
+    expect(matches).toEqual([subjects])
     expect(await readJob()).toMatchObject({ status: 'queued', error: null })
     expect((await libraryStates(member)).size).toBe(0)
 
+    // While AirMeta's Retry-After holds, the job waits without asking it again.
     expect(await drain('connector_sync')).toBe(1)
-    expect(searches).toEqual(['First Film', 'Second Film'])
+    expect(matches).toEqual([subjects])
     expect(await readJob()).toMatchObject({ status: 'queued' })
 
     busy = false
@@ -223,7 +229,7 @@ describe('imports', () => {
     } finally {
       clock.mockRestore()
     }
-    expect(searches).toEqual(['First Film', 'Second Film', 'Second Film', 'Third Film'])
+    expect(matches).toEqual([subjects, subjects])
     expect(await readJob()).toMatchObject({ status: 'completed', result: { saved: 3, unmatched: 0 } })
     expect([...(await libraryStates(member)).keys()].sort()).toEqual([
       'tmdb:movie:9301',

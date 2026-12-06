@@ -20,12 +20,9 @@ export function getMusicCollection(deps: Deps, userId: string, id: string): Prom
 export async function removeMusicCollection(deps: Deps, userId: string, id: string): Promise<boolean> {
   const list = await deps.songListsRepo.get(userId, id)
   if (!list) return false
-  const playlist = await deps.connectorPlaylistsRepo.findByList(id)
-  const now = Date.now()
-  if (playlist) {
-    await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, now)
-    await deps.connectorPlaylistsRepo.setList(playlist.id, null, now)
-  }
+  // A synced playlist's subscription goes with its list: it stops syncing and requesting.
+  const playlist = await deps.subscriptionsRepo.findByList(id)
+  if (playlist) await deps.subscriptionsRepo.remove(playlist.id)
   await deps.songListsRepo.delete(id)
   return true
 }
