@@ -1,5 +1,6 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { authorKey, createMemoryLibraryCatalog } from '@server/modules/library'
+import { authorKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import type { MediaSeasonSummary } from '@shared/types/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import { createMemorySubscriptionsRepo } from '../testing'

@@ -4,15 +4,8 @@ import { createDeps } from '@server/composition'
 import { jobHandlers } from '@server/job-handlers'
 import { refileUnfiledUploads } from '@server/modules/acquisition'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
-import {
-  albumKey,
-  albumTrackKey,
-  artistKey,
-  bookKey,
-  type CatalogKey,
-  movieKey,
-  searchSubtitles,
-} from '@server/modules/library'
+import { albumKey, artistKey, bookKey, type CatalogKey, movieKey, searchSubtitles } from '@server/modules/library'
+import { albumTrackKey } from '@server/modules/library/domain/item-keys'
 import { runJob } from '@server/modules/platform'
 import { reconcileCollections } from '@server/modules/shelf'
 import worker from '@server/worker'

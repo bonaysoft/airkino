@@ -1,4 +1,4 @@
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types/metadata'
 import { expect, it, vi } from 'vitest'

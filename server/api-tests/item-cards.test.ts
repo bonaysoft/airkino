@@ -4,7 +4,7 @@
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
 import { listUnneededWorks, movieKey, seriesKey } from '@server/modules/library'
-import { subscriptionRecord } from '@server/modules/subscriptions'
+import { subscriptionRecord } from '@server/modules/subscriptions/testing'
 import { sweepUnneededWorks } from '@server/modules/views'
 import { describe, expect, it } from 'vitest'
 import { fileVideo, markTitle, testLibrary } from './library-fixtures'

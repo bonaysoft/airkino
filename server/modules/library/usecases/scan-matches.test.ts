@@ -1,5 +1,5 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { testMediaKinds } from '@server/test-support/media-kinds'

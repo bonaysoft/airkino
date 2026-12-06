@@ -1,6 +1,6 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { createMemoryUserSettings } from '@server/modules/identity'
-import { createMemoryLibraryCatalog } from '@server/modules/library'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { plainlyRequested } from '@server/test-support/requested-items'
 import { describe, expect, it, vi } from 'vitest'

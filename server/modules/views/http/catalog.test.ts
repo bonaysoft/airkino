@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import { normalizeProblemMiddleware, requestBoundaryMiddleware } from '@server/kernel/protocol'
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { bookWork } from '@server/test-support/composed-books'

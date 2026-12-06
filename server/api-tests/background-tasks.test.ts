@@ -1,7 +1,8 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'
-import { createMemoryJobQueue, type JobHandlers, type JobMessage } from '@server/modules/platform'
+import type { JobHandlers, JobMessage } from '@server/modules/platform'
+import { createMemoryJobQueue } from '@server/modules/platform/testing'
 import {
   backgroundTaskHandler,
   listBackgroundTasks,

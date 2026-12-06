@@ -3,7 +3,8 @@ import { createDeps } from '@server/composition'
 import { createDb } from '@server/db/client'
 import { createDownloadersRepo, createIndexersRepo } from '@server/modules/acquisition/wiring'
 import { createMetadataSourcesRepos } from '@server/modules/metadata/wiring'
-import { enqueueJob, latestJob, plainSealer, recoverJobs } from '@server/modules/platform'
+import { enqueueJob, latestJob, recoverJobs } from '@server/modules/platform'
+import { plainSealer } from '@server/modules/platform/testing'
 import { createJobsRepo } from '@server/modules/platform/wiring'
 import {
   ConnectorNotFoundError,

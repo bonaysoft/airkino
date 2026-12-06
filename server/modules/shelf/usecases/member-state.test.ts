@@ -1,4 +1,4 @@
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { type CatalogKey, movieKey } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { memoryItemCards } from '@server/test-support/item-cards'

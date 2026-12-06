@@ -1,22 +1,20 @@
 import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
-import type { FailureStreak, FailureStreaks } from '@server/modules/acquisition'
+import type { FailureStreaks } from '@server/modules/acquisition'
+import type { FailureStreak } from '@server/modules/acquisition/../../kernel/health'
+import { deliverDueNotifications, deliverNotification, notify } from '@server/modules/notifications'
+import { NEW_EPISODE_WINDOW_MS, NotificationConfigError } from '@server/modules/notifications/domain/notifications'
 import type {
   NotificationChannelRecord,
   NotificationDeliveryRecord,
   NotificationsRepo,
-} from '@server/modules/notifications'
+} from '@server/modules/notifications/ports'
 import {
   createNotificationChannel,
   deleteMemberNotifications,
   deleteNotificationChannel,
-  deliverDueNotifications,
-  deliverNotification,
   getMemberNotifications,
   getNotificationRoutes,
   listNotificationChannels,
-  NEW_EPISODE_WINDOW_MS,
-  NotificationConfigError,
-  notify,
   revealMemberWebhookSecret,
   revealNotificationWebhookSecret,
   setMemberNotifications,
@@ -24,7 +22,7 @@ import {
   testMemberNotifications,
   testNotificationChannel,
   updateNotificationChannel,
-} from '@server/modules/notifications'
+} from '@server/modules/notifications/usecases/notifications'
 import { proSiteSettings } from '@server/test-support/site-settings'
 import type { MemberNotificationEvent } from '@shared/types/notifications'
 import { describe, expect, it, vi } from 'vitest'

@@ -279,3 +279,11 @@ export interface StorageDeps {
   leases: Leases
   siteSettings: SiteSettings
 }
+
+/** What the storage module gives the rest of the server. */
+export interface Storage {
+  storagesRepo: StoragesRepo
+  storageGateways: Partial<Record<StorageKind, StorageGateway>>
+  storedFileProxy: StoredFileProxy
+  storedFileAccessCache: StoredFileAccessCache
+}

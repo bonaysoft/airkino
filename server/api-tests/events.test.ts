@@ -1,14 +1,7 @@
 import { env } from 'cloudflare:test'
 import { createDb } from '@server/db/client'
-import {
-  createEvents,
-  createMemoryJobQueue,
-  defineEvent,
-  eventDeliveryHandler,
-  type JobHandlers,
-  on,
-  runJob,
-} from '@server/modules/platform'
+import { createEvents, defineEvent, eventDeliveryHandler, type JobHandlers, on, runJob } from '@server/modules/platform'
+import { createMemoryJobQueue } from '@server/modules/platform/testing'
 import { createJobsRepo, createLeasesRepo } from '@server/modules/platform/wiring'
 import { describe, expect, it, vi } from 'vitest'
 

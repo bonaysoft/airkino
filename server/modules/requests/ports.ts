@@ -192,3 +192,8 @@ export interface RequestsRepo {
   keptItems(itemIds: readonly string[]): Promise<Set<string>>
   withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
 }
+
+/** What the requests module gives the rest of the server. */
+export interface Requests {
+  requestsRepo: RequestsRepo
+}

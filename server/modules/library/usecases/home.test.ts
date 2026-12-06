@@ -1,4 +1,4 @@
-import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { describe, expect, it, vi } from 'vitest'

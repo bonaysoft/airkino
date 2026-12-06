@@ -3,7 +3,7 @@ import { createDb } from '@server/db/client'
 import { createFailureStreaks } from '@server/db/failure-streaks'
 import { indexers } from '@server/db/schema'
 import { createMetadataSourcesRepos } from '@server/modules/metadata/wiring'
-import { createSecretSealer } from '@server/modules/platform'
+import { createSecretSealer } from '@server/modules/platform/usecases/secret-sealer'
 import { describe, expect, it } from 'vitest'
 
 const SECRET = 'metadata-sources-test-secret-0123456789abcdef'

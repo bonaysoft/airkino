@@ -280,3 +280,10 @@ export interface TraktGateway {
   account(accessToken: string): Promise<{ username: string; name: string; avatarUrl: string | null }>
   library(accessToken: string): Promise<TraktLibrary>
 }
+
+/** What the subscriptions module gives the rest of the server. */
+export interface Subscriptions {
+  subscriptionsRepo: SubscriptionsRepo
+  connectorsRepo: ConnectorsRepo
+  connectorLoginAttemptsRepo: ConnectorLoginAttemptsRepo
+}

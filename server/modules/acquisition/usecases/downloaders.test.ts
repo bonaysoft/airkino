@@ -1,6 +1,6 @@
 import { StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
-import { createMemoryLeases } from '@server/modules/platform'
+import { createMemoryLeases } from '@server/modules/platform/testing'
 import type { CreateDownloadInput } from '@shared/types/acquisition'
 import { describe, expect, it, vi } from 'vitest'
 import {

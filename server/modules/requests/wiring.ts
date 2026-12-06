@@ -2,7 +2,7 @@
 // file: it loads drizzle and the schema, which `index.ts` must not.
 import type { createDb } from '@server/db/client'
 import type { LiveEventsGateway } from '@server/modules/platform'
-import type { RequestItems, Requests } from './index'
+import type { RequestItems, Requests } from './ports'
 import { createRequestRows } from './repos/requests'
 import { withLiveRequests } from './usecases/live-events'
 import { createRequestsRepo } from './usecases/requests-repo'

@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import { DownloadNotTerminalError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import type { DomainEvent } from '@server/modules/platform'
+import type { DomainEvent } from '@server/modules/platform/ports'
 import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { describe, expect, it, vi } from 'vitest'
 import type { DownloadRecord } from '../domain/download'

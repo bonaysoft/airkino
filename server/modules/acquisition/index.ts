@@ -5,6 +5,8 @@
 // `download.failed` (ADR 0025); the requests, which use it, check a request before they start a
 // download for it and pass the member it is for.
 
+export type { DownloadStatus } from '../../../shared/downloads'
+export type { FailureStreaks } from '../../kernel/health'
 export {
   availabilityState,
   compareFileQuality,
@@ -17,11 +19,10 @@ export {
   type TorrentFile,
   type Viewer,
 } from './domain/availability'
-export { type NewDownloadInput, newDownloadRecord } from './domain/download'
+export type { DownloadRecord } from './domain/download'
 export type { StreamFile, StreamLayout } from './domain/download-stream'
 export { credentialsSecret, respondWithStream, streamError, viewer } from './http/download-streams'
 export { createdDownload, downloadProblem, publicDownloadError } from './http/downloads'
-export type { AcquisitionEnv } from './http/env'
 export {
   downloaderRoutes,
   downloadRoutes,
@@ -35,17 +36,32 @@ export {
   streamPieceRoutes,
   torrentRoutes,
 } from './http/routes'
-export * from './ports'
+export {
+  type AgentTaskAssignment,
+  type ConnectorAuthContinueInput,
+  type ConnectorAuthStartInput,
+  type ConnectorAuthTransition,
+  type DownloadActor,
+  type DownloaderHubStatus,
+  type DownloaderNodePresence,
+  type FulfilmentSearchOutcome,
+  type ImportedMusicRelease,
+  type ImportedMusicTrack,
+  IndexerNotConfiguredError,
+  IndexerSearchError,
+  type MusicPlatform,
+  type MusicPlatformSession,
+  RequestRefusedDownloadError,
+  type SongAvailability,
+  type SongAvailabilityRepo,
+  type StreamPieceWait,
+  type StreamPieceWaitResult,
+  type TaskRequests,
+  type WantedSong,
+} from './ports'
 export { claimHostedTask, requeueNodeDownloads } from './usecases/agent-dispatch'
 export type { Deps as AcquisitionDeps } from './usecases/deps'
-export {
-  type ArchivedDownloadFile,
-  downloadArchived,
-  downloadArchivedOf,
-  downloadCompleted,
-  downloadFailed,
-  downloadFailedOf,
-} from './usecases/download-events'
+export { downloadArchived, downloadCompleted, downloadFailed, downloadFailedOf } from './usecases/download-events'
 export { resolveTorrentResourceRef } from './usecases/download-resource-ref'
 export { rerouteQueuedDownloads } from './usecases/download-routing'
 export {
@@ -57,13 +73,7 @@ export {
   type StreamTiming,
   startStreamingDownload,
 } from './usecases/download-streams'
-export {
-  countedDownloadNodes,
-  createDownloader,
-  followLicense,
-  ManagedDownloaderError,
-  recordNodePresence,
-} from './usecases/downloaders'
+export { countedDownloadNodes, followLicense, ManagedDownloaderError, recordNodePresence } from './usecases/downloaders'
 export {
   cancelDownload,
   cancelLongPausedDownloads,
@@ -77,17 +87,11 @@ export {
   suspendDownload,
 } from './usecases/downloads'
 export { meterHostedTraffic } from './usecases/hosted-usage'
-export {
-  countedIndexers,
-  createIndexer,
-  listIndexerActivity,
-  probeEnabledIndexers,
-  searchIndexersInPriority,
-  updateIndexer,
-} from './usecases/indexers'
-export * from './usecases/kinds'
-export { LocalDownloadUnavailableError } from './usecases/local-downloads'
-export { MusicDownloadError, resolveMusicTrackDownload, startSourceSongDownload } from './usecases/music-downloads'
+export { countedIndexers, probeEnabledIndexers, searchIndexersInPriority } from './usecases/indexers'
+export { createBookAcquisitionKind } from './usecases/kinds/book'
+export type { AcquisitionKind, AcquisitionKindDeps, SearchPlan, TitleCardRead } from './usecases/kinds/kind'
+export { createMusicAcquisitionKind } from './usecases/kinds/music'
+export { createVideoAcquisitionKind, type VideoAcquisitionKind } from './usecases/kinds/video'
 export {
   getMusicPlatform,
   musicPlatformCanDownload,
@@ -99,7 +103,6 @@ export {
   saveSignedInMusicSource,
   toMusicSourceSummary,
 } from './usecases/music-sources'
-export { getNodeTask, listNodeTasks, type NodeTaskQuery } from './usecases/node-tasks'
+export { getNodeTask, listNodeTasks } from './usecases/node-tasks'
 export { startSongFromSources } from './usecases/song-sources'
 export { refileUnfiledUploads } from './usecases/unfiled-uploads'
-export type { VideoSearchPlan, VideoWanted } from './usecases/video-release-search'
