@@ -1,6 +1,6 @@
+import type { ComposedMusicSearch, MetadataReadOptions } from '@server/modules/metadata'
+import { resolveMusicTargets } from '@server/modules/metadata'
 import type { Deps } from './deps'
-import { resolveMusicTargets } from './media-sources'
-import type { ComposedMusicSearch, MetadataReadOptions } from './ports'
 
 export function musicSearch(deps: Deps, options?: MetadataReadOptions, limit?: number): ComposedMusicSearch {
   if (deps.composedMusicSearch) {

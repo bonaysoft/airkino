@@ -1,7 +1,8 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { StaleWriteError } from '@server/kernel/errors'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { StaleWriteError, type StorageRecord, type ZpanOAuth } from './ports'
+import type { StorageRecord, ZpanOAuth } from './ports'
 import {
   checkStorageHealth,
   createStorage,

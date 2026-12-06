@@ -1,6 +1,6 @@
+import { resolveSourceTarget } from '@server/modules/metadata'
 import type { SignInBackdrop } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
 
 const BACKDROP_COUNT = 4
 const WATCH_REGION = 'US'

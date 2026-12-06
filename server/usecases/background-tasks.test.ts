@@ -1,4 +1,5 @@
 import { MetadataBusyError } from '@server/kernel/errors'
+import { holdMetadataCooldown, metadataCooldownGate } from '@server/modules/metadata'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { continueTrace } from '@server/observability/trace'
 import type { BackgroundTaskRun } from '@shared/background-tasks'
@@ -10,7 +11,6 @@ import {
   runCronTasks,
   runManualTask,
 } from './background-tasks'
-import { holdMetadataCooldown, metadataCooldownGate } from './metadata-cooldown'
 import type { BackgroundTasksRepo } from './ports'
 
 // AirMeta is not cooling down.

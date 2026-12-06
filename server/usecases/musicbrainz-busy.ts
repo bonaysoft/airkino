@@ -1,4 +1,4 @@
-import { MusicProviderError } from './ports'
+import { MusicProviderError } from '@server/modules/metadata'
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 

@@ -7,6 +7,7 @@ import {
   ResourceConflictError,
   ResourceNotFoundError,
   ResourceUnavailableError,
+  StaleWriteError,
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
@@ -19,13 +20,7 @@ import { releaseDownloadStream } from './download-streams'
 import { getMediaDetails } from './media'
 import { indexCompletedUpload } from './media-files'
 import { albumArchiveFolder, isAlbumKey, musicTrackAlbumKey } from './music-files'
-import {
-  type DownloadRecord,
-  type DownloadUploadPartRecord,
-  type DownloadUploadRecord,
-  StaleWriteError,
-  type StorageGateway,
-} from './ports'
+import type { DownloadRecord, DownloadUploadPartRecord, DownloadUploadRecord, StorageGateway } from './ports'
 import { scheduleUpgradeSearch } from './request-fulfilment'
 import { settleRequestForDownload } from './requests'
 import { resolveStorageConfig } from './storages'

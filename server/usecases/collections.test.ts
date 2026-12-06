@@ -1,11 +1,12 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import type { TmdbCollection } from '@server/modules/metadata'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCollection, getTmdbCollection, listCollections, reconcileCollections } from './collections'
 import type { Deps } from './deps'
-import type { CatalogEntry, CollectionRecord, TmdbCollection } from './ports'
+import type { CatalogEntry, CollectionRecord } from './ports'
 
 afterEach(() => vi.useRealTimers())
 

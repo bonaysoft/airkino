@@ -1,11 +1,9 @@
 import { MetadataBusyError } from '@server/kernel/errors'
+import { enabledAddons, MusicProviderError, resolveMusicLanguage, resolveMusicTargets } from '@server/modules/metadata'
 import { parseMusicBrainzArtistKey } from '@shared/media-key'
 import { artistReleaseKind } from '@shared/music-releases'
 import type { MusicArtistDetails, MusicArtistRelease } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveMusicLanguage, resolveMusicTargets } from './media-sources'
-import { enabledAddons } from './metadata-addon-state'
-import { MusicProviderError } from './ports'
 
 export async function getMusicArtistPage(deps: Deps, mediaKey: string, userId?: string): Promise<MusicArtistDetails> {
   const mbid = parseMusicBrainzArtistKey(mediaKey)

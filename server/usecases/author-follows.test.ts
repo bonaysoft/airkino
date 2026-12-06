@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
 
-vi.mock('./metadata-addon-state', () => ({
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
   addonSources: async (deps: { douban: boolean }) => (deps.douban ? { doubanbook: 'https://douban.test' } : null),
 }))
 type DoubanBookHit = {

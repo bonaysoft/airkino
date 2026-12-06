@@ -3,6 +3,7 @@ import { type Indexer, indexerPreferences, indexers } from '@server/db/schema'
 import type { ConnectorHealthPatch, IndexerRecord, IndexersRepo } from '@server/usecases/ports'
 import { INDEXER_MEDIA_KINDS, type IndexerInput, type IndexerMediaKind } from '@shared/types'
 import { and, eq, isNull, lt, or } from 'drizzle-orm'
+import { createFailureStreaks } from './failure-streaks'
 
 type Db = ReturnType<typeof createDb>
 
@@ -26,6 +27,7 @@ export function createIndexersRepo(db: Db): IndexersRepo {
   }
 
   return {
+    ...createFailureStreaks(db, indexers),
     async list() {
       return sorted((await selectIndexers()).map(({ indexer, preferences }) => toRecord(indexer, preferences)))
     },
@@ -50,6 +52,8 @@ export function createIndexersRepo(db: Db): IndexersRepo {
         healthStatus: 'unknown',
         healthMessage: null,
         healthCheckedAt: null,
+        failedCheckCount: 0,
+        isFailureAlerted: false,
         createdAt: now,
         updatedAt: now,
       }

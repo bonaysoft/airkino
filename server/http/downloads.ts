@@ -5,6 +5,7 @@ import {
   ResourceConflictError,
   ResourceNotFoundError,
   ResourceUpstreamError,
+  StaleWriteError,
 } from '@server/kernel/errors'
 import { isAdministrator, problem } from '@server/kernel/http'
 import { InvalidDownloadResourceRefError } from '@server/security/download-resource-ref'
@@ -24,7 +25,6 @@ import {
 import { localDownloadSecret, prepareLocalDownload } from '@server/usecases/local-downloads'
 import { MusicDownloadError } from '@server/usecases/music-downloads'
 import type { DownloadRecord } from '@server/usecases/ports'
-import { StaleWriteError } from '@server/usecases/ports'
 import { RequestForbiddenError, RequestSeasonMismatchError, RequestStateConflictError } from '@server/usecases/requests'
 import { listTitleSummaries, summaryValue } from '@server/usecases/title-summaries'
 import { parseTmdbMediaKey } from '@shared/media-key'

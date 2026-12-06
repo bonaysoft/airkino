@@ -14,7 +14,6 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { pageRepresentation } from './protocol'
-import { credentialsSecret } from './storages'
 
 const chinese = z.enum(['zh-Hans', 'zh-Hant'])
 const nonEmpty = <T extends z.ZodRawShape>(shape: T) =>
@@ -90,9 +89,7 @@ export function registerSubtitleRoutes(routes: Hono<AppEnv>) {
     async (c) => {
       const unsupported = requireMergePatch(c)
       if (unsupported) return unsupported
-      return c.json(
-        await updateSubtitleSource(c.get('deps'), credentialsSecret(c), c.req.valid('param').id, c.req.valid('json')),
-      )
+      return c.json(await updateSubtitleSource(c.get('deps'), c.req.valid('param').id, c.req.valid('json')))
     },
   )
 

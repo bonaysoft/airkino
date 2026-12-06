@@ -8,7 +8,8 @@ import {
   mediaFiles,
   seriesAiringStatus,
 } from '@server/db/schema'
-import type { MediaServerCatalog, SourceTarget } from '@server/usecases/ports'
+import type { SourceTarget } from '@server/modules/metadata'
+import type { MediaServerCatalog } from '@server/usecases/ports'
 import type { StorageScanCollectionType } from '@shared/types'
 import {
   classifyFile,

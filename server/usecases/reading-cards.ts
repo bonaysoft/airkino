@@ -1,7 +1,7 @@
+import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import type { BookDetails, ReadingCard, ReadingPreview } from '@shared/types'
 import { getBook } from './books'
 import type { Deps } from './deps'
-import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import type { LibraryRecord, ReadingCardRecord } from './ports'
 

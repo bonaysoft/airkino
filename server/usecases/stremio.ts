@@ -16,8 +16,9 @@ import {
 } from '@server/domain/stremio'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
-import { ResourceConflictError } from '@server/kernel/errors'
+import { ResourceConflictError, StaleWriteError } from '@server/kernel/errors'
 import { type AppTokenRecord, hashSecret } from '@server/modules/identity'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import {
   deriveStremioToken,
   issueStremioTicket,
@@ -40,8 +41,7 @@ import {
 } from './download-streams'
 import { resumeDownload, suspendDownload } from './downloads'
 import { searchIndexersInPriority } from './indexers'
-import { resolveSourceTarget } from './media-sources'
-import { type DownloadRecord, type DownloadStatus, StaleWriteError } from './ports'
+import type { DownloadRecord, DownloadStatus } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'
 import { videoSearchPlan } from './video-release-search'
 

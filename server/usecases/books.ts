@@ -1,15 +1,15 @@
-import { buildMediaKey, parseMediaKey } from '@shared/media-key'
-import type { BookDetails, BookDiscoveryInput, BookSearchItem, ResourcePage } from '@shared/types'
-import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
-import { addonSources } from './metadata-addon-state'
 import {
+  addonSources,
   type BookListItem,
   BookProviderError,
   type ComposedBookResponses,
-  type DoubanBookList,
   type MetadataReadOptions,
-} from './ports'
+  resolveSourceTarget,
+} from '@server/modules/metadata'
+import { buildMediaKey, parseMediaKey } from '@shared/media-key'
+import type { BookDetails, BookDiscoveryInput, BookSearchItem, ResourcePage } from '@shared/types'
+import type { Deps } from './deps'
+import type { DoubanBookList } from './ports'
 
 export function doubanCoverPath(url: string | null): string | null {
   return url ? `/api/book-covers/douban?url=${encodeURIComponent(url)}` : null

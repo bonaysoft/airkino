@@ -764,6 +764,20 @@
       "when": 1796518643047,
       "tag": "20261206005723_drop_old_settings_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "6",
+      "when": 1796522202828,
+      "tag": "20261206015642_metadata_sources_and_failure_streaks",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "6",
+      "when": 1796522203384,
+      "tag": "20261206015643_drop_old_source_and_health_tables",
+      "breakpoints": true
     }
   ]
 }

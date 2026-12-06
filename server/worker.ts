@@ -5,6 +5,8 @@ import { DownloaderHub } from '@server/durable-objects/downloader-hub'
 import { LiveHub } from '@server/durable-objects/live-hub'
 import type { Env, RawEnv } from '@server/env'
 import { isJellyfinPath, jellyfinApp, jellyfinWebResponse } from '@server/http/jellyfin'
+import { metadataCooldownGate, metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
+import { deliverNotification, type NotificationDeliveryMessage } from '@server/modules/notifications'
 import { continueTrace } from '@server/observability/trace'
 import {
   type BackgroundTaskMessage,
@@ -17,8 +19,6 @@ import { type ConnectorLoginPollMessage, processConnectorLoginPoll } from '@serv
 import { type ConnectorSyncMessage, processConnectorSyncJob } from '@server/usecases/connectors'
 import { type DownloadReconciliationMessage, processDownloadReconciliation } from '@server/usecases/downloads'
 import { type ImportListSyncMessage, syncImportList } from '@server/usecases/import-lists'
-import { metadataCooldownGate, metadataCooldownUntil, noteMetadataBusy } from '@server/usecases/metadata-cooldown'
-import { deliverNotification, type NotificationDeliveryMessage } from '@server/usecases/notifications'
 import { fulfilRequest, type RequestFulfilmentMessage } from '@server/usecases/request-fulfilment'
 import { processStorageScan, type StorageScanMessage } from '@server/usecases/storage-scans'
 

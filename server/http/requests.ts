@@ -1,12 +1,11 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
+import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
 import { cancelDownload } from '@server/usecases/downloads'
 import {
-  BookProviderError,
   IndexerNotConfiguredError,
   IndexerSearchError,
-  MusicProviderError,
   REQUEST_LIST_GROUPS,
   type RequestRecord,
 } from '@server/usecases/ports'

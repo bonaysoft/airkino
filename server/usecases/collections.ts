@@ -4,6 +4,7 @@
 
 import { collectionName, collectionPartState } from '@server/domain/collections'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import type {
   CollectionDetails,
   CollectionPart,
@@ -14,7 +15,6 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { imageUrl } from './library-titles'
-import { resolveSourceTarget } from './media-sources'
 import type { CatalogEntry, CollectionRecord } from './ports'
 
 /** Smart collections first (Top rated, then Recently added), then film series, then the rest; by name within each. */

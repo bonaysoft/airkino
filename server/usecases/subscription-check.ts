@@ -4,14 +4,14 @@
 // quota.
 
 import { MetadataBusyError } from '@server/kernel/errors'
+import { resolveMusicTargets } from '@server/modules/metadata'
+import { notify } from '@server/modules/notifications'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import { isStudioAlbumOrEp } from '@shared/music-releases'
 import type { SubscriptionSubject } from '@shared/types'
 import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
-import { resolveMusicTargets } from './media-sources'
-import { notify } from './notifications'
 import type { DueSubscriptionRecord, RequestDisplay } from './ports'
 import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
 import { airedSeasons, readSeries } from './subscriptions'

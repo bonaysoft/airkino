@@ -1,7 +1,7 @@
 import { matchRecording } from '@server/domain/music-match'
+import { resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
-import { resolveMusicTargets } from './media-sources'
 import { askOnce } from './musicbrainz-busy'
 import { checkPlaylistRequests } from './playlist-requests'
 

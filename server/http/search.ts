@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { MetadataBusyError } from '@server/kernel/errors'
+import { holdMetadataCooldown } from '@server/modules/metadata'
 import { startGlobalSearch } from '@server/usecases/global-search'
-import { holdMetadataCooldown } from '@server/usecases/metadata-cooldown'
 import { SEARCH_STREAM_TYPE, type SearchLine, searchQuerySchema } from '@shared/global-search'
 import type { Hono } from 'hono'
 import { stream } from 'hono/streaming'

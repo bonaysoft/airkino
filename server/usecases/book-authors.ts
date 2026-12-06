@@ -1,8 +1,8 @@
+import { BookProviderError } from '@server/modules/metadata'
 import { parseBookAuthorId } from '@shared/book-address'
 import type { BookAuthorDetails } from '@shared/types'
 import { bookImage, readBookPage, readComposedBook } from './books'
 import type { Deps } from './deps'
-import { BookProviderError } from './ports'
 
 function authorPath(id: string): string {
   const author = parseBookAuthorId(id)

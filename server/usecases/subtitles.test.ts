@@ -1,5 +1,5 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { ResourceConflictError } from '@server/kernel/errors'
+import type { SubtitleSourceRecord } from '@server/modules/metadata'
 import { createMemorySiteSettingsRepo, createSecretSealer, createSiteSettings } from '@server/modules/platform'
 import type { SubtitlePreferences } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,6 @@ import {
   type SubtitleCandidate,
   SubtitleQuotaError,
   type SubtitleSearchState,
-  type SubtitleSourceRecord,
 } from './ports'
 import {
   getSubtitleCoverage,
@@ -105,8 +104,7 @@ async function setup(
     {
       id: 'assrt',
       enabled: true,
-      credentialsEncrypted: await encryptConnectorPayload(SECRET, { apiKey: 'token' }),
-      username: null,
+      credentials: { apiKey: 'token' },
       status: null,
       message: null,
       resetAt: null,
@@ -448,10 +446,10 @@ describe('subtitle settings', () => {
 
   it('turns a source on only with its credentials, and starts afresh when they change', async () => {
     const { deps, sources } = await setup()
-    await expect(updateSubtitleSource(deps, SECRET, 'opensubtitles', { enabled: true, apiKey: 'k' })).rejects.toThrow(
+    await expect(updateSubtitleSource(deps, 'opensubtitles', { enabled: true, apiKey: 'k' })).rejects.toThrow(
       'a username and a password',
     )
-    const on = await updateSubtitleSource(deps, SECRET, 'opensubtitles', {
+    const on = await updateSubtitleSource(deps, 'opensubtitles', {
       enabled: true,
       apiKey: 'k',
       username: 'me',
@@ -459,18 +457,18 @@ describe('subtitle settings', () => {
     })
     expect(on).toMatchObject({ id: 'opensubtitles', enabled: true, configured: true, username: 'me', status: null })
     const record = sources.find((item) => item.id === 'opensubtitles')
-    expect(record?.credentialsEncrypted).not.toContain('plain-text-password')
+    expect(record?.credentials).toEqual({ apiKey: 'k', username: 'me', password: 'plain-text-password' })
     // Turning it off keeps the credentials.
-    await expect(updateSubtitleSource(deps, SECRET, 'opensubtitles', { enabled: false })).resolves.toMatchObject({
+    await expect(updateSubtitleSource(deps, 'opensubtitles', { enabled: false })).resolves.toMatchObject({
       enabled: false,
       configured: true,
     })
     sources[0].status = 'error'
-    await expect(updateSubtitleSource(deps, SECRET, 'assrt', { apiKey: 'new' })).resolves.toMatchObject({
+    await expect(updateSubtitleSource(deps, 'assrt', { apiKey: 'new' })).resolves.toMatchObject({
       status: null,
       enabled: true,
     })
-    await expect(updateSubtitleSource(deps, SECRET, 'assrt', { enabled: true, apiKey: '' })).rejects.toThrow(
+    await expect(updateSubtitleSource(deps, 'assrt', { enabled: true, apiKey: '' })).rejects.toThrow(
       'needs an API token',
     )
   })

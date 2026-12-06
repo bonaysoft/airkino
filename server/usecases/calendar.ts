@@ -1,10 +1,9 @@
 import { buildCalendarEntries, episodeKey, type ScheduledTitle } from '@server/domain/calendar'
+import { addonRecords, isOn, resolveSourceTarget } from '@server/modules/metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarEntry, CalendarRange } from '@shared/types'
 import { type DeferCalendarRefresh, readCalendarSchedules } from './calendar-schedules'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
-import { addonRecords, isOn } from './metadata-addon-state'
 import { readStoredTitleSummaries } from './title-summaries'
 
 /** The most followed series one calendar reads. */

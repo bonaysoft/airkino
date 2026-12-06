@@ -11,7 +11,10 @@ import {
   unfollowSubject,
 } from './subscriptions'
 
-vi.mock('./media-sources', () => ({ resolveSourceTarget: vi.fn(async () => ({ provider: 'tmdb' })) }))
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
+  resolveSourceTarget: vi.fn(async () => ({ provider: 'tmdb' })),
+}))
 vi.mock('./title-summaries', () => ({
   readTitleSummary: vi.fn(async () => ({ title: 'Severance', posterUrl: 'https://img.test/severance.jpg' })),
 }))

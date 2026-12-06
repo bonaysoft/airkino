@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem } from '@server/kernel/http'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import {
   discoverMedia,
   getMediaDetails,
@@ -11,7 +12,6 @@ import {
   listSeriesSeasons,
   searchPeople,
 } from '@server/usecases/media'
-import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'

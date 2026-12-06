@@ -1,12 +1,14 @@
 import type { RecordingCandidate } from '@server/domain/music-match'
 import { MetadataBusyError } from '@server/kernel/errors'
+import { MusicProviderError } from '@server/modules/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { matchMusicTracks } from './music-matching'
 import { checkPlaylistRequests } from './playlist-requests'
-import { MusicProviderError, type MusicTrackRecord } from './ports'
+import type { MusicTrackRecord } from './ports'
 
-vi.mock('./media-sources', () => ({
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 vi.mock('./playlist-requests', () => ({ checkPlaylistRequests: vi.fn(async () => undefined) }))

@@ -24,7 +24,8 @@ const SEALED_COLUMNS = [
   ['storages', 'credentials_encrypted'],
   // Every secret site setting: the Trakt app, the translation key, the cloud registration key.
   ['site_settings', 'value_encrypted'],
-  ['subtitle_sources', 'credentials_encrypted'],
+  // The keys and accounts of the outside sources on Admin › Metadata.
+  ['metadata_sources', 'credentials_encrypted'],
   ['notification_channels', 'secrets_encrypted'],
 ] as const
 

@@ -26,7 +26,8 @@ import { createRequest } from './requests'
 import { proSiteSettings } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
-vi.mock('./media-sources', () => ({
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
   resolveSourceTarget: vi.fn(async () => ({ kind: 'tmdb', language: 'en-US' })),
   resolveMusicTargets: vi.fn(async () => ({})),
 }))

@@ -13,14 +13,16 @@ moved yet:
 - `server/domain/` — pure business rules, zero outward imports.
 - `server/usecases/` — application operations over `ports.ts`; takes `deps` first.
 - `server/adapters/` — port implementations: `repos/` (with a module's `repos/`, the only
-  place drizzle/the schema are touched), `providers/` + `gateways/` (the only place `fetch` is called).
+  place drizzle/the schema are touched), `providers/` + `gateways/` (with a module's, the only place `fetch` is called).
 - `server/http/` — Hono routes (split by resource), zod validation, error mapping.
 - `server/modules/<module>/` — one module of ADR 0024, with its own `domain/`, `usecases/`,
-  `ports.ts`, `repos/` and `http/`. Everything outside it, another module included, imports
+  `ports.ts`, `repos/`, `gateways/`, `providers/` and `http/`. Everything outside it, another module included, imports
   only its `index.ts` (`composition.ts` also imports its `wiring.ts`, which builds it over D1
   and is kept out of `index.ts` so that a use case importing a module does not load drizzle), and a module imports only the modules before it in `MODULES`
   (`.dependency-cruiser.cjs`). `platform` holds the site's settings and `identity` accounts,
-  members, app passwords and each member's settings.
+  members, app passwords and each member's settings. `metadata` holds the outside sources of
+  Admin › Metadata (`metadata_sources`), AirMeta and the providers read through them, and
+  `notifications` the channels, the event matrix and the deliveries.
 - `server/kernel/` — errors and HTTP helpers every module and layer stands on.
 - `server/composition.ts` — `createDeps(env)`, the only place adapters and modules are constructed.
 - `server/worker.ts` — the Workers entry (fetch + scheduled).
@@ -67,14 +69,14 @@ services Airkino’s server fetches itself, such as the Douban cover proxy.
 Before code reads a new one:
 
 1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`
-   (`server/usecases/metadata-addon-state.ts`) to the row that controls it: a primary
+   (`server/modules/metadata/usecases/addon-state.ts`) to the row that controls it: a primary
    source, or an add-on in `METADATA_ADDON_IDS` with its access (`key`, `optional-key`, `public`, `airmeta`).
 2. Give the add-on a row in `ADDON_ROWS` (`src/routes/media-sources.tsx`), its copy in
    `src/i18n.ts`, and a sample in `readMetadataSample`.
 3. Read it only through `addonSources` / `enabledAddons`, which honour the switch and
    AirMeta's listing.
 
-`metadata-addon-state.test.ts` fails when a use case reads AirMeta's providers directly,
+`addon-state.test.ts` fails when a use case reads AirMeta's providers directly,
 and `metadata-cloud.test.ts` when a provider has no row (spec
 `admin/metadata-source-before-use`).
 

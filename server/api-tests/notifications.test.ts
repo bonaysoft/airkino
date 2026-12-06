@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
-import { deliverNotification } from '@server/usecases/notifications'
+import { deliverNotification } from '@server/modules/notifications'
 import type { MemberNotificationSettings, NotificationChannel, NotificationRoutes } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'

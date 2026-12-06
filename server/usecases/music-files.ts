@@ -11,11 +11,11 @@ import {
   readAudioResolution,
 } from '@server/domain/music-file'
 import { MetadataBusyError, ResourceNotFoundError, ResourceUpstreamError } from '@server/kernel/errors'
+import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicAlbumDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
-import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import { readMusicAlbum } from './music-detail'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'

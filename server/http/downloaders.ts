@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { StaleWriteError } from '@server/kernel/errors'
 import { isAdministrator, problem, requireAdminMiddleware, requireMergePatch } from '@server/kernel/http'
 import {
   authenticateDownloaderSession,
@@ -17,7 +18,7 @@ import {
   listDownloaders,
   updateDownloader,
 } from '@server/usecases/downloaders'
-import { InvalidNodeProofError, StaleWriteError } from '@server/usecases/ports'
+import { InvalidNodeProofError } from '@server/usecases/ports'
 import { ADMIN_DOWNLOADER_KINDS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'

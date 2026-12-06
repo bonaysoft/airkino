@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem } from '@server/kernel/http'
+import { BookProviderError } from '@server/modules/metadata'
 import { getBookAuthor, listBookAuthorWorks, listRelatedBookWorks } from '@server/usecases/book-authors'
 import { getBookDiscover } from '@server/usecases/book-discover'
 import {
@@ -10,7 +11,6 @@ import {
   readDoubanCover,
   searchBooks,
 } from '@server/usecases/books'
-import { BookProviderError } from '@server/usecases/ports'
 import { parseMediaKey } from '@shared/media-key'
 import type { BookDetails } from '@shared/types'
 import type { Context, Hono } from 'hono'

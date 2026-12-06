@@ -1,19 +1,20 @@
 import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { RecordingCandidate } from '@server/domain/music-match'
 import type { Env } from '@server/env'
+import { MusicProviderError } from '@server/modules/metadata'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { startSourceSongDownload } from './music-downloads'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import {
   type ImportedMusicTrack,
-  MusicProviderError,
   MusicResourceUnavailableError,
   type MusicSourceRecord,
   type RequestRecord,
 } from './ports'
 
-vi.mock('./media-sources', () => ({
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
 vi.mock('./music-downloads', () => ({

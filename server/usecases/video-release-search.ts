@@ -2,13 +2,14 @@
 // releases they find are of it. Automatic fulfilment and the Stremio addon share this plan, so
 // for the same title they search the same words and the same rules pick the same release.
 
+import type { SourceTarget } from '@server/modules/metadata'
+import { resolveSourceTarget } from '@server/modules/metadata'
 import type { FulfilmentTarget, ReleaseSubject } from '@shared/fulfilment-rules'
 import { uniqueStrings } from '@shared/indexer-search'
 import { seasonSearchToken } from '@shared/release-season'
 import type { MediaSearchItem } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
-import type { IndexerSearchInput, SourceTarget } from './ports'
+import type { IndexerSearchInput } from './ports'
 import { readTitleSummary } from './title-summaries'
 
 /** Release names use English titles, so English is searched whatever language the instance reads. */

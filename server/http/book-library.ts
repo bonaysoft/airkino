@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { problem, requireMergePatch } from '@server/kernel/http'
+import { BookProviderError } from '@server/modules/metadata'
 import {
   createBookAnnotation,
   deleteBookAnnotation,
@@ -16,7 +17,6 @@ import {
   saveBookProgress,
 } from '@server/usecases/book-files'
 import { listHeldBooksByAuthor, listOpenBookRequests } from '@server/usecases/held-books-by-author'
-import { BookProviderError } from '@server/usecases/ports'
 import { toSubscription } from '@server/usecases/subscriptions'
 import { bookAuthorKey } from '@shared/book-address'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'

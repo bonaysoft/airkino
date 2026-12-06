@@ -1,10 +1,10 @@
 import { MetadataBusyError, ResourceUnavailableError, UpstreamNotFoundError } from '@server/kernel/errors'
+import type { SourceTarget, TmdbTitleRef } from '@server/modules/metadata'
+import { metadataCooldownUntil, noteMetadataBusy, resolveSourceTarget } from '@server/modules/metadata'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaSearchItem } from '@shared/types'
 import type { Deps } from './deps'
-import { resolveSourceTarget } from './media-sources'
-import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
-import type { SourceTarget, TitleSummaryRecord, TmdbTitleRef } from './ports'
+import type { TitleSummaryRecord } from './ports'
 
 const MAX_REFRESH = 50
 const HOUR_MS = 60 * 60 * 1000

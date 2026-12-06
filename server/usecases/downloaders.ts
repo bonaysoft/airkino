@@ -1,6 +1,6 @@
 import { patchStringMap } from '@server/domain/connection-patch'
 import { generateUuidV7 } from '@server/domain/uuidv7'
-import { ResourceNotFoundError } from '@server/kernel/errors'
+import { ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import {
   type ConnectionPatch,
@@ -26,7 +26,6 @@ import {
   InvalidNodeProofError,
   type NodeProof,
   type ResolvedDownloadSource,
-  StaleWriteError,
 } from './ports'
 
 /** How far back a downloader's recent work counts. */
