@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem } from '@server/kernel/http'
+import { idParamsSchema, problem } from '@server/kernel/http'
+import { credentialsSecret, respondWithStream, streamError } from '@server/modules/acquisition'
 import {
   getLibraryAlbum,
   listLibraryAlbums,
@@ -27,10 +28,8 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
 import type { AppEnv } from './context'
-import { credentialsSecret, respondWithStream, streamError } from './download-streams'
 import { libraryFileId } from './protocol'
 import { requestRepresentation } from './requests'
-import { idParamsSchema } from './schemas'
 
 // Automatic requests take no settings: matched songs are requested as the member (ADR 0022).
 const playlistRequestsSchema = z.object({}).strict()

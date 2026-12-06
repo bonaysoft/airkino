@@ -2,10 +2,10 @@
 // and its public playlists sync. Private playlists cannot be read by anyone.
 
 import type { Env } from '@server/env'
+import { openPublicMusicSession } from '@server/modules/acquisition'
 import type { ConnectorSummary, MusicProfileConnectorInput, MusicProfileSummary } from '@shared/types'
 import { enqueueConnectorSync, toConnectorSummary } from './connectors'
 import type { Deps } from './deps'
-import { openPublicMusicSession } from './music-sources'
 import type { MusicPlatform } from './ports'
 
 /** The service has no public profiles to link. */

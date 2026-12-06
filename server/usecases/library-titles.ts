@@ -2,12 +2,13 @@
 // Rules for kinds and ordering live in domain/library-title.ts.
 
 import { compareLibraryTitles, isAnimation, matchesLibraryKind } from '@server/domain/library-title'
+import { imageUrl } from '@server/modules/library'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { LibraryTitle, LibraryTitleKind, LibraryTitleSort, LibraryTitles } from '@shared/types'
 import type { Deps } from './deps'
 import type { IndexedTitle } from './ports'
 
-const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
+export { imageUrl }
 
 export async function listLibraryTitles(
   deps: Deps,
@@ -61,11 +62,4 @@ function libraryTitle(indexed: IndexedTitle, kind: 'movie' | 'tv', anime: boolea
         }
       : null,
   }
-}
-
-/** A catalog image path at a TMDB size; an absolute URL stays as it is. */
-export function imageUrl(path: string | null, size: string): string | null {
-  if (!path) return null
-  if (/^https?:\/\//.test(path)) return path
-  return `${TMDB_IMAGE_BASE}/${size}${path.startsWith('/') ? path : `/${path}`}`
 }

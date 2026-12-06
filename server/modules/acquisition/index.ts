@@ -1,44 +1,76 @@
 // The acquisition module (ADR 0024): what is searched for, where it is downloaded, and the
-// downloads, their uploads and the hosted traffic they meter. Most of its use cases and routes
-// still live in `server/usecases/` and `server/http/` while the code they call (requests, the
-// library, storage) is cut into modules; they reach it through this file.
-import type { DownloaderKind, IndexerKind } from '@shared/types'
-import type {
-  DownloaderGateway,
-  DownloaderHubGateway,
-  DownloadersRepo,
-  DownloadsRepo,
-  DownloadUploadsRepo,
-  HostedUsageRepo,
-  IndexerChecksRepo,
-  IndexerGateway,
-  IndexersRepo,
-  MusicSourcesRepo,
-  NodeProofVerifier,
-  ReleaseSearchesRepo,
-  SongAvailabilityRepo,
-} from './ports'
-
+// downloads, their uploads and the hosted traffic they meter: indexers, music sources,
+// downloaders and their nodes, with their use cases and routes. What the modules after it do when
+// a download completes or fails, and the requests downloads fetch for, come in through the
+// `downloadEvents` and `downloadRequests` ports, which `composition.ts` fills.
 export { type NewDownloadInput, newDownloadRecord } from './domain/download'
+export { credentialsSecret, respondWithStream, streamError, viewer } from './http/download-streams'
+export type { AcquisitionEnv } from './http/env'
+export {
+  downloaderRoutes,
+  downloadRoutes,
+  downloadStreamRoutes,
+  downloadUploadRoutes,
+  indexerRoutes,
+  musicSourceRoutes,
+  nodeTaskRoutes,
+  publicDownloaderSessionRoutes,
+  publicLocalDownloadRoutes,
+  publicMusicDownloadRoutes,
+  streamPieceRoutes,
+  torrentRoutes,
+} from './http/routes'
 export * from './ports'
+export { claimHostedTask, requeueNodeDownloads } from './usecases/agent-dispatch'
+export type { Deps as AcquisitionDeps } from './usecases/deps'
+export { orderedDownloaders, rerouteQueuedDownloads } from './usecases/download-routing'
+export {
+  type DownloadStream,
+  DownloadStreamError,
+  listStreamableFiles,
+  openArchivedFile,
+  openDownloadStream,
+  openIndexedFile,
+  STREAM_READAHEAD_BYTES,
+  type StreamTiming,
+  startStreamingDownload,
+} from './usecases/download-streams'
+export {
+  createDownloader,
+  hostedDownloads,
+  ManagedDownloaderError,
+  recordNodePresence,
+} from './usecases/downloaders'
+export {
+  cancelDownload,
+  cancelLongPausedDownloads,
+  type DownloadReconciliationMessage,
+  processDownloadReconciliation,
+  recoverDownloadReconciliations,
+  resumeDownload,
+  suspendDownload,
+} from './usecases/downloads'
 export { meterHostedTraffic } from './usecases/hosted-usage'
+export {
+  createIndexer,
+  listIndexerActivity,
+  probeEnabledIndexers,
+  searchIndexersInPriority,
+  updateIndexer,
+} from './usecases/indexers'
 export * from './usecases/kinds'
+export { LocalDownloadUnavailableError } from './usecases/local-downloads'
+export { MusicDownloadError, resolveMusicTrackDownload, startSourceSongDownload } from './usecases/music-downloads'
+export {
+  getMusicPlatform,
+  musicPlatformCanDownload,
+  musicPlatformConnectorDefinition,
+} from './usecases/music-platforms'
+export {
+  openPublicMusicSession,
+  refreshMusicSourceAvailability,
+  saveSignedInMusicSource,
+  toMusicSourceSummary,
+} from './usecases/music-sources'
+export { startSongFromSources } from './usecases/song-sources'
 export type { VideoSearchPlan, VideoWanted } from './usecases/video-release-search'
-
-/** What the acquisition module gives the rest of the server. */
-export interface Acquisition {
-  downloadsRepo: DownloadsRepo
-  downloadUploadsRepo?: DownloadUploadsRepo
-  downloadersRepo: DownloadersRepo
-  downloaderHub?: DownloaderHubGateway
-  downloaderGateways: Record<DownloaderKind, DownloaderGateway>
-  nodeProofVerifier: NodeProofVerifier
-  /** Hosted-download traffic per month; absent in tests that do not meter it. */
-  hostedUsageRepo?: HostedUsageRepo
-  indexersRepo: IndexersRepo
-  indexerChecksRepo?: IndexerChecksRepo
-  indexerGateways: Record<IndexerKind, IndexerGateway>
-  musicSourcesRepo: MusicSourcesRepo
-  songAvailabilityRepo: SongAvailabilityRepo
-  releaseSearchesRepo: ReleaseSearchesRepo
-}

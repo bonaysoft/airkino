@@ -6,6 +6,13 @@ import {
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import {
+  getMusicPlatform,
+  musicPlatformCanDownload,
+  musicPlatformConnectorDefinition,
+  saveSignedInMusicSource,
+  toMusicSourceSummary,
+} from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
 import type {
   ConnectorLoginAttempt,
@@ -14,8 +21,6 @@ import type {
   MusicSourceSummary,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { getMusicPlatform, musicPlatformCanDownload, musicPlatformConnectorDefinition } from './music-platforms'
-import { saveSignedInMusicSource, toMusicSourceSummary } from './music-sources'
 import type {
   ConnectorAuthContinueInput,
   ConnectorAuthStartInput,

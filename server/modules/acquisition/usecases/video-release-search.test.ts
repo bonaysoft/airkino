@@ -1,7 +1,7 @@
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { titleCard } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { Deps } from '@server/usecases/deps'
-import { titleCard } from '@server/usecases/item-cards'
 import { memoryItemCards } from '@server/usecases/testing/item-cards'
 import { metadataPreferences } from '@server/usecases/testing/site-settings'
 import type { MetadataLanguage } from '@shared/types'

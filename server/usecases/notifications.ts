@@ -1,4 +1,5 @@
 import { readEpisode } from '@server/domain/media-file'
+import { storageUsage } from '@server/modules/library'
 import {
   HEALTH_FAILURE_THRESHOLD,
   type NotificationPayload,
@@ -7,7 +8,6 @@ import {
 } from '@server/modules/notifications'
 import type { Deps } from './deps'
 import type { DownloadRecord, FailureStreaks, RequestRecord } from './ports'
-import { storageUsage } from './storage-usage'
 
 // ─── Health ────────────────────────────────────────────────────────────────
 

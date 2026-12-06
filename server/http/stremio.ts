@@ -1,5 +1,6 @@
 import { stremioManifest } from '@server/domain/stremio'
 import { problem } from '@server/kernel/http'
+import { credentialsSecret, respondWithStream, streamError } from '@server/modules/acquisition'
 import { InvalidStremioTicketError, verifyStremioTicket } from '@server/security/stremio-ticket'
 import {
   authenticateStremioToken,
@@ -15,7 +16,6 @@ import {
 import type { StremioAddonInstall } from '@shared/types'
 import type { Context, Hono, MiddlewareHandler } from 'hono'
 import type { AppEnv } from './context'
-import { credentialsSecret, respondWithStream, streamError } from './download-streams'
 import { playTicketSecret } from './media-files'
 
 const ADDON_VERSION = '1.0.0'

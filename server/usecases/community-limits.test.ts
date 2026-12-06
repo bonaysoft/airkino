@@ -1,4 +1,4 @@
-import { meterHostedTraffic } from '@server/modules/acquisition'
+import { createDownloader, createIndexer, meterHostedTraffic, updateIndexer } from '@server/modules/acquisition'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import {
   assertProFeature,
@@ -8,18 +8,17 @@ import {
   type HostedUsageRecord,
   ProRequiredError,
 } from '@server/modules/platform'
+import { createStorage } from '@server/modules/storage'
+import type { EditionLimit } from '@shared/editions'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
 import type { HostedRefusal } from '@shared/types'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { createDownloader } from './downloaders'
 import { addImportList } from './import-lists'
-import { createIndexer, updateIndexer } from './indexers'
 import { editionUsage } from './limit-usage'
 import { updateMember } from './members'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
-import { createStorage } from './storages'
 import { updateSubtitlePreferences } from './subtitles'
 
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
@@ -117,6 +116,8 @@ function setup(
         })
       }),
     },
+    // What a limit counts, as composition passes it to the modules that check one.
+    editionUsage: { counted: (limit: EditionLimit) => editionUsage(deps as unknown as Deps).counted(limit) },
   }
   return { deps: deps as unknown as Deps, fakes: deps, usage, siteSettings, userSettings }
 }

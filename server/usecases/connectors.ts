@@ -2,6 +2,12 @@ import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-cr
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
+import {
+  getMusicPlatform,
+  musicPlatformConnectorDefinition,
+  openPublicMusicSession,
+  refreshMusicSourceAvailability,
+} from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
 import { noteMetadataBusy } from '@server/modules/metadata'
 import { dispatchJob, enqueueJob, type Job, type JobOutcome, latestJob } from '@server/modules/platform'
@@ -18,8 +24,6 @@ import {
   type MusicPlaylistSyncResult,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
-import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
 import type { ImportedMusicRelease, ImportedMusicTrack, MusicPlatform, MusicPlatformSession, SongInput } from './ports'
 import { songInput } from './song-lists'
 import { checkSubscription } from './subscription-check'

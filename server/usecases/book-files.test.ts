@@ -45,7 +45,10 @@ const getBook = vi.fn(
 vi.mock('./books', () => ({ getBook: () => getBook() }))
 
 const openArchivedFile = vi.fn(async () => ({ kind: 'redirect' as const, location: 'https://s3/file' }))
-vi.mock('./download-streams', () => ({ openArchivedFile: (...args: unknown[]) => openArchivedFile(...(args as [])) }))
+vi.mock('@server/modules/acquisition/usecases/download-streams', async (original) => ({
+  ...(await original<object>()),
+  openArchivedFile: (...args: unknown[]) => openArchivedFile(...(args as [])),
+}))
 
 function archived(overrides: Partial<ArchivedFile> = {}): ArchivedFile {
   return {

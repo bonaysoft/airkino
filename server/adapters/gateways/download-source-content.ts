@@ -1,4 +1,4 @@
-import { LocalDownloadUnavailableError } from '@server/usecases/local-downloads'
+import { LocalDownloadUnavailableError } from '@server/modules/acquisition'
 import type { DownloadSourceContentGateway } from '@server/usecases/ports'
 
 const maximumTorrentBytes = 10 * 1024 * 1024

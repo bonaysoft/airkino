@@ -1,4 +1,10 @@
 import type { Env } from '@server/env'
+import {
+  DownloadStreamError,
+  listIndexerActivity,
+  probeEnabledIndexers,
+  startStreamingDownload,
+} from '@server/modules/acquisition'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { bookKey, createMemoryLibraryCatalog, episodeKey } from '@server/modules/library'
 import { createMemoryRequestsRepo, MISSING_FORMAT_SEARCH_MS, requestedItem } from '@server/modules/requests'
@@ -8,8 +14,6 @@ import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { DownloadStreamError, startStreamingDownload } from './download-streams'
-import { listIndexerActivity, probeEnabledIndexers } from './indexers'
 import { IndexerNotConfiguredError, type IndexerRecord, type RequestRecord } from './ports'
 import {
   fulfilDueRequests,
@@ -34,8 +38,8 @@ vi.mock('@server/modules/metadata', async (original) => ({
   resolveSourceTarget: vi.fn(async () => ({ kind: 'tmdb', language: 'en-US' })),
   resolveMusicTargets: vi.fn(async () => ({})),
 }))
-vi.mock('./download-streams', async (original) => ({
-  ...(await original<typeof import('./download-streams')>()),
+vi.mock('@server/modules/acquisition/usecases/download-streams', async (original) => ({
+  ...(await original<typeof import('@server/modules/acquisition/usecases/download-streams')>()),
   startStreamingDownload: vi.fn(),
 }))
 

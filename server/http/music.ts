@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem } from '@server/kernel/http'
+import { pageRepresentation, problem, setPageLinks } from '@server/kernel/http'
 import { MusicProviderError, resolveMusicTargets } from '@server/modules/metadata'
 import { getMusicArtistPage } from '@server/usecases/music-artist'
 import { readMusicAlbum, readMusicRecording, readRelatedMusicAlbums } from '@server/usecases/music-detail'
@@ -13,7 +13,6 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'
 import type { AppEnv } from './context'
-import { pageRepresentation, setPageLinks } from './protocol'
 
 const paging = z.object({
   page: z.coerce.number().int().positive().default(1),

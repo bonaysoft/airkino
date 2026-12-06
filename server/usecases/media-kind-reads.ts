@@ -2,9 +2,9 @@
 // an album's and a song's details, and a title's card. `composition.ts` assembles the kinds with
 // them; tests assemble the same kinds.
 
+import { titleCard } from '@server/modules/library'
 import type { MediaKindReads } from '@server/modules/requests'
 import { getBook } from './books'
-import { titleCard } from './item-cards'
 import { readMusicAlbum, readMusicRecording } from './music-detail'
 
 export const mediaKindReads: MediaKindReads = {

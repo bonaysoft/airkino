@@ -1,7 +1,14 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem, requireAdminMiddleware } from '@server/kernel/http'
+import { pageRepresentation, problem, requireAdminMiddleware, setPageLinks } from '@server/kernel/http'
+import {
+  credentialsSecret,
+  openArchivedFile,
+  openIndexedFile,
+  respondWithStream,
+  streamError,
+  viewer,
+} from '@server/modules/acquisition'
 import { InvalidStremioTicketError, verifyStremioTicket } from '@server/security/stremio-ticket'
-import { openArchivedFile, openIndexedFile } from '@server/usecases/download-streams'
 import { removeLibraryFile } from '@server/usecases/library-files'
 import { issuePlayAddress } from '@server/usecases/play-addresses'
 import type { MediaFileRecord } from '@server/usecases/ports'
@@ -9,8 +16,7 @@ import { MEDIA_FILE_MEDIA_TYPES, type MediaFile } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { credentialsSecret, respondWithStream, streamError, viewer } from './download-streams'
-import { libraryFileId, pageRepresentation, setPageLinks } from './protocol'
+import { libraryFileId } from './protocol'
 
 const fileParamsSchema = z.object({ fileId: libraryFileId })
 const listQuerySchema = z

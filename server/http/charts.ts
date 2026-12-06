@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem } from '@server/kernel/http'
+import { problem, setPageLinks } from '@server/kernel/http'
 import {
   BookProviderError,
   isAirMetaAvailable,
@@ -23,7 +23,6 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogItem } from './catalog-representations'
 import { type AppEnv, readerOf } from './context'
-import { setPageLinks } from './protocol'
 
 const entriesQuery = z
   .object({

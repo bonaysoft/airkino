@@ -1,4 +1,5 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
+import type { DownloadReconciliationMessage } from '@server/modules/acquisition'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
 import { CLOUD_ORIGIN, createCloud, signInstanceProof } from './adapters/gateways/cloud'
@@ -33,7 +34,8 @@ import { createStorage } from './modules/storage/wiring'
 import { createSubscriptions } from './modules/subscriptions/wiring'
 import { type TraceContext, traceCarrier } from './observability/trace'
 import type { Deps } from './usecases/deps'
-import type { DownloadReconciliationMessage } from './usecases/downloads'
+import { downloadEventsOf, downloadRequestsOf } from './usecases/fulfilment-ports'
+import { editionUsage } from './usecases/limit-usage'
 import { withLiveDownloaders, withLiveDownloads, withLiveJobs, withLiveRequests } from './usecases/live-events'
 import { mediaKindReads } from './usecases/media-kind-reads'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
@@ -84,7 +86,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const acquisition = createAcquisition(db, env.DOWNLOADER_HUB)
   const library = createLibrary(db, metadataTransport.fetch)
   const { requestsRepo } = createRequests(db, library.libraryCatalog)
-  return {
+  const deps: Deps = {
     ...platform,
     jobsRepo: withLiveJobs(platform.jobsRepo, live),
     ...createIdentity(db, config, mailer),
@@ -146,7 +148,13 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     }),
+    // What a limit counts, what downloads fetch for and what follows a download belong to the
+    // modules after platform and acquisition; each reads these deps when it is used.
+    editionUsage: { counted: (limit) => editionUsage(deps).counted(limit) },
+    downloadRequests: downloadRequestsOf(() => deps),
+    downloadEvents: downloadEventsOf(() => deps),
   }
+  return deps
 }
 
 /** How this instance reaches AirMeta: at the configured origin, as the registered instance. */

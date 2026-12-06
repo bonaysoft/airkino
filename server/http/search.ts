@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { MetadataBusyError } from '@server/kernel/errors'
+import { viewer } from '@server/modules/acquisition'
 import { holdMetadataCooldown } from '@server/modules/metadata'
 import { startGlobalSearch } from '@server/usecases/global-search'
 import { SEARCH_STREAM_TYPE, type SearchLine, searchQuerySchema } from '@shared/global-search'
@@ -7,7 +8,6 @@ import type { Hono } from 'hono'
 import { stream } from 'hono/streaming'
 import { availabilityLinks } from './availability'
 import type { AppEnv } from './context'
-import { viewer } from './download-streams'
 import { logRequestFailure } from './protocol'
 
 export function registerSearchRoutes(routes: Hono<AppEnv>) {

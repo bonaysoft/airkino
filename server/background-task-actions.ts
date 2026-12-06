@@ -1,18 +1,22 @@
+import {
+  cancelLongPausedDownloads,
+  hostedDownloads,
+  probeEnabledIndexers,
+  recoverDownloadReconciliations,
+  rerouteQueuedDownloads,
+} from '@server/modules/acquisition'
 import { deliverDueNotifications } from '@server/modules/notifications'
 import { createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { purgeRemovedMembers } from './modules/identity'
 import { recoverJobs, syncLicense } from './modules/platform'
+import { refreshZpanSessions } from './modules/storage'
 import type { TraceContext } from './observability/trace'
 import type { BackgroundTaskMode, BackgroundTaskStep } from './usecases/background-tasks'
 import { reconcileCollections } from './usecases/collections'
 import { syncEnabledConnectors } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
-import { rerouteQueuedDownloads } from './usecases/download-routing'
-import { hostedDownloads } from './usecases/downloaders'
-import { cancelLongPausedDownloads, recoverDownloadReconciliations } from './usecases/downloads'
 import { syncDueImportLists } from './usecases/import-lists'
-import { probeEnabledIndexers } from './usecases/indexers'
 import { backfillLibraryFiles } from './usecases/library-files'
 import { refreshLibraryMetadata } from './usecases/metadata'
 import { backfillMusicArtwork } from './usecases/music-files'
@@ -21,7 +25,6 @@ import { checkInstanceHealth } from './usecases/notifications'
 import { fulfilDueRequests } from './usecases/request-fulfilment'
 import { checkSubscriptions } from './usecases/subscription-check'
 import { searchSubtitles } from './usecases/subtitles'
-import { refreshZpanSessions } from './usecases/zpan-authorization'
 
 /** How long a finished run stays in Admin › Background tasks and can be read back by its id. */
 const JOB_HISTORY_MS = 14 * 24 * 60 * 60 * 1000

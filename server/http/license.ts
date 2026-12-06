@@ -1,4 +1,5 @@
 import { problem, requireAdminMiddleware } from '@server/kernel/http'
+import { hostedDownloads } from '@server/modules/acquisition'
 import {
   CloudRefusedError,
   CloudUnauthorizedError,
@@ -8,7 +9,6 @@ import {
   startClaim,
   syncLicense,
 } from '@server/modules/platform'
-import { hostedDownloads } from '@server/usecases/downloaders'
 import { editionUsage } from '@server/usecases/limit-usage'
 import type { Context, Hono } from 'hono'
 import type { AppEnv } from './context'

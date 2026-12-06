@@ -8,6 +8,8 @@ import type { FailureStreaks } from '@server/kernel/health'
 import type { HostedUsageReader } from '@server/modules/platform'
 import type { DownloadStatus } from '@shared/downloads'
 import type {
+  ConnectorAuthChallenge,
+  ConnectorAuthMode,
   CreateDownloadInput,
   DownloaderInput,
   DownloaderKind,
@@ -18,9 +20,14 @@ import type {
   IndexerMediaKind,
   IndexerSearchItem,
   MusicAvailabilityReason,
+  MusicDownloadQuality,
   MusicDownloadStatus,
+  MusicLibraryRelease,
+  MusicLibraryTrack,
+  MusicReleaseKind,
   MusicSourceStatus,
   NodePublicKey,
+  RequestKind,
 } from '@shared/types'
 import type { DownloadRecord } from './domain/download'
 
@@ -555,3 +562,283 @@ export interface StreamPieceWait {
 
 /** stored: the piece arrived; timeout: it did not in time; offline: no agent is connected; released: the stream ended. */
 export type StreamPieceWaitResult = 'stored' | 'timeout' | 'offline' | 'released'
+
+/** What the acquisition module gives the rest of the server. */
+export interface Acquisition {
+  downloadsRepo: DownloadsRepo
+  downloadUploadsRepo?: DownloadUploadsRepo
+  downloadersRepo: DownloadersRepo
+  downloaderHub?: DownloaderHubGateway
+  downloaderGateways: Record<DownloaderKind, DownloaderGateway>
+  nodeProofVerifier: NodeProofVerifier
+  /** Hosted-download traffic per month; absent in tests that do not meter it. */
+  hostedUsageRepo?: HostedUsageRepo
+  indexersRepo: IndexersRepo
+  indexerChecksRepo?: IndexerChecksRepo
+  indexerGateways: Record<IndexerKind, IndexerGateway>
+  musicSourcesRepo: MusicSourcesRepo
+  songAvailabilityRepo: SongAvailabilityRepo
+  releaseSearchesRepo: ReleaseSearchesRepo
+}
+
+// ─── Music platforms: the services a music source signs in to and fetches songs from ───
+
+export interface MusicReleaseInput extends Omit<MusicLibraryRelease, 'id' | 'discNumber' | 'trackNumber'> {
+  discNumber: number | null
+  trackNumber: number | null
+  metadataUpdatedAt?: string | null
+}
+
+export interface MusicTrackInput
+  extends Omit<
+    MusicLibraryTrack,
+    | 'id'
+    | 'position'
+    | 'addedAt'
+    | 'downloadStatus'
+    | 'downloadReason'
+    | 'downloadProviderCode'
+    | 'downloadCheckedAt'
+    | 'request'
+    | 'release'
+    | 'musicbrainz'
+    | 'held'
+  > {
+  release: MusicReleaseInput | null
+  addedAt?: string | null
+}
+
+export type MusicAvailabilityProviderDetails = Record<string, string | number | boolean | null>
+
+export interface ImportedMusicPlaylist {
+  externalId: string
+  title: string
+  description: string | null
+  coverUrl: string | null
+  ownerName: string | null
+  trackCount: number
+  remoteUpdatedAt: string | null
+}
+
+export interface ImportedMusicTrack extends MusicTrackInput {}
+
+export interface ImportedMusicRelease {
+  externalId: string
+  title: string
+  artists: string[]
+  releaseDate: string | null
+  releaseType: MusicReleaseKind
+  providerReleaseType: string | null
+  coverUrl: string | null
+}
+
+export interface ConnectedMusicAccount {
+  externalAccountId: string
+  displayName: string
+  avatarUrl: string | null
+}
+
+export interface ConnectorAuthStartInput {
+  method: string
+  input: Record<string, string>
+}
+
+export interface ConnectorAuthContinueInput {
+  action: string
+  input: Record<string, string>
+}
+
+export type ConnectorAuthTransition =
+  | {
+      status: 'pending'
+      state: unknown
+      challenge: ConnectorAuthChallenge
+    }
+  | {
+      status: 'connected'
+      credentials: unknown
+      account: ConnectedMusicAccount
+    }
+  | {
+      status: 'expired'
+    }
+
+/** Signs an account in to a music platform, as a state machine of opaque states and public challenges. */
+export interface MusicPlatformAuth {
+  modes: readonly ConnectorAuthMode[]
+  start(input: ConnectorAuthStartInput): Promise<ConnectorAuthTransition>
+  continue(state: unknown, input: ConnectorAuthContinueInput): Promise<ConnectorAuthTransition>
+}
+
+/** What a music platform can do: read public profiles and their playlists, and download songs with an account. */
+export type MusicPlatformCapability = 'profiles' | 'download'
+
+/** A public profile on a music platform. */
+export type MusicPlatformProfile = ConnectedMusicAccount
+
+export interface MusicPlatformSession {
+  /** Profiles a profile link, an id or a nickname names, best match first. Works without an account. */
+  findProfile(input: string): Promise<MusicPlatformProfile[]>
+  /** A profile's public playlists. Works without an account. */
+  listPlaylists(profileId: string): Promise<ImportedMusicPlaylist[]>
+  listTracks(playlistId: string): Promise<ImportedMusicTrack[]>
+  getReleases(releaseIds: string[]): Promise<ImportedMusicRelease[]>
+  /** Songs the service finds for a search such as "title artist", in its order of relevance. */
+  searchSongs(query: string): Promise<ImportedMusicTrack[]>
+  /** The signed-in account, or null when its sign-in no longer works. Needs an account. */
+  account(): Promise<MusicPlatformProfile | null>
+  /** Needs an account. */
+  checkTrackAvailability(trackIds: string[]): Promise<MusicTrackAvailabilityCheckResult>
+  /** Needs an account. */
+  resolve(input: { trackId: string; quality: MusicDownloadQuality }): Promise<ResolvedMusicResource>
+}
+
+export interface MusicPlatform {
+  /** Also the connector kind stored for it, such as `netease`. */
+  id: string
+  capabilities: readonly MusicPlatformCapability[]
+  accountAuth?: MusicPlatformAuth
+  /** Opens a session with an account's credentials, or anonymously with null. */
+  open(account: unknown | null): MusicPlatformSession
+}
+
+export interface MusicTrackAvailabilityCheckResult {
+  results: Map<string, MusicTrackAvailabilityResult>
+  interrupted: MusicAvailabilityInterruption | null
+}
+
+export interface MusicTrackAvailabilityResult {
+  status: MusicDownloadStatus
+  reason: MusicAvailabilityReason | null
+  providerCode: string | null
+  providerDetails: MusicAvailabilityProviderDetails
+}
+
+export interface MusicAvailabilityInterruption {
+  reason: Extract<
+    MusicAvailabilityReason,
+    'authentication_required' | 'risk_control' | 'rate_limited' | 'provider_error'
+  >
+  providerCode: string | null
+  message: string
+}
+
+export interface ResolvedMusicResource {
+  url: string
+  headers: Record<string, string>
+  quality: MusicDownloadQuality
+  extension: string
+  contentType: string | null
+  contentLength: number | null
+}
+
+export interface DownloadSourceContentGateway {
+  torrent(uri: string): Promise<Uint8Array<ArrayBuffer>>
+}
+
+export class MusicResourceUnavailableError extends Error {
+  constructor(
+    message: string,
+    public readonly availability: MusicTrackAvailabilityResult = {
+      status: 'unavailable',
+      reason: 'provider_unavailable',
+      providerCode: null,
+      providerDetails: {},
+    },
+  ) {
+    super(message)
+    this.name = 'MusicResourceUnavailableError'
+  }
+}
+
+/** Temporary storage for the verified pieces of torrents being streamed while they download. */
+export interface StreamBuffer {
+  putPiece(downloadId: string, piece: number, body: ReadableStream<Uint8Array>, length: number): Promise<void>
+  /** `length` bytes from `offset` of the piece, or null when the piece is not stored. */
+  readPiece(
+    downloadId: string,
+    piece: number,
+    slice: { offset: number; length: number },
+  ): Promise<ReadableStream<Uint8Array> | null>
+  hasPiece(downloadId: string, piece: number): Promise<boolean>
+  /** Deletes every piece stored for the download. */
+  deleteDownload(downloadId: string): Promise<void>
+}
+
+// ─── The modules after acquisition ──────────────────────────────────────────
+
+/** A MusicBrainz song to fetch: its recording, the album it is filed under, and what a source must match. */
+export interface WantedSong {
+  recordingMbid: string
+  albumKey: string
+  title: string
+  artists: string[]
+  lengthMs: number | null
+  disambiguation: string | null
+}
+
+/** Who starts a download: a member, or an administrator, who may start one for a request. */
+export interface DownloadActor {
+  userId: string
+  isAdmin: boolean
+}
+
+/** A request a download fetches for, as Admin › Downloads › Tasks shows it. */
+export interface DownloadRequestView {
+  id: string
+  kind: RequestKind
+  /** The media key of the item's work; a season's is its series'. */
+  mediaKey: string
+  seasonNumber: number | null
+  requestedByUserId: string
+  requesterName: string
+  display: { title: string; year: string | null; imageUrl: string | null }
+}
+
+/** Why the request a download would fetch for refuses it. */
+export type DownloadRefusal = 'forbidden' | 'season-mismatch' | 'not-fulfillable'
+
+/** The request a download would fetch for refuses it (DownloadRequests.assertFulfillable). */
+export class RequestRefusedDownloadError extends Error {
+  constructor(
+    readonly refusal: DownloadRefusal,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'RequestRefusedDownloadError'
+  }
+}
+
+/**
+ * The requests downloads fetch for. The requests module comes after acquisition, so
+ * `composition.ts` passes it in.
+ */
+export interface DownloadRequests {
+  /**
+   * Refuses a download that would fetch `release` for request `requestId` with
+   * RequestRefusedDownloadError, or ResourceNotFoundError when there is no such request.
+   */
+  assertFulfillable(
+    actor: DownloadActor,
+    requestId: string,
+    release: { mediaKey: string; title: string },
+  ): Promise<void>
+  /** The requests the downloads fetch for. */
+  listByDownloads(downloadIds: readonly string[]): Promise<DownloadRequestView[]>
+  /** How good a release is for a request of the kind, such as its video tier or audio format. */
+  releaseGrade(kind: RequestKind, title: string): string | null
+}
+
+/**
+ * What becomes of a download, for the modules after acquisition to act on: the request it
+ * fetches for settles, the members are told of a failure, and the library files what it archived.
+ * `composition.ts` passes it in.
+ */
+export interface DownloadEvents {
+  /** A download completed. */
+  completed(download: Pick<DownloadRecord, 'id' | 'status' | 'requestId' | 'spec'>): Promise<void>
+  /** A download failed. */
+  failed(download: Pick<DownloadRecord, 'id' | 'requestId' | 'error' | 'spec' | 'resultName'>): Promise<void>
+  /** A file of a download finished uploading to its storage. */
+  archived(file: ArchivedFile, credentialsSecret: string): Promise<void>
+}

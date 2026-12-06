@@ -5,6 +5,7 @@ import type { Env } from '@server/env'
 import type { TraceContext } from '@server/observability/trace'
 import type { Context, MiddlewareHandler } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { z } from 'zod'
 
 /** The signed-in member a request acts for. */
 export type Principal = {
@@ -25,7 +26,8 @@ export type RouteEnv<Deps, Variables extends object = object> = {
   Variables: RequestVariables & Variables & { deps: Deps }
 }
 
-type RequestEnv = { Bindings: Env; Variables: RequestVariables }
+/** The environment every route has, whichever module serves it. */
+export type RequestEnv = { Bindings: Env; Variables: RequestVariables }
 
 export function problem<E extends RequestEnv>(
   c: Context<E>,
@@ -68,4 +70,46 @@ export const requireAdminMiddleware: MiddlewareHandler<RequestEnv> = async (c, n
     return problem(c, 403, 'administrator-required', 'Administrator access required')
   }
   await next()
+}
+
+/** The path of a resource named by a non-empty id. */
+export const idParamsSchema = z.object({
+  id: z.string().trim().min(1),
+})
+
+export function pageRepresentation<T>(
+  items: T[],
+  page: number,
+  pageSize: number,
+  totalItems: number,
+  totalPages = Math.ceil(totalItems / pageSize),
+) {
+  return { items, pagination: { page, pageSize, totalItems, totalPages } }
+}
+
+export function setPageLinks<E extends RequestEnv>(
+  c: Context<E>,
+  page: { page: number; pageSize: number },
+  totalItems: number,
+  query?: Record<string, string>,
+): void {
+  const totalPages = Math.ceil(totalItems / page.pageSize)
+  const links: string[] = []
+  const add = (targetPage: number, relation: string) => {
+    const url = new URL(c.req.url)
+    for (const [name, value] of Object.entries(query ?? {})) url.searchParams.set(name, value)
+    url.searchParams.set('page', String(targetPage))
+    url.searchParams.set('pageSize', String(page.pageSize))
+    links.push(`<${url.toString()}>; rel="${relation}"`)
+  }
+  add(1, 'first')
+  if (page.page > 1) add(page.page - 1, 'prev')
+  if (page.page < totalPages) add(page.page + 1, 'next')
+  if (totalPages > 0) add(totalPages, 'last')
+  for (const link of links) appendLink(c, link)
+}
+
+export function appendLink<E extends RequestEnv>(c: Context<E>, value: string): void {
+  const existing = c.res.headers.get('Link')
+  c.header('Link', existing ? `${existing}, ${value}` : value)
 }

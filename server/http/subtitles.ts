@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { requireMergePatch } from '@server/kernel/http'
+import { pageRepresentation, requireMergePatch } from '@server/kernel/http'
 import {
   getSubtitleCoverage,
   getSubtitlePreferences,
@@ -13,7 +13,6 @@ import { SUBTITLE_RETRY_DAYS, SUBTITLE_RETRY_INTERVALS, SUBTITLE_SOURCE_IDS } fr
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { pageRepresentation } from './protocol'
 
 const chinese = z.enum(['zh-Hans', 'zh-Hant'])
 const nonEmpty = <T extends z.ZodRawShape>(shape: T) =>

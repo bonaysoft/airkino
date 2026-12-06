@@ -1,11 +1,14 @@
 import { createDeps, resolveRuntimeEnv } from '@server/composition'
 import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { RawEnv } from '@server/env'
-import { meterHostedTraffic } from '@server/modules/acquisition'
-import { claimHostedTask, requeueNodeDownloads } from '@server/usecases/agent-dispatch'
-import { rerouteQueuedDownloads } from '@server/usecases/download-routing'
-import { STREAM_READAHEAD_BYTES } from '@server/usecases/download-streams'
-import { recordNodePresence } from '@server/usecases/downloaders'
+import {
+  claimHostedTask,
+  meterHostedTraffic,
+  recordNodePresence,
+  requeueNodeDownloads,
+  rerouteQueuedDownloads,
+  STREAM_READAHEAD_BYTES,
+} from '@server/modules/acquisition'
 import { notifyDownloadFailed } from '@server/usecases/notifications'
 import type {
   AgentTaskAssignment,

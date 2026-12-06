@@ -1,0 +1,401 @@
+import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceNotFoundError, ResourceUnavailableError, StaleWriteError } from '@server/kernel/errors'
+import { assertWithinLimit } from '@server/modules/platform'
+import type {
+  StorageChoice,
+  StorageCredentialsInput,
+  StorageHealth,
+  StorageInput,
+  StorageKind,
+  StoragePatch,
+  StorageSummary,
+} from '@shared/types'
+import type { StorageConfig, StorageDeps, StorageRecord } from '../ports'
+import { createZpanSession, redeemZpanGrant, ZpanAuthorizationError } from './zpan-authorization'
+
+const DEFAULT_ENDPOINTS: Partial<Record<StorageKind, string>> = {
+  google_drive: 'https://www.googleapis.com',
+  onedrive: 'https://graph.microsoft.com',
+}
+
+const DEFAULT_BUCKETS: Partial<Record<StorageKind, string>> = {
+  zpan: 'default',
+  google_drive: 'root',
+  onedrive: 'me/drive',
+}
+
+export class StorageValidationError extends Error {
+  readonly field: string
+  constructor(field: string, message: string) {
+    super(message)
+    this.name = 'StorageValidationError'
+    this.field = field
+  }
+}
+
+export function storageEtag(record: Pick<StorageRecord, 'id' | 'updatedAt'>): string {
+  return `"storage-${record.id}-${record.updatedAt}"`
+}
+
+export function parseStorageEtag(headerValue: string, id: string): number | null {
+  const trimmed = headerValue.trim()
+  const prefix = `"storage-${id}-`
+  if (!trimmed.startsWith(prefix) || !trimmed.endsWith('"')) return null
+  const rawTimestamp = trimmed.slice(prefix.length, -1)
+  if (!/^\d+$/u.test(rawTimestamp)) return null
+  const parsed = Number(rawTimestamp)
+  return Number.isSafeInteger(parsed) ? parsed : null
+}
+
+export async function listStorages(
+  deps: StorageDeps,
+  input: { page: number; pageSize: number },
+): Promise<{ items: StorageSummary[]; total: number }> {
+  const repo = requireStoragesRepo(deps)
+  const result = await repo.list(input)
+  return {
+    items: result.items.map(toSummary),
+    total: result.total,
+  }
+}
+
+/** The enabled storages every user may see; downloads go to the default one. */
+export async function listStorageChoices(deps: StorageDeps): Promise<StorageChoice[]> {
+  const records = await requireStoragesRepo(deps).listEnabled()
+  return records.map(toChoice)
+}
+
+export async function getStorage(deps: StorageDeps, storageId: string): Promise<StorageSummary | null> {
+  const repo = requireStoragesRepo(deps)
+  const record = await repo.get(storageId)
+  return record ? toSummary(record) : null
+}
+
+export async function getStorageChoice(deps: StorageDeps, storageId: string): Promise<StorageChoice | null> {
+  const record = await requireStoragesRepo(deps).getEnabled(storageId)
+  return record ? toChoice(record) : null
+}
+
+export async function createStorage(
+  deps: StorageDeps,
+  credentialsSecret: string,
+  input: StorageInput,
+): Promise<StorageSummary> {
+  const repo = requireStoragesRepo(deps)
+  await assertWithinLimit(deps, 'storages', deps.editionUsage)
+  const now = Date.now()
+  const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
+  const credentials =
+    input.kind === 'zpan'
+      ? await redeemZpanGrant(credentialsSecret, requireZpanAuthorization(input.credentials), endpoint)
+      : input.credentials
+  const credentialsEncrypted = await encryptConnectorPayload(
+    credentialsSecret,
+    normalizeCredentials(input.kind, credentials),
+  )
+  const bucket = input.bucket?.trim() || DEFAULT_BUCKETS[input.kind] || ''
+  const capacityBytes = normalizeCapacityBytes(input.kind, input.capacityBytes)
+  const record = await repo.create({
+    id: generateUuidV7(now),
+    name: input.name.trim(),
+    kind: input.kind,
+    endpoint,
+    bucket,
+    region: input.region?.trim() || 'auto',
+    prefix: normalizePrefix(input.prefix),
+    capacityBytes,
+    credentialsEncrypted,
+    options: { forcePathStyle: input.forcePathStyle !== false },
+    isDefault: input.isDefault ?? false,
+    isEnabled: input.isEnabled ?? true,
+    createdAt: now,
+    updatedAt: now,
+  })
+  return toSummary(record)
+}
+
+export async function updateStorage(
+  deps: StorageDeps,
+  credentialsSecret: string,
+  storageId: string,
+  expectedUpdatedAt: number,
+  patch: StoragePatch,
+): Promise<StorageSummary | null> {
+  const repo = requireStoragesRepo(deps)
+  const current = await repo.get(storageId)
+  if (!current) return null
+  if (current.updatedAt !== expectedUpdatedAt) throw new StaleWriteError()
+
+  const endpoint = patch.endpoint !== undefined ? patch.endpoint.trim().replace(/\/+$/u, '') : current.endpoint
+  // Unchanged credentials are not written back, so an edit never undoes a refresh token
+  // a ZPan session rotated meanwhile.
+  let credentialsEncrypted: string | undefined
+  if (current.kind === 'zpan') {
+    const authorization = patch.credentials?.authorization?.trim()
+    if (authorization) {
+      const credentials = await redeemZpanGrant(credentialsSecret, authorization, endpoint)
+      credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, normalizeCredentials('zpan', credentials))
+    } else if (endpoint !== current.endpoint) {
+      throw new ZpanAuthorizationError('A ZPan storage moved to another address has to be authorized again.')
+    }
+  } else if (patch.credentials && Object.keys(patch.credentials).length > 0) {
+    const existing = await decryptStorageCredentials(credentialsSecret, current.credentialsEncrypted, current.kind)
+    const merged = mergeCredentials(current.kind, existing, patch.credentials)
+    credentialsEncrypted = await encryptConnectorPayload(credentialsSecret, merged)
+  }
+
+  const capacityBytes =
+    patch.capacityBytes !== undefined
+      ? normalizeCapacityBytes(current.kind, patch.capacityBytes)
+      : current.capacityBytes
+
+  const updated = await repo.update(storageId, expectedUpdatedAt, {
+    name: patch.name !== undefined ? patch.name.trim() : current.name,
+    endpoint,
+    bucket: patch.bucket !== undefined ? patch.bucket.trim() : current.bucket,
+    region: patch.region !== undefined ? patch.region.trim() || 'auto' : current.region,
+    prefix: patch.prefix !== undefined ? normalizePrefix(patch.prefix) : current.prefix,
+    capacityBytes,
+    credentialsEncrypted,
+    options: {
+      forcePathStyle: patch.forcePathStyle !== undefined ? patch.forcePathStyle : current.options.forcePathStyle,
+    },
+    isDefault: patch.isDefault !== undefined ? patch.isDefault : current.isDefault,
+    isEnabled: patch.isEnabled !== undefined ? patch.isEnabled : current.isEnabled,
+  })
+  if (!updated) throw new StaleWriteError()
+  return toSummary(updated)
+}
+
+export async function deleteStorage(
+  deps: StorageDeps,
+  storageId: string,
+  expectedUpdatedAt?: number,
+): Promise<boolean> {
+  const repo = requireStoragesRepo(deps)
+  const current = await repo.get(storageId)
+  if (!current) return false
+  if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt) {
+    throw new StaleWriteError()
+  }
+  const deleted = await repo.softDelete(storageId, expectedUpdatedAt ?? current.updatedAt)
+  if (!deleted && (await repo.get(storageId))) throw new StaleWriteError()
+  return deleted
+}
+
+export async function checkStorageHealth(
+  deps: StorageDeps,
+  credentialsSecret: string,
+  storageId: string,
+): Promise<StorageHealth | null> {
+  const repo = requireStoragesRepo(deps)
+  const record = await repo.get(storageId)
+  if (!record) return null
+
+  const gateway = deps.storageGateways?.[record.kind]
+  if (!gateway) throw new ResourceUnavailableError('Storage gateway is not configured.')
+
+  const checkedAt = Date.now()
+  let status: 'online' | 'offline' = 'online'
+  let message = 'Connection check succeeded.'
+  try {
+    const config = await toStorageConfig(deps, credentialsSecret, record)
+    await gateway.probe(config)
+  } catch (error) {
+    status = 'offline'
+    message = error instanceof Error ? error.message : 'Connection check failed.'
+  }
+
+  const updated = await repo.setHealth(storageId, { status, message, checkedAt })
+  if (!updated) return null
+  return {
+    status: updated.healthStatus,
+    message: updated.healthMessage,
+    checkedAt: updated.healthCheckedAt,
+  }
+}
+
+export async function resolveStorageConfig(
+  deps: StorageDeps,
+  credentialsSecret: string,
+  storageId: string,
+): Promise<{ record: StorageRecord; config: StorageConfig }> {
+  const repo = requireStoragesRepo(deps)
+  const record = await repo.getEnabled(storageId)
+  if (!record) throw new ResourceNotFoundError('Storage not found.')
+  return {
+    record,
+    config: await toStorageConfig(deps, credentialsSecret, record),
+  }
+}
+
+async function toStorageConfig(
+  deps: StorageDeps,
+  credentialsSecret: string,
+  record: StorageRecord,
+): Promise<StorageConfig> {
+  const credentials = await decryptStorageCredentials(credentialsSecret, record.credentialsEncrypted, record.kind)
+  return {
+    kind: record.kind,
+    endpoint: record.endpoint,
+    bucket: record.bucket,
+    region: record.region,
+    prefix: record.prefix,
+    credentials,
+    options: record.options,
+    ...(record.kind === 'zpan' ? { session: createZpanSession(deps, credentialsSecret, record.id, credentials) } : {}),
+  }
+}
+
+function requireZpanAuthorization(credentials: StorageCredentialsInput): string {
+  const authorization = credentials.authorization?.trim()
+  if (!authorization) throw new ZpanAuthorizationError('Authorize Airkino in ZPan before saving the storage.')
+  return authorization
+}
+
+async function decryptStorageCredentials(
+  secret: string,
+  envelope: string,
+  kind: StorageKind,
+): Promise<StorageCredentialsInput> {
+  const payload = (await decryptConnectorPayload(secret, envelope)) as Partial<StorageCredentialsInput> | null
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Storage credentials are invalid.')
+  }
+  return normalizeCredentials(kind, payload)
+}
+
+function mergeCredentials(
+  kind: StorageKind,
+  existing: StorageCredentialsInput,
+  patch: Partial<StorageCredentialsInput>,
+): StorageCredentialsInput {
+  const merged: StorageCredentialsInput = { ...existing }
+  const keys: Array<keyof StorageCredentialsInput> = [
+    'accessKeyId',
+    'secretAccessKey',
+    'sessionToken',
+    'clientId',
+    'clientSecret',
+    'refreshToken',
+    'tenantId',
+    'tokenEndpoint',
+  ]
+  for (const key of keys) {
+    const incoming = patch[key]
+    if (incoming === undefined) continue
+    const trimmed = incoming.trim()
+    if (trimmed) {
+      merged[key] = trimmed
+    } else if (key === 'sessionToken' || key === 'clientSecret' || key === 'tenantId' || key === 'tokenEndpoint') {
+      delete merged[key]
+    }
+  }
+  return normalizeCredentials(kind, merged)
+}
+
+function normalizeCredentials(kind: StorageKind, credentials: StorageCredentialsInput): StorageCredentialsInput {
+  if (kind === 's3') {
+    const accessKeyId = credentials.accessKeyId?.trim()
+    const secretAccessKey = credentials.secretAccessKey?.trim()
+    if (!accessKeyId || !secretAccessKey) {
+      throw new Error('S3 storage credentials require accessKeyId and secretAccessKey.')
+    }
+    return {
+      accessKeyId,
+      secretAccessKey,
+      ...(credentials.sessionToken?.trim() ? { sessionToken: credentials.sessionToken.trim() } : {}),
+    }
+  }
+  if (kind === 'zpan') {
+    const clientId = credentials.clientId?.trim()
+    const clientSecret = credentials.clientSecret?.trim()
+    const refreshToken = credentials.refreshToken?.trim()
+    if (!clientId || !clientSecret || !refreshToken) {
+      throw new ZpanAuthorizationError('The ZPan storage is not authorized; authorize it again in Admin › Storages.')
+    }
+    return { clientId, clientSecret, refreshToken }
+  }
+  if (kind === 'google_drive') {
+    const clientId = credentials.clientId?.trim()
+    const clientSecret = credentials.clientSecret?.trim()
+    const refreshToken = credentials.refreshToken?.trim()
+    if (!clientId || !clientSecret || !refreshToken) {
+      throw new Error('Google Drive storage credentials require clientId, clientSecret, and refreshToken.')
+    }
+    return {
+      clientId,
+      clientSecret,
+      refreshToken,
+      ...(credentials.tokenEndpoint?.trim() ? { tokenEndpoint: credentials.tokenEndpoint.trim() } : {}),
+    }
+  }
+  const clientId = credentials.clientId?.trim()
+  const refreshToken = credentials.refreshToken?.trim()
+  if (!clientId || !refreshToken) {
+    throw new Error('OneDrive storage credentials require clientId and refreshToken.')
+  }
+  return {
+    clientId,
+    refreshToken,
+    ...(credentials.clientSecret?.trim() ? { clientSecret: credentials.clientSecret.trim() } : {}),
+    ...(credentials.tenantId?.trim() ? { tenantId: credentials.tenantId.trim() } : {}),
+    ...(credentials.tokenEndpoint?.trim() ? { tokenEndpoint: credentials.tokenEndpoint.trim() } : {}),
+  }
+}
+
+function normalizePrefix(prefix: string | null | undefined): string | null {
+  if (!prefix) return null
+  const trimmed = prefix.trim().replace(/^\/+|\/+$/gu, '')
+  return trimmed || null
+}
+
+function normalizeCapacityBytes(kind: StorageKind, value: number | null | undefined): number | null {
+  if (value == null) return null
+  if (kind !== 's3') {
+    throw new StorageValidationError('capacityBytes', 'Capacity limit is only supported for S3 storages.')
+  }
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new StorageValidationError('capacityBytes', 'Capacity limit must be a positive integer in bytes.')
+  }
+  return value
+}
+
+function requireStoragesRepo(deps: StorageDeps) {
+  if (!deps.storagesRepo) throw new ResourceUnavailableError('Storage repository is not configured.')
+  return deps.storagesRepo
+}
+
+function toChoice(record: StorageRecord): StorageChoice {
+  return {
+    id: record.id,
+    name: record.name,
+    kind: record.kind,
+    isDefault: record.isDefault,
+    isEnabled: record.isEnabled,
+    healthStatus: record.healthStatus,
+  }
+}
+
+function toSummary(record: StorageRecord): StorageSummary {
+  return {
+    id: record.id,
+    name: record.name,
+    kind: record.kind,
+    endpoint: record.endpoint,
+    bucket: record.bucket,
+    region: record.region,
+    prefix: record.prefix,
+    capacityBytes: record.capacityBytes,
+    forcePathStyle: record.options.forcePathStyle,
+    isDefault: record.isDefault,
+    isEnabled: record.isEnabled,
+    credentialsConfigured: Boolean(record.credentialsEncrypted),
+    healthStatus: record.healthStatus,
+    healthMessage: record.healthMessage,
+    healthCheckedAt: record.healthCheckedAt,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  }
+}

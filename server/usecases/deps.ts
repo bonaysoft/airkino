@@ -1,9 +1,9 @@
-import type { Acquisition } from '@server/modules/acquisition'
+import type { Acquisition, DownloadEvents, DownloadRequests } from '@server/modules/acquisition'
 import type { Identity } from '@server/modules/identity'
 import type { Library } from '@server/modules/library'
 import type { Metadata } from '@server/modules/metadata'
 import type { Notifications } from '@server/modules/notifications'
-import type { Platform } from '@server/modules/platform'
+import type { EditionUsage, Platform } from '@server/modules/platform'
 import type { MediaKinds } from '@server/modules/requests'
 import type { Storage } from '@server/modules/storage'
 import type { Subscriptions } from '@server/modules/subscriptions'
@@ -59,4 +59,10 @@ export interface Deps
   /** Trakt with this instance's Trakt app; absent until Admin › Instance sets the Trakt app. */
   trakt?: TraktGateway
   musicPlatforms: ReadonlyMap<string, MusicPlatform>
+  /** What counts against Community's limits, read from the modules that own each thing counted. */
+  editionUsage: EditionUsage
+  /** The requests downloads fetch for (the acquisition module's port, which requests fills). */
+  downloadRequests: DownloadRequests
+  /** What the requests module and the library do when a download completes, fails or archives a file. */
+  downloadEvents: DownloadEvents
 }

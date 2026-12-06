@@ -1,4 +1,5 @@
 import { readResourceConfig } from '@server/config'
+import { appendLink } from '@server/kernel/http'
 import { startTrace } from '@server/observability/trace'
 import type { Context, MiddlewareHandler } from 'hono'
 import { z } from 'zod'
@@ -6,16 +7,6 @@ import type { AppEnv } from './context'
 
 /** A file of the library, by its catalog id: a UUIDv7 without dashes. */
 export const libraryFileId = z.string().regex(/^[0-9a-f]{32}$/u)
-
-export function pageRepresentation<T>(
-  items: T[],
-  page: number,
-  pageSize: number,
-  totalItems: number,
-  totalPages = Math.ceil(totalItems / pageSize),
-) {
-  return { items, pagination: { page, pageSize, totalItems, totalPages } }
-}
 
 export const requestBoundaryMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   const requestId = crypto.randomUUID()
@@ -118,33 +109,6 @@ export const normalizeProblemMiddleware: MiddlewareHandler<AppEnv> = async (c, n
     }),
     { status, headers },
   )
-}
-
-export function setPageLinks(
-  c: Context<AppEnv>,
-  page: { page: number; pageSize: number },
-  totalItems: number,
-  query?: Record<string, string>,
-): void {
-  const totalPages = Math.ceil(totalItems / page.pageSize)
-  const links: string[] = []
-  const add = (targetPage: number, relation: string) => {
-    const url = new URL(c.req.url)
-    for (const [name, value] of Object.entries(query ?? {})) url.searchParams.set(name, value)
-    url.searchParams.set('page', String(targetPage))
-    url.searchParams.set('pageSize', String(page.pageSize))
-    links.push(`<${url.toString()}>; rel="${relation}"`)
-  }
-  add(1, 'first')
-  if (page.page > 1) add(page.page - 1, 'prev')
-  if (page.page < totalPages) add(page.page + 1, 'next')
-  if (totalPages > 0) add(totalPages, 'last')
-  for (const link of links) appendLink(c, link)
-}
-
-function appendLink(c: Context<AppEnv>, value: string): void {
-  const existing = c.res.headers.get('Link')
-  c.header('Link', existing ? `${existing}, ${value}` : value)
 }
 
 function extractValidationIssues(payload: Record<string, unknown>) {

@@ -8,6 +8,12 @@
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { SearchPlan } from '@server/modules/acquisition'
+import {
+  DownloadStreamError,
+  searchIndexersInPriority,
+  startSongFromSources,
+  startStreamingDownload,
+} from '@server/modules/acquisition'
 import { assertProFeature } from '@server/modules/platform'
 import {
   type Found,
@@ -28,12 +34,9 @@ import {
 } from '@shared/fulfilment-rules'
 import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
-import { DownloadStreamError, startStreamingDownload } from './download-streams'
-import { searchIndexersInPriority } from './indexers'
 import { notifyRequest, notifyRequestCompleted, notifyRequestEpisode } from './notifications'
 import { type DownloadRecord, IndexerNotConfiguredError, IndexerSearchError, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError } from './requests'
-import { startSongFromSources } from './song-sources'
 
 export type { FulfilmentOutcome } from '@server/modules/requests'
 

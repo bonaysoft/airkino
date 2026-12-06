@@ -1,7 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
-import { ResourceNotFoundError } from '@server/kernel/errors'
-import { problem, requireMergePatch } from '@server/kernel/http'
-import { listConnectorProviders } from '@server/usecases/connector-auth'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { idParamsSchema, problem, requireMergePatch } from '@server/kernel/http'
+import {
+  getConnectorChallengeResponse,
+  getMusicSourceSignIn,
+  listConnectorProviders,
+  startMusicSourceSignIn,
+  submitConnectorChallengeResponse,
+} from '@server/usecases/connector-auth'
 import {
   ConnectorNotFoundError,
   ConnectorPolicyUnsupportedError,
@@ -25,11 +31,10 @@ import {
 } from '@server/usecases/music-profiles'
 import { TraktNotConfiguredError } from '@server/usecases/trakt'
 import { checkTraktLogin, startTraktLogin } from '@server/usecases/trakt-login'
-import { IMPORT_POLICIES } from '@shared/types'
+import { IMPORT_POLICIES, type MusicSourceSignIn } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { idParamsSchema } from './schemas'
 
 const doubanConnectorSchema = z.object({
   kind: z.literal('douban'),
@@ -219,4 +224,73 @@ function musicProfileProblem(c: Context<AppEnv>, error: unknown) {
   if (error instanceof MusicProfileNotFoundError)
     return problem(c, 422, 'music-profile-not-found', 'No profile has this id on the service.')
   throw error
+}
+
+const signInInputSchema = z.record(z.string(), z.string()).default({})
+
+const signInSchema = z.object({
+  platform: z.string().trim().min(1),
+  method: z.string().trim().min(1),
+  input: signInInputSchema,
+})
+
+const challengeResponseSchema = z.object({ input: signInInputSchema }).strict()
+
+/**
+ * The sign-ins that add a music source (Admin › Indexers › Music sources), administrators only.
+ * A sign-in is a connector sign-in attempt, which the subscriptions module keeps.
+ */
+export function registerMusicSourceSignInRoutes(routes: Hono<AppEnv>) {
+  routes.post('/music-source-sign-ins', zValidator('json', signInSchema), async (c) => {
+    const result = await startMusicSourceSignIn(c.get('deps'), c.env, c.get('user').id, c.req.valid('json'))
+    c.header('Location', `/api/music-source-sign-ins/${result.attempt.id}`)
+    return c.json(signInRepresentation(c, result), 201)
+  })
+
+  routes.get('/music-source-sign-ins/:id', zValidator('param', idParamsSchema), async (c) => {
+    c.header('Cache-Control', 'no-store')
+    const result = await getMusicSourceSignIn(c.get('deps'), c.get('user').id, c.req.valid('param').id)
+    return c.json(signInRepresentation(c, result))
+  })
+
+  routes.put(
+    '/music-source-sign-ins/:id/challenge-response',
+    zValidator('param', idParamsSchema),
+    zValidator('json', challengeResponseSchema),
+    async (c) => {
+      try {
+        const result = await submitConnectorChallengeResponse(
+          c.get('deps'),
+          c.env,
+          c.get('user').id,
+          c.req.valid('param').id,
+          c.req.valid('json').input,
+        )
+        const self = new URL(c.req.url).toString()
+        c.header('Location', self)
+        return c.json(
+          { ...result.response, links: { self, signIn: self.replace(/\/challenge-response$/, '') } },
+          result.created ? 201 : 200,
+        )
+      } catch (error) {
+        if (error instanceof ResourceConflictError) return problem(c, 409, 'challenge-response-conflict', error.message)
+        throw error
+      }
+    },
+  )
+
+  routes.get('/music-source-sign-ins/:id/challenge-response', zValidator('param', idParamsSchema), async (c) => {
+    const response = await getConnectorChallengeResponse(c.get('deps'), c.get('user').id, c.req.valid('param').id)
+    const self = new URL(c.req.url).toString()
+    return c.json({ ...response, links: { self, signIn: self.replace(/\/challenge-response$/, '') } })
+  })
+}
+
+function signInRepresentation(c: Context<AppEnv>, result: MusicSourceSignIn) {
+  const self = new URL(`/api/music-source-sign-ins/${result.attempt.id}`, c.req.url).toString()
+  return {
+    ...result.attempt,
+    source: result.source,
+    links: { self, challengeResponse: `${self}/challenge-response` },
+  }
 }
