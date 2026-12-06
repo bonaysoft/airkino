@@ -1,0 +1,83 @@
+import { albumKey, createMemoryLibraryCatalog, movieKey } from '@server/modules/library'
+import { describe, expect, it } from 'vitest'
+import { createMemoryRequestsRepo } from '../testing'
+
+const ALBUM = 'b1392450-e666-3926-a536-22c65f834433'
+
+async function setup() {
+  const catalog = createMemoryLibraryCatalog()
+  const repo = createMemoryRequestsRepo(catalog)
+  const film = await catalog.put(movieKey(603), { title: 'The Matrix', year: 1999 })
+  const album = await catalog.put(albumKey(ALBUM), { title: 'OK Computer' })
+  const ask = (id: string, itemId: string, by = 'alice', status: 'pending' | 'approved' = 'approved') =>
+    repo.create({ id, requestedByUserId: by, itemId, createdAt: Number(id.slice(-1)), status, subscriptionId: null })
+  return { catalog, repo, film, album, ask }
+}
+
+describe('requests read with their items [spec: requests/one-per-work]', () => {
+  it('keeps one open request per item, and shows each with its item’s card and newest download', async () => {
+    const { repo, film, ask } = await setup()
+    const first = await ask('r1', film)
+    expect(first).toMatchObject({
+      itemType: 'Movie',
+      kind: 'movie',
+      mediaKey: 'tmdb:movie:603',
+      display: { title: 'The Matrix', year: '1999', imageUrl: null },
+      release: null,
+    })
+    expect(await ask('r2', film, 'bob')).toBeNull()
+    expect((await repo.findOpen(film))?.id).toBe('r1')
+
+    repo.store.addDownload('r1', { id: 'd1', status: 'failed', title: 'The.Matrix.1999.720p' })
+    repo.store.addDownload('r1', { id: 'd2', status: 'running', title: 'The.Matrix.1999.1080p', indexerId: 'knaben' })
+    expect(await repo.get('r1')).toMatchObject({
+      downloadId: 'd2',
+      release: { title: 'The.Matrix.1999.1080p', indexerId: 'knaben', grade: '1080p' },
+    })
+    expect((await repo.listByDownloads(['d1'])).map((request) => request.id)).toEqual(['r1'])
+  })
+
+  it('finds a member’s requests and an item’s by the work’s media key', async () => {
+    const { repo, film, album, ask } = await setup()
+    await ask('r1', film)
+    await ask('r2', album, 'bob', 'pending')
+    expect((await repo.listForRequester('alice', ['tmdb:movie:603'])).map((request) => request.id)).toEqual(['r1'])
+    expect(await repo.listForRequester('alice', ['tmdb:movie:1'])).toEqual([])
+    expect((await repo.listForItems('carol', [`musicbrainz:release-group:${ALBUM}`])).map((r) => r.id)).toEqual(['r2'])
+    expect(await repo.listForItems('carol', ['tmdb:movie:1'])).toEqual([])
+    expect((await repo.listOpenOfTypes(['MusicAlbum'])).map((request) => request.id)).toEqual(['r2'])
+  })
+
+  it('counts what a member made this week by its kind, and searches due requests', async () => {
+    const { repo, film, album, ask } = await setup()
+    await ask('r1', film)
+    await ask('r2', album)
+    expect(await repo.listMadeSince('alice', 0)).toEqual([
+      { kind: 'movie', createdAt: 1 },
+      { kind: 'music', createdAt: 2 },
+    ])
+    await repo.setFulfilment(
+      'r2',
+      { fulfilment: 'waiting', fulfilmentMessage: 'no-release', lastSearchedAt: 1, nextSearchAt: 5 },
+      1,
+    )
+    expect((await repo.listDue(5, 10)).map((request) => request.id)).toEqual(['r2'])
+    expect(await repo.listDue(4, 10)).toEqual([])
+    expect((await repo.transition('r1', 'approved', { status: 'completed' }, 3))?.status).toBe('completed')
+    expect((await repo.list({ page: 1, pageSize: 10, status: 'completed' })).total).toBe(1)
+  })
+
+  it('lets a follow adopt its member’s requests and withdraws those not downloading when it ends', async () => {
+    const { repo, film, album, ask } = await setup()
+    await ask('r1', film)
+    await ask('r2', album)
+    await repo.adoptForSubscription('follow-1', ['r1', 'r2'], 2)
+    repo.store.addDownload('r1', { id: 'd1', status: 'running' })
+    expect(await repo.withdrawForSubscription('follow-1', 3)).toEqual(['r2'])
+    expect((await repo.get('r1'))?.subscriptionId).toBe('follow-1')
+    expect(await repo.get('r2')).toBeNull()
+    expect(await repo.withdraw('r1', 'bob', 4, ['approved'])).toBe(false)
+    expect(await repo.withdraw('r1', 'alice', 4, ['approved'])).toBe(true)
+    expect(await repo.countMadeSinceByUser(0)).toEqual(new Map())
+  })
+})

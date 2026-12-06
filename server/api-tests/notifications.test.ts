@@ -5,6 +5,7 @@ import { deliverNotification } from '@server/modules/notifications'
 import type { MemberNotificationSettings, NotificationChannel, NotificationRoutes } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
+import { insertRequest, requestedItemId } from './request-rows'
 import { sessionCookie, sessionInsert } from './sessions'
 
 // These tests exercise what Community limits, so they run on Pro (ADR 0010).
@@ -223,12 +224,8 @@ describe('Settings › Notifications', () => {
     expect(settings).toMatchObject({ channel: { kind: 'ntfy' }, events: ['request-completed', 'request-rejected'] })
 
     const requestId = crypto.randomUUID()
-    await env.DB.prepare(
-      `INSERT INTO requests (id, requested_by_user_id, media_key, season_number, status, display_json, created_at, updated_at)
-       VALUES (?, ?, 'tmdb:movie:45745', NULL, 'pending', ?, 1, 1)`,
-    )
-      .bind(requestId, alice.userId, JSON.stringify({ title: 'Sintel', year: '2010', imageUrl: null }))
-      .run()
+    const itemId = await requestedItemId('tmdb:movie:45745', 'Sintel')
+    await insertRequest({ id: requestId, userId: alice.userId, itemId, status: 'pending', at: 1 }).run()
     const rejected = await api(`/api/requests/${requestId}/rejection`, admin, {
       method: 'PUT',
       body: JSON.stringify({ reason: '画质不够好' }),

@@ -146,17 +146,7 @@ export function withLiveRequests(repo: RequestsRepo, live: LiveEventsGateway | u
   if (!live) return repo
   return announcing(
     repo,
-    [
-      'create',
-      'transition',
-      'attachDownload',
-      'setFulfilment',
-      'withdrawForSubscription',
-      'adoptForSubscription',
-      'completeForDownload',
-      'moveDownload',
-      'withdraw',
-    ] as const,
+    ['create', 'transition', 'setFulfilment', 'withdrawForSubscription', 'adoptForSubscription', 'withdraw'] as const,
     async (_method, _args, result) => {
       if (result === null || result === false || (Array.isArray(result) && result.length === 0)) return
       await publish(live, { type: 'request.changed' }, 'members', Date.now())

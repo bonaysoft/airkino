@@ -38,7 +38,7 @@ export async function readMusicPageState(
     song ? [] : savedAlbumKeys(deps, userId),
     album ? likedSongs(deps, userId) : [],
     // An artist page marks which of its albums the library is getting; the open ones are few.
-    artist ? deps.requestsRepo.listOpenByKeyPrefix(['musicbrainz:release-group:']) : [],
+    artist ? deps.requestsRepo.listOpenOfTypes(['MusicAlbum']) : [],
   ])
   return {
     request: requests.find((request) => request.status !== 'rejected') ?? null,

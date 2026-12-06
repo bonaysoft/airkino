@@ -30,12 +30,11 @@ import {
   RequestQuotaExceededError,
   RequestStateConflictError,
   rejectRequest,
-  requestKind,
   requestStage,
   withdrawRequest,
 } from '@server/usecases/requests'
 import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
-import { BOOK_FORMATS, REQUEST_STATUSES, type RequestQuotaProblem } from '@shared/types'
+import { BOOK_FORMATS, REQUEST_STATUSES, type RequestAlreadyOpenProblem, type RequestQuotaProblem } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
@@ -251,7 +250,7 @@ export function requestRepresentation(c: Context<AppEnv>, item: RequestRecord, i
   return {
     id: item.id,
     mediaKey: item.mediaKey,
-    kind: requestKind(item.mediaKey),
+    kind: item.kind,
     seasonNumber: item.seasonNumber,
     bookFormat: item.bookFormat,
     title: item.display.title,
@@ -286,7 +285,9 @@ function requestError(c: Context<AppEnv>, error: unknown): Response {
     return problem(c, 422, 'request-item-invalid', 'The item cannot be requested', error.message)
   }
   if (error instanceof RequestAlreadyOpenError) {
-    return problem(c, 409, 'request-already-open', 'The item already has an open request', error.message)
+    // The open request is named, so the client can show where it stands instead.
+    const extensions: RequestAlreadyOpenProblem = { openRequestId: error.openRequestId }
+    return problem(c, 409, 'request-already-open', 'The item already has an open request', error.message, extensions)
   }
   if (error instanceof RequestStateConflictError) {
     return problem(c, 409, 'request-state-conflict', 'The request is not in a state that allows this', error.message)

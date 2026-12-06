@@ -16,6 +16,13 @@ import type { DownloadRecord, DownloadUploadRecord, StorageRecord } from './port
 
 // A book download's folder is named after the book AirMeta describes.
 const getBook = vi.hoisted(() => vi.fn())
+// The request a download fetches for is settled once it completes.
+const settled = vi.hoisted(() => [] as string[])
+vi.mock('./request-fulfilment', () => ({
+  settleRequestForDownload: vi.fn(async (_deps: unknown, download: { id: string; status: string } | null) => {
+    if (download?.status === 'completed') settled.push(download.id)
+  }),
+}))
 vi.mock('./books', async (importOriginal) => ({ ...(await importOriginal<typeof import('./books')>()), getBook }))
 
 const SECRET = '0123456789abcdef0123456789abcdef'
@@ -78,6 +85,8 @@ async function createUploadDeps() {
     createdAt: '2026-11-30T00:00:00.000Z',
     updatedAt: '2026-11-30T00:00:00.000Z',
     completedAt: null,
+    requestId: null,
+    indexerId: null,
   }
 
   const uploads = new Map<string, DownloadUploadRecord>()
@@ -94,19 +103,11 @@ async function createUploadDeps() {
     abortMultipartUpload: vi.fn(async () => undefined),
   }
 
-  const completedRequestDownloads: string[] = []
+  settled.length = 0
+  const completedRequestDownloads = settled
   const deps = {
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
-    requestsRepo: {
-      async completeForDownload(downloadId: string) {
-        completedRequestDownloads.push(downloadId)
-        return []
-      },
-      async listByDownloads() {
-        return []
-      },
-    },
     downloadsRepo: {
       async get(userId: string, id: string) {
         return userId === download.userId && id === download.id ? download : null

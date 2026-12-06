@@ -1,7 +1,16 @@
 // How Airkino's media keys name items of the catalog (ADR 0024): every item is found by its id
 // in one namespace of an outside source, and a season or an episode by its series and numbers.
 import { bookAddress, bookKeyFromAddress } from '@shared/book-address'
-import { buildMediaKey, buildMusicBrainzMediaKey, buildTmdbMediaKey, parseMediaKey } from '@shared/media-key'
+import {
+  buildMediaKey,
+  buildMusicBrainzArtistKey,
+  buildMusicBrainzMediaKey,
+  buildTmdbMediaKey,
+  parseMediaKey,
+  parseMusicBrainzArtistKey,
+  parseMusicBrainzMediaKey,
+  parseTmdbMediaKey,
+} from '@shared/media-key'
 import type { BookFormat } from '@shared/types'
 
 /** The id namespaces items are found by. A (provider, id) pair names at most one item. */
@@ -11,6 +20,8 @@ export const PROVIDERS = {
   imdb: 'imdb',
   musicbrainzArtist: 'musicbrainz-artist',
   musicbrainzReleaseGroup: 'musicbrainz-release-group',
+  /** An edition of an album, kept as a second id of the album a request named it by. */
+  musicbrainzRelease: 'musicbrainz-release',
   musicbrainzRecording: 'musicbrainz-recording',
   /** A track of an album, `<release group mbid>/<disc>/<position>`: AirMeta gives no track ids. */
   musicbrainzAlbumTrack: 'musicbrainz-release-group-track',
@@ -158,4 +169,56 @@ export function workMediaKey(type: MarkedWorkType, id: ExternalId): string | nul
   }
   if (type === 'MusicAlbum') return buildMusicBrainzMediaKey('release-group', id.externalId)
   return bookOfExternalId(id)?.mediaKey ?? null
+}
+
+/**
+ * The item a work's media key names: a film, a series, an album or one of its editions, a song,
+ * an artist, or a book's ebook. Null for a key that names no item.
+ */
+export function catalogKeyOf(mediaKey: string): CatalogKey | null {
+  const tmdb = parseTmdbMediaKey(mediaKey)
+  if (tmdb) return tmdb.kind === 'movie' ? movieKey(tmdb.tmdbId) : seriesKey(tmdb.tmdbId)
+  const music = parseMusicBrainzMediaKey(mediaKey)
+  if (music?.resourceType === 'release-group') return albumKey(music.mbid)
+  if (music?.resourceType === 'release')
+    return { type: 'MusicAlbum', provider: PROVIDERS.musicbrainzRelease, externalId: music.mbid }
+  if (music?.resourceType === 'recording')
+    return { type: 'Audio', provider: PROVIDERS.musicbrainzRecording, externalId: music.mbid }
+  const artist = parseMusicBrainzArtistKey(mediaKey)
+  if (artist) return artistKey(artist)
+  return bookKey(mediaKey, 'ebook')
+}
+
+/**
+ * The media key of the work an item is, from its own ids: a season's is its series', read by the
+ * caller. Null for an item no media key names, such as an album track MusicBrainz lists no
+ * recording for.
+ */
+export function mediaKeyOfIds(type: CatalogItemType, ids: readonly ExternalId[]): string | null {
+  const id = (provider: string) => ids.find((candidate) => candidate.provider === provider)?.externalId
+  switch (type) {
+    case 'Movie':
+      return keyed(id(PROVIDERS.tmdbMovie), (value) => buildTmdbMediaKey('movie', Number(value)))
+    case 'Series':
+      return keyed(id(PROVIDERS.tmdbTv), (value) => buildTmdbMediaKey('tv', Number(value)))
+    case 'MusicArtist':
+      return keyed(id(PROVIDERS.musicbrainzArtist), buildMusicBrainzArtistKey)
+    case 'MusicAlbum':
+      return keyed(id(PROVIDERS.musicbrainzReleaseGroup), (value) => buildMusicBrainzMediaKey('release-group', value))
+    case 'Audio':
+      return keyed(id(PROVIDERS.musicbrainzRecording), (value) => buildMusicBrainzMediaKey('recording', value))
+    case 'Book':
+    case 'AudioBook':
+      for (const candidate of ids) {
+        const book = bookOfExternalId(candidate)
+        if (book) return book.mediaKey
+      }
+      return null
+    default:
+      return null
+  }
+}
+
+function keyed(value: string | undefined, build: (value: string) => string): string | null {
+  return value === undefined ? null : build(value)
 }

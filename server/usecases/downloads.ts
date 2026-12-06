@@ -23,7 +23,7 @@ import {
   DownloadSubmissionRejectedError,
   DownloadSubmissionUnknownError,
 } from './ports'
-import { assertRequestFulfillable, attachRequestDownload, type RequestActor } from './requests'
+import { assertRequestFulfillable, type RequestActor } from './requests'
 
 export interface CreateDownloadRequest {
   resourceRef: string
@@ -101,20 +101,20 @@ export async function createDownload(
     infoHash: null,
     spec,
     isAutoRouted: false,
+    requestId: input.requestId ?? null,
   })
   if (!(await deps.downloadsRepo.create(record))) {
     const raced = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
     if (!raced || raced.requestHash !== requestHash) throw new IdempotencyConflictError()
     return raced
   }
-  if (input.requestId) await attachRequestDownload(deps, input.requestId, record.id)
   return submitDownloadRecord(deps, env, record)
 }
 
 /**
  * Runs a failed or canceled release download again. It starts as a new download with the
  * same release, downloader and storage, so nothing of the earlier attempt (its upload
- * sessions or its stream buffer) is replayed; the request it fulfils moves to it and the
+ * sessions or its stream buffer) is replayed; it fetches for the same request, and the
  * earlier download is deleted.
  */
 /** Runs a failed or canceled download again, on the same downloader unless the retry names another. */
@@ -152,7 +152,6 @@ export async function retryDownload(
     isAutoRouted: input.downloaderId ? false : current.isAutoRouted,
   })
   if (!(await deps.downloadsRepo.create(record))) throw new StaleWriteError()
-  await deps.requestsRepo.moveDownload(current.id, record.id, Date.now())
   await deps.downloadsRepo.delete(userId, current.id, current.updatedAt)
   return submitDownloadRecord(deps, env, record)
 }

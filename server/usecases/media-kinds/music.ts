@@ -10,6 +10,7 @@ import {
   readAudioResolution,
 } from '@server/domain/music-file'
 import { ResourceUpstreamError } from '@server/kernel/errors'
+import { IndexerNotConfiguredError } from '@server/modules/acquisition'
 import {
   albumKey,
   albumTrackKey,
@@ -20,12 +21,20 @@ import {
   PROVIDERS,
 } from '@server/modules/library'
 import { resolveMusicTargets } from '@server/modules/metadata'
-import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
+import { RequestItemInvalidError } from '@server/modules/requests'
+import {
+  buildMusicBrainzMediaKey,
+  musicRequestTarget,
+  parseMusicBrainzArtistKey,
+  parseMusicBrainzMediaKey,
+} from '@shared/media-key'
 import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
 import type { Deps } from '../deps'
 import { readMusicAlbum, readMusicRecording } from '../music-detail'
 import { completeAlbumCover } from '../music-files'
+import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from '../music-fulfilment'
 import type { DownloadRecord } from '../ports'
+import { ACTIVE_DOWNLOAD } from './fetch'
 import type { MediaKind } from './kind'
 
 const TICKS_PER_MS = 10_000
@@ -116,7 +125,7 @@ export const musicKind: MediaKind = {
     const key = parseMusicBrainzMediaKey(mediaKey)
     if (key?.resourceType === 'release-group') return albumKey(key.mbid)
     if (key?.resourceType === 'release')
-      return { type: 'MusicAlbum', provider: 'musicbrainz-release', externalId: key.mbid }
+      return { type: 'MusicAlbum', provider: PROVIDERS.musicbrainzRelease, externalId: key.mbid }
     if (key?.resourceType === 'recording')
       return { type: 'Audio', provider: PROVIDERS.musicbrainzRecording, externalId: key.mbid }
     const artist = parseMusicBrainzArtistKey(mediaKey)
@@ -133,6 +142,89 @@ export const musicKind: MediaKind = {
     const placement = first ? albumPlacement(album, first) : { items: albumNodes(album) }
     const ids = await deps.libraryCatalog.describe({ collection: 'music', ...placement })
     return ids[albumNodes(album).length - 1] as string
+  },
+
+  requestedItem({ mediaKey, seasonNumber, bookFormat }) {
+    const target = musicRequestTarget(mediaKey)
+    if (!target) return null
+    if (target === 'artist') throw new RequestItemInvalidError('An artist is followed, not requested.')
+    if (seasonNumber !== undefined) throw new RequestItemInvalidError('Only a series takes a season.')
+    if (bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
+    return this.itemKey(mediaKey)
+  },
+
+  async describeRequested(deps, { mediaKey, albumKey: matched }) {
+    if (musicRequestTarget(mediaKey) === 'song') {
+      // A song matched to its album already (a playlist's) is placed from the album alone.
+      if (matched) {
+        const album = await albumOf(deps, matched)
+        const track = album.tracks.find((candidate) => candidate.recordingKey === mediaKey)
+        if (track)
+          return (await deps.libraryCatalog.describe({ collection: 'music', ...albumPlacement(album, track) })).at(
+            -1,
+          ) as string
+      }
+      const song = await readMusicRecording(deps, mediaKey)
+      if (!song.album) throw new RequestItemInvalidError('MusicBrainz lists this song on no album.')
+      return songItem(deps, mediaKey, song)
+    }
+    // The album with each of its tracks, so it is held once every track is.
+    const album = await albumOf(deps, mediaKey)
+    const [first] = album.tracks
+    if (!first) throw new ResourceUpstreamError('Complete album details are unavailable.')
+    const ids = await deps.libraryCatalog.describe({ collection: 'music', ...albumPlacement(album, first) })
+    return ids[albumNodes(album).length - 1] as string
+  },
+
+  alsoCompletedBy() {
+    return []
+  },
+
+  async requestPlans(deps, request) {
+    // A song comes from the music sources alone.
+    return musicRequestTarget(request.mediaKey) === 'song'
+      ? []
+      : [await this.searchPlan(deps, request, { bookFormat: 'ebook' })]
+  },
+
+  async fulfil(run) {
+    if (musicRequestTarget(run.request.mediaKey) === 'song') return fulfilSongRequest(run)
+    const downloads = await run.downloads()
+    const [newest] = downloads
+    if (newest?.resourceKind === 'release' && ACTIVE_DOWNLOAD.has(newest.status)) {
+      await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: run.now, nextSearchAt: null })
+      return { kind: 'skipped' }
+    }
+    // An album coming song by song keeps doing so (ADR 0016).
+    if (fillingSongBySong(downloads)) return fulfilAlbumFromSources(run)
+    let found: Awaited<ReturnType<typeof run.find>>
+    try {
+      found = await run.find(await this.requestPlans(run.deps, run.request))
+    } catch (error) {
+      // An instance with no music indexer gets its albums from the music sources alone.
+      if (error instanceof IndexerNotConfiguredError) return fulfilAlbumFromSources(run)
+      throw error
+    }
+    // Only when the indexers answered and none has the album are its songs fetched from the
+    // music sources: an indexer that is down may have it once it is back.
+    if (!found.outcome.choice && found.outcome.answered) {
+      const fromSources = await fulfilAlbumFromSources(run)
+      if (fromSources.kind !== 'waiting') return fromSources
+    }
+    return run.take(found)
+  },
+
+  async followUp(run) {
+    await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: run.now, nextSearchAt: null })
+    return { kind: 'skipped' }
+  },
+
+  async followUpAt() {
+    return null
+  },
+
+  downloadCategory() {
+    return null
   },
 }
 
@@ -194,7 +286,9 @@ function albumPlacement(
 function albumNodes(album: Album): CatalogNode[] {
   const albumNode: CatalogNode = {
     key: albumKey(album.releaseGroupMbid),
-    ...(album.releaseMbid ? { externalIds: [{ provider: 'musicbrainz-release', externalId: album.releaseMbid }] } : {}),
+    ...(album.releaseMbid
+      ? { externalIds: [{ provider: PROVIDERS.musicbrainzRelease, externalId: album.releaseMbid }] }
+      : {}),
     ...(album.known
       ? {}
       : {

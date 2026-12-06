@@ -17,8 +17,7 @@ import { releaseDownloadStream } from './download-streams'
 import { fileCompletedUpload } from './library-files'
 import { archiveSubject } from './media-kinds'
 import type { DownloadRecord, DownloadUploadPartRecord, DownloadUploadRecord, StorageGateway } from './ports'
-import { scheduleUpgradeSearch } from './request-fulfilment'
-import { settleRequestForDownload } from './requests'
+import { settleRequestForDownload } from './request-fulfilment'
 import { resolveStorageConfig } from './storages'
 
 const DEFAULT_PART_SIZE_BYTES = 8 * 1024 * 1024
@@ -234,8 +233,9 @@ export async function completeDownloadUpload(
   })
   if (!updatedUpload) throw new StaleWriteError()
 
-  await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, now)
+  // Filed before the download completes, so its request sees the library hold what it brought.
   await fileCompletedUpload(deps, credentialsSecret, archivedFile(download, updatedUpload))
+  await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, now)
 
   return { session: toSession(updatedUpload), created: true }
 }
@@ -290,7 +290,6 @@ async function completeDownloadIfArchived(
     if (!completed) continue
     await releaseDownloadStream(deps, completed)
     await settleRequestForDownload(deps, completed)
-    await scheduleUpgradeSearch(deps, completed.id)
     return
   }
   throw new StaleWriteError()

@@ -43,6 +43,8 @@ const base: DownloadRecord = {
   createdAt: '2026-12-01T00:00:00.000Z',
   updatedAt: '2026-12-01T00:00:00.000Z',
   completedAt: null,
+  requestId: null,
+  indexerId: null,
 }
 
 let stored: DownloadRecord
@@ -183,15 +185,15 @@ describe('withLiveRequests, withLiveJobs and withLiveDownloaders', () => {
     const inner = {
       create: async () => ({ id: 'r1' }),
       withdraw: async () => false,
-      completeForDownload: async () => [],
-      moveDownload: async () => undefined,
+      setFulfilment: async () => undefined,
+      transition: async () => false,
     } as unknown as RequestsRepo
     const requests = withLiveRequests(inner, live)
 
     await requests.create({} as never)
     await requests.withdraw('r1', 'user-1', 0)
-    await requests.completeForDownload('download-1', 0)
-    await requests.moveDownload('a', 'b', 0)
+    await requests.setFulfilment('r1', {} as never, 0)
+    await requests.transition('r1', 'approved', { status: 'completed' }, 0)
 
     expect(published).toEqual([{ type: 'request.changed' }, { type: 'request.changed' }])
     expect(withLiveRequests(inner, undefined)).toBe(inner)

@@ -20,7 +20,8 @@ const TICKS_PER_MS = 10_000
 async function albumItemOf(db: Db, albumKey: string): Promise<string | null> {
   const key = parseMusicBrainzMediaKey(albumKey)
   if (!key || key.resourceType === 'recording') return null
-  const provider = key.resourceType === 'release-group' ? PROVIDERS.musicbrainzReleaseGroup : 'musicbrainz-release'
+  const provider =
+    key.resourceType === 'release-group' ? PROVIDERS.musicbrainzReleaseGroup : PROVIDERS.musicbrainzRelease
   return (await itemsByExternalIds(db, provider, [key.mbid])).get(key.mbid) ?? null
 }
 

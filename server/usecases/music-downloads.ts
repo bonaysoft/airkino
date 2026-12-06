@@ -97,9 +97,16 @@ async function isListedBy(deps: Deps, userId: string, itemId: string): Promise<b
 export async function startSourceSongDownload(
   deps: Deps,
   env: Env,
-  input: { userId: string; source: OpenMusicSource; track: DownloadableSong; idempotencyKey: string },
+  input: {
+    userId: string
+    source: OpenMusicSource
+    track: DownloadableSong
+    idempotencyKey: string
+    /** The request the song is fetched for. */
+    requestId?: string
+  },
 ): Promise<DownloadRecord> {
-  const { userId, source, track, idempotencyKey } = input
+  const { userId, source, track, idempotencyKey, requestId } = input
   const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
   if (existing) return existing
   let resource: ResolvedMusicResource
@@ -148,6 +155,7 @@ export async function startSourceSongDownload(
         tags: [],
       },
       isAutoRouted: true,
+      requestId: requestId ?? null,
     },
     now,
   )

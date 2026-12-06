@@ -1,0 +1,61 @@
+import { bookKey, createMemoryLibraryCatalog } from '@server/modules/library'
+import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
+import { describe, expect, it, vi } from 'vitest'
+import type { Deps } from '../deps'
+import type { RequestRecord } from '../ports'
+import { bookKind } from './book'
+import type { FulfilmentRun } from './kind'
+
+const DUNE = 'openlibrary:work:OL893415W'
+
+vi.mock('../books', () => ({
+  getBook: vi.fn(async () => ({
+    title: 'Dune',
+    authors: ['Frank Herbert'],
+    firstPublishYear: 1965,
+    coverUrl: 'https://covers.test/dune.jpg',
+    description: null,
+    subjects: [],
+  })),
+}))
+
+describe('book requests [spec: books/get-whole]', () => {
+  it('asks for a book whole by its ebook item, and an audiobook by its own, read once', async () => {
+    const libraryCatalog = createMemoryLibraryCatalog()
+    const deps = { libraryCatalog } as unknown as Deps
+    const whole = await bookKind.describeRequested(deps, { mediaKey: DUNE })
+    expect((await libraryCatalog.views([whole])).get(whole)).toMatchObject({
+      type: 'Book',
+      mediaKey: DUNE,
+      title: 'Dune',
+      year: '1965',
+      imageUrl: 'https://covers.test/dune.jpg',
+      creators: ['Frank Herbert'],
+    })
+    expect(await bookKind.describeRequested(deps, { mediaKey: DUNE })).toBe(whole)
+    const audiobook = await bookKind.describeRequested(deps, { mediaKey: DUNE, bookFormat: 'audiobook' })
+    expect((await libraryCatalog.views([audiobook])).get(audiobook)?.type).toBe('AudioBook')
+    await expect(bookKind.describeRequested(deps, { mediaKey: 'tmdb:movie:1' })).rejects.toThrow('cannot be requested')
+  })
+
+  it('looks again later for the format a completed book lacks while no release has it', async () => {
+    const libraryCatalog = createMemoryLibraryCatalog()
+    await libraryCatalog.hold(bookKey(DUNE, 'ebook') as never)
+    const now = Date.parse('2026-12-02T00:00:00Z')
+    const note = vi.fn(async () => undefined)
+    const search = vi.fn(async () => ({ outcome: { choice: null, answered: true, releases: [] } }))
+    const run = {
+      deps: { libraryCatalog } as unknown as Deps,
+      request: { mediaKey: DUNE, itemType: 'Book', status: 'completed' } as RequestRecord,
+      rules: DEFAULT_FULFILMENT_RULES,
+      now,
+      interval: 1000,
+      downloads: async () => [{ status: 'completed', completedAt: new Date(now - 1000).toISOString() }],
+      search,
+      note,
+    } as unknown as FulfilmentRun
+    expect(await bookKind.followUp(run)).toEqual({ kind: 'skipped' })
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ target: { kind: 'book', bookFormat: 'audiobook' } }))
+    expect(note).toHaveBeenCalledWith(expect.objectContaining({ nextSearchAt: now + 1000 }))
+  })
+})

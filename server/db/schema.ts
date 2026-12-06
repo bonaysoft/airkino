@@ -12,7 +12,6 @@ import type { ReadingCard } from '@shared/types'
 import {
   AUTHOR_FOLLOW_FORMATS,
   BOOK_ANNOTATION_COLORS,
-  BOOK_FORMATS,
   CONNECTOR_LOGIN_PURPOSES,
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
@@ -57,7 +56,17 @@ import {
   userPreferences as jfUserPreferences,
 } from '@tftt/airfin-core/schema'
 import { type Column, sql } from 'drizzle-orm'
-import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import {
+  type AnySQLiteColumn,
+  check,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 
 /** `column IN (...values)`, for a CHECK that holds a column to the values shared code defines. */
 function oneOf(column: Column, values: readonly string[]) {
@@ -322,6 +331,10 @@ export const downloads = sqliteTable(
     queueReason: text('queue_reason', { enum: HOSTED_QUEUE_REASONS }),
     /** Started without naming a downloader, so the routing order chose it and may move it (ADR 0014). */
     isAutoRouted: integer('is_auto_routed', { mode: 'boolean' }).notNull().default(false),
+    /** The request it fetches for; a retry fetches for the same one (ADR 0024). */
+    requestId: text('request_id').references((): AnySQLiteColumn => requests.id, { onDelete: 'set null' }),
+    /** The indexer its release was found on, when automatic fulfilment chose it. */
+    indexerId: text('indexer_id').references((): AnySQLiteColumn => indexers.id, { onDelete: 'set null' }),
     completedAt: integer('completed_at'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
@@ -341,6 +354,10 @@ export const downloads = sqliteTable(
     index('downloads_status_updated_idx').on(table.status, table.updatedAt),
     // Serves finding the downloads a hosted node ran when its session closes.
     index('downloads_downloader_node_idx').on(table.downloaderNodeId).where(sql`${table.downloaderNodeId} IS NOT NULL`),
+    // Serves a request's downloads, newest first.
+    index('downloads_request_created_idx')
+      .on(table.requestId, table.createdAt)
+      .where(sql`${table.requestId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
   ],
 )
 
@@ -974,13 +991,13 @@ export const requests = sqliteTable(
     requestedByUserId: text('requested_by_user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    mediaKey: text('media_key').notNull(),
-    seasonNumber: integer('season_number'),
-    // A book request: the format asked for. Null means an ebook (every book request before R17).
-    bookFormat: text('book_format', { enum: BOOK_FORMATS }),
+    // The item asked for (ADR 0024): a film, a season, an album, a song, a book's ebook or its
+    // audiobook. A request for a book's ebook asks for the book whole, in each format found.
+    itemId: text('item_id')
+      .notNull()
+      .references(() => jfMediaItems.id, { onDelete: 'cascade' }),
     status: text('status', { enum: REQUEST_STATUSES }).notNull(),
     rejectionReason: text('rejection_reason'),
-    downloadId: text('download_id').references(() => downloads.id, { onDelete: 'set null' }),
     // The follow that requested it (ADR 0022); ending the follow withdraws it while it is not downloading.
     subscriptionId: text('subscription_id').references(() => subscriptions.id, { onDelete: 'set null' }),
     // Automatic fulfilment of an approved request: `waiting` when no release passes the rules,
@@ -995,36 +1012,16 @@ export const requests = sqliteTable(
     nextSearchAt: integer('next_search_at'),
     // A season request: the air date (YYYY-MM-DD) of its next episode, when TMDB knows it.
     nextAirDate: text('next_air_date'),
-    // The release that fulfils the request: its name, the indexer it came from and its grade.
-    releaseTitle: text('release_title'),
-    releaseIndexer: text('release_indexer'),
-    releaseGrade: text('release_grade'),
-    // Display-only snapshot of the requested item ({ title, year, imageUrl }), taken when it was requested.
-    displayJson: text('display_json').notNull(),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     deletedAt: integer('deleted_at'),
   },
   (table) => [
     check('requests_status_check', sql`${table.status} IN ('pending', 'approved', 'completed', 'rejected')`),
-    // Enforces one open (pending or approved) request per film, ebook, album or song, whoever made it (ADR 0022).
+    // Enforces one open (pending or approved) request per item, whoever made it (ADR 0022, ADR 0024).
     uniqueIndex('requests_item_open_idx')
-      .on(table.mediaKey)
-      .where(
-        sql`${table.seasonNumber} IS NULL AND ${table.bookFormat} IS NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
-      ),
-    // Enforces one open (pending or approved) request per format of a book, whoever made it.
-    uniqueIndex('requests_book_format_open_idx')
-      .on(table.mediaKey, table.bookFormat)
-      .where(
-        sql`${table.bookFormat} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
-      ),
-    // Enforces one open (pending or approved) request per season of a series, whoever made it.
-    uniqueIndex('requests_season_open_idx')
-      .on(table.mediaKey, table.seasonNumber)
-      .where(
-        sql`${table.seasonNumber} IS NOT NULL AND ${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`,
-      ),
+      .on(table.itemId)
+      .where(sql`${table.status} IN ('pending', 'approved') AND ${table.deletedAt} IS NULL`),
     // Serves withdrawing a follow's requests when it ends.
     index('requests_subscription_idx').on(table.subscriptionId).where(sql`${table.subscriptionId} IS NOT NULL`),
     // Serves requestsRepo.list for one requester, newest first.
@@ -1033,8 +1030,6 @@ export const requests = sqliteTable(
       .where(sql`${table.deletedAt} IS NULL`),
     // Serves requestsRepo.list across every requester, newest first.
     index('requests_created_live_idx').on(table.createdAt).where(sql`${table.deletedAt} IS NULL`),
-    // Serves requestsRepo.completeForDownload when the linked download completes.
-    index('requests_download_idx').on(table.downloadId),
     // Serves the scheduled search of requests that wait for a release.
     index('requests_next_search_live_idx')
       .on(table.nextSearchAt)

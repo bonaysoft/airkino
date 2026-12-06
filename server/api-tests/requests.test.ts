@@ -7,6 +7,7 @@ import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { markTitle } from './library-fixtures'
 import { connectNode } from './node-session'
+import { insertRequest, requestedItemId } from './request-rows'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
@@ -109,6 +110,8 @@ function json(body: unknown) {
 }
 
 function upstream() {
+  // The files ZPan holds once their uploads finish, so the library can find and file them.
+  const stored = new Set<string>()
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
@@ -136,11 +139,14 @@ function upstream() {
     // ZPan already holds the file, so it finalizes the object at once (instant upload).
     // The film's folders do not exist yet, so ZPan lists none and the server creates them.
     if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'GET') {
-      return json({ items: [], nextPageToken: null })
+      const name = url.searchParams.get('name')
+      const items = name && stored.has(name) ? [{ id: 'object-1', name, size: 1_000 }] : []
+      return json({ items, nextPageToken: null })
     }
     if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'POST') {
       const body = (await request.json()) as { name: string; dirtype?: number }
       if (body.dirtype === 1) return json({ id: `folder-${body.name}`, name: body.name })
+      stored.add(body.name)
       return json({ id: 'object-1', name: body.name, etag: 'etag-1' })
     }
     return new Response(null, { status: 404 })
@@ -206,9 +212,13 @@ describe('requests API', () => {
     expect(first.status).toBe(201)
     const { id } = (await first.json()) as RequestBody
 
+    // The second member is shown the open request instead of making another.
     const second = await request(bob, { mediaKey: 'tmdb:movie:9010' })
     expect(second.status).toBe(409)
-    expect(await second.json()).toMatchObject({ type: expect.stringContaining('/problems/request-already-open') })
+    expect(await second.json()).toMatchObject({
+      type: expect.stringContaining('/problems/request-already-open'),
+      openRequestId: id,
+    })
 
     for (const session of [alice, bob]) {
       const response = await api('/api/availability?mediaKeys=tmdb:movie:9010', session)
@@ -290,32 +300,26 @@ describe('requests API', () => {
     const subscriptionId = crypto.randomUUID()
     const now = Date.now()
     const album = (n: number) => `musicbrainz:release-group:a74b1b7f-71a5-4011-9441-d0b5e41227${10 + n}`
+    const items = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => requestedItemId(album(n), `Album ${n}`)))
     const insert = (
       id: string,
-      mediaKey: string,
-      status: string,
-      downloadId: string | null,
+      n: number,
+      status: 'pending' | 'approved' | 'completed',
       owner: string | null = subscriptionId,
     ) =>
-      env.DB.prepare(
-        `INSERT INTO requests (id, requested_by_user_id, media_key, status, download_id, subscription_id, display_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
+      insertRequest({
         id,
-        alice.userId,
-        mediaKey,
+        userId: alice.userId,
+        itemId: items[n - 1] as string,
         status,
-        downloadId,
-        owner,
-        JSON.stringify({ title: id, year: null, imageUrl: null }),
-        now,
-        now,
-      )
-    const download = (id: string, status: string) =>
+        subscriptionId: owner,
+        at: now,
+      })
+    const download = (id: string, status: string, requestId: string) =>
       env.DB.prepare(
-        `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key, downloader_id, spec_json, status, created_at, updated_at)
-         VALUES (?, ?, ?, 'hash', 'ref', 'release', ?, 'unfollow-node', '{}', ?, ?, ?)`,
-      ).bind(id, alice.userId, id, id, status, now, now)
+        `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key, downloader_id, spec_json, status, request_id, created_at, updated_at)
+         VALUES (?, ?, ?, 'hash', 'ref', 'release', ?, 'unfollow-node', '{}', ?, ?, ?, ?)`,
+      ).bind(id, alice.userId, id, id, status, requestId, now, now)
     await env.DB.batch([
       env.DB.prepare(
         `INSERT INTO subscriptions (id, user_id, subject_type, subject_key, mode, scope, display_json, created_at)
@@ -330,14 +334,14 @@ describe('requests API', () => {
       env.DB.prepare(
         `INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at) VALUES ('unfollow-node', 'airkino_agent', 'https://node.test', ?, ?)`,
       ).bind(now, now),
-      download('dl-running', 'running'),
-      download('dl-failed', 'failed'),
-      insert('pending', album(1), 'pending', null),
-      insert('searching', album(2), 'approved', null),
-      insert('failed', album(3), 'approved', 'dl-failed'),
-      insert('downloading', album(4), 'approved', 'dl-running'),
-      insert('done', album(5), 'completed', null),
-      insert('own', album(6), 'pending', null, null),
+      insert('pending', 1, 'pending'),
+      insert('searching', 2, 'approved'),
+      insert('failed', 3, 'approved'),
+      insert('downloading', 4, 'approved'),
+      insert('done', 5, 'completed'),
+      insert('own', 6, 'pending', null),
+      download('dl-running', 'running', 'downloading'),
+      download('dl-failed', 'failed', 'failed'),
     ])
     const page = (await (await api(`/api/music-library/page-state/${artist}`, alice)).json()) as {
       follow: { subjectKey: string; mode: string } | null
@@ -438,19 +442,26 @@ describe('requests API', () => {
 
   it("a playlist's songs are looked up among a member's requests in batches D1 accepts, withdrawn ones only when asked [spec: music/playlist-auto-download-matched]", async () => {
     const member = await signIn('Playlist Fan', 'user')
-    const repo = createDeps(testEnv).requestsRepo
-    const keys = Array.from({ length: 230 }, (_, index) => `musicbrainz:recording:${crypto.randomUUID()}-${index}`)
+    const deps = createDeps(testEnv)
+    const repo = deps.requestsRepo
+    const ids = Array.from({ length: 230 }, () => crypto.randomUUID())
+    const keys = ids.map((id) => `musicbrainz:recording:${id}`)
     const now = Date.now()
-    for (const [index, mediaKey] of keys.entries()) {
+    for (const [index, externalId] of ids.entries()) {
       if (index % 50 !== 0) continue
+      const [itemId] = await deps.libraryCatalog.describe({
+        collection: 'music',
+        items: [
+          { key: { type: 'Audio', provider: 'musicbrainz-recording', externalId }, card: { title: `Song ${index}` } },
+        ],
+      })
       await repo.create({
         id: crypto.randomUUID(),
         requestedByUserId: member.userId,
-        mediaKey,
-        seasonNumber: null,
-        display: { title: mediaKey, year: null, imageUrl: null },
+        itemId,
         createdAt: now + index,
         status: 'approved',
+        subscriptionId: null,
       })
     }
     const found = await repo.listForRequester(member.userId, keys)

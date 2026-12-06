@@ -142,20 +142,19 @@ describe('unified download management', () => {
   it('links a download started from an approved request to that request [spec: requests/fulfil]', async () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'admin-1', 'tmdb:movie:550', torrent())
-    const attached: Array<[string, string]> = []
+    const created: DownloadRecord[] = []
     const request = { id: 'request-1', status: 'approved', mediaKey: 'tmdb:movie:550', seasonNumber: null }
     const deps = {
       ...agentDeps(),
       requestsRepo: {
         get: async (id: string) => (id === request.id ? request : null),
-        attachDownload: async (id: string, downloadId: string) => {
-          attached.push([id, downloadId])
-          return true
-        },
       },
       downloadsRepo: {
         findByIdempotency: async () => null,
-        create: async () => true,
+        create: async (record: DownloadRecord) => {
+          created.push(record)
+          return true
+        },
         update: async (_userId: string, _id: string, _revision: string, patch: Partial<DownloadRecord>) =>
           ({ ...patch }) as DownloadRecord,
       },
@@ -165,16 +164,16 @@ describe('unified download management', () => {
     await expect(
       createDownload(deps, testEnv(secret), { userId: 'admin-1', isAdmin: false }, 'request-download', input),
     ).rejects.toThrow('Only an administrator')
-    const created = await createDownload(
+    const started = await createDownload(
       deps,
       testEnv(secret),
       { userId: 'admin-1', isAdmin: true },
       'request-download',
       input,
     )
-    expect(created.status).toBe('submitted')
-    expect(attached).toHaveLength(1)
-    expect(attached[0]?.[0]).toBe('request-1')
+    expect(started.status).toBe('submitted')
+    // The download fetches for the request.
+    expect(created.map((record) => record.requestId)).toEqual(['request-1'])
 
     await expect(
       createDownload(deps, testEnv(secret), { userId: 'admin-1', isAdmin: true }, 'music-request', {
@@ -209,9 +208,9 @@ describe('unified download management', () => {
       stage: 'uploading',
       error: 'upload: storage returned HTTP 503 for part 3',
       completedAt: '2026-08-05T00:10:00.000Z',
+      requestId: 'request-1',
     }
     const records = new Map([[failed.id, failed]])
-    const moved: Array<[string, string]> = []
     const dispatched: string[] = []
     const deps = {
       ...agentDeps(),
@@ -227,11 +226,6 @@ describe('unified download management', () => {
           return next
         },
         delete: async (_userId: string, id: string) => records.delete(id),
-      },
-      requestsRepo: {
-        moveDownload: async (from: string, to: string) => {
-          moved.push([from, to])
-        },
       },
       downloaderHub: {
         assignTask: async (_downloaderId: string, task: { downloadId: string }) => {
@@ -255,7 +249,8 @@ describe('unified download management', () => {
       storageId: 'storage-1',
     })
     expect(records.has(failed.id)).toBe(false)
-    expect(moved).toEqual([[failed.id, retried.id]])
+    // The new download fetches for the failed one's request.
+    expect(records.get(retried.id)?.requestId).toBe('request-1')
     expect(dispatched).toEqual([retried.id])
 
     await expect(retryDownload(deps, env, failed.userId, retried.id)).rejects.toThrow('Only a failed or canceled')
@@ -479,6 +474,8 @@ function download(): DownloadRecord {
     createdAt: '2026-08-05T00:00:00.000Z',
     updatedAt: '2026-08-05T00:00:00.000Z',
     completedAt: null,
+    requestId: null,
+    indexerId: null,
   }
 }
 

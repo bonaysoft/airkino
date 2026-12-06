@@ -20,7 +20,6 @@ import { createConnectorPlaylistsRepo } from './adapters/repos/connector-playlis
 import { createConnectorsRepo } from './adapters/repos/connectors'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
 import { createReadingCardsRepo } from './adapters/repos/reading-cards'
-import { createRequestsRepo } from './adapters/repos/requests'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
 import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
 import { readConfig, readResourceConfig } from './config'
@@ -36,6 +35,7 @@ import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
 import { type JobMessage, resolveRuntime } from './modules/platform'
 import { createPlatform, createSiteSettingsRepo } from './modules/platform/wiring'
+import { createRequests } from './modules/requests/wiring'
 import { createStorage } from './modules/storage/wiring'
 import { type TraceContext, traceCarrier } from './observability/trace'
 import type { Deps } from './usecases/deps'
@@ -88,6 +88,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
   const acquisition = createAcquisition(db, env.DOWNLOADER_HUB)
+  const library = createLibrary(db, metadataTransport.fetch)
+  const { requestsRepo } = createRequests(db, library.libraryCatalog)
   return {
     ...platform,
     jobsRepo: withLiveJobs(platform.jobsRepo, live),
@@ -111,7 +113,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
     connectorPlaylistsRepo: createConnectorPlaylistsRepo(db),
     downloadsRepo: withLiveDownloads(acquisition.downloadsRepo, live),
-    requestsRepo: withLiveRequests(createRequestsRepo(db), live),
+    requestsRepo: withLiveRequests(requestsRepo, live),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
         const message: RequestFulfilmentMessage = { type: 'request_fulfilment', ...input, ...traceCarrier(trace) }
@@ -134,7 +136,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       instanceUrl: config.appOrigin,
       version,
     },
-    ...createLibrary(db, metadataTransport.fetch),
+    ...library,
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
     ...createStorage(db, secretSealer),

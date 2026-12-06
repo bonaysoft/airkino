@@ -1,3 +1,4 @@
+import { readEpisode } from '@server/domain/media-file'
 import {
   HEALTH_FAILURE_THRESHOLD,
   type NotificationPayload,
@@ -109,42 +110,33 @@ export async function notifyRequestCompleted(deps: Deps, request: RequestRecord)
 }
 
 /**
- * A download finished: each request it completed is ready. An episode of a season request is a
- * new episode; those of one season within the hour go out as one message.
+ * A download of a season request brought an episode while the season is still airing; those of
+ * one season within the hour go out as one message.
  */
-export async function notifyDownloadCompleted(
+export async function notifyRequestEpisode(
   deps: Deps,
-  download: Pick<DownloadRecord, 'id' | 'idempotencyKey'>,
-  completedRequestIds: readonly string[],
+  request: RequestRecord,
+  download: Pick<DownloadRecord, 'spec'>,
 ): Promise<void> {
-  if (!deps.notificationsRepo) return
-  for (const id of completedRequestIds) {
-    const request = await deps.requestsRepo.get(id)
-    if (request) await notifyRequestCompleted(deps, request)
-  }
-  if (completedRequestIds.length > 0) return
-  const episode = /^request:([^:]+):.*:e(\d+)$/.exec(download.idempotencyKey)
+  if (!deps.notificationsRepo || request.seasonNumber === null) return
+  const episode = readEpisode(download.spec.title ?? '')?.episodeNumber
   if (!episode) return
-  const request = await deps.requestsRepo.get(episode[1] as string)
-  if (!request) return
   await notify(deps, {
     event: 'new-episode',
     requesterId: request.requestedByUserId,
     groupKey: `new-episode:${request.id}`,
-    payload: { ...requestPayload(request), episodes: [Number(episode[2])] },
+    payload: { ...requestPayload(request), episodes: [episode] },
   })
 }
 
 /** A download failed: the administrators, and the member whose request it fulfils. */
 export async function notifyDownloadFailed(
   deps: Deps,
-  download: Pick<DownloadRecord, 'id' | 'idempotencyKey' | 'error' | 'spec' | 'resultName'>,
+  download: Pick<DownloadRecord, 'id' | 'requestId' | 'error' | 'spec' | 'resultName'>,
 ): Promise<void> {
   if (!deps.notificationsRepo) return
   try {
-    const [linked] = await deps.requestsRepo.listByDownloads([download.id])
-    const fromKey = /^request:([^:]+):/.exec(download.idempotencyKey)?.[1]
-    const request = linked ?? (fromKey ? await deps.requestsRepo.get(fromKey) : null)
+    const request = download.requestId ? await deps.requestsRepo.get(download.requestId) : null
     await notify(deps, {
       event: 'download-failed',
       requesterId: request?.requestedByUserId ?? null,

@@ -77,7 +77,8 @@ test('a member gets an album, it downloads into the library and plays in the min
       })
       .toBe(200)
 
-    // Request on the album page: the request is fulfilled automatically.
+    // Request on the album page: the request is fulfilled automatically and its download completes.
+    // The release holds one of the album's two songs, so the request stays open for the other.
     // The stub cloud listing can drop a connection; the page then says the provider is
     // unavailable until the listing is read again, so load it until it shows the album.
     await expect(async () => {
@@ -91,7 +92,7 @@ test('a member gets an album, it downloads into the library and plays in the min
           const body = await (await api.get('/api/requests?include=download&page=1&pageSize=20')).json()
           const request = body.items.find((item: { mediaKey: string }) => item.mediaKey === ALBUM_KEY)
           if (request?.status === 'pending') await api.put(`/api/requests/${request.id}/approval`)
-          return request?.status
+          return request?.download?.status
         },
         { timeout: 120_000, intervals: [2_000] },
       )

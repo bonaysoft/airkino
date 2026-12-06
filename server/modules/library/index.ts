@@ -31,10 +31,12 @@ export {
   bookOfExternalId,
   type CatalogItemType,
   type CatalogKey,
+  catalogKeyOf,
   type ExternalId,
   episodeKey,
   MARKED_WORK_TYPES,
   type MarkedWorkType,
+  mediaKeyOfIds,
   movieKey,
   PROVIDERS,
   seriesKey,
@@ -43,6 +45,7 @@ export {
 } from './domain/item-keys'
 export { likedSongsListId } from './domain/liked-songs'
 export type * from './ports'
+export { createMemoryLibraryCatalog, type MemoryLibraryCatalog } from './testing'
 
 /** What the library module gives the rest of the server. */
 export interface Library {

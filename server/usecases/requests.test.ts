@@ -1,15 +1,13 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import { BookProviderError } from '@server/modules/metadata'
+import { createMemoryLibraryCatalog } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import { bookWork } from '@server/test-support/composed-books'
+import { createMemoryRequestsRepo } from '@server/modules/requests'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import type { NewRequestRecord, RequestRecord, RequestsRepo } from './ports'
 import {
   approveRequest,
   assertRequestFulfillable,
-  attachRequestDownload,
   cancelRequest,
   createRequest,
   getOwnRequestPolicy,
@@ -22,9 +20,7 @@ import {
   RequestSeasonMismatchError,
   RequestStateConflictError,
   rejectRequest,
-  requestKind,
   requestStage,
-  settleRequestForDownload,
   withdrawRequest,
 } from './requests'
 import { memoryTitleSummaries } from './testing/title-summaries'
@@ -33,250 +29,23 @@ const alice = { userId: 'alice', isAdmin: false }
 const bob = { userId: 'bob', isAdmin: false }
 const admin = { userId: 'admin', isAdmin: true }
 
-function createInMemoryRequestsRepo(): RequestsRepo & { rows: Map<string, RequestRecord & { deleted: boolean }> } {
-  const rows = new Map<string, RequestRecord & { deleted: boolean }>()
-  const live = (id: string) => {
-    const row = rows.get(id)
-    return row && !row.deleted ? row : null
-  }
-  const strip = (row: RequestRecord & { deleted: boolean }): RequestRecord => {
-    const { deleted: _deleted, ...record } = row
-    return record
-  }
-  return {
-    rows,
-    async create(input: NewRequestRecord) {
-      const open = [...rows.values()].some(
-        (row) =>
-          !row.deleted &&
-          // One open request per work (ADR 0022).
-          row.mediaKey === input.mediaKey &&
-          row.seasonNumber === input.seasonNumber &&
-          row.bookFormat === (input.bookFormat ?? null) &&
-          (row.status === 'pending' || row.status === 'approved'),
-      )
-      if (open) return null
-      const record: RequestRecord & { deleted: boolean } = {
-        ...input,
-        bookFormat: input.bookFormat ?? null,
-        subscriptionId: input.subscriptionId ?? null,
-        requesterName: input.requestedByUserId,
-        status: input.status ?? 'pending',
-        rejectionReason: null,
-        downloadId: null,
-        download: null,
-        downloadOwnerId: null,
-        fulfilmentDetail: null,
-        fulfilment: null,
-        fulfilmentMessage: null,
-        lastSearchedAt: null,
-        nextSearchAt: null,
-        nextAirDate: null,
-        release: null,
-        updatedAt: input.createdAt,
-        deleted: false,
-      }
-      rows.set(input.id, record)
-      return strip(record)
-    },
-    async get(id) {
-      const row = live(id)
-      return row ? strip(row) : null
-    },
-    async list(input) {
-      const items = [...rows.values()]
-        .filter(
-          (row) =>
-            !row.deleted &&
-            (!input.requestedByUserId || row.requestedByUserId === input.requestedByUserId) &&
-            (!input.status || row.status === input.status),
-        )
-        .map(strip)
-      return { items, total: items.length }
-    },
-    async transition(id, from, patch, now) {
-      const row = live(id)
-      if (!row || row.status !== from) return null
-      Object.assign(row, patch, { updatedAt: now })
-      return strip(row)
-    },
-    async attachDownload(id, downloadId, now) {
-      const row = live(id)
-      if (row?.status !== 'approved') return false
-      Object.assign(row, { downloadId, updatedAt: now })
-      return true
-    },
-    async setFulfilment(id, patch, now) {
-      const row = live(id)
-      if (row) Object.assign(row, patch, { updatedAt: now })
-    },
-    async withdrawForSubscription(subscriptionId, now) {
-      const withdrawn: string[] = []
-      for (const row of rows.values()) {
-        const downloading = row.download && !['completed', 'failed', 'canceled'].includes(row.download.status)
-        if (
-          !row.deleted &&
-          row.subscriptionId === subscriptionId &&
-          (row.status === 'pending' || (row.status === 'approved' && !downloading))
-        ) {
-          Object.assign(row, { deleted: true, updatedAt: now })
-          withdrawn.push(row.id)
-        }
-      }
-      return withdrawn
-    },
-    async adoptForSubscription(subscriptionId, requestIds, now) {
-      for (const id of requestIds) {
-        const row = live(id)
-        if (row && row.subscriptionId === null) Object.assign(row, { subscriptionId, updatedAt: now })
-      }
-    },
-    async listDue(now) {
-      return [...rows.values()]
-        .filter((row) => !row.deleted && row.nextSearchAt !== null && row.nextSearchAt <= now)
-        .map(strip)
-    },
-    async countFulfilledByIndexerSince() {
-      return {}
-    },
-    async completeForDownload(downloadId, now) {
-      const completed: string[] = []
-      for (const row of rows.values()) {
-        if (!row.deleted && row.downloadId === downloadId && row.status === 'approved' && row.seasonNumber === null) {
-          Object.assign(row, { status: 'completed', updatedAt: now })
-          completed.push(row.id)
-        }
-      }
-      return completed
-    },
-    async moveDownload(fromDownloadId, toDownloadId, now) {
-      for (const row of rows.values()) {
-        if (!row.deleted && row.downloadId === fromDownloadId && row.status === 'approved') {
-          Object.assign(row, { downloadId: toDownloadId, updatedAt: now })
-        }
-      }
-    },
-    async listMadeSince(requestedByUserId, since) {
-      return [...rows.values()]
-        .filter(
-          (row) =>
-            !row.deleted &&
-            row.requestedByUserId === requestedByUserId &&
-            row.createdAt >= since &&
-            row.status !== 'rejected',
-        )
-        .map((row) => ({ mediaKey: row.mediaKey, createdAt: row.createdAt }))
-    },
-    async countMadeSinceByUser(since) {
-      const counts = new Map<string, number>()
-      for (const row of rows.values()) {
-        if (!row.deleted && row.createdAt >= since) {
-          counts.set(row.requestedByUserId, (counts.get(row.requestedByUserId) ?? 0) + 1)
-        }
-      }
-      return counts
-    },
-    async listForRequester(requestedByUserId, mediaKeys) {
-      return [...rows.values()]
-        .filter(
-          (row) => !row.deleted && row.requestedByUserId === requestedByUserId && mediaKeys.includes(row.mediaKey),
-        )
-        .map(strip)
-    },
-    async listForItems(viewerUserId, mediaKeys) {
-      return [...rows.values()]
-        .filter(
-          (row) =>
-            !row.deleted &&
-            mediaKeys.includes(row.mediaKey) &&
-            (row.status === 'pending' || row.status === 'approved' || row.requestedByUserId === viewerUserId),
-        )
-        .map(strip)
-    },
-    async listOpenByKeyPrefix(prefixes) {
-      return [...rows.values()]
-        .filter(
-          (row) =>
-            !row.deleted &&
-            prefixes.some((prefix) => row.mediaKey.startsWith(prefix)) &&
-            (row.status === 'pending' || row.status === 'approved'),
-        )
-        .map(strip)
-    },
-    async listByDownloads(downloadIds) {
-      return [...rows.values()]
-        .filter((row) => !row.deleted && row.downloadId !== null && downloadIds.includes(row.downloadId))
-        .map(strip)
-    },
-    async withdraw(id, requestedByUserId, now, statuses = ['pending']) {
-      const row = live(id)
-      if (!row || row.requestedByUserId !== requestedByUserId || !statuses.includes(row.status)) return false
-      Object.assign(row, { deleted: true, updatedAt: now })
-      return true
-    },
-  }
-}
+vi.mock('./media-kinds', async (original) => {
+  const real = await original<typeof import('./media-kinds')>()
+  const { describedPlainly } = await import('./testing/requested-items')
+  return { ...real, requestedItem: describedPlainly(real.requestedItem) }
+})
 
 function createDeps() {
-  const requestsRepo = createInMemoryRequestsRepo()
-  const mediaProvider = {
-    summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
-      id,
-      kind,
-      title: kind === 'movie' ? 'Dune' : 'The Gilded Age',
-      releaseYear: kind === 'movie' ? '2021' : '2022',
-      posterUrl: 'https://img.test/poster.jpg',
-    })),
-    season: vi.fn(async (_source: unknown, _id: number, seasonNumber: number) => ({
-      seasonNumber,
-      airDate: '2025-06-22',
-      posterUrl: seasonNumber === 3 ? 'https://img.test/season-3.jpg' : null,
-    })),
-  }
-  const composedBooks = {
-    read: vi.fn(async (kind: string, path: string) =>
-      kind === 'author'
-        ? {
-            id: path.split('/').at(-1),
-            name: 'Ursula K. Le Guin',
-            alternateNames: [],
-            photoUrl: 'https://img.test/le-guin.jpg',
-            birthYear: 1929,
-            deathYear: 2018,
-            biography: null,
-          }
-        : bookWork({ title: 'Dune Messiah', firstPublishYear: 1969, coverUrl: 'https://img.test/book.jpg' }),
-    ),
-  }
-  const musicProvider = {
-    artist: vi.fn(async (mediaKey: string) => ({ mediaKey, name: 'Radiohead', albums: [] })),
-    recording: vi.fn(async (mediaKey: string) => ({
-      mediaKey,
-      title: 'Paranoid Android',
-      artists: [{ id: null, name: 'Radiohead', joinPhrase: '' }],
-      durationMs: 383_000,
-      isrcs: [],
-      albumEditions: [],
-    })),
-    details: vi.fn(async (mediaKey: string) => ({
-      mediaKey,
-      title: 'OK Computer',
-      releaseYear: '1997',
-      coverArt: { frontThumbnailUrl: null, frontUrl: 'https://img.test/album.jpg' },
-    })),
-  }
+  const libraryCatalog = createMemoryLibraryCatalog()
+  const requestsRepo = createMemoryRequestsRepo(libraryCatalog)
   const deps = {
     requestsRepo,
+    libraryCatalog,
     titleSummariesRepo: memoryTitleSummaries(),
-    mediaProvider,
-    composedBooks,
-    musicProvider,
-    mediaSourcesRepo: { findEnabled: async () => null },
-    metadataCloud: { baseUrl: () => 'https://tmdb.managed.test', providers: async () => ['tmdb'] },
     userSettings: createMemoryUserSettings(),
     siteSettings: createMemorySiteSettings(),
   } as unknown as Deps
-  return { deps, requestsRepo, mediaProvider, composedBooks, musicProvider }
+  return { deps, requestsRepo, libraryCatalog }
 }
 
 describe('requests', () => {
@@ -311,6 +80,20 @@ describe('requests', () => {
     await expect(createRequest(deps, admin, { mediaKey: 'tmdb:movie:4' })).resolves.toMatchObject({
       status: 'approved',
     })
+  })
+
+  it("counts a song against the member's weekly music quota [spec: users/weekly-quota]", async () => {
+    const { deps } = createDeps()
+    deps.userSettings = createMemoryUserSettings({
+      [alice.userId]: {
+        request_policy: { autoApprove: false, weeklyQuotas: { movie: null, tv: null, music: 1, book: null } },
+      },
+    })
+    await createRequest(deps, alice, { mediaKey: 'musicbrainz:recording:a74b1b7f-71a5-4011-9441-d0b5e4122711' })
+    await expect(
+      createRequest(deps, alice, { mediaKey: 'musicbrainz:release-group:b84b1b7f-71a5-4011-9441-d0b5e4122712' }),
+    ).rejects.toMatchObject({ kind: 'music', limit: 1 })
+    expect((await getOwnRequestPolicy(deps, alice, Date.now())).weeklyQuotas.music).toMatchObject({ remaining: 0 })
   })
 
   it('tells a member their own weekly quota: what is left and when the next frees up [spec: users/weekly-quota]', async () => {
@@ -353,8 +136,10 @@ describe('requests', () => {
     expect(created).toMatchObject({
       requestedByUserId: 'alice',
       status: 'pending',
+      itemType: 'Movie',
+      mediaKey: 'tmdb:movie:438631',
       seasonNumber: null,
-      display: { title: 'Dune', year: '2021', imageUrl: 'https://img.test/poster.jpg' },
+      display: { title: 'tmdb:movie:438631', year: null, imageUrl: null },
     })
 
     const mine = await listRequests(deps, alice, { page: 1, pageSize: 20 })
@@ -363,10 +148,11 @@ describe('requests', () => {
     await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' })).rejects.toBeInstanceOf(
       RequestAlreadyOpenError,
     )
-    // The request is the library's: another member cannot open a second one (ADR 0022)...
-    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).rejects.toBeInstanceOf(
-      RequestAlreadyOpenError,
-    )
+    // The request is the library's: another member cannot open a second one, and is shown the open one (ADR 0022)...
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).rejects.toMatchObject({
+      constructor: RequestAlreadyOpenError,
+      openRequestId: created.id,
+    })
     // ...until it closes.
     await withdrawRequest(deps, alice, created.id)
     await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).resolves.toMatchObject({
@@ -385,16 +171,35 @@ describe('requests', () => {
     )
   })
 
-  it('requests a series one season at a time with the season poster', async () => {
+  it('asks for the item a work names: a season, an album, a song, a book whole or its audiobook', async () => {
     const { deps } = createDeps()
     const season = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723', seasonNumber: 3 })
-    expect(season.display).toEqual({
-      title: 'The Gilded Age',
-      year: '2025',
-      imageUrl: 'https://img.test/season-3.jpg',
+    expect(season).toMatchObject({ itemType: 'Season', kind: 'tv', mediaKey: 'tmdb:tv:81723', seasonNumber: 3 })
+    const album = await createRequest(deps, alice, {
+      mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
+      subscriptionId: 'follow-1',
     })
-    const other = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723', seasonNumber: 2 })
-    expect(other.display.imageUrl).toBe('https://img.test/poster.jpg')
+    expect(album).toMatchObject({ itemType: 'MusicAlbum', kind: 'music', subscriptionId: 'follow-1' })
+    const song = await createRequest(deps, alice, {
+      mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111',
+    })
+    expect(song).toMatchObject({
+      itemType: 'Audio',
+      kind: 'music',
+      mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111',
+      subscriptionId: null,
+    })
+    const book = await createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W' })
+    expect(book).toMatchObject({ itemType: 'Book', kind: 'book', bookFormat: null })
+    const audiobook = await createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W', bookFormat: 'audiobook' })
+    expect(audiobook).toMatchObject({
+      itemType: 'AudioBook',
+      kind: 'book',
+      mediaKey: 'openlibrary:work:OL27448W',
+      bookFormat: 'audiobook',
+    })
+    // Each is its own item, so each has its own open request.
+    expect(new Set([season, album, song, book, audiobook].map((request) => request.itemId)).size).toBe(5)
 
     await expect(createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723' })).rejects.toBeInstanceOf(
       RequestItemInvalidError,
@@ -405,58 +210,8 @@ describe('requests', () => {
     await expect(createRequest(deps, alice, { mediaKey: 'spotify:track:1' })).rejects.toBeInstanceOf(
       RequestItemInvalidError,
     )
-  })
-
-  it('describes books and albums from their catalogs', async () => {
-    const { deps } = createDeps()
-    const book = await createRequest(deps, alice, { mediaKey: 'openlibrary:work:OL893415W' })
-    expect(book.display).toEqual({ title: 'Dune Messiah', year: '1969', imageUrl: 'https://img.test/book.jpg' })
-    const album = await createRequest(deps, alice, {
-      mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
-    })
-    expect(album.display).toEqual({ title: 'OK Computer', year: '1997', imageUrl: 'https://img.test/album.jpg' })
-    expect(requestKind(album.mediaKey)).toBe('music')
-  })
-
-  it('requests a song, and records the follow that requested a work', async () => {
-    const { deps } = createDeps()
-    const song = await createRequest(deps, alice, {
-      mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111',
-    })
-    expect(song).toMatchObject({ subscriptionId: null, display: { title: 'Paranoid Android · Radiohead' } })
-    expect(requestKind(song.mediaKey)).toBe('music')
-    const followed = await createRequest(deps, alice, {
-      mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
-      subscriptionId: 'follow-1',
-    })
-    expect(followed.subscriptionId).toBe('follow-1')
-    await expect(
-      createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W', bookFormat: 'audiobook' }),
-    ).resolves.toMatchObject({ bookFormat: 'audiobook' })
     await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:5', bookFormat: 'audiobook' })).rejects.toThrow(
       'Only a book takes a format.',
-    )
-  })
-
-  it('shows a song as its caller knows it without asking MusicBrainz again [spec: music/playlist-auto-download-matched]', async () => {
-    const { deps, musicProvider } = createDeps()
-    musicProvider.recording.mockClear()
-    const song = await createRequest(
-      deps,
-      alice,
-      { mediaKey: 'musicbrainz:recording:22222222-2222-4222-8222-222222222222' },
-      undefined,
-      { title: 'No Surprises · Radiohead', year: null, imageUrl: null },
-    )
-    expect(song.display).toEqual({ title: 'No Surprises · Radiohead', year: null, imageUrl: null })
-    expect(musicProvider.recording).not.toHaveBeenCalled()
-  })
-
-  it('lets a missing catalog item fail the request', async () => {
-    const { deps, composedBooks } = createDeps()
-    composedBooks.read.mockRejectedValueOnce(new BookProviderError('Not found', 404))
-    await expect(createRequest(deps, alice, { mediaKey: 'openlibrary:work:OL1W' })).rejects.toBeInstanceOf(
-      BookProviderError,
     )
   })
 
@@ -474,10 +229,9 @@ describe('requests', () => {
     expect((await listRequests(deps, alice, { requestedByUserId: 'alice', page: 1, pageSize: 20 })).items).toHaveLength(
       1,
     )
-    expect((await listRequests(deps, admin, { page: 1, pageSize: 20 })).items.map((item) => item.id)).toEqual([
-      fromAlice.id,
-      fromBob.id,
-    ])
+    expect((await listRequests(deps, admin, { page: 1, pageSize: 20 })).items.map((item) => item.id).sort()).toEqual(
+      [fromAlice.id, fromBob.id].sort(),
+    )
     expect(
       (await listRequests(deps, admin, { requestedByUserId: 'bob', page: 1, pageSize: 20 })).items.map(
         (item) => item.id,
@@ -514,25 +268,17 @@ describe('requests', () => {
     // Not downloading yet: nothing to cancel.
     await expect(cancelRequest(deps, alice, asked.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
     await approveRequest(deps, admin, asked.id)
-    Object.assign(requestsRepo.rows.get(asked.id) as object, {
-      downloadId: 'download-1',
-      downloadOwnerId: 'admin',
-      download: { id: 'download-1', status: 'running', downloadedBytes: 1, totalBytes: 10 },
-    })
+    requestsRepo.store.addDownload(asked.id, { id: 'download-1', userId: 'admin', status: 'running' })
     await expect(cancelRequest(deps, bob, asked.id, cancel)).rejects.toBeInstanceOf(ResourceNotFoundError)
     // An administrator's download is stopped for the requester as well.
     await cancelRequest(deps, alice, asked.id, cancel)
     expect(cancel).toHaveBeenCalledWith('admin', 'download-1')
-    expect(requestsRepo.rows.get(asked.id)?.deleted).toBe(true)
+    expect(await requestsRepo.get(asked.id)).toBeNull()
 
     // A download that already ended is not cancelled again, and a lost race is a conflict.
     const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
     await approveRequest(deps, admin, again.id)
-    Object.assign(requestsRepo.rows.get(again.id) as object, {
-      downloadId: 'download-2',
-      downloadOwnerId: 'alice',
-      download: { id: 'download-2', status: 'failed', downloadedBytes: 0, totalBytes: null },
-    })
+    requestsRepo.store.addDownload(again.id, { id: 'download-2', userId: 'alice', status: 'failed' })
     vi.spyOn(requestsRepo, 'withdraw').mockResolvedValueOnce(false)
     await expect(cancelRequest(deps, admin, again.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
     expect(cancel).toHaveBeenCalledTimes(1)
@@ -541,20 +287,18 @@ describe('requests', () => {
   it('says where a request stands in one value', async () => {
     const { deps, requestsRepo } = createDeps()
     const asked = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
-    const row = () => requestsRepo.rows.get(asked.id) as Parameters<typeof requestStage>[0]
-    expect(requestStage(row())).toBe('pending')
-    await approveRequest(deps, admin, asked.id)
-    expect(requestStage(row())).toBe('searching')
-    Object.assign(row(), { fulfilment: 'waiting' })
-    expect(requestStage(row())).toBe('waiting')
-    Object.assign(row(), { download: { id: 'd', status: 'running', downloadedBytes: 0, totalBytes: null } })
-    expect(requestStage(row())).toBe('downloading')
-    Object.assign(row(), { download: { id: 'd', status: 'failed', downloadedBytes: 0, totalBytes: null } })
-    expect(requestStage(row())).toBe('failed')
-    Object.assign(row(), { status: 'completed' })
-    expect(requestStage(row())).toBe('completed')
-    Object.assign(row(), { status: 'rejected' })
-    expect(requestStage(row())).toBe('rejected')
+    expect(requestStage(asked)).toBe('pending')
+    const approved = await approveRequest(deps, admin, asked.id)
+    expect(requestStage(approved)).toBe('searching')
+    expect(requestStage({ ...approved, fulfilment: 'waiting' })).toBe('waiting')
+    requestsRepo.store.addDownload(asked.id, { id: 'd', status: 'running' })
+    const downloading = await getRequest(deps, admin, asked.id)
+    expect(requestStage(downloading)).toBe('downloading')
+    requestsRepo.store.addDownload(asked.id, { id: 'd2', status: 'failed' })
+    const failed = await getRequest(deps, admin, asked.id)
+    expect(requestStage(failed)).toBe('failed')
+    expect(requestStage({ ...failed, status: 'completed' })).toBe('completed')
+    expect(requestStage({ ...failed, status: 'rejected' })).toBe('rejected')
   })
 
   it('surfaces a decision that lost a race as a conflict', async () => {
@@ -576,13 +320,10 @@ describe('requests', () => {
 
     await approveRequest(deps, admin, again.id)
     // Approved but downloading: it is cancelled, not withdrawn.
-    Object.assign(requestsRepo.rows.get(again.id) as object, {
-      downloadId: 'download-1',
-      download: { id: 'download-1', status: 'running', downloadedBytes: 1, totalBytes: 10 },
-    })
+    requestsRepo.store.addDownload(again.id, { id: 'download-1', status: 'running' })
     await expect(withdrawRequest(deps, alice, again.id)).rejects.toBeInstanceOf(RequestStateConflictError)
     // Approved and still waiting for a release: the requester can withdraw it.
-    Object.assign(requestsRepo.rows.get(again.id) as object, { downloadId: null, download: null })
+    requestsRepo.store.downloads.delete('download-1')
     await withdrawRequest(deps, alice, again.id)
 
     const raced = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
@@ -590,48 +331,25 @@ describe('requests', () => {
     await expect(withdrawRequest(deps, alice, raced.id)).rejects.toBeInstanceOf(RequestStateConflictError)
   })
 
-  it('a request completes when the download that fulfils it completes [spec: requests/fulfil]', async () => {
+  it('an administrator fulfils only an approved request, with a release for its item [spec: requests/fulfil]', async () => {
     const { deps } = createDeps()
     const request = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const release = { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' }
 
-    await expect(
-      assertRequestFulfillable(deps, admin, request.id, { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' }),
-    ).rejects.toBeInstanceOf(RequestStateConflictError)
-    await expect(attachRequestDownload(deps, request.id, 'download-1')).rejects.toBeInstanceOf(
+    await expect(assertRequestFulfillable(deps, admin, request.id, release)).rejects.toBeInstanceOf(
       RequestStateConflictError,
     )
     await approveRequest(deps, admin, request.id)
+    await expect(assertRequestFulfillable(deps, alice, request.id, release)).rejects.toBeInstanceOf(
+      RequestForbiddenError,
+    )
     await expect(
-      assertRequestFulfillable(deps, alice, request.id, { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' }),
-    ).rejects.toBeInstanceOf(RequestForbiddenError)
-    await expect(
-      assertRequestFulfillable(deps, admin, request.id, { mediaKey: 'tmdb:movie:2', title: 'Film.2024.1080p' }),
+      assertRequestFulfillable(deps, admin, request.id, { ...release, mediaKey: 'tmdb:movie:2' }),
     ).rejects.toBeInstanceOf(RequestStateConflictError)
-    await expect(
-      assertRequestFulfillable(deps, admin, crypto.randomUUID(), {
-        mediaKey: 'tmdb:movie:1',
-        title: 'Film.2024.1080p',
-      }),
-    ).rejects.toBeInstanceOf(ResourceNotFoundError)
-    await assertRequestFulfillable(deps, admin, request.id, { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' })
-    await attachRequestDownload(deps, request.id, 'download-1')
-
-    await settleRequestForDownload(deps, { id: 'download-1', status: 'running', idempotencyKey: 'k' })
-    await settleRequestForDownload(deps, null)
-    expect((await getRequest(deps, alice, request.id)).status).toBe('approved')
-
-    await settleRequestForDownload(deps, { id: 'download-1', status: 'completed', idempotencyKey: 'k' })
-    expect((await getRequest(deps, alice, request.id)).status).toBe('completed')
-  })
-
-  it('a season stays open when its download completes, and is checked again at once [spec: requests/season-airs]', async () => {
-    const { deps } = createDeps()
-    const request = await createRequest(deps, admin, { mediaKey: 'tmdb:tv:81723', seasonNumber: 3 })
-    await attachRequestDownload(deps, request.id, 'download-1')
-    await settleRequestForDownload(deps, { id: 'download-1', status: 'completed', idempotencyKey: 'k' })
-    const after = await getRequest(deps, admin, request.id)
-    expect(after.status).toBe('approved')
-    expect(after.nextSearchAt).toBeLessThanOrEqual(Date.now())
+    await expect(assertRequestFulfillable(deps, admin, crypto.randomUUID(), release)).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
+    await assertRequestFulfillable(deps, admin, request.id, release)
   })
 
   it('a season request is fulfilled only by a release for that season [spec: requests/fulfil]', async () => {

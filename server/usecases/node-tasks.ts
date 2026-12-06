@@ -1,5 +1,6 @@
 import { downloadEpisodes, isStreamableNow, type TorrentFile } from '@server/domain/availability'
 import { readEpisode } from '@server/domain/media-file'
+import { releaseGrade } from '@server/modules/requests'
 import {
   DOWNLOAD_TASK_GROUP_STATUSES,
   DOWNLOAD_TASK_GROUPS,
@@ -169,11 +170,11 @@ async function describeTasks(
     deps.downloadersRepo.list(),
     deps.indexersRepo.list(),
   ])
+  const requestById = new Map(requests.map((request) => [request.id, request]))
   const requestByDownload = new Map<string, RequestRecord>()
-  for (const request of [...requests].sort((a, b) => a.createdAt - b.createdAt)) {
-    if (request.downloadId && !requestByDownload.has(request.downloadId)) {
-      requestByDownload.set(request.downloadId, request)
-    }
+  for (const record of records) {
+    const request = record.requestId ? requestById.get(record.requestId) : undefined
+    if (request) requestByDownload.set(record.id, request)
   }
   const titles = await startedTitles(
     deps,
@@ -205,8 +206,8 @@ async function describeTasks(
             year: request.display.year,
             imageUrl: request.display.imageUrl,
             seasonNumber: request.seasonNumber,
-            indexer: request.release?.indexerId ? (indexerNames.get(request.release.indexerId) ?? null) : null,
-            grade: request.release?.grade ?? null,
+            indexer: record.indexerId ? (indexerNames.get(record.indexerId) ?? null) : null,
+            grade: record.spec.title ? releaseGrade(request.kind, record.spec.title) : null,
           }
         : null,
       media: request

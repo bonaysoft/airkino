@@ -77,6 +77,10 @@ export interface DownloadsRepo {
     prefix: string,
     statuses?: readonly DownloadStatus[],
   ): Promise<DownloadRecord[]>
+  /** The downloads that fetch for a request, whoever owns them, newest first. */
+  listForRequest(requestId: string): Promise<DownloadRecord[]>
+  /** Downloads started since `since` with a release automatic fulfilment found, counted by its indexer. */
+  countByIndexerSince(since: string): Promise<Record<string, number>>
   /** Downloads of any user that run on the node, of these statuses. */
   listOnNode(downloaderNodeId: string, statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
   /** Fails every unfinished download on the downloader with the error, and returns them. */

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeTitle, fileVideo } from './library-fixtures'
 import { connectNode } from './node-session'
 import { seedProLicense } from './pro-license'
+import { insertRequest, requestedItemId } from './request-rows'
 import { sessionCookie, sessionInsert } from './sessions'
 
 // These tests exercise what Community limits, so they run on Pro (ADR 0010).
@@ -148,12 +149,8 @@ async function configureInstance() {
 /** A member's approved request, which the administrator fulfils with a running download of Sintel. */
 async function fulfilRequest(instance: Awaited<ReturnType<typeof configureInstance>>, requesterId: string) {
   const requestId = crypto.randomUUID()
-  await env.DB.prepare(
-    `INSERT INTO requests (id, requested_by_user_id, media_key, season_number, status, display_json, created_at, updated_at)
-     VALUES (?, ?, 'tmdb:movie:45745', NULL, 'approved', ?, ?, ?)`,
-  )
-    .bind(requestId, requesterId, JSON.stringify({ title: 'Sintel', year: '2010', imageUrl: null }), 1, 1)
-    .run()
+  const itemId = await requestedItemId('tmdb:movie:45745', 'Sintel')
+  await insertRequest({ id: requestId, userId: requesterId, itemId, status: 'approved', at: 1 }).run()
   const { resourceRef } = await issueTorrentResourceRef(
     RESOURCE_REF_SECRET,
     instance.admin.userId,

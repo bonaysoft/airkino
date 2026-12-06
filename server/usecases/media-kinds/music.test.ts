@@ -1,4 +1,5 @@
 import type { ArchivedFile } from '@server/domain/media-file'
+import { createMemoryLibraryCatalog } from '@server/modules/library'
 import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from '../deps'
@@ -359,5 +360,98 @@ describe('the item a member marks an album or a song on', () => {
         },
       ],
     })
+  })
+})
+
+describe('music requests', () => {
+  const REC = '11111111-1111-4111-8111-111111111111'
+  const SONG = `musicbrainz:recording:${REC}`
+
+  it('asks for a song as its track under the album a playlist matched, reading only that album', async () => {
+    const libraryCatalog = createMemoryLibraryCatalog()
+    const tracks = [
+      { position: 1, number: '1', title: 'Airbag', lengthMs: 1000, recordingMediaKey: null, isrcs: [] },
+      { position: 2, number: '2', title: 'Paranoid Android', lengthMs: 2000, recordingMediaKey: SONG, isrcs: [] },
+    ]
+    const { deps, detailsSpy } = fakeDeps(async () =>
+      album({
+        media: [{ position: 1, format: 'CD', title: null, trackCount: 2, tracks }] as never,
+      }),
+    )
+    const recording = vi.fn()
+    Object.assign(deps, { libraryCatalog, musicProvider: { ...deps.musicProvider, recording } })
+
+    const itemId = await musicKind.describeRequested(deps, { mediaKey: SONG, albumKey: ALBUM_KEY })
+
+    const view = (await libraryCatalog.views([itemId])).get(itemId)
+    expect(view).toMatchObject({ type: 'Audio', mediaKey: SONG, title: 'Paranoid Android' })
+    expect(detailsSpy).toHaveBeenCalledOnce()
+    expect(recording).not.toHaveBeenCalled()
+  })
+  const albumWithSong = () =>
+    album({
+      media: [
+        {
+          position: 1,
+          format: 'CD',
+          title: null,
+          trackCount: 2,
+          tracks: [
+            { position: 1, number: '1', title: 'Airbag', lengthMs: 1000, recordingMediaKey: null, isrcs: [] },
+            { position: 2, number: '2', title: 'Paranoid Android', lengthMs: 2000, recordingMediaKey: SONG, isrcs: [] },
+          ],
+        },
+      ] as never,
+    })
+
+  it('asks for an album with each of its tracks, so it is held once every track is', async () => {
+    const libraryCatalog = createMemoryLibraryCatalog()
+    const { deps } = fakeDeps(async () => albumWithSong())
+    Object.assign(deps, { libraryCatalog })
+    const id = await musicKind.describeRequested(deps, { mediaKey: ALBUM_KEY })
+    expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ type: 'MusicAlbum', mediaKey: ALBUM_KEY })
+    expect(await libraryCatalog.holdsItems([id])).toEqual([false])
+
+    const empty = fakeDeps(async () => album({ media: [] as never }))
+    Object.assign(empty.deps, { libraryCatalog })
+    await expect(musicKind.describeRequested(empty.deps, { mediaKey: ALBUM_KEY })).rejects.toThrow(
+      'Complete album details are unavailable.',
+    )
+  })
+
+  it('places a song under the album MusicBrainz lists it on, and refuses a song on no album', async () => {
+    const libraryCatalog = createMemoryLibraryCatalog()
+    const { deps } = fakeDeps(async () => albumWithSong())
+    const song = {
+      mediaKey: SONG,
+      title: 'Paranoid Android',
+      artists: [{ id: null, name: 'Radiohead', joinPhrase: '' }],
+      durationMs: 2000,
+      album: { releaseGroupMbid: GROUP },
+    }
+    const recording = vi.fn(async () => song)
+    Object.assign(deps, { libraryCatalog, musicProvider: { ...deps.musicProvider, recording } })
+    const id = await musicKind.describeRequested(deps, { mediaKey: SONG })
+    expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ type: 'Audio', mediaKey: SONG })
+
+    recording.mockResolvedValueOnce({ ...song, album: null } as never)
+    await expect(musicKind.describeRequested(deps, { mediaKey: SONG })).rejects.toThrow('lists this song on no album')
+  })
+
+  it('leaves an album alone while its release downloads, and looks for nothing once it is complete', async () => {
+    const note = vi.fn(async () => undefined)
+    const base = {
+      request: { mediaKey: ALBUM_KEY, status: 'approved' },
+      now: 1,
+      note,
+    }
+    const downloading = {
+      ...base,
+      downloads: async () => [{ resourceKind: 'release', status: 'running' } as DownloadRecord],
+    } as never
+    expect(await musicKind.fulfil(downloading)).toEqual({ kind: 'skipped' })
+    expect(note).toHaveBeenCalledWith(expect.objectContaining({ nextSearchAt: null }))
+    expect(await musicKind.followUp(base as never)).toEqual({ kind: 'skipped' })
+    expect(await musicKind.followUpAt(base as never)).toBeNull()
   })
 })

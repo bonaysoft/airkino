@@ -1,0 +1,183 @@
+// In-memory requests for unit tests: the rows, and the downloads that fetch for them.
+import type { LibraryCatalog } from '@server/modules/library'
+import type { RequestDownloadRecord, RequestRow, RequestRows, RequestsRepo } from './ports'
+import { createRequestsRepo } from './usecases/requests-repo'
+
+const RUNNING = new Set(['queued', 'submitting', 'submitted', 'submissionUnknown', 'running'])
+
+type StoredRow = Omit<RequestRow, 'download'> & { deletedAt: number | null }
+
+export interface MemoryRequestRows extends RequestRows {
+  rows: Map<string, StoredRow>
+  /** Downloads that fetch for requests, by download id. */
+  downloads: Map<string, RequestDownloadRecord & { requestId: string; createdAt: number }>
+  /** Records a download fetching for a request; a later one is its newest. */
+  addDownload(requestId: string, download: Partial<RequestDownloadRecord> & { id: string }): void
+}
+
+export function createMemoryRequestRows(): MemoryRequestRows {
+  const rows = new Map<string, StoredRow>()
+  const downloads: MemoryRequestRows['downloads'] = new Map()
+  let order = 0
+  const newestDownload = (requestId: string) =>
+    [...downloads.values()]
+      .filter((download) => download.requestId === requestId)
+      .sort((a, b) => b.createdAt - a.createdAt)[0]
+  const toRow = (stored: StoredRow): RequestRow => {
+    const { deletedAt: _deletedAt, ...row } = stored
+    const download = newestDownload(stored.id)
+    if (!download) return { ...row, download: null }
+    const { requestId: _requestId, createdAt: _createdAt, ...rest } = download
+    return { ...row, download: rest }
+  }
+  const live = () => [...rows.values()].filter((row) => row.deletedAt === null)
+  const isOpen = (row: StoredRow) => row.status === 'pending' || row.status === 'approved'
+  const newestFirst = (a: RequestRow, b: RequestRow) => b.createdAt - a.createdAt || b.id.localeCompare(a.id)
+
+  return {
+    rows,
+    downloads,
+    addDownload(requestId, download) {
+      order += 1
+      downloads.set(download.id, {
+        userId: rows.get(requestId)?.requestedByUserId ?? 'member',
+        status: 'submitted',
+        downloadedBytes: 0,
+        totalBytes: null,
+        title: null,
+        indexerId: null,
+        completedAt: null,
+        ...download,
+        requestId,
+        createdAt: order,
+      })
+    },
+    async create(input) {
+      if (live().some((row) => row.itemId === input.itemId && isOpen(row))) return null
+      const row: StoredRow = {
+        ...input,
+        requesterName: input.requestedByUserId,
+        rejectionReason: null,
+        fulfilment: null,
+        fulfilmentMessage: null,
+        fulfilmentDetail: null,
+        lastSearchedAt: null,
+        nextSearchAt: null,
+        nextAirDate: null,
+        updatedAt: input.createdAt,
+        deletedAt: null,
+      }
+      rows.set(row.id, row)
+      return toRow(row)
+    },
+    async get(id) {
+      const row = rows.get(id)
+      return row && row.deletedAt === null ? toRow(row) : null
+    },
+    async findOpen(itemId) {
+      const row = live().find((candidate) => candidate.itemId === itemId && isOpen(candidate))
+      return row ? toRow(row) : null
+    },
+    async list(input) {
+      const found = live()
+        .filter((row) => !input.requestedByUserId || row.requestedByUserId === input.requestedByUserId)
+        .filter((row) => !input.status || row.status === input.status)
+        .filter((row) => input.group !== 'active' || isOpen(row))
+        .map(toRow)
+        .filter(
+          (row) =>
+            input.group !== 'attention' ||
+            (row.status === 'approved' &&
+              ((!row.download && row.fulfilment !== null) || row.download?.status === 'failed')),
+        )
+        .sort(newestFirst)
+      const start = (input.page - 1) * input.pageSize
+      return { items: found.slice(start, start + input.pageSize), total: found.length }
+    },
+    async transition(id, from, patch, now) {
+      const row = rows.get(id)
+      if (!row || row.deletedAt !== null || row.status !== from) return null
+      Object.assign(row, patch, { updatedAt: now })
+      return toRow(row)
+    },
+    async setFulfilment(id, { fulfilmentDetail, ...patch }, now) {
+      const row = rows.get(id)
+      if (row && row.deletedAt === null)
+        Object.assign(row, patch, { fulfilmentDetail: fulfilmentDetail ?? null, updatedAt: now })
+    },
+    async withdrawForSubscription(subscriptionId, now) {
+      const withdrawn = live().filter(
+        (row) =>
+          row.subscriptionId === subscriptionId &&
+          isOpen(row) &&
+          ![...downloads.values()].some((download) => download.requestId === row.id && RUNNING.has(download.status)),
+      )
+      for (const row of withdrawn) Object.assign(row, { deletedAt: now, updatedAt: now })
+      return withdrawn.map((row) => row.id)
+    },
+    async adoptForSubscription(subscriptionId, requestIds, now) {
+      for (const row of live())
+        if (requestIds.includes(row.id) && row.subscriptionId === null)
+          Object.assign(row, { subscriptionId, updatedAt: now })
+    },
+    async listDue(now, limit) {
+      return live()
+        .filter((row) => (row.status === 'approved' || row.status === 'completed') && row.nextSearchAt !== null)
+        .filter((row) => (row.nextSearchAt as number) <= now)
+        .sort((a, b) => (a.nextSearchAt as number) - (b.nextSearchAt as number))
+        .slice(0, limit)
+        .map(toRow)
+    },
+    async listForRequester(requestedByUserId, itemIds, options = {}) {
+      return [...rows.values()]
+        .filter((row) => options.includeWithdrawn || row.deletedAt === null)
+        .filter((row) => row.requestedByUserId === requestedByUserId && itemIds.includes(row.itemId))
+        .map(toRow)
+        .sort(newestFirst)
+    },
+    async listForItems(viewerUserId, itemIds) {
+      const closed = (row: RequestRow) => (row.status === 'pending' || row.status === 'approved' ? 0 : 1)
+      return live()
+        .filter((row) => itemIds.includes(row.itemId) && (isOpen(row) || row.requestedByUserId === viewerUserId))
+        .map(toRow)
+        .sort((a, b) => closed(a) - closed(b) || newestFirst(a, b))
+    },
+    async listOpen() {
+      return live().filter(isOpen).map(toRow)
+    },
+    async listByDownloads(downloadIds) {
+      const ids = new Set(downloadIds.flatMap((id) => downloads.get(id)?.requestId ?? []))
+      return live()
+        .filter((row) => ids.has(row.id))
+        .map(toRow)
+    },
+    async listMadeSince(requestedByUserId, since) {
+      return live()
+        .filter(
+          (row) => row.requestedByUserId === requestedByUserId && row.createdAt >= since && row.status !== 'rejected',
+        )
+        .map((row) => ({ itemId: row.itemId, createdAt: row.createdAt }))
+    },
+    async countMadeSinceByUser(since) {
+      const counts = new Map<string, number>()
+      for (const row of live())
+        if (row.createdAt >= since) counts.set(row.requestedByUserId, (counts.get(row.requestedByUserId) ?? 0) + 1)
+      return counts
+    },
+    async withdraw(id, requestedByUserId, now, statuses = ['pending']) {
+      const row = rows.get(id)
+      if (!row || row.deletedAt !== null || row.requestedByUserId !== requestedByUserId) return false
+      if (!statuses.includes(row.status)) return false
+      Object.assign(row, { deletedAt: now, updatedAt: now })
+      return true
+    },
+  }
+}
+
+/** Requests over in-memory rows, reading their items from a catalog. */
+export function createMemoryRequestsRepo(
+  items: Pick<LibraryCatalog, 'views' | 'itemIdsOf'>,
+): RequestsRepo & { store: MemoryRequestRows } {
+  const store = createMemoryRequestRows()
+  return { ...createRequestsRepo(store, items), store }
+}

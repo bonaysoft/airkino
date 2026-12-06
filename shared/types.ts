@@ -2678,6 +2678,12 @@ export interface MemberDetail extends MemberSummary {
 }
 
 /** The problem details of a request refused because the member's weekly quota is used up. */
+/** The extension members of a 409 request-already-open problem. */
+export interface RequestAlreadyOpenProblem {
+  /** The work's open request, which the client shows where it stands; null when it closed meanwhile. */
+  openRequestId: string | null
+}
+
 export interface RequestQuotaProblem {
   kind: RequestKind
   limit: number
