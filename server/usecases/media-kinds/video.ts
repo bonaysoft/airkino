@@ -143,7 +143,10 @@ export const videoKind: MediaKind = {
     if (key.type === 'Movie') {
       const tmdbId = Number(key.externalId)
       const { card } = await readTitle(deps, source, 'movie', tmdbId)
-      await deps.libraryCatalog.refreshCard(key, withReleases(card, await readReleases(deps, source, tmdbId)))
+      await deps.libraryCatalog.refreshCard(
+        key,
+        card.details?.releases ? card : withReleases(card, await readReleases(deps, source, tmdbId)),
+      )
       return
     }
     if (key.type === 'Series') {
@@ -357,11 +360,10 @@ export async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePla
   if (place.kind === 'movie') {
     const key = movieKey(place.tmdbId)
     if (await deps.libraryCatalog.knows(key)) return { collection: 'movies', items: [{ key }] }
-    const [read, releases] = await Promise.all([
-      readTitle(deps, source, 'movie', place.tmdbId),
-      // A film whose releases could not be read now is read again by the refresher.
-      readReleases(deps, source, place.tmdbId).catch(() => null),
-    ])
+    const read = await readTitle(deps, source, 'movie', place.tmdbId)
+    if (read.card.details?.releases) return { collection: 'movies', items: [{ key, ...read, fresh: true }] }
+    // A film whose releases could not be read now is read again by the refresher.
+    const releases = await readReleases(deps, source, place.tmdbId).catch(() => null)
     return {
       collection: 'movies',
       items: [{ key, ...read, card: withReleases(read.card, releases ?? undefined), fresh: releases !== null }],
@@ -422,11 +424,11 @@ export async function readTitle(
   tmdbId: number,
 ): Promise<{ card: CatalogCard; externalIds: ExternalId[] }> {
   const details = await deps.mediaProvider.details(source, kind, tmdbId, 'US')
-  // The details read remembers the film's collection, so this reads nothing more.
-  const collectionId =
-    kind === 'movie' ? (await deps.mediaProvider.titleFacts(source, kind, tmdbId)).collectionId : null
+  // The details read remembers the film's collection and releases, so this reads nothing more.
+  const facts = kind === 'movie' ? await deps.mediaProvider.titleFacts(source, kind, tmdbId) : null
+  const card = { ...titleCard(details), ...(facts?.collectionId ? { tmdbCollectionId: facts.collectionId } : {}) }
   return {
-    card: { ...titleCard(details), ...(collectionId ? { tmdbCollectionId: collectionId } : {}) },
+    card: withReleases(card, facts?.releases),
     externalIds: details.ids.imdb ? [{ provider: PROVIDERS.imdb, externalId: details.ids.imdb }] : [],
   }
 }

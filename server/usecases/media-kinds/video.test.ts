@@ -303,6 +303,25 @@ describe('video requests', () => {
     await libraryCatalog.hold(episodeKey(95396, 2, 3))
     expect(await libraryCatalog.holdsItems([id])).toEqual([true])
   })
+  it('makes a film from its details read alone when that read carried its releases', async () => {
+    const { deps, libraryCatalog, details } = requestDeps()
+    const releases = [{ date: '1999-03-31', release: 'theatrical' as const }]
+    const schedule = vi.fn()
+    Object.assign(deps.mediaProvider, {
+      schedule,
+      titleFacts: vi.fn(async () => ({ collectionId: null, releases })),
+    })
+    const id = await videoKind.itemOf(deps, 'tmdb:movie:603')
+    expect(details).toHaveBeenCalledTimes(1)
+    expect(schedule).not.toHaveBeenCalled()
+    expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ title: 'The Matrix' })
+
+    // Its refresh reads the details again, and nothing more.
+    await videoKind.refresh(deps, { itemId: id, key: movieKey(603) } as never)
+    expect(details).toHaveBeenCalledTimes(2)
+    expect(schedule).not.toHaveBeenCalled()
+  })
+
   it('makes a series it does not know from one read of its card, and its episodes when asked [spec: series/follow-new-seasons]', async () => {
     const { deps, libraryCatalog, details } = requestDeps()
     const schedule = vi.fn(async () => ({

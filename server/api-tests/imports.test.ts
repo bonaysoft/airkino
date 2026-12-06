@@ -65,6 +65,9 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
 
+/** The TMDB films read, by id, once per read. */
+const filmReads: string[] = []
+
 /** Trakt, MDBList and TMDB as the sync reads them. */
 function upstream() {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -104,7 +107,16 @@ function upstream() {
     if (url.hostname === 'api.themoviedb.org') {
       if (url.pathname.includes('/genre/')) return json({ genres: [] })
       const movie = url.pathname.match(/^\/3\/movie\/(\d+)$/)
-      if (movie) return json({ id: Number(movie[1]), title: `Film ${movie[1]}`, release_date: '2026-03-01' })
+      if (movie) {
+        filmReads.push(movie[1] as string)
+        // TMDB answers the release dates the read appends, an empty list included.
+        return json({
+          id: Number(movie[1]),
+          title: `Film ${movie[1]}`,
+          release_date: '2026-03-01',
+          release_dates: { results: [] },
+        })
+      }
       const season = url.pathname.match(/^\/3\/tv\/(\d+)\/season\/(\d+)$/)
       if (season) return json({ id: 1, season_number: Number(season[2]), name: 'Season', episodes: [] })
       const series = url.pathname.match(/^\/3\/tv\/(\d+)$/)
@@ -133,6 +145,7 @@ describe('imports', () => {
 
   beforeEach(async () => {
     sent.length = 0
+    filmReads.length = 0
     vi.stubGlobal('fetch', upstream())
     await addTmdbSource()
     admin = await signIn('Admin', 'admin')
@@ -451,6 +464,8 @@ describe('imports', () => {
       }),
     ])
     expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201', 'tmdb:movie:9202'])
+    // Each film is made from one TMDB read, its card and its releases together.
+    expect(filmReads.sort()).toEqual(['9201', '9202'])
     // Other members do not see it.
     expect(((await (await api('/api/import-lists', admin)).json()) as { items: unknown[] }).items).toEqual([])
 

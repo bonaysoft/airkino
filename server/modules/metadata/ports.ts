@@ -404,6 +404,8 @@ export interface MediaDetailsCoreFacts {
   directorId: number | null
   logoUrl: string | null
   hasPreferredLogo: boolean
+  /** A film's dated releases by kind, when the read that gave these facts carried its release dates. */
+  releases?: MediaSchedule['releases']
 }
 
 /** TMDB-side extras for a title page, returned with the core facts add-ons need. */
