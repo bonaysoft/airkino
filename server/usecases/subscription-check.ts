@@ -6,6 +6,7 @@
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
 import { notify } from '@server/modules/notifications'
+import { type RequestTarget, requestedItem } from '@server/modules/requests'
 import {
   chooseImportRequests,
   type DueSubscriptionRecord,
@@ -20,7 +21,6 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { saveLibraryState, setWatchedState } from './library'
-import { type RequestTarget, requestedItem } from './media-kinds'
 import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
 import {
   type SourceRead,
@@ -350,7 +350,7 @@ async function isHeld(deps: Deps, work: SubscribedWork, target: RequestTarget): 
   let keys = work.heldKeys
   if (!keys) {
     try {
-      const named = requestedItem(target)
+      const named = requestedItem(deps.mediaKinds.request, target)
       keys = named ? [named.key] : []
     } catch {
       keys = []

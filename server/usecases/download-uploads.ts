@@ -9,13 +9,13 @@ import {
   ResourceUnavailableError,
   StaleWriteError,
 } from '@server/kernel/errors'
+import { archiveSubject } from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
 import { fileCompletedUpload } from './library-files'
-import { archiveSubject } from './media-kinds'
 import type { DownloadRecord, DownloadUploadPartRecord, DownloadUploadRecord, StorageGateway } from './ports'
 import { settleRequestForDownload } from './request-fulfilment'
 import { resolveStorageConfig } from './storages'
@@ -63,7 +63,7 @@ export async function submitDownloadManifest(
     throw new ResourceConflictError('Upload sessions cannot be created for terminal downloads.')
   }
 
-  const placements = planArchive(input.files, await archiveSubject(deps, download))
+  const placements = planArchive(input.files, await archiveSubject(deps.mediaKinds.acquisition, deps, download))
   if (placements.length === 0) throw new NoArchivableFilesError()
 
   const { record: storage, config } = await resolveStorageConfig(deps, credentialsSecret, claims.storageId)

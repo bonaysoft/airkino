@@ -8,7 +8,6 @@ import { resolveSourceTarget } from '@server/modules/metadata'
 import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types'
 import type { Deps } from './deps'
 import { fileStoredObject } from './library-files'
-import { videoKind } from './media-kinds'
 import type { StorageScanFileRecord } from './ports'
 
 /** The most unidentified files the workspace lists at once. */
@@ -37,7 +36,6 @@ export async function matchScanFile(
   const file = await requireUnidentified(deps, id)
   await fileStoredObject(
     deps,
-    videoKind,
     { from: 'match', match, path: file.path },
     { storageId: file.storageId, key: file.objectKey, path: file.path, name: file.name, sizeBytes: file.sizeBytes },
   )

@@ -8,9 +8,10 @@ import type { FulfilmentTarget, ReleaseSubject } from '@shared/fulfilment-rules'
 import { uniqueStrings } from '@shared/indexer-search'
 import { seasonSearchToken } from '@shared/release-season'
 import type { MediaSearchItem } from '@shared/types'
-import type { Deps } from './deps'
-import { titleCard } from './item-cards'
-import type { IndexerSearchInput } from './ports'
+import type { IndexerSearchInput } from '../ports'
+import type { AcquisitionKindDeps, TitleCardRead } from './kinds/kind'
+
+type Deps = AcquisitionKindDeps
 
 /** Release names use English titles, so English is searched whatever language the instance reads. */
 const SEARCH_LANGUAGE = 'en-US'
@@ -36,6 +37,7 @@ export interface VideoWanted {
  */
 export async function videoSearchPlan(
   deps: Deps,
+  titleCard: TitleCardRead,
   title: { kind: 'movie' | 'tv'; tmdbId: number; imdbId?: string | null },
   wanted: VideoWanted = {},
 ): Promise<VideoSearchPlan> {

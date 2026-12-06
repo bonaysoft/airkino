@@ -2,11 +2,20 @@
 // kind of work it asks for, which searches the enabled indexers or the music sources and starts
 // what the fulfilment rules choose for the requester. A request completes once the library holds
 // what it asks for; a completed one may still look for more (an upgrade, a missing format).
-// Nothing here branches on the kind of work: each kind's steps are in media-kinds/.
+// Nothing here branches on the kind of work: each kind's steps are in its requests face
+// (`server/modules/requests/usecases/kinds`).
 
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import type { SearchPlan } from '@server/modules/acquisition'
 import { assertProFeature } from '@server/modules/platform'
+import {
+  type Found,
+  type FulfilmentOutcome,
+  type FulfilmentRun,
+  kindOfRequest,
+  type RequestView,
+} from '@server/modules/requests'
 import {
   DEFAULT_FULFILMENT_RULES,
   type FulfilmentRules,
@@ -17,25 +26,16 @@ import {
   releaseMagnet,
   summarizeRejections,
 } from '@shared/fulfilment-rules'
-import { buildTmdbMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage, IndexerMediaKind, IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { searchIndexersInPriority } from './indexers'
-import {
-  type Found,
-  type FulfilmentOutcome,
-  type FulfilmentRun,
-  kindOfRequest,
-  type RequestView,
-  type SearchPlan,
-  videoKind,
-} from './media-kinds'
 import { notifyRequest, notifyRequestCompleted, notifyRequestEpisode } from './notifications'
 import { type DownloadRecord, IndexerNotConfiguredError, IndexerSearchError, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError } from './requests'
+import { startSongFromSources } from './song-sources'
 
-export type { FulfilmentOutcome } from './media-kinds'
+export type { FulfilmentOutcome } from '@server/modules/requests'
 
 /** How many due requests one scheduled run searches; the rest wait for the next run. */
 export const DUE_BATCH = 20
@@ -79,7 +79,7 @@ export async function searchRequestReleases(
 ): Promise<{ request: RequestRecord; target: FulfilmentTarget; releases: IndexerSearchItem[] }> {
   if (!actor.isAdmin) throw new RequestForbiddenError('Only an administrator can pick a release.')
   const request = await liveRequest(deps, requestId)
-  const plans = await kindOfRequest(request).requestPlans(deps, request)
+  const plans = await kindOfRequest(deps.mediaKinds.request, request).requestPlans(deps, request)
   const [first] = plans
   if (!first) throw new RequestStateConflictError('This request is fetched from the music sources, not as a release.')
   // `choose` never accepts, so every indexer is searched and every release comes back.
@@ -92,9 +92,6 @@ export async function searchRequestReleases(
   return { request, target: first.target, releases: outcome.releases }
 }
 
-/** The film the video preview uses until the instance has a film request of its own. */
-export const VIDEO_PREVIEW_SAMPLE = buildTmdbMediaKey('movie', 467244)
-
 export interface RulesPreview {
   sample: { mediaKey: string; title: string; year: string | null; imageUrl: string | null } | null
   target: FulfilmentTarget | null
@@ -103,26 +100,24 @@ export interface RulesPreview {
 
 /**
  * What a rules preview is computed against (Indexing → Rules): the newest request of the
- * kind, or a well-known film for video, and every release the indexers find for it.
+ * kind, or the well-known work the kind previews with (a film for video), and every release the
+ * indexers find for it.
  */
 export async function previewCandidates(deps: Deps, kind: IndexerMediaKind): Promise<RulesPreview> {
+  const { acquisition, request } = deps.mediaKinds[kind]
+  const { requestKind, mediaKey: fallbackKey } = request.preview
   const recent = await deps.requestsRepo.list({ page: 1, pageSize: 50 })
-  const sample = recent.items.find((item) => (kind === 'video' ? item.kind === 'movie' : item.kind === kind))
+  const sample = recent.items.find((item) => item.kind === requestKind)
   const [plan] = sample
-    ? await kindOfRequest(sample).requestPlans(deps, sample)
-    : kind === 'video'
-      ? [
-          await videoKind.searchPlan(
-            deps,
-            { mediaKey: VIDEO_PREVIEW_SAMPLE, seasonNumber: null },
-            { bookFormat: 'ebook' },
-          ),
-        ]
+    ? await kindOfRequest(deps.mediaKinds.request, sample).requestPlans(deps, sample)
+    : fallbackKey
+      ? [await acquisition.searchPlan(deps, { mediaKey: fallbackKey, seasonNumber: null }, { bookFormat: 'ebook' })]
       : []
-  if (!plan) return { sample: null, target: null, releases: [] }
+  const sampleKey = sample?.mediaKey ?? fallbackKey
+  if (!plan || !sampleKey) return { sample: null, target: null, releases: [] }
   const outcome = await searchIndexersInPriority(deps, plan.mediaKind, plan.inputs, () => null)
   return {
-    sample: { mediaKey: sample?.mediaKey ?? VIDEO_PREVIEW_SAMPLE, ...(sample?.display ?? plan.display) },
+    sample: { mediaKey: sampleKey, ...(sample?.display ?? plan.display) },
     target: plan.target,
     releases: outcome.releases,
   }
@@ -153,7 +148,7 @@ export async function fulfilRequest(
   const request = await deps.requestsRepo.get(requestId)
   if (!request || (request.status !== 'approved' && request.status !== 'completed')) return { kind: 'skipped' }
   const run = await createRun(deps, env, request, now)
-  const kind = kindOfRequest(request)
+  const kind = kindOfRequest(deps.mediaKinds.request, request)
   try {
     if (request.status === 'completed') return await kind.followUp(run)
     if (await run.completeIfHeld()) return { kind: 'skipped' }
@@ -227,7 +222,7 @@ export async function settleRequestForDownload(
       fulfilment: null,
       fulfilmentMessage: null,
       lastSearchedAt: request.lastSearchedAt,
-      nextSearchAt: await kindOfRequest(request).followUpAt(run),
+      nextSearchAt: await kindOfRequest(deps.mediaKinds.request, request).followUpAt(run),
     })
   }
 }
@@ -273,7 +268,7 @@ export async function fulfilWithRelease(
   const now = Date.now()
   const run = await createRun(deps, env, request, now)
   try {
-    await startRelease(run, { release: item, indexerId: null, target: null }, `manual:${now}`)
+    await startRelease(deps, run, { release: item, indexerId: null, target: null }, `manual:${now}`)
     await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
   } catch (error) {
     if (error instanceof DownloadStreamError) throw new ResourceConflictError(error.message, { cause: error })
@@ -310,7 +305,7 @@ export async function retryFulfilment(
 /** A request under the instance's rules, with the steps that look at it without fetching. */
 async function createView(deps: Deps, request: RequestRecord, now: number): Promise<RequestView & { forget(): void }> {
   const rules = await getFulfilmentRules(deps)
-  const kind = kindOfRequest(request)
+  const kind = kindOfRequest(deps.mediaKinds.request, request)
   let downloads: DownloadRecord[] | null = null
   const view: RequestView = {
     deps,
@@ -383,6 +378,7 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
       if (!choice) throw new ResourceConflictError('No release was found.')
       view.forget()
       return startRelease(
+        deps,
         run,
         { release: choice.release, indexerId: found.outcome.indexerId, target: found.plan.target },
         attempt,
@@ -403,6 +399,7 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
       await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
       return { kind: 'started', downloadIds: [download.id] }
     },
+    startSong: (song, idempotencyKey) => startSongFromSources(deps, env, request, song, idempotencyKey),
     settle: (outcome, nextSearchAt, detail = null) => settle(deps, request, now, outcome, nextSearchAt, detail),
   }
   return run
@@ -410,14 +407,19 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
 
 /** Starts a release's download for the requester, fetching for the request; it plays while it downloads. */
 async function startRelease(
+  deps: Deps,
   run: FulfilmentRun,
   pick: { release: IndexerSearchItem; indexerId: string | null; target: FulfilmentTarget | null },
   attempt: string,
 ): Promise<DownloadRecord> {
-  const { deps, env, request } = run
+  const { env, request } = run
   const magnet = releaseMagnet(pick.release)
   if (!magnet) throw new ResourceConflictError('The release has no magnet link.')
-  const category = kindOfRequest(request).downloadCategory(request, pick.release.title, pick.target)
+  const category = kindOfRequest(deps.mediaKinds.request, request).downloadCategory(
+    request,
+    pick.release.title,
+    pick.target,
+  )
   return startStreamingDownload(
     deps,
     env,

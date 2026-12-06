@@ -13,6 +13,7 @@ import {
   submitDownloadManifest,
 } from './download-uploads'
 import type { DownloadRecord, DownloadUploadRecord, StorageRecord } from './ports'
+import { testMediaKinds } from './testing/media-kinds'
 
 // A book download's folder is named after the book AirMeta describes.
 const getBook = vi.hoisted(() => vi.fn())
@@ -179,6 +180,7 @@ async function createUploadDeps() {
     },
     storageGateways: { s3: storageGateway },
     streamBuffer,
+    mediaKinds: testMediaKinds,
   } as unknown as Deps
 
   const setDownload = (patch: Partial<DownloadRecord>) => {

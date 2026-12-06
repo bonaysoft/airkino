@@ -1,15 +1,17 @@
 import { placeBookFile } from '@server/domain/book-file'
 import type { ArchivedFile } from '@server/domain/media-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import type { CatalogCard, CatalogKey } from '@server/modules/library'
+import { type CatalogCard, type CatalogKey, downloadBookFormat } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { memoryMemberState } from '@server/test-support/memory-music'
 import type { BookDetails } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getLibraryBook, listLibraryBooks, openLibraryBookFile, saveBookProgress } from './book-files'
 import type { Deps } from './deps'
-import { bookKind, downloadBookFormat } from './media-kinds'
 import type { BookLibraryFileRow, BookLibraryRepo, DownloadRecord } from './ports'
+import { testMediaKinds } from './testing/media-kinds'
+
+const book = testMediaKinds.book
 
 afterEach(() => vi.restoreAllMocks())
 beforeEach(() => getBook.mockClear())
@@ -93,7 +95,7 @@ function fakeDeps() {
   } as unknown as Deps
   /** Files a download's file as the library does; false when the book kind places it nowhere. */
   async function file(input: ArchivedFile, on: Deps = deps): Promise<boolean> {
-    const placement = await bookKind.locate(on, { from: 'download', file: input })
+    const placement = await book.library.locate(on, { from: 'download', file: input })
     if (!placement) return false
     const [node] = placement.items
     const item = JSON.stringify(node.key)
@@ -131,31 +133,31 @@ describe('book index', () => {
     const { deps } = fakeDeps()
     const download = (category: string | null, resourceKey = BOOK_KEY) =>
       ({ id: 'd', resourceKey, spec: { title: 'Three Body', category } }) as unknown as DownloadRecord
-    expect(bookKind.owns({ mediaKey: BOOK_KEY })).toBe(true)
-    expect(bookKind.owns({ mediaKey: 'openlibrary:edition:OL1M' })).toBe(false)
-    expect(bookKind.owns({ mediaKey: 'tmdb:movie:1' })).toBe(false)
+    expect(book.library.owns({ mediaKey: BOOK_KEY })).toBe(true)
+    expect(book.library.owns({ mediaKey: 'openlibrary:edition:OL1M' })).toBe(false)
+    expect(book.library.owns({ mediaKey: 'tmdb:movie:1' })).toBe(false)
     expect(downloadBookFormat('airkino:audiobook')).toBe('audiobook')
     expect(downloadBookFormat('airkino:ebook')).toBe('ebook')
     expect(downloadBookFormat(null)).toBe('ebook')
-    expect(await bookKind.archiveSubject(deps, download(null))).toEqual({
+    expect(await book.acquisition.archiveSubject(deps, download(null))).toEqual({
       kind: 'files',
       folder: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)',
       accept: ['book'],
     })
-    expect(await bookKind.archiveSubject(deps, download('airkino:audiobook'))).toEqual({
+    expect(await book.acquisition.archiveSubject(deps, download('airkino:audiobook'))).toEqual({
       kind: 'files',
       folder: 'Audiobooks/Liu Cixin/The Three-Body Problem (2008)',
       accept: ['audio'],
     })
     getBook.mockRejectedValueOnce(new Error('down'))
-    expect(await bookKind.archiveSubject(deps, download(null))).toMatchObject({ folder: 'Ebooks/Three Body' })
-    expect(await bookKind.archiveSubject(deps, download(null, 'tmdb:movie:1'))).toBeNull()
+    expect(await book.acquisition.archiveSubject(deps, download(null))).toMatchObject({ folder: 'Ebooks/Three Body' })
+    expect(await book.acquisition.archiveSubject(deps, download(null, 'tmdb:movie:1'))).toBeNull()
   })
 
   it('searches for the asked-for format, and names its folder though the catalog cannot keep the book', async () => {
     const { deps } = fakeDeps()
-    const request = { mediaKey: BOOK_KEY } as Parameters<typeof bookKind.searchPlan>[1]
-    const ebook = await bookKind.searchPlan(deps, request, { bookFormat: 'ebook' })
+    const request = { mediaKey: BOOK_KEY } as Parameters<typeof book.acquisition.searchPlan>[1]
+    const ebook = await book.acquisition.searchPlan(deps, request, { bookFormat: 'ebook' })
     expect(ebook).toMatchObject({
       display: { title: 'The Three-Body Problem', year: '2008', imageUrl: 'https://covers/1.jpg' },
       target: { kind: 'book', bookFormat: 'ebook' },
@@ -164,7 +166,7 @@ describe('book index', () => {
         { query: 'The Three-Body Problem Liu Cixin', searchType: 'booksearch' },
       ],
     })
-    const audiobook = await bookKind.searchPlan(deps, request, { bookFormat: 'audiobook' })
+    const audiobook = await book.acquisition.searchPlan(deps, request, { bookFormat: 'audiobook' })
     expect(audiobook).toMatchObject({
       target: { kind: 'book', bookFormat: 'audiobook' },
       inputs: [
@@ -172,15 +174,17 @@ describe('book index', () => {
         { query: 'The Three-Body Problem Liu Cixin audiobook', searchType: 'search' },
       ],
     })
-    expect(bookKind.itemKey(BOOK_KEY)).toMatchObject({ type: 'Book' })
-    expect(bookKind.itemKey(BOOK_KEY, 'audiobook')).toMatchObject({ type: 'AudioBook' })
+    expect(book.library.itemKey(BOOK_KEY)).toMatchObject({ type: 'Book' })
+    expect(book.library.itemKey(BOOK_KEY, 'audiobook')).toMatchObject({ type: 'AudioBook' })
 
     const failing = {
       ...deps,
       libraryCatalog: { describe: async () => Promise.reject(new Error('D1 down')) },
     } as unknown as Deps
     const download = { id: 'd', resourceKey: BOOK_KEY, spec: { title: 'Three Body', category: null } }
-    await expect(bookKind.archiveSubject(failing, download as unknown as DownloadRecord)).resolves.toMatchObject({
+    await expect(
+      book.acquisition.archiveSubject(failing, download as unknown as DownloadRecord),
+    ).resolves.toMatchObject({
       folder: 'Ebooks/Liu Cixin/The Three-Body Problem (2008)',
     })
   })

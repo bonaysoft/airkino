@@ -1,7 +1,7 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import type { ScannedFiles } from '@server/modules/library'
+import type { LibraryKind, ScannedFiles } from '@server/modules/library'
 import {
   createMemoryJobQueue,
   createMemoryJobsRepo,
@@ -13,7 +13,6 @@ import {
 } from '@server/modules/platform'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { type MediaKind, videoKind } from './media-kinds'
 import type {
   StorageGateway,
   StorageRecord,
@@ -22,6 +21,7 @@ import type {
   UnidentifiedFilesRepo,
 } from './ports'
 import { createStorageScan, getStorageScan, listStorageScans, runStorageScanJob } from './storage-scans'
+import { testMediaKinds } from './testing/media-kinds'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
@@ -89,9 +89,8 @@ afterEach(() => {
  */
 async function depsWith(
   pages: Array<StoredFilePage | Error>,
-  locate: MediaKind['locate'] = vi.fn(async () => PLACEMENT),
+  locate: LibraryKind['locate'] = vi.fn(async () => PLACEMENT),
 ) {
-  vi.spyOn(videoKind, 'locate').mockImplementation(locate)
   const storage = await storageRecord()
   const jobsRepo = createMemoryJobsRepo()
   const jobQueue = createMemoryJobQueue()
@@ -118,6 +117,7 @@ async function depsWith(
     jobsRepo,
     jobQueue,
     unidentifiedFilesRepo: scanFiles.repo,
+    mediaKinds: { ...testMediaKinds, library: [{ ...testMediaKinds.video.library, locate }] },
   } as unknown as Deps
   return { deps, jobsRepo, jobQueue, scanFiles, listFiles }
 }
@@ -150,7 +150,7 @@ describe('storage scans', () => {
   })
 
   it('files the videos of each page in the library, counting outcomes, until the listing ends', async () => {
-    const locate = vi.fn<MediaKind['locate']>(async (_deps, source) => {
+    const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
       if (source.from === 'scan' && source.path.includes('Bad')) throw new Error('no match')
       return PLACEMENT
     })
@@ -206,7 +206,7 @@ describe('storage scans', () => {
   })
 
   it('keeps each video it could not identify, and does not offer a skipped one again [spec: storages/scan-unidentified-files]', async () => {
-    const locate = vi.fn<MediaKind['locate']>(async (_deps, source) => {
+    const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
       const path = source.from === 'scan' ? source.path : ''
       if (path.includes('Bad')) throw new Error('TMDB down')
       return path.includes('Mystery') ? null : PLACEMENT

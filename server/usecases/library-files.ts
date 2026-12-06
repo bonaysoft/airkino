@@ -4,10 +4,15 @@
 
 import type { ArchivedFile } from '@server/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import type { LibraryFileRecord, StoredObject } from '@server/modules/library'
+import {
+  type FileSource,
+  kindOfDownload,
+  type LibraryFileRecord,
+  locateFile,
+  type StoredObject,
+} from '@server/modules/library'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import type { Deps } from './deps'
-import { type FileSource, kindOfDownload, type MediaKind } from './media-kinds'
 import { claimMetadataRead } from './metadata-read-lease'
 import { resolveStorageConfig } from './storages'
 import { openStoredFile, requireStorageGateway, type StoredFileAccess } from './stored-files'
@@ -18,14 +23,13 @@ const BACKFILL_LIMIT = 30
 const FAILED_RETRY_MS = 3_600_000
 const UNFILED_RETRY_MS = 24 * FAILED_RETRY_MS
 
-/** Files a stored object where its kind places it; null when the kind files nothing for it. */
+/** Files a stored object where its kind places it; null when no kind files it. */
 export async function fileStoredObject(
   deps: Deps,
-  kind: MediaKind,
   source: FileSource,
   object: StoredObject,
 ): Promise<LibraryFileRecord | null> {
-  const placement = await kind.locate(deps, source)
+  const placement = await locateFile(deps.mediaKinds.library, deps, source)
   return placement ? deps.libraryCatalog.file(placement, object) : null
 }
 
@@ -38,14 +42,12 @@ export async function fileArchivedFile(
   credentialsSecret: string,
   file: ArchivedFile,
 ): Promise<LibraryFileRecord | null> {
-  const kind = kindOfDownload(file)
-  if (!kind) return null
+  if (!kindOfDownload(deps.mediaKinds.library, file)) return null
   const { config } = await resolveStorageConfig(deps, credentialsSecret, file.storageId)
   const key = await requireStorageGateway(deps, config.kind).locateUpload(config, file.objectKey)
   if (!key) return null
   return fileStoredObject(
     deps,
-    kind,
     { from: 'download', file },
     { storageId: file.storageId, key, path: file.objectKey, name: file.fileName, sizeBytes: file.sizeBytes },
   )

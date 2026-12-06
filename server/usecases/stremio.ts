@@ -42,10 +42,8 @@ import {
 import { resumeDownload, suspendDownload } from './downloads'
 import { searchIndexersInPriority } from './indexers'
 import { describeTitleSoon } from './item-refresh'
-import { videoKind } from './media-kinds'
 import type { DownloadRecord, DownloadStatus } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'
-import { videoSearchPlan } from './video-release-search'
 
 /** How many releases a title offers to stream while downloading. */
 export const LIVE_CANDIDATE_LIMIT = 5
@@ -251,8 +249,9 @@ async function liveStreams(
   // request would get. Stremio Web plays in a browser, so browser-playable releases go first too.
   const rules = await getFulfilmentRules(deps)
   // The search reads the title's card from its item; one nobody keeps is swept again later.
-  await videoKind.itemOf(deps, mediaKey)
-  const plan = await videoSearchPlan(
+  const video = deps.mediaKinds.video
+  await video.library.itemOf(deps, mediaKey)
+  const plan = await video.acquisition.releasePlan(
     deps,
     { kind: found.kind, tmdbId: found.tmdbId, imdbId: title.imdbId },
     title.type === 'series' ? { seasonNumber: title.season, episodeNumber: title.episode } : {},

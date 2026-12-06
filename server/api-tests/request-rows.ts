@@ -2,7 +2,8 @@
 // (completed, or made by a follow): its item is described in the catalog first, as a request's is.
 import { env } from 'cloudflare:test'
 import type { CatalogItemType, LibraryCollection } from '@server/modules/library'
-import { requestedItem } from '@server/usecases/media-kinds'
+import { requestedItem } from '@server/modules/requests'
+import { testMediaKinds } from '@server/usecases/testing/media-kinds'
 import { testLibrary } from './library-fixtures'
 
 const COLLECTIONS: Partial<Record<CatalogItemType, LibraryCollection>> = {
@@ -15,7 +16,7 @@ const COLLECTIONS: Partial<Record<CatalogItemType, LibraryCollection>> = {
 
 /** The catalog item a request for this work asks for, shown with this title and poster. */
 export async function requestedItemId(mediaKey: string, title: string, posterUrl?: string): Promise<string> {
-  const named = requestedItem({ mediaKey })
+  const named = requestedItem(testMediaKinds.request, { mediaKey })
   const collection = named ? COLLECTIONS[named.key.type] : undefined
   if (!named || !collection) throw new Error(`No request fixture for ${mediaKey}`)
   const card = { title, ...(posterUrl ? { details: { posterPath: posterUrl } } : {}) }

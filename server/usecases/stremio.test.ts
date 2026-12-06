@@ -22,6 +22,7 @@ import {
   StremioFileNotFoundError,
 } from './stremio'
 import { memoryItemCards } from './testing/item-cards'
+import { testMediaKinds } from './testing/media-kinds'
 import { registrationWith } from './testing/site-settings'
 
 const secret = '0123456789abcdef0123456789abcdef'
@@ -188,6 +189,7 @@ function fixture(
       waitForPiece: vi.fn(async () => 'timeout'),
     },
     streamBuffer: { hasPiece: async () => false, readPiece: async () => null },
+    mediaKinds: testMediaKinds,
   } as unknown as Deps
   return { deps, downloads, search, assignTask, pauseTask }
 }

@@ -23,7 +23,7 @@ export async function titleCards(deps: Deps, titles: readonly TitleRef[]): Promi
  * One film's or series' card, for an operation on that title (a request, a follow, a stream
  * search), each of which makes the title's item first: its item's card.
  */
-export async function titleCard(deps: Deps, title: TitleRef): Promise<MediaSearchItem> {
+export async function titleCard(deps: Pick<Deps, 'itemCards'>, title: TitleRef): Promise<MediaSearchItem> {
   const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
   const known = (await deps.itemCards.titleCards([title])).get(mediaKey)
   if (!known) throw new ResourceNotFoundError(`${mediaKey} is not in the catalog.`)

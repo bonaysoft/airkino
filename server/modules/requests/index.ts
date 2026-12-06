@@ -1,12 +1,14 @@
 // The requests module (ADR 0024): what members ask the library to hold. A request names one item
-// of the catalog; the downloads that fetch for it name it back. Its use cases and routes still
-// live in `server/usecases/` and `server/http/` while the code they call is cut into modules.
+// of the catalog; the downloads that fetch for it name it back. It assembles the media kinds from
+// each module's face of them (`usecases/kinds`). Its other use cases and routes still live in
+// `server/usecases/` and `server/http/` while the code they call is cut into modules.
 import type { RequestsRepo } from './ports'
 
 export * from './errors'
 export { bookFormatOf, releaseGrade, requestKindOf } from './items'
 export type * from './ports'
 export { createMemoryRequestRows, createMemoryRequestsRepo, type MemoryRequestRows } from './testing'
+export * from './usecases/kinds'
 export { createRequestsRepo } from './usecases/requests-repo'
 
 /** What the requests module gives the rest of the server. */

@@ -16,6 +16,7 @@ import {
   seriesKey,
 } from '@server/modules/library'
 import { resolveMusicTargets, resolveSourceTarget, type TmdbTitleRef } from '@server/modules/metadata'
+import type { RequestTarget } from '@server/modules/requests'
 import type { ImportedStatus, SubscriptionRecord } from '@server/modules/subscriptions'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import {
@@ -28,7 +29,6 @@ import { isStudioAlbumOrEp } from '@shared/music-releases'
 import type { ImportListFrequency, ImportListProvider, SubscriptionSource } from '@shared/types'
 import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
-import { bookKind, type RequestTarget, videoKind } from './media-kinds'
 import type { ImportListEntry } from './ports'
 import { airedSeasons, readSeries } from './subscriptions'
 import { readTraktTitles } from './trakt'
@@ -214,7 +214,7 @@ async function readAuthor(
       details: { creators: book.authors, ...(book.coverUrl ? { posterPath: book.coverUrl } : {}) },
     }
     works.push({
-      itemId: await bookKind.itemOf(deps, book.mediaKey, { card }),
+      itemId: await deps.mediaKinds.book.library.itemOf(deps, book.mediaKey, { card }),
       title: book.title,
       seasonNumber: null,
       // A book is asked for whole; held in either format, it is not asked for again.
@@ -420,7 +420,7 @@ async function matchFilms(
 function titleItem(deps: Deps, title: TmdbTitleRef): Promise<string> {
   const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
   const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
-  return itemFor(deps, key, async () => [await videoKind.itemOf(deps, mediaKey)])
+  return itemFor(deps, key, async () => [await deps.mediaKinds.video.library.itemOf(deps, mediaKey)])
 }
 
 /** The works of listed titles, each put in the catalog once; a series is asked for from its first season. */

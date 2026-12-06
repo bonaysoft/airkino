@@ -7,7 +7,6 @@ import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modu
 import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus } from '@shared/types'
 import type { Deps } from './deps'
 import { fileStoredObject } from './library-files'
-import { videoKind } from './media-kinds'
 import { notifyScanUnidentified } from './notifications'
 import type { StoredFile, StoredFilePage } from './ports'
 import { resolveStorageConfig } from './storages'
@@ -129,16 +128,16 @@ export async function runStorageScanJob(
       sizeBytes: file.sizeBytes,
     }
     try {
-      const kind = deps.scannedFiles.classify(file.key)
-      if (kind === 'subtitle') await deps.libraryCatalog.fileSubtitle(object)
-      else if (kind === 'video') {
+      const type = deps.scannedFiles.classify(file.key)
+      if (type === 'subtitle') await deps.libraryCatalog.fileSubtitle(object)
+      else if (type === 'video') {
         const scanned = {
           from: 'scan',
           collectionType: scan.collectionType,
           path: file.key,
           media: file.media ?? null,
         } as const
-        if (await fileStoredObject(deps, videoKind, scanned, object)) {
+        if (await fileStoredObject(deps, scanned, object)) {
           if (filed.has(file.key)) progress.updatedCount += 1
           else progress.addedCount += 1
         } else unidentified = { reason: 'no_match', error: null }

@@ -1,8 +1,7 @@
 import { matchRecording } from '@server/domain/music-match'
-import { resolveMusicTargets } from '@server/modules/metadata'
+import { askOnce, resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
-import { askOnce } from './musicbrainz-busy'
 import { checkRequestingPlaylists } from './playlist-requests'
 
 /** How many songs one run looks up; MusicBrainz answers about one a second. */

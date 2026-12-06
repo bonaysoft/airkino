@@ -6,7 +6,7 @@ import {
 } from '@server/modules/subscriptions'
 import { memorySongAvailability, memorySongLists, memorySongs } from '@server/test-support/memory-music'
 import type { MusicFavoriteTrackInput } from '@shared/types'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
   getFavoriteSongs,
@@ -15,6 +15,7 @@ import {
   removeFavoriteSong,
   removeMusicCollection,
   setFavoriteSong,
+  songItem,
 } from './music-library'
 
 const neteaseSong: MusicFavoriteTrackInput = {
@@ -99,6 +100,17 @@ function syncedPlaylist(
     }),
   )
 }
+
+describe('the item of a song a member likes', () => {
+  it('names a MusicBrainz recording the songs do not know by the item the music kind makes for it', async () => {
+    const { deps } = createDeps()
+    const itemOf = vi.fn(async () => 'track-item')
+    const withKinds = { ...deps, mediaKinds: { music: { library: { itemOf } } } } as unknown as Deps
+    const recording = 'musicbrainz:recording:rec-new'
+    expect(await songItem(withKinds, { mediaKey: recording })).toBe('track-item')
+    expect(itemOf).toHaveBeenCalledWith(withKinds, recording)
+  })
+})
 
 describe('liked songs', () => {
   it('makes the list on the first like, and likes a song once, one entry at a time', async () => {

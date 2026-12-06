@@ -1,7 +1,8 @@
 import type { Env } from '@server/env'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { bookKey, createMemoryLibraryCatalog, episodeKey } from '@server/modules/library'
-import { createMemoryRequestsRepo } from '@server/modules/requests'
+import { createMemoryRequestsRepo, MISSING_FORMAT_SEARCH_MS, requestedItem } from '@server/modules/requests'
+import { fulfilAlbumFromSources, fulfilSongRequest } from '@server/modules/requests/usecases/music-fulfilment'
 import { bookWork } from '@server/test-support/composed-books'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
@@ -9,8 +10,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { DownloadStreamError, startStreamingDownload } from './download-streams'
 import { listIndexerActivity, probeEnabledIndexers } from './indexers'
-import { MISSING_FORMAT_SEARCH_MS, requestedItem } from './media-kinds'
-import { fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 import { IndexerNotConfiguredError, type IndexerRecord, type RequestRecord } from './ports'
 import {
   fulfilDueRequests,
@@ -26,6 +25,8 @@ import {
 } from './request-fulfilment'
 import { createRequest } from './requests'
 import { memoryItemCards } from './testing/item-cards'
+import { testMediaKinds } from './testing/media-kinds'
+import { plainlyRequested } from './testing/requested-items'
 import { proSiteSettings } from './testing/site-settings'
 
 vi.mock('@server/modules/metadata', async (original) => ({
@@ -38,13 +39,7 @@ vi.mock('./download-streams', async (original) => ({
   startStreamingDownload: vi.fn(),
 }))
 
-vi.mock('./media-kinds', async (original) => {
-  const real = await original<typeof import('./media-kinds')>()
-  const { describedPlainly } = await import('./testing/requested-items')
-  return { ...real, requestedItem: describedPlainly(real.requestedItem) }
-})
-
-vi.mock('./music-fulfilment', () => ({
+vi.mock('@server/modules/requests/usecases/music-fulfilment', () => ({
   fillingSongBySong: vi.fn(() => false),
   fulfilAlbumFromSources: vi.fn(async () => ({ kind: 'waiting', message: 'no-release' })),
   fulfilSongRequest: vi.fn(async () => ({ kind: 'started', downloadIds: ['song-download'] })),
@@ -192,7 +187,7 @@ function createDeps(
   })
   /** Sets a request up as a test describes it, its item put in the catalog. */
   const put = async (spec: RequestSpec) => {
-    const named = requestedItem({
+    const named = requestedItem(testMediaKinds.request, {
       mediaKey: spec.mediaKey,
       ...(spec.seasonNumber !== null ? { seasonNumber: spec.seasonNumber } : {}),
       ...(spec.bookFormat ? { bookFormat: spec.bookFormat } : {}),
@@ -292,6 +287,7 @@ function createDeps(
       countByIndexerSince: vi.fn(async () => ({ knaben: 3 })),
     },
     siteSettings: proSiteSettings(),
+    mediaKinds: plainlyRequested(),
   } as unknown as Deps
   return { deps, put, record, patch, libraryCatalog, checks, searches, downloads, requestsRepo }
 }

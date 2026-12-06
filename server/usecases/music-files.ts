@@ -3,8 +3,9 @@
 // Music → Library. Each held album's cover is read again on a schedule.
 
 import { MetadataBusyError, ResourceNotFoundError } from '@server/kernel/errors'
+import { completeAlbumCover } from '@server/modules/library'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
-import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicAlbumDetails } from '@shared/types'
+import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
 import type { Deps } from './deps'
 import { type DownloadStream, openArchivedFile } from './download-streams'
 import { claimMetadataRead } from './metadata-read-lease'
@@ -51,11 +52,6 @@ export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promis
   } finally {
     await release()
   }
-}
-
-export function completeAlbumCover(album: MusicAlbumDetails & { degraded: boolean }): string | null | undefined {
-  if (album.degraded || !album.preferredRelease) return undefined
-  return album.coverArt.frontUrl ?? album.coverArt.frontThumbnailUrl
 }
 
 async function isMetadataCoolingDown(deps: Deps, now: number): Promise<boolean> {
