@@ -18,7 +18,7 @@ function fixture(providers: string[], proxy = true) {
   }))
   const similar = vi.fn(async () => [{ mbid: null, deezerId: '1', name: 'Other' }])
   const topTracks = vi.fn(async () => [{ mediaKey: 'musicbrainz:recording:karma', title: 'Karma Police' }])
-  const discography = vi.fn(async () => ({ albums: [] as unknown[], photoUrl: null }))
+  const discography = vi.fn(async () => ({ albums: [] as unknown[], photoUrl: null as string | null }))
   const legacy = vi.fn(async () => ({ name: 'Radiohead' }))
   const deps = {
     mediaSourcesRepo: {
