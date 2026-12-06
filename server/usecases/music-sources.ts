@@ -7,6 +7,7 @@
 import { ConnectorCredentialsUnreadableError, decryptConnectorPayload } from '@server/domain/connector-credentials'
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import type {
   MusicSourceHealthCheck,
   MusicSourcePlatformSummary,
@@ -22,7 +23,6 @@ import type {
   MusicSourceRecord,
   MusicTrackAvailabilityResult,
 } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 
 /** How long a song's availability answer is trusted before the source checks it again. */
 export const MUSIC_AVAILABILITY_TTL_MS = 6 * 60 * 60 * 1000

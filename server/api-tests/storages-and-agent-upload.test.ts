@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
+import { hashSecret } from '@server/modules/identity'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
-import { hashSecret } from '@server/usecases/identity'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode, seedLegacyAgentToken } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'

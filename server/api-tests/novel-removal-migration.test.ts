@@ -2,6 +2,7 @@ import { applyD1Migrations, env } from 'cloudflare:test'
 import { expect, it } from 'vitest'
 
 const REMOVAL_MIGRATION = '20261205182438_remove_web_novel_data.sql'
+const SETTINGS_MIGRATION = '20261206005722_site_and_user_settings.sql'
 
 it('deletes the web novel data and keeps the rows of every other kind', async () => {
   const db = (env as typeof env & { MIGRATION_DB: D1Database }).MIGRATION_DB
@@ -96,7 +97,10 @@ it('deletes the web novel data and keeps the rows of every other kind', async ()
       .bind(now),
   ])
 
-  await applyD1Migrations(db, migrations)
+  // Up to the migration that replaces notification_routes with site_settings, which this test's rows predate.
+  const settings = migrations.findIndex((migration) => migration.name === SETTINGS_MIGRATION)
+  expect(settings).toBeGreaterThan(first)
+  await applyD1Migrations(db, migrations.slice(0, settings))
 
   const ids = async (query: string) => ((await db.prepare(query).all<{ id: string }>()).results ?? []).map((r) => r.id)
   expect(await ids('SELECT id FROM subscriptions ORDER BY id')).toEqual(['sub-artist', 'sub-series'])

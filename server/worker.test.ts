@@ -1,7 +1,7 @@
 import type { Env } from '@server/env'
+import { MetadataBusyError } from '@server/kernel/errors'
 import { syncImportList } from '@server/usecases/import-lists'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/usecases/metadata-cooldown'
-import { MetadataBusyError } from '@server/usecases/resource-errors'
 import worker from '@server/worker'
 import { describe, expect, it, vi } from 'vitest'
 

@@ -1,4 +1,4 @@
-import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/usecases/resource-errors'
+import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/kernel/errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createTmdbMediaProvider,

@@ -20,14 +20,14 @@ import {
   streamContentType,
 } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { hashSecret } from '@server/modules/identity'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
 import { NoDownloaderOnlineError, pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
-import { hashSecret } from './identity'
 import type { DownloaderRecord, DownloadRecord } from './ports'
 import type { RequestActor } from './requests'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { openStoredFile } from './stored-files'
 
 const MiB = 1024 * 1024

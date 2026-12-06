@@ -1,5 +1,4 @@
-import { decryptConnectorPayload } from '@server/domain/connector-credentials'
-import type { InstanceRegistrationRecord } from '@server/usecases/ports'
+import type { CloudRegistration } from '@shared/settings'
 import { decodeJwt } from 'jose'
 import { signInstanceProof } from './cloud'
 
@@ -15,17 +14,11 @@ export function fetchMetadata(destination: MetadataDestination | undefined, inpu
 
 export function createAirMetaTransport(
   origin: string,
-  registration: () => Promise<
-    (Pick<InstanceRegistrationRecord, 'instanceId' | 'license'> & { privateKeyEncrypted?: string }) | null
-  >,
-  {
-    send = (input, init) => fetch(input, init),
-    now = Date.now,
-    credentialsSecret,
-  }: { send?: typeof fetch; now?: () => number; credentialsSecret?: () => string } = {},
+  /** The instance's registration, with its key when the key can be read. */
+  registration: () => Promise<(Pick<CloudRegistration, 'instanceId' | 'license'> & { privateJwk?: JsonWebKey }) | null>,
+  { send = (input, init) => fetch(input, init), now = Date.now }: { send?: typeof fetch; now?: () => number } = {},
 ): MetadataTransport {
   let identity: ReturnType<typeof registration> | undefined
-  let privateKey: Promise<JsonWebKey | null> | undefined
 
   return {
     origin,
@@ -39,10 +32,7 @@ export function createAirMetaTransport(
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
       headers.set('X-Airkino-Instance-Id', instance.instanceId)
       const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
-      if (origin === AIRMETA_ORIGIN && credentialsSecret && instance.privateKeyEncrypted) {
-        privateKey ??= readKey(credentialsSecret, instance.privateKeyEncrypted)
-      }
-      const key = await privateKey
+      const key = origin === AIRMETA_ORIGIN ? instance.privateJwk : undefined
       const withProof = async (target: URL) => {
         const requestHeaders = new Headers(headers)
         const proof = key && (await signInstanceProof(key, method, target).catch(() => null))
@@ -90,13 +80,5 @@ function isCurrent(token: string, now: number): boolean {
     return typeof exp === 'number' && exp * 1000 > now
   } catch {
     return false
-  }
-}
-
-async function readKey(secret: () => string, encrypted: string): Promise<JsonWebKey | null> {
-  try {
-    return (await decryptConnectorPayload(secret(), encrypted)) as JsonWebKey
-  } catch {
-    return null
   }
 }

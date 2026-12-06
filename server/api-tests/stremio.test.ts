@@ -248,7 +248,12 @@ describe('the Stremio addon', () => {
     expect((await request(fresh.manifestUrl)).status).toBe(200)
     // Only its hash is stored.
     const token = fresh.manifestUrl.split('/').at(-2) as string
-    const stored = await env.DB.prepare('SELECT * FROM stremio_tokens WHERE user_id = ?').bind(user.userId).first()
+    const stored = await env.DB.prepare(
+      "SELECT * FROM app_passwords WHERE kind = 'stremio' AND user_id = ? AND deleted_at IS NULL",
+    )
+      .bind(user.userId)
+      .first()
+    expect(stored).not.toBeNull()
     expect(JSON.stringify(stored)).not.toContain(token)
   })
 

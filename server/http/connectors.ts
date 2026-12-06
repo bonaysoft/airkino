@@ -1,4 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import { problem, requireMergePatch } from '@server/kernel/http'
 import { listConnectorProviders } from '@server/usecases/connector-auth'
 import {
   ConnectorNotFoundError,
@@ -21,14 +23,12 @@ import {
   MusicProfileNotFoundError,
   MusicProfilesUnsupportedError,
 } from '@server/usecases/music-profiles'
-import { ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { TraktNotConfiguredError } from '@server/usecases/trakt'
 import { checkTraktLogin, startTraktLogin } from '@server/usecases/trakt-login'
 import { IMPORT_POLICIES } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem, requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const doubanConnectorSchema = z.object({

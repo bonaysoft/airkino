@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { requireMergePatch } from '@server/kernel/http'
 import {
   getMemberMetadataPreferences,
   getMetadataPreferences,
@@ -19,7 +20,6 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { viewer } from './download-streams'
-import { requireMergePatch } from './protocol'
 import { credentialsSecret } from './storages'
 
 const addonParams = z.object({ id: z.enum(METADATA_ADDON_IDS) })

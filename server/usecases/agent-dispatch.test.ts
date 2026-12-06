@@ -1,5 +1,5 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import {
   claimHostedTask,
@@ -11,6 +11,7 @@ import {
 } from './agent-dispatch'
 import type { Deps } from './deps'
 import type { DownloaderRecord, DownloadRecord, HostedTaskState } from './ports'
+import { registrationWith } from './testing/site-settings'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 const env = {
@@ -138,13 +139,16 @@ async function setup(
         return next
       },
     },
-    instanceRegistrationsRepo: {
-      get: async () => ({
-        keyThumbprint: 'instance-key',
-        privateKeyEncrypted: await encryptConnectorPayload(SECRET, { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' }),
+    siteSettings: createMemorySiteSettings({
+      cloud_registration: {
+        ...registrationWith(null),
         services: [{ key: 'hosted_download', endpoint: SERVICE, limits: {} }],
-      }),
-    },
+      },
+      cloud_registration_key: {
+        privateJwk: { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' },
+        thumbprint: 'instance-key',
+      },
+    }),
     licensing: { cloud },
     downloaderHub: { assignTask },
     downloadReconciliationQueue: { enqueue },
@@ -169,7 +173,7 @@ describe('resuming a paused hosted download (ADR 0014 decision 8)', () => {
       suspensionCreatedAt: '2026-12-03T01:00:00Z',
     })
     const t = await setup({ downloads: [paused] })
-    expect(await resumeHostedDownload(t.deps, env, downloader(), paused)).toMatchObject({
+    expect(await resumeHostedDownload(t.deps, downloader(), paused)).toMatchObject({
       status: 'queued',
       queueReason: 'account-limit',
       downloaderNodeId: 'node-a',
@@ -182,11 +186,11 @@ describe('resuming a paused hosted download (ADR 0014 decision 8)', () => {
     })
 
     const starting = await setup({ downloads: [paused], state: { downloadId: 'd1', status: 'starting' } })
-    expect(await resumeHostedDownload(starting.deps, env, downloader(), paused)).toMatchObject({ status: 'submitted' })
+    expect(await resumeHostedDownload(starting.deps, downloader(), paused)).toMatchObject({ status: 'submitted' })
 
     const raced = await setup({ downloads: [paused] })
     raced.staleNext()
-    expect(await resumeHostedDownload(raced.deps, env, downloader(), paused)).toMatchObject({ status: 'paused' })
+    expect(await resumeHostedDownload(raced.deps, downloader(), paused)).toMatchObject({ status: 'paused' })
   })
 })
 
@@ -206,7 +210,7 @@ describe('hosted downloads go through the cloud queue (ADR 0014)', () => {
   it('waits only for the claim when the cloud is starting the task, and keeps a claim that landed first', async () => {
     const t = await setup({ state: { downloadId: 'd1', status: 'starting' } })
     const record = t.rows.get('d1') as DownloadRecord
-    expect(await submitHostedDownload(t.deps, env, downloader(), record)).toMatchObject({
+    expect(await submitHostedDownload(t.deps, downloader(), record)).toMatchObject({
       status: 'submitted',
       queueReason: null,
     })
@@ -214,7 +218,7 @@ describe('hosted downloads go through the cloud queue (ADR 0014)', () => {
     const raced = await setup()
     const before = raced.rows.get('d1') as DownloadRecord
     raced.rows.set('d1', { ...before, status: 'submitted', downloaderNodeId: 'node-a', updatedAt: 'claimed' })
-    expect(await submitHostedDownload(raced.deps, env, downloader(), before)).toMatchObject({
+    expect(await submitHostedDownload(raced.deps, downloader(), before)).toMatchObject({
       status: 'submitted',
       downloaderNodeId: 'node-a',
     })
@@ -241,16 +245,16 @@ describe('hosted downloads go through the cloud queue (ADR 0014)', () => {
 
   it('withdraws a waiting hosted download, and leaves a claimed or self-hosted one to its node', async () => {
     const t = await setup()
-    await withdrawHostedDownload(t.deps, env, download())
+    await withdrawHostedDownload(t.deps, download())
     expect(t.cloud.withdrawTask).toHaveBeenCalledOnce()
-    await withdrawHostedDownload(t.deps, env, download({ downloaderNodeId: 'node-a' }))
-    await withdrawHostedDownload(t.deps, env, download({ downloaderId: 'own-1' }))
+    await withdrawHostedDownload(t.deps, download({ downloaderNodeId: 'node-a' }))
+    await withdrawHostedDownload(t.deps, download({ downloaderId: 'own-1' }))
     expect(t.cloud.withdrawTask).toHaveBeenCalledOnce()
 
     // The download ends anyway when the cloud cannot take it back.
     t.cloud.withdrawTask.mockRejectedValueOnce(new Error('started already'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    await expect(withdrawHostedDownload(t.deps, env, download())).resolves.toBeUndefined()
+    await expect(withdrawHostedDownload(t.deps, download())).resolves.toBeUndefined()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })

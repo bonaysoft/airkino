@@ -1,4 +1,5 @@
 import { readResourceConfig } from '@server/config'
+import { isAdministrator, problem, requireAdminMiddleware, requireMergePatch } from '@server/kernel/http'
 import { ZpanOAuthError } from '@server/usecases/ports'
 import {
   checkStorageHealth,
@@ -23,8 +24,7 @@ import type { Context, Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { isAdministrator, requireAdminMiddleware } from './middleware'
-import { pageRepresentation, problem, requireMergePatch, setPageLinks } from './protocol'
+import { pageRepresentation, setPageLinks } from './protocol'
 
 const storageIdSchema = z.object({ storageId: z.string().uuid() })
 

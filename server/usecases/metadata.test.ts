@@ -1,5 +1,8 @@
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { bookWork } from '@server/test-support/composed-books'
-import type { MediaDetails, MetadataLanguage, MetadataPreferences } from '@shared/types'
+import type { MediaDetails, MetadataPreferences } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -15,22 +18,13 @@ import {
   updateMetadataPreferences,
 } from './metadata'
 import type { MediaFileRecord, MetadataAddonRecord, SourceTarget } from './ports'
-import { MetadataBusyError } from './resource-errors'
+import { metadataPreferences } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const cloudTarget = { baseUrl: 'https://metadata.airkino.test/v1/tmdb', language: 'zh-CN' }
 
-function settingsRepo(addons: MetadataAddonRecord[] = [], preferences: Partial<MetadataPreferences> = {}) {
-  let prefs: MetadataPreferences = {
-    language: null,
-    localizedArtwork: true,
-    refreshInterval: 'weekly',
-    lastRefreshedAt: null,
-    refreshRequestedAt: null,
-    ...preferences,
-  }
+function settingsRepo(addons: MetadataAddonRecord[] = []) {
   const records = [...addons]
-  const memberLanguages = new Map<string, MetadataLanguage>()
   return {
     listAddons: vi.fn(async () => records),
     saveAddon: vi.fn(async (id: MetadataAddonRecord['id'], input: { enabled: boolean; apiKey: string | null }) => {
@@ -39,16 +33,6 @@ function settingsRepo(addons: MetadataAddonRecord[] = [], preferences: Partial<M
       if (index >= 0) records[index] = record
       else records.push(record)
       return record
-    }),
-    getPreferences: vi.fn(async () => prefs),
-    savePreferences: vi.fn(async (input: Partial<MetadataPreferences>) => {
-      prefs = { ...prefs, ...input }
-      return prefs
-    }),
-    getMemberLanguage: vi.fn(async (userId: string) => memberLanguages.get(userId) ?? null),
-    saveMemberLanguage: vi.fn(async (userId: string, language: MetadataLanguage | null) => {
-      if (language) memberLanguages.set(userId, language)
-      else memberLanguages.delete(userId)
     }),
   }
 }
@@ -95,7 +79,9 @@ function createDeps(
   preferences: Partial<MetadataPreferences> = {},
   listed: string[] = MEDIA_PROVIDERS,
 ) {
-  const metadataSettingsRepo = settingsRepo(addons, preferences)
+  const metadataSettingsRepo = settingsRepo(addons)
+  const siteSettings = createMemorySiteSettings({ metadata_preferences: metadataPreferences(preferences) })
+  const userSettings = createMemoryUserSettings()
   const metadataAddons = addonsProvider()
   const mediaProvider = {
     summary: vi.fn(async () => ({
@@ -129,6 +115,8 @@ function createDeps(
       providers: async () => listed,
     },
     metadataSettingsRepo,
+    siteSettings,
+    userSettings,
     metadataAddons,
     mediaProvider,
     titleSummariesRepo: memoryTitleSummaries(),
@@ -139,7 +127,17 @@ function createDeps(
     composedBooks,
     mediaServerCatalog,
   } as never as Deps
-  return { deps, metadataSettingsRepo, metadataAddons, mediaProvider, musicProvider, composedBooks, mediaServerCatalog }
+  return {
+    deps,
+    metadataSettingsRepo,
+    siteSettings,
+    userSettings,
+    metadataAddons,
+    mediaProvider,
+    musicProvider,
+    composedBooks,
+    mediaServerCatalog,
+  }
 }
 
 const details = (overrides: Partial<MediaDetails> = {}): MediaDetails =>
@@ -338,14 +336,17 @@ describe('metadata preferences', () => {
   })
 
   it('refreshes library files older than the interval and records a full pass', async () => {
-    const { deps, mediaServerCatalog, metadataSettingsRepo } = createDeps([], { refreshInterval: 'daily' })
+    const { deps, mediaServerCatalog, siteSettings } = createDeps([], { refreshInterval: 'daily' })
     const now = new Date('2026-12-02T12:00:00.000Z')
     await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 0, failed: 0 })
     expect(mediaServerCatalog.listStaleCataloguedFiles).toHaveBeenCalledWith(
       { before: '2026-12-01T12:00:00.000Z', airingBefore: '2026-12-01T12:00:00.000Z' },
       40,
     )
-    expect(metadataSettingsRepo.savePreferences).toHaveBeenCalledWith({ lastRefreshedAt: '2026-12-02T12:00:00.000Z' })
+    expect(await siteSettings.get('metadata_preferences')).toMatchObject({
+      refreshInterval: 'daily',
+      lastRefreshedAt: '2026-12-02T12:00:00.000Z',
+    })
   })
 
   it('refreshes airing series daily and everything else at the chosen interval [spec: admin/metadata-refresh-airing]', async () => {
@@ -381,7 +382,7 @@ describe('metadata preferences', () => {
   })
 
   it('counts files that fail to refresh and leaves the full pass unrecorded', async () => {
-    const { deps, mediaServerCatalog, metadataSettingsRepo } = createDeps()
+    const { deps, mediaServerCatalog, siteSettings } = createDeps()
     mediaServerCatalog.listStaleCataloguedFiles.mockResolvedValueOnce([
       { id: 'f1', mediaType: 'tv', seasonNumber: null, episodeNumber: null } as unknown as MediaFileRecord,
       { id: 'f2', mediaType: 'movie', tmdbId: 1, storageId: 's1' } as unknown as MediaFileRecord,
@@ -393,7 +394,7 @@ describe('metadata preferences', () => {
       },
     }
     await expect(refreshLibraryMetadata(deps, 'secret')).resolves.toEqual({ refreshed: 0, failed: 2 })
-    expect(metadataSettingsRepo.savePreferences).not.toHaveBeenCalled()
+    expect((await siteSettings.get('metadata_preferences'))?.lastRefreshedAt).toBeNull()
     warn.mockRestore()
   })
 
@@ -436,7 +437,7 @@ describe('metadata preferences', () => {
         airTimes: vi.fn(async () => new Map([['s1e1', '2026-12-08T01:00:00.000Z']])),
       },
       // AirMeta is not cooling down.
-      instanceSettingsRepo: { getMany: async () => ({}) },
+      siteSettings: createMemorySiteSettings(),
     } as never as Deps
 
     await refreshLibraryMetadata(withCalendar, 'secret', new Date('2026-12-04T00:00:00.000Z'))
@@ -456,7 +457,7 @@ describe('metadata preferences', () => {
   })
 
   it("keeps each member's own display language, and clears it back to the instance's", async () => {
-    const { deps, metadataSettingsRepo } = createDeps()
+    const { deps, userSettings } = createDeps()
     await expect(getMemberMetadataPreferences(deps, 'u1')).resolves.toEqual({ language: null })
     await expect(setMemberMetadataPreferences(deps, 'u1', { language: 'original' })).resolves.toEqual({
       language: 'original',
@@ -464,7 +465,7 @@ describe('metadata preferences', () => {
     await expect(getMemberMetadataPreferences(deps, 'u1')).resolves.toEqual({ language: 'original' })
     await expect(getMemberMetadataPreferences(deps, 'u2')).resolves.toEqual({ language: null })
     await setMemberMetadataPreferences(deps, 'u1', { language: null })
-    expect(metadataSettingsRepo.saveMemberLanguage).toHaveBeenLastCalledWith('u1', null)
+    expect((await userSettings.list('metadata_language')).has('u1')).toBe(false)
     await expect(getMemberMetadataPreferences(deps, 'u1')).resolves.toEqual({ language: null })
   })
 })
@@ -639,25 +640,20 @@ describe('enrichMediaExtras', () => {
 
   it('records AirMeta backoff for fanart logos and skips reads until it expires', async () => {
     const { deps, metadataAddons } = createDeps([], {}, [...MEDIA_PROVIDERS, 'fanart'])
-    let busyUntil = 0
-    const instanceSettingsRepo = {
-      getMany: vi.fn(async () => ({ metadata_busy_until: String(busyUntil) })),
-      getOrInsert: vi.fn(),
-      set: vi.fn(),
-      delete: vi.fn(),
-      extendMetadataCooldown: vi.fn(async (until: number) => {
-        busyUntil = until
-      }),
-    }
-    const runtime: Deps = { ...deps, instanceSettingsRepo }
+    const siteSettings = createMemorySiteSettings()
+    const raise = vi.spyOn(siteSettings, 'raise')
+    const runtime: Deps = { ...deps, siteSettings }
     metadataAddons.fanartLogo.mockRejectedValueOnce(new MetadataBusyError(60))
 
     await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
-    expect(instanceSettingsRepo.extendMetadataCooldown).toHaveBeenCalledWith(busyUntil, busyUntil - 60_000)
+    const [, busyUntil, noted] = raise.mock.calls[0]
+    expect(busyUntil - noted).toBe(60_000)
+    expect(await siteSettings.get('metadata_busy_until')).toBe(busyUntil)
     await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
     expect(metadataAddons.fanartLogo).toHaveBeenCalledTimes(1)
 
-    busyUntil = Date.now()
+    // The cooldown is over.
+    await siteSettings.delete(['metadata_busy_until'], Date.now())
     await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({
       logoUrl: 'https://assets.fanart.tv/logo.png',
     })

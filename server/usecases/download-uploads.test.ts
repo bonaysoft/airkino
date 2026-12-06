@@ -1,4 +1,7 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { IdempotencyConflictError, NoArchivableFilesError, ResourceConflictError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -10,7 +13,6 @@ import {
   submitDownloadManifest,
 } from './download-uploads'
 import type { DownloadRecord, DownloadUploadRecord, StorageRecord } from './ports'
-import { IdempotencyConflictError, NoArchivableFilesError, ResourceConflictError } from './resource-errors'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
@@ -94,6 +96,8 @@ async function createUploadDeps() {
 
   const completedRequestDownloads: string[] = []
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     requestsRepo: {
       async completeForDownload(downloadId: string) {
         completedRequestDownloads.push(downloadId)

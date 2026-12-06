@@ -115,7 +115,7 @@ async function requestMatchedSongs(
   const asked = await requestsByKey(deps, playlist.userId, recordingKeys)
   const actor = {
     userId: playlist.userId,
-    isAdmin: (await deps.membersRepo?.get(playlist.userId))?.role === 'admin',
+    isAdmin: (await deps.membersRepo.get(playlist.userId))?.role === 'admin',
   }
   const now = Date.now()
   let requested = 0

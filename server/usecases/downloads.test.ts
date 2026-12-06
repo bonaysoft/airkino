@@ -1,3 +1,4 @@
+import { DownloadNotTerminalError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { describe, expect, it, vi } from 'vitest'
 import type { IndexerSearchItem } from '../../shared/types'
 import type { Env } from '../env'
@@ -16,7 +17,6 @@ import {
   suspendDownload,
 } from './downloads'
 import { type DownloadRecord, DownloadSubmissionRejectedError, DownloadSubmissionUnknownError } from './ports'
-import { DownloadNotTerminalError, ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 describe('unified download management', () => {
   it('marks an explicit downstream rejection failed without retrying it as uncertain', async () => {
@@ -595,7 +595,7 @@ describe('airkino_agent download dispatch and cancellation', () => {
     expect(created.storageId).toBe('storage-1')
     expect(assignTask).toHaveBeenCalledOnce()
 
-    const canceled = await cancelDownload(deps, testEnv(secret), 'user-1', created.id)
+    const canceled = await cancelDownload(deps, 'user-1', created.id)
     expect(canceled.status).toBe('canceled')
     expect(cancelTask).toHaveBeenCalledWith(agentDownloader.id, created.id, 'Canceled by user.')
     // [spec: downloads/stream-buffer-cleanup] a canceled download's buffered pieces go at once.

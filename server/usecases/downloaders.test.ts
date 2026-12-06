@@ -1,3 +1,4 @@
+import { hashSecret } from '@server/modules/identity'
 import type { CreateDownloadInput } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -21,7 +22,6 @@ import {
   submitDownload,
   updateDownloader,
 } from './downloaders'
-import { hashSecret } from './identity'
 import {
   type ConnectorHealthPatch,
   type DownloaderNodeRecord,

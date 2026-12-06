@@ -1,3 +1,4 @@
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import { describe, expect, it } from 'vitest'
 import {
   createBookAnnotation,
@@ -7,7 +8,6 @@ import {
 } from './book-annotations'
 import type { Deps } from './deps'
 import type { BookAnnotationRecord, BookAnnotationsRepo, BookLibraryFileRow } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 
 const EPUB = 'file-epub'
 const PART = 'file-part'

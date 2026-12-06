@@ -1,4 +1,6 @@
 import type { Viewer } from '@server/domain/availability'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { isAdministrator, problem } from '@server/kernel/http'
 import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import {
   type DownloadStream,
@@ -7,13 +9,10 @@ import {
   openDownloadStream,
   storeStreamPiece,
 } from '@server/usecases/download-streams'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { authenticateUploadToken } from './download-uploads'
-import { isAdministrator } from './middleware'
-import { problem } from './protocol'
 
 const pieceParamsSchema = z.object({
   downloadId: z.string().uuid(),

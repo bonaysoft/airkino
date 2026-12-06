@@ -1,4 +1,7 @@
-import { monthStart, REMOVED_MEMBER_RETENTION_MS } from '@server/domain/request-quota'
+import { monthStart } from '@server/domain/request-quota'
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import { changeMemberRole, type MemberRecord } from '@server/modules/identity'
+import type { RequestPolicy } from '@shared/settings'
 import {
   type MemberDetail,
   type MemberDevice,
@@ -10,13 +13,13 @@ import {
 import type { Deps } from './deps'
 import { assertProFeature } from './editions'
 import { imageUrl } from './library-titles'
-import type { MemberRecord, MembersRepo, RequestPolicy } from './ports'
-import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
+
+// Admin › Users shows each member beside their requests and what they are watching, so these
+// views are composed here; the members themselves belong to the identity module.
 
 const RECENT_REQUESTS = 6
 
-/** An administrator may not change their own role or remove themselves, so a library always keeps one. */
-export class MemberSelfChangeError extends ResourceConflictError {}
+const DEFAULT_REQUEST_POLICY: RequestPolicy = { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS } }
 
 export interface MemberPatch {
   autoApprove?: boolean
@@ -25,9 +28,9 @@ export interface MemberPatch {
 }
 
 export async function listMembers(deps: Deps, now: number): Promise<MemberSummary[]> {
-  const members = await repo(deps).list()
+  const members = await deps.membersRepo.list()
   const [policies, requestCounts, watching] = await Promise.all([
-    deps.requestPoliciesRepo?.list() ?? new Map<string, RequestPolicy>(),
+    deps.userSettings.list('request_policy'),
     deps.requestsRepo.countMadeSinceByUser(monthStart(now)),
     Promise.all(members.map((member) => currentlyWatching(deps, member.id))),
   ])
@@ -37,16 +40,16 @@ export async function listMembers(deps: Deps, now: number): Promise<MemberSummar
 }
 
 export async function getMember(deps: Deps, userId: string, now: number): Promise<MemberDetail> {
-  const member = await repo(deps).get(userId)
+  const member = await deps.membersRepo.get(userId)
   if (!member) throw new ResourceNotFoundError('Member not found.')
   const since = monthStart(now)
   const [policy, made, watching, watched, recent, devices] = await Promise.all([
-    deps.requestPoliciesRepo?.get(userId),
+    deps.userSettings.get(userId, 'request_policy'),
     deps.requestsRepo.listMadeSince(userId, since),
     currentlyWatching(deps, userId),
-    repo(deps).countPlayedSince(userId, since),
+    deps.membersRepo.countPlayedSince(userId, since),
     deps.requestsRepo.list({ requestedByUserId: userId, page: 1, pageSize: RECENT_REQUESTS }),
-    repo(deps).listDevices(userId),
+    deps.membersRepo.listDevices(userId),
   ])
   return {
     ...summary(member, policy, made.length, watching),
@@ -71,57 +74,37 @@ export async function updateMember(
   patch: MemberPatch,
   now: number,
 ): Promise<MemberDetail> {
-  const member = await repo(deps).get(userId)
-  if (!member) throw new ResourceNotFoundError('Member not found.')
-  if (patch.role && patch.role !== member.role) {
-    if (userId === actorId) throw new MemberSelfChangeError('You cannot change your own role.')
-    await repo(deps).setRole(userId, patch.role, now)
-  }
+  if (patch.role) await changeMemberRole(deps, actorId, userId, patch.role, now)
+  else if (!(await deps.membersRepo.get(userId))) throw new ResourceNotFoundError('Member not found.')
   // Weekly quotas are Pro (ADR 0010): setting one needs Pro; lifting one (null) never does.
   if (patch.weeklyQuotas && Object.values(patch.weeklyQuotas).some((value) => value !== null && value !== undefined)) {
     await assertProFeature(deps, 'weeklyQuotas')
   }
   if (patch.autoApprove !== undefined || patch.weeklyQuotas) {
-    const policies = deps.requestPoliciesRepo
-    if (!policies) throw new ResourceUnavailableError('Request policies are not configured.')
-    const current = await policies.get(userId)
-    await policies.update(
-      userId,
-      {
-        ...(patch.autoApprove === undefined ? {} : { autoApprove: patch.autoApprove }),
-        ...(patch.weeklyQuotas ? { weeklyQuotas: { ...current.weeklyQuotas, ...patch.weeklyQuotas } } : {}),
-      },
-      now,
-    )
+    await updateRequestPolicy(deps, userId, patch, now)
   }
   return getMember(deps, userId, now)
 }
 
-/**
- * Removes a member: they can no longer sign in or use their app passwords, and their data is
- * deleted 30 days later. An administrator is made a member before they can be removed.
- */
-export async function removeMember(deps: Deps, actorId: string, userId: string, now: number): Promise<void> {
-  const member = await repo(deps).get(userId)
-  if (!member) throw new ResourceNotFoundError('Member not found.')
-  if (userId === actorId) throw new MemberSelfChangeError('You cannot remove yourself.')
-  if (member.role === 'admin') throw new MemberSelfChangeError('Make the administrator a member before removing them.')
-  await repo(deps).remove(userId, now)
-}
-
-/** Deletes the members removed more than 30 days ago, with their data. */
-export async function purgeRemovedMembers(deps: Deps, now: number): Promise<number> {
-  return deps.membersRepo ? deps.membersRepo.purgeRemoved(now - REMOVED_MEMBER_RETENTION_MS) : 0
-}
-
-function repo(deps: Deps): MembersRepo {
-  if (!deps.membersRepo) throw new ResourceUnavailableError('Members are not configured.')
-  return deps.membersRepo
+/** Changes whether a member's requests are approved without an administrator, or their weekly quotas. */
+export async function updateRequestPolicy(
+  deps: Pick<Deps, 'userSettings'>,
+  userId: string,
+  patch: Pick<MemberPatch, 'autoApprove' | 'weeklyQuotas'>,
+  now: number,
+): Promise<RequestPolicy> {
+  const current = (await deps.userSettings.get(userId, 'request_policy')) ?? DEFAULT_REQUEST_POLICY
+  const next = {
+    autoApprove: patch.autoApprove ?? current.autoApprove,
+    weeklyQuotas: { ...current.weeklyQuotas, ...patch.weeklyQuotas },
+  }
+  await deps.userSettings.set(userId, 'request_policy', next, now)
+  return next
 }
 
 function summary(
   member: MemberRecord,
-  policy: RequestPolicy | undefined,
+  policy: RequestPolicy | null | undefined,
   monthRequests: number,
   watching: MemberWatching | null,
 ): MemberSummary {

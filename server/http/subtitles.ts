@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { requireMergePatch } from '@server/kernel/http'
 import {
   getSubtitleCoverage,
   getSubtitlePreferences,
@@ -12,7 +13,7 @@ import { SUBTITLE_RETRY_DAYS, SUBTITLE_RETRY_INTERVALS, SUBTITLE_SOURCE_IDS } fr
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { pageRepresentation, requireMergePatch } from './protocol'
+import { pageRepresentation } from './protocol'
 import { credentialsSecret } from './storages'
 
 const chinese = z.enum(['zh-Hans', 'zh-Hant'])
@@ -73,8 +74,8 @@ export function registerSubtitleRoutes(routes: Hono<AppEnv>) {
   routes.patch('/metadata/subtitles/preferences', zValidator('json', preferencesPatch), async (c) => {
     const unsupported = requireMergePatch(c)
     if (unsupported) return unsupported
-    const patch = c.req.valid('json') as Parameters<typeof updateSubtitlePreferences>[2]
-    return c.json(await updateSubtitlePreferences(c.get('deps'), credentialsSecret(c), patch))
+    const patch = c.req.valid('json') as Parameters<typeof updateSubtitlePreferences>[1]
+    return c.json(await updateSubtitlePreferences(c.get('deps'), patch))
   })
 
   routes.get('/metadata/subtitles/sources', async (c) => {

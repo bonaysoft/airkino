@@ -1,3 +1,5 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MusicCollectionDetails, MusicFavoriteTrackInput } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -39,6 +41,8 @@ function createDeps() {
   let collection: MusicCollectionRecord | null = null
   let tracks: MusicTrackInput[] = []
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     musicCollectionsRepo: {
       find: async () => collection,
       upsert: async () => {
@@ -205,6 +209,8 @@ describe('saving a music album', () => {
       throw new Error('stop after the read')
     })
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       mediaSourcesRepo: { findEnabled: async () => null },
       musicProvider: { details },
     } as never as Deps
@@ -242,6 +248,8 @@ describe('saved albums', () => {
 
   it('lists playlists without looking for covers', async () => {
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       musicCollectionsRepo: { listLibrary: async () => [summary({ kind: 'playlist', provider: 'netease' })] },
     } as never as Deps
     await expect(listMusicCollections(deps, 'user-1', 'playlist')).resolves.toHaveLength(1)
@@ -254,6 +262,8 @@ describe('removing a synced playlist', () => {
     const setLibraryAdded = vi.fn(async () => undefined)
     const replaceTracks = vi.fn(async () => undefined)
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       musicCollectionsRepo: {
         get: async () => ({ id: 'playlist-1', connectorId: 'connector-1', automaticRequests: true }),
         setAutomaticRequests,

@@ -1,4 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
+import { ResourceConflictError } from '@server/kernel/errors'
+import { problem, requireMergePatch } from '@server/kernel/http'
 import {
   getConnectorChallengeResponse,
   getMusicSourceSignIn,
@@ -13,12 +15,10 @@ import {
   listMusicSources,
   updateMusicSource,
 } from '@server/usecases/music-sources'
-import { ResourceConflictError } from '@server/usecases/resource-errors'
 import type { MusicSourceSignIn } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem, requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const signInInputSchema = z.record(z.string(), z.string()).default({})

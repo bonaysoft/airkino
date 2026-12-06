@@ -1,5 +1,5 @@
 import { applyD1Migrations, createExecutionContext, env } from 'cloudflare:test'
-import { hashSecret } from '@server/usecases/identity'
+import { hashSecret } from '@server/modules/identity'
 import worker from '@server/worker'
 import { expect, it } from 'vitest'
 import { initialPasswords } from '../../scripts/initial-passwords'

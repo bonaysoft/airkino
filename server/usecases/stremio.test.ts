@@ -1,12 +1,14 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { StreamLayout } from '@server/domain/download-stream'
+import type { AppTokenRecord } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { type LiveTicket, verifyStremioTicket } from '@server/security/stremio-ticket'
 import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
 import type { IndexerMediaKind, IndexerSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Env } from '../env'
 import type { Deps } from './deps'
-import type { DownloadRecord, DownloadStatus, MediaFileRecord, StremioTokenRecord } from './ports'
+import type { DownloadRecord, DownloadStatus, MediaFileRecord } from './ports'
 import {
   authenticateStremioToken,
   getStremioToken,
@@ -19,6 +21,7 @@ import {
   StreamQueuedError,
   StremioFileNotFoundError,
 } from './stremio'
+import { registrationWith } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const secret = '0123456789abcdef0123456789abcdef'
@@ -43,15 +46,19 @@ const layout: StreamLayout = {
 }
 
 function tokensRepo() {
-  const rows = new Map<string, StremioTokenRecord>()
+  const rows = new Map<string, AppTokenRecord>()
   return {
     rows,
-    get: async (userId: string) => rows.get(userId) ?? null,
-    getByHash: async (hash: string) => [...rows.values()].find((row) => row.tokenHash === hash) ?? null,
-    put: async (record: StremioTokenRecord) => void rows.set(record.userId, record),
-    ensure: async (record: StremioTokenRecord) => {
+    getToken: async (_kind: string, userId: string) => rows.get(userId) ?? null,
+    findTokenUser: async (_kind: string, hash: string) =>
+      [...rows.values()].find((row) => row.secretHash === hash)?.userId ?? null,
+    replaceToken: async (_kind: string, record: AppTokenRecord) => void rows.set(record.userId, record),
+    ensureToken: async (_kind: string, record: AppTokenRecord) => {
       if (!rows.has(record.userId)) rows.set(record.userId, record)
-      return rows.get(record.userId) as StremioTokenRecord
+      return rows.get(record.userId) as AppTokenRecord
+    },
+    rehashToken: async (id: string, secretHash: string) => {
+      for (const row of rows.values()) if (row.id === id) row.secretHash = secretHash
     },
   }
 }
@@ -93,13 +100,17 @@ function fixture(
   const pauseTask = vi.fn(async () => ({ delivered: true }))
   const selfHosted = { id: 'downloader-1', kind: 'airkino_agent', enabled: true, nodes: [] }
   const deps = {
-    stremioTokensRepo: tokensRepo(),
-    fulfilmentRulesRepo: {
-      get: async () =>
-        input.rules
-          ? { ...DEFAULT_FULFILMENT_RULES, video: { ...DEFAULT_FULFILMENT_RULES.video, ...input.rules } }
-          : null,
-    },
+    appPasswordsRepo: tokensRepo(),
+    siteSettings: createMemorySiteSettings(
+      input.rules
+        ? {
+            fulfilment_rules: {
+              ...DEFAULT_FULFILMENT_RULES,
+              video: { ...DEFAULT_FULFILMENT_RULES.video, ...input.rules },
+            },
+          }
+        : {},
+    ),
     mediaFilesRepo: { list: vi.fn(async () => ({ items: input.files ?? [], total: input.files?.length ?? 0 })) },
     titleSummariesRepo: memoryTitleSummaries(),
     mediaSourcesRepo: { findEnabled: async () => null },
@@ -178,7 +189,7 @@ describe('the Stremio addon token', () => {
     expect(await authenticateStremioToken(deps, reset)).toBe('user-1')
     expect(await authenticateStremioToken(deps, 'short')).toBeNull()
     // Only the hash is stored.
-    const stored = (deps.stremioTokensRepo as ReturnType<typeof tokensRepo>).rows.get('user-1')
+    const stored = (deps.appPasswordsRepo as unknown as ReturnType<typeof tokensRepo>).rows.get('user-1')
     expect(JSON.stringify(stored)).not.toContain(reset)
   })
 
@@ -580,10 +591,9 @@ describe('streaming while downloading', () => {
     }))
     Object.assign(f.deps as unknown as Record<string, unknown>, {
       downloadersRepo: { listEnabled: async () => [hosted], get: async () => hosted },
-      instanceRegistrationsRepo: {
-        get: async () => ({
-          keyThumbprint: 'instance-key',
-          privateKeyEncrypted: await encryptConnectorPayload(secret, { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' }),
+      siteSettings: createMemorySiteSettings({
+        cloud_registration: {
+          ...registrationWith(null),
           services: [
             {
               key: 'hosted_download',
@@ -591,8 +601,12 @@ describe('streaming while downloading', () => {
               limits: { 'hosted_download.concurrent_tasks': 1 },
             },
           ],
-        }),
-      },
+        },
+        cloud_registration_key: {
+          privateJwk: { kty: 'OKP', crv: 'Ed25519', x: 'x', d: 'd' },
+          thumbprint: 'instance-key',
+        },
+      }),
       licensing: { cloud: { submitTask } },
     })
     const hostedEnv = { ...env, connectorCredentialsSecret: secret } as Env

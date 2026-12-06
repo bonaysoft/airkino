@@ -1,5 +1,6 @@
 import { createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
+import { purgeRemovedMembers } from './modules/identity'
 import type { TraceContext } from './observability/trace'
 import type { BackgroundTaskMode, BackgroundTaskStep } from './usecases/background-tasks'
 import { backfillBookFiles } from './usecases/book-files'
@@ -13,7 +14,6 @@ import { probeEnabledIndexers } from './usecases/indexers'
 import { syncLicense } from './usecases/license'
 import { backfillMediaFiles } from './usecases/media-files'
 import { backfillMediaServerCatalog } from './usecases/media-server'
-import { purgeRemovedMembers } from './usecases/members'
 import { refreshLibraryMetadata } from './usecases/metadata'
 import { backfillMusicFiles } from './usecases/music-files'
 import { matchMusicTracks } from './usecases/music-matching'
@@ -50,7 +50,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'recover-storage-scans': ({ deps }) => recoverStorageScans(deps),
   'refresh-zpan-sessions': ({ deps, storageSecret }) => refreshZpanSessions(deps, storageSecret()),
   'refresh-library-metadata': ({ deps, storageSecret }) => refreshLibraryMetadata(deps, storageSecret()),
-  'sync-license': ({ deps, storageSecret }) => syncLicense(deps, storageSecret()),
+  'sync-license': ({ deps }) => syncLicense(deps),
 }
 
 export function backgroundTaskAction(env: Env) {

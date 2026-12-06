@@ -1,4 +1,3 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose'
 import { expect, it, vi } from 'vitest'
 import { createTvmazeAirTimes } from '../providers/tvmaze'
@@ -96,8 +95,7 @@ it('stops an AirMeta redirect loop', async () => {
 
 it('signs requests and same-origin redirects using the stored key without a license [spec: airmeta-rate-limit/signed-request]', async () => {
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true })
-  const secret = 'test-credentials-secret-0123456789abcdef'
-  const privateKeyEncrypted = await encryptConnectorPayload(secret, await exportJWK(privateKey))
+  const privateJwk = (await exportJWK(privateKey)) as JsonWebKey
   const signouts = [
     new Response(null, { status: 302, headers: { Location: '/v1/books/redirected' } }),
     Response.redirect('https://upstream.test/book'),
@@ -105,8 +103,8 @@ it('signs requests and same-origin redirects using the stored key without a lice
     new Response(null),
   ]
   const send = vi.fn<typeof fetch>(async () => signouts.shift() ?? new Response(null))
-  const registration = async () => ({ instanceId, license: null, privateKeyEncrypted })
-  const transport = createAirMetaTransport(origin, registration, { send, credentialsSecret: () => secret })
+  const registration = async () => ({ instanceId, license: null, privateJwk })
+  const transport = createAirMetaTransport(origin, registration, { send })
   await transport.fetch(`${origin}/v1/books/search?q=example`)
   await transport.fetch(`${origin}/v1/batch`, { method: 'POST' })
 
@@ -139,17 +137,15 @@ it('signs requests and same-origin redirects using the stored key without a lice
   const licensed = createAirMetaTransport(
     origin,
     async () => ({ ...(await registration()), license: license(certificate) }),
-    { send, credentialsSecret: () => secret },
+    { send },
   )
   await licensed.fetch(`${origin}/v1/providers`)
   const licensedHeaders = new Headers(send.mock.lastCall?.[1]?.headers)
   expect(licensedHeaders.get('DPoP')).toBeTruthy()
   expect(licensedHeaders.get('Authorization')).toBeNull()
 
-  const unreadable = createAirMetaTransport(origin, registration, {
-    send,
-    credentialsSecret: () => secret + '-changed',
-  })
+  // A key that could not be read is left out of the registration, and the request goes unsigned.
+  const unreadable = createAirMetaTransport(origin, async () => ({ instanceId, license: null }), { send })
   await unreadable.fetch(`${origin}/v1/providers`)
   const fallback = new Headers(send.mock.lastCall?.[1]?.headers)
   expect(fallback.get('DPoP')).toBeNull()

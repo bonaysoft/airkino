@@ -14,7 +14,10 @@ import {
   type StremioTitleId,
   type TorrentFileEntry,
 } from '@server/domain/stremio'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
+import { ResourceConflictError } from '@server/kernel/errors'
+import { type AppTokenRecord, hashSecret } from '@server/modules/identity'
 import {
   deriveStremioToken,
   issueStremioTicket,
@@ -36,12 +39,10 @@ import {
   startStreamingDownload,
 } from './download-streams'
 import { resumeDownload, suspendDownload } from './downloads'
-import { hashSecret } from './identity'
 import { searchIndexersInPriority } from './indexers'
 import { resolveSourceTarget } from './media-sources'
 import { type DownloadRecord, type DownloadStatus, StaleWriteError } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'
-import { ResourceConflictError } from './resource-errors'
 import { videoSearchPlan } from './video-release-search'
 
 /** How many releases a title offers to stream while downloading. */
@@ -111,14 +112,15 @@ export class StremioFileNotFoundError extends Error {
 
 /** The user's addon token, created on first use. */
 export async function getStremioToken(deps: Deps, secret: string, userId: string): Promise<string> {
-  const existing = await deps.stremioTokensRepo.get(userId)
-  const record = existing ?? (await deps.stremioTokensRepo.ensure(await newTokenRecord(secret, userId)))
-  const token = await deriveStremioToken(secret, record.tokenId)
-  const tokenHash = await hashSecret(token)
-  if (tokenHash !== record.tokenHash) {
+  const tokens = deps.appPasswordsRepo
+  const existing = await tokens.getToken('stremio', userId)
+  const record = existing ?? (await tokens.ensureToken('stremio', await newTokenRecord(secret, userId)))
+  const token = await deriveStremioToken(secret, record.id)
+  const secretHash = await hashSecret(token)
+  if (secretHash !== record.secretHash) {
     // The signing secret changed since this row was written (for example after moving to
     // AIRKINO_SECRET); rehash the stored row so the link shown in Settings authenticates.
-    await deps.stremioTokensRepo.put({ ...record, tokenHash })
+    await tokens.rehashToken(record.id, secretHash, Date.now())
   }
   return token
 }
@@ -126,21 +128,20 @@ export async function getStremioToken(deps: Deps, secret: string, userId: string
 /** Replaces the user's addon token; links with the old one stop working. */
 export async function resetStremioToken(deps: Deps, secret: string, userId: string): Promise<string> {
   const record = await newTokenRecord(secret, userId)
-  await deps.stremioTokensRepo.put(record)
-  return deriveStremioToken(secret, record.tokenId)
+  await deps.appPasswordsRepo.replaceToken('stremio', record)
+  return deriveStremioToken(secret, record.id)
 }
 
 /** The user an addon token belongs to, or null. */
 export async function authenticateStremioToken(deps: Deps, token: string): Promise<string | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null
-  const record = await deps.stremioTokensRepo.getByHash(await hashSecret(token))
-  return record?.userId ?? null
+  return deps.appPasswordsRepo.findTokenUser('stremio', await hashSecret(token))
 }
 
-async function newTokenRecord(secret: string, userId: string) {
-  const tokenId = crypto.randomUUID()
-  const token = await deriveStremioToken(secret, tokenId)
-  return { userId, tokenId, tokenHash: await hashSecret(token), createdAt: Date.now() }
+async function newTokenRecord(secret: string, userId: string): Promise<AppTokenRecord> {
+  const now = Date.now()
+  const id = generateUuidV7(now)
+  return { id, userId, secretHash: await hashSecret(await deriveStremioToken(secret, id)), createdAt: now }
 }
 
 // ─── Streams ────────────────────────────────────────────────────────────────
@@ -554,7 +555,7 @@ async function awaitsNode(deps: Deps, download: DownloadRecord): Promise<boolean
 }
 
 async function stremioViewer(deps: Deps, userId: string): Promise<Viewer> {
-  const member = await deps.membersRepo?.get?.(userId)
+  const member = await deps.membersRepo.get(userId)
   return { userId, isAdmin: member?.role === 'admin' }
 }
 

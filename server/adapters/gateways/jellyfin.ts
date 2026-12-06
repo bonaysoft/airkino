@@ -1,12 +1,12 @@
 import { FETCHED_SUBTITLE_STORAGE_ID } from '@server/domain/subtitle-search'
 import {
+  type MediaServerUser,
   resolveAppPasswordSession,
   signInWithAppPassword,
   signOutAppPasswordSession,
-} from '@server/usecases/app-passwords'
+} from '@server/modules/identity'
 import type { Deps } from '@server/usecases/deps'
 import { storedFilePlayback } from '@server/usecases/media-server'
-import type { MediaServerUser } from '@server/usecases/ports'
 import type {
   AuthAdapter,
   JellyfinClientInfo,

@@ -3,6 +3,7 @@
 // holds and what can still be got.
 
 import { collectionName, collectionPartState } from '@server/domain/collections'
+import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import type {
   CollectionDetails,
   CollectionPart,
@@ -15,7 +16,6 @@ import type { Deps } from './deps'
 import { imageUrl } from './library-titles'
 import { resolveSourceTarget } from './media-sources'
 import type { CatalogEntry, CollectionRecord } from './ports'
-import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 
 /** Smart collections first (Top rated, then Recently added), then film series, then the rest; by name within each. */
 const SOURCE_ORDER: CollectionSource[] = ['smart', 'tmdb', 'manual']

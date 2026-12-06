@@ -1,7 +1,7 @@
+import { ResourceUnavailableError } from '@server/kernel/errors'
 import type { StorageKind } from '@shared/types'
 import type { Deps } from './deps'
 import type { StorageConfig, StorageGateway, StoredFileAccess } from './ports'
-import { ResourceUnavailableError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
 
 export type { StoredFileAccess } from './ports'

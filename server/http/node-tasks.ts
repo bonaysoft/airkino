@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import { getNodeTask, listNodeTasks } from '@server/usecases/node-tasks'
 import { DOWNLOAD_TASK_GROUPS } from '@shared/download-task-groups'
 import type { AdminDownloadTask } from '@shared/types'
@@ -6,8 +7,6 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { publicDownloadError } from './downloads'
-import { requireAdminMiddleware } from './middleware'
-import { problem } from './protocol'
 
 const listQuerySchema = z.object({
   group: z.enum(DOWNLOAD_TASK_GROUPS).optional(),

@@ -1,4 +1,6 @@
 import type { ArchivedFile } from '@server/domain/media-file'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { BookDetails } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -21,7 +23,6 @@ import type {
   BookProgressRecord,
   ReadingCardRecord,
 } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 afterEach(() => vi.restoreAllMocks())
 beforeEach(() => getBook.mockClear())
@@ -115,7 +116,7 @@ function fakeDeps() {
     },
   }
   return {
-    deps: { bookLibraryRepo: repo, instanceSettingsRepo: { getMany: async () => ({}) } } as unknown as Deps,
+    deps: { bookLibraryRepo: repo, siteSettings: createMemorySiteSettings() } as unknown as Deps,
     books,
     files,
     progress,
@@ -148,7 +149,7 @@ describe('book index', () => {
     const fixture = {
       ...deps,
       defer: (job: () => Promise<void>) => jobs.push(job),
-      instanceSettingsRepo: { getMany: async () => ({}) },
+      siteSettings: createMemorySiteSettings(),
       readingCardsRepo: {
         list: async () => [...cards.values()],
         save: async (row: ReadingCardRecord) => {

@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem } from '@server/kernel/http'
 import {
   getLibraryAlbum,
   listLibraryAlbums,
@@ -28,7 +29,6 @@ import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
-import { problem } from './protocol'
 import { requestRepresentation } from './requests'
 import { idParamsSchema } from './schemas'
 

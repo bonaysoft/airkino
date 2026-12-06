@@ -1,5 +1,5 @@
-import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
+import type { CloudRegistration, CloudRegistrationKey, CloudService } from '@shared/settings'
 import {
   ENTITLEMENT_ENDED_ERROR,
   HOSTED_DOWNLOAD_SERVICE,
@@ -8,16 +8,7 @@ import {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { issueJoinCode } from './downloaders'
-import {
-  type Cloud,
-  CloudRefusedError,
-  type CloudService,
-  type CloudSync,
-  CloudUnauthorizedError,
-  type InstanceKey,
-  type InstanceRegistrationRecord,
-  type Licensing,
-} from './ports'
+import { type Cloud, CloudRefusedError, type CloudSync, CloudUnauthorizedError, type Licensing } from './ports'
 
 /** How long the join code handed to the cloud for the hosted downloader is valid (ADR 0007 Contract 1). */
 const HOSTED_JOIN_CODE_TTL_MS = 60 * 60 * 1000
@@ -25,7 +16,7 @@ const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
 
 /** The license, account and services as last synced, without calling the cloud. */
 export async function getLicense(deps: Deps): Promise<InstanceLicense> {
-  return toInstanceLicense(await deps.instanceRegistrationsRepo.get())
+  return toInstanceLicense(await deps.siteSettings.get('cloud_registration'))
 }
 
 /**
@@ -34,9 +25,9 @@ export async function getLicense(deps: Deps): Promise<InstanceLicense> {
  * match the services its account may use (ADR 0011). Without hosted download
  * among those services, hosted download ends.
  */
-export async function syncLicense(deps: Deps, secret: string, now = Date.now()): Promise<InstanceLicense> {
+export async function syncLicense(deps: Deps, now = Date.now()): Promise<InstanceLicense> {
   const { licensing } = deps
-  const { registration, key } = await registeredKey(deps, licensing.cloud, secret, now)
+  const { registration, key } = await registeredKey(deps, licensing.cloud, now)
   const synced = await withRegistration(deps, licensing, key, registration, now, () =>
     licensing.cloud.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version }),
   )
@@ -49,9 +40,9 @@ export async function syncLicense(deps: Deps, secret: string, now = Date.now()):
  * returned code in the cloud, and the next sync shows the account. When the instance already
  * belongs to an account, it syncs so the account shows, and the refusal is rethrown.
  */
-export async function startClaim(deps: Deps, secret: string, now = Date.now()): Promise<InstanceClaim> {
+export async function startClaim(deps: Deps, now = Date.now()): Promise<InstanceClaim> {
   const { licensing } = deps
-  const { registration, key } = await registeredKey(deps, licensing.cloud, secret, now)
+  const { registration, key } = await registeredKey(deps, licensing.cloud, now)
   try {
     const claim = await withRegistration(deps, licensing, key, registration, now, () => licensing.cloud.claim(key))
     return {
@@ -63,20 +54,57 @@ export async function startClaim(deps: Deps, secret: string, now = Date.now()): 
   } catch (error) {
     if (error instanceof CloudRefusedError && error.reason === 'instance-claimed') {
       // Best effort: the account shows once a sync lands; the refusal is what the caller needs.
-      await syncLicense(deps, secret, now).catch(() => undefined)
+      await syncLicense(deps, now).catch(() => undefined)
     }
     throw error
   }
 }
 
-async function registeredKey(deps: Deps, cloud: Cloud, secret: string, now: number) {
-  const registration =
-    (await deps.instanceRegistrationsRepo.get()) ?? (await createRegistration(deps, cloud, secret, now))
-  const key: InstanceKey = {
-    privateJwk: (await decryptConnectorPayload(secret, registration.privateKeyEncrypted)) as JsonWebKey,
-    thumbprint: registration.keyThumbprint,
+const UNREGISTERED: CloudRegistration = {
+  instanceId: null,
+  license: null,
+  account: null,
+  services: [],
+  links: null,
+  hostedRefusal: null,
+  syncedAt: null,
+}
+
+/**
+ * The instance's registration with the key it signs requests with, for a transport that proves
+ * itself to the cloud. A key sealed under another instance secret is left out, so its requests
+ * go unsigned rather than fail.
+ */
+export async function readInstanceIdentity(
+  deps: Pick<Deps, 'siteSettings'>,
+): Promise<(CloudRegistration & { privateJwk?: JsonWebKey }) | null> {
+  const registration = await deps.siteSettings.get('cloud_registration')
+  if (!registration) return null
+  try {
+    return { ...registration, privateJwk: (await deps.siteSettings.get('cloud_registration_key'))?.privateJwk }
+  } catch (error) {
+    if (error instanceof ConnectorCredentialsUnreadableError) return registration
+    throw error
   }
+}
+
+/** The instance key and registration, created on first use; another request racing this one gets the same pair. */
+async function registeredKey(deps: Deps, cloud: Cloud, now: number) {
+  const stored = await deps.siteSettings.getMany(['cloud_registration', 'cloud_registration_key'])
+  const key = stored.cloud_registration_key ?? (await createKey(deps, cloud, now))
+  const registration =
+    stored.cloud_registration ?? (await deps.siteSettings.getOrInsert('cloud_registration', UNREGISTERED, now))
   return { registration, key }
+}
+
+async function createKey(deps: Deps, cloud: Cloud, now: number): Promise<CloudRegistrationKey> {
+  return deps.siteSettings.getOrInsert('cloud_registration_key', await cloud.generateKey(), now)
+}
+
+/** Changes the stored registration; the caller holds the one it read at the start of the sync. */
+async function saveRegistration(deps: Deps, patch: Partial<CloudRegistration>, now: number) {
+  const current = (await deps.siteSettings.get('cloud_registration')) ?? UNREGISTERED
+  await deps.siteSettings.set('cloud_registration', { ...current, ...patch }, now)
 }
 
 /**
@@ -86,15 +114,15 @@ async function registeredKey(deps: Deps, cloud: Cloud, secret: string, now: numb
 async function applySync(
   deps: Deps,
   licensing: Licensing,
-  key: InstanceKey,
-  registration: InstanceRegistrationRecord,
+  key: CloudRegistrationKey,
+  registration: CloudRegistration,
   synced: CloudSync,
   now: number,
 ) {
-  await deps.instanceRegistrationsRepo.saveSync(registration.id, { ...synced, now })
+  await saveRegistration(deps, { ...synced, syncedAt: now }, now)
   const service = synced.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
   const clearRefusal = async () => {
-    if (registration.hostedRefusal) await deps.instanceRegistrationsRepo.saveHostedRefusal(registration.id, null, now)
+    if (registration.hostedRefusal) await saveRegistration(deps, { hostedRefusal: null }, now)
   }
   if (!service) {
     await endHostedDownload(deps, now)
@@ -106,33 +134,23 @@ async function applySync(
     await clearRefusal()
   } catch (error) {
     if (!(error instanceof CloudRefusedError) || error.reason === 'instance-claimed') throw error
-    await deps.instanceRegistrationsRepo.saveHostedRefusal(registration.id, error.reason, now)
+    await saveRegistration(deps, { hostedRefusal: error.reason }, now)
   }
-}
-
-async function createRegistration(deps: Deps, cloud: Cloud, secret: string, now: number) {
-  const key = await cloud.generateKey()
-  return deps.instanceRegistrationsRepo.create({
-    id: generateUuidV7(),
-    keyThumbprint: key.thumbprint,
-    privateKeyEncrypted: await encryptConnectorPayload(secret, key.privateJwk),
-    now,
-  })
 }
 
 /** Calls the cloud, registering first when the key is not registered yet or the cloud no longer knows it. */
 async function withRegistration<T>(
   deps: Deps,
   licensing: Licensing,
-  key: InstanceKey,
-  registration: InstanceRegistrationRecord,
+  key: CloudRegistrationKey,
+  registration: CloudRegistration,
   now: number,
   call: () => Promise<T>,
 ): Promise<T> {
   const input = { instanceUrl: licensing.instanceUrl, version: licensing.version }
   const register = async () => {
     const { instanceId } = await licensing.cloud.register(key, input)
-    await deps.instanceRegistrationsRepo.saveRegistration(registration.id, instanceId, now)
+    await saveRegistration(deps, { instanceId }, now)
   }
   if (!registration.instanceId) await register()
   try {
@@ -153,7 +171,7 @@ async function withRegistration<T>(
 async function provisionHostedDownload(
   deps: Deps,
   licensing: Licensing,
-  key: InstanceKey,
+  key: CloudRegistrationKey,
   service: CloudService,
   now: number,
 ) {
@@ -202,7 +220,7 @@ async function endHostedDownload(deps: Deps, now: number) {
   for (const download of failed) await deps.streamBuffer.deleteDownload(download.id)
 }
 
-function toInstanceLicense(registration: InstanceRegistrationRecord | null): InstanceLicense {
+function toInstanceLicense(registration: CloudRegistration | null): InstanceLicense {
   const license = registration?.license
   return {
     manageUrl: registration?.links?.manage ?? null,

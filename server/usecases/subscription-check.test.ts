@@ -1,9 +1,10 @@
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { memorySubscriptions } from '@server/test-support/memory-subscriptions'
 import type { BookSearchItem, MediaSeasonSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type { NewRequestRecord, RequestRecord, SubscriptionRecord } from './ports'
-import { MetadataBusyError } from './resource-errors'
 import { checkSubscriptions, SUBSCRIPTION_CHECK_MS } from './subscription-check'
 
 const notify = vi.hoisted(() => vi.fn(async () => {}))
@@ -139,12 +140,14 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
   const deps = {
     subscriptionsRepo: subscriptions.repo,
     requestsRepo: requests,
-    requestPoliciesRepo: {
+    // Every member has this request policy.
+    userSettings: {
       get: async () => ({
         autoApprove: options.autoApprove ?? false,
         weeklyQuotas: { movie: quota, tv: quota, music: quota, book: quota },
       }),
     },
+    siteSettings: createMemorySiteSettings(),
     musicProvider: { artist },
     musicLibraryRepo: { findAlbum: async (key: string) => (heldAlbums.has(key) ? { albumKey: key } : null) },
     bookLibraryRepo: { listFiles: async () => heldBooks },

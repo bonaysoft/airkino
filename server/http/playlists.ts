@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { requireMergePatch } from '@server/kernel/http'
 import {
   addPlaylistTitles,
   createPlaylist,
@@ -11,7 +12,6 @@ import {
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { requireMergePatch } from './protocol'
 
 const tmdbId = z.number().int().positive()
 const playlistTitleSchema = z.discriminatedUnion('kind', [

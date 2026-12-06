@@ -1,6 +1,8 @@
 import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
-import { hashSecret } from '@server/usecases/identity'
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemoryUserSettings, hashSecret } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem, MusicCollectionSummary } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -25,7 +27,6 @@ import type {
   LibraryRecord,
   MusicTrackRecord,
 } from './ports'
-import { MetadataBusyError } from './resource-errors'
 
 const connectorRecord: ConnectorRecord = {
   id: 'connector-1',
@@ -54,6 +55,8 @@ it('applies connector mutations against the latest record', async () => {
   const updateState = vi.fn(async () => ({ ...connectorRecord, enabled: false }))
   const remove = vi.fn(async () => true)
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     connectorsRepo: {
       get: async () => ({ ...connectorRecord, updatedAt: 'revision-current' }),
       updateState,
@@ -151,6 +154,7 @@ function createSyncDeps(
     },
   }
   const deps = {
+    userSettings: createMemoryUserSettings(),
     connectorsRepo: {
       get: async () => connectorRecord,
       markSynced: async (id: string, result: unknown, error: string | null) => {
@@ -162,7 +166,7 @@ function createSyncDeps(
     },
     importItemsRepo: memoryImportItems(),
     importRefCache,
-    instanceSettingsRepo: { getMany: async () => ({}), extendMetadataCooldown: vi.fn() },
+    siteSettings: createMemorySiteSettings(),
     mediaSourcesRepo: {
       findEnabled: async () => ({
         id: 'media-source-1',
@@ -401,18 +405,11 @@ describe('syncConnector', () => {
       [{ sourceId: 'd1', status: 'wish', title: 'Film', aliases: ['Alias'], year: '2020', markedAt: null }],
       { Alias: [mediaItem(11, 'Alias')] },
     )
-    let settings = {}
-    Object.assign(deps.instanceSettingsRepo, {
-      getMany: async () => settings,
-      extendMetadataCooldown: async (until: number) => {
-        settings = { metadata_busy_until: String(until) }
-      },
-    })
     Object.assign(deps.connectorsRepo, {
       listEnabled: async () => [connectorRecord],
     })
     search.mockImplementationOnce(async () => {
-      settings = { metadata_busy_until: String(Date.now() + 60_000) }
+      await deps.siteSettings.set('metadata_busy_until', Date.now() + 60_000, Date.now())
       return []
     })
 
@@ -420,7 +417,7 @@ describe('syncConnector', () => {
     expect(search.mock.calls.map(([, query]) => query)).toEqual(['Film'])
     expect(synced).toEqual([])
 
-    settings = {}
+    await deps.siteSettings.delete(['metadata_busy_until'], Date.now())
     await syncEnabledConnectors(deps, env)
     expect(search.mock.calls.map(([, query]) => query)).toEqual(['Film', 'Film', 'Alias'])
     expect(synced[0].result).toMatchObject({ imported: 1, unmatched: 0 })
@@ -472,6 +469,8 @@ describe('syncConnector', () => {
       throw new Error('Netease session expired, login required')
     }
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: {
         get: async () => ({ ...connectorRecord, kind: 'netease', externalAccountId: '404' }),
         markSynced,
@@ -501,7 +500,11 @@ describe('syncConnector', () => {
   })
 
   it('fails when the connector is not configured', async () => {
-    const deps = { connectorsRepo: { get: async () => null } } as never as Deps
+    const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
+      connectorsRepo: { get: async () => null },
+    } as never as Deps
     await expect(syncConnector(deps, env, 'user-1', 'connector-1')).rejects.toThrow('Connector was not found.')
   })
 
@@ -546,6 +549,8 @@ describe('syncConnector', () => {
     ])
     const openedWith: unknown[] = []
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: {
         get: async () => ({ ...connectorRecord, kind: 'netease' as const, externalAccountId: '32953014' }),
         markSynced: async () => undefined,
@@ -713,6 +718,8 @@ describe('syncConnector', () => {
 describe('saveConnectorPlaylistSelection', () => {
   it('reads only selected owned playlists and rejects a missing music connector', async () => {
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: vi.fn(async () => ({ ...connectorRecord, kind: 'netease' })) },
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
       musicCollectionsRepo: {
@@ -743,6 +750,8 @@ describe('saveConnectorPlaylistSelection', () => {
     const jobs = new Map<string, ConnectorSyncJobRecord>()
     const enqueue = vi.fn(async () => undefined)
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: {
         get: async () => connector,
         updateState: async (_user: string, _id: string, input: { settings: Record<string, string> }) => {
@@ -795,6 +804,8 @@ describe('saveConnectorPlaylistSelection', () => {
     const savedSelections: string[][] = []
     const enqueue = vi.fn(async () => undefined)
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: {
         get: async () => ({ ...connectorRecord, kind: 'netease' as const }),
         updateState: async () => ({ ...connectorRecord, kind: 'netease' as const }),
@@ -829,6 +840,8 @@ describe('saveConnectorPlaylistSelection', () => {
     const setLibrarySelections = vi.fn()
     const enqueue = vi.fn()
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: async () => ({ ...connectorRecord, kind: 'netease' as const }) },
       musicCollectionsRepo: { listForConnector: async () => [], setLibrarySelections },
       musicPlatforms: new Map([['netease', neteasePlatform()]]),
@@ -849,6 +862,8 @@ describe('enqueueConnectorSync', () => {
   it('queues an existing connector without running the sync inline', async () => {
     const enqueue = vi.fn(async () => undefined)
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: async () => connectorRecord },
       connectorSyncJobsRepo: { findByIdempotency: async () => null, create: async () => true },
       connectorSyncQueue: { enqueue },
@@ -868,6 +883,8 @@ describe('enqueueConnectorSync', () => {
     const claim = vi.fn()
     const fail = vi.fn()
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: async () => connectorRecord },
       connectorSyncJobsRepo: {
         findByIdempotency: async () => null,
@@ -901,6 +918,8 @@ describe('enqueueConnectorSync', () => {
     }
     const enqueue = vi.fn()
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: async (_userId: string, id: string) => ({ ...connectorRecord, id }) },
       connectorSyncJobsRepo: { findByIdempotency: async () => existing },
       connectorSyncQueue: { enqueue },
@@ -933,6 +952,8 @@ describe('enqueueConnectorSync', () => {
     }
     let reads = 0
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorsRepo: { get: async () => connectorRecord },
       connectorSyncJobsRepo: {
         findByIdempotency: async () => (++reads === 1 ? null : winner),
@@ -969,6 +990,8 @@ describe('enqueueConnectorSync', () => {
     }
     const enqueue = vi.fn(async () => undefined)
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorSyncJobsRepo: { listQueued: async () => [queued] },
       connectorSyncQueue: { enqueue },
     } as never as Deps
@@ -1011,6 +1034,8 @@ describe('connector sync job lifecycle', () => {
       },
     )
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorSyncJobsRepo: {
         claim: async () => true,
         complete,
@@ -1088,6 +1113,8 @@ describe('connector sync job lifecycle', () => {
     const fail = vi.fn()
     const sync = vi.fn()
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorSyncJobsRepo: {
         get: async () => ({ id: 'job-1', userId: 'user-1', connectorId: 'connector-1', status: 'queued' }),
         claim: async () => false,
@@ -1112,6 +1139,8 @@ describe('connector sync job lifecycle', () => {
   it('records a terminal failure after a claimed job cannot synchronize', async () => {
     const fail = vi.fn()
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       connectorSyncJobsRepo: {
         get: async () => ({ id: 'job-1', userId: 'user-1', connectorId: 'missing', status: 'queued' }),
         claim: async () => true,

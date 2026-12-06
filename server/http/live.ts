@@ -1,8 +1,7 @@
 import { LIVE_HUB_NAME } from '@server/durable-objects/live-hub'
+import { isAdministrator, problem } from '@server/kernel/http'
 import type { Hono } from 'hono'
 import type { AppEnv } from './context'
-import { isAdministrator } from './middleware'
-import { problem } from './protocol'
 
 export function registerLiveRoutes(routes: Hono<AppEnv>) {
   /** The signed-in browser's one connection for pushed changes (shared `LiveEvent`). */

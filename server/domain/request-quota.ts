@@ -1,9 +1,6 @@
 /** A weekly quota counts the requests of the last seven days, so one frees up a week after it was made. */
 export const QUOTA_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Removed members' data is kept this long, then deleted. */
-export const REMOVED_MEMBER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
-
 export type QuotaVerdict = { allowed: true } | { allowed: false; limit: number; retryAt: number | null }
 
 /**

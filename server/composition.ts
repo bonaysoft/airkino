@@ -1,4 +1,4 @@
-import { createMembersRepo } from '@server/adapters/repos/members'
+import { ResourceUnavailableError } from '@server/kernel/errors'
 import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
 import { createAirMetaArtistAlbums } from './adapters/gateways/airmeta-artist-albums'
@@ -20,7 +20,6 @@ import { createCloudflareMailer } from './adapters/gateways/mailer'
 import { AIRMETA_ORIGIN, createMetadataCloud } from './adapters/gateways/metadata-cloud'
 import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { createNotifier } from './adapters/gateways/notifiers'
-import { createSecretSealer } from './adapters/gateways/secret-sealer'
 import { storageGateways } from './adapters/gateways/storages'
 import { createStoredFileAccessCache } from './adapters/gateways/stored-file-access-cache'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
@@ -38,9 +37,6 @@ import { createSubtitleProviders } from './adapters/providers/subtitle-sources'
 import { createTmdbMediaProvider } from './adapters/providers/tmdb'
 import { createTraktGateway } from './adapters/providers/trakt'
 import { createTvmazeAirTimes } from './adapters/providers/tvmaze'
-import { createAccountPreferencesRepo } from './adapters/repos/account-preferences'
-import { createAccounts } from './adapters/repos/accounts'
-import { createAppPasswordsRepo } from './adapters/repos/app-passwords'
 import { createBackgroundTasksRepo } from './adapters/repos/background-tasks'
 import { createBookAnnotationsRepo } from './adapters/repos/book-annotations'
 import { createBookLibraryRepo } from './adapters/repos/book-library'
@@ -54,13 +50,10 @@ import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
 import { createDownloadersRepo } from './adapters/repos/downloaders'
 import { createDownloadsRepo } from './adapters/repos/downloads'
 import { createFetchedSubtitlesRepo } from './adapters/repos/fetched-subtitles'
-import { createFulfilmentRulesRepo, createRequestPoliciesRepo } from './adapters/repos/fulfilment'
 import { createHostedUsageRepo } from './adapters/repos/hosted-usage'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
 import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
 import { createIndexersRepo } from './adapters/repos/indexers'
-import { createInstanceRegistrationsRepo } from './adapters/repos/instance-registrations'
-import { createInstanceSettingsRepo } from './adapters/repos/instance-settings'
 import { createLibraryRepo } from './adapters/repos/library'
 import { createMediaFilesRepo } from './adapters/repos/media-files'
 import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
@@ -73,7 +66,6 @@ import { createMusicLibraryRepo } from './adapters/repos/music-library'
 import { createMusicSourcesRepo } from './adapters/repos/music-sources'
 import { createNotificationsRepo } from './adapters/repos/notifications'
 import { createPlayStateRepo } from './adapters/repos/play-state'
-import { createPlayerPreferencesRepo } from './adapters/repos/player-preferences'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
 import { createProofReplayRepo } from './adapters/repos/proof-replays'
 import { createReadingCardsRepo } from './adapters/repos/reading-cards'
@@ -81,7 +73,6 @@ import { createRequestsRepo } from './adapters/repos/requests'
 import { createStorageScanFilesRepo } from './adapters/repos/storage-scan-files'
 import { createStorageScansRepo } from './adapters/repos/storage-scans'
 import { createStoragesRepo } from './adapters/repos/storages'
-import { createStremioTokensRepo } from './adapters/repos/stremio-tokens'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
 import { createSubtitleSettingsRepo } from './adapters/repos/subtitle-settings'
 import { createSubtitlesRepo } from './adapters/repos/subtitles'
@@ -91,29 +82,30 @@ import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
 import type { Env, RawEnv } from './env'
+import { createIdentity } from './modules/identity'
+import { createPlatform, createSiteSettingsRepo, resolveRuntime } from './modules/platform'
 import { type TraceContext, traceCarrier } from './observability/trace'
 import type { BackgroundTaskMessage } from './usecases/background-tasks'
 import type { ConnectorSyncMessage } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
 import type { ImportListSyncMessage } from './usecases/import-lists'
-import { resolveRuntime } from './usecases/instance-settings'
+import { readInstanceIdentity } from './usecases/license'
 import { withLiveDownloaders, withLiveDownloads, withLiveRequests, withLiveStorageScans } from './usecases/live-events'
 import { resolveSourceTarget } from './usecases/media-sources'
 import { holdMetadataCooldown } from './usecases/metadata-cooldown'
 import type { NotificationDeliveryMessage } from './usecases/notifications'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
-import { ResourceUnavailableError } from './usecases/resource-errors'
 import type { StorageScanMessage } from './usecases/storage-scans'
 
 /**
  * The environment with the secrets, the site origin and the Admin › Instance settings filled in
- * from D1 (see usecases/instance-settings). `requestOrigin` is the origin a request came in on,
+ * from D1 (see the platform module's runtime). `requestOrigin` is the origin a request came in on,
  * which names the site when nothing else does.
  */
 export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Promise<Env> {
   const runtime = await resolveRuntime(
-    { instanceSettingsRepo: createInstanceSettingsRepo(createDb(env)) },
+    { siteSettingsRepo: createSiteSettingsRepo(createDb(env)) },
     {
       instanceSecret: env.AIRKINO_SECRET?.trim() || undefined,
       siteOrigin: env.PUBLIC_APP_ORIGIN?.trim() || undefined,
@@ -136,14 +128,14 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
-  const instanceSettingsRepo = createInstanceSettingsRepo(db)
-  const instanceRegistrationsRepo = createInstanceRegistrationsRepo(db)
-  const metadata = createAirMetaTransport(config.metadataOrigin ?? AIRMETA_ORIGIN, instanceRegistrationsRepo.get, {
-    credentialsSecret: () => storageCredentialsSecret(env),
-  })
+  const platform = createPlatform(db, () => storageCredentialsSecret(env))
+  const { siteSettings, secretSealer } = platform
+  const metadata = createAirMetaTransport(config.metadataOrigin ?? AIRMETA_ORIGIN, () =>
+    readInstanceIdentity({ siteSettings }),
+  )
   const metadataCloud = createMetadataCloud(metadata.origin, metadata.fetch, Date.now, {
     cacheListing: config.metadataListingCache !== false,
-    onBusy: (seconds) => holdMetadataCooldown({ instanceSettingsRepo }, seconds, Date.now()),
+    onBusy: (seconds) => holdMetadataCooldown({ siteSettings }, seconds, Date.now()),
   })
   const metadataAddons = createMetadataAddonsProvider(metadata)
   const charts = createAirMetaMusicCharts(metadata.origin, metadata.fetch)
@@ -151,9 +143,10 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
-  const secretSealer = createSecretSealer(() => storageCredentialsSecret(env))
   const dispatchLanesRepo = createDispatchLanesRepo(db)
   return {
+    ...platform,
+    ...createIdentity(db, config, mailer),
     backgroundTasksRepo: createBackgroundTasksRepo(db),
     backgroundTaskQueue: {
       async enqueue(taskId, runId) {
@@ -170,7 +163,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       },
     },
     downloadSourceContent: downloadSourceContentGateway,
-    accounts: createAccounts(db, config, mailer),
     nodeProofVerifier: createNodeProofVerifier(),
     proofReplays: createProofReplayRepo(db),
     libraryRepo: createLibraryRepo(db),
@@ -192,9 +184,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicDownloadKeysRepo: createMusicDownloadKeysRepo(db),
     downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
     requestsRepo: withLiveRequests(createRequestsRepo(db), live),
-    requestPoliciesRepo: createRequestPoliciesRepo(db),
-    membersRepo: createMembersRepo(db),
-    fulfilmentRulesRepo: createFulfilmentRulesRepo(db),
     indexerChecksRepo: createIndexerChecksRepo(db),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
@@ -214,8 +203,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     },
     dispatchLanesRepo,
     downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
-    instanceRegistrationsRepo,
-    instanceSettingsRepo,
     hostedUsageRepo: createHostedUsageRepo(db),
     licensing: {
       cloud: createCloud(cloudOrigin),
@@ -238,9 +225,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     subtitleSettingsRepo: createSubtitleSettingsRepo(db),
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
-    playerPreferencesRepo: createPlayerPreferencesRepo(db),
-    accountPreferencesRepo: createAccountPreferencesRepo(db),
-    appPasswordsRepo: createAppPasswordsRepo(db),
     storageScansRepo: withLiveStorageScans(createStorageScansRepo(db), live),
     storageScanFilesRepo: createStorageScanFilesRepo(db),
     storageScanQueue: {
@@ -249,7 +233,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message)
       },
     },
-    stremioTokensRepo: createStremioTokensRepo(db),
     storageGateways,
     zpanOAuth: createZpanOAuth(),
     storedFileProxy,
@@ -299,7 +282,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     musicPlatforms: createMusicPlatformRegistry(),
     notificationsRepo: createNotificationsRepo(db),
     notifier: createNotifier(mailer),
-    secretSealer,
     notificationQueue: {
       async enqueue(deliveryId, delaySeconds) {
         const message: NotificationDeliveryMessage = {
@@ -324,10 +306,8 @@ export function storageCredentialsSecret(env: Env): string {
 export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
   const deps = createDeps(env)
   const cache = new MemoryCache()
-  const metadata = createAirMetaTransport(
-    readConfig(env).metadataOrigin ?? AIRMETA_ORIGIN,
-    deps.instanceRegistrationsRepo.get,
-    { credentialsSecret: () => storageCredentialsSecret(env) },
+  const metadata = createAirMetaTransport(readConfig(env).metadataOrigin ?? AIRMETA_ORIGIN, () =>
+    readInstanceIdentity(deps),
   )
   return {
     db: createDb(env),

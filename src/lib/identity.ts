@@ -1,4 +1,5 @@
-import { INTERFACE_LANGUAGES, type InterfaceLanguage, type SignInBackdrop } from '@shared/types'
+import { INTERFACE_LANGUAGES, type InterfaceLanguage } from '@shared/identity'
+import type { SignInBackdrop } from '@shared/types'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { authClient } from '@/lib/auth-client'

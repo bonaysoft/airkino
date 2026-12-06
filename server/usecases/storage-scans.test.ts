@@ -1,4 +1,7 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type {
@@ -11,7 +14,6 @@ import type {
   StorageScansRepo,
   StoredFilePage,
 } from './ports'
-import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import {
   createStorageScan,
   getStorageScan,
@@ -107,6 +109,8 @@ async function depsWith(
     return page
   })
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     storagesRepo: { getEnabled: async (id: string) => (id === storage.id ? storage : null) },
     storageGateways: { s3: { listFiles } },
     mediaSourcesRepo: { findEnabled: async () => null },
@@ -288,7 +292,15 @@ describe('storage scans', () => {
       collectionType: 'movies',
       requestedByUserId: 'admin',
     })
-    await processStorageScan({ ...deps, mediaProvider: { search } } as unknown as Deps, SECRET, scan.id, () => 20)
+    await processStorageScan(
+      {
+        ...deps,
+        mediaProvider: { search },
+      } as unknown as Deps,
+      SECRET,
+      scan.id,
+      () => 20,
+    )
 
     expect(scanFiles.rows.get('Movies/Zone of Interest.mkv')).toMatchObject({ guessed: true, media })
     expect(scanFiles.rows.get('Movies/Unknown Thing.mkv')).toMatchObject({ guessed: false, media: null })

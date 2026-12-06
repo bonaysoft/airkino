@@ -4,11 +4,11 @@
 
 import { moveEntry } from '@server/domain/collections'
 import { TICKS_PER_SECOND } from '@server/domain/play-state'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, Playlists, PlaylistTitle } from '@shared/types'
 import type { Deps } from './deps'
 import { imageUrl } from './library-titles'
 import type { PlaylistEntryRecord, PlaylistRecord } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 type StoredPlaylist = PlaylistRecord & { entries: PlaylistEntryRecord[] }
 

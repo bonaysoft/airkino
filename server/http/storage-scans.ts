@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import type { StorageScanFileRecord, StorageScanRecord } from '@server/usecases/ports'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from '@server/usecases/scan-matches'
 import { createStorageScan, getStorageScan, listStorageScans } from '@server/usecases/storage-scans'
@@ -7,8 +8,7 @@ import { STORAGE_SCAN_COLLECTION_TYPES, type StorageScan, type StorageScanFile }
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { requireAdminMiddleware } from './middleware'
-import { pageRepresentation, problem, setPageLinks } from './protocol'
+import { pageRepresentation, setPageLinks } from './protocol'
 import { credentialsSecret } from './storages'
 
 const createSchema = z

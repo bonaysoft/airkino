@@ -7,7 +7,8 @@ import type { RecordingCandidate } from '@server/domain/music-match'
 import type { NotificationMessage, NotificationPayload } from '@server/domain/notifications'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { BackgroundTaskRun } from '@shared/background-tasks'
-import type { FulfilmentRules, RejectionSummary } from '@shared/fulfilment-rules'
+import type { RejectionSummary } from '@shared/fulfilment-rules'
+import type { CloudAccount, CloudLicense, CloudLinks, CloudRegistrationKey, CloudService } from '@shared/settings'
 import type {
   AuthorFollowFormat,
   BookAnnotationColor,
@@ -39,7 +40,6 @@ import type {
   IndexerKind,
   IndexerMediaKind,
   IndexerSearchItem,
-  InterfaceLanguage,
   LibraryKind,
   LibraryPageInput,
   LiveEvent,
@@ -62,8 +62,6 @@ import type {
   MediaSourceKind,
   MemberNotificationEvent,
   MetadataAddonId,
-  MetadataLanguage,
-  MetadataPreferences,
   MusicAlbumDetails,
   MusicAlbumOverview,
   MusicAlbumSearchItem,
@@ -93,7 +91,6 @@ import type {
   NotificationEvent,
   NotificationLanguage,
   PersonSearchItem,
-  PlayerPreferences,
   PlaylistTitle,
   ReadingCard,
   RequestDownload,
@@ -114,9 +111,7 @@ import type {
   SubscriptionSubject,
   SubtitleLanguage,
   SubtitleMissingItem,
-  SubtitlePreferences,
   SubtitleSourceId,
-  WeeklyQuotas,
 } from '@shared/types'
 
 /** Parsed connection settings for an external service configured by the user. */
@@ -348,56 +343,6 @@ export interface RequestsRepo {
   countMadeSinceByUser(since: number): Promise<Map<string, number>>
   /** Withdraws the requester's own request while it is in one of `statuses`. */
   withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
-}
-
-export interface FulfilmentRulesRepo {
-  get(): Promise<FulfilmentRules | null>
-  put(rules: FulfilmentRules, now: number): Promise<void>
-}
-
-export interface RequestPolicy {
-  autoApprove: boolean
-  weeklyQuotas: WeeklyQuotas
-}
-
-export interface RequestPoliciesRepo {
-  autoApproves(userId: string): Promise<boolean>
-  set(userId: string, autoApprove: boolean, now: number): Promise<void>
-  /** The member's policy; a member without one needs approval and has no quotas. */
-  get(userId: string): Promise<RequestPolicy>
-  /** Every stored policy, by user id. */
-  list(): Promise<Map<string, RequestPolicy>>
-  update(userId: string, patch: Partial<RequestPolicy>, now: number): Promise<RequestPolicy>
-}
-
-export interface MemberRecord {
-  id: string
-  name: string
-  email: string
-  role: 'admin' | 'user'
-  mustChangePassword: boolean
-  createdAt: number
-  /** The latest browser session or Jellyfin client use. */
-  lastActiveAt: number | null
-}
-
-export type MemberDeviceRecord =
-  | { kind: 'browser'; userAgent: string | null; lastSeenAt: number }
-  | { kind: 'app'; client: string; device: string; lastSeenAt: number }
-
-/** The members of the library: users an administrator has not removed. */
-export interface MembersRepo {
-  list(): Promise<MemberRecord[]>
-  get(userId: string): Promise<MemberRecord | null>
-  setRole(userId: string, role: 'admin' | 'user', now: number): Promise<boolean>
-  /** Stops the member signing in, ends their sessions and stamps the removal; their data stays. */
-  remove(userId: string, now: number): Promise<boolean>
-  /** Deletes the members removed before `before`, with their data; returns how many. */
-  purgeRemoved(before: number): Promise<number>
-  /** Live browser sessions and Jellyfin clients, most recently seen first. */
-  listDevices(userId: string): Promise<MemberDeviceRecord[]>
-  /** Films and episodes the member played since `since`. */
-  countPlayedSince(userId: string, since: number): Promise<number>
 }
 
 export interface DownloadsRepo {
@@ -646,66 +591,6 @@ export interface DownloadersRepo {
 }
 
 /** This instance's registration with the cloud (ADR 0008 Contract 5). */
-export interface InstanceRegistrationRecord {
-  id: string
-  keyThumbprint: string
-  /** The private JWK, encrypted with the connector credentials secret. */
-  privateKeyEncrypted: string
-  /** The cloud's id for the instance; null until it has registered. */
-  instanceId: string | null
-  /** The license the last sync returned; null for an instance without one. */
-  license: CloudLicense | null
-  /** The account the last sync said the instance belongs to; null while unclaimed (ADR 0011). */
-  account: CloudAccount | null
-  /** The cloud services the account may use, as the last sync returned them. */
-  services: CloudService[]
-  /** The cloud's pages for this instance, as the last sync returned them. */
-  links: CloudLinks | null
-  /** Why the cloud last refused the hosted-download attachment; null once it attaches. */
-  hostedRefusal: HostedRefusal | null
-  syncedAt: number | null
-}
-
-export interface InstanceRegistrationsRepo {
-  /** The registration: the oldest live row. */
-  get(): Promise<InstanceRegistrationRecord | null>
-  /** Stores a new key and returns the registration, which is an older one when another was stored meanwhile. */
-  create(input: {
-    id: string
-    keyThumbprint: string
-    privateKeyEncrypted: string
-    now: number
-  }): Promise<InstanceRegistrationRecord>
-  saveRegistration(id: string, instanceId: string, now: number): Promise<void>
-  saveSync(id: string, input: CloudSync & { now: number }): Promise<void>
-  saveHostedRefusal(id: string, refusal: HostedRefusal | null, now: number): Promise<void>
-}
-
-/** The instance-wide settings: the generated instance secret and what Admin › Instance sets. */
-export type InstanceSettingKey =
-  | 'secret'
-  | 'site_origin'
-  | 'mail_from'
-  | 'trakt_client_id'
-  /** Sealed with the connector credentials secret. */
-  | 'trakt_client_secret'
-  | 'music_auto_tagging'
-  | 'stremio_live_stream_limit'
-  | 'downloader_order'
-  | 'pause_limit_minutes'
-  /** Until when (epoch ms) background work leaves AirMeta alone after it said it was busy. */
-  | 'metadata_busy_until'
-
-export interface InstanceSettingsRepo {
-  /** The stored values of these keys; a key without a value is left out. */
-  getMany(keys: InstanceSettingKey[]): Promise<Partial<Record<InstanceSettingKey, string>>>
-  /** Stores the value unless the key has one already, and returns the value the key holds. */
-  getOrInsert(key: InstanceSettingKey, value: string, now: number): Promise<string>
-  set(key: InstanceSettingKey, value: string, now: number): Promise<void>
-  extendMetadataCooldown(until: number, now: number): Promise<void>
-  delete(keys: InstanceSettingKey[]): Promise<void>
-}
-
 /** Hosted-download traffic this instance metered, per UTC month (ADR 0010). */
 export interface HostedUsageRecord {
   period: string
@@ -729,41 +614,6 @@ export interface CloudSync {
   license: CloudLicense | null
 }
 
-/**
- * The cloud's dashboard pages for this instance, named by stable keys: where its account
- * manages instances, where to buy each edition of Airkino for it, and each cloud service's page.
- */
-export interface CloudLinks {
-  manage: string
-  editions: Record<string, string>
-  services: Record<string, string>
-}
-
-/** The cloud account an instance belongs to. */
-export interface CloudAccount {
-  id: string
-  name: string
-}
-
-/** A cloud service the instance's account may use, with its effective limits; a missing limit is unlimited. */
-export interface CloudService {
-  key: string
-  endpoint: string
-  limits: Record<string, number>
-}
-
-/** A license as the cloud's license sync returns it. It names the edition and unlocks features; it no longer grants cloud services. */
-export interface CloudLicense {
-  id: string
-  edition: string
-  status: string
-  entitlements: string[]
-  limits: Record<string, number>
-  refreshAfter?: string
-  /** The cloud's signed statement of the license, for offline feature checks; it authenticates nothing. */
-  certificate?: string
-}
-
 /** What the cloud answers a claim with: the code an account holder approves in the cloud, and where (RFC 8628 style). */
 export interface CloudClaim {
   userCode: string
@@ -773,10 +623,7 @@ export interface CloudClaim {
 }
 
 /** The instance's Ed25519 key as a private JWK, and its RFC 7638 thumbprint. */
-export interface InstanceKey {
-  privateJwk: JsonWebKey
-  thumbprint: string
-}
+export type InstanceKey = CloudRegistrationKey
 
 /**
  * The cloud as Airkino consumes it (ADR 0008, ADR 0011): registration, claims, license sync and
@@ -961,15 +808,10 @@ export interface MetadataAddonRecord {
   updatedAt: string | null
 }
 
-/** The optional metadata providers and the instance's metadata preferences. */
+/** The optional metadata providers an administrator switched on or gave a key. */
 export interface MetadataSettingsRepo {
   listAddons(): Promise<MetadataAddonRecord[]>
   saveAddon(id: MetadataAddonId, input: { enabled: boolean; apiKey: string | null }): Promise<MetadataAddonRecord>
-  getPreferences(): Promise<MetadataPreferences>
-  savePreferences(input: Partial<MetadataPreferences>): Promise<MetadataPreferences>
-  /** A member's own display language; null when they take the instance's. */
-  getMemberLanguage(userId: string): Promise<MetadataLanguage | null>
-  saveMemberLanguage(userId: string, language: MetadataLanguage | null): Promise<void>
 }
 
 /** The fanart.tv lookup: a film by its TMDB id, a series by its TVDB id. */
@@ -2497,23 +2339,6 @@ export interface ImdbTitle {
   year: string | null
 }
 
-export interface StremioTokenRecord {
-  userId: string
-  /** Random id the token is derived from with a server secret; replaced when the token is reset. */
-  tokenId: string
-  tokenHash: string
-  createdAt: number
-}
-
-export interface StremioTokensRepo {
-  get(userId: string): Promise<StremioTokenRecord | null>
-  getByHash(tokenHash: string): Promise<StremioTokenRecord | null>
-  /** Creates the user's token, or replaces it when one exists. */
-  put(record: StremioTokenRecord): Promise<void>
-  /** Creates the user's token unless one exists; returns the stored one. */
-  ensure(record: StremioTokenRecord): Promise<StremioTokenRecord>
-}
-
 /** An album the music index holds, named by MusicBrainz (instance-wide). */
 export interface MusicLibraryAlbumRecord {
   requestedKey?: string | null
@@ -2706,51 +2531,6 @@ export interface IndexedTitle {
 }
 
 /** A person as the built-in Jellyfin server sees them. */
-export interface MediaServerUser {
-  id: string
-  name: string
-  role: 'admin' | 'user'
-}
-
-export interface AppPasswordRecord {
-  id: string
-  userId: string
-  name: string
-  lastUsedAt: number | null
-  createdAt: number
-  updatedAt: number
-}
-
-/** The Jellyfin client a session was opened from, as it describes itself. */
-export interface AppPasswordClient {
-  client: string | null
-  device: string | null
-  deviceId: string | null
-  version: string | null
-}
-
-export interface AppPasswordsRepo {
-  create(record: AppPasswordRecord, secretHash: string): Promise<void>
-  listForUser(userId: string): Promise<AppPasswordRecord[]>
-  /** Revokes a live password and with it every session opened with it. False when there is none. */
-  delete(userId: string, id: string, now: number): Promise<boolean>
-  /** The live password with this secret, and its owner when the owner is not disabled. */
-  findBySecret(secretHash: string): Promise<{ password: AppPasswordRecord; user: MediaServerUser } | null>
-  /** Opens a session for a password and records that the password was used. */
-  createSession(input: {
-    id: string
-    appPasswordId: string
-    tokenHash: string
-    client: AppPasswordClient
-    now: number
-  }): Promise<void>
-  /** The owner of a session that is open, whose password is live and whose owner is not disabled. */
-  findSessionUser(tokenHash: string): Promise<MediaServerUser | null>
-  revokeSession(tokenHash: string, now: number): Promise<void>
-  getUser(userId: string): Promise<MediaServerUser | null>
-  listUsers(): Promise<MediaServerUser[]>
-}
-
 /** A file to add to the Jellyfin libraries. */
 export interface MediaServerFile {
   storageId: string
@@ -3070,28 +2850,7 @@ export interface SubtitlesRepo {
 }
 
 /** A member's account-wide preferences that travel with them across devices. */
-export interface AccountPreferencesRepo {
-  getInterfaceLanguage(userId: string): Promise<InterfaceLanguage | null>
-  setInterfaceLanguage(userId: string, language: InterfaceLanguage | null): Promise<void>
-}
-
-export interface PlayerPreferencesRepo {
-  get(userId: string): Promise<PlayerPreferences | null>
-  set(userId: string, preferences: PlayerPreferences, updatedAt: string): Promise<void>
-}
-
 // ─── Fetched subtitles (Admin › Metadata › Subtitles) ───────────────────────
-
-/** The subtitle preferences as stored, with the translation key still encrypted. */
-export interface SubtitlePreferencesRecord extends Omit<SubtitlePreferences, 'translation'> {
-  translation: {
-    enabled: boolean
-    baseUrl: string | null
-    model: string
-    keyEncrypted: string | null
-    keyHint: string | null
-  }
-}
 
 export interface SubtitleSourceRecord {
   id: SubtitleSourceId
@@ -3148,8 +2907,6 @@ export interface SubtitleCoverageCounts {
 }
 
 export interface SubtitleSettingsRepo {
-  getPreferences(): Promise<SubtitlePreferencesRecord>
-  savePreferences(record: SubtitlePreferencesRecord): Promise<void>
   listSources(): Promise<SubtitleSourceRecord[]>
   saveSource(record: SubtitleSourceRecord): Promise<void>
   setSourceStatus(
@@ -3306,9 +3063,6 @@ export interface NotificationsRepo {
   recordChannelResult(id: string, result: { ok: boolean; error: string | null }, now: number): Promise<void>
   /** Deliveries sent since `since`, by channel id. */
   countSentSince(since: number): Promise<Record<string, number>>
-  /** The matrix cells that were set; a missing cell takes its default. */
-  listRoutes(): Promise<Array<{ event: NotificationEvent; target: string; enabled: boolean }>>
-  setRoute(event: NotificationEvent, target: string, enabled: boolean): Promise<void>
   createDelivery(record: NotificationDeliveryRecord): Promise<void>
   /** A delivery with this group key still waiting to go to this channel. */
   findWaitingGroup(channelId: string, groupKey: string): Promise<NotificationDeliveryRecord | null>
@@ -3337,12 +3091,6 @@ export interface NotifierGateway {
     message: NotificationMessage,
     envelope: { id: string; event: NotificationEvent | 'test'; payload: NotificationPayload; sentAt: number },
   ): Promise<void>
-}
-
-/** Encrypts credentials at rest (with the connector credentials secret) and decrypts them to use. */
-export interface SecretSealer {
-  seal(value: unknown): Promise<string>
-  open(envelope: string): Promise<unknown>
 }
 
 /** Sends a delivery in the background, after `delaySeconds`. */

@@ -1,30 +1,9 @@
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it } from 'vitest'
 import { holdMetadataCooldown, metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
-import type { InstanceSettingsRepo } from './ports'
-import { MetadataBusyError } from './resource-errors'
 
-function settings(): { instanceSettingsRepo: InstanceSettingsRepo } {
-  const values = new Map<string, string>()
-  return {
-    instanceSettingsRepo: {
-      getMany: async (keys) =>
-        Object.fromEntries(keys.flatMap((key) => (values.has(key) ? [[key, values.get(key) as string]] : []))),
-      async getOrInsert(key, value) {
-        if (!values.has(key)) values.set(key, value)
-        return values.get(key) as string
-      },
-      async set(key, value) {
-        values.set(key, value)
-      },
-      async extendMetadataCooldown(until) {
-        if (until > Number(values.get('metadata_busy_until') ?? 0)) values.set('metadata_busy_until', String(until))
-      },
-      async delete(keys) {
-        for (const key of keys) values.delete(key)
-      },
-    },
-  }
-}
+const settings = () => ({ siteSettings: createMemorySiteSettings() })
 
 describe("AirMeta's shared cooldown [spec: admin/background-yields-when-busy]", () => {
   it('holds until Retry-After has passed, is never shortened, and ends by itself', async () => {

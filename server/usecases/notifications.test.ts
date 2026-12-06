@@ -1,5 +1,6 @@
 import { NEW_EPISODE_WINDOW_MS } from '@server/domain/notifications'
-import type { MemberNotificationEvent, NotificationEvent } from '@shared/types'
+import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import type { MemberNotificationEvent } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -28,17 +29,10 @@ import {
 } from './notifications'
 import type { NotificationChannelRecord, NotificationDeliveryRecord, NotificationsRepo, RequestRecord } from './ports'
 import { settleRequestForDownload } from './requests'
-
-/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
-const PRO_LICENCE = {
-  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
-}
-
-import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
+import { proSiteSettings } from './testing/site-settings'
 
 class MemoryNotifications implements NotificationsRepo {
   channels = new Map<string, NotificationChannelRecord>()
-  routes = new Map<string, { event: NotificationEvent; target: string; enabled: boolean }>()
   deliveries = new Map<string, NotificationDeliveryRecord>()
   health = new Map<string, { failures: number; alerted: boolean }>()
 
@@ -56,7 +50,6 @@ class MemoryNotifications implements NotificationsRepo {
   }
   async deleteChannel(id: string) {
     this.channels.delete(id)
-    for (const [key, route] of this.routes) if (route.target === id) this.routes.delete(key)
   }
   async recordChannelResult(id: string, result: { ok: boolean; error: string | null }, now: number) {
     const channel = this.channels.get(id)
@@ -70,12 +63,6 @@ class MemoryNotifications implements NotificationsRepo {
       }
     }
     return counts
-  }
-  async listRoutes() {
-    return [...this.routes.values()]
-  }
-  async setRoute(event: NotificationEvent, target: string, enabled: boolean) {
-    this.routes.set(`${event}|${target}`, { event, target, enabled })
   }
   async createDelivery(record: NotificationDeliveryRecord) {
     this.deliveries.set(record.id, { ...record })
@@ -224,7 +211,7 @@ function setup(options: Setup = {}) {
         return options.completes ?? []
       },
     },
-    ...PRO_LICENCE,
+    siteSettings: proSiteSettings(),
   } as unknown as Deps
   return { deps, repo, sent, enqueued }
 }
@@ -287,7 +274,7 @@ describe('Admin › Notifications', () => {
       config: { topic: 't', token: 'tk_1234567890' },
       language: 'en',
     })
-    const bare = { ...deps, secretSealer: undefined } as Deps
+    const bare = { ...deps, secretSealer: undefined } as unknown as Deps
     await expect(
       createNotificationChannel(bare, {
         kind: 'discord',

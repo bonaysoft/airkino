@@ -1,5 +1,6 @@
 import { fetchMetadata, type MetadataDestination } from '@server/adapters/gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
+import { ResourceUpstreamError } from '@server/kernel/errors'
 import type {
   AddonTarget,
   BangumiSubject,
@@ -7,7 +8,6 @@ import type {
   FanartTitle,
   MetadataAddonsProvider,
 } from '@server/usecases/ports'
-import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type { MediaExternalRating } from '@shared/types'
 
 // Bangumi asks every client to name itself.

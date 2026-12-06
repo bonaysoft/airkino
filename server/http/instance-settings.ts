@@ -1,20 +1,18 @@
 import { zValidator } from '@hono/zod-validator'
 import type { RuntimeSettings } from '@server/env'
-import { orderedDownloaders } from '@server/usecases/download-routing'
+import { problem, requireAdminMiddleware, requireMergePatch } from '@server/kernel/http'
 import {
   InvalidInstanceSettingError,
-  MAX_PAUSE_LIMIT_MINUTES,
-  MAX_STREMIO_LIVE_STREAM_LIMIT,
   readSettings,
   SiteOriginFromEnvironmentError,
   updateInstanceSettings,
-} from '@server/usecases/instance-settings'
-import type { InstanceSettings } from '@shared/types'
+} from '@server/modules/platform'
+import { orderedDownloaders } from '@server/usecases/download-routing'
+import type { InstanceSettings } from '@shared/platform'
+import { MAX_PAUSE_LIMIT_MINUTES, MAX_STREMIO_LIVE_STREAM_LIMIT } from '@shared/settings'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { requireAdminMiddleware } from './middleware'
-import { problem, requireMergePatch } from './protocol'
 
 const patchSchema = z
   .object({
@@ -47,12 +45,7 @@ export function registerInstanceSettingsRoutes(routes: Hono<AppEnv>) {
     if (unsupported) return unsupported
     const deps = c.get('deps')
     try {
-      await updateInstanceSettings(
-        deps,
-        { connectorCredentialsSecret: c.env.connectorCredentialsSecret, siteOriginSource: c.env.siteOriginSource },
-        c.req.valid('json'),
-        Date.now(),
-      )
+      await updateInstanceSettings(deps, { siteOriginSource: c.env.siteOriginSource }, c.req.valid('json'), Date.now())
     } catch (error) {
       if (error instanceof SiteOriginFromEnvironmentError) {
         return problem(c, 409, 'site-origin-from-environment', 'PUBLIC_APP_ORIGIN sets the site origin', error.message)
@@ -62,7 +55,7 @@ export function registerInstanceSettingsRoutes(routes: Hono<AppEnv>) {
       }
       throw error
     }
-    const saved = await readSettings(deps, c.env.connectorCredentialsSecret)
+    const saved = await readSettings(deps)
     const origin = c.env.siteOriginSource === 'environment' ? c.env.PUBLIC_APP_ORIGIN : saved.siteOrigin
     c.header('Cache-Control', 'private, no-store')
     return c.json(await view(c, origin, saved.settings))

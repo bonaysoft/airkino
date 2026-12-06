@@ -15,12 +15,8 @@ import {
   storageEtag,
   updateStorage,
 } from './storages'
+import { proSiteSettings } from './testing/site-settings'
 import { completeZpanAuthorization, startZpanAuthorization, ZpanAuthorizationError } from './zpan-authorization'
-
-/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
-const PRO_LICENCE = {
-  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
-}
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 const REDIRECT_URI = 'https://airkino.test/api/storages/zpan/callback'
@@ -165,7 +161,7 @@ function createInMemoryDeps() {
       },
     },
     zpanOAuth: fakeZpanOAuth(),
-    ...PRO_LICENCE,
+    siteSettings: proSiteSettings(),
   } as unknown as Deps
   return { deps, store, probe }
 }

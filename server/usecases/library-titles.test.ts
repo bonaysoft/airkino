@@ -1,3 +1,5 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it } from 'vitest'
 import type { Deps } from './deps'
 import { listLibraryTitles } from './library-titles'
@@ -23,7 +25,11 @@ function catalog(name: string, genres: string[], extra: Partial<NonNullable<Inde
 }
 
 function deps(titles: IndexedTitle[]): Deps {
-  return { mediaFilesRepo: { listTitles: async () => titles } } as unknown as Deps
+  return {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
+    mediaFilesRepo: { listTitles: async () => titles },
+  } as unknown as Deps
 }
 
 describe('library titles', () => {

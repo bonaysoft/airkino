@@ -1,4 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { problem, requireMergePatch } from '@server/kernel/http'
 import {
   createBookAnnotation,
   deleteBookAnnotation,
@@ -15,7 +17,6 @@ import {
 } from '@server/usecases/book-files'
 import { listHeldBooksByAuthor, listOpenBookRequests } from '@server/usecases/held-books-by-author'
 import { BookProviderError } from '@server/usecases/ports'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { toSubscription } from '@server/usecases/subscriptions'
 import { bookAuthorKey } from '@shared/book-address'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
@@ -23,7 +24,6 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError } from './download-streams'
-import { problem, requireMergePatch } from './protocol'
 import { requestRepresentation } from './requests'
 
 const bookKeyParamsSchema = z.object({

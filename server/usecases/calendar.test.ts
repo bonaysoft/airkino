@@ -1,11 +1,13 @@
 import type { MediaSchedule } from '@server/domain/calendar'
+import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { CalendarRange, MediaKind, MediaSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listCalendarEntries } from './calendar'
 import { calendarScheduleKey, warmCalendarSchedules, warmCalendarTitle } from './calendar-schedules'
 import type { Deps } from './deps'
 import type { CalendarScheduleRecord, DispatchLaneRecord, LibraryRecord, MediaFileRecord } from './ports'
-import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const december = { from: '2026-12-01', to: '2026-12-31' }
@@ -172,7 +174,10 @@ describe('calendar entries', () => {
 
     lookups.length = 0
     const unlisted = await listCalendarEntries(
-      { ...withTvmaze, metadataCloud: { ...deps.metadataCloud, providers: async () => ['tmdb'] } } as never as Deps,
+      {
+        ...withTvmaze,
+        metadataCloud: { ...deps.metadataCloud, providers: async () => ['tmdb'] },
+      } as never as Deps,
       'user-1',
       december,
     )
@@ -357,7 +362,7 @@ describe('calendar entries', () => {
     const withBatch = {
       ...withTvmaze,
       // AirMeta is not cooling down.
-      instanceSettingsRepo: { getMany: async () => ({}) },
+      siteSettings: createMemorySiteSettings(),
       mediaProvider: {
         ...deps.mediaProvider,
         schedules: async () => {
@@ -383,12 +388,7 @@ describe('calendar entries', () => {
   })
 
   it('leaves AirMeta alone while it is busy, and shows schedules without air times then [spec: admin/background-yields-when-busy]', async () => {
-    const stored = new Map<string, string>()
-    const instanceSettingsRepo = {
-      getMany: async (keys: string[]) =>
-        Object.fromEntries(keys.flatMap((key) => (stored.has(key) ? [[key, stored.get(key)]] : []))),
-      extendMetadataCooldown: async (until: number) => void stored.set('metadata_busy_until', String(until)),
-    }
+    const siteSettings = createMemorySiteSettings()
     const { deps } = depsWith([record('tmdb:tv:1', 'tv', 1)], {
       'tv:1': schedule({
         title: 'Busy',
@@ -401,7 +401,7 @@ describe('calendar entries', () => {
     })
     const busy = {
       ...deps,
-      instanceSettingsRepo,
+      siteSettings,
       metadataCloud: {
         baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
         providers: async () => ['tmdb', 'tvmaze'],
@@ -413,12 +413,15 @@ describe('calendar entries', () => {
     expect(entries).toMatchObject([{ id: 'tmdb:tv:1:s1e1' }])
     expect(entries[0]).not.toHaveProperty('airTime', expect.any(String))
     expect(airTimes).toHaveBeenCalledOnce()
-    expect(Number(stored.get('metadata_busy_until'))).toBeGreaterThan(Date.now())
+    expect(await siteSettings.get('metadata_busy_until')).toBeGreaterThan(Date.now())
 
     // A title saved now is warmed by a later pass, not while AirMeta cools down.
     const schedules = vi.fn()
     await warmCalendarTitle(
-      { ...busy, mediaProvider: { ...deps.mediaProvider, schedules } } as never as Deps,
+      {
+        ...busy,
+        mediaProvider: { ...deps.mediaProvider, schedules },
+      } as never as Deps,
       'user-1',
       {
         mediaKey: 'tmdb:movie:2',
@@ -429,17 +432,20 @@ describe('calendar entries', () => {
     expect(schedules).not.toHaveBeenCalled()
 
     // A warm that AirMeta refuses holds the cooldown rather than reporting a cache failure.
-    stored.clear()
+    await siteSettings.delete(['metadata_busy_until'], Date.now())
     const refused = vi.fn(async () => {
       throw new MetadataBusyError(90)
     })
     await warmCalendarTitle(
-      { ...busy, mediaProvider: { ...deps.mediaProvider, schedules: refused } } as never as Deps,
+      {
+        ...busy,
+        mediaProvider: { ...deps.mediaProvider, schedules: refused },
+      } as never as Deps,
       'user-1',
       { mediaKey: 'tmdb:movie:2', kind: 'movie', tmdbId: 2 },
     )
     expect(refused).toHaveBeenCalledOnce()
-    expect(Number(stored.get('metadata_busy_until'))).toBeGreaterThan(Date.now() + 80_000)
+    expect(await siteSettings.get('metadata_busy_until')).toBeGreaterThan(Date.now() + 80_000)
   })
 
   it('serves cached titles immediately and defers missing titles and legacy air-time fills when defer is provided', async () => {
@@ -674,7 +680,7 @@ describe('calendar entries', () => {
     expect(calls.filter((call) => 'kind' in (call as object))).toHaveLength(0)
 
     // While AC1 cooldown holds, neither the view refresher nor warmCalendarSchedules calls AirMeta.
-    settings.set('metadata_busy_until', String(now + 60_000))
+    await settings.set('metadata_busy_until', now + 60_000, now)
     const decWhileBusy = await listCalendarEntries(deps, 'user-1', december, (work) => deferred.push(work), now)
     expect(decWhileBusy).toMatchObject([{ id: 'tmdb:tv:1:s2e1', date: '2026-12-05' }])
     expect(deferred).toHaveLength(0)
@@ -744,10 +750,11 @@ function depsWith(
 ) {
   const calls: unknown[] = []
   const cache = new Map<string, CalendarScheduleRecord>()
-  const settings = new Map<string, string>()
+  const settings = createMemorySiteSettings()
   const lanes = new Map<string, DispatchLaneRecord>()
   const titleSummariesRepo = memoryTitleSummaries()
   const deps = {
+    userSettings: createMemoryUserSettings(),
     calendarSchedulesRepo: {
       list: async (keys: string[]) => [...cache.values()].filter((record) => keys.includes(record.key)),
       save: async (records: CalendarScheduleRecord[]) => {
@@ -762,14 +769,7 @@ function depsWith(
       },
     },
     titleSummariesRepo,
-    instanceSettingsRepo: {
-      getMany: async (keys: string[]) =>
-        Object.fromEntries(keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key)]] : []))),
-      extendMetadataCooldown: async (until: number) => {
-        const current = Number(settings.get('metadata_busy_until') ?? 0)
-        if (until > current) settings.set('metadata_busy_until', String(until))
-      },
-    },
+    siteSettings: settings,
     dispatchLanesRepo: {
       acquire: async (key: string, owner: string, acquiredAt: string, leaseExpiresAt: string) => {
         const current = lanes.get(key)

@@ -1,6 +1,14 @@
 import { type ArchiveSubject, type DownloadedFile, planArchive } from '@server/domain/archive-layout'
 import type { ArchivedFile } from '@server/domain/media-file'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import {
+  IdempotencyConflictError,
+  NoArchivableFilesError,
+  ResourceConflictError,
+  ResourceNotFoundError,
+  ResourceUnavailableError,
+} from '@server/kernel/errors'
+import { hashSecret } from '@server/modules/identity'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import { getAirkinoDownloadResourceDirectory, parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
@@ -8,7 +16,6 @@ import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from
 import { bookArchiveFolder, downloadBookFormat, isBookKey } from './book-files'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
-import { hashSecret } from './identity'
 import { getMediaDetails } from './media'
 import { indexCompletedUpload } from './media-files'
 import { albumArchiveFolder, isAlbumKey, musicTrackAlbumKey } from './music-files'
@@ -21,13 +28,6 @@ import {
 } from './ports'
 import { scheduleUpgradeSearch } from './request-fulfilment'
 import { settleRequestForDownload } from './requests'
-import {
-  IdempotencyConflictError,
-  NoArchivableFilesError,
-  ResourceConflictError,
-  ResourceNotFoundError,
-  ResourceUnavailableError,
-} from './resource-errors'
 import { resolveStorageConfig } from './storages'
 
 const DEFAULT_PART_SIZE_BYTES = 8 * 1024 * 1024

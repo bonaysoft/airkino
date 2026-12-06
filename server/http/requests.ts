@@ -1,4 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { problem } from '@server/kernel/http'
 import { cancelDownload } from '@server/usecases/downloads'
 import {
   BookProviderError,
@@ -33,13 +35,12 @@ import {
   requestStage,
   withdrawRequest,
 } from '@server/usecases/requests'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
 import { BOOK_FORMATS, REQUEST_STATUSES, type RequestQuotaProblem } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { pageRepresentation, problem, setPageLinks } from './protocol'
+import { pageRepresentation, setPageLinks } from './protocol'
 
 const requestParamsSchema = z.object({ requestId: z.string().uuid() })
 const listQuerySchema = z
@@ -165,7 +166,7 @@ export function registerRequestRoutes(routes: Hono<AppEnv>) {
     try {
       const deps = c.get('deps')
       await cancelRequest(deps, actor(c), c.req.valid('param').requestId, (ownerId, downloadId) =>
-        cancelDownload(deps, c.env, ownerId, downloadId),
+        cancelDownload(deps, ownerId, downloadId),
       )
       return c.body(null, 204)
     } catch (error) {

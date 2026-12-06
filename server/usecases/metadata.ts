@@ -1,3 +1,4 @@
+import { MetadataBusyError, ResourceConflictError } from '@server/kernel/errors'
 import {
   AIRING_SERIES_STATUSES,
   METADATA_ADDON_IDS,
@@ -8,7 +9,6 @@ import {
   type MetadataAddonId,
   type MetadataAddonPatch,
   type MetadataPreferences,
-  type MetadataPreferencesPatch,
   type MetadataRefreshInterval,
   type MetadataSample,
   type MetadataSampleProvider,
@@ -35,7 +35,6 @@ import {
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { readMusicChart } from './music-charts'
 import type { AddonTarget, MediaDetailsCoreFacts, SourceTarget } from './ports'
-import { MetadataBusyError, ResourceConflictError } from './resource-errors'
 
 // What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
 // Potter and the Philosopher's Stone, and Frieren.
@@ -94,16 +93,29 @@ export async function fanartTarget(deps: Deps): Promise<AddonTarget | null> {
   return (await enabledAddons(deps)).targets.fanart ?? null
 }
 
-export function getMetadataPreferences(deps: Deps): Promise<MetadataPreferences> {
-  return deps.metadataSettingsRepo.getPreferences()
+const DEFAULT_METADATA_PREFERENCES: MetadataPreferences = {
+  language: null,
+  localizedArtwork: true,
+  refreshInterval: 'weekly',
+  lastRefreshedAt: null,
+  refreshRequestedAt: null,
 }
 
-export function updateMetadataPreferences(deps: Deps, patch: MetadataPreferencesPatch): Promise<MetadataPreferences> {
-  return deps.metadataSettingsRepo.savePreferences(patch)
+export async function getMetadataPreferences(deps: Deps): Promise<MetadataPreferences> {
+  return (await deps.siteSettings.get('metadata_preferences')) ?? { ...DEFAULT_METADATA_PREFERENCES }
+}
+
+export async function updateMetadataPreferences(
+  deps: Deps,
+  patch: Partial<MetadataPreferences>,
+): Promise<MetadataPreferences> {
+  const next = { ...(await getMetadataPreferences(deps)), ...patch }
+  await deps.siteSettings.set('metadata_preferences', next, Date.now())
+  return next
 }
 
 export async function getMemberMetadataPreferences(deps: Deps, userId: string): Promise<MemberMetadataPreferences> {
-  return { language: await deps.metadataSettingsRepo.getMemberLanguage(userId) }
+  return { language: await deps.userSettings.get(userId, 'metadata_language') }
 }
 
 /** A member's own display language; null goes back to the instance's default. */
@@ -112,15 +124,15 @@ export async function setMemberMetadataPreferences(
   userId: string,
   preferences: MemberMetadataPreferences,
 ): Promise<MemberMetadataPreferences> {
-  await deps.metadataSettingsRepo.saveMemberLanguage(userId, preferences.language)
+  await deps.userSettings.set(userId, 'metadata_language', preferences.language, Date.now())
   return preferences
 }
 
 /** Asks for every library item to be re-read now; the scheduled passes work through them. */
 export async function requestMetadataRefresh(deps: Deps, credentialsSecret: string): Promise<MetadataPreferences> {
-  await deps.metadataSettingsRepo.savePreferences({ refreshRequestedAt: new Date().toISOString() })
+  await updateMetadataPreferences(deps, { refreshRequestedAt: new Date().toISOString() })
   await refreshLibraryMetadata(deps, credentialsSecret)
-  return deps.metadataSettingsRepo.getPreferences()
+  return getMetadataPreferences(deps)
 }
 
 /**
@@ -134,7 +146,7 @@ export async function refreshLibraryMetadata(
   credentialsSecret: string,
   now = new Date(),
 ): Promise<{ refreshed: number; failed: number }> {
-  const preferences = await deps.metadataSettingsRepo.getPreferences()
+  const preferences = await getMetadataPreferences(deps)
   const requested = preferences.refreshRequestedAt
   const notBefore = (interval: MetadataRefreshInterval) => {
     const byInterval = new Date(now.getTime() - REFRESH_INTERVAL_MS[interval]).toISOString()
@@ -167,7 +179,7 @@ export async function refreshLibraryMetadata(
     }
   }
   if (records.length < REFRESH_BATCH_LIMIT && failed === 0) {
-    await deps.metadataSettingsRepo.savePreferences({ lastRefreshedAt: now.toISOString() })
+    await updateMetadataPreferences(deps, { lastRefreshedAt: now.toISOString() })
   }
   await warmCalendarSchedules(deps, now)
   return { refreshed, failed }
@@ -427,7 +439,7 @@ async function fanartLogo(deps: Deps, target: AddonTarget, facts: EnrichmentFact
         ? ({ kind: 'tv', tvdbId: facts.ids.tvdb } as const)
         : null
   if (!title) return null
-  const tracksCooldown = !target.apiKey && Boolean(deps.instanceSettingsRepo)
+  const tracksCooldown = !target.apiKey
   try {
     if (tracksCooldown && (await metadataCooldownUntil(deps, Date.now())) !== null) return null
     return await deps.metadataAddons.fanartLogo(target, title, artworkLanguage(source))

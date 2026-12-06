@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
-import { createInstanceSettingsRepo } from '@server/adapters/repos/instance-settings'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'
+import { createSiteSettings, createSiteSettingsRepo, plainSealer } from '@server/modules/platform'
 import { holdMetadataCooldown, metadataCooldownUntil } from '@server/usecases/metadata-cooldown'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
@@ -49,7 +49,7 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     const response = await request('/api/catalog/books/openlibrary%3Awork%3AOL45804W', cookie)
     expect(response.status).toBe(502)
     expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/upstream-unavailable' })
-    expect(await env.DB.prepare("SELECT 1 FROM instance_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
+    expect(await env.DB.prepare("SELECT 1 FROM site_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
   })
 
   it('reports a personal OMDb quota error without starting an AirMeta cooldown', async () => {
@@ -74,11 +74,11 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     const response = await request('/api/metadata/samples/omdb', cookie)
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ ok: false, provider: 'omdb', message: 'OMDb request failed: 429' })
-    expect(await env.DB.prepare("SELECT 1 FROM instance_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
+    expect(await env.DB.prepare("SELECT 1 FROM site_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
   })
 
   it('never shortens the cooldown in D1 [spec: admin/background-yields-when-busy]', async () => {
-    const deps = { instanceSettingsRepo: createInstanceSettingsRepo(createDb(env)) }
+    const deps = { siteSettings: createSiteSettings(createSiteSettingsRepo(createDb(env)), plainSealer) }
     const now = 1_000_000
     await Promise.all([holdMetadataCooldown(deps, 120, now), holdMetadataCooldown(deps, 30, now)])
     await holdMetadataCooldown(deps, 10, now + 60_000)
@@ -123,7 +123,7 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     expect(response.status).toBe(503)
     expect(response.headers.get('Retry-After')).toBe('35')
     expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
-    const deps = { instanceSettingsRepo: createInstanceSettingsRepo(createDb(env)) }
+    const deps = { siteSettings: createSiteSettings(createSiteSettingsRepo(createDb(env)), plainSealer) }
     expect(await metadataCooldownUntil(deps, Date.now())).toBeGreaterThan(Date.now())
   })
 
@@ -158,7 +158,7 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     })
     expect(reads).toEqual(['/v1/tmdb/movie/603'])
     // Background work leaves AirMeta alone until then.
-    const until = await env.DB.prepare(`SELECT value FROM instance_settings WHERE key = 'metadata_busy_until'`).first<{
+    const until = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = 'metadata_busy_until'`).first<{
       value: string
     }>()
     expect(Number(until?.value)).toBeGreaterThan(Date.now() + 890_000)

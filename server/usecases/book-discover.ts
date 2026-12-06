@@ -1,8 +1,8 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import { BOOK_DISCOVER_SUBJECTS, type BookDiscover } from '@shared/types'
 import { listLibraryBooks } from './book-files'
 import { discoverBooks, readDoubanBookChart } from './books'
 import type { Deps } from './deps'
-import { MetadataBusyError } from './resource-errors'
 
 export async function getBookDiscover(deps: Deps, userId: string): Promise<BookDiscover> {
   const paging = { page: 1, pageSize: 24 }

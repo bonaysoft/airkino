@@ -8,11 +8,11 @@ import {
   validateConnectorCredentialsSecret,
 } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { ConnectorAuthChallenge, TraktDeviceLogin } from '@shared/types'
 import { connectorPolicy, enqueueConnectorSync, toConnectorSummary } from './connectors'
 import type { Deps } from './deps'
 import type { ConnectorLoginAttemptRecord } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 import { requireTrakt } from './trakt'
 
 type DeviceChallenge = Extract<ConnectorAuthChallenge, { type: 'device' }>

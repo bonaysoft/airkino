@@ -1391,33 +1391,6 @@ export interface MetadataSourceRuntimeConfig {
   configured: boolean
 }
 
-/** Admin › Instance: settings an administrator keeps for the whole instance. */
-export interface InstanceSettings {
-  /** The origin people reach the instance at; `environment` when PUBLIC_APP_ORIGIN fixes it. */
-  site: { origin: string | null; source: 'environment' | 'setting' | null }
-  /** `available` when the Email Service binding is attached; mail goes out once `from` is set. */
-  mail: { available: boolean; from: string | null }
-  /** The instance's Trakt app; the client secret is never returned. */
-  trakt: { clientId: string | null; configured: boolean }
-  musicAutoTagging: boolean
-  stremioLiveStreamLimit: number
-  /** The enabled downloaders, first choice first, that automatic downloads go to (ADR 0014). */
-  downloaderOrder: string[]
-  /** Minutes a download may stay paused before it is canceled. */
-  pauseLimitMinutes: number
-}
-
-/** A merge patch for Admin › Instance: a field left out is kept, null clears it. */
-export interface InstanceSettingsPatch {
-  siteOrigin?: string
-  mailFrom?: string | null
-  trakt?: { clientId: string; clientSecret?: string } | null
-  musicAutoTagging?: boolean
-  stremioLiveStreamLimit?: number
-  downloaderOrder?: string[]
-  pauseLimitMinutes?: number
-}
-
 export interface AppRuntimeConfig {
   tmdb: TmdbRuntimeConfig
   musicbrainz: MetadataSourceRuntimeConfig
@@ -1498,15 +1471,6 @@ export type MetadataSample =
   | { ok: false; pending?: true; provider: MetadataSampleProvider; message: string; latencyMs: number }
 
 /** The language metadata is shown in: a TMDB language, or each title's original language. */
-/** The languages Airkino's interface is written in. */
-export const INTERFACE_LANGUAGES = ['zh-CN', 'en-US'] as const
-export type InterfaceLanguage = (typeof INTERFACE_LANGUAGES)[number]
-
-/** The interface language a member chose for their account; null follows the browser. */
-export interface InterfaceLanguagePreference {
-  language: InterfaceLanguage | null
-}
-
 export const METADATA_LANGUAGES = ['zh-CN', 'en-US', 'original'] as const
 export type MetadataLanguage = (typeof METADATA_LANGUAGES)[number]
 
@@ -2373,20 +2337,6 @@ export interface SeasonAvailability {
   downloads: AvailabilityDownload[]
   /** The asker's latest request for this season. */
   request: AvailabilityRequest | null
-}
-
-/** A password a person creates to sign in to the built-in Jellyfin server from a Jellyfin client. */
-export interface AppPassword {
-  id: string
-  name: string
-  /** When a client last signed in with it; null when none has yet. */
-  lastUsedAt: string | null
-  createdAt: string
-}
-
-/** An app password as it is created: the only time its secret is returned. */
-export interface CreatedAppPassword extends AppPassword {
-  password: string
 }
 
 /** Which kind of media a storage scan expects to find in the scanned folder. */

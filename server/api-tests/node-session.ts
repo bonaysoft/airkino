@@ -1,4 +1,4 @@
-import { hashSecret } from '@server/usecases/identity'
+import { hashSecret } from '@server/modules/identity'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { expect } from 'vitest'
 

@@ -1,4 +1,5 @@
-import type { SecretSealer, StoredFileAccess, StoredFileAccessCache } from '@server/usecases/ports'
+import type { SecretSealer } from '@server/modules/platform'
+import type { StoredFileAccess, StoredFileAccessCache } from '@server/usecases/ports'
 
 /** The made-up origin the Cache API keys entries under; it is never fetched. */
 const CACHE_KEY_ORIGIN = 'https://stored-file-access.airkino.internal'

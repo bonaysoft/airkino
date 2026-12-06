@@ -1,5 +1,6 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import { describe, expect, it, vi } from 'vitest'
 import {
   ConnectorPolicyUnsupportedError,
@@ -17,7 +18,6 @@ import type {
   TraktGateway,
   TraktLibrary,
 } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 import { TraktNotConfiguredError } from './trakt'
 import { checkTraktLogin, startTraktLogin } from './trakt-login'
 

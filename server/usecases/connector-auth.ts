@@ -4,6 +4,8 @@ import {
   validateConnectorCredentialsSecret,
 } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { hashSecret } from '@server/modules/identity'
 import type {
   ConnectorLoginAttempt,
   ConnectorProviderSummary,
@@ -11,7 +13,6 @@ import type {
   MusicSourceSummary,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { hashSecret } from './identity'
 import { getMusicPlatform, musicPlatformCanDownload, musicPlatformConnectorDefinition } from './music-platforms'
 import { saveSignedInMusicSource, toMusicSourceSummary } from './music-sources'
 import type {
@@ -21,7 +22,6 @@ import type {
   ConnectorLoginAttemptRecord,
   MusicPlatform,
 } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 // Signing a music service's account in. Only the administrator signs one in, as the instance's
 // music source; a member links a public profile instead (see music-profiles.ts).

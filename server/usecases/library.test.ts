@@ -1,3 +1,5 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { deleteLibraryState, listLibrary, saveLibraryState, setWatchedState } from './library'
@@ -32,11 +34,12 @@ describe('library pages', () => {
       updatedAt: '2026-12-01T00:00:00.000Z',
     }
     const deps = {
+      userSettings: createMemoryUserSettings(),
       mediaSourcesRepo: { findEnabled },
       metadataCloud: { baseUrl: () => 'https://metadata.airkino.test/v1/tmdb', providers: async () => ['tmdb'] },
       libraryRepo: { listPage: async () => ({ rows: [mark], total: 1 }) },
       playStateRepo: { listTitleMarks: async () => [] },
-      instanceSettingsRepo: { getMany: async () => ({}) },
+      siteSettings: createMemorySiteSettings(),
       titleSummariesRepo: memoryTitleSummaries(),
       mediaProvider: { summary },
     } as unknown as Deps
@@ -118,6 +121,8 @@ function emptyDeps(): Deps {
 function createInsertOnlyLibraryDeps(): Deps & { inserted: LibraryRecord[] } {
   const inserted: LibraryRecord[] = []
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     inserted,
     libraryRepo: {
       get: async () => null,
@@ -134,6 +139,8 @@ function createInsertOnlyLibraryDeps(): Deps & { inserted: LibraryRecord[] } {
 function createDeleteOnlyLibraryDeps(): Deps & { deletedKeys: string[] } {
   const deletedKeys: string[] = []
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     deletedKeys,
     libraryRepo: {
       get: async () => null,

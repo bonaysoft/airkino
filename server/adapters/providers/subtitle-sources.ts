@@ -7,6 +7,7 @@
 // zimuku (字幕库) has no API and puts its search behind a captcha, so it is not one of them.
 
 import { subtitleFormatOf, subtitleLanguageOf } from '@server/domain/subtitle-search'
+import { ResourceUpstreamError } from '@server/kernel/errors'
 import {
   type SubtitleCandidate,
   type SubtitleProvider,
@@ -14,7 +15,6 @@ import {
   SubtitleQuotaError,
   type SubtitleSourceCredentials,
 } from '@server/usecases/ports'
-import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 import type { SubtitleLanguage, SubtitleSourceId } from '@shared/types'
 
 const ASSRT_BASE = 'https://api.assrt.net/v1'

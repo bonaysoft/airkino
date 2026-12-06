@@ -1,3 +1,5 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaKind, MediaSearchItem } from '@shared/types'
 import { describe, expect, it } from 'vitest'
 import type { Deps } from './deps'
@@ -21,6 +23,8 @@ function item(id: number, backdropUrl: string | null): MediaSearchItem {
 function depsWith(trending: () => Promise<MediaSearchItem[]>, logos: Record<number, string | null | Error>) {
   const calls: unknown[] = []
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://cloud.airkino.test/tmdb/3', providers: async () => ['tmdb'] },
     mediaProvider: {

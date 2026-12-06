@@ -6,14 +6,22 @@ Cloudflare Workers (serving the React SPA as static assets) + D1.
 ## Architecture (clean architecture; the `hono-cf-clean-arch` skill is the full spec)
 
 The server is layered; dependencies point inward and are enforced by
-`.dependency-cruiser.cjs` (`pnpm lint:arch`):
+`.dependency-cruiser.cjs` (`pnpm lint:arch`). It is being cut into modules
+([ADR 0024](docs/adr/0024-one-catalog-and-modules.md)); the layers below hold what has not
+moved yet:
 
 - `server/domain/` — pure business rules, zero outward imports.
 - `server/usecases/` — application operations over `ports.ts`; takes `deps` first.
-- `server/adapters/` — port implementations: `repos/` (the only place drizzle/the
-  schema are touched), `providers/` + `gateways/` (the only place `fetch` is called).
+- `server/adapters/` — port implementations: `repos/` (with a module's `repos/`, the only
+  place drizzle/the schema are touched), `providers/` + `gateways/` (the only place `fetch` is called).
 - `server/http/` — Hono routes (split by resource), zod validation, error mapping.
-- `server/composition.ts` — `createDeps(env)`, the only place adapters are constructed.
+- `server/modules/<module>/` — one module of ADR 0024, with its own `domain/`, `usecases/`,
+  `ports.ts`, `repos/` and `http/`. Everything outside it, another module included, imports
+  only its `index.ts`, and a module imports only the modules before it in `MODULES`
+  (`.dependency-cruiser.cjs`). `platform` holds the site's settings and `identity` accounts,
+  members, app passwords and each member's settings.
+- `server/kernel/` — errors and HTTP helpers every module and layer stands on.
+- `server/composition.ts` — `createDeps(env)`, the only place adapters and modules are constructed.
 - `server/worker.ts` — the Workers entry (fetch + scheduled).
 - `shared/` — the API contract (DTOs + pure helpers), imported by both halves.
 - `src/` — the React SPA; not governed by the server layers (see the skill's
@@ -87,4 +95,9 @@ and `metadata-cloud.test.ts` when a provider has no row (spec
   `pnpm db:generate` (drizzle-kit) emits the diff into `migrations/`. The legacy
   0001-0010 SQL predate drizzle-kit and stay as applied history; `migrations/meta/`
   is drizzle's baseline snapshot. CI fails if `schema.ts` changed without generating.
+- A setting is a key in `shared/settings.ts`, which gives its type: the site's in
+  `site_settings`, read through `deps.siteSettings`, and a member's in `user_settings`, read
+  through `deps.userSettings`. A new setting adds a key and regenerates the migration (the
+  key is in a `CHECK`), never a table. A key listed in `SECRET_SITE_SETTING_KEYS` is stored
+  encrypted.
 - Local verification account: see AGENTS.md.

@@ -1,7 +1,9 @@
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { readMusicAlbum, readMusicRecording, readRelatedMusicAlbums } from './music-detail'
-import { MetadataBusyError } from './resource-errors'
 
 const id = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 
@@ -11,6 +13,8 @@ function fixture(connection: 'direct' | 'proxy') {
   const legacyAlbum = vi.fn(async () => ({ title: 'Direct album' }))
   const legacyRecording = vi.fn(async () => ({ title: 'Direct song' }))
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async () => ({ options: { connection }, credentials: {} }) },
     metadataCloud: {
       baseUrl: (id: string) => `https://airmeta.test/v1/${id}`,

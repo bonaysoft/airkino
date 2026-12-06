@@ -1,6 +1,6 @@
 import { readConfig } from '@server/config'
-import { decryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { ResourceConflictError, ResourceUpstreamError } from '@server/kernel/errors'
 import { issueDownloadUploadToken } from '@server/security/download-upload-token'
 import { HOSTED_DOWNLOAD_SERVICE, HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import type { Deps } from './deps'
@@ -13,7 +13,6 @@ import {
   type HostedTaskRef,
   type InstanceKey,
 } from './ports'
-import { ResourceConflictError, ResourceUpstreamError } from './resource-errors'
 
 /**
  * Starts a download on its downloader. A node downloader's hub is sent the task at once; a
@@ -35,7 +34,7 @@ export async function startDownloadTask(
           spec: { ...record.spec, stream },
         })) ?? record)
       : record
-    return submitHostedDownload(deps, env, downloader, current)
+    return submitHostedDownload(deps, downloader, current)
   }
   await dispatchToHub(deps, env, record, stream)
   return (
@@ -96,11 +95,10 @@ async function taskAssignment(
  */
 export async function submitHostedDownload(
   deps: Deps,
-  env: Env,
   downloader: DownloaderRecord,
   record: DownloadRecord,
 ): Promise<DownloadRecord> {
-  const { key, task } = await hostedTask(deps, env, downloader, record.id)
+  const { key, task } = await hostedTask(deps, downloader, record.id)
   const state = await deps.licensing.cloud.submitTask(key, task)
   const updated = await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
     status: state.status === 'queued' ? 'queued' : 'submitted',
@@ -119,11 +117,10 @@ export async function submitHostedDownload(
  */
 export async function resumeHostedDownload(
   deps: Deps,
-  env: Env,
   downloader: DownloaderRecord,
   record: DownloadRecord,
 ): Promise<DownloadRecord> {
-  const { key, task } = await hostedTask(deps, env, downloader, record.id)
+  const { key, task } = await hostedTask(deps, downloader, record.id)
   const state = await deps.licensing.cloud.resumeTask(key, task)
   // A claim that landed meanwhile has already resumed it.
   const updated = await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
@@ -137,11 +134,11 @@ export async function resumeHostedDownload(
 }
 
 /** Withdraws a hosted download still waiting in the cloud's queue; best effort, as the download ends anyway. */
-export async function withdrawHostedDownload(deps: Deps, env: Env, record: DownloadRecord): Promise<void> {
+export async function withdrawHostedDownload(deps: Deps, record: DownloadRecord): Promise<void> {
   const downloader = await deps.downloadersRepo.get(record.downloaderId)
   if (downloader?.kind !== HOSTED_DOWNLOADER_KIND || record.downloaderNodeId) return
   try {
-    const { key, task } = await hostedTask(deps, env, downloader, record.id)
+    const { key, task } = await hostedTask(deps, downloader, record.id)
     await deps.licensing.cloud.withdrawTask(key, task)
   } catch (error) {
     console.warn('Could not withdraw the hosted task', error)
@@ -221,7 +218,7 @@ const ON_NODE_STATUSES: readonly DownloadStatus[] = ['submitted', 'running']
  */
 export async function requeueNodeDownloads(
   deps: Deps,
-  env: Env,
+  _env: Env,
   node: { downloaderId: string; nodeId: string },
 ): Promise<void> {
   const downloader = await deps.downloadersRepo.getEnabled(node.downloaderId)
@@ -236,7 +233,7 @@ export async function requeueNodeDownloads(
     })
     if (!released) continue
     try {
-      await submitHostedDownload(deps, env, downloader, released)
+      await submitHostedDownload(deps, downloader, released)
     } catch (error) {
       // The reconciliation submits it again later.
       await deps.downloadsRepo.update(released.userId, released.id, released.updatedAt, {
@@ -251,22 +248,17 @@ export async function requeueNodeDownloads(
 /** The instance key and the cloud's reference for a hosted download. */
 async function hostedTask(
   deps: Deps,
-  env: Env,
   downloader: DownloaderRecord,
   downloadId: string,
 ): Promise<{ key: InstanceKey; task: HostedTaskRef }> {
-  const registration = await deps.instanceRegistrationsRepo.get()
+  const { cloud_registration: registration, cloud_registration_key: key } = await deps.siteSettings.getMany([
+    'cloud_registration',
+    'cloud_registration_key',
+  ])
   const service = registration?.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
   const attachmentId = downloader.attachment?.attachmentId
-  if (!registration || !service || !attachmentId) {
+  if (!key || !service || !attachmentId) {
     throw new DownloadSubmissionRejectedError('Hosted download is not attached to the cloud.')
-  }
-  const key: InstanceKey = {
-    privateJwk: (await decryptConnectorPayload(
-      env.connectorCredentialsSecret,
-      registration.privateKeyEncrypted,
-    )) as JsonWebKey,
-    thumbprint: registration.keyThumbprint,
   }
   return { key, task: { serviceEndpoint: service.endpoint, attachmentId, downloadId } }
 }

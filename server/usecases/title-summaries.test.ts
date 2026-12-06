@@ -1,10 +1,12 @@
+import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings, type SiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { listLibrary, saveLibraryState, setWatchedState } from './library'
 import { listLibraryTitles } from './library-titles'
 import type { LibraryRecord, SourceTarget, TmdbTitleRef } from './ports'
-import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
 import { memoryTitleSummaries } from './testing/title-summaries'
 import { listTitleSummaries, readTitleSummary, summaryValue, warmTitleSummaries } from './title-summaries'
 
@@ -40,12 +42,27 @@ function fixture() {
       }),
     ),
   )
-  const getMany = vi.fn(async (): Promise<Record<string, string>> => ({}))
-  const extendMetadataCooldown = vi.fn<Deps['instanceSettingsRepo']['extendMetadataCooldown']>()
+  const stored = createMemorySiteSettings()
+  // The next read of the cooldown answers with this; every other read is the store's.
+  let nextCooldown: (() => Promise<number | null>) | undefined
+  const siteSettings = {
+    ...stored,
+    get: ((key) => {
+      if (key !== 'metadata_busy_until' || !nextCooldown) return stored.get(key)
+      const answer = nextCooldown
+      nextCooldown = undefined
+      return answer()
+    }) as SiteSettings['get'],
+  }
+  const cooldownReadsNext = (answer: () => Promise<number | null>) => {
+    nextCooldown = answer
+  }
+  const raise = vi.spyOn(siteSettings, 'raise')
   const deps = {
+    userSettings: createMemoryUserSettings(),
     titleSummariesRepo,
     defer: (job: () => Promise<void>) => jobs.push(job),
-    instanceSettingsRepo: { getMany, extendMetadataCooldown },
+    siteSettings,
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => origin, providers: async () => ['tmdb'] },
     mediaProvider: { summaries },
@@ -64,7 +81,7 @@ function fixture() {
       listPage: async () => ({ rows: [...rows.values()], total: rows.size }),
     },
   } as unknown as Deps
-  return { deps, jobs, summaries, getMany, extendMetadataCooldown }
+  return { deps, jobs, summaries, cooldownReadsNext, raise }
 }
 
 async function savedPage(deps: Deps) {
@@ -142,7 +159,7 @@ describe('persistent title summaries', () => {
   })
 
   it('serves stale cards immediately and refreshes at most 50 once the cooldown ends', async () => {
-    const { deps, jobs, summaries, getMany } = fixture()
+    const { deps, jobs, summaries, cooldownReadsNext } = fixture()
     const titles = Array.from({ length: 55 }, (_, index): TmdbTitleRef => ({ kind: 'movie', tmdbId: index + 1 }))
     const old = Date.now() - 8 * 24 * 60 * 60 * 1000
     await deps.titleSummariesRepo.save(
@@ -155,7 +172,7 @@ describe('persistent title summaries', () => {
         retryAt: 0,
       })),
     )
-    getMany.mockResolvedValueOnce({ metadata_busy_until: String(Date.now() + 60_000) })
+    cooldownReadsNext(async () => Date.now() + 60_000)
     const kept = await listTitleSummaries(deps, titles, 'en-US')
     expect(kept.size).toBe(titles.length)
     expect(summaryValue(kept.get(key))?.title).toBe('old 42')
@@ -171,15 +188,15 @@ describe('persistent title summaries', () => {
   })
 
   it('stops background warm-up on a busy batch and preserves single-title errors', async () => {
-    const { deps, jobs, summaries, extendMetadataCooldown } = fixture()
+    const { deps, jobs, summaries, raise } = fixture()
     const titles = Array.from({ length: 51 }, (_, index): TmdbTitleRef => ({ kind: 'movie', tmdbId: index + 1 }))
     const busy = new MetadataBusyError(60)
     summaries.mockResolvedValueOnce(titles.slice(0, 50).map(() => ({ status: 'rejected', reason: busy })))
     warmTitleSummaries(deps, titles, 'en-US')
     await jobs.shift()?.()
     expect(summaries).toHaveBeenCalledTimes(1)
-    expect(extendMetadataCooldown).toHaveBeenCalledExactlyOnceWith(expect.any(Number), expect.any(Number))
-    const [until, now] = extendMetadataCooldown.mock.calls[0]
+    expect(raise).toHaveBeenCalledExactlyOnceWith('metadata_busy_until', expect.any(Number), expect.any(Number))
+    const [, until, now] = raise.mock.calls[0]
     expect(until - now).toBe(60_000)
     summaries.mockResolvedValueOnce([{ status: 'rejected', reason: busy }])
     await expect(readTitleSummary(deps, source, ref)).rejects.toBe(busy)
@@ -249,10 +266,10 @@ describe('persistent title summaries', () => {
   })
 
   it('contains failures in background D1 work', async () => {
-    const { deps, jobs, summaries, getMany } = fixture()
+    const { deps, jobs, summaries, cooldownReadsNext } = fixture()
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      getMany.mockRejectedValueOnce(new Error('DB unavailable'))
+      cooldownReadsNext(() => Promise.reject(new Error('DB unavailable')))
       warmTitleSummaries(deps, [ref], 'en-US')
       await jobs.shift()?.()
       expect(warning).toHaveBeenCalledWith(expect.stringContaining('title-summaries.refresh.failed'))

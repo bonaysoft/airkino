@@ -3,10 +3,10 @@
 // kind the Stremio addon hands out, so anyone holding one can play that file until it
 // expires.
 
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import { issueStremioTicket, type PlayTicket, STREMIO_TICKET_TTL_MS } from '@server/security/stremio-ticket'
 import type { PlayAddress } from '@shared/types'
 import type { Deps } from './deps'
-import { ResourceNotFoundError } from './resource-errors'
 
 export async function issuePlayAddress(
   deps: Deps,

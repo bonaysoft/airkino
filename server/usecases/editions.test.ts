@@ -1,3 +1,6 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
 import type { HostedRefusal } from '@shared/types'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
@@ -14,7 +17,7 @@ import { addImportList } from './import-lists'
 import { createIndexer, updateIndexer } from './indexers'
 import { updateMember } from './members'
 import { createNotificationChannel } from './notifications'
-import type { CloudAccount, CloudLicense, CloudService, HostedUsageRecord } from './ports'
+import type { HostedUsageRecord } from './ports'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
 import { createStorage } from './storages'
 import { updateSubtitlePreferences } from './subtitles'
@@ -55,26 +58,30 @@ function setup(
     { id: 'prowlarr', kind: 'prowlarr', description: 'Prowlarr', config: { credentials: {}, options: {} } },
   ]
   const members = ['saltbo', 'mum', 'lin', 'jie', 'dad'].map((name) => ({ id: name, name, email: `${name}@x.test` }))
+  const siteSettings = createMemorySiteSettings({
+    cloud_registration: {
+      instanceId: 'ins_1',
+      license: options.license ?? null,
+      account: options.account ?? null,
+      services: options.services ?? [],
+      links: {
+        manage: 'https://cloud.test/instances',
+        editions: { plus: 'https://cloud.test/buy-plus', pro: 'https://cloud.test/buy-pro' },
+        services: { hosted_download: 'https://cloud.test/hosted' },
+      },
+      hostedRefusal: options.hostedRefusal ?? null,
+      syncedAt: NOW,
+    },
+  })
+  const userSettings = createMemoryUserSettings()
   const deps = {
     licensing: {
       cloud: {},
       instanceUrl: 'https://a.test',
       version: '1',
     },
-    instanceRegistrationsRepo: {
-      get: async () => ({
-        license: options.license ?? null,
-        account: options.account ?? null,
-        services: options.services ?? [],
-        links: {
-          manage: 'https://cloud.test/instances',
-          editions: { plus: 'https://cloud.test/buy-plus', pro: 'https://cloud.test/buy-pro' },
-          services: { hosted_download: 'https://cloud.test/hosted' },
-        },
-        hostedRefusal: options.hostedRefusal ?? null,
-        syncedAt: NOW,
-      }),
-    },
+    siteSettings,
+    userSettings,
     storagesRepo: {
       list: async () => ({ items: [{ name: 'Google Drive' }], total: 1 }),
       create: vi.fn(),
@@ -98,19 +105,6 @@ function setup(
       listChannels: async () => [{ id: 'tg', label: 'Telegram' }],
       saveChannel: vi.fn(),
     },
-    requestPoliciesRepo: {
-      get: async () => ({ autoApprove: false, weeklyQuotas: { movie: null, tv: null, music: null, book: null } }),
-      update: vi.fn(),
-    },
-    fulfilmentRulesRepo: { get: async () => null, put: vi.fn() },
-    subtitleSettingsRepo: {
-      getPreferences: async () => ({
-        primaryLanguage: 'zh-Hans',
-        fallbackLanguage: null,
-        translation: { enabled: false, baseUrl: 'https://llm.test', keyEncrypted: 'v1.x', model: 'm', keyHint: null },
-      }),
-      savePreferences: vi.fn(),
-    },
     importListsRepo: { listAll: async () => [] as Array<{ title: string }> },
     hostedUsageRepo: {
       get: async (period: string) => usage.get(period) ?? { period, downloadedBytes: 0, uploadedBytes: 0 },
@@ -124,7 +118,7 @@ function setup(
       }),
     },
   }
-  return { deps: deps as unknown as Deps, fakes: deps, usage }
+  return { deps: deps as unknown as Deps, fakes: deps, usage, siteSettings, userSettings }
 }
 
 const proRequired = (requirement: object) =>
@@ -212,7 +206,7 @@ describe('Community limits [spec: editions/community-limit]', () => {
 
 describe('Pro-only features [spec: editions/pro-features]', () => {
   it('refuses weekly quotas, automatic upgrades and machine translation on Community', async () => {
-    const { deps, fakes } = setup()
+    const { deps, siteSettings, userSettings } = setup()
     await expect(updateMember(deps, 'saltbo', 'mum', { weeklyQuotas: { movie: 3 } }, NOW)).rejects.toEqual(
       proRequired({ feature: 'weeklyQuotas' }),
     )
@@ -220,24 +214,23 @@ describe('Pro-only features [spec: editions/pro-features]', () => {
     await expect(saveFulfilmentRules(deps, { ...rules, video: { ...rules.video, upgrade: true } })).rejects.toEqual(
       proRequired({ feature: 'autoUpgrade' }),
     )
-    await expect(updateSubtitlePreferences(deps, SECRET, { translation: { enabled: true } })).rejects.toEqual(
+    await expect(updateSubtitlePreferences(deps, { translation: { enabled: true } })).rejects.toEqual(
       proRequired({ feature: 'machineTranslatedSubtitles' }),
     )
-    expect(fakes.requestPoliciesRepo.update).not.toHaveBeenCalled()
-    expect(fakes.fulfilmentRulesRepo.put).not.toHaveBeenCalled()
-    expect(fakes.subtitleSettingsRepo.savePreferences).not.toHaveBeenCalled()
+    expect(await userSettings.get('mum', 'request_policy')).toBeNull()
+    expect(await siteSettings.getMany(['fulfilment_rules', 'subtitle_preferences'])).toEqual({})
   })
 
   it('still lets Community lift a quota, turn things off and save other rules', async () => {
-    const { deps, fakes } = setup()
+    const { deps, siteSettings, userSettings } = setup()
     // The member read-back after the change needs repos this test does not fake.
     await updateMember(deps, 'saltbo', 'mum', { weeklyQuotas: { movie: null }, autoApprove: true }, NOW).catch(
       () => undefined,
     )
-    expect(fakes.requestPoliciesRepo.update).toHaveBeenCalled()
+    expect(await userSettings.get('mum', 'request_policy')).toMatchObject({ autoApprove: true })
     const rules = await getFulfilmentRules(deps)
     await saveFulfilmentRules(deps, { ...rules, video: { ...rules.video, minSeeders: 9 } })
-    expect(fakes.fulfilmentRulesRepo.put).toHaveBeenCalled()
+    expect((await siteSettings.get('fulfilment_rules'))?.video.minSeeders).toBe(9)
   })
 
   it('allows them on Pro', async () => {

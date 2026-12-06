@@ -1,4 +1,5 @@
 import { episodeKey, type MediaSchedule } from '@server/domain/calendar'
+import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarRange, MediaKind } from '@shared/types'
 import type { Deps } from './deps'
@@ -6,7 +7,6 @@ import { resolveSourceTarget } from './media-sources'
 import { addonSources } from './metadata-addon-state'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import type { CalendarScheduleRecord, SourceTarget } from './ports'
-import { MetadataBusyError, UpstreamNotFoundError } from './resource-errors'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NEAR_AIR_DATE_FRESH_MS = DAY_MS / 4

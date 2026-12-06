@@ -1,15 +1,16 @@
 import { zValidator } from '@hono/zod-validator'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { problem } from '@server/kernel/http'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
 import { searchIndexers } from '@server/usecases/indexers'
 import { IndexerNotConfiguredError, IndexerSearchError } from '@server/usecases/ports'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
 import { analyzeIndexerRelease, getReleaseAvailabilityTier } from '@shared/release-analysis'
 import type { DownloadSearchTarget, IndexerSearchItem, Torrent, TorrentFull } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem, setPageLinks } from './protocol'
+import { setPageLinks } from './protocol'
 
 const torrentQuerySchema = z.object({
   mediaKey: z.string().trim().min(1).max(300).optional(),

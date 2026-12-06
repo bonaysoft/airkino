@@ -1,4 +1,7 @@
 import type { ArchivedFile } from '@server/domain/media-file'
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -15,14 +18,7 @@ import {
   musicTrackAlbumKey,
   openLibraryTrack,
 } from './music-files'
-import type {
-  InstanceSettingsRepo,
-  MusicLibraryAlbumRecord,
-  MusicLibraryFileRecord,
-  MusicLibraryRepo,
-  MusicLibraryTrackRow,
-} from './ports'
-import { MetadataBusyError } from './resource-errors'
+import type { MusicLibraryAlbumRecord, MusicLibraryFileRecord, MusicLibraryRepo, MusicLibraryTrackRow } from './ports'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -137,6 +133,8 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
   const detailsSpy = vi.fn(details)
   const songs = new Map<string, MusicBrainzMatch>()
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     musicLibraryRepo: repo,
     musicCollectionsRepo: {
       async getTrackByMediaKey(mediaKey: string) {
@@ -343,35 +341,25 @@ describe('music index', () => {
 
   it('skips backfillMusicFiles during cooldown and stops immediately on MetadataBusyError', async () => {
     const NOW = Date.UTC(2026, 11, 5, 12)
-    const settings = new Map<string, string>()
-    const extendMetadataCooldown = vi.fn(async (until: number) => {
-      settings.set('metadata_busy_until', String(until))
-    })
-    const instanceSettingsRepo = {
-      async getMany(keys: string[]) {
-        return Object.fromEntries(
-          keys.flatMap((key) => (settings.has(key) ? [[key, settings.get(key) as string]] : [])),
-        )
-      },
-      extendMetadataCooldown,
-    } as unknown as InstanceSettingsRepo
+    const siteSettings = createMemorySiteSettings()
+    const raise = vi.spyOn(siteSettings, 'raise')
 
     const base = fakeDeps(async () => {
       throw new MetadataBusyError(90)
     })
     base.unindexed.push(archived(), archived({ objectKey: 'second/01.flac' }))
-    const deps = { ...base.deps, instanceSettingsRepo } as unknown as Deps
+    const deps = { ...base.deps, siteSettings } as unknown as Deps
 
     // Active cooldown skips the entire backfill.
-    settings.set('metadata_busy_until', String(NOW + 60_000))
+    await siteSettings.set('metadata_busy_until', NOW + 60_000, NOW)
     expect(await backfillMusicFiles(deps, NOW)).toEqual({ indexed: 0, failed: 0 })
     expect(base.detailsSpy).not.toHaveBeenCalled()
 
     // Mid-loop MetadataBusyError records cooldown and stops without trying the second file.
-    settings.clear()
+    await siteSettings.delete(['metadata_busy_until'], NOW)
     expect(await backfillMusicFiles(deps, NOW)).toEqual({ indexed: 0, failed: 0 })
     expect(base.detailsSpy).toHaveBeenCalledTimes(1)
-    expect(extendMetadataCooldown).toHaveBeenCalledWith(NOW + 90_000, NOW)
+    expect(raise).toHaveBeenCalledWith('metadata_busy_until', NOW + 90_000, NOW)
   })
 })
 
@@ -382,17 +370,18 @@ describe('held album cover refresh', () => {
     const listAlbumsDueForCover = vi.fn(async () => [existing])
     const updateAlbumCover = vi.fn(async () => {})
     const read = vi.fn(async () => ({ ...album(), degraded: false }))
-    const extendMetadataCooldown = vi.fn(async () => {})
+    const siteSettings = createMemorySiteSettings()
+    const raise = vi.spyOn(siteSettings, 'raise')
     const acquire = vi.fn(async (): Promise<{ acquired: boolean }> => ({ acquired: true }))
     const release = vi.fn(async () => {})
     Object.assign(deps, {
       musicDetail: { album: read },
       metadataCloud: { baseUrl: () => 'mb', providers: async () => ['deezer'] },
-      instanceSettingsRepo: { getMany: async () => ({}), extendMetadataCooldown },
+      siteSettings,
       dispatchLanesRepo: { acquire, release },
     })
     Object.assign(deps.musicLibraryRepo, { listAlbumsDueForCover, updateAlbumCover })
-    return { deps, read, acquire, release, listAlbumsDueForCover, updateAlbumCover, extendMetadataCooldown }
+    return { deps, read, acquire, release, listAlbumsDueForCover, updateAlbumCover, raise }
   }
 
   it('reads due albums under a lease and writes a complete cover to the album itself', async () => {
@@ -427,7 +416,7 @@ describe('held album cover refresh', () => {
   })
 
   it('stops when the lease is held or AirMeta asks for a cooldown', async () => {
-    const { deps, read, listAlbumsDueForCover, updateAlbumCover, acquire, extendMetadataCooldown } = fixture()
+    const { deps, read, listAlbumsDueForCover, updateAlbumCover, acquire, raise } = fixture()
     acquire.mockResolvedValueOnce({ acquired: false })
     await backfillMusicArtwork(deps, 100)
     expect(listAlbumsDueForCover).not.toHaveBeenCalled()
@@ -437,7 +426,7 @@ describe('held album cover refresh', () => {
     ])
     read.mockRejectedValueOnce(new MetadataBusyError(30))
     await backfillMusicArtwork(deps, 100)
-    expect(extendMetadataCooldown).toHaveBeenCalledWith(30_100, 100)
+    expect(raise).toHaveBeenCalledWith('metadata_busy_until', 30_100, 100)
     expect(updateAlbumCover).toHaveBeenCalledExactlyOnceWith('held', undefined, 30_100)
     expect(read).toHaveBeenCalledOnce()
   })

@@ -6,6 +6,7 @@
 import { planProgress, seriesUpNext, TICKS_PER_SECOND } from '@server/domain/play-state'
 import { FETCHED_SUBTITLE_STORAGE_ID, fetchedSubtitleLabel } from '@server/domain/subtitle-search'
 import { canConvertToWebVtt, toWebVtt } from '@server/domain/subtitles'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import type {
   ExternalSubtitle,
   PlaybackReport,
@@ -18,7 +19,6 @@ import type { Deps } from './deps'
 import { syncWatchedFromPlayback } from './library'
 import { storedFilePlayback } from './media-server'
 import type { MediaSegment, PlayTitle } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 
 const NOT_TRACKED: PlaybackState = {
   positionSeconds: 0,
@@ -175,7 +175,8 @@ export async function readSubtitleAsWebVtt(deps: Deps, credentialsSecret: string
 const DEFAULT_PREFERENCES: PlayerPreferences = { defaultPlayer: 'web' }
 
 export async function getPlayerPreferences(deps: Deps, userId: string): Promise<PlayerPreferences> {
-  return (await deps.playerPreferencesRepo.get(userId)) ?? DEFAULT_PREFERENCES
+  const defaultPlayer = await deps.userSettings.get(userId, 'default_player')
+  return defaultPlayer ? { defaultPlayer } : DEFAULT_PREFERENCES
 }
 
 export async function setPlayerPreferences(
@@ -183,6 +184,6 @@ export async function setPlayerPreferences(
   userId: string,
   preferences: PlayerPreferences,
 ): Promise<PlayerPreferences> {
-  await deps.playerPreferencesRepo.set(userId, preferences, new Date().toISOString())
+  await deps.userSettings.set(userId, 'default_player', preferences.defaultPlayer, Date.now())
   return preferences
 }

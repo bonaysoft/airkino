@@ -25,6 +25,7 @@ import {
 } from '@server/domain/subtitle-search'
 import { canConvertToWebVtt } from '@server/domain/subtitles'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceConflictError } from '@server/kernel/errors'
 import {
   SUBTITLE_SOURCE_IDS,
   type SubtitleCoverage,
@@ -42,7 +43,6 @@ import { storedFilePlayback } from './media-server'
 import {
   type FetchedSubtitleRecord,
   type SubtitleCandidate,
-  type SubtitlePreferencesRecord,
   type SubtitleQuery,
   SubtitleQuotaError,
   type SubtitleSearchState,
@@ -51,7 +51,6 @@ import {
   type SubtitleSourceRecord,
   type SubtitleTranslationConfig,
 } from './ports'
-import { ResourceConflictError } from './resource-errors'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /**
@@ -68,43 +67,55 @@ const SAME_RELEASE = 80
 
 // ─── Preferences and sources ────────────────────────────────────────────────
 
+/** Chinese first: Simplified, then Traditional, plus English; bilingual first; retried daily for 30 days. */
+export const DEFAULT_SUBTITLE_PREFERENCES: SubtitlePreferences = {
+  primaryLanguage: 'zh-Hans',
+  fallbackLanguage: 'zh-Hant',
+  extraLanguage: 'en',
+  preferBilingual: true,
+  embeddedCounts: true,
+  retryInterval: 'daily',
+  retryDays: 30,
+  autoSync: true,
+  translation: { enabled: false, baseUrl: null, model: 'gpt-4o-mini', keyHint: null },
+}
+
 export async function getSubtitlePreferences(deps: Deps): Promise<SubtitlePreferences> {
-  return toPreferences(await deps.subtitleSettingsRepo.getPreferences())
+  return (await deps.siteSettings.get('subtitle_preferences')) ?? structuredClone(DEFAULT_SUBTITLE_PREFERENCES)
 }
 
 export async function updateSubtitlePreferences(
   deps: Deps,
-  secret: string,
   patch: SubtitlePreferencesPatch,
+  now = Date.now(),
 ): Promise<SubtitlePreferences> {
-  const current = await deps.subtitleSettingsRepo.getPreferences()
+  const current = await getSubtitlePreferences(deps)
   const { translation: translationPatch, ...rest } = patch
-  const next: SubtitlePreferencesRecord = { ...current, ...rest, translation: { ...current.translation } }
+  const next: SubtitlePreferences = { ...current, ...rest, translation: { ...current.translation } }
+  /** The new key; null clears the stored one, undefined keeps it. */
+  let apiKey: string | null | undefined
   if (next.fallbackLanguage === next.primaryLanguage) next.fallbackLanguage = null
   if (translationPatch) {
     if (translationPatch.baseUrl !== undefined) next.translation.baseUrl = translationPatch.baseUrl?.trim() || null
     if (translationPatch.model !== undefined)
       next.translation.model = translationPatch.model.trim() || current.translation.model
     if (translationPatch.apiKey !== undefined) {
-      const key = translationPatch.apiKey.trim()
-      next.translation.keyEncrypted = key ? await encryptConnectorPayload(secret, key) : null
-      next.translation.keyHint = key ? key.slice(-4) : null
+      apiKey = translationPatch.apiKey.trim() || null
+      next.translation.keyHint = apiKey ? apiKey.slice(-4) : null
     }
     if (translationPatch.enabled !== undefined) next.translation.enabled = translationPatch.enabled
   }
   // Machine translation is Pro (ADR 0010): turning it on needs Pro; turning it off never does.
   if (next.translation.enabled && !current.translation.enabled)
     await assertProFeature(deps, 'machineTranslatedSubtitles')
-  if (next.translation.enabled && (!next.translation.baseUrl || !next.translation.keyEncrypted)) {
+  // The hint is kept with the key, so it tells whether a key is stored.
+  if (next.translation.enabled && (!next.translation.baseUrl || !next.translation.keyHint)) {
     throw new ResourceConflictError('Machine translation needs the API address and key before it can be turned on.')
   }
-  await deps.subtitleSettingsRepo.savePreferences(next)
-  return toPreferences(next)
-}
-
-function toPreferences(record: SubtitlePreferencesRecord): SubtitlePreferences {
-  const { keyEncrypted: _key, ...translation } = record.translation
-  return { ...record, translation }
+  if (apiKey) await deps.siteSettings.set('subtitle_translation_key', apiKey, now)
+  else if (apiKey === null) await deps.siteSettings.delete(['subtitle_translation_key'], now)
+  await deps.siteSettings.set('subtitle_preferences', next, now)
+  return next
 }
 
 export async function listSubtitleSources(deps: Deps, now = Date.now()): Promise<SubtitleSource[]> {
@@ -238,7 +249,7 @@ interface RunContext {
   deps: Deps
   secret: string
   now: number
-  preferences: SubtitlePreferencesRecord
+  preferences: SubtitlePreferences
   sources: EnabledSource[]
   /** Sources out of quota or failing during this run are not asked again in it. */
   resting: Set<SubtitleSourceId>
@@ -256,10 +267,10 @@ export async function searchSubtitles(
   now = Date.now(),
 ): Promise<{ searched: number; linked: number }> {
   const linked = await linkFetchedSubtitles(deps)
-  const preferences = await deps.subtitleSettingsRepo.getPreferences()
+  const preferences = await getSubtitlePreferences(deps)
   const sources = await enabledSources(deps, secret, now)
   // Machine translation runs only on Pro, even when it was turned on before the licence ended.
-  const translation = (await isPro(deps)) ? await translationConfig(preferences, secret) : null
+  const translation = (await isPro(deps)) ? await translationConfig(deps, preferences) : null
   const targets = await deps.fetchedSubtitlesRepo.listDue(now, SEARCH_BATCH)
   const context: RunContext = {
     deps,
@@ -313,12 +324,13 @@ async function enabledSources(deps: Deps, secret: string, now: number): Promise<
 }
 
 async function translationConfig(
-  preferences: SubtitlePreferencesRecord,
-  secret: string,
+  deps: Deps,
+  preferences: SubtitlePreferences,
 ): Promise<SubtitleTranslationConfig | null> {
-  const { enabled, baseUrl, keyEncrypted, model } = preferences.translation
-  if (!enabled || !baseUrl || !keyEncrypted) return null
-  return { baseUrl, model, apiKey: (await decryptConnectorPayload(secret, keyEncrypted)) as string }
+  const { enabled, baseUrl, model } = preferences.translation
+  if (!enabled || !baseUrl) return null
+  const apiKey = await deps.siteSettings.get('subtitle_translation_key')
+  return apiKey ? { baseUrl, model, apiKey } : null
 }
 
 async function searchVideo(context: RunContext, target: SubtitleSearchTarget): Promise<void> {

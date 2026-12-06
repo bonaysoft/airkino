@@ -1,10 +1,10 @@
+import { MetadataBusyError, ResourceUnavailableError, UpstreamNotFoundError } from '@server/kernel/errors'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaSearchItem } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import type { SourceTarget, TitleSummaryRecord, TmdbTitleRef } from './ports'
-import { MetadataBusyError, ResourceUnavailableError, UpstreamNotFoundError } from './resource-errors'
 
 const MAX_REFRESH = 50
 const HOUR_MS = 60 * 60 * 1000
@@ -12,7 +12,7 @@ const DAY_MS = 24 * HOUR_MS
 const FRESH_FOR_MS = 7 * DAY_MS
 const LEASE_MS = 2 * 60 * 1000
 
-type SummaryDeps = Pick<Deps, 'titleSummariesRepo' | 'mediaProvider' | 'instanceSettingsRepo' | 'defer'>
+type SummaryDeps = Pick<Deps, 'titleSummariesRepo' | 'mediaProvider' | 'siteSettings' | 'defer'>
 type SummaryReader = Parameters<typeof resolveSourceTarget>[2]
 type SummaryResults = Map<string, PromiseSettledResult<MediaSearchItem>>
 

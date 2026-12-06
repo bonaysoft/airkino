@@ -750,6 +750,20 @@
       "when": 1796511990433,
       "tag": "20261205230630_dear_owl",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "6",
+      "when": 1796518642431,
+      "tag": "20261206005722_site_and_user_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "6",
+      "when": 1796518643047,
+      "tag": "20261206005723_drop_old_settings_tables",
+      "breakpoints": true
     }
   ]
 }

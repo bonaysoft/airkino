@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem, requireMergePatch } from '@server/kernel/http'
 import {
   addImportList,
   deleteImportList,
@@ -11,7 +12,6 @@ import { IMPORT_LIST_FREQUENCIES, IMPORT_POLICIES } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem, requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const createSchema = z.object({

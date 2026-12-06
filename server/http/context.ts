@@ -1,26 +1,12 @@
-import type { Env } from '@server/env'
-import type { TraceContext } from '@server/observability/trace'
+import type { RouteEnv } from '@server/kernel/http'
+import type { AuthenticatedUser } from '@server/modules/identity'
 import type { Deps } from '@server/usecases/deps'
-import type { AuthenticatedUser } from '@server/usecases/identity'
 
-/** The signed-in member a request acts for. */
-export type Principal = {
-  userId: string
-  role: 'admin' | 'user'
-}
+export type { Principal } from '@server/kernel/http'
 
-export type AppEnv = {
-  Bindings: Env
-  Variables: {
-    user: AuthenticatedUser
-    principal: Principal
-    requestId: string
-    trace: TraceContext
-    deps: Deps
-  }
-}
+export type AppEnv = RouteEnv<Deps, { user: AuthenticatedUser }>
 
 /** Who titles are read for: the signed-in member, and the interface language they asked in. */
-export function readerOf(c: { get(key: 'principal'): Principal }, language: string | undefined) {
+export function readerOf(c: { get(key: 'principal'): { userId: string } }, language: string | undefined) {
   return { userId: c.get('principal').userId, language }
 }

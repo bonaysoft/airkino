@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:test'
+import type { CloudRegistration } from '@shared/settings'
 
 /**
  * Stores a synced Pro license, so a test that exercises what Community limits (several
@@ -6,18 +7,18 @@ import { env } from 'cloudflare:test'
  */
 export async function seedProLicense(): Promise<void> {
   const now = Date.now()
-  const license = {
-    id: 'lic_test_pro',
-    edition: 'pro',
-    status: 'active',
-    entitlements: ['pro'],
-    limits: {},
+  const registration: CloudRegistration = {
+    instanceId: 'ins_test',
+    license: { id: 'lic_test_pro', edition: 'pro', status: 'active', entitlements: ['pro'], limits: {} },
+    account: null,
     services: [],
+    links: null,
+    hostedRefusal: null,
+    syncedAt: now,
   }
   await env.DB.prepare(
-    `INSERT OR IGNORE INTO instance_registrations (id, key_thumbprint, private_key_encrypted, instance_id, license_json, synced_at, created_at, updated_at)
-     VALUES ('00000000-0000-7000-8000-00000000pro0', 'test-thumbprint', 'unused', 'ins_test', ?, ?, ?, ?)`,
+    `INSERT OR IGNORE INTO site_settings (key, value, created_at, updated_at) VALUES ('cloud_registration', ?, ?, ?)`,
   )
-    .bind(JSON.stringify(license), now, now, now)
+    .bind(JSON.stringify(registration), now, now)
     .run()
 }

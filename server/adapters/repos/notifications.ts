@@ -1,5 +1,5 @@
 import type { createDb } from '@server/db/client'
-import { notificationChannels, notificationDeliveries, notificationHealth, notificationRoutes } from '@server/db/schema'
+import { notificationChannels, notificationDeliveries, notificationHealth } from '@server/db/schema'
 import type { NotificationPayload } from '@server/domain/notifications'
 import type { NotificationChannelRecord, NotificationDeliveryRecord, NotificationsRepo } from '@server/usecases/ports'
 import { and, asc, count, eq, gte, isNull, lte, sql } from 'drizzle-orm'
@@ -85,10 +85,7 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
     },
 
     async deleteChannel(id) {
-      await db.batch([
-        db.delete(notificationRoutes).where(eq(notificationRoutes.target, id)),
-        db.delete(notificationChannels).where(eq(notificationChannels.id, id)),
-      ])
+      await db.delete(notificationChannels).where(eq(notificationChannels.id, id))
     },
 
     async recordChannelResult(id, result, now) {
@@ -105,17 +102,6 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
         .where(and(eq(notificationDeliveries.status, 'sent'), gte(notificationDeliveries.sentAt, since)))
         .groupBy(notificationDeliveries.channelId)
       return Object.fromEntries(rows.map((row) => [row.channelId, row.value]))
-    },
-
-    async listRoutes() {
-      return db.select().from(notificationRoutes)
-    },
-
-    async setRoute(event, target, enabled) {
-      await db
-        .insert(notificationRoutes)
-        .values({ event, target, enabled })
-        .onConflictDoUpdate({ target: [notificationRoutes.event, notificationRoutes.target], set: { enabled } })
     },
 
     async createDelivery(record) {

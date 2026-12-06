@@ -15,6 +15,9 @@ import {
   splitChannelConfig,
 } from '@server/domain/notifications'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import type { SecretSealer } from '@server/modules/platform'
+import type { NotificationRoute } from '@shared/settings'
 import {
   MEMBER_NOTIFICATION_EVENTS,
   type MemberNotificationEvent,
@@ -39,9 +42,7 @@ import type {
   NotificationDeliveryRecord,
   NotificationsRepo,
   RequestRecord,
-  SecretSealer,
 } from './ports'
-import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { storageUsage } from './storage-usage'
 
 export { NotificationConfigError }
@@ -95,7 +96,11 @@ export async function createNotificationChannel(
     lastError: null,
   }
   await repo.saveChannel(record)
-  for (const event of DEFAULT_CHANNEL_EVENTS) await repo.setRoute(event, record.id, true)
+  await saveRoutes(
+    deps,
+    DEFAULT_CHANNEL_EVENTS.map((event) => ({ event, target: record.id, enabled: true })),
+    now,
+  )
   return toChannel(record, 0)
 }
 
@@ -126,10 +131,27 @@ export async function updateNotificationChannel(
   return toChannel(next, sent[id] ?? 0)
 }
 
-export async function deleteNotificationChannel(deps: Deps, id: string): Promise<void> {
+export async function deleteNotificationChannel(deps: Deps, id: string, now = Date.now()): Promise<void> {
   const repo = requireRepo(deps)
   await adminChannel(repo, id)
   await repo.deleteChannel(id)
+  const routes = await deps.siteSettings.get('notification_routes')
+  if (routes?.some((route) => route.target === id)) {
+    await deps.siteSettings.set(
+      'notification_routes',
+      routes.filter((route) => route.target !== id),
+      now,
+    )
+  }
+}
+
+/** Sets cells of the matrix, keeping the others as they are. */
+async function saveRoutes(deps: Deps, cells: NotificationRoute[], now: number): Promise<void> {
+  const changed = new Set(cells.map((cell) => `${cell.event}|${cell.target}`))
+  const kept = ((await deps.siteSettings.get('notification_routes')) ?? []).filter(
+    (route) => !changed.has(`${route.event}|${route.target}`),
+  )
+  await deps.siteSettings.set('notification_routes', [...kept, ...cells], now)
 }
 
 export async function testNotificationChannel(deps: Deps, id: string): Promise<NotificationTestResult> {
@@ -145,8 +167,8 @@ export async function revealNotificationWebhookSecret(deps: Deps, id: string): P
 /** The event × channel matrix, with the defaults filled in for cells nobody set. */
 export async function getNotificationRoutes(deps: Deps): Promise<NotificationRoutes> {
   const repo = requireRepo(deps)
-  const [channels, cells] = await Promise.all([repo.listChannels(), repo.listRoutes()])
-  const set = new Map(cells.map((cell) => [`${cell.event}|${cell.target}`, cell.enabled]))
+  const [channels, cells] = await Promise.all([repo.listChannels(), deps.siteSettings.get('notification_routes')])
+  const set = new Map((cells ?? []).map((cell) => [`${cell.event}|${cell.target}`, cell.enabled]))
   return {
     routes: NOTIFICATION_EVENTS.map((event) => {
       const targets = channels.filter((channel) => set.get(`${event}|${channel.id}`)).map((channel) => channel.id)
@@ -162,6 +184,7 @@ export async function setNotificationRoute(
   event: NotificationEvent,
   target: string,
   enabled: boolean,
+  now = Date.now(),
 ): Promise<NotificationRoutes> {
   const repo = requireRepo(deps)
   if (target === NOTIFICATION_REQUESTER_TARGET) {
@@ -171,7 +194,7 @@ export async function setNotificationRoute(
   } else {
     await adminChannel(repo, target)
   }
-  await repo.setRoute(event, target, enabled)
+  await saveRoutes(deps, [{ event, target, enabled }], now)
   return getNotificationRoutes(deps)
 }
 

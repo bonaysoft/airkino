@@ -6,6 +6,7 @@
 
 import { readEpisode } from '@server/domain/media-file'
 import type { Env } from '@server/env'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import {
   audiobookFormat,
   DEFAULT_FULFILMENT_RULES,
@@ -38,7 +39,6 @@ import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './
 import { notifyRequest, notifyRequestCompleted } from './notifications'
 import { IndexerNotConfiguredError, IndexerSearchError, type IndexerSearchInput, type RequestRecord } from './ports'
 import { type RequestActor, RequestForbiddenError, RequestStateConflictError, requestKind } from './requests'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { videoSearchPlan } from './video-release-search'
 
 /** How many due requests one scheduled run searches; the rest wait for the next run. */
@@ -65,7 +65,7 @@ export type FulfilmentOutcome =
 
 /** The instance's rules, with defaults for anything never saved. */
 export async function getFulfilmentRules(deps: Deps): Promise<FulfilmentRules> {
-  const saved = await deps.fulfilmentRulesRepo?.get()
+  const saved = await deps.siteSettings.get('fulfilment_rules')
   return {
     video: { ...DEFAULT_FULFILMENT_RULES.video, ...saved?.video },
     music: { ...DEFAULT_FULFILMENT_RULES.music, ...saved?.music },
@@ -74,11 +74,10 @@ export async function getFulfilmentRules(deps: Deps): Promise<FulfilmentRules> {
 }
 
 export async function saveFulfilmentRules(deps: Deps, rules: FulfilmentRules): Promise<FulfilmentRules> {
-  if (!deps.fulfilmentRulesRepo) throw new Error('Fulfilment rules are not configured.')
   // Upgrading automatically is Pro (ADR 0010): turning it on needs Pro; turning it off never does.
   if (rules.video.upgrade && !(await getFulfilmentRules(deps)).video.upgrade)
     await assertProFeature(deps, 'autoUpgrade')
-  await deps.fulfilmentRulesRepo.put(rules, Date.now())
+  await deps.siteSettings.set('fulfilment_rules', rules, Date.now())
   return getFulfilmentRules(deps)
 }
 

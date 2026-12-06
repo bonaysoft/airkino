@@ -1,5 +1,5 @@
-import { createSecretSealer } from '@server/adapters/gateways/secret-sealer'
 import { createStoredFileAccessCache } from '@server/adapters/gateways/stored-file-access-cache'
+import { createSecretSealer } from '@server/modules/platform'
 import { describe, expect, it } from 'vitest'
 
 const sealer = createSecretSealer(() => '0123456789abcdef0123456789abcdef')

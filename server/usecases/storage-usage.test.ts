@@ -1,8 +1,8 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ResourceUnavailableError } from '@server/kernel/errors'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type { StorageRecord } from './ports'
-import { ResourceUnavailableError } from './resource-errors'
 import { storageUsage } from './storage-usage'
 
 const SECRET = '0123456789abcdef0123456789abcdef'

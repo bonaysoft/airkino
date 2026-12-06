@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import { InvalidStremioTicketError, verifyStremioTicket } from '@server/security/stremio-ticket'
 import { openArchivedFile, openIndexedFile } from '@server/usecases/download-streams'
 import { issuePlayAddress } from '@server/usecases/play-addresses'
@@ -8,8 +9,7 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { credentialsSecret, respondWithStream, streamError, viewer } from './download-streams'
-import { requireAdminMiddleware } from './middleware'
-import { pageRepresentation, problem, setPageLinks } from './protocol'
+import { pageRepresentation, setPageLinks } from './protocol'
 
 const fileParamsSchema = z.object({ fileId: z.string().uuid() })
 const listQuerySchema = z

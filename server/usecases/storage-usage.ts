@@ -1,6 +1,6 @@
+import { ResourceUnavailableError } from '@server/kernel/errors'
 import type { StorageUsageReport } from '@shared/types'
 import type { Deps } from './deps'
-import { ResourceUnavailableError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
 
 /**

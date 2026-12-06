@@ -1,3 +1,6 @@
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { bookWork } from '@server/test-support/composed-books'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -24,7 +27,6 @@ import {
   settleRequestForDownload,
   withdrawRequest,
 } from './requests'
-import { ResourceNotFoundError } from './resource-errors'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const alice = { userId: 'alice', isAdmin: false }
@@ -271,6 +273,8 @@ function createDeps() {
     musicProvider,
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb.managed.test', providers: async () => ['tmdb'] },
+    userSettings: createMemoryUserSettings(),
+    siteSettings: createMemorySiteSettings(),
   } as unknown as Deps
   return { deps, requestsRepo, mediaProvider, composedBooks, musicProvider }
 }
@@ -279,12 +283,11 @@ describe('requests', () => {
   it("refuses a member's request beyond their weekly quota for its kind [spec: users/weekly-quota]", async () => {
     const { deps } = createDeps()
     const quotas = { movie: 1, tv: null, music: null, book: 0 }
-    deps.requestPoliciesRepo = {
-      get: vi.fn(async (userId: string) => ({
-        autoApprove: userId === 'bob',
-        weeklyQuotas: userId === 'alice' ? quotas : { movie: null, tv: null, music: null, book: null },
-      })),
-    } as never
+    const unlimited = { movie: null, tv: null, music: null, book: null }
+    deps.userSettings = createMemoryUserSettings({
+      [alice.userId]: { request_policy: { autoApprove: false, weeklyQuotas: quotas } },
+      [bob.userId]: { request_policy: { autoApprove: true, weeklyQuotas: unlimited } },
+    })
     const first = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
     const refused = createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
     await expect(refused).rejects.toBeInstanceOf(RequestQuotaExceededError)
@@ -312,9 +315,11 @@ describe('requests', () => {
 
   it('tells a member their own weekly quota: what is left and when the next frees up [spec: users/weekly-quota]', async () => {
     const { deps } = createDeps()
-    deps.requestPoliciesRepo = {
-      get: vi.fn(async () => ({ autoApprove: true, weeklyQuotas: { movie: 2, tv: 1, music: null, book: 0 } })),
-    } as never
+    deps.userSettings = createMemoryUserSettings({
+      [alice.userId]: {
+        request_policy: { autoApprove: true, weeklyQuotas: { movie: 2, tv: 1, music: null, book: 0 } },
+      },
+    })
     await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
       autoApprove: true,
       weeklyQuotas: {
@@ -333,9 +338,9 @@ describe('requests', () => {
       retryAt: new Date(season.createdAt + 7 * 24 * 60 * 60 * 1000).toISOString(),
     })
     expect(film.status).toBe('approved')
-    // Administrators have no quota; without a policy store nothing is approved automatically.
+    // Administrators have no quota; a member nobody set a policy for is approved by an administrator.
     await expect(getOwnRequestPolicy(deps, admin, Date.now())).resolves.toEqual({ autoApprove: true, weeklyQuotas: {} })
-    deps.requestPoliciesRepo = undefined
+    deps.userSettings = createMemoryUserSettings()
     await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
       autoApprove: false,
       weeklyQuotas: {},

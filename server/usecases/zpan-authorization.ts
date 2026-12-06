@@ -1,8 +1,8 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ResourceUnavailableError } from '@server/kernel/errors'
 import type { StorageCredentialsInput } from '@shared/types'
 import type { Deps } from './deps'
 import { type StorageSession, ZpanGrantError, type ZpanOAuth, type ZpanOAuthClient } from './ports'
-import { ResourceUnavailableError } from './resource-errors'
 
 // ZPan is a standard OAuth 2.0 authorization server (saltbo/zpan#891). Airkino registers itself
 // with each ZPan dynamically, the user approves one workspace with the authorization code flow

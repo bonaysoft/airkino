@@ -1,7 +1,7 @@
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import { memorySubscriptions } from '@server/test-support/memory-subscriptions'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { ResourceNotFoundError } from './resource-errors'
 import {
   airedSeasons,
   changeSubscription,

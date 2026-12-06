@@ -1,6 +1,7 @@
 import type { Env } from '@server/env'
+import { createMemoryUserSettings } from '@server/modules/identity'
 import { bookWork } from '@server/test-support/composed-books'
-import { DEFAULT_FULFILMENT_RULES, type FulfilmentRules } from '@shared/fulfilment-rules'
+import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { type IndexerSearchItem, NO_WEEKLY_QUOTAS } from '@shared/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -21,14 +22,9 @@ import {
   scheduleUpgradeSearch,
   searchRequestReleases,
 } from './request-fulfilment'
-import { memoryTitleSummaries } from './testing/title-summaries'
-
-/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
-const PRO_LICENCE = {
-  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
-}
-
 import { createRequest } from './requests'
+import { proSiteSettings } from './testing/site-settings'
+import { memoryTitleSummaries } from './testing/title-summaries'
 
 vi.mock('./media-sources', () => ({
   resolveSourceTarget: vi.fn(async () => ({ kind: 'tmdb', language: 'en-US' })),
@@ -135,7 +131,6 @@ function createDeps(
   } = {},
 ) {
   const rows = new Map<string, RequestRecord>()
-  let savedRules: FulfilmentRules | null = null
   const checks: Array<Parameters<NonNullable<Deps['indexerChecksRepo']>['add']>[0]> = []
   const searches: Array<{ indexer: string; query: string }> = []
   const indexers = options.indexers ?? [indexer('knaben')]
@@ -228,15 +223,9 @@ function createDeps(
       listSince: vi.fn(async () => checks.map((check) => ({ resultCount: null, message: null, ...check }))),
       deleteBefore: vi.fn(),
     },
-    fulfilmentRulesRepo: {
-      get: vi.fn(async () => savedRules),
-      put: vi.fn(async (rules: FulfilmentRules) => {
-        savedRules = rules
-      }),
-    },
-    requestPoliciesRepo: {
-      get: vi.fn(async (userId: string) => ({ autoApprove: userId === 'trusted', weeklyQuotas: NO_WEEKLY_QUOTAS })),
-    },
+    userSettings: createMemoryUserSettings({
+      trusted: { request_policy: { autoApprove: true, weeklyQuotas: NO_WEEKLY_QUOTAS } },
+    }),
     titleSummariesRepo: memoryTitleSummaries(),
     mediaProvider: {
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
@@ -269,7 +258,7 @@ function createDeps(
     bookLibraryRepo: {
       listFiles: vi.fn(async () => (options.heldBookFormats ?? []).map((format) => ({ format }))),
     },
-    ...PRO_LICENCE,
+    siteSettings: proSiteSettings(),
   } as unknown as Deps
   return { deps, rows, checks, searches, downloads, requestsRepo }
 }
