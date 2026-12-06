@@ -1,10 +1,10 @@
 import type { Env } from '@server/env'
-import { problem } from '@server/kernel/http'
+import { problem, setPageLinks } from '@server/kernel/http'
 import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { describe, expect, it, vi } from 'vitest'
 import type { AppEnv } from './context'
-import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware, setPageLinks } from './protocol'
+import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './protocol'
 
 const env = {
   PUBLIC_APP_ORIGIN: 'https://airkino.test',

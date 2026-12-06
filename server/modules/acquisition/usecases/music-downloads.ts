@@ -1,0 +1,280 @@
+import { generateUuidV7 } from '@server/domain/uuidv7'
+import type { Env } from '@server/env'
+import type { SongRecord } from '@server/modules/library'
+import { buildMusicFileTags, type MusicFileTags } from '@server/music-tags'
+import { readMusicDownloadKey, signMusicDownloadKey } from '@server/security/music-download-address'
+import {
+  buildMusicDownloadFilename,
+  buildMusicDownloadSubdirectory,
+  DEFAULT_MUSIC_DOWNLOAD_QUALITY,
+  getAirkinoDownloadResourceDirectory,
+} from '@shared/download-metadata'
+import { isDownloadFinished } from '@shared/downloads'
+import type { MusicDownloadQuality } from '@shared/types'
+import { newDownloadRecord } from '../domain/download'
+import {
+  type DownloadRecord,
+  MusicResourceUnavailableError,
+  type MusicTrackAvailabilityResult,
+  type ResolvedMusicResource,
+} from '../ports'
+import { startDownloadTask } from './agent-dispatch'
+import type { Deps } from './deps'
+import { pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
+import { musicPlatformCanDownload } from './music-platforms'
+import { type OpenMusicSource, openPlatformMusicSource, recordMusicSourceAnswer } from './music-sources'
+
+/** A service's song, with its album named as tags and file names call it. */
+export type DownloadableSong = SongRecord & { release: SongRecord['album'] }
+
+export function downloadableSong(song: SongRecord): DownloadableSong {
+  return { ...song, release: song.album }
+}
+
+/** How long a node may take to fetch a song it was sent; its download must also still run. */
+const MUSIC_DOWNLOAD_ADDRESS_TTL_MS = 24 * 60 * 60 * 1000
+export class MusicDownloadError extends Error {
+  constructor(
+    message: string,
+    public readonly status: 400 | 401 | 404 | 409 | 410 | 502,
+    /** The problem type the API answers with. */
+    public readonly problemType:
+      | 'music-download-unavailable'
+      | 'music-source-not-configured' = 'music-download-unavailable',
+  ) {
+    super(message)
+    this.name = 'MusicDownloadError'
+  }
+}
+
+/** The administrator has not set up a music source for the song's service, or it is off or signed out. */
+export class MusicSourceNotConfiguredError extends MusicDownloadError {
+  constructor(platform: string) {
+    super(`No music source is set up for ${platform}.`, 409, 'music-source-not-configured')
+    this.name = 'MusicSourceNotConfiguredError'
+  }
+}
+
+/** A member's Download of a song of their synced playlist: fetched with the music source of its service. */
+export async function resolveLocalMusicDownload(deps: Deps, env: Env, userId: string, mediaKey: string) {
+  const song = await deps.songsRepo.findByMediaKey(mediaKey)
+  const track = song && (await isListedBy(deps, userId, song.id)) ? downloadableSong(song) : null
+  if (!track) throw new MusicDownloadError('Music track was not found in the library.', 404)
+  if (!musicPlatformCanDownload(deps.musicPlatforms.get(track.provider))) {
+    throw new MusicDownloadError('This music provider does not support direct downloads.', 400)
+  }
+  const source = await openPlatformMusicSource(deps, env, track.provider)
+  if (!source) throw new MusicSourceNotConfiguredError(track.provider)
+  try {
+    const resource = await resolvePreferredTrackResource(source, track, DEFAULT_MUSIC_DOWNLOAD_QUALITY)
+    await setTrackAvailability(deps, source, track.id, availableResult())
+    return {
+      resource,
+      filename: buildMusicDownloadFilename(track, resource.extension),
+      tags: buildMusicFileTags(track),
+    }
+  } catch (error) {
+    await setTrackAvailability(deps, source, track.id, availabilityFromError(error))
+    throw toResolutionError(error)
+  }
+}
+
+/** The song is in one of the member's lists. */
+async function isListedBy(deps: Deps, userId: string, itemId: string): Promise<boolean> {
+  for (const list of await deps.songListsRepo.list(userId)) {
+    if ((await deps.songListsRepo.has(list.id, [itemId])).has(itemId)) return true
+  }
+  return false
+}
+
+/**
+ * Starts downloading a music source's song for a request (ADR 0016): the song's best quality the
+ * source serves is resolved first, so a song it cannot serve is refused here, then the download
+ * goes to the first online downloader in the administrator's order and fetches the song from
+ * Airkino at an address signed for a day and good only while the download runs. The same
+ * idempotency key returns the same download.
+ */
+export async function startSourceSongDownload(
+  deps: Deps,
+  env: Env,
+  input: {
+    userId: string
+    source: OpenMusicSource
+    track: DownloadableSong
+    idempotencyKey: string
+    /** The request the song is fetched for. */
+    requestId?: string
+  },
+): Promise<DownloadRecord> {
+  const { userId, source, track, idempotencyKey, requestId } = input
+  const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
+  if (existing) return existing
+  let resource: ResolvedMusicResource
+  try {
+    resource = await resolvePreferredTrackResource(source, track, DEFAULT_MUSIC_DOWNLOAD_QUALITY)
+    await setTrackAvailability(deps, source, track.id, availableResult())
+  } catch (error) {
+    await setTrackAvailability(deps, source, track.id, availabilityFromError(error))
+    throw error
+  }
+  const downloader = await pickAutomaticDownloader(deps, env.settings.downloaderOrder)
+  const storage = await deps.storagesRepo?.getDefault()
+  if (!storage) throw new MusicDownloadError('An enabled storage is required for downloads.', 409)
+  const now = new Date()
+  const id = generateUuidV7(now.getTime())
+  const key = await signMusicDownloadKey(env.downloadResourceRefSecret, {
+    downloadId: id,
+    trackId: track.id,
+    quality: resource.quality,
+    expiresAt: now.getTime() + MUSIC_DOWNLOAD_ADDRESS_TTL_MS,
+  })
+  const downloadUrl = new URL(`/api/music/tracks/${encodeURIComponent(track.id)}/content`, env.PUBLIC_APP_ORIGIN)
+  downloadUrl.searchParams.set('key', key)
+  const targetSubdirectory = buildMusicDownloadSubdirectory(track)
+  const record = newDownloadRecord(
+    {
+      id,
+      userId,
+      idempotencyKey,
+      requestHash: idempotencyKey,
+      resourceRef: `music-track:${track.mediaKey}`,
+      resourceKind: 'music_track',
+      resourceKey: track.mediaKey,
+      downloaderId: downloader.id,
+      storageId: storage.id,
+      infoHash: null,
+      spec: {
+        sourceType: 'http',
+        uri: downloadUrl.toString(),
+        title: buildMusicDownloadFilename(track, resource.extension),
+        category: 'airkino:music',
+        targetSubdirectory,
+        targetFolder: [getAirkinoDownloadResourceDirectory('airkino:music'), targetSubdirectory]
+          .filter(Boolean)
+          .join('/'),
+        tags: [],
+      },
+      isAutoRouted: true,
+      requestId: requestId ?? null,
+    },
+    now,
+  )
+  if (!(await deps.downloadsRepo.create(record))) {
+    const raced = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
+    if (raced) return raced
+    throw new Error('The song download disappeared while it was created.')
+  }
+  const started = await startDownloadTask(deps, env, record, { downloader })
+  if (started.status !== 'queued') return started
+  const [moved] = await rerouteQueuedDownloads(deps, env, started.id)
+  return moved ?? started
+}
+
+export async function resolveMusicTrackDownload(
+  deps: Deps,
+  env: Env,
+  trackId: string,
+  key: string,
+): Promise<{ resource: ResolvedMusicResource; filename: string; tags: MusicFileTags }> {
+  const grant = await readMusicDownloadKey(env.downloadResourceRefSecret, trackId, key)
+  if (!grant) throw new MusicDownloadError('Music download key is invalid.', 401)
+  if (grant.expiresAt <= Date.now()) throw new MusicDownloadError('Music download key has expired.', 410)
+
+  const song = await deps.songsRepo.get(trackId)
+  const track = song ? downloadableSong(song) : null
+  if (!track) throw new MusicDownloadError('Music track was not found.', 404)
+  // The address serves its download only while it runs: a canceled or finished one fetches nothing.
+  const download = await deps.downloadsRepo.findById(grant.downloadId)
+  if (
+    download?.resourceKind !== 'music_track' ||
+    download.resourceKey !== track.mediaKey ||
+    isDownloadFinished(download.status) ||
+    download.cancellationCreatedAt
+  ) {
+    throw new MusicDownloadError('Music download key is invalid.', 401)
+  }
+  if (!musicPlatformCanDownload(deps.musicPlatforms.get(track.provider))) {
+    throw new MusicDownloadError('This music provider does not support direct downloads.', 400)
+  }
+
+  const source = await openPlatformMusicSource(deps, env, track.provider)
+  if (!source) throw new MusicSourceNotConfiguredError(track.provider)
+
+  try {
+    const resource = await resolveTrackResource(source, track, grant.quality)
+    await setTrackAvailability(deps, source, track.id, availableResult())
+    return {
+      resource,
+      filename: buildMusicDownloadFilename(track, resource.extension),
+      tags: buildMusicFileTags(track),
+    }
+  } catch (error) {
+    await setTrackAvailability(deps, source, track.id, availabilityFromError(error))
+    throw toResolutionError(error)
+  }
+}
+
+/** Records the source's answer for the song, for every member; a lost sign-in marks the source. */
+async function setTrackAvailability(
+  deps: Deps,
+  { source }: OpenMusicSource,
+  trackId: string,
+  availability: MusicTrackAvailabilityResult,
+): Promise<void> {
+  await deps.songAvailabilityRepo.save(source.id, [{ itemId: trackId, ...availability, checkedAt: Date.now() }])
+  await recordMusicSourceAnswer(deps, source, availability)
+}
+
+function availableResult(): MusicTrackAvailabilityResult {
+  return { status: 'available', reason: null, providerCode: '200', providerDetails: {} }
+}
+
+function availabilityFromError(error: unknown): MusicTrackAvailabilityResult {
+  if (error instanceof MusicResourceUnavailableError) return error.availability
+  return { status: 'unknown', reason: 'provider_error', providerCode: null, providerDetails: {} }
+}
+
+function resolveTrackResource(
+  { source, session }: OpenMusicSource,
+  track: DownloadableSong,
+  quality: MusicDownloadQuality,
+): Promise<ResolvedMusicResource> {
+  if (track.provider !== source.platform) throw new Error(`The ${source.platform} source cannot fetch this song.`)
+  return session.resolve({ trackId: track.externalId, quality })
+}
+
+async function resolvePreferredTrackResource(
+  source: OpenMusicSource,
+  track: DownloadableSong,
+  preferredQuality: MusicDownloadQuality,
+  fallbackDelayMs = 0,
+): Promise<ResolvedMusicResource> {
+  let unavailable: MusicResourceUnavailableError | null = null
+  const qualities = qualityFallbacks(preferredQuality)
+  for (const [index, quality] of qualities.entries()) {
+    try {
+      return await resolveTrackResource(source, track, quality)
+    } catch (error) {
+      if (!(error instanceof MusicResourceUnavailableError)) throw error
+      unavailable = error
+      if (fallbackDelayMs > 0 && index < qualities.length - 1) await delay(fallbackDelayMs)
+    }
+  }
+  throw unavailable ?? new MusicResourceUnavailableError('The full track is not available for this account.')
+}
+
+function delay(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+}
+
+function qualityFallbacks(preferred: MusicDownloadQuality): MusicDownloadQuality[] {
+  if (preferred === 'hires') return ['hires', 'lossless', 'exhigh', 'standard']
+  if (preferred === 'lossless') return ['lossless', 'exhigh', 'standard']
+  if (preferred === 'exhigh') return ['exhigh', 'standard']
+  return ['standard']
+}
+
+function toResolutionError(error: unknown): MusicDownloadError {
+  const message = error instanceof Error ? error.message : 'Music resource resolution failed.'
+  return new MusicDownloadError(message, error instanceof MusicResourceUnavailableError ? 409 : 502)
+}

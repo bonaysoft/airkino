@@ -1,6 +1,7 @@
 import type { ArchivedFile } from '@server/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
+import { openStoredFile, requireStorageGateway } from '@server/modules/storage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -11,12 +12,12 @@ import {
   storedFilePlayback,
 } from './library-files'
 import { claimMetadataRead } from './metadata-read-lease'
-import { openStoredFile, requireStorageGateway } from './stored-files'
 
-vi.mock('./storages', () => ({
+vi.mock('@server/modules/storage', () => ({
   resolveStorageConfig: vi.fn(async () => ({ config: { kind: 's3' } })),
+  openStoredFile: vi.fn(),
+  requireStorageGateway: vi.fn(),
 }))
-vi.mock('./stored-files', () => ({ openStoredFile: vi.fn(), requireStorageGateway: vi.fn() }))
 vi.mock('./metadata-read-lease', () => ({ claimMetadataRead: vi.fn() }))
 vi.mock('@server/modules/metadata', () => ({
   metadataCooldownUntil: vi.fn(async () => null),

@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
+import { credentialsSecret, viewer } from '@server/modules/acquisition'
 import { listContinueWatching } from '@server/usecases/home'
 import {
   getPlayback,
@@ -16,7 +17,6 @@ import { PLAYER_KINDS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { credentialsSecret, viewer } from './download-streams'
 import { libraryFileId } from './protocol'
 
 const titleParamsSchema = z.object({ tmdbId: z.coerce.number().int().positive() })

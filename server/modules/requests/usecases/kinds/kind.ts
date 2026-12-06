@@ -9,6 +9,7 @@ import type {
   DownloadRecord,
   FulfilmentSearchOutcome,
   SearchPlan,
+  WantedSong,
 } from '@server/modules/acquisition'
 import type { CatalogKey, MediaFilesRepo } from '@server/modules/library'
 import type { FulfilmentRules, FulfilmentTarget, RejectionSummary, ReleasePick } from '@shared/fulfilment-rules'
@@ -42,14 +43,7 @@ export interface Found {
 }
 
 /** A MusicBrainz song to fetch: its recording, the album it is filed under, and what a source must match. */
-export interface WantedSong {
-  recordingMbid: string
-  albumKey: string
-  title: string
-  artists: string[]
-  lengthMs: number | null
-  disambiguation: string | null
-}
+export type { WantedSong }
 
 /** A request as fulfilment looks at it, under the instance's rules. */
 export interface RequestView {

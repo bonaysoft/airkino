@@ -3,11 +3,11 @@
 // Music → Library. Each held album's cover is read again on a schedule.
 
 import { MetadataBusyError, ResourceNotFoundError } from '@server/kernel/errors'
+import { type DownloadStream, openArchivedFile } from '@server/modules/acquisition'
 import { completeAlbumCover } from '@server/modules/library'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types'
 import type { Deps } from './deps'
-import { type DownloadStream, openArchivedFile } from './download-streams'
 import { claimMetadataRead } from './metadata-read-lease'
 import { readMusicAlbum } from './music-detail'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'

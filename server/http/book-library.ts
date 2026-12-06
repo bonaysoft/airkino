@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { problem, requireMergePatch } from '@server/kernel/http'
+import { credentialsSecret, respondWithStream, streamError } from '@server/modules/acquisition'
 import { BookProviderError } from '@server/modules/metadata'
 import {
   createBookAnnotation,
@@ -22,7 +23,6 @@ import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { credentialsSecret, respondWithStream, streamError } from './download-streams'
 import { libraryFileId } from './protocol'
 import { requestRepresentation } from './requests'
 

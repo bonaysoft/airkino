@@ -1,8 +1,8 @@
+import { pageRepresentation, setPageLinks } from '@server/kernel/http'
 import { buildTmdbMediaKey, parseMediaKey } from '@shared/media-key'
 import type { BookSearchItem, MediaSearchItem, MusicChartItem, MusicSearchItem, ResourcePage } from '@shared/types'
 import type { Context } from 'hono'
 import type { AppEnv } from './context'
-import { pageRepresentation, setPageLinks } from './protocol'
 
 type CatalogSummary = MediaSearchItem | BookSearchItem | MusicSearchItem | MusicChartItem
 

@@ -17,6 +17,18 @@ import {
 import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { ResourceConflictError, StaleWriteError } from '@server/kernel/errors'
+import {
+  type DownloadStream,
+  DownloadStreamError,
+  listStreamableFiles,
+  openArchivedFile,
+  openDownloadStream,
+  resumeDownload,
+  type StreamTiming,
+  searchIndexersInPriority,
+  startStreamingDownload,
+  suspendDownload,
+} from '@server/modules/acquisition'
 import { type AppTokenRecord, hashSecret } from '@server/modules/identity'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import {
@@ -30,17 +42,6 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
 import { HOSTED_DOWNLOADER_KIND, type IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
-import {
-  type DownloadStream,
-  DownloadStreamError,
-  listStreamableFiles,
-  openArchivedFile,
-  openDownloadStream,
-  type StreamTiming,
-  startStreamingDownload,
-} from './download-streams'
-import { resumeDownload, suspendDownload } from './downloads'
-import { searchIndexersInPriority } from './indexers'
 import { describeTitleSoon } from './item-refresh'
 import type { DownloadRecord, DownloadStatus } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'

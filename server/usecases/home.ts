@@ -4,10 +4,10 @@
 
 import { latestEpisodeAddition } from '@server/domain/library-title'
 import { isResumable, TICKS_PER_SECOND } from '@server/domain/play-state'
+import { titleCards } from '@server/modules/library'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { ContinueWatching, ContinueWatchingItem, RecentLibraryTitles } from '@shared/types'
 import type { Deps } from './deps'
-import { titleCards } from './item-cards'
 import { imageUrl, listLibraryTitles } from './library-titles'
 import type { InProgressRecord } from './ports'
 

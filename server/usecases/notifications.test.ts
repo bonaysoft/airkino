@@ -690,7 +690,7 @@ describe('health notifications', () => {
         s3: {},
       },
     } as unknown as Deps
-    vi.spyOn(await import('./storages'), 'resolveStorageConfig').mockResolvedValue({
+    vi.spyOn(await import('@server/modules/storage'), 'resolveStorageConfig').mockResolvedValue({
       config: { kind: 'zpan' },
     } as never)
 

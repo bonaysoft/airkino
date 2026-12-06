@@ -1,8 +1,8 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { problem } from '@server/kernel/http'
+import { pageRepresentation, problem, setPageLinks } from '@server/kernel/http'
+import { cancelDownload } from '@server/modules/acquisition'
 import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
-import { cancelDownload } from '@server/usecases/downloads'
 import {
   IndexerNotConfiguredError,
   IndexerSearchError,
@@ -38,7 +38,6 @@ import { BOOK_FORMATS, REQUEST_STATUSES, type RequestAlreadyOpenProblem, type Re
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { pageRepresentation, setPageLinks } from './protocol'
 
 const requestParamsSchema = z.object({ requestId: z.string().uuid() })
 const listQuerySchema = z

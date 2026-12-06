@@ -16,29 +16,20 @@ import { registerBookLibraryRoutes } from './http/book-library'
 import { registerBookCoverRoutes, registerBookRoutes } from './http/books'
 import { registerChartRoutes } from './http/charts'
 import { registerCollectionRoutes } from './http/collections'
-import { registerConnectorRoutes } from './http/connectors'
+import { registerConnectorRoutes, registerMusicSourceSignInRoutes } from './http/connectors'
 import type { AppEnv } from './http/context'
-import { registerDownloadStreamRoutes, registerStreamPieceRoutes } from './http/download-streams'
-import { registerDownloadUploadRoutes } from './http/download-uploads'
-import { registerDownloaderRoutes, registerPublicDownloaderSessionRoutes } from './http/downloaders'
-import { registerDownloadRoutes } from './http/downloads'
 import { registerFulfilmentRoutes } from './http/fulfilment-rules'
 import { registerImportListRoutes } from './http/import-lists'
-import { registerIndexerRoutes } from './http/indexers'
 import { registerInstanceSettingsRoutes } from './http/instance-settings'
 import { registerLibraryRoutes } from './http/library'
 import { registerLicenseRoutes } from './http/license'
 import { registerLiveRoutes } from './http/live'
-import { registerPublicLocalDownloadRoutes } from './http/local-downloads'
 import { registerMediaRoutes } from './http/media'
 import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-files'
 import { registerMemberRoutes } from './http/members'
 import { registerMemberMetadataRoutes, registerMetadataRoutes } from './http/metadata'
 import { registerMusicRoutes } from './http/music'
-import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
-import { registerMusicSourceRoutes } from './http/music-sources'
-import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
 import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './http/protocol'
@@ -46,19 +37,31 @@ import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
 import { registerSearchRoutes } from './http/search'
 import { registerSignInRoutes } from './http/sign-in'
-import { registerStorageScanFileRoutes, registerStorageScanRoutes } from './http/storage-scans'
-import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
 import { registerSubscriptionRoutes } from './http/subscriptions'
 import { registerSubtitleRoutes } from './http/subtitles'
-import { registerTorrentRoutes } from './http/torrents'
+import {
+  downloaderRoutes,
+  downloadRoutes,
+  downloadStreamRoutes,
+  downloadUploadRoutes,
+  indexerRoutes,
+  ManagedDownloaderError,
+  musicSourceRoutes,
+  nodeTaskRoutes,
+  publicDownloaderSessionRoutes,
+  publicLocalDownloadRoutes,
+  publicMusicDownloadRoutes,
+  streamPieceRoutes,
+  torrentRoutes,
+} from './modules/acquisition'
 import { accountRoutes, appPasswordRoutes, authRoutes, requireAuthMiddleware } from './modules/identity'
+import { storageScanRoutes } from './modules/library'
 import { metadataRoutes, noteMetadataBusy } from './modules/metadata'
 import { notificationRoutes } from './modules/notifications'
 import { assertWithinLimit, ProRequiredError } from './modules/platform'
-import { ManagedDownloaderError } from './usecases/downloaders'
+import { storageRoutes, ZpanAuthorizationError } from './modules/storage'
 import { editionUsage } from './usecases/limit-usage'
-import { ZpanAuthorizationError } from './usecases/zpan-authorization'
 
 const app = new Hono<AppEnv>()
 
@@ -83,11 +86,11 @@ routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.u
 routes.get('/health', (c) => c.json({ ok: true, name: 'airkino' }))
 registerPublicContractRoutes(routes)
 routes.use('*', withDependencies)
-registerPublicMusicDownloadRoutes(routes)
-registerPublicLocalDownloadRoutes(routes)
-registerPublicDownloaderSessionRoutes(routes)
-registerDownloadUploadRoutes(routes)
-registerStreamPieceRoutes(routes)
+routes.route('/', publicMusicDownloadRoutes)
+routes.route('/', publicLocalDownloadRoutes)
+routes.route('/', publicDownloaderSessionRoutes)
+routes.route('/', downloadUploadRoutes)
+routes.route('/', streamPieceRoutes)
 registerPublicPlayRoutes(routes)
 routes.use('*', requireAuthMiddleware)
 routes.use('/indexers/*', requireAdminMiddleware)
@@ -121,9 +124,10 @@ registerSubscriptionRoutes(routes)
 registerBookCoverRoutes(routes)
 registerConnectorRoutes(routes)
 registerImportListRoutes(routes)
-registerIndexerRoutes(routes)
-registerMusicSourceRoutes(routes)
-registerTorrentRoutes(routes)
+routes.route('/', indexerRoutes)
+routes.route('/', musicSourceRoutes)
+registerMusicSourceSignInRoutes(routes)
+routes.route('/', torrentRoutes)
 registerLibraryRoutes(routes)
 registerCollectionRoutes(routes)
 registerPlaylistRoutes(routes)
@@ -137,13 +141,13 @@ routes.post('/notifications/channels', async (c, next) => {
   await next()
 })
 routes.route('/', notificationRoutes)
-registerDownloaderRoutes(routes)
+routes.route('/', downloaderRoutes)
 registerLicenseRoutes(routes)
 registerInstanceSettingsRoutes(routes)
-registerStorageRoutes(routes)
-registerDownloadRoutes(routes)
-registerNodeTaskRoutes(routes)
-registerDownloadStreamRoutes(routes)
+routes.route('/', storageRoutes)
+routes.route('/', downloadRoutes)
+routes.route('/', nodeTaskRoutes)
+routes.route('/', downloadStreamRoutes)
 registerRequestRoutes(routes)
 registerFulfilmentRoutes(routes)
 registerMemberRoutes(routes)
@@ -153,8 +157,7 @@ registerPlaybackRoutes(routes)
 routes.route('/', accountRoutes)
 routes.route('/', appPasswordRoutes)
 registerBackgroundTaskRoutes(routes)
-registerStorageScanRoutes(routes)
-registerStorageScanFileRoutes(routes)
+routes.route('/', storageScanRoutes)
 registerStremioSettingsRoutes(routes)
 registerLiveRoutes(routes)
 

@@ -1,13 +1,13 @@
 import { zValidator } from '@hono/zod-validator'
 import type { RuntimeSettings } from '@server/env'
 import { problem, requireAdminMiddleware, requireMergePatch } from '@server/kernel/http'
+import { orderedDownloaders } from '@server/modules/acquisition'
 import {
   InvalidInstanceSettingError,
   readSettings,
   SiteOriginFromEnvironmentError,
   updateInstanceSettings,
 } from '@server/modules/platform'
-import { orderedDownloaders } from '@server/usecases/download-routing'
 import type { InstanceSettings } from '@shared/platform'
 import { MAX_PAUSE_LIMIT_MINUTES, MAX_STREMIO_LIVE_STREAM_LIMIT } from '@shared/settings'
 import type { Context, Hono } from 'hono'

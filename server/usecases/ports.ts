@@ -1,23 +1,14 @@
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
-import type {
-  ConnectorAuthChallenge,
-  ConnectorAuthMode,
-  ImportListProvider,
-  LiveEvent,
-  MusicAvailabilityReason,
-  MusicDownloadQuality,
-  MusicDownloadStatus,
-  MusicLibraryRelease,
-  MusicLibraryTrack,
-  MusicReleaseKind,
-  RequestListGroup,
-  SubtitleSourceId,
-} from '@shared/types'
+import type { ImportListProvider, LiveEvent, RequestListGroup, SubtitleSourceId } from '@shared/types'
 
 export type {
   AdminDownloadFilter,
   AgentTaskAssignment,
+  ConnectedMusicAccount,
+  ConnectorAuthContinueInput,
+  ConnectorAuthStartInput,
+  ConnectorAuthTransition,
   ConnectorConfig,
   ConnectorHealthPatch,
   ConnectorHealthStatus,
@@ -31,6 +22,7 @@ export type {
   DownloadersRepo,
   DownloadReconciliationQueue,
   DownloadRecord,
+  DownloadSourceContentGateway,
   DownloadSpec,
   DownloadStatus,
   DownloadsRepo,
@@ -42,22 +34,38 @@ export type {
   FulfilmentSearchOutcome,
   HostedUsageRecord,
   HostedUsageRepo,
+  ImportedMusicPlaylist,
+  ImportedMusicRelease,
+  ImportedMusicTrack,
   IndexerCheckInput,
   IndexerChecksRepo,
   IndexerGateway,
   IndexerRecord,
   IndexerSearchInput,
   IndexersRepo,
+  MusicAvailabilityInterruption,
+  MusicAvailabilityProviderDetails,
+  MusicPlatform,
+  MusicPlatformAuth,
+  MusicPlatformCapability,
+  MusicPlatformProfile,
+  MusicPlatformSession,
+  MusicReleaseInput,
   MusicSourceRecord,
   MusicSourcesRepo,
+  MusicTrackAvailabilityCheckResult,
+  MusicTrackAvailabilityResult,
+  MusicTrackInput,
   NodeProof,
   NodeProofVerifier,
   OwnedDownloadRecord,
   ReleaseSearchesRepo,
   ReleaseSearchRecord,
   ResolvedDownloadSource,
+  ResolvedMusicResource,
   SongAvailability,
   SongAvailabilityRepo,
+  StreamBuffer,
   StreamPieceWait,
   StreamPieceWaitResult,
 } from '@server/modules/acquisition'
@@ -70,6 +78,7 @@ export {
   IndexerNotConfiguredError,
   IndexerSearchError,
   InvalidNodeProofError,
+  MusicResourceUnavailableError,
 } from '@server/modules/acquisition'
 export {
   type Cloud,
@@ -95,33 +104,6 @@ export type {
 export { REQUEST_LIST_GROUPS } from '@shared/types'
 export type { RequestListGroup }
 
-export interface MusicReleaseInput extends Omit<MusicLibraryRelease, 'id' | 'discNumber' | 'trackNumber'> {
-  discNumber: number | null
-  trackNumber: number | null
-  metadataUpdatedAt?: string | null
-}
-
-export interface MusicTrackInput
-  extends Omit<
-    MusicLibraryTrack,
-    | 'id'
-    | 'position'
-    | 'addedAt'
-    | 'downloadStatus'
-    | 'downloadReason'
-    | 'downloadProviderCode'
-    | 'downloadCheckedAt'
-    | 'request'
-    | 'release'
-    | 'musicbrainz'
-    | 'held'
-  > {
-  release: MusicReleaseInput | null
-  addedAt?: string | null
-}
-
-export type MusicAvailabilityProviderDetails = Record<string, string | number | boolean | null>
-
 export type DoubanBookList = 'top250' | 'latest'
 
 export interface ImportedLibraryEntry {
@@ -137,147 +119,6 @@ export interface LibraryEntryImporter {
   fetchEntries(profileId: string): Promise<ImportedLibraryEntry[]>
 }
 
-export interface ImportedMusicPlaylist {
-  externalId: string
-  title: string
-  description: string | null
-  coverUrl: string | null
-  ownerName: string | null
-  trackCount: number
-  remoteUpdatedAt: string | null
-}
-
-export interface ImportedMusicTrack extends MusicTrackInput {}
-
-export interface ImportedMusicRelease {
-  externalId: string
-  title: string
-  artists: string[]
-  releaseDate: string | null
-  releaseType: MusicReleaseKind
-  providerReleaseType: string | null
-  coverUrl: string | null
-}
-
-export interface ConnectedMusicAccount {
-  externalAccountId: string
-  displayName: string
-  avatarUrl: string | null
-}
-
-export interface ConnectorAuthStartInput {
-  method: string
-  input: Record<string, string>
-}
-
-export interface ConnectorAuthContinueInput {
-  action: string
-  input: Record<string, string>
-}
-
-export type ConnectorAuthTransition =
-  | {
-      status: 'pending'
-      state: unknown
-      challenge: ConnectorAuthChallenge
-    }
-  | {
-      status: 'connected'
-      credentials: unknown
-      account: ConnectedMusicAccount
-    }
-  | {
-      status: 'expired'
-    }
-
-/** Signs an account in to a music platform, as a state machine of opaque states and public challenges. */
-export interface MusicPlatformAuth {
-  modes: readonly ConnectorAuthMode[]
-  start(input: ConnectorAuthStartInput): Promise<ConnectorAuthTransition>
-  continue(state: unknown, input: ConnectorAuthContinueInput): Promise<ConnectorAuthTransition>
-}
-
-/** What a music platform can do: read public profiles and their playlists, and download songs with an account. */
-export type MusicPlatformCapability = 'profiles' | 'download'
-
-/** A public profile on a music platform. */
-export type MusicPlatformProfile = ConnectedMusicAccount
-
-export interface MusicPlatformSession {
-  /** Profiles a profile link, an id or a nickname names, best match first. Works without an account. */
-  findProfile(input: string): Promise<MusicPlatformProfile[]>
-  /** A profile's public playlists. Works without an account. */
-  listPlaylists(profileId: string): Promise<ImportedMusicPlaylist[]>
-  listTracks(playlistId: string): Promise<ImportedMusicTrack[]>
-  getReleases(releaseIds: string[]): Promise<ImportedMusicRelease[]>
-  /** Songs the service finds for a search such as "title artist", in its order of relevance. */
-  searchSongs(query: string): Promise<ImportedMusicTrack[]>
-  /** The signed-in account, or null when its sign-in no longer works. Needs an account. */
-  account(): Promise<MusicPlatformProfile | null>
-  /** Needs an account. */
-  checkTrackAvailability(trackIds: string[]): Promise<MusicTrackAvailabilityCheckResult>
-  /** Needs an account. */
-  resolve(input: { trackId: string; quality: MusicDownloadQuality }): Promise<ResolvedMusicResource>
-}
-
-export interface MusicPlatform {
-  /** Also the connector kind stored for it, such as `netease`. */
-  id: string
-  capabilities: readonly MusicPlatformCapability[]
-  accountAuth?: MusicPlatformAuth
-  /** Opens a session with an account's credentials, or anonymously with null. */
-  open(account: unknown | null): MusicPlatformSession
-}
-
-export interface MusicTrackAvailabilityCheckResult {
-  results: Map<string, MusicTrackAvailabilityResult>
-  interrupted: MusicAvailabilityInterruption | null
-}
-
-export interface MusicTrackAvailabilityResult {
-  status: MusicDownloadStatus
-  reason: MusicAvailabilityReason | null
-  providerCode: string | null
-  providerDetails: MusicAvailabilityProviderDetails
-}
-
-export interface MusicAvailabilityInterruption {
-  reason: Extract<
-    MusicAvailabilityReason,
-    'authentication_required' | 'risk_control' | 'rate_limited' | 'provider_error'
-  >
-  providerCode: string | null
-  message: string
-}
-
-export interface ResolvedMusicResource {
-  url: string
-  headers: Record<string, string>
-  quality: MusicDownloadQuality
-  extension: string
-  contentType: string | null
-  contentLength: number | null
-}
-
-export interface DownloadSourceContentGateway {
-  torrent(uri: string): Promise<Uint8Array<ArrayBuffer>>
-}
-
-export class MusicResourceUnavailableError extends Error {
-  constructor(
-    message: string,
-    public readonly availability: MusicTrackAvailabilityResult = {
-      status: 'unavailable',
-      reason: 'provider_unavailable',
-      providerCode: null,
-      providerDetails: {},
-    },
-  ) {
-    super(message)
-    this.name = 'MusicResourceUnavailableError'
-  }
-}
-
 /** Who a live event goes to: every signed-in member, or administrators only. */
 export type LiveAudience = 'members' | 'admins'
 
@@ -285,20 +126,6 @@ export type LiveAudience = 'members' | 'admins'
 export interface LiveEventsGateway {
   /** Sends the event to the audience's open connections; returns how many there were. */
   publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
-}
-
-/** Temporary storage for the verified pieces of torrents being streamed while they download. */
-export interface StreamBuffer {
-  putPiece(downloadId: string, piece: number, body: ReadableStream<Uint8Array>, length: number): Promise<void>
-  /** `length` bytes from `offset` of the piece, or null when the piece is not stored. */
-  readPiece(
-    downloadId: string,
-    piece: number,
-    slice: { offset: number; length: number },
-  ): Promise<ReadableStream<Uint8Array> | null>
-  hasPiece(downloadId: string, piece: number): Promise<boolean>
-  /** Deletes every piece stored for the download. */
-  deleteDownload(downloadId: string): Promise<void>
 }
 
 // ─── Play state (the built-in Jellyfin server's, shared with every Jellyfin client) ───

@@ -4,34 +4,22 @@
 
 import type { ArchivedFile } from '@server/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import {
-  type FileSource,
-  kindOfDownload,
-  type LibraryFileRecord,
-  locateFile,
-  type StoredObject,
-} from '@server/modules/library'
+import { fileStoredObject, kindOfDownload, type LibraryFileRecord } from '@server/modules/library'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
+import {
+  openStoredFile,
+  requireStorageGateway,
+  resolveStorageConfig,
+  type StoredFileAccess,
+} from '@server/modules/storage'
 import type { Deps } from './deps'
 import { claimMetadataRead } from './metadata-read-lease'
-import { resolveStorageConfig } from './storages'
-import { openStoredFile, requireStorageGateway, type StoredFileAccess } from './stored-files'
 
 /** How many unfiled uploads one backfill run tries. */
 const BACKFILL_LIMIT = 30
 /** An upload that failed to file is tried again after an hour; one that files nothing after a day. */
 const FAILED_RETRY_MS = 3_600_000
 const UNFILED_RETRY_MS = 24 * FAILED_RETRY_MS
-
-/** Files a stored object where its kind places it; null when no kind files it. */
-export async function fileStoredObject(
-  deps: Deps,
-  source: FileSource,
-  object: StoredObject,
-): Promise<LibraryFileRecord | null> {
-  const placement = await locateFile(deps.mediaKinds.library, deps, source)
-  return placement ? deps.libraryCatalog.file(placement, object) : null
-}
 
 /**
  * Files an archived file of a download. Returns null for a file the library does not hold (no

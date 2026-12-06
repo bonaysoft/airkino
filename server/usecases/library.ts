@@ -4,7 +4,13 @@
 
 import { type LibraryResourceIdentity, toLibraryResource } from '@server/domain/library-resource'
 import { planMarkPlayed } from '@server/domain/play-state'
-import { type ItemOfOptions, kindOfItem, type MarkedWork, type MarkedWorkType } from '@server/modules/library'
+import {
+  type ItemOfOptions,
+  kindOfItem,
+  type MarkedWork,
+  type MarkedWorkType,
+  mediaCard,
+} from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
@@ -22,7 +28,6 @@ import type {
 } from '@shared/types'
 import { listLibraryBooks } from './book-files'
 import type { Deps } from './deps'
-import { mediaCard } from './item-cards'
 import { refreshTitleSoon } from './item-refresh'
 import { imageUrl } from './library-titles'
 

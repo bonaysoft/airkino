@@ -1,9 +1,9 @@
 import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { RecordingCandidate } from '@server/domain/music-match'
 import type { Env } from '@server/env'
+import { startSongFromSources, startSourceSongDownload } from '@server/modules/acquisition'
 import { MusicProviderError } from '@server/modules/metadata'
 import type { Deps } from '@server/usecases/deps'
-import { startSourceSongDownload } from '@server/usecases/music-downloads'
 import {
   type DownloadRecord,
   type ImportedMusicTrack,
@@ -12,7 +12,6 @@ import {
   type RequestRecord,
   type SongInput,
 } from '@server/usecases/ports'
-import { startSongFromSources } from '@server/usecases/song-sources'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FulfilmentRun, WantedSong } from './kinds/kind'
@@ -22,8 +21,9 @@ vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),
 }))
-vi.mock('@server/usecases/music-downloads', async (original) => ({
-  downloadableSong: (await original<typeof import('@server/usecases/music-downloads')>()).downloadableSong,
+vi.mock('@server/modules/acquisition/usecases/music-downloads', async (original) => ({
+  downloadableSong: (await original<typeof import('@server/modules/acquisition/usecases/music-downloads')>())
+    .downloadableSong,
   startSourceSongDownload: vi.fn(async (_deps, _env, input: { track: { title: string }; idempotencyKey: string }) => ({
     id: `download-${input.idempotencyKey}`,
     idempotencyKey: input.idempotencyKey,

@@ -1,6 +1,7 @@
 import { backgroundTaskAction } from './background-task-actions'
 import { storageCredentialsSecret } from './composition'
 import type { Env } from './env'
+import { runStorageScanJob } from './modules/library'
 import { metadataCooldownGate, whileMetadataIdle } from './modules/metadata'
 import type { JobHandlers } from './modules/platform'
 import type { TraceContext } from './observability/trace'
@@ -9,7 +10,6 @@ import { reconcileCollections } from './usecases/collections'
 import { runConnectorSyncJob } from './usecases/connectors'
 import type { Deps } from './usecases/deps'
 import { runImportListSyncJob } from './usecases/import-lists'
-import { runStorageScanJob } from './usecases/storage-scans'
 
 /**
  * What runs a job of each kind. The kinds that read AirMeta wait out its cooldown; a background

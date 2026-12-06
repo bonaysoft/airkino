@@ -4,6 +4,7 @@
 
 import { compareParts } from '@server/domain/book-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { type DownloadStream, openArchivedFile } from '@server/modules/acquisition'
 import type {
   BookFormat,
   BookProgress,
@@ -13,7 +14,6 @@ import type {
   LibraryBookFile,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { type DownloadStream, openArchivedFile } from './download-streams'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookPlace } from './ports'
 
 export interface BookLibraryLinks {

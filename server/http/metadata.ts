@@ -1,5 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { requireMergePatch } from '@server/kernel/http'
+import { viewer } from '@server/modules/acquisition'
+import { credentialsSecret } from '@server/modules/storage'
 import {
   getMemberMetadataPreferences,
   getMetadataPreferences,
@@ -12,8 +14,6 @@ import { METADATA_LANGUAGES, METADATA_REFRESH_INTERVALS, METADATA_SAMPLE_PROVIDE
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { viewer } from './download-streams'
-import { credentialsSecret } from './storages'
 
 const preferencesPatch = z
   .object({

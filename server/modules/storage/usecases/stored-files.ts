@@ -1,6 +1,7 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
 import type { StorageKind } from '@shared/types'
-import type { StorageConfig, StorageGateway, StoredFileAccess, StoredFileAccessCache } from '../ports'
+import type { StorageConfig, StorageDeps, StorageGateway, StoredFileAccess, StoredFileAccessCache } from '../ports'
+import { resolveStorageConfig } from './storages'
 
 /** What opening a stored file reads. */
 export interface StoredFileDeps {
@@ -29,15 +30,15 @@ export type StoredFileOpening = StoredFileAccess | { kind: 'missing' } | { kind:
  * (several for ZPan, OneDrive and Google Drive) before the first byte.
  */
 export async function openStoredFile(
-  deps: StoredFileDeps,
-  /** The storage's configuration, read only when the file was not opened lately. */
-  storageConfig: (storageId: string) => Promise<StorageConfig>,
+  deps: StorageDeps,
+  credentialsSecret: string,
   input: { storageId: string; objectKey: string; located: boolean },
 ): Promise<StoredFileOpening> {
   const cacheKey = [input.located ? 'key' : 'upload', input.storageId, input.objectKey].join('\u0000')
   const cached = await deps.storedFileAccessCache?.get(cacheKey)
   if (cached) return cached
-  const config = await storageConfig(input.storageId)
+  // The storage's configuration is read only when the file was not opened lately.
+  const { config } = await resolveStorageConfig(deps, credentialsSecret, input.storageId)
   const gateway = requireStorageGateway(deps, config.kind)
   // ZPan and Google Drive keep an upload somewhere other than its objectKey.
   const key = input.located ? input.objectKey : await gateway.locateUpload(config, input.objectKey)

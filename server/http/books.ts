@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem } from '@server/kernel/http'
+import { pageRepresentation, problem, setPageLinks } from '@server/kernel/http'
 import { BookProviderError } from '@server/modules/metadata'
 import { getBookAuthor, listBookAuthorWorks, listRelatedBookWorks } from '@server/usecases/book-authors'
 import { getBookDiscover } from '@server/usecases/book-discover'
@@ -17,7 +17,6 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'
 import type { AppEnv } from './context'
-import { pageRepresentation, setPageLinks } from './protocol'
 
 const paging = z.object({
   page: z.coerce.number().int().positive().default(1),

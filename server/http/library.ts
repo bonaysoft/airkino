@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { calendarRangeDays } from '@server/domain/calendar'
+import { pageRepresentation, setPageLinks } from '@server/kernel/http'
 import { listCalendarEntries } from '@server/usecases/calendar'
 import { listRecentLibraryTitles } from '@server/usecases/home'
 import {
@@ -18,7 +19,6 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import { mediaKeyParamsSchema } from './books'
 import type { AppEnv } from './context'
-import { pageRepresentation, setPageLinks } from './protocol'
 
 const libraryQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),

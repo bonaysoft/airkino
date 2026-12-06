@@ -1,5 +1,6 @@
 // What the storage module needs and gives: storages, their gateways, and opening a stored file.
 import type { FailureStreaks } from '@server/kernel/health'
+import type { EditionUsage, Leases, SiteSettings } from '@server/modules/platform'
 import type {
   DownloadUploadPartGrant,
   HealthStatus,
@@ -262,4 +263,20 @@ export interface StoredFilePage {
   files: StoredFile[]
   /** Where the next page starts; null after the last page. */
   cursor: string | null
+}
+
+/**
+ * What the storage use cases are given: the module's own ports, which tests that do not touch
+ * storages leave out, the leases a ZPan token refresh runs under, and the settings and usage a
+ * Community limit is checked with (what each limit counts belongs to later modules, so the
+ * caller passes it in).
+ */
+export interface StorageDeps {
+  storagesRepo?: StoragesRepo
+  storageGateways?: Partial<Record<StorageKind, StorageGateway>>
+  storedFileAccessCache?: StoredFileAccessCache
+  zpanOAuth?: ZpanOAuth
+  leases: Leases
+  siteSettings: SiteSettings
+  editionUsage: EditionUsage
 }
