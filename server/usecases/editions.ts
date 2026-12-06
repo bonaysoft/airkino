@@ -141,6 +141,6 @@ async function countedNames(deps: Deps, limit: EditionLimit): Promise<string[]> 
     case 'notificationChannels':
       return deps.notificationsRepo ? (await deps.notificationsRepo.listChannels()).map((item) => item.label) : []
     case 'listLinks':
-      return (await deps.importListsRepo.listAll()).map((item) => item.title)
+      return (await deps.subscriptionsRepo.listLive('list', 10_000)).map((item) => item.title ?? item.sourceKey)
   }
 }

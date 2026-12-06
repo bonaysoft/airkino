@@ -5,6 +5,7 @@ import type { createDb } from '@server/db/client'
 import type { SecretSealer, SiteSettings } from '@server/modules/platform'
 import { createAirMetaArtistAlbums } from './gateways/airmeta-artist-albums'
 import { createAirMetaBooks } from './gateways/airmeta-books'
+import { createAirMetaFilmIds } from './gateways/airmeta-film-ids'
 import { createAirMetaMusicCharts } from './gateways/airmeta-music-charts'
 import { createAirMetaMusicDetail } from './gateways/airmeta-music-detail'
 import { createAirMetaMusicIds } from './gateways/airmeta-music-ids'
@@ -70,6 +71,7 @@ export function createMetadata(
     spotifyCharts: charts.spotify,
     listenBrainzCharts: charts.listenBrainz,
     musicIds: createAirMetaMusicIds(metadataCloud),
+    filmIds: createAirMetaFilmIds(metadataCloud),
     airTimes: createTvmazeAirTimes(transport),
     animeEpisodes: createAniZipEpisodes(transport),
   }

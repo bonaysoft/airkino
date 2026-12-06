@@ -1,9 +1,10 @@
 import {
-  memoryConnectorPlaylists,
-  memorySongAvailability,
-  memorySongLists,
-  memorySongs,
-} from '@server/test-support/memory-music'
+  connectorRecord,
+  createMemoryConnectorsRepo,
+  createMemorySubscriptionsRepo,
+  subscriptionRecord,
+} from '@server/modules/subscriptions'
+import { memorySongAvailability, memorySongLists, memorySongs } from '@server/test-support/memory-music'
 import type { MusicFavoriteTrackInput } from '@shared/types'
 import { describe, expect, it } from 'vitest'
 import type { Deps } from './deps'
@@ -45,19 +46,58 @@ function createDeps() {
     { id: 'held-song', provider: 'musicbrainz', externalId: 'rec-held', title: 'Held', held: true },
   ])
   const lists = memorySongLists(songs)
-  const playlists = memoryConnectorPlaylists({ 'connector-1': { userId: 'user-1', kind: 'netease' } })
+  const connectors = createMemoryConnectorsRepo([
+    connectorRecord({
+      id: 'connector-1',
+      userId: 'user-1',
+      kind: 'netease',
+      playlists: [
+        {
+          id: 'playlist-p-1',
+          externalId: 'p-1',
+          title: 'Road trip',
+          description: null,
+          coverUrl: null,
+          ownerName: 'Me',
+          trackCount: 3,
+          remoteUpdatedAt: null,
+        },
+      ],
+    }),
+  ])
+  const subscriptions = createMemorySubscriptionsRepo()
   const availability = memorySongAvailability()
   const deps = {
     songsRepo: songs.repo,
     songListsRepo: lists.repo,
-    connectorPlaylistsRepo: playlists.repo,
+    connectorsRepo: connectors,
+    subscriptionsRepo: subscriptions,
     songAvailabilityRepo: availability.repo,
     musicSourcesRepo: {
       findByPlatform: async (platform: string) => (platform === 'netease' ? { id: 'source-1' } : null),
     },
     requestsRepo: { listForRequester: async () => [] },
   } as unknown as Deps
-  return { deps, songs, lists, playlists, availability }
+  return { deps, songs, lists, subscriptions, availability }
+}
+
+/** A playlist of connector-1 the member chose, syncing into the list. */
+function syncedPlaylist(
+  subscriptions: ReturnType<typeof createMemorySubscriptionsRepo>,
+  listId: string,
+  action: 'mark' | 'request' = 'mark',
+) {
+  return subscriptions.subscribe(
+    subscriptionRecord({
+      userId: 'user-1',
+      source: 'playlist',
+      sourceKey: 'netease:p-1',
+      connectorId: 'connector-1',
+      listId,
+      action,
+      title: 'Road trip',
+    }),
+  )
 }
 
 describe('liked songs', () => {
@@ -136,23 +176,10 @@ describe('liked songs', () => {
 
 describe('the member’s playlists', () => {
   it('lists liked songs and chosen synced playlists, not other lists', async () => {
-    const { deps, lists, playlists } = createDeps()
+    const { deps, lists, subscriptions } = createDeps()
     await setFavoriteSong(deps, 'user-1', neteaseSong, true)
-    const synced = await playlists.repo.upsert(
-      'connector-1',
-      {
-        externalId: 'p-1',
-        title: 'Road trip',
-        description: null,
-        coverUrl: null,
-        ownerName: 'Me',
-        trackCount: 3,
-        remoteUpdatedAt: null,
-      },
-      1,
-    )
     const list = await lists.repo.create('user-1', 'Road trip')
-    await playlists.repo.setList(synced.id, list.id, 1)
+    await syncedPlaylist(subscriptions, list.id)
     await lists.repo.create('user-1', 'Made in a Jellyfin client')
 
     const items = await listMusicCollections(deps, 'user-1')
@@ -168,27 +195,16 @@ describe('the member’s playlists', () => {
 })
 
 describe('removing a synced playlist', () => {
-  it('turns its automatic requests off, drops its list and keeps the playlist for its connector [spec: music/playlist-auto-download-matched]', async () => {
-    const { deps, lists, playlists } = createDeps()
-    const synced = await playlists.repo.upsert(
-      'connector-1',
-      {
-        externalId: 'p-1',
-        title: 'Road trip',
-        description: null,
-        coverUrl: null,
-        ownerName: null,
-        trackCount: 0,
-        remoteUpdatedAt: null,
-      },
-      1,
-    )
+  it('ends its subscription, so it stops syncing and requesting, drops its list and keeps the playlist offered by its connector [spec: music/playlist-auto-download-matched]', async () => {
+    const { deps, lists, subscriptions } = createDeps()
     const list = await lists.repo.create('user-1', 'Road trip')
-    await playlists.repo.setList(synced.id, list.id, 1)
-    await playlists.repo.setRequestingSongs(synced.id, true, 1)
+    const synced = await syncedPlaylist(subscriptions, list.id, 'request')
 
     expect(await removeMusicCollection(deps, 'user-1', list.id)).toBe(true)
-    expect(await playlists.repo.get(synced.id)).toMatchObject({ listId: null, isRequestingSongs: false })
+    expect(await subscriptions.get(synced.id)).toBeNull()
+    expect((await deps.connectorsRepo.get('user-1', 'connector-1'))?.playlists.map((item) => item.externalId)).toEqual([
+      'p-1',
+    ])
     expect(await lists.repo.get('user-1', list.id)).toBeNull()
     expect(await removeMusicCollection(deps, 'user-1', list.id)).toBe(false)
   })

@@ -3,8 +3,6 @@
 import { type CatalogKey, type FilePlacement, type LibraryCatalog, likedSongsListId } from '@server/modules/library'
 import type {
   BookPlace,
-  ConnectorPlaylistRecord,
-  ConnectorPlaylistsRepo,
   ItemMark,
   MarkedWork,
   MemberStateRepo,
@@ -237,81 +235,6 @@ export function memorySongLists(songs: ReturnType<typeof memorySongs>) {
   return { repo, lists, entries }
 }
 
-/** The playlists of members' music connectors. */
-export function memoryConnectorPlaylists(connectors: Record<string, { userId: string; kind: string }> = {}) {
-  const playlists: ConnectorPlaylistRecord[] = []
-  let next = 1
-  const repo: ConnectorPlaylistsRepo = {
-    async listForConnector(connectorId) {
-      return playlists.filter((item) => item.connectorId === connectorId).map((item) => ({ ...item }))
-    },
-    async get(id) {
-      const found = playlists.find((item) => item.id === id)
-      return found ? { ...found } : null
-    },
-    async listChosen(userId) {
-      return playlists.filter((item) => item.userId === userId && item.listId).map((item) => ({ ...item }))
-    },
-    async findByList(listId) {
-      const found = playlists.find((item) => item.listId === listId)
-      return found ? { ...found } : null
-    },
-    async upsert(connectorId, input, now) {
-      const found = playlists.find((item) => item.connectorId === connectorId && item.externalId === input.externalId)
-      if (found) {
-        Object.assign(found, input, { updatedAt: now })
-        return { ...found }
-      }
-      const connector = connectors[connectorId] ?? { userId: 'user-1', kind: 'netease' }
-      const record: ConnectorPlaylistRecord = {
-        id: `playlist-${next++}`,
-        connectorId,
-        userId: connector.userId,
-        provider: connector.kind,
-        ...input,
-        listId: null,
-        isRequestingSongs: false,
-        requestsCheckedAt: null,
-        syncedAt: null,
-        createdAt: now,
-        updatedAt: now,
-      }
-      playlists.push(record)
-      return { ...record }
-    },
-    async setList(id, listId, now) {
-      const found = playlists.find((item) => item.id === id)
-      if (found) Object.assign(found, { listId, updatedAt: now })
-    },
-    async markSynced(id, now) {
-      const found = playlists.find((item) => item.id === id)
-      if (found) found.syncedAt = now
-    },
-    async setRequestingSongs(id, enabled, now) {
-      const found = playlists.find((item) => item.id === id)
-      if (!found) return null
-      Object.assign(found, { isRequestingSongs: enabled, updatedAt: now })
-      return { ...found }
-    },
-    async markRequestsChecked(id, now) {
-      const found = playlists.find((item) => item.id === id)
-      if (found) found.requestsCheckedAt = now
-    },
-    async listRequestingSongs() {
-      return playlists.filter((item) => item.isRequestingSongs && item.listId).map((item) => ({ ...item }))
-    },
-    async removeMissing(connectorId, externalIds) {
-      const removed = playlists.filter(
-        (item) => item.connectorId === connectorId && !externalIds.includes(item.externalId),
-      )
-      for (const item of removed) playlists.splice(playlists.indexOf(item), 1)
-      return removed
-    },
-  }
-  return { repo, playlists }
-}
-
-/** Music sources' answers on whether a song can be fetched. */
 export function memorySongAvailability() {
   const answers = new Map<string, Map<string, SongAvailability>>()
   const repo: SongAvailabilityRepo = {

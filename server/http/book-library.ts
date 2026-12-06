@@ -16,7 +16,7 @@ import {
   saveBookProgress,
 } from '@server/usecases/book-files'
 import { listHeldBooksByAuthor, listOpenBookRequests } from '@server/usecases/held-books-by-author'
-import { toSubscription } from '@server/usecases/subscriptions'
+import { getSubscription } from '@server/usecases/subscriptions'
 import { bookAuthorKey, isBookMediaKey } from '@shared/book-address'
 import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
 import type { Context, Hono } from 'hono'
@@ -82,12 +82,12 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
       const key = bookAuthorKey(author)
       const [items, follow, requests] = await Promise.all([
         listHeldBooksByAuthor(deps, userId, author),
-        key ? deps.subscriptionsRepo.get(userId, key) : null,
+        key ? getSubscription(deps, userId, key) : null,
         listOpenBookRequests(deps),
       ])
       return c.json({
         items,
-        follow: follow ? toSubscription(follow) : null,
+        follow,
         // The library's open book requests, for the page to mark the author's works being got.
         requests: requests.map((request) => requestRepresentation(c, request, true)),
       })

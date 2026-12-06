@@ -873,6 +873,20 @@ export interface ConnectorSyncJobSummary {
   completedAt: string | null
 }
 
+/** A playlist a member's music connector offers, as its service listed it at the last sync. */
+export interface ConnectorPlaylist {
+  /** Its id in Airkino, kept while the service lists it; a member chooses it by this. */
+  id: string
+  externalId: string
+  title: string
+  description: string | null
+  coverUrl: string | null
+  ownerName: string | null
+  trackCount: number
+  /** Epoch ms. */
+  remoteUpdatedAt: number | null
+}
+
 export interface ConnectorSummary {
   id: string
   kind: ConnectorKind
@@ -2060,6 +2074,40 @@ export type SubscriptionMode = (typeof SUBSCRIPTION_MODES)[number]
 /** Which works an automatic artist or author follow requests: those out from the day of the follow, or every one. */
 export const SUBSCRIPTION_SCOPES = ['new', 'all'] as const
 export type SubscriptionScope = (typeof SUBSCRIPTION_SCOPES)[number]
+/**
+ * Where a subscription reads its works from (ADR 0024): a followed artist, author or series, an
+ * outside list, a synced playlist, or a connected account's own lists (Douban, Trakt).
+ */
+export const SUBSCRIPTION_SOURCES = ['artist', 'author', 'series', 'list', 'playlist', 'account'] as const
+export type SubscriptionSource = (typeof SUBSCRIPTION_SOURCES)[number]
+/**
+ * What a subscription does with a work new to it: marks it on the member's list as its source does
+ * (`mark`), tells the member of it (`notify`), or also requests it as the member (`request`).
+ */
+export const SUBSCRIPTION_ACTIONS = ['mark', 'notify', 'request'] as const
+export type SubscriptionAction = (typeof SUBSCRIPTION_ACTIONS)[number]
+/**
+ * What a subscription did with a work: handled with nothing left to do (`seen`), marked watched,
+ * requested, passed over as held or asked for already (`skipped`), or chosen for a request the
+ * weekly quota held back, asked again at the next check (`waiting`).
+ */
+export const SUBSCRIPTION_ITEM_STATES = ['seen', 'watched', 'requested', 'skipped', 'waiting'] as const
+export type SubscriptionItemState = (typeof SUBSCRIPTION_ITEM_STATES)[number]
+/** What a subscription's last check found. */
+export interface SubscriptionCheckResult {
+  /** Works the source listed. */
+  scanned: number
+  /** Works new to the subscription. */
+  added: number
+  saved: number
+  watched: number
+  requested: number
+  /** Entries no work could be found for. */
+  unmatched: number
+  /** Works the library holds, of those listed. */
+  held: number
+}
+
 /** Which formats an author follow gets each of their books in. */
 export const AUTHOR_FOLLOW_FORMATS = ['ebook', 'audiobook', 'both'] as const
 export type AuthorFollowFormat = (typeof AUTHOR_FOLLOW_FORMATS)[number]

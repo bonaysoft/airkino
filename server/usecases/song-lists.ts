@@ -10,16 +10,9 @@ import type {
   MusicTrackRequest,
 } from '@shared/types'
 import type { Deps } from './deps'
-import type {
-  ConnectorPlaylistRecord,
-  ImportedMusicTrack,
-  ListEntry,
-  SongAvailability,
-  SongInput,
-  SongList,
-  SongRecord,
-} from './ports'
+import type { ImportedMusicTrack, ListEntry, SongAvailability, SongInput, SongList, SongRecord } from './ports'
 import { requestStage } from './requests'
+import { listSyncedPlaylists, type SyncedPlaylist, syncedPlaylistOfList } from './synced-playlists'
 
 /** How the liked songs list is addressed beside synced playlists. */
 export const LIKED_SONGS = { provider: 'airkino', externalId: 'favorite-songs', title: 'Favorite Songs' } as const
@@ -54,10 +47,12 @@ export function songInput(track: ImportedMusicTrack, refreshed = false): SongInp
 export async function listSongLists(deps: Deps, userId: string): Promise<MusicCollectionSummary[]> {
   const [lists, playlists, likedId] = await Promise.all([
     deps.songListsRepo.list(userId),
-    deps.connectorPlaylistsRepo.listChosen(userId),
+    listSyncedPlaylists(deps, userId),
     likedSongsListId(userId),
   ])
-  const byList = new Map(playlists.flatMap((playlist) => (playlist.listId ? [[playlist.listId, playlist]] : [])))
+  const byList = new Map(
+    playlists.flatMap((playlist) => (playlist.subscription.listId ? [[playlist.subscription.listId, playlist]] : [])),
+  )
   return lists.flatMap((list) => {
     const playlist = byList.get(list.id) ?? null
     if (!playlist && list.id !== likedId) return []
@@ -70,7 +65,7 @@ export async function readSongList(deps: Deps, userId: string, listId: string): 
   const list = await deps.songListsRepo.get(userId, listId)
   if (!list) return null
   const likedId = await likedSongsListId(userId)
-  const playlist = await deps.connectorPlaylistsRepo.findByList(listId)
+  const playlist = await syncedPlaylistOfList(deps, userId, listId)
   if (!playlist && listId !== likedId) return null
   const entries = await deps.songListsRepo.entries(listId)
   const [availability, requests] = await Promise.all([
@@ -87,8 +82,8 @@ export async function readSongList(deps: Deps, userId: string, listId: string): 
   return {
     ...summaryOf(list, entries.length, playlist),
     automaticRequests: {
-      enabled: playlist?.isRequestingSongs ?? false,
-      checkedAt: iso(playlist?.requestsCheckedAt ?? null),
+      enabled: playlist?.subscription.action === 'request',
+      checkedAt: playlist?.subscription.action === 'request' ? iso(playlist.subscription.checkedAt) : null,
     },
     tracks: entries.map((entry, position) => toLibraryTrack(entry, position, availability, requests)),
   }
@@ -146,11 +141,7 @@ export function toLibraryTrack(
   }
 }
 
-function summaryOf(
-  list: SongList,
-  songCount: number,
-  playlist: ConnectorPlaylistRecord | null,
-): MusicCollectionSummary {
+function summaryOf(list: SongList, songCount: number, playlist: SyncedPlaylist | null): MusicCollectionSummary {
   const common = {
     id: list.id,
     trackCount: songCount,
@@ -182,7 +173,7 @@ function summaryOf(
     coverUrl: playlist.coverUrl,
     ownerName: playlist.ownerName,
     remoteUpdatedAt: iso(playlist.remoteUpdatedAt),
-    lastSyncedAt: iso(playlist.syncedAt),
+    lastSyncedAt: iso(playlist.subscription.checkedAt),
   }
 }
 

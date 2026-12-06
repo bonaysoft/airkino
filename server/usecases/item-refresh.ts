@@ -122,13 +122,14 @@ export function describeTitleSoon(deps: Deps, mediaKey: string): void {
 
 /**
  * Removes virtual works nothing needs any more: no member marks or lists them or any part of
- * them, the library holds none of it, no request names any of it, and no follow names them.
+ * them, the library holds none of it, no request names any of it, and no live subscription
+ * follows it or has handled any of it.
  */
 export async function removeUnreferencedItems(deps: Deps, now = Date.now()): Promise<number> {
   const candidates = await deps.itemCards.listUnreferenced(now - ORPHAN_GRACE_MS, ORPHAN_BATCH)
   if (candidates.length === 0) return 0
-  const followed = await deps.subscriptionsRepo.followedSubjectKeys(candidates.map(({ mediaKey }) => mediaKey))
-  const unneeded = candidates.filter(({ mediaKey }) => !followed.has(mediaKey))
+  const kept = await deps.subscriptionsRepo.keptItems(candidates.map(({ itemId }) => itemId))
+  const unneeded = candidates.filter(({ itemId }) => !kept.has(itemId))
   await deps.itemCards.remove(unneeded.map(({ itemId }) => itemId))
   return unneeded.length
 }

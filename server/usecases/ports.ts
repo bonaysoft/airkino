@@ -1,22 +1,13 @@
-import type { ImportedItemState, ImportedStatus, ImportRequestState } from '@server/domain/imports'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
 import type { SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
 import type { CloudAccount, CloudLicense, CloudLinks, CloudRegistrationKey, CloudService } from '@shared/settings'
 import type {
-  AuthorFollowFormat,
   ConnectorAuthChallenge,
   ConnectorAuthMode,
-  ConnectorKind,
-  ConnectorLoginPurpose,
-  ConnectorStatus,
-  ConnectorSyncResult,
   HostedAttachment,
   HostedQueueReason,
   HostedRefusal,
-  ImportListFrequency,
   ImportListProvider,
-  ImportListSyncResult,
-  ImportPolicy,
   LiveEvent,
   MusicAvailabilityReason,
   MusicDownloadQuality,
@@ -25,9 +16,6 @@ import type {
   MusicLibraryTrack,
   MusicReleaseKind,
   RequestListGroup,
-  SubscriptionMode,
-  SubscriptionScope,
-  SubscriptionSubject,
   SubtitleSourceId,
 } from '@shared/types'
 
@@ -202,132 +190,6 @@ export class CloudUnavailableError extends Error {
   }
 }
 
-export interface ConnectorRecord {
-  id: string
-  userId: string
-  kind: ConnectorKind
-  externalAccountId: string
-  displayName: string
-  avatarUrl: string | null
-  settings: Record<string, string>
-  credentialsEncrypted: string | null
-  status: ConnectorStatus
-  enabled: boolean
-  lastSyncedAt: string | null
-  lastError: string | null
-  lastResult: ConnectorSyncResult | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface ConnectorsRepo {
-  list(userId: string): Promise<ConnectorRecord[]>
-  get(userId: string, id: string): Promise<ConnectorRecord | null>
-  findByKind(userId: string, kind: ConnectorKind): Promise<ConnectorRecord | null>
-  listEnabled(): Promise<ConnectorRecord[]>
-  save(
-    userId: string,
-    kind: ConnectorKind,
-    input: Omit<
-      ConnectorRecord,
-      'id' | 'userId' | 'kind' | 'lastSyncedAt' | 'lastError' | 'lastResult' | 'createdAt' | 'updatedAt'
-    >,
-  ): Promise<ConnectorRecord>
-  updateState(
-    userId: string,
-    id: string,
-    input: { enabled?: boolean; status?: ConnectorStatus; settings?: Record<string, string> },
-    expectedUpdatedAt?: string,
-  ): Promise<ConnectorRecord | null>
-  delete(userId: string, id: string, expectedUpdatedAt: string): Promise<boolean>
-  markSynced(id: string, result: ConnectorSyncResult | null, error: string | null): Promise<void>
-  /** Replaces the encrypted session, such as after a token refresh. */
-  updateCredentials(id: string, credentialsEncrypted: string): Promise<void>
-}
-
-export interface ConnectorLoginAttemptRecord {
-  id: string
-  userId: string
-  kind: string
-  purpose: ConnectorLoginPurpose
-  method: string
-  stateEncrypted: string | null
-  challenge: ConnectorAuthChallenge | null
-  status: 'pending' | 'connected' | 'expired'
-  expiresAt: string
-  createdAt: string
-  updatedAt: string
-  responseHash?: string | null
-  responseSubmittedAt?: string | null
-}
-
-export interface ConnectorLoginAttemptsRepo {
-  create(record: ConnectorLoginAttemptRecord): Promise<void>
-  get(userId: string, id: string): Promise<ConnectorLoginAttemptRecord | null>
-  update(
-    userId: string,
-    id: string,
-    patch: Partial<
-      Pick<
-        ConnectorLoginAttemptRecord,
-        'stateEncrypted' | 'challenge' | 'status' | 'expiresAt' | 'updatedAt' | 'responseHash' | 'responseSubmittedAt'
-      >
-    >,
-  ): Promise<ConnectorLoginAttemptRecord | null>
-}
-
-/** A playlist of a member's music connector; a chosen one syncs into a list of theirs. */
-export interface ConnectorPlaylistRecord {
-  id: string
-  connectorId: string
-  /** The connector's member. */
-  userId: string
-  /** The connector's kind, the music service (`netease`). */
-  provider: string
-  externalId: string
-  title: string
-  description: string | null
-  coverUrl: string | null
-  ownerName: string | null
-  trackCount: number
-  /** Epoch ms. */
-  remoteUpdatedAt: number | null
-  /** The member's list it syncs into; null while it is not chosen. */
-  listId: string | null
-  /** Requests each song matched to MusicBrainz as the member. */
-  isRequestingSongs: boolean
-  requestsCheckedAt: number | null
-  syncedAt: number | null
-  createdAt: number
-  updatedAt: number
-}
-
-export interface ConnectorPlaylistsRepo {
-  listForConnector(connectorId: string): Promise<ConnectorPlaylistRecord[]>
-  get(id: string): Promise<ConnectorPlaylistRecord | null>
-  /** The member's playlists they chose to sync, each into a list. */
-  listChosen(userId: string): Promise<ConnectorPlaylistRecord[]>
-  /** The playlist a member's list syncs. */
-  findByList(listId: string): Promise<ConnectorPlaylistRecord | null>
-  /** Records what the service lists now; a playlist it listed before keeps its choice and settings. */
-  upsert(
-    connectorId: string,
-    input: Pick<
-      ConnectorPlaylistRecord,
-      'externalId' | 'title' | 'description' | 'coverUrl' | 'ownerName' | 'trackCount' | 'remoteUpdatedAt'
-    >,
-    now: number,
-  ): Promise<ConnectorPlaylistRecord>
-  setList(id: string, listId: string | null, now: number): Promise<void>
-  markSynced(id: string, now: number): Promise<void>
-  setRequestingSongs(id: string, enabled: boolean, now: number): Promise<ConnectorPlaylistRecord | null>
-  markRequestsChecked(id: string, now: number): Promise<void>
-  /** Every chosen playlist with automatic requests on. */
-  listRequestingSongs(): Promise<ConnectorPlaylistRecord[]>
-  /** Removes the connector's playlists the service no longer lists, returning them. */
-  removeMissing(connectorId: string, externalIds: readonly string[], now: number): Promise<ConnectorPlaylistRecord[]>
-}
-
 export interface MusicReleaseInput extends Omit<MusicLibraryRelease, 'id' | 'discNumber' | 'trackNumber'> {
   discNumber: number | null
   trackNumber: number | null
@@ -354,67 +216,6 @@ export interface MusicTrackInput
 }
 
 export type MusicAvailabilityProviderDetails = Record<string, string | number | boolean | null>
-
-/** How a followed subject is shown, as it was when followed. */
-export interface SubscriptionDisplay {
-  title: string
-  subtitle: string | null
-  imageUrl: string | null
-}
-
-/** A member's follow of an artist, an author or a series (ADR 0022). */
-export interface SubscriptionRecord {
-  id: string
-  userId: string
-  subject: SubscriptionSubject
-  subjectKey: string
-  mode: SubscriptionMode
-  scope: SubscriptionScope | null
-  bookFormats: AuthorFollowFormat | null
-  /** The works the follow has handled (a series' season numbers); null before its first check. */
-  known: string[] | null
-  newCount: number
-  display: SubscriptionDisplay
-  nextCheckAt: number | null
-  checkedAt: number | null
-  createdAt: number
-  endedAt: number | null
-}
-
-/** A follow due for its check, with whether its follower is an administrator (no approval, no quota). */
-export interface DueSubscriptionRecord extends SubscriptionRecord {
-  followerIsAdmin: boolean
-}
-
-export interface SubscriptionsRepo {
-  /** The member's follows, of one kind when given: live ones first, newest first. */
-  listForUser(userId: string, subject?: SubscriptionSubject): Promise<SubscriptionRecord[]>
-  /** Every live follow of one kind, across members. */
-  listLive(subject: SubscriptionSubject, limit: number): Promise<SubscriptionRecord[]>
-  /** Which of these subjects a live follow is of. */
-  followedSubjectKeys(subjectKeys: readonly string[]): Promise<Set<string>>
-  get(userId: string, subjectKey: string): Promise<SubscriptionRecord | null>
-  /**
-   * Adds the follow. Following again a subject already followed changes its settings; one that
-   * had ended starts again with nothing new. Returns it as stored.
-   */
-  follow(record: SubscriptionRecord): Promise<SubscriptionRecord>
-  /** Changes a follow's mode, scope or formats. */
-  update(
-    id: string,
-    patch: Partial<Pick<SubscriptionRecord, 'mode' | 'scope' | 'bookFormats' | 'nextCheckAt'>>,
-  ): Promise<SubscriptionRecord | null>
-  /** Ends the follow; returns it as it was, or null when there was none. */
-  remove(userId: string, subjectKey: string): Promise<SubscriptionRecord | null>
-  markSeen(userId: string, subjectKey: string): Promise<boolean>
-  /** Live follows whose next check is due, longest waiting first. */
-  listDue(now: number, limit: number): Promise<DueSubscriptionRecord[]>
-  /** Records a check of one follow: the works it now knows, how many are new to the member, and when it is read next. */
-  recordCheck(
-    id: string,
-    check: { known: readonly string[] | null; added: number; checkedAt: number | null; nextCheckAt: number },
-  ): Promise<void>
-}
 
 export type DoubanBookList = 'top250' | 'latest'
 
@@ -654,79 +455,6 @@ export interface SubtitleTranslator {
   ): Promise<string[]>
 }
 
-/** Who an import item belongs to: a film connector (Douban, Trakt) or a followed list. */
-export type ImportSource = { connectorId: string } | { listId: string }
-
-export interface ImportItemWrite {
-  mediaKey: string
-  status: ImportedStatus
-  requestState: ImportRequestState | null
-}
-
-export interface ImportItemsRepo {
-  /** What the source already brought in, by media key. */
-  list(source: ImportSource): Promise<Map<string, ImportedItemState>>
-  /** Inserts or updates these titles of the source. */
-  upsert(source: ImportSource, items: ImportItemWrite[], now: string): Promise<void>
-  /** How many of the source's titles are wanted and how many watched. */
-  count(source: ImportSource): Promise<{ saved: number; watched: number }>
-  /** Forgets the source's titles that are no longer listed (the library keeps them). */
-  removeMissing(source: ImportSource, keep: readonly string[]): Promise<void>
-}
-
-export interface ImportListRecord {
-  id: string
-  userId: string
-  provider: ImportListProvider
-  externalId: string
-  url: string
-  title: string
-  frequency: ImportListFrequency
-  policy: ImportPolicy
-  itemCount: number
-  inLibraryCount: number
-  lastSyncedAt: string | null
-  lastError: string | null
-  lastResult: ImportListSyncResult | null
-  createdAt: string
-  updatedAt: string
-}
-
-export interface ImportListsRepo {
-  list(userId: string): Promise<ImportListRecord[]>
-  get(userId: string, id: string): Promise<ImportListRecord | null>
-  /** False when the member already follows this list. */
-  create(record: ImportListRecord): Promise<boolean>
-  update(
-    userId: string,
-    id: string,
-    input: { frequency?: ImportListFrequency; policy?: ImportPolicy },
-    now: string,
-  ): Promise<ImportListRecord | null>
-  delete(userId: string, id: string): Promise<boolean>
-  /** Every member's lists, for the scheduled sync to pick the due ones. */
-  listAll(): Promise<ImportListRecord[]>
-  markSynced(
-    id: string,
-    input:
-      | { title: string; itemCount: number; inLibraryCount: number; result: ImportListSyncResult }
-      | { error: string },
-    now: string,
-  ): Promise<void>
-}
-
-/** Earlier TMDB look-ups of Letterboxd films, by `ref` (`letterboxd:<slug>`). */
-export interface ImportRefResolution {
-  mediaKey: string | null
-  resolvedAt: string
-}
-
-export interface ImportRefCache {
-  /** Missing refs are omitted; a null media key records a completed lookup with no match. */
-  get(refs: readonly string[]): Promise<Map<string, ImportRefResolution>>
-  put(entries: Array<{ ref: string; mediaKey: string | null }>, now: string): Promise<Map<string, ImportRefResolution>>
-}
-
 /** One title of a fetched list, as the list's site identifies it. */
 export type ImportListEntry = ({ type: 'tmdb' } & TmdbTitleRef) | { type: 'letterboxd'; slug: string }
 
@@ -736,8 +464,6 @@ export interface ImportListFetcher {
     provider: Exclude<ImportListProvider, 'tmdb'>,
     externalId: string,
   ): Promise<{ title: string; entries: ImportListEntry[] }>
-  /** The TMDB title a Letterboxd film page links to, or null when it links none. */
-  resolveLetterboxdFilm(slug: string): Promise<TmdbTitleRef | null>
 }
 
 export interface TraktTokens {
@@ -858,3 +584,12 @@ export type {
   ZpanTokens,
 } from '@server/modules/storage'
 export { ZpanGrantError, ZpanOAuthError } from '@server/modules/storage'
+export type {
+  ConnectorLoginAttemptRecord,
+  ConnectorLoginAttemptsRepo,
+  ConnectorRecord,
+  ConnectorsRepo,
+  DueSubscriptionRecord,
+  SubscriptionRecord,
+  SubscriptionsRepo,
+} from '@server/modules/subscriptions'

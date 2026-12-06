@@ -1,16 +1,11 @@
 import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
-import { chooseBestMatch } from '@server/domain/douban-match'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
-import {
-  metadataCooldownUntil,
-  noteMetadataBusy,
-  resolveSourceTarget,
-  type SourceTarget,
-} from '@server/modules/metadata'
+import { noteMetadataBusy } from '@server/modules/metadata'
 import { dispatchJob, enqueueJob, type Job, type JobOutcome, latestJob } from '@server/modules/platform'
-import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
+import type { ConnectorRecord, SubscriptionRecord } from '@server/modules/subscriptions'
 import {
   type ConnectorSummary,
   type ConnectorSyncJobSummary,
@@ -19,28 +14,16 @@ import {
   IMPORT_POLICIES,
   type ImportPolicy,
   type LibraryImportSyncResult,
-  type MediaSearchItem,
   type MusicCollectionSummary,
   type MusicPlaylistSyncResult,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { applyImport, type ImportedTitle } from './imports'
-import { claimMetadataRead } from './metadata-read-lease'
 import { getMusicPlatform, musicPlatformConnectorDefinition } from './music-platforms'
 import { openPublicMusicSession, refreshMusicSourceAvailability } from './music-sources'
-import { checkPlaylistRequests } from './playlist-requests'
-import type {
-  ConnectorPlaylistRecord,
-  ConnectorRecord,
-  ImportedLibraryEntry,
-  ImportedMusicRelease,
-  ImportedMusicTrack,
-  MusicPlatform,
-  MusicPlatformSession,
-  SongInput,
-} from './ports'
+import type { ImportedMusicRelease, ImportedMusicTrack, MusicPlatform, MusicPlatformSession, SongInput } from './ports'
 import { songInput } from './song-lists'
-import { syncTraktConnector } from './trakt'
+import { checkSubscription } from './subscription-check'
+import { playlistExternalId, playlistKey } from './synced-playlists'
 
 const CONNECTOR_DEFINITIONS = {
   douban: { authModes: ['profile'], capabilities: ['library.import'] },
@@ -50,27 +33,81 @@ const CONNECTOR_DEFINITIONS = {
 /** Film and series importers: they take a request policy, music connectors do not. */
 const FILM_CONNECTORS = new Set(['douban', 'trakt'])
 
-/** What a film connector does with newly added titles; only saving them until the member chooses. */
-export function connectorPolicy(record: Pick<ConnectorRecord, 'kind' | 'settings'>): ImportPolicy | null {
+/**
+ * What a film connector does with newly added titles: its account subscription's action, or, before
+ * its first sync made one, the policy it was saved with; only saving them until the member chooses.
+ */
+export function connectorPolicy(
+  record: Pick<ConnectorRecord, 'kind' | 'settings'>,
+  account: Pick<SubscriptionRecord, 'action'> | null = null,
+): ImportPolicy | null {
   if (!FILM_CONNECTORS.has(record.kind)) return null
+  if (account) return account.action === 'request' ? 'request' : 'save'
   const value = record.settings.requestPolicy
   return (IMPORT_POLICIES as readonly string[]).includes(value ?? '') ? (value as ImportPolicy) : 'save'
 }
+
+/**
+ * A film connector's account subscription, the lists of the account it reads: made at its first
+ * sync, or when its policy is first chosen.
+ */
+async function accountSubscription(
+  deps: Deps,
+  connector: ConnectorRecord,
+  policy?: ImportPolicy,
+): Promise<SubscriptionRecord> {
+  const current = await deps.subscriptionsRepo.find(connector.userId, 'account', connector.kind)
+  const own = current?.connectorId === connector.id ? current : null
+  const action = (policy ?? connectorPolicy(connector, own)) === 'request' ? 'request' : 'mark'
+  if (own) {
+    if (own.action === action) return own
+    return (await deps.subscriptionsRepo.update(own.id, { action }, Date.now())) ?? own
+  }
+  // One left by a connector the member removed and connected again starts over.
+  if (current) await deps.subscriptionsRepo.remove(current.id)
+  const now = Date.now()
+  const created = await deps.subscriptionsRepo.create({
+    id: generateUuidV7(now),
+    userId: connector.userId,
+    source: 'account',
+    sourceKey: connector.kind,
+    itemId: null,
+    connectorId: connector.id,
+    listId: null,
+    action,
+    scope: null,
+    bookFormats: null,
+    title: null,
+    url: null,
+    frequency: null,
+    newCount: 0,
+    lastResult: null,
+    lastError: null,
+    nextCheckAt: null,
+    checkedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    endedAt: null,
+  })
+  return (
+    created ?? ((await deps.subscriptionsRepo.find(connector.userId, 'account', connector.kind)) as SubscriptionRecord)
+  )
+}
+
 const MUSIC_RELEASE_METADATA_TTL_MS = 30 * 24 * 60 * 60 * 1000
-const DOUBAN_MISS_TTL_MS = 30 * 24 * 60 * 60 * 1000
-const DOUBAN_MATCH_BUDGET = 50
 
 export type ConnectorSyncTrigger = 'scheduled' | 'manual' | 'login'
 
 export async function listConnectors(deps: Deps, userId: string): Promise<ConnectorSummary[]> {
+  const accounts = await deps.subscriptionsRepo.listForUser(userId, ['account'])
   return Promise.all(
-    (await deps.connectorsRepo.list(userId)).map(async (record) =>
-      toConnectorSummary(
-        deps,
-        record,
-        FILM_CONNECTORS.has(record.kind) ? await deps.importItemsRepo.count({ connectorId: record.id }) : null,
-      ),
-    ),
+    (await deps.connectorsRepo.list(userId)).map(async (record) => {
+      if (!FILM_CONNECTORS.has(record.kind)) return toConnectorSummary(deps, record)
+      const account = accounts.find((subscription) => subscription.connectorId === record.id) ?? null
+      const items = account ? [...(await deps.subscriptionsRepo.items(account.id)).values()] : []
+      const watched = items.filter((item) => item.state === 'watched').length
+      return toConnectorSummary(deps, record, { saved: items.length - watched, watched }, account)
+    }),
   )
 }
 
@@ -93,7 +130,8 @@ export async function saveDoubanConnector(
     status: 'connected',
     enabled: input.enabled,
   })
-  return toConnectorSummary(deps, record)
+  const account = await accountSubscription(deps, record, connectorPolicy(record) ?? 'save')
+  return toConnectorSummary(deps, record, null, account)
 }
 
 export async function updateConnector(
@@ -115,18 +153,23 @@ export async function updateConnector(
     current.updatedAt,
   )
   if (!record && (await deps.connectorsRepo.get(userId, id))) throw new StaleWriteError()
-  return record ? toConnectorSummary(deps, record) : null
+  if (!record) return null
+  const account = FILM_CONNECTORS.has(record.kind) ? await accountSubscription(deps, record, input.requestPolicy) : null
+  return toConnectorSummary(deps, record, null, account)
 }
 
 export async function deleteConnector(deps: Deps, userId: string, id: string) {
   const current = await deps.connectorsRepo.get(userId, id)
   if (!current) return false
-  // The playlists it synced go with it; the songs stay in the catalog for other lists.
-  const playlists = await deps.connectorPlaylistsRepo.listForConnector(id)
+  // The playlists it synced go with it, and its subscriptions; the songs stay in the catalog for other lists.
+  const subscriptions = await deps.subscriptionsRepo.listForConnector(id)
   const deleted = await deps.connectorsRepo.delete(userId, id, current.updatedAt)
   if (!deleted && (await deps.connectorsRepo.get(userId, id))) throw new StaleWriteError()
   if (deleted) {
-    for (const playlist of playlists) if (playlist.listId) await deps.songListsRepo.delete(playlist.listId)
+    for (const subscription of subscriptions) {
+      await deps.subscriptionsRepo.remove(subscription.id)
+      if (subscription.listId) await deps.songListsRepo.delete(subscription.listId)
+    }
   }
   return deleted
 }
@@ -141,12 +184,9 @@ export async function syncConnector(
   const connector = await deps.connectorsRepo.get(userId, id)
   if (!connector) throw new Error('Connector was not found.')
   try {
-    const result =
-      connector.kind === 'douban'
-        ? await syncDoubanConnector(deps, env, connector)
-        : connector.kind === 'trakt'
-          ? await syncTraktConnector(deps, env, connector, connectorPolicy(connector) ?? 'save')
-          : await syncMusicPlaylists(deps, env, connector, trigger !== 'scheduled')
+    const result = FILM_CONNECTORS.has(connector.kind)
+      ? await syncAccount(deps, env, connector)
+      : await syncMusicPlaylists(deps, env, connector, trigger !== 'scheduled')
     await deps.connectorsRepo.markSynced(connector.id, result, null)
     return result
   } catch (error) {
@@ -266,28 +306,39 @@ export async function listConnectorPlaylists(
   userId: string,
   connectorId: string,
 ): Promise<MusicCollectionSummary[]> {
-  if (!(await deps.connectorsRepo.get(userId, connectorId))) return []
-  return (await deps.connectorPlaylistsRepo.listForConnector(connectorId)).map(toPlaylistSummary)
+  const connector = await deps.connectorsRepo.get(userId, connectorId)
+  if (!connector) return []
+  const chosen = new Map(
+    (await deps.subscriptionsRepo.listForConnector(connectorId)).flatMap((subscription) =>
+      subscription.source === 'playlist' ? [[playlistExternalId(subscription.sourceKey), subscription]] : [],
+    ),
+  )
+  return connector.playlists.map((playlist) => toPlaylistSummary(connector, playlist, chosen.get(playlist.externalId)))
 }
 
 /** A service's playlist as the connector's page lists it, chosen or not. */
-function toPlaylistSummary(playlist: ConnectorPlaylistRecord): MusicCollectionSummary {
+function toPlaylistSummary(
+  connector: ConnectorRecord,
+  playlist: ConnectorRecord['playlists'][number],
+  subscription: SubscriptionRecord | undefined,
+): MusicCollectionSummary {
   const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
+  const listedAt = connector.lastSyncedAt ?? connector.createdAt
   return {
     id: playlist.id,
     kind: 'playlist',
-    provider: playlist.provider,
+    provider: connector.kind,
     externalId: playlist.externalId,
     title: playlist.title,
     description: playlist.description,
     coverUrl: playlist.coverUrl,
     ownerName: playlist.ownerName,
     trackCount: playlist.trackCount,
-    libraryAddedAt: playlist.listId ? iso(playlist.updatedAt) : null,
+    libraryAddedAt: subscription ? iso(subscription.createdAt) : null,
     remoteUpdatedAt: iso(playlist.remoteUpdatedAt),
-    lastSyncedAt: iso(playlist.syncedAt),
-    createdAt: new Date(playlist.createdAt).toISOString(),
-    updatedAt: new Date(playlist.updatedAt).toISOString(),
+    lastSyncedAt: subscription ? iso(subscription.checkedAt) : null,
+    createdAt: subscription ? new Date(subscription.createdAt).toISOString() : listedAt,
+    updatedAt: subscription ? new Date(subscription.updatedAt).toISOString() : listedAt,
   }
 }
 
@@ -320,8 +371,7 @@ async function replaceConnectorPlaylistSelection(
   if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicPlatforms.has(connector.kind)) {
     throw new ResourceNotFoundError('Music connector was not found.')
   }
-  const playlists = await deps.connectorPlaylistsRepo.listForConnector(connectorId)
-  const knownIds = new Set(playlists.map((item) => item.id))
+  const knownIds = new Set(connector.playlists.map((item) => item.id))
   if (selectedPlaylistIds.some((id) => !knownIds.has(id)))
     throw new ResourceNotFoundError('Connector playlist was not found.')
 
@@ -338,7 +388,7 @@ async function replaceConnectorPlaylistSelection(
     )
     if (!updated) throw new ResourceConflictError('The connector changed while its playlist selection was being saved.')
   }
-  await choosePlaylists(deps, userId, playlists, new Set(uniqueIds))
+  await choosePlaylists(deps, connector, new Set(uniqueIds))
   const syncJob = await enqueueConnectorSync(deps, userId, connectorId, `playlist-selection:${revision}`)
   return { selectedPlaylistIds: uniqueIds, syncJob }
 }
@@ -347,36 +397,65 @@ export async function getConnectorPlaylistSelection(deps: Deps, userId: string, 
   const connector = await deps.connectorsRepo.get(userId, connectorId)
   if (!connector || FILM_CONNECTORS.has(connector.kind) || !deps.musicPlatforms.has(connector.kind))
     throw new ResourceNotFoundError('Music connector was not found.')
-  const items = await deps.connectorPlaylistsRepo.listForConnector(connectorId)
   return {
-    selectedPlaylistIds: items
-      .filter((item) => item.listId !== null)
-      .map((item) => item.id)
+    selectedPlaylistIds: (await deps.subscriptionsRepo.listForConnector(connectorId))
+      .filter((subscription) => subscription.source === 'playlist')
+      .flatMap((subscription) => {
+        const externalId = playlistExternalId(subscription.sourceKey)
+        const listed = connector.playlists.find((playlist) => playlist.externalId === externalId)
+        return listed ? [listed.id] : []
+      })
       .sort(),
   }
 }
 
 /**
- * A chosen playlist gets a list of the member's, which the next sync fills; one no longer chosen
- * loses its list and stops requesting its songs.
+ * A chosen playlist gets a list of the member's and a subscription that syncs it, which the next
+ * sync fills; one no longer chosen loses both, and stops requesting its songs.
  */
-async function choosePlaylists(
-  deps: Deps,
-  userId: string,
-  playlists: ConnectorPlaylistRecord[],
-  chosen: Set<string>,
-): Promise<void> {
+async function choosePlaylists(deps: Deps, connector: ConnectorRecord, chosen: Set<string>): Promise<void> {
+  const current = new Map(
+    (await deps.subscriptionsRepo.listForConnector(connector.id)).flatMap((subscription) =>
+      subscription.source === 'playlist' ? [[playlistExternalId(subscription.sourceKey), subscription]] : [],
+    ),
+  )
   const now = Date.now()
-  for (const playlist of playlists) {
-    if (chosen.has(playlist.id) && !playlist.listId) {
-      const list = await deps.songListsRepo.create(userId, playlist.title)
-      await deps.connectorPlaylistsRepo.setList(playlist.id, list.id, now)
+  for (const playlist of connector.playlists) {
+    const subscription = current.get(playlist.externalId)
+    if (chosen.has(playlist.id) && !subscription) {
+      const list = await deps.songListsRepo.create(connector.userId, playlist.title)
+      await deps.subscriptionsRepo.create({
+        id: generateUuidV7(now),
+        userId: connector.userId,
+        source: 'playlist',
+        sourceKey: playlistKey(connector.kind, playlist.externalId),
+        itemId: null,
+        connectorId: connector.id,
+        listId: list.id,
+        action: 'mark',
+        scope: null,
+        bookFormats: null,
+        title: playlist.title,
+        url: null,
+        frequency: null,
+        newCount: 0,
+        lastResult: null,
+        lastError: null,
+        nextCheckAt: null,
+        checkedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        endedAt: null,
+      })
     }
-    if (!chosen.has(playlist.id) && playlist.listId) {
-      await deps.songListsRepo.delete(playlist.listId)
-      await deps.connectorPlaylistsRepo.setList(playlist.id, null, now)
-      if (playlist.isRequestingSongs) await deps.connectorPlaylistsRepo.setRequestingSongs(playlist.id, false, now)
-    }
+  }
+  const chosenExternalIds = new Set(
+    connector.playlists.filter((playlist) => chosen.has(playlist.id)).map((playlist) => playlist.externalId),
+  )
+  for (const [externalId, subscription] of current) {
+    if (chosenExternalIds.has(externalId)) continue
+    await deps.subscriptionsRepo.remove(subscription.id)
+    if (subscription.listId) await deps.songListsRepo.delete(subscription.listId)
   }
 }
 
@@ -403,10 +482,20 @@ export class ConnectorSyncQueueError extends Error {}
 class MusicProfileGoneError extends Error {}
 const MUSIC_PROFILE_GONE = 'This profile no longer exists. Link your profile again.'
 
-async function syncDoubanConnector(deps: Deps, env: Env, connector: ConnectorRecord): Promise<LibraryImportSyncResult> {
-  const tmdb = await resolveSourceTarget(deps, 'tmdb')
-  const entries = await deps.libraryImporters.douban.fetchEntries(connector.externalAccountId)
-  return importLibraryEntries(deps, env, connector, entries, tmdb)
+/** Reads a film connector's account through its subscription: its titles saved, watched and requested. */
+async function syncAccount(deps: Deps, env: Env, connector: ConnectorRecord): Promise<LibraryImportSyncResult> {
+  const account = await accountSubscription(deps, connector)
+  const outcome = await checkSubscription(deps, env, account)
+  if (!outcome) throw new Error('The account could not be read.')
+  return {
+    capability: 'library.import',
+    scanned: outcome.scanned,
+    imported: outcome.added,
+    saved: outcome.saved,
+    watched: outcome.watched,
+    unmatched: outcome.unmatched,
+    requested: outcome.requested,
+  }
 }
 
 async function syncMusicPlaylists(
@@ -422,26 +511,32 @@ async function syncMusicPlaylists(
     throw new MusicProfileGoneError()
   }
   const remotePlaylists = await session.listPlaylists(connector.externalAccountId)
-  const chosen: Array<{ playlist: ConnectorPlaylistRecord; tracks: ImportedMusicTrack[] }> = []
-  for (const remote of remotePlaylists) {
-    const playlist = await deps.connectorPlaylistsRepo.upsert(
-      connector.id,
-      {
-        externalId: remote.externalId,
-        title: remote.title,
-        description: remote.description,
-        coverUrl: remote.coverUrl,
-        ownerName: remote.ownerName,
-        trackCount: remote.trackCount,
-        remoteUpdatedAt: remote.remoteUpdatedAt ? Date.parse(remote.remoteUpdatedAt) : null,
-      },
-      Date.now(),
-    )
-    if (playlist.listId) chosen.push({ playlist, tracks: [] })
-  }
-
-  for (const item of chosen) {
-    item.tracks = await session.listTracks(item.playlist.externalId)
+  await deps.connectorsRepo.setPlaylists(
+    connector.id,
+    remotePlaylists.map((remote) => ({
+      // A playlist listed before keeps its id, by which the member chose it.
+      id: connector.playlists.find((known) => known.externalId === remote.externalId)?.id ?? crypto.randomUUID(),
+      externalId: remote.externalId,
+      title: remote.title,
+      description: remote.description,
+      coverUrl: remote.coverUrl,
+      ownerName: remote.ownerName,
+      trackCount: remote.trackCount,
+      remoteUpdatedAt: remote.remoteUpdatedAt ? Date.parse(remote.remoteUpdatedAt) : null,
+    })),
+  )
+  const listed = new Map(remotePlaylists.map((remote) => [remote.externalId, remote]))
+  const chosen: Array<{ subscription: SubscriptionRecord; title: string; tracks: ImportedMusicTrack[] }> = []
+  for (const subscription of await deps.subscriptionsRepo.listForConnector(connector.id)) {
+    if (subscription.source !== 'playlist' || !subscription.listId) continue
+    const remote = listed.get(playlistExternalId(subscription.sourceKey))
+    if (!remote) {
+      // The service no longer lists it: its list and subscription go.
+      await deps.subscriptionsRepo.remove(subscription.id)
+      await deps.songListsRepo.delete(subscription.listId)
+      continue
+    }
+    chosen.push({ subscription, title: remote.title, tracks: await session.listTracks(remote.externalId) })
   }
   const songs = await withAlbums(
     deps,
@@ -451,27 +546,20 @@ async function syncMusicPlaylists(
     forceRefresh,
   )
   let offset = 0
-  for (const { playlist, tracks } of chosen) {
-    const listId = playlist.listId as string
+  for (const { subscription, title, tracks } of chosen) {
+    const listId = subscription.listId as string
     const itemIds = await deps.songsRepo.record(songs.slice(offset, offset + tracks.length))
     offset += tracks.length
     const current = (await deps.songListsRepo.entries(listId)).map((entry) => entry.song.id)
     if (current.join() !== itemIds.join()) await deps.songListsRepo.replace(listId, itemIds)
     const list = await deps.songListsRepo.get(connector.userId, listId)
-    if (list && list.name !== playlist.title) await deps.songListsRepo.rename(listId, playlist.title)
-    await deps.connectorPlaylistsRepo.markSynced(playlist.id, Date.now())
+    if (list && list.name !== title) await deps.songListsRepo.rename(listId, title)
+    if (subscription.title !== title) await deps.subscriptionsRepo.update(subscription.id, { title }, Date.now())
   }
-  const removed = await deps.connectorPlaylistsRepo.removeMissing(
-    connector.id,
-    remotePlaylists.map((item) => item.externalId),
-    Date.now(),
-  )
-  for (const playlist of removed) if (playlist.listId) await deps.songListsRepo.delete(playlist.listId)
   // Whether each song can be fetched is checked with the music source of the service, once for every member.
   await refreshMusicSourceAvailability(deps, env, platform.id)
-  for (const { playlist } of chosen) {
-    await checkPlaylistRequests(deps, playlist)
-  }
+  // Each playlist is checked once its songs are in: one with automatic requests requests the new ones.
+  for (const { subscription } of chosen) await checkSubscription(deps, env, subscription)
   return {
     capability: 'music.playlists.read',
     playlists: remotePlaylists.length,
@@ -532,101 +620,11 @@ async function withAlbums(
   })
 }
 
-async function importLibraryEntries(
-  deps: Deps,
-  env: Env,
-  connector: ConnectorRecord,
-  entries: ImportedLibraryEntry[],
-  tmdb: SourceTarget,
-): Promise<LibraryImportSyncResult> {
-  const refOf = (entry: ImportedLibraryEntry) => `douban:${entry.sourceId}`
-  const refs = [...new Set(entries.map(refOf))]
-  const resolutions = await deps.importRefCache.get(refs)
-  const retryBefore = new Date(Date.now() - DOUBAN_MISS_TTL_MS).toISOString()
-  const titles: ImportedTitle[] = []
-  let budget = DOUBAN_MATCH_BUDGET
-  let unseen = refs.filter((ref) => !resolutions.has(ref)).length
-  let pending = false
-  let unmatched = 0
-  for (const entry of entries) {
-    const ref = refOf(entry)
-    let resolution = resolutions.get(ref)
-    if (!resolution || (resolution.mediaKey === null && resolution.resolvedAt <= retryBefore)) {
-      // An old miss can wait until the new subjects have had a turn.
-      if (budget === 0 || (resolution && budget <= unseen)) {
-        pending = true
-        continue
-      }
-      budget -= 1
-      if (!resolution) unseen -= 1
-      const release = await claimMetadataRead(deps.leases, `import-match:${ref}`)
-      if (!release) {
-        pending = true
-        continue
-      }
-      try {
-        resolution = (await deps.importRefCache.get([ref])).get(ref)
-        if (!resolution || (resolution.mediaKey === null && resolution.resolvedAt <= retryBefore)) {
-          const match = await matchImportedEntry(deps, entry, tmdb)
-          const mediaKey = match ? buildTmdbMediaKey(match.kind, match.id) : null
-          resolution = (await deps.importRefCache.put([{ ref, mediaKey }], new Date().toISOString())).get(ref)
-        }
-      } finally {
-        await release()
-      }
-      if (!resolution) throw new Error(`Import resolution for ${ref} was not saved.`)
-      resolutions.set(ref, resolution)
-    }
-    const title = resolution.mediaKey && parseTmdbMediaKey(resolution.mediaKey)
-    if (!title) {
-      unmatched += 1
-      continue
-    }
-    titles.push({
-      ...title,
-      status: entry.status === 'collect' ? 'watched' : 'saved',
-      at: entry.markedAt,
-    })
-  }
-  const outcome = await applyImport(
-    deps,
-    env,
-    connector.userId,
-    { connectorId: connector.id },
-    titles,
-    connectorPolicy(connector) ?? 'save',
-    { prune: !pending },
-  )
-  return {
-    capability: 'library.import',
-    scanned: entries.length,
-    imported: outcome.added,
-    saved: outcome.saved,
-    watched: outcome.watched,
-    unmatched,
-    requested: outcome.requested,
-  }
-}
-
-async function matchImportedEntry(
-  deps: Deps,
-  entry: ImportedLibraryEntry,
-  tmdb: SourceTarget,
-): Promise<MediaSearchItem | null> {
-  for (const query of [entry.title, ...entry.aliases].filter(Boolean)) {
-    const now = Date.now()
-    const until = await metadataCooldownUntil(deps, now)
-    if (until !== null) throw new MetadataBusyError(Math.ceil((until - now) / 1000))
-    const match = chooseBestMatch(entry, query, await deps.mediaProvider.search(tmdb, query))
-    if (match) return match
-  }
-  return null
-}
-
 export function toConnectorSummary(
   deps: Deps,
   record: ConnectorRecord,
   imported: ConnectorSummary['imported'] = null,
+  account: SubscriptionRecord | null = null,
 ): ConnectorSummary {
   const definition =
     record.kind === 'douban' || record.kind === 'trakt'
@@ -645,7 +643,7 @@ export function toConnectorSummary(
     lastSyncedAt: record.lastSyncedAt,
     lastError: record.lastError,
     lastResult: record.lastResult,
-    requestPolicy: connectorPolicy(record),
+    requestPolicy: connectorPolicy(record, account),
     imported,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,

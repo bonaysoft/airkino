@@ -1,0 +1,708 @@
+import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import type { Env } from '@server/env'
+import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryLibraryCatalog, movieKey } from '@server/modules/library'
+import type { TmdbTitleRef } from '@server/modules/metadata'
+import { createMemoryJobsRepo, type Job } from '@server/modules/platform'
+import { createMemoryRequestsRepo } from '@server/modules/requests'
+import {
+  connectorRecord,
+  createMemoryConnectorsRepo,
+  createMemorySubscriptionsRepo,
+  type SubscriptionRecord,
+  subscriptionRecord,
+} from '@server/modules/subscriptions'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Deps } from './deps'
+import {
+  addImportList,
+  deleteImportList,
+  ImportListUrlError,
+  listImportLists,
+  requestImportListSync,
+  runImportListSyncJob,
+  syncDueImportLists,
+  syncImportList,
+  updateImportList,
+} from './import-lists'
+import { saveLibraryState, setWatchedState } from './library'
+import type { ImportedLibraryEntry, ImportListEntry, TraktLibrary } from './ports'
+import { checkSubscription } from './subscription-check'
+import { listKey, parseListKey, SUBSCRIPTION_SOURCE_READERS } from './subscription-sources'
+import { proSiteSettings } from './testing/site-settings'
+
+vi.mock('./notifications', () => ({ notifyRequest: vi.fn(async () => {}), notifyDownloadCompleted: vi.fn() }))
+vi.mock('@server/modules/metadata', async (original) => ({
+  ...(await original<typeof import('@server/modules/metadata')>()),
+  resolveSourceTarget: vi.fn(async () => ({ provider: 'tmdb' })),
+  resolveMusicTargets: vi.fn(async () => ({})),
+}))
+// Marking a title on the member's list is library.ts's; here it is only recorded.
+vi.mock('./library', () => ({
+  saveLibraryState: vi.fn(async () => null),
+  setWatchedState: vi.fn(async () => null),
+}))
+// A title's item is put in the catalog under its key, and a request's item likewise, without reading TMDB.
+vi.mock('./media-kinds', async (original) => {
+  const real = await original<typeof import('./media-kinds')>()
+  const { describedPlainly } = await import('./testing/requested-items')
+  const { movieKey, seriesKey } = await import('@server/modules/library')
+  const { parseTmdbMediaKey } = await import('@shared/media-key')
+  return {
+    ...real,
+    requestedItem: describedPlainly(real.requestedItem),
+    videoKind: {
+      ...real.videoKind,
+      itemOf: async (deps: Deps, mediaKey: string) => {
+        const title = parseTmdbMediaKey(mediaKey) as { kind: 'movie' | 'tv'; tmdbId: number }
+        const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
+        return (deps.libraryCatalog as ReturnType<typeof createMemoryLibraryCatalog>).put(key, { title: mediaKey })
+      },
+    },
+  }
+})
+
+const SECRET = 'connector-secret-0123456789abcdef0123456789'
+const env = { connectorCredentialsSecret: SECRET } as Env
+const DAY = 24 * 60 * 60 * 1000
+const NOW = Date.parse('2026-12-01T00:00:00.000Z')
+const RECENT = '2026-11-25T00:00:00.000Z'
+const OLD = '2025-01-01T00:00:00.000Z'
+
+const saved = vi.mocked(saveLibraryState)
+const watched = vi.mocked(setWatchedState)
+
+function setup(
+  options: {
+    entries?: ImportListEntry[]
+    title?: string
+    /** AirMeta's answer for each `<source>:<id>`: a title, null when it knows none; absent while it matches. */
+    films?: Record<string, TmdbTitleRef | null>
+    tmdbList?: { name: string; items: Array<{ kind: 'movie' | 'tv'; tmdbId: number }> } | null
+    douban?: ImportedLibraryEntry[]
+    trakt?: TraktLibrary
+    quota?: number | null
+  } = {},
+) {
+  const catalog = createMemoryLibraryCatalog()
+  const requestsRepo = createMemoryRequestsRepo(catalog)
+  const subscriptions = createMemorySubscriptionsRepo()
+  const connectors = createMemoryConnectorsRepo()
+  const jobsRepo = createMemoryJobsRepo()
+  const queued: Array<{ userId: string; listId: string }> = []
+  const films = options.films ?? {}
+  const match = vi.fn(async (queries: Array<{ source: string; id: string }>) =>
+    queries.map((query) => films[`${query.source}:${query.id}`]),
+  )
+  const fetch = vi.fn(async () => ({ title: options.title ?? 'Best of the 2020s', entries: options.entries ?? [] }))
+  const douban = { value: options.douban ?? [] }
+  const quota = options.quota ?? null
+  const trakt = {
+    library: vi.fn(async () => options.trakt ?? { watchlist: [], watched: [], inProgress: [], lists: [] }),
+    refresh: vi.fn(),
+  }
+  const deps = {
+    subscriptionsRepo: subscriptions,
+    connectorsRepo: connectors,
+    requestsRepo,
+    libraryCatalog: catalog,
+    membersRepo: { get: async () => ({ role: 'user' }) },
+    userSettings: {
+      get: async () => ({
+        autoApprove: true,
+        weeklyQuotas: { movie: quota, tv: quota, music: null, book: null },
+      }),
+    },
+    // Pro, so a member follows several lists (ADR 0010).
+    siteSettings: proSiteSettings(),
+    jobsRepo,
+    jobQueue: {
+      send: async (jobId: string) =>
+        void queued.push(jobsRepo.rows.get(jobId)?.payload as { userId: string; listId: string }),
+    },
+    filmIds: { match },
+    importListFetcher: { fetch },
+    mediaProvider: { list: async () => options.tmdbList ?? null },
+    libraryImporters: { douban: { fetchEntries: async () => douban.value } },
+    trakt,
+  } as unknown as Deps
+  /** The requests made, in the order they were made. */
+  const requests = async () =>
+    (await Promise.all([...requestsRepo.store.rows.keys()].map((id) => requestsRepo.get(id)))).flatMap((request) =>
+      request ? [[request.mediaKey, request.seasonNumber, request.status]] : [],
+    )
+  /** What a subscription has handled, by the media key of each work's item. */
+  const handled = async (id: string) => {
+    const items = subscriptions.handled.get(id) ?? new Map()
+    const views = await catalog.views([...items.keys()])
+    return Object.fromEntries([...items].map(([itemId, item]) => [views.get(itemId)?.mediaKey ?? itemId, item.state]))
+  }
+  const subscribe = (record: Partial<SubscriptionRecord> & Pick<SubscriptionRecord, 'source' | 'sourceKey'>) => {
+    const created = subscriptionRecord({ id: `${record.source}-1`, userId: 'user-1', createdAt: NOW, ...record })
+    subscriptions.rows.push(created)
+    return created
+  }
+  /** A Douban account the member connected, read by its subscription. */
+  const doubanAccount = (action: SubscriptionRecord['action'] = 'request') => {
+    const connector = connectorRecord({ userId: 'user-1', kind: 'douban', externalAccountId: 'saltbo' })
+    connectors.rows.set(connector.id, connector)
+    return subscribe({ source: 'account', sourceKey: 'douban', connectorId: connector.id, action })
+  }
+  return {
+    deps,
+    catalog,
+    subscriptions,
+    connectors,
+    queued,
+    match,
+    fetch,
+    douban,
+    trakt,
+    requests,
+    handled,
+    subscribe,
+    doubanAccount,
+  }
+}
+
+const film = (tmdbId: number): TmdbTitleRef => ({ kind: 'movie', tmdbId })
+const wish = (sourceId: string, markedAt: string | null = RECENT): ImportedLibraryEntry => ({
+  sourceId,
+  status: 'wish',
+  title: sourceId,
+  aliases: [],
+  year: null,
+  markedAt,
+})
+
+beforeEach(() => {
+  saved.mockClear()
+  watched.mockClear()
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('a list subscription', () => {
+  it('looks up only the Letterboxd films it has not matched before, and asks again for a miss', async () => {
+    const entries: ImportListEntry[] = [
+      { type: 'letterboxd', slug: 'harakiri' },
+      { type: 'letterboxd', slug: 'the-matrix' },
+      { type: 'letterboxd', slug: 'unknown-film' },
+    ]
+    const f = setup({
+      entries,
+      films: {
+        'letterboxd:harakiri': film(14537),
+        'letterboxd:the-matrix': film(603),
+        'letterboxd:unknown-film': null,
+        'letterboxd:parasite-2019': film(496243),
+      },
+    })
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:a/films', action: 'mark' })
+    await checkSubscription(f.deps, env, list, NOW)
+    expect(sentToAirMeta(f.match)).toEqual(['letterboxd:harakiri', 'letterboxd:the-matrix', 'letterboxd:unknown-film'])
+
+    // Read again unchanged, only the film AirMeta knew no match for is asked again.
+    f.match.mockClear()
+    await checkSubscription(f.deps, env, list, NOW + DAY)
+    expect(sentToAirMeta(f.match)).toEqual(['letterboxd:unknown-film'])
+
+    // Read again with a film added, only the new film (and the miss) are asked.
+    f.match.mockClear()
+    f.fetch.mockResolvedValue({ title: 'Films', entries: [...entries, { type: 'letterboxd', slug: 'parasite-2019' }] })
+    await expect(checkSubscription(f.deps, env, list, NOW + 2 * DAY)).resolves.toMatchObject({ added: 1 })
+    expect(sentToAirMeta(f.match)).toEqual(['letterboxd:unknown-film', 'letterboxd:parasite-2019'])
+  })
+
+  it('saves the list, requests new titles under its request policy and skips what is held [spec: imports/list-link-sync]', async () => {
+    const f = setup({
+      title: 'Letterboxd’s Top 500',
+      entries: [
+        { type: 'letterboxd', slug: 'harakiri' },
+        { type: 'letterboxd', slug: 'unknown-film' },
+        { type: 'tmdb', kind: 'movie', tmdbId: 278 },
+        { type: 'tmdb', kind: 'tv', tmdbId: 1399 },
+      ],
+      films: { 'letterboxd:harakiri': film(14537), 'letterboxd:unknown-film': null },
+    })
+    await f.catalog.hold(movieKey(278))
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:official/top-500', action: 'request' })
+
+    await expect(checkSubscription(f.deps, env, list, NOW)).resolves.toEqual({
+      scanned: 3,
+      added: 3,
+      saved: 3,
+      watched: 0,
+      requested: 2,
+      unmatched: 1,
+      held: 1,
+      more: false,
+    })
+    // Letterboxd's films are matched to TMDB in one batch.
+    expect(f.match).toHaveBeenCalledTimes(1)
+    expect(f.match).toHaveBeenCalledWith([
+      { source: 'letterboxd', id: 'harakiri' },
+      { source: 'letterboxd', id: 'unknown-film' },
+    ])
+    expect(saved).toHaveBeenCalledTimes(3)
+    expect(await f.requests()).toEqual([
+      ['tmdb:movie:14537', null, 'approved'],
+      ['tmdb:tv:1399', 1, 'approved'],
+    ])
+    expect(await f.handled(list.id)).toEqual({
+      'tmdb:movie:14537': 'requested',
+      'tmdb:movie:278': 'skipped',
+      'tmdb:tv:1399': 'requested',
+    })
+    expect(f.subscriptions.rows[0]).toMatchObject({
+      title: 'Letterboxd’s Top 500',
+      checkedAt: NOW,
+      nextCheckAt: NOW + DAY,
+      lastError: null,
+    })
+
+    // An unchanged list handles nothing again; a title new to it is saved and requested once.
+    f.fetch.mockResolvedValue({
+      title: 'Letterboxd’s Top 500',
+      entries: [
+        { type: 'letterboxd', slug: 'harakiri' },
+        { type: 'tmdb', kind: 'movie', tmdbId: 278 },
+        { type: 'tmdb', kind: 'tv', tmdbId: 1399 },
+        { type: 'tmdb', kind: 'movie', tmdbId: 550 },
+      ],
+    })
+    saved.mockClear()
+    await expect(checkSubscription(f.deps, env, list, NOW + DAY)).resolves.toMatchObject({
+      added: 1,
+      saved: 1,
+      requested: 1,
+    })
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect((await f.requests()).map(([mediaKey]) => mediaKey)).toEqual([
+      'tmdb:movie:14537',
+      'tmdb:tv:1399',
+      'tmdb:movie:550',
+    ])
+  })
+
+  it('only saves under the save policy, and later requests only titles added after the switch', async () => {
+    const f = setup({ entries: [{ type: 'tmdb', kind: 'movie', tmdbId: 1 }] })
+    const list = f.subscribe({ source: 'list', sourceKey: 'mdblist:a/b', action: 'mark', frequency: 'weekly' })
+    await checkSubscription(f.deps, env, list, NOW)
+    expect(await f.requests()).toEqual([])
+    expect(f.subscriptions.rows[0]?.nextCheckAt).toBe(NOW + 7 * DAY)
+
+    f.fetch.mockResolvedValue({
+      title: 'x',
+      entries: [
+        { type: 'tmdb', kind: 'movie', tmdbId: 1 },
+        { type: 'tmdb', kind: 'movie', tmdbId: 2 },
+      ],
+    })
+    await checkSubscription(f.deps, env, { ...list, action: 'request' }, NOW + DAY)
+    expect(await f.requests()).toEqual([['tmdb:movie:2', null, 'approved']])
+  })
+
+  it('forgets titles dropped from a list read whole, so one listed again is new again', async () => {
+    const f = setup({
+      entries: [
+        { type: 'tmdb', kind: 'movie', tmdbId: 1 },
+        { type: 'tmdb', kind: 'movie', tmdbId: 2 },
+      ],
+    })
+    const list = f.subscribe({ source: 'list', sourceKey: 'mdblist:a/b', action: 'mark' })
+    await checkSubscription(f.deps, env, list, NOW)
+    f.fetch.mockResolvedValue({ title: 'x', entries: [{ type: 'tmdb', kind: 'movie', tmdbId: 1 }] })
+    await checkSubscription(f.deps, env, list, NOW + DAY)
+    expect(Object.keys(await f.handled(list.id))).toEqual(['tmdb:movie:1'])
+  })
+
+  it('keeps what a list dropped while AirMeta is still matching some of its films', async () => {
+    const f = setup({
+      entries: [
+        { type: 'tmdb', kind: 'movie', tmdbId: 1 },
+        { type: 'letterboxd', slug: 'matched' },
+      ],
+      films: { 'letterboxd:matched': film(2) },
+    })
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:a/b', action: 'request' })
+    await checkSubscription(f.deps, env, list, NOW)
+    expect(Object.keys(await f.handled(list.id))).toEqual(['tmdb:movie:1', 'tmdb:movie:2'])
+
+    // The film is gone from the list, and another is not matched yet: the list is not read whole.
+    f.fetch.mockResolvedValue({ title: 'x', entries: [{ type: 'letterboxd', slug: 'matching' }] })
+    await expect(checkSubscription(f.deps, env, list, NOW + DAY)).resolves.toMatchObject({
+      scanned: 0,
+      unmatched: 0,
+    })
+    expect(Object.keys(await f.handled(list.id))).toEqual(['tmdb:movie:1', 'tmdb:movie:2'])
+  })
+
+  it('leaves a title the weekly quota refused for a later sync', async () => {
+    const f = setup({ entries: [{ type: 'tmdb', kind: 'movie', tmdbId: 1 }], quota: 0 })
+    const list = f.subscribe({ source: 'list', sourceKey: 'mdblist:a/b', action: 'request' })
+    await expect(checkSubscription(f.deps, env, list, NOW)).resolves.toMatchObject({ saved: 1, requested: 0 })
+    expect(await f.handled(list.id)).toEqual({ 'tmdb:movie:1': 'waiting' })
+  })
+
+  it('reads a TMDB list through the media provider, and records why a list could not be read', async () => {
+    const f = setup({ tmdbList: { name: 'Best of 2020', items: [{ kind: 'movie', tmdbId: 550 }] } })
+    const list = f.subscribe({ source: 'list', sourceKey: 'tmdb:42', action: 'mark' })
+    await expect(checkSubscription(f.deps, env, list, NOW)).resolves.toMatchObject({ scanned: 1, saved: 1 })
+    expect(f.subscriptions.rows[0]?.title).toBe('Best of 2020')
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const missing = setup({ tmdbList: null })
+    const gone = missing.subscribe({ source: 'list', sourceKey: 'tmdb:404', action: 'mark' })
+    await expect(checkSubscription(missing.deps, env, gone, NOW)).rejects.toThrow('The list was not found.')
+    expect(missing.subscriptions.rows[0]).toMatchObject({
+      lastError: 'The list was not found. Is it public?',
+      nextCheckAt: NOW + 60 * 60 * 1000,
+    })
+    const bad = missing.subscribe({ id: 'bad', source: 'list', sourceKey: 'imdb:ls1' })
+    await expect(checkSubscription(missing.deps, env, bad, NOW)).rejects.toThrow('This list cannot be read.')
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('needs AirMeta to match Letterboxd films', async () => {
+    const f = setup({ entries: [{ type: 'letterboxd', slug: 'harakiri' }] })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:a/b' })
+    await expect(checkSubscription({ ...f.deps, filmIds: undefined }, env, list, NOW)).rejects.toThrow(
+      'AirMeta, which matches these films to TMDB, is not available.',
+    )
+  })
+
+  it('names a list by its provider and id', () => {
+    expect(listKey('letterboxd', 'dave/best')).toBe('letterboxd:dave/best')
+    expect(parseListKey('letterboxd:dave/best')).toEqual({ provider: 'letterboxd', externalId: 'dave/best' })
+    expect(parseListKey('mdblist:a/b')).toEqual({ provider: 'mdblist', externalId: 'a/b' })
+    expect(parseListKey('imdb:ls1')).toBeNull()
+    expect(parseListKey('no-colon')).toBeNull()
+  })
+})
+
+describe('a connected account’s subscription', () => {
+  it('matches Douban’s entries in one batch, saves the wished, marks the watched and requests only the wished', async () => {
+    const f = setup({
+      douban: [wish('1'), { ...wish('2'), status: 'collect' }, wish('3')],
+      films: { 'douban:1': film(11), 'douban:2': film(12), 'douban:3': null },
+    })
+    const account = f.doubanAccount()
+    await expect(checkSubscription(f.deps, env, account, NOW)).resolves.toMatchObject({
+      scanned: 2,
+      saved: 1,
+      watched: 1,
+      requested: 1,
+      unmatched: 1,
+    })
+    expect(f.match).toHaveBeenCalledTimes(1)
+    expect(f.match).toHaveBeenCalledWith([
+      { source: 'douban', id: '1' },
+      { source: 'douban', id: '2' },
+      { source: 'douban', id: '3' },
+    ])
+    expect(saved).toHaveBeenCalledWith(f.deps, 'user-1', { mediaKey: 'tmdb:movie:11', kind: 'movie' }, RECENT, {
+      prefetch: false,
+    })
+    expect(watched).toHaveBeenCalledWith(f.deps, 'user-1', { mediaKey: 'tmdb:movie:12', kind: 'movie' }, true, RECENT, {
+      prefetch: false,
+    })
+    expect(await f.requests()).toEqual([['tmdb:movie:11', null, 'approved']])
+    // The account is read when its connector syncs, not on a schedule.
+    expect(f.subscriptions.rows[0]?.nextCheckAt).toBeNull()
+  })
+
+  it('looks up only Douban entries it has not matched before, and handles nothing again [spec: imports/douban-match-once]', async () => {
+    const f = setup({
+      douban: [wish('1'), { ...wish('2'), status: 'collect' }],
+      films: { 'douban:1': film(11), 'douban:2': film(12) },
+    })
+    const account = f.doubanAccount()
+    await checkSubscription(f.deps, env, account, NOW)
+    expect(sentToAirMeta(f.match)).toEqual(['douban:1', 'douban:2'])
+    saved.mockClear()
+    watched.mockClear()
+    f.match.mockClear()
+
+    await expect(checkSubscription(f.deps, env, account, NOW + DAY)).resolves.toMatchObject({
+      added: 0,
+      saved: 0,
+      watched: 0,
+      requested: 0,
+    })
+    // No title is looked up again: each matched film carries its Douban id in the catalog.
+    expect(sentToAirMeta(f.match)).toEqual([])
+    // The library stays as it was: nothing is marked or requested again.
+    expect(saved).not.toHaveBeenCalled()
+    expect(watched).not.toHaveBeenCalled()
+    expect(await f.requests()).toEqual([['tmdb:movie:11', null, 'approved']])
+  })
+
+  it('looks up only the entries new to Douban, and marks a wished title watched once it is [spec: imports/douban-new-entries]', async () => {
+    const f = setup({ douban: [wish('1')], films: { 'douban:1': film(11), 'douban:4': film(14) } })
+    const account = f.doubanAccount()
+    await checkSubscription(f.deps, env, account, NOW)
+    saved.mockClear()
+    f.match.mockClear()
+
+    f.douban.value = [{ ...wish('1'), status: 'collect' }, wish('4')]
+    await expect(checkSubscription(f.deps, env, account, NOW + DAY)).resolves.toMatchObject({
+      added: 1,
+      saved: 1,
+      watched: 1,
+      requested: 1,
+    })
+    // Only the new entry is looked up.
+    expect(sentToAirMeta(f.match)).toEqual(['douban:4'])
+    expect(saved).toHaveBeenCalledTimes(1)
+    expect(saved).toHaveBeenCalledWith(f.deps, 'user-1', { mediaKey: 'tmdb:movie:14', kind: 'movie' }, RECENT, {
+      prefetch: false,
+    })
+    expect(await f.requests()).toEqual([
+      ['tmdb:movie:11', null, 'approved'],
+      ['tmdb:movie:14', null, 'approved'],
+    ])
+    expect(await f.handled(account.id)).toEqual({ 'tmdb:movie:11': 'watched', 'tmdb:movie:14': 'requested' })
+  })
+
+  it('requests a first import’s long backlog by its recent marks only [spec: imports/first-import-requests-recent]', async () => {
+    const entries = Array.from({ length: 12 }, (_, index) => wish(String(index + 1), index < 2 ? RECENT : OLD))
+    const films = Object.fromEntries(
+      entries.map((entry) => [`douban:${entry.sourceId}`, film(100 + Number(entry.sourceId))]),
+    )
+    const f = setup({ douban: entries, films })
+    const account = f.doubanAccount()
+    await expect(checkSubscription(f.deps, env, account, NOW)).resolves.toMatchObject({ saved: 12, requested: 2 })
+    expect(await f.requests()).toEqual([
+      ['tmdb:movie:101', null, 'approved'],
+      ['tmdb:movie:102', null, 'approved'],
+    ])
+    // What was passed over is never requested by a later sync.
+    await checkSubscription(f.deps, env, account, NOW + DAY)
+    expect(await f.requests()).toHaveLength(2)
+  })
+
+  it('brings Trakt’s watchlist, lists and history in, watched winning over wanted [spec: imports/trakt-sync]', async () => {
+    const f = setup({
+      trakt: {
+        watchlist: [
+          { kind: 'movie', tmdbId: 1, at: RECENT },
+          { kind: 'movie', tmdbId: 4, at: RECENT },
+        ],
+        inProgress: [{ kind: 'tv', tmdbId: 2, at: null }],
+        lists: [{ name: 'Mine', items: [{ kind: 'movie', tmdbId: 3, at: null }] }],
+        watched: [{ kind: 'movie', tmdbId: 4, at: '2026-10-01T00:00:00.000Z' }],
+      },
+    })
+    const connector = connectorRecord({
+      userId: 'user-1',
+      kind: 'trakt',
+      credentialsEncrypted: await encryptConnectorPayload(SECRET, {
+        accessToken: 'access-1',
+        refreshToken: 'refresh-1',
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      }),
+    })
+    f.connectors.rows.set(connector.id, connector)
+    const account = f.subscribe({ source: 'account', sourceKey: 'trakt', connectorId: connector.id, action: 'request' })
+
+    await expect(checkSubscription(f.deps, env, account, NOW)).resolves.toMatchObject({
+      scanned: 4,
+      saved: 3,
+      watched: 1,
+      requested: 3,
+    })
+    expect(f.trakt.library).toHaveBeenCalledWith('access-1')
+    expect(watched).toHaveBeenCalledWith(
+      f.deps,
+      'user-1',
+      { mediaKey: 'tmdb:movie:4', kind: 'movie' },
+      true,
+      '2026-10-01T00:00:00.000Z',
+      { prefetch: false },
+    )
+    expect((await f.requests()).map(([mediaKey]) => mediaKey)).toEqual(['tmdb:movie:1', 'tmdb:tv:2', 'tmdb:movie:3'])
+
+    // Trakt is read with the instance secrets.
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(checkSubscription(f.deps, null, account, NOW)).rejects.toThrow(
+      'Trakt is read with the instance secrets.',
+    )
+  })
+
+  it('records an account whose connector is gone or lists no films', async () => {
+    const f = setup()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const orphan = f.subscribe({ source: 'account', sourceKey: 'douban', connectorId: 'gone' })
+    await expect(checkSubscription(f.deps, env, orphan, NOW)).rejects.toThrow('Connector was not found.')
+    await expect(checkSubscription(f.deps, env, { ...orphan, connectorId: null }, NOW)).rejects.toThrow(
+      'Connector was not found.',
+    )
+    const music = connectorRecord({ userId: 'user-1', kind: 'netease' })
+    f.connectors.rows.set(music.id, music)
+    await expect(checkSubscription(f.deps, env, { ...orphan, connectorId: music.id }, NOW)).rejects.toThrow(
+      'netease lists no films.',
+    )
+  })
+})
+
+describe('the source readers', () => {
+  it('read nothing without a subscription, or for a key they do not take', async () => {
+    const { deps } = setup()
+    const record = (source: SubscriptionRecord['source'], sourceKey: string) =>
+      subscriptionRecord({ userId: 'user-1', source, sourceKey })
+    await expect(SUBSCRIPTION_SOURCE_READERS.list.read(deps, null, [], NOW)).resolves.toBeNull()
+    await expect(SUBSCRIPTION_SOURCE_READERS.account.read(deps, null, [], NOW)).resolves.toBeNull()
+    await expect(SUBSCRIPTION_SOURCE_READERS.playlist.read(deps, null, [], NOW)).resolves.toBeNull()
+    const empty = { works: [], complete: true, unmatched: 0 }
+    await expect(SUBSCRIPTION_SOURCE_READERS.artist.read(deps, null, [], NOW)).resolves.toEqual(empty)
+    await expect(
+      SUBSCRIPTION_SOURCE_READERS.artist.read(deps, null, [record('artist', 'tmdb:tv:1')], NOW),
+    ).resolves.toEqual(empty)
+    await expect(
+      SUBSCRIPTION_SOURCE_READERS.author.read(deps, null, [record('author', 'tmdb:tv:1')], NOW),
+    ).resolves.toEqual(empty)
+    await expect(
+      SUBSCRIPTION_SOURCE_READERS.series.read(deps, null, [record('series', 'tmdb:movie:1')], NOW),
+    ).resolves.toEqual(empty)
+    await expect(
+      SUBSCRIPTION_SOURCE_READERS.playlist.read(deps, null, [record('playlist', 'netease:1')], NOW),
+    ).resolves.toEqual(empty)
+  })
+})
+
+describe('list links', () => {
+  it('adds a list from its link, queues its first sync, and refuses the same list twice', async () => {
+    const { deps, queued } = setup()
+    const list = await addImportList(deps, 'user-1', {
+      url: 'https://letterboxd.com/dave/list/best/',
+      frequency: 'daily',
+      policy: 'request',
+    })
+    expect(list).toMatchObject({
+      provider: 'letterboxd',
+      url: 'https://letterboxd.com/dave/list/best/',
+      title: 'Letterboxd dave/best',
+      frequency: 'daily',
+      policy: 'request',
+      itemCount: 0,
+      inLibraryCount: 0,
+      lastSyncedAt: null,
+      lastResult: null,
+    })
+    expect(queued).toEqual([{ userId: 'user-1', listId: list.id }])
+    await expect(listImportLists(deps, 'user-1')).resolves.toHaveLength(1)
+    await expect(
+      addImportList(deps, 'user-1', { url: 'letterboxd.com/dave/list/best', frequency: 'weekly', policy: 'save' }),
+    ).rejects.toBeInstanceOf(ResourceConflictError)
+    await expect(
+      addImportList(deps, 'user-1', { url: 'https://example.com/x', frequency: 'daily', policy: 'save' }),
+    ).rejects.toMatchObject({ reason: 'unsupported' })
+  })
+
+  it('answers an IMDb link with the way through MDBList instead of reading IMDb', async () => {
+    const { deps, queued } = setup()
+    const added = addImportList(deps, 'user-1', {
+      url: 'https://www.imdb.com/list/ls055592025/',
+      frequency: 'daily',
+      policy: 'save',
+    })
+    await expect(added).rejects.toBeInstanceOf(ImportListUrlError)
+    await expect(added).rejects.toMatchObject({ reason: 'imdb', message: expect.stringContaining('MDBList') })
+    expect(queued).toEqual([])
+  })
+
+  it('changes, syncs on request and removes only the member’s own list', async () => {
+    const { deps, queued, subscriptions } = setup()
+    const list = await addImportList(deps, 'user-1', {
+      url: 'https://mdblist.com/lists/a/b',
+      frequency: 'daily',
+      policy: 'save',
+    })
+    await expect(
+      updateImportList(deps, 'user-1', list.id, { policy: 'request', frequency: 'weekly' }),
+    ).resolves.toMatchObject({ policy: 'request', frequency: 'weekly' })
+    await expect(updateImportList(deps, 'user-1', list.id, {})).resolves.toMatchObject({ policy: 'request' })
+    await expect(updateImportList(deps, 'user-2', list.id, { policy: 'save' })).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
+    // The waiting job is woken again.
+    await requestImportListSync(deps, 'user-1', list.id)
+    expect(queued).toHaveLength(2)
+    await expect(requestImportListSync(deps, 'user-2', list.id)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await expect(deleteImportList(deps, 'user-2', list.id)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    // A follow is not a list.
+    subscriptions.rows.push(subscriptionRecord({ id: 'artist', userId: 'user-1', source: 'artist', sourceKey: 'a' }))
+    await expect(deleteImportList(deps, 'user-1', 'artist')).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await deleteImportList(deps, 'user-1', list.id)
+    await expect(listImportLists(deps, 'user-1')).resolves.toEqual([])
+  })
+
+  it('gives up a change to a list removed meanwhile', async () => {
+    const { deps, subscriptions } = setup()
+    const list = await addImportList(deps, 'user-1', {
+      url: 'https://mdblist.com/lists/a/b',
+      frequency: 'daily',
+      policy: 'save',
+    })
+    subscriptions.update = async () => null
+    await expect(updateImportList(deps, 'user-1', list.id, { policy: 'request' })).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
+  })
+
+  it('queues the lists whose daily or weekly sync is due, an hour early', async () => {
+    const { deps, subscriptions, queued } = setup()
+    for (const [id, nextCheckAt] of [
+      ['never', NOW - DAY],
+      ['soon', NOW + 30 * 60 * 1000],
+      ['later', NOW + 2 * 60 * 60 * 1000],
+    ] as const) {
+      subscriptions.rows.push(subscriptionRecord({ id, userId: 'u', source: 'list', sourceKey: id, nextCheckAt }))
+    }
+    await expect(syncDueImportLists(deps, NOW)).resolves.toBe(2)
+    expect(queued.map((item) => item.listId)).toEqual(['never', 'soon'])
+  })
+
+  it('syncs a list in its job, recording a failure on the list and waiting out AirMeta', async () => {
+    const f = setup({
+      title: 'Top',
+      entries: [{ type: 'tmdb', kind: 'movie', tmdbId: 1 }],
+    })
+    const list = await addImportList(f.deps, 'user-1', {
+      url: 'https://mdblist.com/lists/a/b',
+      frequency: 'daily',
+      policy: 'request',
+    })
+    const job = { payload: { userId: 'user-1', listId: list.id } } as unknown as Job
+    await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({ status: 'succeeded' })
+    const [summary] = await listImportLists(f.deps, 'user-1')
+    expect(summary).toMatchObject({
+      title: 'Top',
+      itemCount: 1,
+      inLibraryCount: 0,
+      lastError: null,
+      lastResult: { scanned: 1, added: 1, requested: 1, unmatched: 0 },
+    })
+    expect(summary?.lastSyncedAt).toEqual(expect.any(String))
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    f.fetch.mockRejectedValueOnce(new Error('MDBList is down'))
+    await expect(syncImportList(f.deps, env, 'user-1', list.id)).resolves.toBeUndefined()
+    expect((await listImportLists(f.deps, 'user-1'))[0]?.lastError).toBe('MDBList is down')
+    expect(warn).toHaveBeenCalled()
+
+    f.fetch.mockRejectedValueOnce(new MetadataBusyError(60))
+    await expect(syncImportList(f.deps, env, 'user-1', list.id)).rejects.toBeInstanceOf(MetadataBusyError)
+    // Another member's list, or one gone, is not synced.
+    f.fetch.mockClear()
+    await syncImportList(f.deps, env, 'user-2', list.id)
+    await syncImportList(f.deps, env, 'user-1', 'missing')
+    expect(f.fetch).not.toHaveBeenCalled()
+  })
+})
+
+/** The films each read sent AirMeta, as `<source>:<id>`. */
+function sentToAirMeta(match: { mock: { calls: Array<Array<Array<{ source: string; id: string }>>> } }): string[] {
+  return match.mock.calls.flatMap(([queries]) => (queries ?? []).map((query) => `${query.source}:${query.id}`))
+}

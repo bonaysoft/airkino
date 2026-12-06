@@ -40,20 +40,6 @@ describe('import list fetcher', () => {
     expect(list).toEqual({ title: 'dave/watchlist', entries: [{ type: 'letterboxd', slug: 'dune-part-two' }] })
   })
 
-  it('finds the TMDB title a Letterboxd film page links to', async () => {
-    const { fetcher } = stubFetch((url) =>
-      url.endsWith('/film/harakiri/')
-        ? new Response('<body data-tmdb-type="movie" data-tmdb-id="14537">')
-        : url.endsWith('/film/twin-peaks/')
-          ? new Response('<body data-tmdb-type="tv" data-tmdb-id="1920">')
-          : new Response('<body>'),
-    )
-    const lists = createImportListFetcher(fetcher)
-    await expect(lists.resolveLetterboxdFilm('harakiri')).resolves.toEqual({ kind: 'movie', tmdbId: 14537 })
-    await expect(lists.resolveLetterboxdFilm('twin-peaks')).resolves.toEqual({ kind: 'tv', tmdbId: 1920 })
-    await expect(lists.resolveLetterboxdFilm('no-tmdb')).resolves.toBeNull()
-  })
-
   it('reads an MDBList list and its name', async () => {
     const { fetcher } = stubFetch((url) =>
       url.endsWith('/json')

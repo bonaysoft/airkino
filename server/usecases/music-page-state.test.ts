@@ -1,3 +1,4 @@
+import { subscriptionRecord } from '@server/modules/subscriptions'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { readMusicPageState } from './music-page-state'
@@ -44,22 +45,20 @@ function fixture() {
       listOpenOfTypes: vi.fn(async () => []),
     },
     subscriptionsRepo: {
-      get: vi.fn(async () => ({
-        id: 'follow',
-        userId: 'member',
-        subject: 'artist',
-        subjectKey: artist,
-        mode: 'auto',
-        scope: 'new',
-        bookFormats: null,
-        known: null,
-        newCount: 0,
-        display: { title: 'Radiohead', subtitle: null, imageUrl: null },
-        nextCheckAt: null,
-        checkedAt: null,
-        createdAt: 0,
-        endedAt: null,
-      })),
+      find: vi.fn(async () =>
+        subscriptionRecord({
+          id: 'follow',
+          userId: 'member',
+          source: 'artist',
+          sourceKey: artist,
+          itemId: 'artist-item',
+          action: 'request',
+          scope: 'new',
+        }),
+      ),
+    },
+    libraryCatalog: {
+      views: vi.fn(async () => new Map([['artist-item', { title: 'Radiohead', imageUrl: null }]])),
     },
     musicLibraryRepo: { listTracks },
     memberStateRepo: { listMarked },

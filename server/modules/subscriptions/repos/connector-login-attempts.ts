@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { connectorLoginAttempts } from '@server/db/schema'
-import type { ConnectorLoginAttemptsRepo } from '@server/usecases/ports'
 import { and, eq } from 'drizzle-orm'
+import type { ConnectorLoginAttemptsRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
 

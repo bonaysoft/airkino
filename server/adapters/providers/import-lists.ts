@@ -1,7 +1,6 @@
 // Public lists a member follows by link: Letterboxd (list and film pages) and MDBList (a list's
 // /json export). TMDB lists go through the TMDB provider.
 
-import type { TmdbTitleRef } from '@server/modules/metadata'
 import type { ImportListEntry, ImportListFetcher } from '@server/usecases/ports'
 
 const BROWSER_HEADERS = {
@@ -58,14 +57,6 @@ export function createImportListFetcher(fetcher: typeof fetch = fetch): ImportLi
     fetch(provider, externalId) {
       if (provider === 'letterboxd') return letterboxd(externalId)
       return mdblist(externalId)
-    },
-
-    async resolveLetterboxdFilm(slug: string): Promise<TmdbTitleRef | null> {
-      const html = await text(`https://letterboxd.com/film/${encodeURIComponent(slug)}/`)
-      const id = Number(html.match(/data-tmdb-id="(\d+)"/)?.[1])
-      const type = html.match(/data-tmdb-type="(\w+)"/)?.[1]
-      if (!Number.isInteger(id) || id <= 0) return null
-      return { kind: type === 'tv' ? 'tv' : 'movie', tmdbId: id }
     },
   }
 }

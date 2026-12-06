@@ -261,7 +261,7 @@ const resources = {
       metadataSourceProvides_musicbrainz: '专辑 · 艺术家 · 曲目 · 封面',
       metadataSourceProvides_openlibrary: '书 · 作者 · 封面',
       metadataAddonProvides_airmeta:
-        '音乐和图书的榜单、搜索及详情汇集 Deezer、Apple Music、kworb.net 的 Spotify 榜单、ListenBrainz、Google Books、维基百科和维基数据、豆瓣、Open Library、MusicBrainz、Cover Art Archive 和 fanart.tv',
+        '音乐和图书的榜单、搜索及详情汇集 Deezer、Apple Music、kworb.net 的 Spotify 榜单、ListenBrainz、Google Books、维基百科和维基数据、豆瓣、Open Library、MusicBrainz、Cover Art Archive 和 fanart.tv；豆瓣和 Letterboxd 的电影经它对应到 TMDB',
       metadataAddonProvides_omdb: 'IMDb、烂番茄、Metacritic 评分',
       metadataAddonProvides_fanart: '透明片名 Logo、背景图、光盘图、艺术家照片',
       metadataAddonProvides_mdblist: 'Letterboxd、Trakt 等站点的汇总评分',
@@ -2880,7 +2880,7 @@ const resources = {
       metadataSourceProvides_musicbrainz: 'Albums · Artists · Tracks · Covers',
       metadataSourceProvides_openlibrary: 'Books · Authors · Covers',
       metadataAddonProvides_airmeta:
-        'Music and book charts, search and details from Deezer, Apple Music, Spotify charts via kworb.net, ListenBrainz, Google Books, Wikipedia and Wikidata, Douban, Open Library, MusicBrainz, Cover Art Archive and fanart.tv',
+        'Music and book charts, search and details from Deezer, Apple Music, Spotify charts via kworb.net, ListenBrainz, Google Books, Wikipedia and Wikidata, Douban, Open Library, MusicBrainz, Cover Art Archive and fanart.tv; Douban and Letterboxd films matched to TMDB',
       metadataAddonProvides_omdb: 'IMDb, Rotten Tomatoes and Metacritic scores',
       metadataAddonProvides_fanart: 'Title logos, backgrounds, disc art, artist photos',
       metadataAddonProvides_mdblist: 'Scores gathered from Letterboxd, Trakt and more',

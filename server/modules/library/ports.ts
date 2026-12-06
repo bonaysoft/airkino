@@ -160,6 +160,10 @@ export interface LibraryCatalog {
   itemIdsOf(mediaKeys: readonly string[]): Promise<Map<string, string[]>>
   /** Whether the library holds each item, by id, by the rule of `holds`. */
   holdsItems(ids: readonly string[]): Promise<boolean[]>
+  /** The items carrying these ids of one provider, by id; an id no item carries is left out. */
+  itemsByExternalIds(provider: string, externalIds: readonly string[]): Promise<Map<string, string>>
+  /** Gives an item second ids, such as another site's id for it; an id another item carries stays there. */
+  addExternalIds(itemId: string, ids: readonly ExternalId[]): Promise<void>
 }
 
 /** An item as other modules show it. */

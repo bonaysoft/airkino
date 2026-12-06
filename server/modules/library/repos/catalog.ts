@@ -193,6 +193,18 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
 
     views: (ids) => itemViews(db, ids),
 
+    itemsByExternalIds: (provider, externalIds) => itemsByExternalIds(db, provider, externalIds),
+
+    async addExternalIds(itemId, ids) {
+      const now = Date.now()
+      for (const id of ids) {
+        await db
+          .insert(jfMediaItemExternalIds)
+          .values({ id: crypto.randomUUID(), itemId, ...id, createdAt: now, updatedAt: now })
+          .onConflictDoNothing()
+      }
+    },
+
     async itemIdsOf(mediaKeys) {
       const keys = mediaKeys.flatMap((mediaKey) => {
         const key = catalogKeyOf(mediaKey)

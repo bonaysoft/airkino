@@ -1,14 +1,26 @@
 import { MetadataBusyError } from '@server/kernel/errors'
-import { createMemoryLibraryCatalog } from '@server/modules/library'
+import {
+  albumKey,
+  artistKey,
+  authorKey,
+  bookKey,
+  type CatalogKey,
+  createMemoryLibraryCatalog,
+  seriesKey,
+} from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { createMemoryRequestsRepo } from '@server/modules/requests'
-import { memorySubscriptions } from '@server/test-support/memory-subscriptions'
+import {
+  createMemorySubscriptionsRepo,
+  type SubscriptionRecord,
+  subscriptionRecord,
+} from '@server/modules/subscriptions'
 import type { BookSearchItem, MediaSeasonSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { requestedItem } from './media-kinds'
-import type { SubscriptionRecord } from './ports'
-import { checkSubscriptions, SUBSCRIPTION_CHECK_MS } from './subscription-check'
+import { checkSubscription, checkSubscriptions, RETRY_MS, subjectTitle } from './subscription-check'
+import { CONTINUE_MS, SUBSCRIPTION_CHECK_MS } from './subscription-sources'
 
 const notify = vi.hoisted(() => vi.fn(async () => {}))
 const notifyRequest = vi.hoisted(() => vi.fn(async () => {}))
@@ -36,14 +48,15 @@ const series = vi.hoisted(() => ({ seasons: [] as MediaSeasonSummary[] }))
 vi.mock('./subscriptions', async (original) => ({
   ...(await original<typeof import('./subscriptions')>()),
   readSeries: vi.fn(async () => ({
-    display: { title: 'Severance', subtitle: null, imageUrl: 'https://img.test/severance.jpg' },
+    display: { title: 'Severance', imageUrl: 'https://img.test/severance.jpg' },
     seasons: series.seasons,
   })),
 }))
 
 const DAY = 24 * 60 * 60 * 1000
 const FOLLOWED = Date.parse('2026-06-01T08:00:00.000Z')
-const ARTIST = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
+const ARTIST_MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+const ARTIST = `musicbrainz:artist:${ARTIST_MBID}`
 const AUTHOR = 'openlibrary:author:OL31353A'
 const SERIES = 'tmdb:tv:95396'
 const ids = new Map<string, string>()
@@ -52,12 +65,13 @@ const mbid = (name: string) => {
   if (!ids.has(name)) ids.set(name, `00000000-0000-4000-8000-${String(ids.size + 1).padStart(12, '0')}`)
   return ids.get(name) as string
 }
+const albumMediaKey = (id: string) => `musicbrainz:release-group:${mbid(id)}`
 const album = (
   id: string,
   firstReleaseDate: string,
   kind: { primaryType?: string; secondaryTypes?: string[]; appearance?: boolean } = {},
 ) => ({
-  mediaKey: `musicbrainz:release-group:${mbid(id)}`,
+  mediaKey: albumMediaKey(id),
   title: `Album ${id}`,
   releaseYear: firstReleaseDate.slice(0, 4),
   firstReleaseDate,
@@ -124,18 +138,24 @@ function memoryRequests() {
   }
 }
 
+/** The subject of each follow, as the catalog keeps it once it is followed. */
+const SUBJECTS: Record<'artist' | 'author' | 'series', { key: CatalogKey; title: string }> = {
+  artist: { key: artistKey(ARTIST_MBID), title: 'Radiohead' },
+  author: { key: authorKey('openlibrary', 'OL31353A'), title: 'Ursula K. Le Guin' },
+  series: { key: seriesKey(95396), title: 'Severance' },
+}
+
 function setup(options: { admins?: string[]; quota?: number | null; autoApprove?: boolean } = {}) {
-  const subscriptions = memorySubscriptions(new Set(options.admins ?? []))
+  const subscriptions = createMemorySubscriptionsRepo(new Set(options.admins ?? []))
   const requests = memoryRequests()
-  const heldAlbums = new Set<string>()
-  const heldBooks: Array<{ book: { bookKey: string }; format: 'ebook' | 'audiobook' }> = []
-  const artist = vi.fn(async () => ({ albums: albums.value }))
+  const artist = vi.fn(async () => ({ name: 'Radiohead', albums: albums.value }))
   const albums = { value: [] as ReturnType<typeof album>[] }
   const quota = options.quota ?? null
   const deps = {
-    subscriptionsRepo: subscriptions.repo,
+    subscriptionsRepo: subscriptions,
     requestsRepo: requests.repo,
     libraryCatalog: requests.catalog,
+    membersRepo: { get: async (id: string) => ({ role: options.admins?.includes(id) ? 'admin' : 'user' }) },
     // Every member has this request policy.
     userSettings: {
       get: async () => ({
@@ -145,26 +165,36 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
     },
     siteSettings: createMemorySiteSettings(),
     musicProvider: { artist },
-    musicLibraryRepo: { findAlbum: async (key: string) => (heldAlbums.has(key) ? { albumKey: key } : null) },
-    bookLibraryRepo: { listFiles: async () => heldBooks },
   } as unknown as Deps
-  const follow = (record: Partial<SubscriptionRecord> & Pick<SubscriptionRecord, 'subject' | 'subjectKey'>) =>
-    subscriptions.repo.follow({
-      id: `follow-${subscriptions.follows.length + 1}`,
+  /** A follow begun at FOLLOWED and due then, its subject described in the catalog. */
+  const follow = async (
+    record: Partial<SubscriptionRecord> & Pick<SubscriptionRecord, 'source'> & { source: keyof typeof SUBJECTS },
+  ) => {
+    const subject = SUBJECTS[record.source]
+    const itemId = await requests.catalog.put(subject.key, { title: subject.title })
+    const created = subscriptionRecord({
+      id: `follow-${subscriptions.rows.length + 1}`,
       userId: 'alice',
-      mode: 'notify',
-      scope: null,
-      bookFormats: null,
-      known: null,
-      newCount: 0,
-      display: { title: 'Radiohead', subtitle: null, imageUrl: null },
+      sourceKey: record.source === 'artist' ? ARTIST : record.source === 'author' ? AUTHOR : SERIES,
+      itemId,
       nextCheckAt: FOLLOWED,
-      checkedAt: null,
       createdAt: FOLLOWED,
-      endedAt: null,
       ...record,
     })
-  return { deps, subscriptions, requests, heldAlbums, heldBooks, albums, artist, follow }
+    subscriptions.rows.push(created)
+    return created
+  }
+  /** What a follow has handled, by the title of each work's item. */
+  const handled = async (id = 'follow-1') => {
+    const items = subscriptions.handled.get(id) ?? new Map()
+    const views = await requests.catalog.views([...items.keys()])
+    const name = (itemId: string) => {
+      const view = views.get(itemId)
+      return view?.seasonNumber ? `Season ${view.seasonNumber}` : (view?.title ?? itemId)
+    }
+    return Object.fromEntries([...items].map(([itemId, item]) => [name(itemId), item.state]))
+  }
+  return { deps, subscriptions, requests, albums, artist, follow, handled }
 }
 
 afterEach(() => vi.useRealTimers())
@@ -180,14 +210,19 @@ describe('an artist follow [spec: music/artist-follow]', () => {
   it('that tells counts the albums out from the day of the follow and tells of them once [spec: notifications/new-works]', async () => {
     const f = setup()
     f.albums.value = [album('old', '2001-05-01')]
-    await f.follow({ subject: 'artist', subjectKey: ARTIST })
+    await f.follow({ source: 'artist' })
 
-    await checkSubscriptions(f.deps, FOLLOWED)
+    await checkSubscriptions(f.deps, null, FOLLOWED)
     expect(notify).not.toHaveBeenCalled()
-    expect(f.subscriptions.follows[0]).toMatchObject({ known: [], nextCheckAt: FOLLOWED + SUBSCRIPTION_CHECK_MS })
+    expect(f.subscriptions.rows[0]).toMatchObject({
+      checkedAt: FOLLOWED,
+      nextCheckAt: FOLLOWED + SUBSCRIPTION_CHECK_MS,
+      newCount: 0,
+    })
+    expect(await f.handled()).toEqual({ 'Album old': 'seen' })
 
     f.albums.value = [album('new', '2026-06-20'), album('ep', '2026-06-21'), album('old', '2001-05-01')]
-    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, null, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect(notify).toHaveBeenCalledTimes(1)
     expect(notify).toHaveBeenCalledWith(
       f.deps,
@@ -198,13 +233,22 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       },
       FOLLOWED + SUBSCRIPTION_CHECK_MS,
     )
-    expect(f.subscriptions.follows[0]?.newCount).toBe(2)
+    expect(f.subscriptions.rows[0]?.newCount).toBe(2)
     expect(await f.requests.rows()).toEqual([])
 
     // The next check finds nothing new and tells nobody.
-    await checkSubscriptions(f.deps, FOLLOWED + 2 * SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, null, FOLLOWED + 2 * SUBSCRIPTION_CHECK_MS)
     expect(notify).toHaveBeenCalledTimes(1)
-    expect(f.subscriptions.follows[0]?.newCount).toBe(2)
+    expect(f.subscriptions.rows[0]?.newCount).toBe(2)
+    expect(f.subscriptions.rows[0]?.lastResult).toEqual({
+      scanned: 3,
+      added: 0,
+      saved: 0,
+      watched: 0,
+      requested: 0,
+      unmatched: 0,
+      held: 0,
+    })
   })
 
   it('that requests asks for each new album as the member, under approval [spec: music/followed-artist-quiet]', async () => {
@@ -215,57 +259,86 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       album('open', '2026-06-23'),
       album('old', '2001-05-01'),
     ]
-    f.heldAlbums.add(album('held', '').mediaKey)
+    await f.requests.catalog.hold(albumKey(mbid('held')))
     await f.requests.create({
       id: 'bobs',
       requestedByUserId: 'bob',
-      mediaKey: album('open', '').mediaKey,
+      mediaKey: albumMediaKey('open'),
       title: 'Album open',
       createdAt: FOLLOWED,
     })
-    await f.follow({ subject: 'artist', subjectKey: ARTIST, mode: 'auto', scope: 'new' })
+    await f.follow({ source: 'artist', action: 'request', scope: 'new' })
 
-    await checkSubscriptions(f.deps, FOLLOWED + DAY)
+    await checkSubscriptions(f.deps, null, FOLLOWED + DAY)
 
     const made = (await f.requests.rows()).filter((row) => row.requestedByUserId === 'alice')
     expect(made).toEqual([
-      expect.objectContaining({
-        mediaKey: album('new', '').mediaKey,
-        status: 'pending',
-        subscriptionId: 'follow-1',
-      }),
+      expect.objectContaining({ mediaKey: albumMediaKey('new'), status: 'pending', subscriptionId: 'follow-1' }),
     ])
-    // A pending request is the administrator's to approve, and nothing is marked on the member's list.
+    // A pending request is the administrator's to approve, and nothing is told.
     expect(notifyRequest).toHaveBeenCalledWith(f.deps, 'request-pending', expect.objectContaining({ id: made[0]?.id }))
     expect(f.artist).toHaveBeenCalledTimes(1)
-    expect(f.subscriptions.follows[0]?.known).toEqual(['new', 'held', 'open'].map((id) => album(id, '').mediaKey))
     expect(notify).not.toHaveBeenCalled()
+    // What the library holds or another member has asked for is passed over; an old album is only seen.
+    expect(await f.handled()).toEqual({
+      'Album new': 'requested',
+      Held: 'skipped',
+      'Album open': 'skipped',
+      'Album old': 'seen',
+    })
+    expect(f.subscriptions.rows[0]).toMatchObject({ newCount: 0, lastResult: expect.objectContaining({ held: 1 }) })
+  })
+
+  it('never requests the same album twice, even once its request is withdrawn', async () => {
+    const f = setup({ autoApprove: true })
+    f.albums.value = [album('new', '2026-06-20')]
+    await f.follow({ source: 'artist', action: 'request', scope: 'new' })
+
+    await checkSubscriptions(f.deps, null, FOLLOWED + DAY)
+    const [made] = await f.requests.rows()
+    expect(made).toMatchObject({ mediaKey: albumMediaKey('new'), status: 'approved', nextSearchAt: FOLLOWED + DAY })
+    await f.requests.repo.withdraw(made?.id ?? '', 'alice', FOLLOWED + DAY)
+
+    await checkSubscriptions(f.deps, null, FOLLOWED + 2 * DAY)
+    await checkSubscriptions(f.deps, null, FOLLOWED + 3 * DAY)
+    expect(f.requests.repo.store.rows.size).toBe(1)
+    expect(f.artist).toHaveBeenCalledTimes(3)
   })
 
   it('with every album, requests the earlier ones as well, and resumes at a later check once the quota is spent', async () => {
     const f = setup({ quota: 1, autoApprove: true })
     f.albums.value = [album('b', '2010-01-01'), album('a', '2001-01-01')]
-    await f.follow({ subject: 'artist', subjectKey: ARTIST, mode: 'auto', scope: 'all' })
+    await f.follow({ source: 'artist', action: 'request', scope: 'all' })
     // Requests are stamped, and the quota counted, by the clock.
     vi.useFakeTimers({ toFake: ['Date'], now: FOLLOWED })
 
-    await checkSubscriptions(f.deps, FOLLOWED)
+    await checkSubscriptions(f.deps, null, FOLLOWED)
     expect((await f.requests.rows()).map((row) => [row.mediaKey, row.status, row.nextSearchAt])).toEqual([
-      [album('b', '').mediaKey, 'approved', FOLLOWED],
+      [albumMediaKey('b'), 'approved', FOLLOWED],
     ])
-    expect(f.subscriptions.follows[0]).toMatchObject({
-      known: [album('b', '').mediaKey],
-      nextCheckAt: FOLLOWED + SUBSCRIPTION_CHECK_MS,
-    })
+    expect(await f.handled()).toEqual({ 'Album b': 'requested', 'Album a': 'waiting' })
+    expect(f.subscriptions.rows[0]?.nextCheckAt).toBe(FOLLOWED + SUBSCRIPTION_CHECK_MS)
 
-    // A week on, the quota has room again.
+    // A week on, the quota has room again, and the album that waited is requested.
     vi.setSystemTime(FOLLOWED + 8 * DAY)
-    await checkSubscriptions(f.deps, FOLLOWED + 8 * DAY)
+    await checkSubscriptions(f.deps, null, FOLLOWED + 8 * DAY)
     vi.useRealTimers()
-    expect((await f.requests.rows()).map((row) => row.mediaKey)).toEqual([
-      album('b', '').mediaKey,
-      album('a', '').mediaKey,
-    ])
+    expect((await f.requests.rows()).map((row) => row.mediaKey)).toEqual([albumMediaKey('b'), albumMediaKey('a')])
+    expect(await f.handled()).toEqual({ 'Album b': 'requested', 'Album a': 'requested' })
+  })
+
+  it('requests twenty albums at a check and continues the rest half an hour later', async () => {
+    const f = setup({ autoApprove: true })
+    f.albums.value = Array.from({ length: 22 }, (_, index) => album(`many-${index}`, '2001-01-01'))
+    await f.follow({ source: 'artist', action: 'request', scope: 'all' })
+
+    await checkSubscriptions(f.deps, null, FOLLOWED)
+    expect(await f.requests.rows()).toHaveLength(20)
+    expect(f.subscriptions.rows[0]?.nextCheckAt).toBe(FOLLOWED + CONTINUE_MS)
+
+    await checkSubscriptions(f.deps, null, FOLLOWED + CONTINUE_MS)
+    expect(await f.requests.rows()).toHaveLength(22)
+    expect(f.subscriptions.rows[0]?.nextCheckAt).toBe(FOLLOWED + CONTINUE_MS + SUBSCRIPTION_CHECK_MS)
   })
 
   it('counts and requests only their own studio albums and EPs, never singles, live albums, compilations or appearances', async () => {
@@ -280,28 +353,35 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       album('remix', released, { primaryType: 'EP', secondaryTypes: ['Remix'] }),
       album('guest', released, { appearance: true }),
     ]
-    await f.follow({ subject: 'artist', subjectKey: ARTIST })
-    await f.follow({ subject: 'artist', subjectKey: ARTIST, userId: 'bob', mode: 'auto', scope: 'all' })
+    await f.follow({ source: 'artist' })
+    await f.follow({ source: 'artist', userId: 'bob', action: 'request', scope: 'all' })
 
-    await checkSubscriptions(f.deps, FOLLOWED + DAY)
+    await checkSubscriptions(f.deps, null, FOLLOWED + DAY)
+    // The artist is read once for both follows.
+    expect(f.artist).toHaveBeenCalledTimes(1)
     expect(notify).toHaveBeenCalledWith(
       f.deps,
       expect.objectContaining({ payload: expect.objectContaining({ count: 2, works: ['Album studio', 'Album ep'] }) }),
       FOLLOWED + DAY,
     )
-    expect((await f.requests.rows()).map((row) => row.mediaKey)).toEqual([
-      album('studio', '').mediaKey,
-      album('ep', '').mediaKey,
-    ])
+    expect((await f.requests.rows()).map((row) => row.mediaKey)).toEqual([albumMediaKey('studio'), albumMediaKey('ep')])
   })
 
   it('adopts at its first check the open requests the member made since it began, and never asks again for a withdrawn one', async () => {
     const f = setup({ admins: ['alice'] })
     f.albums.value = [album('mine', '2026-06-10'), album('gone', '2026-06-11'), album('new', '2026-06-12')]
+    const before = await f.requests.create({
+      id: 'before',
+      requestedByUserId: 'alice',
+      mediaKey: albumMediaKey('mine'),
+      title: 'Album mine',
+      createdAt: FOLLOWED - 1,
+    })
+    await f.requests.repo.withdraw(before?.id ?? '', 'alice', FOLLOWED - 1)
     const asked = await f.requests.create({
       id: 'mine',
       requestedByUserId: 'alice',
-      mediaKey: album('mine', '').mediaKey,
+      mediaKey: albumMediaKey('mine'),
       title: 'Album mine',
       createdAt: FOLLOWED + 1,
       status: 'approved',
@@ -309,47 +389,43 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     const withdrawn = await f.requests.create({
       id: 'gone',
       requestedByUserId: 'alice',
-      mediaKey: album('gone', '').mediaKey,
+      mediaKey: albumMediaKey('gone'),
       title: 'Album gone',
       createdAt: FOLLOWED + 1,
     })
-    if (withdrawn) await f.requests.repo.withdraw(withdrawn.id, 'alice', FOLLOWED + 1)
-    await f.follow({ subject: 'artist', subjectKey: ARTIST, mode: 'auto', scope: 'new' })
+    await f.requests.repo.withdraw(withdrawn?.id ?? '', 'alice', FOLLOWED + 1)
+    await f.follow({ source: 'artist', action: 'request', scope: 'new' })
 
-    await checkSubscriptions(f.deps, FOLLOWED + DAY)
+    await checkSubscriptions(f.deps, null, FOLLOWED + DAY)
     expect((await f.requests.repo.get(asked?.id ?? ''))?.subscriptionId).toBe('follow-1')
     // An administrator's request starts at once.
     expect((await f.requests.rows()).map((row) => [row.mediaKey, row.status])).toEqual([
-      [album('mine', '').mediaKey, 'approved'],
-      [album('new', '').mediaKey, 'approved'],
+      [albumMediaKey('mine'), 'approved'],
+      [albumMediaKey('new'), 'approved'],
     ])
+    expect(await f.handled()).toEqual({ 'Album mine': 'skipped', 'Album gone': 'skipped', 'Album new': 'requested' })
   })
 })
 
 describe('an author follow [spec: books/author-follow]', () => {
-  it('requests each new book whole, tells of it, and skips a book the library holds in any format', async () => {
+  it('requests each new book whole, tells of each one it requested, and skips a book the library holds in any format', async () => {
     const f = setup({ autoApprove: true })
     authorWorks.value = [book('OL3W', 2026), book('OL1W', 1968)]
-    await f.follow({
-      subject: 'author',
-      subjectKey: AUTHOR,
-      mode: 'auto',
-      scope: 'new',
-      bookFormats: 'both',
-      display: { title: 'Ursula K. Le Guin', subtitle: null, imageUrl: null },
-    })
+    await f.follow({ source: 'author', action: 'request', scope: 'new', bookFormats: 'both' })
 
-    // The first check only records the books of the follow's year already out.
-    await checkSubscriptions(f.deps, FOLLOWED)
+    // The first check only records the books already out.
+    await checkSubscriptions(f.deps, null, FOLLOWED)
     expect(await f.requests.rows()).toEqual([])
-    expect(f.subscriptions.follows[0]?.known).toEqual(['openlibrary:work:OL3W'])
+    expect(await f.handled()).toEqual({ 'Book OL3W': 'seen', 'Book OL1W': 'seen' })
 
-    authorWorks.value = [book('OL5W', 2026), book('OL4W', 2026), ...authorWorks.value]
-    f.heldBooks.push({ book: { bookKey: 'openlibrary:work:OL5W' }, format: 'audiobook' })
-    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    authorWorks.value = [book('OL6W', 2027), book('OL5W', 2026), book('OL4W', 2026), ...authorWorks.value]
+    await f.requests.catalog.hold(bookKey('openlibrary:work:OL5W', 'audiobook') as CatalogKey)
+    await checkSubscriptions(f.deps, null, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect((await f.requests.rows()).map((row) => [row.mediaKey, row.bookFormat, row.subscriptionId])).toEqual([
+      ['openlibrary:work:OL6W', null, 'follow-1'],
       ['openlibrary:work:OL4W', null, 'follow-1'],
     ])
+    expect(notify).toHaveBeenCalledTimes(2)
     expect(notify).toHaveBeenCalledWith(
       f.deps,
       {
@@ -359,58 +435,57 @@ describe('an author follow [spec: books/author-follow]', () => {
       },
       FOLLOWED + SUBSCRIPTION_CHECK_MS,
     )
+    expect(notify).toHaveBeenCalledWith(
+      f.deps,
+      expect.objectContaining({ payload: { title: 'Book OL6W', year: '2027', author: 'Ursula K. Le Guin' } }),
+      FOLLOWED + SUBSCRIPTION_CHECK_MS,
+    )
+    expect((await f.handled())['Book OL5W']).toBe('skipped')
   })
 
   it('with every book, requests the earlier works too, and waits without recording while the works cannot be read', async () => {
     const f = setup({ autoApprove: true })
-    await f.follow({ subject: 'author', subjectKey: AUTHOR, mode: 'auto', scope: 'all', bookFormats: 'audiobook' })
+    await f.follow({ source: 'author', action: 'request', scope: 'all', bookFormats: 'audiobook' })
 
-    // Douban Book is off: nothing is read or known, and the follow is read again a day later.
-    await checkSubscriptions(f.deps, FOLLOWED)
-    expect(f.subscriptions.follows[0]).toMatchObject({
-      known: null,
-      checkedAt: null,
-      nextCheckAt: FOLLOWED + SUBSCRIPTION_CHECK_MS,
-    })
+    // Douban Book is off: nothing is read or handled, and the follow is read again a day later.
+    await checkSubscriptions(f.deps, null, FOLLOWED)
+    expect(f.subscriptions.rows[0]).toMatchObject({ checkedAt: null, nextCheckAt: FOLLOWED + SUBSCRIPTION_CHECK_MS })
+    expect(f.subscriptions.handled.size).toBe(0)
 
     authorWorks.value = [book('OL3W', 2026), book('OL1W', 1968)]
-    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, null, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect((await f.requests.rows()).map((row) => [row.mediaKey, row.bookFormat])).toEqual([
       ['openlibrary:work:OL3W', null],
       ['openlibrary:work:OL1W', null],
     ])
-    // Works already out are not news.
+    // Works already out at the first check are not news.
     expect(notify).not.toHaveBeenCalled()
   })
 })
 
 describe('a series follow [spec: series/follow-new-seasons]', () => {
-  it('requests a season that began airing after those it knew', async () => {
+  it('requests a season that began airing after the follow', async () => {
     const f = setup({ autoApprove: true })
     series.seasons = [season(0, '2021-01-01'), season(1, '2022-02-18'), season(2, '2025-01-17'), season(3, null)]
-    await f.follow({ subject: 'series', subjectKey: SERIES, mode: 'auto', known: ['1', '2'] })
+    await f.follow({ source: 'series', action: 'request' })
 
-    await checkSubscriptions(f.deps, FOLLOWED)
+    await checkSubscriptions(f.deps, null, FOLLOWED)
     expect(await f.requests.rows()).toEqual([])
+    expect(await f.handled()).toEqual({ 'Season 1': 'seen', 'Season 2': 'seen' })
 
     series.seasons = [...series.seasons.slice(0, 3), season(3, '2026-06-02')]
-    await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
+    await checkSubscriptions(f.deps, null, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect((await f.requests.rows()).map((row) => [row.mediaKey, row.seasonNumber, row.subscriptionId])).toEqual([
       [SERIES, 3, 'follow-1'],
     ])
-    expect(f.subscriptions.follows[0]?.known).toEqual(['1', '2', '3'])
+    expect((await f.handled())['Season 3']).toBe('requested')
   })
 
   it('that tells counts the new season and tells of it once [spec: notifications/new-works]', async () => {
     const f = setup()
     series.seasons = [season(1, '2022-02-18'), season(2, '2026-06-02')]
-    await f.follow({
-      subject: 'series',
-      subjectKey: SERIES,
-      known: ['1'],
-      display: { title: 'Severance', subtitle: null, imageUrl: null },
-    })
-    await checkSubscriptions(f.deps, FOLLOWED + DAY)
+    await f.follow({ source: 'series' })
+    await checkSubscriptions(f.deps, null, FOLLOWED + DAY)
     expect(notify).toHaveBeenCalledWith(
       f.deps,
       {
@@ -420,27 +495,74 @@ describe('a series follow [spec: series/follow-new-seasons]', () => {
       },
       FOLLOWED + DAY,
     )
-    expect(f.subscriptions.follows[0]?.newCount).toBe(1)
+    expect(f.subscriptions.rows[0]?.newCount).toBe(1)
     expect(await f.requests.rows()).toEqual([])
+
+    await checkSubscriptions(f.deps, null, FOLLOWED + 2 * DAY)
+    expect(notify).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('the check', () => {
   it('stops while AirMeta is busy, and reads a subject that failed again an hour later', async () => {
     const f = setup()
-    await f.follow({ subject: 'artist', subjectKey: ARTIST })
+    await f.follow({ source: 'artist' })
     f.artist.mockRejectedValueOnce(new MetadataBusyError(60))
-    await expect(checkSubscriptions(f.deps, FOLLOWED)).rejects.toBeInstanceOf(MetadataBusyError)
+    await expect(checkSubscriptions(f.deps, null, FOLLOWED)).rejects.toBeInstanceOf(MetadataBusyError)
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     f.artist.mockRejectedValueOnce(new Error('MusicBrainz is down'))
-    await checkSubscriptions(f.deps, FOLLOWED)
-    expect(f.subscriptions.follows[0]).toMatchObject({ known: null, nextCheckAt: FOLLOWED + 60 * 60 * 1000 })
+    await checkSubscriptions(f.deps, null, FOLLOWED)
+    expect(f.subscriptions.rows[0]).toMatchObject({
+      checkedAt: null,
+      lastError: 'MusicBrainz is down',
+      nextCheckAt: FOLLOWED + RETRY_MS,
+    })
+    f.artist.mockRejectedValueOnce('not an error')
+    await checkSubscriptions(f.deps, null, FOLLOWED + RETRY_MS)
+    expect(f.subscriptions.rows[0]?.lastError).toBe('The source could not be read.')
     warn.mockRestore()
 
     // A follow not yet due is not read.
     f.artist.mockClear()
-    await checkSubscriptions(f.deps, FOLLOWED + 1)
+    await checkSubscriptions(f.deps, null, FOLLOWED + RETRY_MS + 1)
     expect(f.artist).not.toHaveBeenCalled()
+  })
+
+  it('checks one subscription at once as its member, and records and rethrows a failure', async () => {
+    const f = setup({ admins: ['alice'] })
+    f.albums.value = [album('new', '2026-06-20')]
+    const follow = await f.follow({ source: 'artist', action: 'request', scope: 'new' })
+
+    await expect(checkSubscription(f.deps, null, follow, FOLLOWED + DAY)).resolves.toEqual({
+      scanned: 1,
+      added: 1,
+      saved: 0,
+      watched: 0,
+      requested: 1,
+      unmatched: 0,
+      held: 0,
+      more: false,
+    })
+    // An administrator's request is approved at once.
+    expect((await f.requests.rows()).map((row) => row.status)).toEqual(['approved'])
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    f.artist.mockRejectedValueOnce(new Error('MusicBrainz is down'))
+    await expect(checkSubscription(f.deps, null, follow, FOLLOWED + 2 * DAY)).rejects.toThrow('MusicBrainz is down')
+    warn.mockRestore()
+    expect(f.subscriptions.rows[0]).toMatchObject({
+      lastError: 'MusicBrainz is down',
+      nextCheckAt: FOLLOWED + 2 * DAY + RETRY_MS,
+    })
+  })
+
+  it('names the subject by its item, else by its title or key', async () => {
+    const f = setup()
+    const follow = await f.follow({ source: 'artist' })
+    expect(await subjectTitle(f.deps, follow)).toBe('Radiohead')
+    expect(await subjectTitle(f.deps, { ...follow, itemId: 'missing' })).toBe(ARTIST)
+    expect(await subjectTitle(f.deps, { ...follow, itemId: null, title: 'My list' })).toBe('My list')
+    expect(await subjectTitle(f.deps, { ...follow, itemId: null })).toBe(ARTIST)
   })
 })

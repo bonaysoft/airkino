@@ -2,18 +2,10 @@ import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain
 import type { Env } from '@server/env'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { createMemoryJobsRepo, createMemorySiteSettings } from '@server/modules/platform'
-import { markedTitles, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  ConnectorPolicyUnsupportedError,
-  listConnectors,
-  saveDoubanConnector,
-  syncConnector,
-  updateConnector,
-} from './connectors'
 import type { Deps } from './deps'
 import type { ConnectorLoginAttemptRecord, ConnectorRecord, TraktDevicePoll, TraktGateway, TraktLibrary } from './ports'
-import { TraktNotConfiguredError } from './trakt'
+import { readTraktTitles, requireTrakt, TraktNotConfiguredError } from './trakt'
 import { checkTraktLogin, startTraktLogin } from './trakt-login'
 
 const SECRET = 'connector-secret-0123456789abcdef0123456789'
@@ -24,11 +16,6 @@ const emptyLibrary: TraktLibrary = { watchlist: [], watched: [], inProgress: [],
 function traktDeps(trakt: Partial<TraktGateway> | null, library: TraktLibrary = emptyLibrary) {
   const attempts = new Map<string, ConnectorLoginAttemptRecord>()
   const connectors = new Map<string, ConnectorRecord>()
-  // The catalog knows every title, so marking one reads no card.
-  const { catalog } = memoryCatalog()
-  catalog.knows = async () => true
-  const memberState = memoryMemberState()
-  const saved = markedTitles(memberState, 'user-1')
   const syncs: string[] = []
   const jobsRepo = createMemoryJobsRepo()
   const polls: TraktDevicePoll[] = []
@@ -107,21 +94,9 @@ function traktDeps(trakt: Partial<TraktGateway> | null, library: TraktLibrary = 
       send: async (jobId: string) =>
         void syncs.push((jobsRepo.rows.get(jobId)?.payload as { connectorId: string }).connectorId),
     },
-    importItemsRepo: {
-      count: async () => ({ saved: 3, watched: 4 }),
-      list: async () => new Map(),
-      upsert: async () => {},
-      removeMissing: async () => {},
-    },
-    libraryCatalog: catalog,
-    // Marking a title names its item through the TMDB source, which AirMeta serves.
-    mediaSourcesRepo: { findEnabled: async () => null },
     siteSettings: createMemorySiteSettings(),
-    metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
-    memberStateRepo: memberState.repo,
-    playStateRepo: memberState.playStates,
   }
-  return { deps: deps as never as Deps, attempts, connectors, saved, syncs, polls }
+  return { deps: deps as never as Deps, attempts, connectors, syncs, polls }
 }
 
 describe('connecting Trakt', () => {
@@ -185,14 +160,14 @@ describe('connecting Trakt', () => {
   })
 })
 
-describe('syncing Trakt', () => {
-  async function connectedDeps(library: TraktLibrary, expiresAt = '2099-01-01T00:00:00.000Z') {
+describe('reading Trakt', () => {
+  async function connected(library: TraktLibrary, expiresAt = '2099-01-01T00:00:00.000Z') {
     const fixture = traktDeps({}, library)
-    await fixture.deps.connectorsRepo.save('user-1', 'trakt', {
+    const connector = await fixture.deps.connectorsRepo.save('user-1', 'trakt', {
       externalAccountId: 'saltbo',
       displayName: 'Saltbo',
       avatarUrl: null,
-      settings: { requestPolicy: 'save' },
+      settings: {},
       credentialsEncrypted: await encryptConnectorPayload(SECRET, {
         accessToken: 'access-1',
         refreshToken: 'refresh-1',
@@ -201,86 +176,44 @@ describe('syncing Trakt', () => {
       status: 'connected',
       enabled: true,
     })
-    return fixture
+    return { ...fixture, connector }
   }
 
-  it('brings the watchlist, lists and history into the library [spec: imports/trakt-sync]', async () => {
+  it('lists the watchlist, lists and series in progress as saved, and the history as watched [spec: imports/trakt-sync]', async () => {
     const library: TraktLibrary = {
       watchlist: [{ kind: 'movie', tmdbId: 1, at: '2026-11-01T00:00:00.000Z' }],
       inProgress: [{ kind: 'tv', tmdbId: 2, at: null }],
       lists: [{ name: 'Mine', items: [{ kind: 'movie', tmdbId: 3, at: null }] }],
       watched: [{ kind: 'movie', tmdbId: 4, at: '2026-10-01T00:00:00.000Z' }],
     }
-    const { deps, saved } = await connectedDeps(library)
-    const result = await syncConnector(deps, env, 'user-1', 'connector-trakt')
-    expect(result).toEqual({
-      capability: 'library.import',
-      scanned: 4,
-      imported: 4,
-      saved: 3,
-      watched: 1,
-      unmatched: 0,
-      requested: 0,
-    })
-    expect(saved.get('tmdb:movie:1')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
-    expect(saved.get('tmdb:tv:2')?.savedAt).not.toBeNull()
-    expect(saved.get('tmdb:movie:4')).toMatchObject({ watchedAt: '2026-10-01T00:00:00.000Z' })
+    const { deps, connector } = await connected(library)
+    const read = vi.spyOn(deps.trakt as TraktGateway, 'library')
+    await expect(readTraktTitles(deps, env, connector)).resolves.toEqual([
+      { kind: 'movie', tmdbId: 1, status: 'saved', at: '2026-11-01T00:00:00.000Z' },
+      { kind: 'tv', tmdbId: 2, status: 'saved', at: null },
+      { kind: 'movie', tmdbId: 3, status: 'saved', at: null },
+      { kind: 'movie', tmdbId: 4, status: 'watched', at: '2026-10-01T00:00:00.000Z' },
+    ])
+    expect(read).toHaveBeenCalledWith('access-1')
   })
 
   it('refreshes an expiring token and stores the new one encrypted', async () => {
-    const { deps, connectors } = await connectedDeps(emptyLibrary, new Date(Date.now() + 60_000).toISOString())
-    const library = vi.spyOn(deps.trakt as TraktGateway, 'library')
-    await syncConnector(deps, env, 'user-1', 'connector-trakt')
-    expect(library).toHaveBeenCalledWith('access-2')
-    const stored = connectors.get('connector-trakt')?.credentialsEncrypted as string
+    const { deps, connectors, connector } = await connected(emptyLibrary, new Date(Date.now() + 60_000).toISOString())
+    const read = vi.spyOn(deps.trakt as TraktGateway, 'library')
+    await readTraktTitles(deps, env, connector)
+    expect(read).toHaveBeenCalledWith('access-2')
+    const stored = connectors.get(connector.id)?.credentialsEncrypted as string
+    expect(stored).not.toContain('access-2')
     await expect(decryptConnectorPayload(SECRET, stored)).resolves.toMatchObject({ refreshToken: 'refresh-2' })
   })
 
-  it('asks the member to reconnect when Trakt refuses the session', async () => {
-    const { deps, connectors } = await connectedDeps(emptyLibrary)
-    ;(deps.trakt as TraktGateway).library = async () => {
-      throw new Error('Trakt session expired.')
-    }
-    await expect(syncConnector(deps, env, 'user-1', 'connector-trakt')).rejects.toThrow()
-    expect(connectors.get('connector-trakt')?.status).toBe('reauth_required')
-  })
-
-  it('takes a request policy for film connectors only', async () => {
-    const { deps, connectors } = await connectedDeps(emptyLibrary)
-    await expect(
-      updateConnector(deps, 'user-1', 'connector-trakt', { requestPolicy: 'request' }),
-    ).resolves.toMatchObject({ requestPolicy: 'request' })
-    expect(connectors.get('connector-trakt')?.settings).toEqual({ requestPolicy: 'request' })
-
-    connectors.set('music', { ...(connectors.get('connector-trakt') as ConnectorRecord), id: 'music', kind: 'netease' })
-    await expect(updateConnector(deps, 'user-1', 'music', { requestPolicy: 'request' })).rejects.toBeInstanceOf(
-      ConnectorPolicyUnsupportedError,
+  it('needs the instance’s Trakt app and the member’s session', async () => {
+    const { connector } = await connected(emptyLibrary)
+    await expect(readTraktTitles(traktDeps(null).deps, env, connector)).rejects.toBeInstanceOf(TraktNotConfiguredError)
+    const { deps } = traktDeps({})
+    expect(requireTrakt(deps)).toBe(deps.trakt)
+    await expect(readTraktTitles(deps, env, { ...connector, credentialsEncrypted: null })).rejects.toThrow(
+      'Trakt session expired.',
     )
-  })
-})
-
-describe('film connectors in a listing', () => {
-  it('shows their policy and counts, and keeps the policy when Douban is saved again', async () => {
-    const { deps, connectors } = traktDeps({})
-    await saveDoubanConnector(deps, 'user-1', {
-      profileId: 'https://www.douban.com/people/saltbo/',
-      enabled: true,
-      requestPolicy: 'request',
-    })
-    await saveDoubanConnector(deps, 'user-1', { profileId: 'saltbo2', enabled: true })
-    expect(connectors.get('connector-douban')?.settings).toEqual({ requestPolicy: 'request' })
-    connectors.set('music', {
-      ...(connectors.get('connector-douban') as ConnectorRecord),
-      id: 'music',
-      kind: 'netease',
-    })
-    deps.musicPlatforms = new Map([
-      ['netease', { id: 'netease', capabilities: ['profiles'], accountAuth: { modes: ['qr'] } }],
-    ]) as never
-    const items = await listConnectors(deps, 'user-1')
-    expect(items.map((item) => [item.kind, item.externalAccountId, item.requestPolicy, item.imported])).toEqual([
-      ['douban', 'saltbo2', 'request', { saved: 3, watched: 4 }],
-      ['netease', 'saltbo2', null, null],
-    ])
   })
 })

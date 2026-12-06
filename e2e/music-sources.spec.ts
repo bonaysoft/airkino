@@ -149,13 +149,13 @@ test('a member downloading a playlist song without a music source is told the ad
   const member = await memberPage(browser, page)
   const userId = (await (await member.request.get('/auth/session')).json()).user.id as string
   const at = Date.now()
-  // A synced NetEase playlist: the member's list, its link to the service, and the service's song
+  // A synced NetEase playlist: the member's list, its subscription to the service's playlist, and the service's song
   // as a virtual item matched to MusicBrainz. The member's own sign-in is never used to fetch audio.
   d1(
     [
-      `INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, credentials_encrypted, status, enabled, created_at, updated_at) VALUES ('e2e-member-netease', '${userId}', 'netease', '42', 'Member', 'v1.member-cookies', 'connected', 1, '${new Date(at).toISOString()}', '${new Date(at).toISOString()}')`,
+      `INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, credentials_encrypted, status, enabled, playlists, created_at, updated_at) VALUES ('e2e-member-netease', '${userId}', 'netease', '42', 'Member', 'v1.member-cookies', 'connected', 1, '[{"id":"6f1c2b8e-3d4a-4f5b-9c6d-7e8f9a0b1c2d","externalId":"p1","title":"Running","description":null,"coverUrl":null,"ownerName":null,"trackCount":1,"remoteUpdatedAt":null}]', '${new Date(at).toISOString()}', '${new Date(at).toISOString()}')`,
       `INSERT INTO jf_custom_lists (id, kind, owner_user_id, name, source, details, created_at, updated_at) VALUES ('e2e-playlist', 'Playlist', '${userId}', 'Running', 'manual', '{}', ${at}, ${at})`,
-      `INSERT INTO connector_playlists (id, connector_id, external_id, title, details, list_id, synced_at, created_at, updated_at) VALUES ('e2e-connector-playlist', 'e2e-member-netease', 'p1', 'Running', '{"description":null,"coverUrl":null,"ownerName":null,"trackCount":1,"remoteUpdatedAt":null}', 'e2e-playlist', ${at}, ${at}, ${at})`,
+      `INSERT INTO subscriptions (id, user_id, source, source_key, connector_id, list_id, action, title, checked_at, created_at, updated_at) VALUES ('e2e-playlist-subscription', '${userId}', 'playlist', 'netease:p1', 'e2e-member-netease', 'e2e-playlist', 'mark', 'Running', ${at}, ${at}, ${at})`,
       `INSERT INTO jf_media_items (id, type, title, sort_title, details, created_at, updated_at) VALUES ('e2e-track', 'Audio', 'Paranoid Android', 'paranoid android', '{"creators":["Radiohead"]}', ${at}, ${at})`,
       `INSERT INTO jf_media_item_external_ids (id, item_id, provider, external_id, created_at, updated_at) VALUES ('e2e-track-netease', 'e2e-track', 'netease-track', '1', ${at}, ${at})`,
       `INSERT INTO song_matches (id, item_id, recording_key, album_key, checked_at, created_at, updated_at) VALUES ('e2e-track-match', 'e2e-track', 'musicbrainz:recording:8a8bd0f5-0a65-4b3c-a2a1-1b1e5f7d1a01', 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433', ${at}, ${at}, ${at})`,
