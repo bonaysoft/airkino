@@ -182,6 +182,37 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('a list subscription', () => {
+  it('looks up only the Letterboxd films it has not matched before, and asks again for a miss', async () => {
+    const entries: ImportListEntry[] = [
+      { type: 'letterboxd', slug: 'harakiri' },
+      { type: 'letterboxd', slug: 'the-matrix' },
+      { type: 'letterboxd', slug: 'unknown-film' },
+    ]
+    const f = setup({
+      entries,
+      films: {
+        'letterboxd:harakiri': film(14537),
+        'letterboxd:the-matrix': film(603),
+        'letterboxd:unknown-film': null,
+        'letterboxd:parasite-2019': film(496243),
+      },
+    })
+    const list = f.subscribe({ source: 'list', sourceKey: 'letterboxd:a/films', action: 'mark' })
+    await checkSubscription(f.deps, env, list, NOW)
+    expect(sentToAirMeta(f.match)).toEqual(['letterboxd:harakiri', 'letterboxd:the-matrix', 'letterboxd:unknown-film'])
+
+    // Read again unchanged, only the film AirMeta knew no match for is asked again.
+    f.match.mockClear()
+    await checkSubscription(f.deps, env, list, NOW + DAY)
+    expect(sentToAirMeta(f.match)).toEqual(['letterboxd:unknown-film'])
+
+    // Read again with a film added, only the new film (and the miss) are asked.
+    f.match.mockClear()
+    f.fetch.mockResolvedValue({ title: 'Films', entries: [...entries, { type: 'letterboxd', slug: 'parasite-2019' }] })
+    await expect(checkSubscription(f.deps, env, list, NOW + 2 * DAY)).resolves.toMatchObject({ added: 1 })
+    expect(sentToAirMeta(f.match)).toEqual(['letterboxd:unknown-film', 'letterboxd:parasite-2019'])
+  })
+
   it('saves the list, requests new titles under its request policy and skips what is held [spec: imports/list-link-sync]', async () => {
     const f = setup({
       title: 'Letterboxd’s Top 500',
@@ -381,15 +412,17 @@ describe('a connected account’s subscription', () => {
     expect(f.subscriptions.rows[0]?.nextCheckAt).toBeNull()
   })
 
-  it('handles nothing again when Douban lists nothing new [spec: imports/douban-match-once]', async () => {
+  it('looks up only Douban entries it has not matched before, and handles nothing again [spec: imports/douban-match-once]', async () => {
     const f = setup({
       douban: [wish('1'), { ...wish('2'), status: 'collect' }],
       films: { 'douban:1': film(11), 'douban:2': film(12) },
     })
     const account = f.doubanAccount()
     await checkSubscription(f.deps, env, account, NOW)
+    expect(sentToAirMeta(f.match)).toEqual(['douban:1', 'douban:2'])
     saved.mockClear()
     watched.mockClear()
+    f.match.mockClear()
 
     await expect(checkSubscription(f.deps, env, account, NOW + DAY)).resolves.toMatchObject({
       added: 0,
@@ -397,17 +430,20 @@ describe('a connected account’s subscription', () => {
       watched: 0,
       requested: 0,
     })
+    // No title is looked up again: each matched film carries its Douban id in the catalog.
+    expect(sentToAirMeta(f.match)).toEqual([])
     // The library stays as it was: nothing is marked or requested again.
     expect(saved).not.toHaveBeenCalled()
     expect(watched).not.toHaveBeenCalled()
     expect(await f.requests()).toEqual([['tmdb:movie:11', null, 'approved']])
   })
 
-  it('handles only the entries new to Douban, and marks a wished title watched once it is [spec: imports/douban-new-entries]', async () => {
+  it('looks up only the entries new to Douban, and marks a wished title watched once it is [spec: imports/douban-new-entries]', async () => {
     const f = setup({ douban: [wish('1')], films: { 'douban:1': film(11), 'douban:4': film(14) } })
     const account = f.doubanAccount()
     await checkSubscription(f.deps, env, account, NOW)
     saved.mockClear()
+    f.match.mockClear()
 
     f.douban.value = [{ ...wish('1'), status: 'collect' }, wish('4')]
     await expect(checkSubscription(f.deps, env, account, NOW + DAY)).resolves.toMatchObject({
@@ -416,6 +452,8 @@ describe('a connected account’s subscription', () => {
       watched: 1,
       requested: 1,
     })
+    // Only the new entry is looked up.
+    expect(sentToAirMeta(f.match)).toEqual(['douban:4'])
     expect(saved).toHaveBeenCalledTimes(1)
     expect(saved).toHaveBeenCalledWith(f.deps, 'user-1', { mediaKey: 'tmdb:movie:14', kind: 'movie' }, RECENT, {
       prefetch: false,
@@ -663,3 +701,8 @@ describe('list links', () => {
     expect(f.fetch).not.toHaveBeenCalled()
   })
 })
+
+/** The films each read sent AirMeta, as `<source>:<id>`. */
+function sentToAirMeta(match: { mock: { calls: Array<Array<Array<{ source: string; id: string }>>> } }): string[] {
+  return match.mock.calls.flatMap(([queries]) => (queries ?? []).map((query) => `${query.source}:${query.id}`))
+}

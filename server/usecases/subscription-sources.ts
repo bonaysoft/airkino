@@ -360,26 +360,59 @@ async function readAccount(deps: Deps, env: Env | null, subscription: Subscripti
   return { ...(await titleWorks(deps, listed)), complete: matched.pending === 0, unmatched: matched.unmatched }
 }
 
-/** Douban and Letterboxd films, matched to TMDB by AirMeta; a film it is still matching is pending. */
+/** The catalog's second id of a Douban subject or a Letterboxd film. */
+const FILM_ID_PROVIDERS = { douban: PROVIDERS.doubanFilm, letterboxd: PROVIDERS.letterboxdFilm } as const
+
+/**
+ * Douban and Letterboxd films by TMDB id. A film matched before is found by its id on its item,
+ * in D1; AirMeta is asked only for the rest, and each film it matches keeps the id on its item,
+ * so a list read again asks it for none of them. A miss has no item and is asked again on a
+ * later read (AirMeta keeps the miss); a film AirMeta is still matching is pending.
+ */
 async function matchFilms(
   deps: Deps,
   queries: Array<{ source: 'douban' | 'letterboxd'; id: string }>,
 ): Promise<{ get(ref: string): TmdbTitleRef | undefined; unmatched: number; pending: number }> {
   const unique = [...new Map(queries.map((query) => [`${query.source}:${query.id}`, query])).values()]
   const found = new Map<string, TmdbTitleRef>()
+  const known = new Map<string, string>()
+  for (const source of ['douban', 'letterboxd'] as const) {
+    const ids = unique.filter((query) => query.source === source).map((query) => query.id)
+    if (ids.length === 0) continue
+    const items = await deps.libraryCatalog.itemsByExternalIds(FILM_ID_PROVIDERS[source], ids)
+    for (const [id, itemId] of items) known.set(`${source}:${id}`, itemId)
+  }
+  const views = await deps.libraryCatalog.views([...new Set(known.values())])
+  for (const [ref, itemId] of known) {
+    const title = parseTmdbMediaKey(views.get(itemId)?.mediaKey ?? '')
+    if (title) found.set(ref, { kind: title.kind, tmdbId: title.tmdbId })
+  }
+  const asked = unique.filter((query) => !found.has(`${query.source}:${query.id}`))
   let unmatched = 0
   let pending = 0
-  if (unique.length > 0) {
+  if (asked.length > 0) {
     if (!deps.filmIds) throw new Error('AirMeta, which matches these films to TMDB, is not available.')
-    const answers = await deps.filmIds.match(unique)
-    for (const [index, query] of unique.entries()) {
+    const answers = await deps.filmIds.match(asked)
+    for (const [index, query] of asked.entries()) {
       const answer = answers[index]
-      if (answer) found.set(`${query.source}:${query.id}`, answer)
-      else if (answer === null) unmatched += 1
+      if (answer) {
+        found.set(`${query.source}:${query.id}`, answer)
+        const itemId = await titleItem(deps, answer)
+        await deps.libraryCatalog.addExternalIds(itemId, [
+          { provider: FILM_ID_PROVIDERS[query.source], externalId: query.id },
+        ])
+      } else if (answer === null) unmatched += 1
       else pending += 1
     }
   }
   return { get: (ref) => found.get(ref), unmatched, pending }
+}
+
+/** A film's or series' item, put in the catalog with its card when it does not know it. */
+function titleItem(deps: Deps, title: TmdbTitleRef): Promise<string> {
+  const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
+  const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
+  return itemFor(deps, key, async () => [await videoKind.itemOf(deps, mediaKey)])
 }
 
 /** The works of listed titles, each put in the catalog once; a series is asked for from its first season. */
@@ -388,7 +421,7 @@ async function titleWorks(deps: Deps, listed: ListedTitle[]): Promise<{ works: S
   for (const title of listed) {
     const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
     const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
-    const itemId = await itemFor(deps, key, async () => [await videoKind.itemOf(deps, mediaKey)])
+    const itemId = await titleItem(deps, title)
     works.push({
       itemId,
       title: mediaKey,

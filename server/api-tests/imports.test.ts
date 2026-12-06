@@ -236,6 +236,25 @@ describe('imports', () => {
       'tmdb:movie:9302',
       'tmdb:movie:9303',
     ])
+
+    // Synced again with nothing new on Douban, no film is looked up again: each carries its id.
+    const again = await api('/api/connector-sync-jobs', member, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'douban-sync-again' },
+      body: JSON.stringify({ connectorId }),
+    })
+    expect(again.status).toBe(201)
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 120_000)
+    try {
+      expect(await drain('connector_sync')).toBe(1)
+    } finally {
+      later.mockRestore()
+    }
+    const { id: againId } = (await again.json()) as { id: string }
+    expect(await (await api(`/api/connector-sync-jobs/${againId}`, member)).json()).toMatchObject({
+      status: 'completed',
+    })
+    expect(matches).toEqual([subjects, subjects])
   })
 
   it('connects Trakt, keeps its tokens encrypted and brings its watchlist and history in [spec: imports/trakt-sync]', async () => {
