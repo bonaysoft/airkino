@@ -1,5 +1,7 @@
 import type { MediaSchedule } from '@server/domain/calendar'
 import { BACKGROUND_TASK_FAILURES, BACKGROUND_TASK_STATUSES, BACKGROUND_TASK_TRIGGERS } from '@shared/background-tasks'
+import { APP_PASSWORD_KINDS } from '@shared/identity'
+import { SITE_SETTING_KEYS, USER_SETTING_KEYS } from '@shared/settings'
 import type { ReadingCard } from '@shared/types'
 import {
   AUTHOR_FOLLOW_FORMATS,
@@ -24,7 +26,6 @@ import {
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
   type NotificationChannelConfig,
-  PLAYER_KINDS,
   REQUEST_FULFILMENT_STATES,
   REQUEST_STATUSES,
   STORAGE_KINDS,
@@ -35,7 +36,7 @@ import {
   SUBSCRIPTION_SCOPES,
   SUBSCRIPTION_SUBJECTS,
 } from '@shared/types'
-import { sql } from 'drizzle-orm'
+import { type Column, sql } from 'drizzle-orm'
 import {
   check,
   foreignKey,
@@ -47,6 +48,11 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
+
+/** `column IN (...values)`, for a CHECK that holds a column to the values shared code defines. */
+function oneOf(column: Column, values: readonly string[]) {
+  return sql`${column} IN (${sql.raw(values.map((value) => `'${value}'`).join(', '))})`
+}
 
 export const user = sqliteTable(
   'users',
@@ -63,8 +69,6 @@ export const user = sqliteTable(
     banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
     /** Set when an administrator chose the password; cleared when the member picks their own. */
     mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
-    /** The interface language the user chose (Settings › Account); null follows the browser. */
-    interfaceLanguage: text('interface_language', { enum: ['zh-CN', 'en-US'] }),
     /** Set when an administrator removed the member: they cannot sign in, and their data is deleted 30 days later. */
     removedAt: integer('removed_at', { mode: 'timestamp_ms' }),
     /** The external identity of an ADR 0001 era account; kept, unread, since ADR 0013. */
@@ -160,6 +164,46 @@ export const signInLockouts = sqliteTable('sign_in_lockouts', {
   lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
 })
+
+/**
+ * The site's settings, one row per key (shared/settings.ts gives each key's type). A value is
+ * JSON in `value`, or for a secret, that JSON sealed with the credentials secret in
+ * `value_encrypted`. Clearing a setting leaves its row as a tombstone.
+ */
+export const siteSettings = sqliteTable(
+  'site_settings',
+  {
+    key: text('key', { enum: SITE_SETTING_KEYS }).primaryKey(),
+    value: text('value'),
+    valueEncrypted: text('value_encrypted'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('site_settings_key_check', oneOf(table.key, SITE_SETTING_KEYS)),
+    check('site_settings_value_check', sql`(${table.value} IS NULL) <> (${table.valueEncrypted} IS NULL)`),
+  ],
+)
+
+/** A member's settings, one row per member and key (shared/settings.ts gives each key's type). */
+export const userSettings = sqliteTable(
+  'user_settings',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    key: text('key', { enum: USER_SETTING_KEYS }).notNull(),
+    value: text('value').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.key] }),
+    check('user_settings_key_check', oneOf(table.key, USER_SETTING_KEYS)),
+  ],
+)
 
 export const dpopReplays = sqliteTable(
   'dpop_replays',
@@ -271,51 +315,6 @@ export const downloaders = sqliteTable(
     uniqueIndex('downloaders_hosted_kind_idx').on(table.kind).where(sql`${table.kind} = 'airkino_cloud'`),
   ],
 )
-
-/**
- * This instance's registration with the cloud: its Ed25519 key, the instance id
- * The cloud registered that key as, and what the last sync returned: the account
- * the instance belongs to, the cloud services that account may use, and the
- * license (ADR 0011). The oldest live row is the registration.
- */
-export const instanceRegistrations = sqliteTable('instance_registrations', {
-  id: text('id').primaryKey(),
-  keyThumbprint: text('key_thumbprint').notNull(),
-  /** The private JWK, encrypted with the connector credentials secret. */
-  privateKeyEncrypted: text('private_key_encrypted').notNull(),
-  instanceId: text('instance_id'),
-  /** The license, with its certificate, as the last sync returned it; null without one. */
-  licenseJson: text('license_json'),
-  /** The account `{ id, name }` the instance belongs to; null while it is not connected. */
-  accountJson: text('account_json'),
-  /** The cloud services `[{ key, endpoint, limits }]` the account may use; null before the first sync. */
-  servicesJson: text('services_json'),
-  /** The cloud's pages `{ manage, editions, services }` for this instance; null before a sync sends them. */
-  linksJson: text('links_json'),
-  /** Why the cloud last refused the hosted-download attachment (`account-required`, `quota-exhausted`). */
-  hostedRefusal: text('hosted_refusal', { enum: ['account-required', 'quota-exhausted'] }),
-  syncedAt: integer('synced_at'),
-  /**
-   * Unused since ADR 0011 removed licence codes. Kept until the release after it, so the Worker
-   * still running during a deploy can read the table; a later migration drops them.
-   */
-  licenseCodeHint: text('license_code_hint'),
-  activatedAt: integer('activated_at'),
-  createdAt: integer('created_at').notNull(),
-  updatedAt: integer('updated_at').notNull(),
-  deletedAt: integer('deleted_at'),
-})
-
-/**
- * Instance-wide settings, one row per key: the instance secret generated when no AIRKINO_SECRET
- * is set (`secret`), and what an administrator sets in Admin › Instance (site origin, mail
- * sender, Trakt app, music tagging, Stremio stream limit).
- */
-export const instanceSettings = sqliteTable('instance_settings', {
-  key: text('key').primaryKey(),
-  value: text('value').notNull(),
-  updatedAt: integer('updated_at').notNull(),
-})
 
 /**
  * Hosted-download traffic this instance metered, per UTC month (ADR 0010): the bytes the
@@ -478,29 +477,6 @@ export const indexerChecks = sqliteTable(
   ],
 )
 
-/** The instance's fulfilment rules (Indexing → Rules), one JSON document. */
-export const fulfilmentRules = sqliteTable('fulfilment_rules', {
-  id: text('id').primaryKey(),
-  rulesJson: text('rules_json').notNull(),
-  updatedAt: integer('updated_at').notNull(),
-})
-
-/**
- * A member's request policy (G13): whether their requests are approved without an administrator,
- * and how many of each kind they may make in seven days (null: no limit).
- */
-export const requestPolicies = sqliteTable('request_policies', {
-  userId: text('user_id')
-    .primaryKey()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  autoApprove: integer('auto_approve', { mode: 'boolean' }).notNull().default(false),
-  weeklyMovies: integer('weekly_movies'),
-  weeklySeasons: integer('weekly_seasons'),
-  weeklyAlbums: integer('weekly_albums'),
-  weeklyBooks: integer('weekly_books'),
-  updatedAt: integer('updated_at').notNull(),
-})
-
 export const mediaSources = sqliteTable(
   'media_sources',
   {
@@ -542,44 +518,6 @@ export const metadataAddons = sqliteTable(
       'metadata_addons_id_check',
       sql`${table.id} IN ('omdb', 'fanart', 'mdblist', 'bangumi', 'deezer', 'applemusic', 'kworb', 'listenbrainz', 'wikipedia', 'tvmaze', 'anizip', 'doubanbook', 'googlebooks')`,
     ),
-  ],
-)
-
-// The instance's metadata preferences: a single row with id 'instance'.
-export const metadataPreferences = sqliteTable(
-  'metadata_preferences',
-  {
-    id: text('id').primaryKey(),
-    language: text('language', { enum: ['zh-CN', 'en-US', 'original'] }),
-    localizedArtwork: integer('localized_artwork', { mode: 'boolean' }).notNull().default(true),
-    refreshInterval: text('refresh_interval', { enum: ['daily', 'weekly', 'monthly'] })
-      .notNull()
-      .default('weekly'),
-    refreshRequestedAt: text('refresh_requested_at'),
-    lastRefreshedAt: text('last_refreshed_at'),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    check('metadata_preferences_language_check', sql`${table.language} IN ('zh-CN', 'en-US', 'original')`),
-    check(
-      'metadata_preferences_refresh_interval_check',
-      sql`${table.refreshInterval} IN ('daily', 'weekly', 'monthly')`,
-    ),
-  ],
-)
-
-// A member's own display language for titles, over the instance's (Settings › Account).
-export const memberMetadataPreferences = sqliteTable(
-  'member_metadata_preferences',
-  {
-    userId: text('user_id')
-      .primaryKey()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    language: text('language', { enum: ['zh-CN', 'en-US', 'original'] }).notNull(),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    check('member_metadata_preferences_language_check', sql`${table.language} IN ('zh-CN', 'en-US', 'original')`),
   ],
 )
 
@@ -630,15 +568,6 @@ export const titleSummaries = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.language, table.isArtworkLocalized, table.mediaKey] })],
 )
-
-// What Play does on a title page for each person (UX: the play menu is a player switch).
-export const playerPreferences = sqliteTable('player_preferences', {
-  userId: text('user_id')
-    .primaryKey()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  defaultPlayer: text('default_player', { enum: PLAYER_KINDS }).notNull(),
-  updatedAt: text('updated_at').notNull(),
-})
 
 export const connectors = sqliteTable(
   'connectors',
@@ -1207,37 +1136,6 @@ export const mediaFiles = sqliteTable(
 
 // ─── Subtitles (Admin › Metadata › Subtitles) ───────────────────────────────
 
-// What subtitles Airkino looks for, and how: a single row with id 'instance'.
-export const subtitlePreferences = sqliteTable(
-  'subtitle_preferences',
-  {
-    id: text('id').primaryKey(),
-    primaryLanguage: text('primary_language', { enum: ['zh-Hans', 'zh-Hant'] })
-      .notNull()
-      .default('zh-Hans'),
-    fallbackLanguage: text('fallback_language', { enum: ['zh-Hans', 'zh-Hant'] }),
-    extraLanguage: text('extra_language', { enum: ['en'] }),
-    preferBilingual: integer('prefer_bilingual', { mode: 'boolean' }).notNull().default(true),
-    embeddedCounts: integer('embedded_counts', { mode: 'boolean' }).notNull().default(true),
-    retryInterval: text('retry_interval', { enum: ['daily', 'weekly'] })
-      .notNull()
-      .default('daily'),
-    retryDays: integer('retry_days').notNull().default(30),
-    autoSync: integer('auto_sync', { mode: 'boolean' }).notNull().default(true),
-    translationEnabled: integer('translation_enabled', { mode: 'boolean' }).notNull().default(false),
-    translationBaseUrl: text('translation_base_url'),
-    translationModel: text('translation_model').notNull().default('gpt-4o-mini'),
-    /** The translation API key, encrypted with the connector credentials secret. */
-    translationKeyEncrypted: text('translation_key_encrypted'),
-    translationKeyHint: text('translation_key_hint'),
-    updatedAt: text('updated_at').notNull(),
-  },
-  (table) => [
-    check('subtitle_preferences_retry_days_check', sql`${table.retryDays} IN (0, 7, 30, 90)`),
-    check('subtitle_preferences_retry_interval_check', sql`${table.retryInterval} IN ('daily', 'weekly')`),
-  ],
-)
-
 // The subtitle sites Airkino searches, one row per site, with how its last call went.
 export const subtitleSources = sqliteTable(
   'subtitle_sources',
@@ -1305,7 +1203,10 @@ export const subtitleSearches = sqliteTable(
   ],
 )
 
-/** Passwords a person creates to sign in to the built-in Jellyfin server from a Jellyfin client. */
+/**
+ * The credentials a member gives a client that cannot use their session: a password they create
+ * to sign in to the built-in Jellyfin server from a Jellyfin client, and their Stremio addon token.
+ */
 export const appPasswords = sqliteTable(
   'app_passwords',
   {
@@ -1313,8 +1214,10 @@ export const appPasswords = sqliteTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: APP_PASSWORD_KINDS }).notNull().default('jellyfin'),
     name: text('name').notNull(),
-    // SHA-256 of the high-entropy secret, which is shown once and never stored.
+    // SHA-256 of the secret. A Jellyfin password is shown once and never stored; a Stremio token
+    // is derived from the row id with a server secret, so it can be shown again.
     secretHash: text('secret_hash').notNull(),
     lastUsedAt: integer('last_used_at'),
     createdAt: integer('created_at').notNull(),
@@ -1328,6 +1231,11 @@ export const appPasswords = sqliteTable(
     index('app_passwords_user_created_live_idx')
       .on(table.userId, table.createdAt)
       .where(sql`${table.deletedAt} IS NULL`),
+    // A member has one Stremio token; serves appPasswordsRepo.getToken.
+    uniqueIndex('app_passwords_user_stremio_live_idx')
+      .on(table.userId)
+      .where(sql`${table.kind} = 'stremio' AND ${table.deletedAt} IS NULL`),
+    check('app_passwords_kind_check', oneOf(table.kind, APP_PASSWORD_KINDS)),
   ],
 )
 
@@ -1476,7 +1384,6 @@ export type DownloadUploadRow = typeof downloadUploads.$inferSelect
 export type NewDownloadUploadRow = typeof downloadUploads.$inferInsert
 export type Downloader = typeof downloaders.$inferSelect
 export type DownloaderNode = typeof downloaderNodes.$inferSelect
-export type InstanceRegistrationRow = typeof instanceRegistrations.$inferSelect
 export type NewDownloader = typeof downloaders.$inferInsert
 export type TorrentSnapshot = typeof torrentSnapshots.$inferSelect
 export type NewTorrentSnapshot = typeof torrentSnapshots.$inferInsert
@@ -1497,18 +1404,6 @@ export type MusicReleaseTrackRow = typeof musicReleaseTracks.$inferSelect
 export type MusicDownloadKey = typeof musicDownloadKeys.$inferSelect
 export type DispatchLane = typeof dispatchLanes.$inferSelect
 export type MediaFileRow = typeof mediaFiles.$inferSelect
-
-// One Stremio addon token per user. The token itself is derived from token_id with a
-// server secret, so it can be shown again; only its hash is looked up.
-export const stremioTokens = sqliteTable('stremio_tokens', {
-  userId: text('user_id')
-    .primaryKey()
-    .references(() => user.id, { onDelete: 'cascade' }),
-  tokenId: text('token_id').notNull(),
-  tokenHash: text('token_hash').notNull().unique(),
-  createdAt: integer('created_at').notNull(),
-})
-export type StremioTokenRow = typeof stremioTokens.$inferSelect
 
 // Notification channels: an administrator's (user_id null, routed by the event matrix) or a
 // member's own (one per member, with the events they want on it). config is the kind's settings
@@ -1539,17 +1434,6 @@ export const notificationChannels = sqliteTable(
     ),
     check('notification_channels_language_check', sql`${table.language} IN ('zh', 'en')`),
   ],
-)
-
-// The event × channel matrix: a row is a cell somebody set. target is a channel id or 'requester'.
-export const notificationRoutes = sqliteTable(
-  'notification_routes',
-  {
-    event: text('event', { enum: NOTIFICATION_EVENTS }).notNull(),
-    target: text('target').notNull(),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.event, table.target] })],
 )
 
 // Notifications on their way to one channel. New episodes of one season wait an hour under one

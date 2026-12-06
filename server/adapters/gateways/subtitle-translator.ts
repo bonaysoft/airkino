@@ -1,5 +1,5 @@
+import { ResourceUpstreamError } from '@server/kernel/errors'
 import type { SubtitleTranslator } from '@server/usecases/ports'
-import { ResourceUpstreamError } from '@server/usecases/resource-errors'
 
 /** Lines per request: small enough for any model's output limit, few enough requests for a film. */
 const BATCH = 60

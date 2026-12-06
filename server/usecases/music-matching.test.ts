@@ -1,10 +1,10 @@
 import type { RecordingCandidate } from '@server/domain/music-match'
+import { MetadataBusyError } from '@server/kernel/errors'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { matchMusicTracks } from './music-matching'
 import { checkPlaylistRequests } from './playlist-requests'
 import { MusicProviderError, type MusicTrackRecord } from './ports'
-import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./media-sources', () => ({
   resolveMusicTargets: async () => ({ musicbrainz: { baseUrl: 'mb' } }),

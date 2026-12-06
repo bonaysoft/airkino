@@ -1,6 +1,6 @@
 import { createExecutionContext, env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { hashSecret } from '@server/usecases/identity'
+import { hashSecret } from '@server/modules/identity'
 import worker from '@server/worker'
 import type { MemberDetail, MemberSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -198,8 +198,11 @@ describe('members API', () => {
     const appPassword = (await (await post('/api/app-passwords', { name: 'Living room TV' }, member)).json()) as {
       password: string
     }
-    await env.DB.prepare('INSERT INTO stremio_tokens (user_id, token_id, token_hash, created_at) VALUES (?, ?, ?, ?)')
-      .bind(memberId, 'token-1', await hashSecret(STREMIO_TOKEN), Date.now())
+    await env.DB.prepare(
+      `INSERT INTO app_passwords (id, user_id, kind, name, secret_hash, created_at, updated_at)
+       VALUES ('token-1', ?, 'stremio', 'Stremio', ?, ?, ?)`,
+    )
+      .bind(memberId, await hashSecret(STREMIO_TOKEN), Date.now(), Date.now())
       .run()
     expect((await jellyfinSignIn(MEMBER.name, appPassword.password)).status).toBe(200)
     expect((await stremioManifest()).status).toBe(200)

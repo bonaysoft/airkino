@@ -1,8 +1,8 @@
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch } from '@shared/types'
 import type { Deps } from './deps'
 import type { BookAnnotationRecord } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 
 /** The member's highlights and notes in one ebook file, in the order they made them. */
 export async function listBookAnnotations(deps: Deps, userId: string, fileId: string): Promise<BookAnnotation[]> {

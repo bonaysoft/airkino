@@ -1,7 +1,6 @@
 import { readResourceConfig } from '@server/config'
 import { startTrace } from '@server/observability/trace'
 import type { Context, MiddlewareHandler } from 'hono'
-import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { AppEnv } from './context'
 
 export function pageRepresentation<T>(
@@ -115,37 +114,6 @@ export const normalizeProblemMiddleware: MiddlewareHandler<AppEnv> = async (c, n
     }),
     { status, headers },
   )
-}
-
-export function problem(
-  c: Context<AppEnv>,
-  status: ContentfulStatusCode,
-  type: string,
-  title: string,
-  detail?: string,
-  /** RFC 9457 extension members, such as the numbers a client words the problem with. */
-  extensions?: object,
-) {
-  const requestId = c.get('requestId') ?? crypto.randomUUID()
-  return c.json(
-    {
-      type: `${readResourceConfig(c.env).appOrigin}/problems/${type}`,
-      title,
-      status,
-      detail: detail ?? title,
-      instance: `urn:request:${requestId}`,
-      ...extensions,
-    },
-    status,
-    { 'Content-Type': 'application/problem+json', 'Request-Id': requestId },
-  )
-}
-
-export function requireMergePatch(c: Context<AppEnv>) {
-  if (c.req.header('Content-Type')?.split(';', 1)[0].trim().toLowerCase() === 'application/merge-patch+json') {
-    return null
-  }
-  return problem(c, 415, 'unsupported-media-type', 'PATCH requires application/merge-patch+json')
 }
 
 export function setPageLinks(

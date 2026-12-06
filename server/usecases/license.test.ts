@@ -1,18 +1,10 @@
-import type { HostedAttachment, HostedRefusal } from '@shared/types'
+import { createMemorySiteSettingsRepo, createSecretSealer, createSiteSettings } from '@server/modules/platform'
+import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
+import type { HostedAttachment } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { getLicense, startClaim, syncLicense } from './license'
-import {
-  type Cloud,
-  type CloudAccount,
-  type CloudLicense,
-  CloudRefusedError,
-  type CloudService,
-  type CloudSync,
-  CloudUnauthorizedError,
-  type DownloaderRecord,
-  type InstanceRegistrationRecord,
-} from './ports'
+import { getLicense, readInstanceIdentity, startClaim, syncLicense } from './license'
+import { type Cloud, CloudRefusedError, type CloudSync, CloudUnauthorizedError, type DownloaderRecord } from './ports'
 
 const SECRET = 'license-usecase-test-secret-0123456789'
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
@@ -67,7 +59,7 @@ function setup(
     hosted?: DownloaderRecord | null
   } = {},
 ) {
-  let registration: InstanceRegistrationRecord | null = null
+  const siteSettingsRepo = createMemorySiteSettingsRepo()
   let hosted = options.hosted ?? null
   const state: Omit<CloudSync, 'instanceId'> & { known: boolean } = {
     account: options.account ?? null,
@@ -115,31 +107,10 @@ function setup(
       instanceUrl: 'https://airkino.test',
       version: '1.0.0',
     },
-    instanceRegistrationsRepo: {
-      get: async () => registration,
-      create: async (input: { id: string; keyThumbprint: string; privateKeyEncrypted: string }) => {
-        registration = {
-          ...input,
-          instanceId: null,
-          license: null,
-          account: null,
-          services: [],
-          links: null,
-          hostedRefusal: null,
-          syncedAt: null,
-        }
-        return registration
-      },
-      saveRegistration: async (_id: string, instanceId: string) => {
-        if (registration) registration = { ...registration, instanceId }
-      },
-      saveSync: async (_id: string, input: CloudSync & { now: number }) => {
-        if (registration) registration = { ...registration, ...input, syncedAt: input.now }
-      },
-      saveHostedRefusal: vi.fn(async (_id: string, hostedRefusal: HostedRefusal | null) => {
-        if (registration) registration = { ...registration, hostedRefusal }
-      }),
-    },
+    siteSettings: createSiteSettings(
+      siteSettingsRepo,
+      createSecretSealer(() => SECRET),
+    ),
     downloadersRepo: {
       getHosted: async () => hosted,
       ensureHosted: vi.fn(async () => {
@@ -166,22 +137,24 @@ function setup(
     cloud,
     state,
     hosted: () => hosted,
-    registration: () => registration,
+    registrationKey: () => siteSettingsRepo.rows.get('cloud_registration_key'),
+    siteSettingsRepo,
   }
 }
 
 describe('license sync', () => {
   it('registers a new key anonymously, stores it encrypted, and has no hosted downloader while unclaimed', async () => {
     const t = setup({ license: proLicense })
-    expect(await syncLicense(t.deps, SECRET, NOW)).toEqual({
+    expect(await syncLicense(t.deps, NOW)).toEqual({
       manageUrl: MANAGE_URL,
       instanceId: 'ins_1',
       services: [],
       license: { id: 'lic_pro', edition: 'pro', status: 'active', entitlements: ['pro'], limits: {} },
       syncedAt: '2026-12-02T10:00:00.000Z',
     })
-    expect(t.registration()?.privateKeyEncrypted).toMatch(/^v1\./u)
-    expect(t.registration()?.privateKeyEncrypted).not.toContain('"d"')
+    expect(t.registrationKey()?.value).toBeNull()
+    expect(t.registrationKey()?.valueEncrypted).toMatch(/^v1\./u)
+    expect(t.registrationKey()?.valueEncrypted).not.toContain('"d"')
     expect(t.cloud.register).toHaveBeenCalledOnce()
     expect(t.cloud.sync).toHaveBeenCalledWith(expect.anything(), {
       instanceUrl: 'https://airkino.test',
@@ -194,7 +167,7 @@ describe('license sync', () => {
 
   it('provisions the hosted downloader from the account’s services, with no license, and a one-hour join code until a node is bound', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService] })
-    const synced = await syncLicense(t.deps, SECRET, NOW)
+    const synced = await syncLicense(t.deps, NOW)
     expect(synced).toMatchObject({
       account: ACCOUNT,
       services: [{ key: 'hosted_download', limits: hostedService.limits }],
@@ -223,7 +196,7 @@ describe('license sync', () => {
       lastSeenAt: null,
     }
     t.fakes.downloadersRepo.ensureHosted.mockResolvedValueOnce(hostedDownloader({ node, nodes: [node] }))
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     expect(t.cloud.attach).toHaveBeenLastCalledWith(
       expect.anything(),
       SERVICE,
@@ -250,7 +223,7 @@ describe('license sync', () => {
       nodes: ['cloud-node-1'],
       nodesWanted: 2,
     })
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     expect(t.cloud.attach).toHaveBeenCalledTimes(2)
     expect(t.cloud.attach.mock.calls[0]?.[2]).not.toHaveProperty('joinCode')
     expect(t.cloud.attach.mock.calls[1]?.[2]).toMatchObject({ joinCode: expect.stringMatching(/^akj_/u) })
@@ -258,14 +231,14 @@ describe('license sync', () => {
 
     // Once as many are joined as wanted, the sync only confirms the attachment.
     t.cloud.attach.mockResolvedValueOnce({ attachmentId: 'att_1', status: 'joined', nodes: ['a', 'b'], nodesWanted: 2 })
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     expect(t.cloud.attach).toHaveBeenCalledTimes(3)
     expect(t.fakes.downloadersRepo.issueJoinCode).toHaveBeenCalledOnce()
   })
 
   it('enables a disabled hosted downloader before the cloud sends a node to it', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService], hosted: hostedDownloader({ enabled: false }) })
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     const [first, second] = t.fakes.downloadersRepo.provisionHosted.mock.calls
     expect(first?.[1]).toBeNull()
     expect(second?.[1]).toEqual({ attachmentId: 'att_1', status: 'pending' })
@@ -276,7 +249,7 @@ describe('license sync', () => {
 
   it('ends hosted download when the account’s services no longer list it', async () => {
     const t = setup({ account: ACCOUNT, services: [], license: proLicense, hosted: hostedDownloader() })
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     expect(t.fakes.downloadersRepo.revokeHosted).toHaveBeenCalledWith('hosted-1', NOW)
     expect(t.fakes.downloaderHub.closeSessions).toHaveBeenCalledWith('hosted-1')
     expect(t.fakes.downloadsRepo.failUnfinished).toHaveBeenCalledWith(
@@ -291,36 +264,36 @@ describe('license sync', () => {
   it('saves a refused attachment as a state, and clears it once the node attaches', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService] })
     t.cloud.attach.mockRejectedValueOnce(new CloudRefusedError('quota-exhausted', 'used up'))
-    const refused = await syncLicense(t.deps, SECRET, NOW)
+    const refused = await syncLicense(t.deps, NOW)
     expect(refused.hostedRefusal).toBe('quota-exhausted')
     // The downloader stays: Cloud aborts the node's tasks itself.
     expect(t.hosted()?.enabled).toBe(true)
     expect(t.fakes.downloadersRepo.revokeHosted).not.toHaveBeenCalled()
 
-    const attached = await syncLicense(t.deps, SECRET, NOW)
+    const attached = await syncLicense(t.deps, NOW)
     expect(attached.hostedRefusal).toBeUndefined()
 
     t.cloud.attach.mockRejectedValueOnce(new CloudRefusedError('account-required', 'claim it'))
-    expect((await syncLicense(t.deps, SECRET, NOW)).hostedRefusal).toBe('account-required')
+    expect((await syncLicense(t.deps, NOW)).hostedRefusal).toBe('account-required')
   })
 
   it('fails the sync when the cloud cannot attach for any other reason', async () => {
     const t = setup({ account: ACCOUNT, services: [hostedService] })
     t.cloud.attach.mockRejectedValueOnce(new Error('boom'))
-    await expect(syncLicense(t.deps, SECRET, NOW)).rejects.toThrow('boom')
+    await expect(syncLicense(t.deps, NOW)).rejects.toThrow('boom')
   })
 
   it('registers again when the cloud no longer knows a registered key, but not after a fresh registration', async () => {
     const t = setup()
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     t.state.known = false
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     expect(t.cloud.register).toHaveBeenCalledTimes(2)
     expect(t.cloud.sync).toHaveBeenCalledTimes(3)
 
     const fresh = setup()
     fresh.cloud.sync.mockRejectedValueOnce(new CloudUnauthorizedError('still unknown'))
-    await expect(syncLicense(fresh.deps, SECRET, NOW)).rejects.toBeInstanceOf(CloudUnauthorizedError)
+    await expect(syncLicense(fresh.deps, NOW)).rejects.toBeInstanceOf(CloudUnauthorizedError)
     expect(fresh.cloud.register).toHaveBeenCalledOnce()
   })
 })
@@ -328,7 +301,7 @@ describe('license sync', () => {
 describe('claims (ADR 0011)', () => {
   it('registers first, then returns the cloud’s code, link and expiry', async () => {
     const t = setup()
-    expect(await startClaim(t.deps, SECRET, NOW)).toEqual({
+    expect(await startClaim(t.deps, NOW)).toEqual({
       userCode: 'WDJB-MJHT',
       verificationUri: 'https://cloud.test/claim',
       verificationUriComplete: 'https://cloud.test/claim?code=WDJB-MJHT',
@@ -340,18 +313,45 @@ describe('claims (ADR 0011)', () => {
 
   it('registers again and retries when the cloud no longer knows the key', async () => {
     const t = setup()
-    await syncLicense(t.deps, SECRET, NOW)
+    await syncLicense(t.deps, NOW)
     t.state.known = false
-    await startClaim(t.deps, SECRET, NOW)
+    await startClaim(t.deps, NOW)
     expect(t.cloud.register).toHaveBeenCalledTimes(2)
     expect(t.cloud.claim).toHaveBeenCalledTimes(2)
   })
 
   it('syncs the account it already belongs to, and refuses the claim', async () => {
     const t = setup({ account: ACCOUNT })
-    const claim = startClaim(t.deps, SECRET, NOW)
+    const claim = startClaim(t.deps, NOW)
     await expect(claim).rejects.toBeInstanceOf(CloudRefusedError)
     await expect(claim).rejects.toMatchObject({ reason: 'instance-claimed' })
     expect((await getLicense(t.deps)).account).toEqual(ACCOUNT)
+  })
+})
+
+describe('the instance identity a transport signs with', () => {
+  it('is nothing before the instance registers, then its registration with the key', async () => {
+    const t = setup({ license: proLicense })
+    expect(await readInstanceIdentity(t.deps)).toBeNull()
+    await syncLicense(t.deps, NOW)
+    expect(await readInstanceIdentity(t.deps)).toMatchObject({
+      instanceId: 'ins_1',
+      license: { id: 'lic_pro' },
+      privateJwk: { kty: 'OKP', d: 'd' },
+    })
+  })
+
+  it('leaves out a key sealed under another instance secret, and keeps the registration', async () => {
+    const t = setup({ license: proLicense })
+    await syncLicense(t.deps, NOW)
+    const elsewhere = {
+      siteSettings: createSiteSettings(
+        t.siteSettingsRepo,
+        createSecretSealer(() => `${SECRET}-changed`),
+      ),
+    }
+    const identity = await readInstanceIdentity(elsewhere)
+    expect(identity).toMatchObject({ instanceId: 'ins_1', license: { id: 'lic_pro' } })
+    expect(identity).not.toHaveProperty('privateJwk')
   })
 })

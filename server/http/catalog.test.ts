@@ -1,4 +1,6 @@
 import type { Env } from '@server/env'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { bookWork } from '@server/test-support/composed-books'
 import type { Deps } from '@server/usecases/deps'
 import type { BookDetails, MediaDetails, MusicAlbumDetails, MusicAlbumSearchItem } from '@shared/types'
@@ -288,11 +290,9 @@ function fixture() {
       providers: async () => ['musicbrainz'],
       batch: async () => [],
     },
-    metadataSettingsRepo: {
-      listAddons: async () => [],
-      getPreferences: async () => ({ language: null, localizedArtwork: true }),
-      getMemberLanguage: async () => null,
-    },
+    metadataSettingsRepo: { listAddons: async () => [] },
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
   }
   const app = new Hono<AppEnv>()
   app.use('*', requestBoundaryMiddleware)

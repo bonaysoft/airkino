@@ -1,5 +1,5 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import { MusicProviderError } from '@server/usecases/ports'
-import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { describe, expect, it, vi } from 'vitest'
 import { createAirMetaArtistAlbums } from './airmeta-artist-albums'
 

@@ -147,7 +147,7 @@ it('keeps Saved populated when a batch mixes successful titles, rate limits, and
   expect(requests).toEqual([{ path: '/v1/batch', size: 50 }])
 
   // When the shared cooldown has expired, the failed titles still have their own retry times.
-  await env.DB.prepare("DELETE FROM instance_settings WHERE key = 'metadata_busy_until'").run()
+  await env.DB.prepare("DELETE FROM site_settings WHERE key = 'metadata_busy_until'").run()
   const next = createExecutionContext()
   expect((await list(next)).status).toBe(200)
   await waitOnExecutionContext(next)

@@ -117,10 +117,12 @@ describe('Admin › Instance', () => {
       stremioLiveStreamLimit: 3,
     })
     expect(JSON.stringify(body)).not.toContain('trakt-secret')
-    const stored = await env.DB.prepare(`SELECT value FROM instance_settings WHERE key = 'trakt_client_secret'`).first<{
-      value: string
-    }>()
-    expect(stored?.value).not.toContain('trakt-secret')
+    const stored = await env.DB.prepare(
+      `SELECT value, value_encrypted FROM site_settings WHERE key = 'trakt_app'`,
+    ).first<{ value: string | null; value_encrypted: string | null }>()
+    expect(stored?.value).toBeNull()
+    expect(stored?.value_encrypted).toMatch(/^v1\./u)
+    expect(stored?.value_encrypted).not.toContain('trakt-secret')
 
     const plain = await call(testEnv, 'https://airkino.test', '/api/instance-settings', cookie, {
       method: 'PATCH',
@@ -178,10 +180,10 @@ describe('Admin › Instance', () => {
     const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test', AIRKINO_SECRET: '' })
     const authSecret = await derivedAuthSecret(testEnv, 'https://airkino.test')
     expect(authSecret).not.toBe(TEST_AUTH_SECRET)
-    const row = await env.DB.prepare(`SELECT value FROM instance_settings WHERE key = 'secret'`).first<{
+    const row = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = 'instance_secret'`).first<{
       value: string
     }>()
-    expect(row?.value).toMatch(/^[0-9a-f]{64}$/)
+    expect(JSON.parse(row?.value ?? 'null')).toMatch(/^[0-9a-f]{64}$/)
     expect(await derivedAuthSecret(testEnv, 'https://airkino.test')).toBe(authSecret)
   })
 })

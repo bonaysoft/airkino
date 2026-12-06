@@ -32,7 +32,7 @@ export class ProRequiredError extends Error {
  * license keeps counting while the cloud is unreachable or no longer configured.
  */
 export async function isPro(deps: Deps): Promise<boolean> {
-  const registration = await deps.instanceRegistrationsRepo.get()
+  const registration = await deps.siteSettings.get('cloud_registration')
   return isProLicense(registration?.license)
 }
 
@@ -50,7 +50,7 @@ export async function assertProFeature(deps: Deps, feature: ProFeature): Promise
 
 /** The edition, its usage against Community's limits, the account, the license and hosted-download usage. */
 export async function getEditionSummary(deps: Deps, now = Date.now()): Promise<EditionSummary> {
-  const registration = await deps.instanceRegistrationsRepo.get()
+  const registration = await deps.siteSettings.get('cloud_registration')
   const license = registration?.license ?? null
   const pro = isProLicense(license)
   const usage: EditionUsageItem[] = []
@@ -81,7 +81,7 @@ export async function getEditionSummary(deps: Deps, now = Date.now()): Promise<E
 export async function getHostedDownloadUsage(deps: Deps, now = Date.now()): Promise<HostedDownloadUsage> {
   const period = usagePeriod(now)
   const metered = (await deps.hostedUsageRepo?.get(period)) ?? { period, downloadedBytes: 0, uploadedBytes: 0 }
-  const registration = await deps.instanceRegistrationsRepo.get()
+  const registration = await deps.siteSettings.get('cloud_registration')
   const service = registration?.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
   return {
     period,
@@ -135,7 +135,7 @@ async function countedNames(deps: Deps, limit: EditionLimit): Promise<string[]> 
         .filter((item) => item.kind !== HOSTED_DOWNLOADER_KIND)
         .map((item) => item.node?.nodeName || item.description || item.kind)
     case 'members':
-      return deps.membersRepo ? (await deps.membersRepo.list()).map((member) => member.name || member.email) : []
+      return (await deps.membersRepo.list()).map((member) => member.name || member.email)
     case 'indexers':
       return (await deps.indexersRepo.list()).map((item) => item.description || item.kind)
     case 'notificationChannels':

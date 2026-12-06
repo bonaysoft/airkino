@@ -175,8 +175,8 @@ it('records the longest cooldown once when multiple catalog reads are busy', asy
       { group: 'music', failed: true },
     ]),
   )
-  expect(statements.filter((sql) => sql.startsWith('insert into "instance_settings"'))).toHaveLength(1)
-  const row = await env.DB.prepare("select value from instance_settings where key = 'metadata_busy_until'").first<{
+  expect(statements.filter((sql) => sql.startsWith('insert into "site_settings"'))).toHaveLength(1)
+  const row = await env.DB.prepare("select value from site_settings where key = 'metadata_busy_until'").first<{
     value: string
   }>()
   expect(Number(row?.value)).toBeGreaterThanOrEqual(now + 180_000)

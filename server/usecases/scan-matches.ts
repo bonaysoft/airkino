@@ -5,11 +5,11 @@
 import { placeMatchedFile } from '@server/domain/media-file'
 import { rankScanCandidates } from '@server/domain/scan-match'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import type { MediaServerTitle, StorageScanFileRecord } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 /** The most unidentified files the workspace lists at once. */
 export const UNIDENTIFIED_FILES_LIMIT = 200

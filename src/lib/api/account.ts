@@ -1,4 +1,5 @@
-import type { InterfaceLanguagePreference, MemberMetadataPreferences } from '@shared/types'
+import type { InterfaceLanguagePreference } from '@shared/identity'
+import type { MemberMetadataPreferences } from '@shared/types'
 import { apiRequest } from './client'
 
 export function setInterfaceLanguage(preference: InterfaceLanguagePreference): Promise<InterfaceLanguagePreference> {

@@ -1,11 +1,11 @@
 import type { Env } from '@server/env'
+import { ResourceConflictError } from '@server/kernel/errors'
 import { parseMusicTrackResourceRef, resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { issueLocalDownloadTicket } from '@server/security/local-download-ticket'
 import { sanitizeDownloadPathComponent } from '@shared/download-metadata'
 import type { Deps } from './deps'
 import { resolveDownloadSource } from './downloaders'
 import { resolveLocalMusicDownload } from './music-downloads'
-import { ResourceConflictError } from './resource-errors'
 
 export async function prepareLocalDownload(deps: Deps, env: Env, userId: string, resourceRef: string) {
   const secret = localDownloadSecret(env)

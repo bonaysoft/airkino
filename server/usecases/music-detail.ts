@@ -1,9 +1,9 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import { isStudioAlbumOrEp } from '@shared/music-releases'
 import type { MusicAlbumDetails } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
-import { MetadataBusyError } from './resource-errors'
 
 export async function readMusicAlbum(deps: Deps, mediaKey: string) {
   const key = parseMusicBrainzMediaKey(mediaKey)

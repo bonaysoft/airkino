@@ -1,10 +1,9 @@
+import type { Identity } from '@server/modules/identity'
+import type { Platform } from '@server/modules/platform'
 import type { DownloaderKind, IndexerKind, StorageKind, SubtitleSourceId } from '@shared/types'
-import type { Accounts } from './identity'
 import type {
-  AccountPreferencesRepo,
   AirTimeProvider,
   AnimeEpisodeProvider,
-  AppPasswordsRepo,
   ArtistAlbumsProvider,
   BackgroundTaskQueue,
   BackgroundTasksRepo,
@@ -28,7 +27,6 @@ import type {
   DownloadsRepo,
   DownloadUploadsRepo,
   FetchedSubtitlesRepo,
-  FulfilmentRulesRepo,
   HostedUsageRepo,
   ImportItemsRepo,
   ImportListFetcher,
@@ -37,8 +35,6 @@ import type {
   IndexerChecksRepo,
   IndexerGateway,
   IndexersRepo,
-  InstanceRegistrationsRepo,
-  InstanceSettingsRepo,
   LibraryEntryImporter,
   LibraryRepo,
   Licensing,
@@ -48,7 +44,6 @@ import type {
   MediaSegmentsGateway,
   MediaServerCatalog,
   MediaSourcesRepo,
-  MembersRepo,
   MetadataAddonsProvider,
   MetadataCloud,
   MetadataSettingsRepo,
@@ -66,14 +61,11 @@ import type {
   NotificationQueue,
   NotificationsRepo,
   NotifierGateway,
-  PlayerPreferencesRepo,
   PlaylistsRepo,
   PlayStateRepo,
   ProofReplayRepo,
   ReadingCardsRepo,
-  RequestPoliciesRepo,
   RequestsRepo,
-  SecretSealer,
   SpotifyChartProvider,
   StorageGateway,
   StorageScanFilesRepo,
@@ -83,7 +75,6 @@ import type {
   StoredFileAccessCache,
   StoredFileProxy,
   StreamBuffer,
-  StremioTokensRepo,
   SubscriptionsRepo,
   SubtitleProvider,
   SubtitleSettingsRepo,
@@ -95,12 +86,15 @@ import type {
   ZpanOAuth,
 } from './ports'
 
-export interface Deps {
+/**
+ * What the use cases outside the modules are given: each module's interface (ADR 0024), and the
+ * ports of the code that has not moved into a module yet.
+ */
+export interface Deps extends Platform, Identity {
   backgroundTasksRepo: BackgroundTasksRepo
   backgroundTaskQueue: BackgroundTaskQueue
   connectorLoginQueue: { enqueue(input: { userId: string; attemptId: string }, delaySeconds?: number): Promise<void> }
   downloadSourceContent: DownloadSourceContentGateway
-  accounts: Accounts
   nodeProofVerifier: NodeProofVerifier
   proofReplays: ProofReplayRepo
   libraryRepo: LibraryRepo
@@ -121,8 +115,6 @@ export interface Deps {
   /** Leases that keep one worker at a time on a connector login, a sync or a storage's token refresh. */
   dispatchLanesRepo: DispatchLanesRepo
   downloadersRepo: DownloadersRepo
-  instanceRegistrationsRepo: InstanceRegistrationsRepo
-  instanceSettingsRepo: InstanceSettingsRepo
   /** Hosted-download traffic per month; absent in tests that do not meter it. */
   hostedUsageRepo?: HostedUsageRepo
   /** cloud licensing: every instance registers with the built-in cloud (ADR 0012). */
@@ -146,13 +138,9 @@ export interface Deps {
   subtitleSettingsRepo: SubtitleSettingsRepo
   subtitleProviders: Record<SubtitleSourceId, SubtitleProvider>
   subtitleTranslator: SubtitleTranslator
-  playerPreferencesRepo: PlayerPreferencesRepo
-  accountPreferencesRepo: AccountPreferencesRepo
-  appPasswordsRepo: AppPasswordsRepo
   storageScansRepo: StorageScansRepo
   storageScanFilesRepo: StorageScanFilesRepo
   storageScanQueue: StorageScanQueue
-  stremioTokensRepo: StremioTokensRepo
   storageGateways?: Record<StorageKind, StorageGateway>
   zpanOAuth?: ZpanOAuth
   storedFileProxy: StoredFileProxy
@@ -169,10 +157,6 @@ export interface Deps {
   downloaderGateways: Record<DownloaderKind, DownloaderGateway>
   indexerGateways: Record<IndexerKind, IndexerGateway>
   indexerChecksRepo?: IndexerChecksRepo
-  fulfilmentRulesRepo?: FulfilmentRulesRepo
-  requestPoliciesRepo?: RequestPoliciesRepo
-  /** Admin › Users: the library's members. */
-  membersRepo?: MembersRepo
   /** Starts automatic fulfilment of a request in the background. */
   requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
   mediaProvider: MediaProvider
@@ -213,6 +197,4 @@ export interface Deps {
   notificationsRepo?: NotificationsRepo
   notifier?: NotifierGateway
   notificationQueue?: NotificationQueue
-  /** Seals notification channels' credentials; absent, a channel with credentials cannot be saved or used. */
-  secretSealer?: SecretSealer
 }

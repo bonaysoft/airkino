@@ -89,7 +89,7 @@ export async function rerouteQueuedDownloads(deps: Deps, env: Env, only?: string
         error: null,
       })
       if (!record) continue
-      await withdrawHostedDownload(deps, env, download)
+      await withdrawHostedDownload(deps, download)
       moved.push(await startMoved(deps, env, record, target))
     }
   }

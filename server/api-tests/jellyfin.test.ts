@@ -7,10 +7,10 @@ import { backfillMediaFiles } from '@server/usecases/media-files'
 import { processStorageScan } from '@server/usecases/storage-scans'
 import { searchSubtitles } from '@server/usecases/subtitles'
 import worker from '@server/worker'
+import type { CreatedAppPassword } from '@shared/identity'
 import type {
   CollectionDetails,
   Collections,
-  CreatedAppPassword,
   PlaylistDetails,
   Playlists,
   StorageScan,

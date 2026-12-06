@@ -9,9 +9,101 @@
  * Adjust the tsConfig fileName if the server tsconfig has a different name.
  */
 
+/**
+ * The server's modules (ADR 0024), in the order they may depend on each other: a module imports
+ * only the modules before it in this list, and only through their index.ts.
+ */
+const MODULES = [
+  'platform',
+  'identity',
+  'metadata',
+  'storage',
+  'library',
+  'acquisition',
+  'requests',
+  'subscriptions',
+  'notifications',
+  'discovery',
+]
+
+/** One rule per module: it may not import itself-or-later modules' siblings. */
+const moduleDirectionRules = MODULES.slice(0, -1).map((name, index) => ({
+  name: `module-${name}-depends-only-on-earlier-modules`,
+  comment: `modules/${name} may import only the modules before it in the ADR 0024 table.`,
+  severity: 'error',
+  from: { path: `^server/modules/${name}/` },
+  to: { path: `^server/modules/(${MODULES.slice(index + 1).join('|')})/` },
+}))
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
+    {
+      name: 'modules-only-through-index',
+      comment: 'Code outside a module reaches it only through its index.ts (wiring.ts has its own rule).',
+      severity: 'error',
+      from: { pathNot: '^server/modules/' },
+      to: { path: '^server/modules/[^/]+/', pathNot: '^server/modules/[^/]+/(index|wiring)\\.ts$' },
+    },
+    {
+      name: 'module-wiring-only-from-composition',
+      comment:
+        'wiring.ts builds a module over D1 and loads its repos. Only composition.ts and the API tests import it; index.ts must not, or every use case that imports a module loads drizzle and Better Auth.',
+      severity: 'error',
+      from: { pathNot: '^server/(composition\\.ts$|api-tests/)' },
+      to: { path: '^server/modules/[^/]+/wiring\\.ts$' },
+    },
+    {
+      name: 'modules-meet-only-through-index',
+      comment: 'A module reaches another module only through that module\'s index.ts.',
+      severity: 'error',
+      from: { path: '^server/modules/([^/]+)/' },
+      to: { path: '^server/modules/[^/]+/', pathNot: ['^server/modules/$1/', '^server/modules/[^/]+/index\\.ts$'] },
+    },
+    ...moduleDirectionRules,
+    {
+      name: 'modules-not-into-legacy-layers',
+      comment:
+        'A module stands on the kernel, the shared domain and earlier modules; it never reaches back into the layers still being cut up.',
+      severity: 'error',
+      from: { path: '^server/modules/' },
+      to: { path: '^server/(usecases|adapters|http|background-task-actions)(/|\\.)|^server/(composition|app|worker)\\.ts$' },
+    },
+    {
+      name: 'kernel-is-below-everything',
+      comment: 'kernel/ is what every module and layer stands on; it imports only itself, domain/ and shared/.',
+      severity: 'error',
+      from: { path: '^server/kernel/' },
+      to: { path: '^server/', pathNot: '^server/(kernel|domain)/|^server/(env|config)\\.ts$|^server/observability/' },
+    },
+    {
+      name: 'module-domain-stays-pure',
+      comment: 'A module\'s domain/ imports only domain code and shared/. No frameworks, no I/O.',
+      severity: 'error',
+      from: { path: '^server/modules/([^/]+)/domain/' },
+      to: { pathNot: '^server/modules/$1/domain/|^server/domain/|^shared' },
+    },
+    {
+      name: 'module-usecases-no-infrastructure',
+      comment: 'A module\'s usecases/ work over its ports; they never reach its repos, its routes or the database.',
+      severity: 'error',
+      from: { path: '^server/modules/[^/]+/usecases/' },
+      to: { path: '^server/modules/[^/]+/(repos|http)/|^server/db/|node_modules/(hono|drizzle-orm|zod)' },
+    },
+    {
+      name: 'module-repos-not-into-delivery',
+      comment: 'A module\'s repos/ implement its ports; they never know about its routes.',
+      severity: 'error',
+      from: { path: '^server/modules/[^/]+/repos/' },
+      to: { path: '^server/modules/[^/]+/http/' },
+    },
+    {
+      name: 'module-http-not-into-repos',
+      comment: 'A module\'s routes get their dependencies from context; they never construct repositories.',
+      severity: 'error',
+      from: { path: '^server/modules/[^/]+/http/' },
+      to: { path: '^server/modules/[^/]+/repos/' },
+    },
     {
       name: 'no-circular',
       severity: 'error',
@@ -62,9 +154,9 @@ module.exports = {
     },
     {
       name: 'drizzle-only-in-repos',
-      comment: 'Persistence is confined to adapters/repos/ and db/.',
+      comment: 'Persistence is confined to adapters/repos/, a module\'s repos/ and db/.',
       severity: 'error',
-      from: { path: '^server', pathNot: '^server/(adapters/repos|db)' },
+      from: { path: '^server', pathNot: '^server/(adapters/repos|db)|^server/modules/[^/]+/repos/' },
       to: { path: 'node_modules/drizzle-orm|^server/db/schema' },
     },
     {

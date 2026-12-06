@@ -1,8 +1,10 @@
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type { MediaFileRecord, StorageScanFileRecord, StorageScanFilesRepo } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from './scan-matches'
 
 function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFileRecord {
@@ -51,6 +53,8 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
     imdbId: vi.fn(async () => 'tt7160372'),
   }
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     storageScanFilesRepo: repo,
     mediaServerCatalog: catalog,
     mediaProvider: provider,

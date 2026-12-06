@@ -3,6 +3,7 @@
 // requests each one as the follower through createRequest (`auto`), under approval and
 // quota.
 
+import { MetadataBusyError } from '@server/kernel/errors'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import { isStudioAlbumOrEp } from '@shared/music-releases'
@@ -13,7 +14,6 @@ import { resolveMusicTargets } from './media-sources'
 import { notify } from './notifications'
 import type { DueSubscriptionRecord, RequestDisplay } from './ports'
 import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
-import { MetadataBusyError } from './resource-errors'
 import { airedSeasons, readSeries } from './subscriptions'
 
 /** How often a followed artist, author or series is read. */

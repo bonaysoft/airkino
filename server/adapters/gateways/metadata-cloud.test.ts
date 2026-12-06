@@ -1,5 +1,5 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import { METADATA_PROVIDER_SOURCES } from '@server/usecases/metadata-addon-state'
-import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {

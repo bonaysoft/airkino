@@ -1,4 +1,6 @@
 import type { ArchivedFile } from '@server/domain/media-file'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { backfillMediaFiles, indexCompletedUpload } from './media-files'
@@ -40,6 +42,8 @@ function depsWith(unindexed: ArchivedFile[], imdbIds: Record<string, string | nu
     ),
   }
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     mediaFilesRepo: repo,
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb.managed.test', providers: async () => ['tmdb'] },

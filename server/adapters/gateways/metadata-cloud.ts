@@ -1,3 +1,4 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import type {
   MetadataCloud,
   MetadataProviderId,
@@ -5,7 +6,6 @@ import type {
   MetadataReadOptions,
   MetadataReadResult,
 } from '@server/usecases/ports'
-import { MetadataBusyError } from '@server/usecases/resource-errors'
 import { AIRMETA_ORIGIN, type MetadataDestination } from './airmeta-transport'
 
 export { AIRMETA_ORIGIN } from './airmeta-transport'

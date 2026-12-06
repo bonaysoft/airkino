@@ -10,6 +10,7 @@ import {
   placeAudioFile,
   readAudioResolution,
 } from '@server/domain/music-file'
+import { MetadataBusyError, ResourceNotFoundError, ResourceUpstreamError } from '@server/kernel/errors'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicAlbumDetails } from '@shared/types'
 import type { Deps } from './deps'
@@ -18,7 +19,6 @@ import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import { readMusicAlbum } from './music-detail'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from './ports'
-import { MetadataBusyError, ResourceNotFoundError, ResourceUpstreamError } from './resource-errors'
 
 /** How many unindexed album uploads one backfill run indexes. */
 const BACKFILL_LIMIT = 30
@@ -119,7 +119,7 @@ export async function backfillMusicFiles(deps: Deps, now = Date.now()): Promise<
       if (await indexArchivedMusicFile(deps, file, now)) indexed += 1
     } catch (error) {
       if (error instanceof MetadataBusyError) {
-        if (deps.instanceSettingsRepo) await noteMetadataBusy(deps, error, now)
+        await noteMetadataBusy(deps, error, now)
         break
       }
       failed += 1
@@ -164,7 +164,7 @@ export async function backfillMusicArtwork(deps: Deps, now = Date.now()): Promis
         cover = completeAlbumCover(await readMusicAlbum(deps, album.albumKey))
       } catch (error) {
         if (error instanceof MetadataBusyError) {
-          if (deps.instanceSettingsRepo) await noteMetadataBusy(deps, error, now)
+          await noteMetadataBusy(deps, error, now)
           await album.update?.(album.id, undefined, now + error.retryAfterSeconds * 1000)
           break
         }
@@ -186,7 +186,7 @@ export function completeAlbumCover(album: MusicAlbumDetails & { degraded: boolea
 }
 
 async function isMetadataCoolingDown(deps: Deps, now: number): Promise<boolean> {
-  return deps.instanceSettingsRepo ? (await metadataCooldownUntil(deps, now)) !== null : false
+  return (await metadataCooldownUntil(deps, now)) !== null
 }
 
 /**

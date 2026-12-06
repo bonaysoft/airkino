@@ -1,3 +1,18 @@
+import {
+  baseHeaders,
+  dateTime,
+  errors,
+  headers,
+  items,
+  json,
+  nullableDateTime,
+  parameters,
+  pathParameter,
+  sessionSecurity,
+  success,
+  traceParameters,
+} from '@server/kernel/openapi'
+import { identityOpenApiPaths, identityOpenApiSchemas } from '@server/modules/identity'
 import { backgroundTaskCollectionSchema, backgroundTaskRunSchema } from '@shared/background-tasks'
 import {
   AUDIO_PREFERENCES,
@@ -52,25 +67,6 @@ const resourceInfo = {
   title: 'Airkino Private Media Library',
   description:
     'A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the downloaders an administrator shares with every user. Local roles and resource ownership restrict every operation.',
-}
-const sessionSecurity = [{ accountSession: [] }]
-const traceParameters = [
-  { $ref: '#/components/parameters/Traceparent' },
-  { $ref: '#/components/parameters/Tracestate' },
-]
-const parameters = traceParameters
-const errors = {
-  '400': { $ref: '#/components/responses/BadRequest' },
-  '401': { $ref: '#/components/responses/Unauthorized' },
-  '403': { $ref: '#/components/responses/Forbidden' },
-  '404': { $ref: '#/components/responses/NotFound' },
-  '409': { $ref: '#/components/responses/Conflict' },
-  '415': { $ref: '#/components/responses/UnsupportedMediaType' },
-  '422': { $ref: '#/components/responses/ValidationError' },
-  '429': { $ref: '#/components/responses/TooManyRequests' },
-  '502': { $ref: '#/components/responses/BadGateway' },
-  '503': { $ref: '#/components/responses/ServiceUnavailable' },
-  '500': { $ref: '#/components/responses/InternalError' },
 }
 const publicErrors = {
   '400': { $ref: '#/components/responses/PublicBadRequest' },
@@ -338,11 +334,10 @@ export function openapiDocument(config: { resourceUrl: string }) {
       '/subtitles/{subtitleId}/vtt': subtitleVttPath(),
       '/me/player-preferences': playerPreferencesPath(),
       '/me/metadata-preferences': memberMetadataPreferencesPath(),
-      '/me/interface-language': interfaceLanguagePath(),
+      ...identityOpenApiPaths().account,
       ...notificationPaths(),
       ...subscriptionPaths(),
-      '/app-passwords': appPasswordCollectionPath(),
-      '/app-passwords/{appPasswordId}': appPasswordItemPath(),
+      ...identityOpenApiPaths().appPasswords,
       '/storage-scans': storageScanCollectionPath(),
       '/storage-scans/{scanId}': storageScanItemPath(),
       '/live': livePath(),
@@ -1404,24 +1399,7 @@ function musicContentPath() {
     },
   }
 }
-function pathParameter(name: string, schema: object = { type: 'string', format: 'uuid' }) {
-  return { name, in: 'path', required: true, schema }
-}
-function json(schema: object) {
-  return { 'application/json': { schema } }
-}
-function baseHeaders() {
-  return {
-    'Request-Id': { $ref: '#/components/headers/RequestId' },
-    Link: { $ref: '#/components/headers/Link' },
-  }
-}
-function headers() {
-  return baseHeaders()
-}
-function success(schema: string) {
-  return { description: 'Successful response', headers: headers(), content: json({ $ref: schema }) }
-}
+
 function publicSuccess(schema: string) {
   return { description: 'Successful response', headers: baseHeaders(), content: json({ $ref: schema }) }
 }
@@ -1452,14 +1430,7 @@ function schemas() {
     required: ['items', 'pagination'],
     properties: { items: { type: 'array', items: { $ref: item } }, pagination },
   })
-  const items = (item: string) => ({
-    type: 'object',
-    additionalProperties: false,
-    required: ['items'],
-    properties: { items: { type: 'array', items: { $ref: item } } },
-  })
   const nullableString = { type: ['string', 'null'] }
-  const dateTime = { type: 'string', format: 'date-time' }
   const hostedRefusal = {
     type: 'string',
     enum: ['account-required', 'quota-exhausted'],
@@ -1471,7 +1442,6 @@ function schemas() {
     agentVersion: { type: 'string', maxLength: 100 },
     platform: { type: 'string', maxLength: 100 },
   }
-  const nullableDateTime = { type: ['string', 'null'], format: 'date-time' }
   const nullableInteger = { type: ['integer', 'null'], minimum: 0 }
   const adminDownloadTaskProperties = {
     id: { type: 'string' },
@@ -5134,18 +5104,7 @@ function schemas() {
         },
       },
     },
-    InterfaceLanguagePreference: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['language'],
-      properties: {
-        language: {
-          type: ['string', 'null'],
-          enum: ['zh-CN', 'en-US', null],
-          description: "Null follows the browser's language: Chinese for a Chinese browser, English otherwise.",
-        },
-      },
-    },
+    ...identityOpenApiSchemas().account,
     MemberMetadataPreferences: {
       type: 'object',
       additionalProperties: false,
@@ -5428,41 +5387,7 @@ function schemas() {
       required: ['items'],
       properties: { items: { type: 'array', items: { $ref: '#/components/schemas/DownloadFile' } } },
     },
-    AppPassword: {
-      type: 'object',
-      additionalProperties: false,
-      description:
-        'A password for signing in to the built-in Jellyfin server; its secret is only returned on creation.',
-      required: ['id', 'name', 'lastUsedAt', 'createdAt'],
-      properties: {
-        id: { type: 'string', format: 'uuid' },
-        name: { type: 'string', description: 'What the person called it, such as the device it is for.' },
-        lastUsedAt: { ...nullableDateTime, description: 'When a client last signed in with it; null when none has.' },
-        createdAt: dateTime,
-      },
-    },
-    CreatedAppPassword: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['id', 'name', 'lastUsedAt', 'createdAt', 'password'],
-      properties: {
-        id: { type: 'string', format: 'uuid' },
-        name: { type: 'string' },
-        lastUsedAt: nullableDateTime,
-        createdAt: dateTime,
-        password: {
-          type: 'string',
-          description: 'The password to enter in a Jellyfin client, with the Airkino username. Shown only this once.',
-        },
-      },
-    },
-    AppPasswordInput: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['name'],
-      properties: { name: { type: 'string', minLength: 1, maxLength: 100 } },
-    },
-    AppPasswordCollection: items('#/components/schemas/AppPassword'),
+    ...identityOpenApiSchemas().appPasswords,
     Subscription: {
       type: 'object',
       additionalProperties: false,
@@ -6868,31 +6793,6 @@ function playerPreferencesPath() {
   }
 }
 
-function interfaceLanguagePath() {
-  return {
-    get: {
-      operationId: 'getInterfaceLanguage',
-      summary: 'The interface language chosen for your account',
-      tags: ['configuration'],
-      security: sessionSecurity,
-      parameters,
-      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...errors },
-    },
-    put: {
-      operationId: 'setInterfaceLanguage',
-      summary: 'Choose the interface language for your account, on every device',
-      tags: ['configuration'],
-      security: sessionSecurity,
-      parameters,
-      requestBody: {
-        required: true,
-        content: { 'application/json': { schema: { $ref: '#/components/schemas/InterfaceLanguagePreference' } } },
-      },
-      responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...errors },
-    },
-  }
-}
-
 function memberMetadataPreferencesPath() {
   return {
     get: {
@@ -7119,47 +7019,6 @@ function subscriptionPaths() {
         parameters: [...parameters, subjectKey],
         responses: { '204': { description: 'Its new works are no longer new', headers: headers() }, ...errors },
       },
-    },
-  }
-}
-
-function appPasswordCollectionPath() {
-  return {
-    get: {
-      operationId: 'listAppPasswords',
-      summary: 'List your app passwords for Jellyfin clients',
-      tags: ['app-passwords'],
-      security: sessionSecurity,
-      parameters,
-      responses: { '200': success('#/components/schemas/AppPasswordCollection'), ...errors },
-    },
-    post: {
-      operationId: 'createAppPassword',
-      summary: 'Create an app password; the response is the only time its secret is shown',
-      tags: ['app-passwords'],
-      security: sessionSecurity,
-      parameters,
-      requestBody: {
-        required: true,
-        content: { 'application/json': { schema: { $ref: '#/components/schemas/AppPasswordInput' } } },
-      },
-      responses: {
-        '201': { ...success('#/components/schemas/CreatedAppPassword'), description: 'App password created' },
-        ...errors,
-      },
-    },
-  }
-}
-
-function appPasswordItemPath() {
-  return {
-    delete: {
-      operationId: 'deleteAppPassword',
-      summary: 'Revoke an app password and sign out the clients that used it',
-      tags: ['app-passwords'],
-      security: sessionSecurity,
-      parameters: [...parameters, pathParameter('appPasswordId', { type: 'string', format: 'uuid' })],
-      responses: { '204': { description: 'App password revoked', headers: headers() }, ...errors },
     },
   }
 }

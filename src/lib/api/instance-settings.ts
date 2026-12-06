@@ -1,4 +1,4 @@
-import type { InstanceSettings, InstanceSettingsPatch } from '@shared/types'
+import type { InstanceSettings, InstanceSettingsPatch } from '@shared/platform'
 import { apiRequest, mergePatch } from './client'
 
 /** Administrators only: the settings kept for the whole instance (Admin › Instance). */

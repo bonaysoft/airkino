@@ -1,8 +1,8 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import { describe, expect, it, vi } from 'vitest'
 import { getBookDiscover } from './book-discover'
 import { discoverBooks, readDoubanBookChart } from './books'
 import type { Deps } from './deps'
-import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./books', () => ({ discoverBooks: vi.fn(), readDoubanBookChart: vi.fn() }))
 vi.mock('./book-files', () => ({ listLibraryBooks: async () => [] }))

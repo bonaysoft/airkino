@@ -111,7 +111,7 @@ export async function applyImport(
     // A wanted title the sync did not choose is not requested, now or on a later sync.
     let requestState = plan.request && !chosen.has(mediaKey) ? 'none' : plan.requestState
     if (plan.request && chosen.has(mediaKey)) {
-      actor ??= { userId, isAdmin: (await deps.membersRepo?.get(userId))?.role === 'admin' }
+      actor ??= { userId, isAdmin: (await deps.membersRepo.get(userId))?.role === 'admin' }
       requestState = await requestImported(deps, env, actor, title, mediaKey)
       if (requestState === 'requested') outcome.requested += 1
     }

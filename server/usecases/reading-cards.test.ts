@@ -1,10 +1,11 @@
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import { getBook } from './books'
 import type { Deps } from './deps'
 import { deleteLibraryState, listLibraryStates, saveLibraryState } from './library'
 import type { LibraryRecord, ReadingCardRecord } from './ports'
 import { fillSavedReadingCard, listHeldReadingCards, refreshReadingCards } from './reading-cards'
-import { MetadataBusyError } from './resource-errors'
 
 vi.mock('./books', () => ({ getBook: vi.fn() }))
 
@@ -12,7 +13,6 @@ function fixture() {
   const cards = new Map<string, ReadingCardRecord>()
   const rows = new Map<string, LibraryRecord>()
   const jobs: Array<() => Promise<void>> = []
-  let cooldown = 0
   const deps = {
     readingCardsRepo: {
       list: async (keys: string[]) => [...cards.values()].filter(({ mediaKey }) => keys.includes(mediaKey)),
@@ -33,12 +33,7 @@ function fixture() {
     },
     bookLibraryRepo: { listFiles: async () => [], listProgress: async () => [] },
     playStateRepo: { listTitleMarks: async () => [] },
-    instanceSettingsRepo: {
-      getMany: async () => ({ metadata_busy_until: String(cooldown) }),
-      extendMetadataCooldown: async (until: number) => {
-        cooldown = until
-      },
-    },
+    siteSettings: createMemorySiteSettings(),
     defer: (job: () => Promise<void>) => jobs.push(job),
   } as unknown as Deps
   return { deps, cards, rows, jobs }

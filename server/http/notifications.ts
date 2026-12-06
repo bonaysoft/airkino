@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem, requireMergePatch } from '@server/kernel/http'
 import {
   createNotificationChannel,
   deleteMemberNotifications,
@@ -25,7 +26,6 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { viewer } from './download-streams'
-import { problem, requireMergePatch } from './protocol'
 
 const field = z.string().trim().max(2000).optional()
 const config = z

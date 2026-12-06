@@ -5,7 +5,7 @@
 //   OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote --stored-secret
 //   OLD_CONNECTOR_CREDENTIALS_SECRET=... AIRKINO_SECRET=... pnpm secrets:rekey --remote
 //
-// --stored-secret seals with the secret kept in instance_settings (created if missing), for a
+// --stored-secret seals with the secret kept in site_settings (created if missing), for a
 // Worker without AIRKINO_SECRET; with AIRKINO_SECRET, pass the value the Worker secret holds.
 // Run it after `pnpm db:migrate:remote`, as soon as the new Worker is deployed. Sessions are
 // signed with a new secret too, so everyone signs in again.
@@ -18,12 +18,12 @@ import { deriveSecret, generateInstanceSecret, validateInstanceSecret } from '..
 
 /** Every column sealed with the connector credentials secret. */
 const SEALED_COLUMNS = [
-  ['instance_registrations', 'private_key_encrypted'],
   ['connectors', 'credentials_encrypted'],
   ['connector_login_attempts', 'state_encrypted'],
   ['music_download_keys', 'resource_encrypted'],
   ['storages', 'credentials_encrypted'],
-  ['subtitle_preferences', 'translation_key_encrypted'],
+  // Every secret site setting: the Trakt app, the translation key, the cloud registration key.
+  ['site_settings', 'value_encrypted'],
   ['subtitle_sources', 'credentials_encrypted'],
   ['notification_channels', 'secrets_encrypted'],
 ] as const
@@ -50,10 +50,12 @@ let instanceSecret = fromEnvironment
 if (!instanceSecret) {
   // The Worker may create the secret at any moment; keep whichever row lands first.
   wrangler([
-    `INSERT INTO instance_settings (key, value, updated_at) VALUES ('secret', ${quote(generateInstanceSecret())}, ${Date.now()}) ON CONFLICT(key) DO NOTHING`,
+    `INSERT INTO site_settings (key, value, created_at, updated_at) VALUES ('instance_secret', ${quote(JSON.stringify(generateInstanceSecret()))}, ${Date.now()}, ${Date.now()}) ON CONFLICT(key) DO NOTHING`,
   ])
-  const [stored] = wrangler<{ value: string }>(["SELECT value FROM instance_settings WHERE key = 'secret'"])
-  instanceSecret = stored?.value
+  const [stored] = wrangler<{ value: string }>([
+    "SELECT value FROM site_settings WHERE key = 'instance_secret' AND deleted_at IS NULL",
+  ])
+  instanceSecret = stored ? (JSON.parse(stored.value) as string) : undefined
   if (!instanceSecret) fail('The stored instance secret could not be read.')
 }
 validateInstanceSecret(instanceSecret)

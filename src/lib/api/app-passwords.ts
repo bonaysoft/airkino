@@ -1,4 +1,4 @@
-import type { AppPassword, CreatedAppPassword } from '@shared/types'
+import type { AppPassword, CreatedAppPassword } from '@shared/identity'
 import { apiRequest, jsonBody } from './client'
 
 export async function listAppPasswords(): Promise<AppPassword[]> {

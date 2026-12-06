@@ -1,16 +1,17 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ResourceConflictError } from '@server/kernel/errors'
+import { createMemorySiteSettingsRepo, createSecretSealer, createSiteSettings } from '@server/modules/platform'
+import type { SubtitlePreferences } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
   type FetchedSubtitleRecord,
   type MediaFileRecord,
   type SubtitleCandidate,
-  type SubtitlePreferencesRecord,
   SubtitleQuotaError,
   type SubtitleSearchState,
   type SubtitleSourceRecord,
 } from './ports'
-import { ResourceConflictError } from './resource-errors'
 import {
   getSubtitleCoverage,
   getSubtitlePreferences,
@@ -20,11 +21,7 @@ import {
   updateSubtitlePreferences,
   updateSubtitleSource,
 } from './subtitles'
-
-/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
-const PRO_LICENCE = {
-  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
-}
+import { registrationWith } from './testing/site-settings'
 
 const storedFilePlayback = vi.hoisted(() =>
   vi.fn(async () => ({ kind: 'redirect' as const, location: 'https://s3.test/Movies/x.srt' })),
@@ -72,7 +69,7 @@ function candidate(overrides: Partial<SubtitleCandidate>): SubtitleCandidate {
   }
 }
 
-const DEFAULTS: SubtitlePreferencesRecord = {
+const DEFAULTS: SubtitlePreferences = {
   primaryLanguage: 'zh-Hans',
   fallbackLanguage: 'zh-Hant',
   extraLanguage: 'en',
@@ -81,12 +78,13 @@ const DEFAULTS: SubtitlePreferencesRecord = {
   retryInterval: 'daily',
   retryDays: 30,
   autoSync: true,
-  translation: { enabled: false, baseUrl: null, model: 'gpt-4o-mini', keyEncrypted: null, keyHint: null },
+  translation: { enabled: false, baseUrl: null, model: 'gpt-4o-mini', keyHint: null },
 }
 
 async function setup(
   options: {
-    preferences?: Partial<SubtitlePreferencesRecord>
+    preferences?: Partial<SubtitlePreferences>
+    translationKey?: string
     candidates?: SubtitleCandidate[]
     state?: SubtitleSearchState | null
     fetched?: FetchedSubtitleRecord[]
@@ -94,7 +92,15 @@ async function setup(
     stored?: Array<{ language: string; displayTitle: string }>
   } = {},
 ) {
-  const preferences: SubtitlePreferencesRecord = { ...DEFAULTS, ...options.preferences }
+  // Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010).
+  const siteSettingsRepo = createMemorySiteSettingsRepo()
+  const siteSettings = createSiteSettings(
+    siteSettingsRepo,
+    createSecretSealer(() => SECRET),
+  )
+  await siteSettings.set('cloud_registration', registrationWith({ entitlements: ['pro'] }), NOW)
+  await siteSettings.set('subtitle_preferences', { ...DEFAULTS, ...options.preferences }, NOW)
+  if (options.translationKey) await siteSettings.set('subtitle_translation_key', options.translationKey, NOW)
   const sources: SubtitleSourceRecord[] = [
     {
       id: 'assrt',
@@ -135,8 +141,6 @@ async function setup(
       ),
     },
     subtitleSettingsRepo: {
-      getPreferences: vi.fn(async () => structuredClone(preferences)),
-      savePreferences: vi.fn(async (next: SubtitlePreferencesRecord) => Object.assign(preferences, next)),
       listSources: vi.fn(async () => sources),
       saveSource: vi.fn(async (record: SubtitleSourceRecord) => {
         const index = sources.findIndex((item) => item.id === record.id)
@@ -205,9 +209,9 @@ async function setup(
     },
     subtitleProviders: { assrt: provider, opensubtitles: provider },
     subtitleTranslator: translator,
-    ...PRO_LICENCE,
+    siteSettings,
   } as unknown as Deps
-  return { deps, fetched, searches, provider, translator, sources, preferences }
+  return { deps, fetched, searches, provider, translator, sources, siteSettingsRepo }
 }
 
 describe('subtitle search', () => {
@@ -354,14 +358,9 @@ describe('machine translation [spec: admin/subtitles-machine-translation]', () =
   async function withTranslation(options: Parameters<typeof setup>[0] = {}) {
     return setup({
       ...options,
+      translationKey: 'sk-test',
       preferences: {
-        translation: {
-          enabled: true,
-          baseUrl: 'https://llm.test/v1',
-          model: 'gpt-4o-mini',
-          keyEncrypted: await encryptConnectorPayload(SECRET, 'sk-test'),
-          keyHint: 'test',
-        },
+        translation: { enabled: true, baseUrl: 'https://llm.test/v1', model: 'gpt-4o-mini', keyHint: 'test' },
         ...options.preferences,
       },
     })
@@ -419,11 +418,11 @@ describe('machine translation [spec: admin/subtitles-machine-translation]', () =
 
 describe('subtitle settings', () => {
   it('stores the translation key encrypted and shows only its end', async () => {
-    const { deps, preferences } = await setup()
+    const { deps, siteSettingsRepo } = await setup()
     await expect(
-      updateSubtitlePreferences(deps, SECRET, { translation: { enabled: true, baseUrl: 'https://llm.test/v1' } }),
+      updateSubtitlePreferences(deps, { translation: { enabled: true, baseUrl: 'https://llm.test/v1' } }),
     ).rejects.toBeInstanceOf(ResourceConflictError)
-    const saved = await updateSubtitlePreferences(deps, SECRET, {
+    const saved = await updateSubtitlePreferences(deps, {
       primaryLanguage: 'zh-Hant',
       fallbackLanguage: 'zh-Hant',
       retryDays: 90,
@@ -436,10 +435,14 @@ describe('subtitle settings', () => {
       translation: { enabled: true, baseUrl: 'https://llm.test/v1', model: 'gpt-4o-mini', keyHint: '1234' },
     })
     expect(JSON.stringify(saved)).not.toContain('sk-abcd1234')
-    expect(preferences.translation.keyEncrypted).toBeTruthy()
-    expect(preferences.translation.keyEncrypted).not.toContain('sk-abcd1234')
-    const cleared = await updateSubtitlePreferences(deps, SECRET, { translation: { enabled: false, apiKey: '' } })
+    const storedKey = siteSettingsRepo.rows.get('subtitle_translation_key')
+    expect(storedKey?.value).toBeNull()
+    expect(storedKey?.valueEncrypted).toMatch(/^v1\./u)
+    expect(storedKey?.valueEncrypted).not.toContain('sk-abcd1234')
+    expect(siteSettingsRepo.rows.get('subtitle_preferences')?.value).not.toContain('sk-abcd1234')
+    const cleared = await updateSubtitlePreferences(deps, { translation: { enabled: false, apiKey: '' } })
     expect(cleared.translation).toMatchObject({ enabled: false, keyHint: null })
+    expect(siteSettingsRepo.rows.has('subtitle_translation_key')).toBe(false)
     expect(await getSubtitlePreferences(deps)).toEqual(cleared)
   })
 

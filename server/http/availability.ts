@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem } from '@server/kernel/http'
 import {
   AvailabilityKeyError,
   type AvailabilityLinks,
@@ -10,7 +11,6 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { viewer } from './download-streams'
-import { problem } from './protocol'
 
 const titlesQuerySchema = z
   .object({

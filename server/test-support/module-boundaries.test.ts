@@ -1,0 +1,40 @@
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import { cruise, type IConfiguration } from 'dependency-cruiser'
+import { describe, expect, it } from 'vitest'
+
+const config = createRequire(import.meta.url)('../../.dependency-cruiser.cjs') as IConfiguration
+
+/**
+ * The fixtures are a small server laid out like the real one, with one file per way of breaking
+ * the module rules, so `pnpm lint:arch` is known to fail when the real server breaks one.
+ */
+async function violations() {
+  const result = await cruise(
+    ['server'],
+    {
+      baseDir: path.join(import.meta.dirname, 'module-boundaries'),
+      ruleSet: { forbidden: config.forbidden },
+      validate: true,
+      tsPreCompilationDeps: true,
+    },
+    { extensions: ['.ts'] },
+  )
+  if (typeof result.output === 'string') throw new Error('dependency-cruiser returned text, not a result.')
+  return result.output.summary.violations.map(
+    (violation) => `${violation.rule.name}: ${violation.from} → ${violation.to}`,
+  )
+}
+
+describe('module boundaries (ADR 0024)', () => {
+  it('fails each way of going around a module, and nothing else', async () => {
+    expect((await violations()).sort()).toEqual([
+      'module-platform-depends-only-on-earlier-modules: server/modules/platform/usecases/depends-on-later-module.ts → server/modules/identity/index.ts',
+      'module-usecases-no-infrastructure: server/modules/identity/usecases/reaches-repo.ts → server/modules/identity/repos/members.ts',
+      'module-wiring-only-from-composition: server/usecases/reaches-wiring.ts → server/modules/identity/wiring.ts',
+      'modules-meet-only-through-index: server/modules/identity/usecases/bypasses-index.ts → server/modules/platform/usecases/settings.ts',
+      'modules-not-into-legacy-layers: server/modules/identity/usecases/reaches-legacy-layer.ts → server/usecases/uses-module-index.ts',
+      'modules-only-through-index: server/usecases/reaches-into-module.ts → server/modules/identity/usecases/members.ts',
+    ])
+  })
+})

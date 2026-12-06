@@ -1,4 +1,7 @@
-import type { MediaSourceKind } from '@shared/types'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { metadataPreferences } from '@server/usecases/testing/site-settings'
+import type { MediaSourceKind, MetadataLanguage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -43,6 +46,8 @@ function cloud(providers: MetadataProviderId[] = ['tmdb', 'musicbrainz']): Metad
 
 function depsWith(records: Partial<Record<MediaSourceKind, MediaSourceRecord>>, metadataCloud?: MetadataCloud): Deps {
   return {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async (kind: MediaSourceKind) => records[kind] ?? null },
     metadataCloud,
   } as never as Deps
@@ -76,14 +81,14 @@ describe('resolveSourceTarget', () => {
   })
 
   it("reads in the member's own language, then the instance's default, then the interface language [spec: admin/metadata-member-language]", async () => {
-    const members: Record<string, string> = { 'u-own': 'original' }
-    const deps = (instanceLanguage: string | null) =>
+    const members = { 'u-own': { metadata_language: 'original' as const } }
+    const deps = (instanceLanguage: MetadataLanguage | null) =>
       ({
         ...depsWith({}, cloud()),
-        metadataSettingsRepo: {
-          getPreferences: async () => ({ language: instanceLanguage, localizedArtwork: true }),
-          getMemberLanguage: async (userId: string) => members[userId] ?? null,
-        },
+        siteSettings: createMemorySiteSettings({
+          metadata_preferences: metadataPreferences({ language: instanceLanguage }),
+        }),
+        userSettings: createMemoryUserSettings(members),
       }) as never as Deps
     await expect(
       resolveSourceTarget(deps('en-US'), 'tmdb', { userId: 'u-own', language: 'zh-CN' }),
@@ -198,6 +203,8 @@ it('applies media-source create and update mutations with resolved connection', 
   const updates: unknown[][] = []
   const deletes: unknown[][] = []
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: {
       create: created,
       get: async () => sourceRecord(),
@@ -240,6 +247,8 @@ describe('checkMediaSourceHealth', () => {
     metadataCloud?: MetadataCloud,
   ) {
     return {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       mediaSourcesRepo: {
         get: async () => record,
         setHealth: async (

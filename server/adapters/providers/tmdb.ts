@@ -1,6 +1,7 @@
 import { fetchMetadata, type MetadataDestination } from '@server/adapters/gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '@server/adapters/gateways/metadata-cloud'
 import type { MediaSchedule } from '@server/domain/calendar'
+import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/kernel/errors'
 import type {
   ImdbTitle,
   MediaDetailsCoreFacts,
@@ -12,7 +13,6 @@ import type {
   TmdbTitleExtras,
   TmdbTitleRef,
 } from '@server/usecases/ports'
-import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/usecases/resource-errors'
 import type {
   CalendarMovieRelease,
   CalendarRange,

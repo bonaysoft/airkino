@@ -4,6 +4,7 @@
 
 import { compareParts, placeBookFile } from '@server/domain/book-file'
 import type { ArchivedFile } from '@server/domain/media-file'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { isBookMediaKey } from '@shared/book-address'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import type {
@@ -22,7 +23,6 @@ import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
 import { claimMetadataRead } from './metadata-read-lease'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookProgressRecord } from './ports'
 import { listHeldReadingCards, readingBookCard } from './reading-cards'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 /** How many unindexed book uploads one backfill run indexes. */
 const BACKFILL_LIMIT = 30

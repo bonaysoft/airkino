@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { requireMergePatch } from '@server/kernel/http'
 import {
   checkIndexerHealth,
   createIndexer,
@@ -12,7 +13,6 @@ import { INDEXER_KINDS, INDEXER_MEDIA_KINDS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const indexerSchema = z.object({

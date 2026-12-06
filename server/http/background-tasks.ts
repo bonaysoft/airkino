@@ -1,8 +1,7 @@
+import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import { listBackgroundTasks, queueBackgroundTask } from '@server/usecases/background-tasks'
 import type { Hono } from 'hono'
 import type { AppEnv } from './context'
-import { requireAdminMiddleware } from './middleware'
-import { problem } from './protocol'
 
 export function registerBackgroundTaskRoutes(routes: Hono<AppEnv>) {
   routes.get('/background-tasks', requireAdminMiddleware, async (c) => {

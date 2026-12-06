@@ -4,6 +4,7 @@
 // that have not started downloading.
 
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import type { MediaSeasonSummary, Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types'
@@ -12,7 +13,6 @@ import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { getMusicArtistPage } from './music-artist'
 import type { SubscriptionDisplay, SubscriptionRecord } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 import { readTitleSummary } from './title-summaries'
 
 /** The follow cannot be made as asked: not a followable subject, or a setting it does not take. */

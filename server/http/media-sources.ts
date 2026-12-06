@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { requireMergePatch } from '@server/kernel/http'
 import {
   checkMediaSourceHealth,
   createMediaSource,
@@ -12,7 +13,6 @@ import { MEDIA_SOURCE_CONNECTIONS, MEDIA_SOURCE_KINDS } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const mediaSourceSchema = z.object({

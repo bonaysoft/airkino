@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { problem } from '@server/kernel/http'
 import { BookProviderError, MusicProviderError } from '@server/usecases/ports'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import {
   changeSubscription,
   followSubject,
@@ -13,7 +14,6 @@ import { AUTHOR_FOLLOW_FORMATS, SUBSCRIPTION_MODES, SUBSCRIPTION_SCOPES, SUBSCRI
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem } from './protocol'
 
 const params = z.object({ subjectKey: z.string().trim().min(1).max(300) })
 const listQuery = z.object({ subject: z.enum(SUBSCRIPTION_SUBJECTS).optional() }).strict()

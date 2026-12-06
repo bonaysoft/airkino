@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { isAdministrator, problem, requireAdminMiddleware, requireMergePatch } from '@server/kernel/http'
 import {
   authenticateDownloaderSession,
   authenticateNodeSession,
@@ -21,8 +22,6 @@ import { ADMIN_DOWNLOADER_KINDS } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { isAdministrator, requireAdminMiddleware } from './middleware'
-import { problem, requireMergePatch } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const downloaderIdParamsSchema = z.object({ downloaderId: z.string().uuid() })

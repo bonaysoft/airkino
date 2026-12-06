@@ -415,11 +415,12 @@ describe('Admin › Metadata › Subtitles', () => {
       translation: { enabled: true, baseUrl: 'https://llm.airkino.test/v1', keyHint: '9876' },
     })
     expect(JSON.stringify(body)).not.toContain('sk-test')
-    const stored = await env.DB.prepare('SELECT translation_key_encrypted AS key FROM subtitle_preferences').first<{
-      key: string
-    }>()
-    expect(stored?.key).toBeTruthy()
-    expect(stored?.key).not.toContain('sk-test')
+    const stored = await env.DB.prepare(
+      "SELECT value, value_encrypted FROM site_settings WHERE key = 'subtitle_translation_key'",
+    ).first<{ value: string | null; value_encrypted: string | null }>()
+    expect(stored?.value).toBeNull()
+    expect(stored?.value_encrypted).toMatch(/^v1\./u)
+    expect(stored?.value_encrypted).not.toContain('sk-test')
 
     const sources = await request('/api/metadata/subtitles/sources', { cookie })
     expect(((await sources.json()) as { items: Array<{ id: string; enabled: boolean }> }).items).toEqual([

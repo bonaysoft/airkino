@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem } from '@server/kernel/http'
 import {
   discoverMedia,
   getMediaDetails,
@@ -15,7 +16,6 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'
 import { type AppEnv, readerOf } from './context'
-import { problem } from './protocol'
 
 const languageQuerySchema = z.object({
   language: z.string().trim().min(2).optional(),

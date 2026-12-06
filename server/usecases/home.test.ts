@@ -1,3 +1,5 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { listContinueWatching, listRecentLibraryTitles } from './home'
@@ -5,7 +7,7 @@ import type { IndexedTitle, InProgressRecord, MediaFileRecord } from './ports'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const unavailableMetadata = {
-  instanceSettingsRepo: { getMany: async () => ({}) },
+  siteSettings: createMemorySiteSettings(),
   mediaSourcesRepo: { findEnabled: async () => null },
   metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
   titleSummariesRepo: memoryTitleSummaries(),
@@ -39,6 +41,8 @@ function record(overrides: Partial<InProgressRecord> & Pick<InProgressRecord, 't
 describe('continue watching', () => {
   it('keeps stored playback card data without a TMDB source', async () => {
     const deps = {
+      siteSettings: createMemorySiteSettings(),
+      userSettings: createMemoryUserSettings(),
       mediaSourcesRepo: { findEnabled: async () => null },
       playStateRepo: { listInProgress: async () => [record({ tmdbId: 42 })] },
     } as unknown as Deps
@@ -69,7 +73,11 @@ describe('continue watching', () => {
       record({ tmdbId: 550, positionTicks: 95 * TICKS_PER_MINUTE }),
       record({ tmdbId: 27205 }),
     ])
-    const deps = { ...unavailableMetadata, playStateRepo: { listInProgress } } as unknown as Deps
+    const deps = {
+      userSettings: createMemoryUserSettings(),
+      ...unavailableMetadata,
+      playStateRepo: { listInProgress },
+    } as unknown as Deps
 
     const { items } = await listContinueWatching(deps, 'user-1', 2)
 
@@ -95,6 +103,7 @@ describe('continue watching', () => {
   it('returns the stage title, logo and episode in the requested language', async () => {
     const season = vi.fn(async () => ({ episodes: [{ episodeNumber: 3, title: '永恒' }] }))
     const deps = {
+      userSettings: createMemoryUserSettings(),
       ...unavailableMetadata,
       titleSummariesRepo: memoryTitleSummaries(),
       playStateRepo: {
@@ -135,6 +144,7 @@ describe('recently added', () => {
       episode(126308, 1, 1, 20 * day),
     ])
     const deps = {
+      userSettings: createMemoryUserSettings(),
       ...unavailableMetadata,
       mediaFilesRepo: { listTitles: async () => titles, listByTitles },
     } as unknown as Deps

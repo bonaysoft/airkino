@@ -1,10 +1,11 @@
 import { zValidator } from '@hono/zod-validator'
-import { getMember, listMembers, MemberSelfChangeError, removeMember, updateMember } from '@server/usecases/members'
+import { problem, requireMergePatch } from '@server/kernel/http'
+import { MemberSelfChangeError, removeMember } from '@server/modules/identity'
+import { getMember, listMembers, updateMember } from '@server/usecases/members'
 import { MAX_WEEKLY_QUOTA } from '@shared/types'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem, requireMergePatch } from './protocol'
 
 const memberParamsSchema = z.object({ userId: z.string().trim().min(1).max(200) })
 const quota = z.number().int().min(0).max(MAX_WEEKLY_QUOTA).nullable()

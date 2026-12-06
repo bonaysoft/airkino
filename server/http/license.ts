@@ -1,10 +1,9 @@
+import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import { getEditionSummary } from '@server/usecases/editions'
 import { getLicense, startClaim, syncLicense } from '@server/usecases/license'
 import { CloudRefusedError, CloudUnauthorizedError, CloudUnavailableError } from '@server/usecases/ports'
 import type { Context, Hono } from 'hono'
 import type { AppEnv } from './context'
-import { requireAdminMiddleware } from './middleware'
-import { problem } from './protocol'
 
 /** This instance's account, license and services from the cloud (ADR 0008, ADR 0011) and its edition (ADR 0010), for administrators. */
 export function registerLicenseRoutes(routes: Hono<AppEnv>) {
@@ -20,7 +19,7 @@ export function registerLicenseRoutes(routes: Hono<AppEnv>) {
 
   routes.post('/license/syncs', requireAdminMiddleware, async (c) => {
     try {
-      const license = await syncLicense(c.get('deps'), credentialsSecret(c))
+      const license = await syncLicense(c.get('deps'))
       c.header('Content-Location', `${new URL(c.req.url).origin}/api/license`)
       c.header('Cache-Control', 'private, no-store')
       return c.json(license)
@@ -31,7 +30,7 @@ export function registerLicenseRoutes(routes: Hono<AppEnv>) {
 
   routes.post('/license/claims', requireAdminMiddleware, async (c) => {
     try {
-      const claim = await startClaim(c.get('deps'), credentialsSecret(c))
+      const claim = await startClaim(c.get('deps'))
       c.header('Cache-Control', 'private, no-store')
       return c.json(claim, 201)
     } catch (error) {
@@ -55,10 +54,4 @@ function cloudProblem(c: Context<AppEnv>, error: unknown) {
     )
   }
   throw error
-}
-
-function credentialsSecret(c: Context<AppEnv>): string {
-  const secret = c.env.connectorCredentialsSecret?.trim()
-  if (!secret || secret.length < 32) throw new Error('The connector credentials secret must be at least 32 characters.')
-  return secret
 }

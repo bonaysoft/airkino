@@ -1,3 +1,12 @@
+import {
+  DownloadManagementUnsupportedError,
+  DownloadNotTerminalError,
+  IdempotencyConflictError,
+  ResourceConflictError,
+  ResourceNotFoundError,
+  ResourceUpstreamError,
+} from '@server/kernel/errors'
+import { isAdministrator, problem } from '@server/kernel/http'
 import { InvalidDownloadResourceRefError } from '@server/security/download-resource-ref'
 import { isLocalDownloadId, readLocalDownloadTicket } from '@server/security/local-download-ticket'
 import {
@@ -17,23 +26,14 @@ import { MusicDownloadError } from '@server/usecases/music-downloads'
 import type { DownloadRecord } from '@server/usecases/ports'
 import { StaleWriteError } from '@server/usecases/ports'
 import { RequestForbiddenError, RequestSeasonMismatchError, RequestStateConflictError } from '@server/usecases/requests'
-import {
-  DownloadManagementUnsupportedError,
-  DownloadNotTerminalError,
-  IdempotencyConflictError,
-  ResourceConflictError,
-  ResourceNotFoundError,
-  ResourceUpstreamError,
-} from '@server/usecases/resource-errors'
 import { listTitleSummaries, summaryValue } from '@server/usecases/title-summaries'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
 import { localDownloadError, localDownloadRepresentation } from './local-downloads'
-import { isAdministrator } from './middleware'
 import { musicDownloadProblem } from './music-downloads'
-import { problem, setPageLinks } from './protocol'
+import { setPageLinks } from './protocol'
 
 /** A retry may name another downloader, such as after the hosted downloader's entitlement ended. */
 const retryBodySchema = z.object({ downloaderId: z.string().uuid().optional() })
@@ -231,7 +231,7 @@ export function registerDownloadRoutes(routes: Hono<AppEnv>) {
     try {
       const userId = await managedAs(c)
       const existing = await getDownload(c.get('deps'), userId, c.req.param('id'))
-      const item = await cancelDownload(c.get('deps'), c.env, userId, c.req.param('id'))
+      const item = await cancelDownload(c.get('deps'), userId, c.req.param('id'))
       c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}/cancellation`)
       return existing?.cancellationCreatedAt
         ? c.json(cancellationRepresentation(c, item), 200)

@@ -1,5 +1,7 @@
 import { patchStringMap } from '@server/domain/connection-patch'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import { hashSecret } from '@server/modules/identity'
 import {
   type ConnectionPatch,
   type CreateDownloadInput,
@@ -16,7 +18,6 @@ import {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { assertWithinLimit } from './editions'
-import { hashSecret } from './identity'
 import {
   type DownloaderNodePresence,
   type DownloaderNodeRecord,
@@ -27,7 +28,6 @@ import {
   type ResolvedDownloadSource,
   StaleWriteError,
 } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 
 /** How far back a downloader's recent work counts. */
 const ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000

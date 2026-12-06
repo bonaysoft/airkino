@@ -1,4 +1,6 @@
 import type { Env } from '@server/env'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -14,7 +16,7 @@ import {
 } from './import-lists'
 import { applyImport, heldMediaKeys, type ImportedTitle } from './imports'
 import type { ImportListEntry, ImportListRecord, ImportRefResolution, LibraryRecord, RequestRecord } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
+import { proSiteSettings } from './testing/site-settings'
 import { memoryTitleSummaries } from './testing/title-summaries'
 
 const env = {} as Env
@@ -57,6 +59,7 @@ function importDeps(
   const importItemsRepo = memoryImportItems()
   const deps = {
     importItemsRepo,
+    siteSettings: createMemorySiteSettings(),
     libraryRepo: {
       get: async (_userId: string, key: string) => library.get(key) ?? null,
       insert: async (record: LibraryRecord) => {
@@ -80,7 +83,8 @@ function importDeps(
           .map((tmdbId) => ({ tmdbId, seasonNumber: 1, episodeCount: 8 })),
     },
     membersRepo: { get: async () => ({ role: options.role ?? 'user' }) },
-    requestPoliciesRepo: {
+    // Every member has this request policy.
+    userSettings: {
       get: async () => ({
         autoApprove: options.autoApprove ?? true,
         weeklyQuotas: { movie: options.quota ?? null, tv: options.quota ?? null, music: null, book: null },
@@ -255,7 +259,7 @@ function listDeps(
   const lookups: string[] = []
   const deps = Object.assign(base.deps, {
     // Pro, as the last license sync left it: these tests follow several lists (ADR 0010).
-    instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
+    siteSettings: proSiteSettings(),
     importListsRepo: {
       list: async (userId: string) => [...lists.values()].filter((list) => list.userId === userId),
       get: async (userId: string, id: string) => {

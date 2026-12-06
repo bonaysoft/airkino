@@ -1,9 +1,11 @@
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getCollection, getTmdbCollection, listCollections, reconcileCollections } from './collections'
 import type { Deps } from './deps'
 import type { CatalogEntry, CollectionRecord, TmdbCollection } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 
 afterEach(() => vi.useRealTimers())
 
@@ -76,6 +78,8 @@ function depsWith(input: {
   const collection = vi.fn(async () => (input.tmdb === undefined ? DUNE : input.tmdb))
   const reconcile = vi.fn(async () => true)
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     collectionsRepo: {
       list: async () => input.lists ?? [],
       get: async () => input.stored ?? null,

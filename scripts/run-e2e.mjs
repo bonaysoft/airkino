@@ -75,7 +75,9 @@ async function prepareDatabase() {
       ])
     }
     await db
-      .prepare("INSERT INTO instance_settings (key, value, updated_at) VALUES ('music_auto_tagging', 'true', 0)")
+      .prepare(
+        "INSERT INTO site_settings (key, value, created_at, updated_at) VALUES ('music_auto_tagging', 'true', 0, 0)",
+      )
       .run()
   } finally {
     await proxy.dispose()

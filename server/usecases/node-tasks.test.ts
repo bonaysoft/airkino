@@ -1,3 +1,4 @@
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { downloadTaskGroup } from '@shared/download-task-groups'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -232,7 +233,7 @@ describe('getNodeTask', () => {
       metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
       mediaProvider: { summary },
       titleSummariesRepo: memoryTitleSummaries(),
-      instanceSettingsRepo: { getMany: async () => ({}) },
+      siteSettings: createMemorySiteSettings(),
       downloaderHub: {
         getStreamLayout: vi.fn(async () => ({
           pieceCount: 1,

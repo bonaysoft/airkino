@@ -1,4 +1,6 @@
 import { TICKS_PER_SECOND } from '@server/domain/play-state'
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { setWatchedState, syncWatchedFromPlayback } from './library'
@@ -20,7 +22,6 @@ import type {
   SubtitleRecord,
   TitlePlayMarks,
 } from './ports'
-import { ResourceNotFoundError } from './resource-errors'
 
 // Reaching a storage is the api suite's job; here a subtitle's storage access is given.
 const storedFilePlayback = vi.hoisted(() => vi.fn())
@@ -418,15 +419,7 @@ describe('stored subtitles', () => {
 
 describe('player preference', () => {
   it('defaults to the web player and remembers a choice per person [spec: playback/player-switch]', async () => {
-    const saved = new Map<string, { defaultPlayer: 'web' | 'iina' | 'vlc' | 'infuse' }>()
-    const deps = {
-      playerPreferencesRepo: {
-        get: async (userId: string) => saved.get(userId) ?? null,
-        set: async (userId: string, preferences: { defaultPlayer: 'infuse' }) => {
-          saved.set(userId, preferences)
-        },
-      },
-    } as never as Deps
+    const deps = { userSettings: createMemoryUserSettings() } as never as Deps
 
     await expect(getPlayerPreferences(deps, 'user-1')).resolves.toEqual({ defaultPlayer: 'web' })
     await expect(setPlayerPreferences(deps, 'user-1', { defaultPlayer: 'infuse' })).resolves.toEqual({

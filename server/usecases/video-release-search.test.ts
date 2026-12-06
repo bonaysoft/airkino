@@ -1,3 +1,7 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { metadataPreferences } from '@server/usecases/testing/site-settings'
+import type { MetadataLanguage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { memoryTitleSummaries } from './testing/title-summaries'
@@ -8,7 +12,7 @@ const titles: Record<string, { title: string; originalTitle: string; releaseYear
   'zh-CN': { title: '利益区域', originalTitle: 'The Zone of Interest', releaseYear: '2023' },
 }
 
-function fixture(language: string) {
+function fixture(language: MetadataLanguage) {
   const summary = vi.fn(async (source: { language: string }, kind: 'movie' | 'tv', id: number) => ({
     id,
     kind,
@@ -18,7 +22,8 @@ function fixture(language: string) {
   const deps = {
     titleSummariesRepo: memoryTitleSummaries(),
     mediaSourcesRepo: { findEnabled: async () => null },
-    metadataSettingsRepo: { getPreferences: async () => ({ language }), getMemberLanguage: async () => null },
+    siteSettings: createMemorySiteSettings({ metadata_preferences: metadataPreferences({ language }) }),
+    userSettings: createMemoryUserSettings(),
     metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
     mediaProvider: {
       summary,

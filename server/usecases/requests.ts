@@ -1,5 +1,6 @@
 import { QUOTA_WINDOW_MS, quotaVerdict } from '@server/domain/request-quota'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
@@ -17,7 +18,6 @@ import type { Deps } from './deps'
 import { resolveMusicTargets, resolveSourceTarget } from './media-sources'
 import { notifyDownloadCompleted, notifyRequest } from './notifications'
 import type { RequestDisplay, RequestListGroup, RequestRecord } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { readTitleSummary, warmTitleSummaries } from './title-summaries'
 
 /** Who is acting on requests: administrators decide, everyone else sees only their own. */
@@ -88,7 +88,7 @@ export async function createRequest(
   }
   if (kind !== 'book' && input.bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
   const now = Date.now()
-  const policy = actor.isAdmin ? null : await deps.requestPoliciesRepo?.get(actor.userId)
+  const policy = actor.isAdmin ? null : await deps.userSettings.get(actor.userId, 'request_policy')
   if (policy) await assertWithinQuota(deps, actor.userId, kind, policy.weeklyQuotas[kind], now)
   const display = known ?? (await describeItem(deps, kind, input.mediaKey, input.seasonNumber, actor.userId, language))
   const approved = actor.isAdmin || Boolean(policy?.autoApprove)
@@ -119,7 +119,7 @@ export async function createRequest(
  */
 export async function getOwnRequestPolicy(deps: Deps, actor: RequestActor, now: number): Promise<OwnRequestPolicy> {
   if (actor.isAdmin) return { autoApprove: true, weeklyQuotas: {} }
-  const policy = await deps.requestPoliciesRepo?.get(actor.userId)
+  const policy = await deps.userSettings.get(actor.userId, 'request_policy')
   if (!policy) return { autoApprove: false, weeklyQuotas: {} }
   const limited = REQUEST_KINDS.filter((kind) => policy.weeklyQuotas[kind] !== null)
   const made = limited.length ? await deps.requestsRepo.listMadeSince(actor.userId, now - QUOTA_WINDOW_MS) : []

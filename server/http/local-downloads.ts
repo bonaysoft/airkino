@@ -1,13 +1,13 @@
+import { ResourceConflictError } from '@server/kernel/errors'
+import { problem } from '@server/kernel/http'
 import { InvalidDownloadResourceRefError } from '@server/security/download-resource-ref'
 import { InvalidLocalDownloadTicketError, readLocalDownloadTicket } from '@server/security/local-download-ticket'
 import { LocalDownloadUnavailableError, localDownloadSecret } from '@server/usecases/local-downloads'
 import { MusicDownloadError } from '@server/usecases/music-downloads'
-import { ResourceConflictError } from '@server/usecases/resource-errors'
 import type { DownloadSourceType, LocalDownload } from '@shared/types'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import type { AppEnv } from './context'
 import { deliverMusicResource, musicDownloadProblem } from './music-downloads'
-import { problem } from './protocol'
 
 export function registerPublicLocalDownloadRoutes(routes: Hono<AppEnv>) {
   routes.get('/downloads/:id/content', async (c) => {
@@ -80,7 +80,7 @@ function fileHeaders(filename: string, contentType: string) {
   })
 }
 
-export function localDownloadError(c: Parameters<typeof problem>[0], error: unknown): Response {
+export function localDownloadError(c: Context<AppEnv>, error: unknown): Response {
   c.header('Cache-Control', 'private, no-store')
   if (error instanceof InvalidDownloadResourceRefError) return problem(c, 422, 'invalid-resource-ref', error.message)
   if (error instanceof InvalidLocalDownloadTicketError) return problem(c, 410, 'download-source-expired', error.message)

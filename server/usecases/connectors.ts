@@ -1,6 +1,8 @@
 import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
 import { chooseBestMatch } from '@server/domain/douban-match'
 import type { Env } from '@server/env'
+import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { hashSecret } from '@server/modules/identity'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import {
   type ConnectorSummary,
@@ -15,7 +17,6 @@ import {
   type MusicPlaylistSyncResult,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { hashSecret } from './identity'
 import { applyImport, type ImportedTitle } from './imports'
 import { resolveSourceTarget } from './media-sources'
 import { metadataCooldownUntil, noteMetadataBusy } from './metadata-cooldown'
@@ -34,7 +35,6 @@ import {
   type SourceTarget,
   StaleWriteError,
 } from './ports'
-import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 import { syncTraktConnector } from './trakt'
 
 const CONNECTOR_DEFINITIONS = {

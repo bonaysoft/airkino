@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem } from '@server/kernel/http'
 import { discoverBooks, readDoubanBookChart } from '@server/usecases/books'
 import { chartDefinitions } from '@server/usecases/charts'
 import { resolveSourceTarget } from '@server/usecases/media-sources'
@@ -19,7 +20,7 @@ import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { catalogItem } from './catalog-representations'
 import { type AppEnv, readerOf } from './context'
-import { problem, setPageLinks } from './protocol'
+import { setPageLinks } from './protocol'
 
 const entriesQuery = z
   .object({

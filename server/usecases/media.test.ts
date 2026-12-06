@@ -1,3 +1,6 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { metadataPreferences } from '@server/usecases/testing/site-settings'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -21,6 +24,8 @@ function createDeps() {
     genres: vi.fn(async () => []),
   }
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => cloudTarget.baseUrl, providers: async () => ['tmdb'] },
     mediaProvider,
@@ -85,10 +90,11 @@ describe('display language preference', () => {
     const deps = {
       mediaSourcesRepo: { findEnabled: async () => null },
       metadataCloud: { baseUrl: () => cloudTarget.baseUrl, providers: async () => ['tmdb'] },
-      metadataSettingsRepo: {
-        getPreferences: async () => ({ language, localizedArtwork, refreshInterval: 'weekly' }),
-        listAddons: async () => [],
-      },
+      metadataSettingsRepo: { listAddons: async () => [] },
+      siteSettings: createMemorySiteSettings({
+        metadata_preferences: metadataPreferences({ language, localizedArtwork }),
+      }),
+      userSettings: createMemoryUserSettings(),
       mediaProvider,
     } as never as Deps
     return { deps, mediaProvider }

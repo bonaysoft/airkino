@@ -1,5 +1,6 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import type { StreamLayout } from '@server/domain/download-stream'
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import { describe, expect, it, vi } from 'vitest'
 import type { Env } from '../env'
@@ -13,7 +14,6 @@ import {
   storeStreamPiece,
 } from './download-streams'
 import type { DownloadRecord, DownloadUploadRecord, StoredFileAccess, StreamPieceWaitResult } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 const layout: StreamLayout = {
   pieceLength: 16,

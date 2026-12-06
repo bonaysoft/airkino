@@ -1,3 +1,5 @@
+import { IdempotencyConflictError } from '@server/kernel/errors'
+import { problem } from '@server/kernel/http'
 import {
   InvalidDownloadUploadTokenError,
   UploadTokenScopeMismatchError,
@@ -11,11 +13,9 @@ import {
   getDownloadUpload,
   submitDownloadManifest,
 } from '@server/usecases/download-uploads'
-import { IdempotencyConflictError } from '@server/usecases/resource-errors'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem } from './protocol'
 
 const downloadIdParamSchema = z.object({ downloadId: z.string().uuid() })
 const uploadParamsSchema = z.object({ downloadId: z.string().uuid(), uploadId: z.string().uuid() })

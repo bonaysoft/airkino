@@ -1,8 +1,14 @@
+import {
+  MetadataBusyError,
+  ResourceConflictError,
+  ResourceNotFoundError,
+  ResourceUnavailableError,
+  ResourceUpstreamError,
+} from '@server/kernel/errors'
+import { problem, requireAdminMiddleware } from '@server/kernel/http'
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { createDeps } from './composition'
-import { registerAccountRoutes } from './http/account'
-import { registerAppPasswordRoutes } from './http/app-passwords'
 import { registerAvailabilityRoutes } from './http/availability'
 import { registerBackgroundTaskRoutes } from './http/background-tasks'
 import { registerBookLibraryRoutes } from './http/book-library'
@@ -16,7 +22,6 @@ import { registerDownloadUploadRoutes } from './http/download-uploads'
 import { registerDownloaderRoutes, registerPublicDownloaderSessionRoutes } from './http/downloaders'
 import { registerDownloadRoutes } from './http/downloads'
 import { registerFulfilmentRoutes } from './http/fulfilment-rules'
-import { registerIdentityRoutes } from './http/identity'
 import { registerImportListRoutes } from './http/import-lists'
 import { registerIndexerRoutes } from './http/indexers'
 import { registerInstanceSettingsRoutes } from './http/instance-settings'
@@ -29,7 +34,6 @@ import { registerMediaFileRoutes, registerPublicPlayRoutes } from './http/media-
 import { registerConfigRoutes, registerMediaSourceRoutes } from './http/media-sources'
 import { registerMemberRoutes } from './http/members'
 import { registerMemberMetadataRoutes, registerMetadataRoutes } from './http/metadata'
-import { requireAdminMiddleware, requireAuthMiddleware } from './http/middleware'
 import { registerMusicRoutes } from './http/music'
 import { registerPublicMusicDownloadRoutes } from './http/music-downloads'
 import { registerMusicLibraryRoutes } from './http/music-library'
@@ -38,27 +42,22 @@ import { registerNodeTaskRoutes } from './http/node-tasks'
 import { registerMemberNotificationRoutes, registerNotificationRoutes } from './http/notifications'
 import { registerPlaybackRoutes } from './http/playback'
 import { registerPlaylistRoutes } from './http/playlists'
-import { logRequestFailure, normalizeProblemMiddleware, problem, requestBoundaryMiddleware } from './http/protocol'
+import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './http/protocol'
 import { registerRequestRoutes } from './http/requests'
 import { registerPublicContractRoutes, registerResourceApiRoutes } from './http/resource-api'
 import { registerSearchRoutes } from './http/search'
+import { registerSignInRoutes } from './http/sign-in'
 import { registerStorageScanFileRoutes, registerStorageScanRoutes } from './http/storage-scans'
 import { registerStorageRoutes } from './http/storages'
 import { registerStremioAddonRoutes, registerStremioSettingsRoutes, stremioCorsMiddleware } from './http/stremio'
 import { registerSubscriptionRoutes } from './http/subscriptions'
 import { registerSubtitleRoutes } from './http/subtitles'
 import { registerTorrentRoutes } from './http/torrents'
+import { accountRoutes, appPasswordRoutes, authRoutes, requireAuthMiddleware } from './modules/identity'
 import { ManagedDownloaderError } from './usecases/downloaders'
 import { ProRequiredError } from './usecases/editions'
 import { noteMetadataBusy } from './usecases/metadata-cooldown'
 import { StaleWriteError } from './usecases/ports'
-import {
-  MetadataBusyError,
-  ResourceConflictError,
-  ResourceNotFoundError,
-  ResourceUnavailableError,
-  ResourceUpstreamError,
-} from './usecases/resource-errors'
 import { ZpanAuthorizationError } from './usecases/zpan-authorization'
 
 const app = new Hono<AppEnv>()
@@ -76,7 +75,8 @@ const withDependencies: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next()
 }
 app.use('/auth/*', withDependencies)
-registerIdentityRoutes(app)
+registerSignInRoutes(app)
+app.route('/', authRoutes)
 
 const routes = new Hono<AppEnv>()
 routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.url).origin}/api/openapi.json` }))
@@ -147,8 +147,8 @@ registerMemberRoutes(routes)
 registerMediaFileRoutes(routes)
 registerAvailabilityRoutes(routes)
 registerPlaybackRoutes(routes)
-registerAccountRoutes(routes)
-registerAppPasswordRoutes(routes)
+routes.route('/', accountRoutes)
+routes.route('/', appPasswordRoutes)
 registerBackgroundTaskRoutes(routes)
 registerStorageScanRoutes(routes)
 registerStorageScanFileRoutes(routes)

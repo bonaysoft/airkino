@@ -1,3 +1,5 @@
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { continueTrace } from '@server/observability/trace'
 import type { BackgroundTaskRun } from '@shared/background-tasks'
 import { describe, expect, it, vi } from 'vitest'
@@ -9,8 +11,7 @@ import {
   runManualTask,
 } from './background-tasks'
 import { holdMetadataCooldown, metadataCooldownGate } from './metadata-cooldown'
-import type { BackgroundTasksRepo, InstanceSettingsRepo } from './ports'
-import { MetadataBusyError } from './resource-errors'
+import type { BackgroundTasksRepo } from './ports'
 
 // AirMeta is not cooling down.
 const idle: MetadataCooldownGate = { until: async () => null, note: async () => false }
@@ -187,28 +188,6 @@ it('shows download maintenance as running whenever either pass is still active',
   expect((await listBackgroundTasks(repo, now)).find(({ id }) => id === first)?.run).toEqual(done)
 })
 
-function instanceSettings(): InstanceSettingsRepo {
-  const values = new Map<string, string>()
-  return {
-    async getMany(keys) {
-      return Object.fromEntries(keys.flatMap((key) => (values.has(key) ? [[key, values.get(key) as string]] : [])))
-    },
-    async getOrInsert(key, value) {
-      if (!values.has(key)) values.set(key, value)
-      return values.get(key) as string
-    },
-    async set(key, value) {
-      values.set(key, value)
-    },
-    async extendMetadataCooldown(until) {
-      if (until > Number(values.get('metadata_busy_until') ?? 0)) values.set('metadata_busy_until', String(until))
-    },
-    async delete(keys) {
-      for (const key of keys) values.delete(key)
-    },
-  }
-}
-
 const METADATA_STEPS = [
   'fulfil-requests',
   'rebuild-collections',
@@ -225,7 +204,7 @@ const METADATA_STEPS = [
 
 describe('background work while AirMeta is busy [spec: admin/background-yields-when-busy]', () => {
   it('skips every step that reads AirMeta until the cooldown ends, then runs them again', async () => {
-    const settings = { instanceSettingsRepo: instanceSettings() }
+    const settings = { siteSettings: createMemorySiteSettings() }
     let now = Date.UTC(2026, 11, 5, 8)
     const gate = metadataCooldownGate(settings, () => now)
     // The steps that would read AirMeta, as the requests they would send it.
@@ -276,7 +255,7 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
   })
 
   it('stops reading AirMeta for the rest of a run once a step is told it is busy', async () => {
-    const settings = { instanceSettingsRepo: instanceSettings() }
+    const settings = { siteSettings: createMemorySiteSettings() }
     const now = Date.UTC(2026, 11, 5, 8)
     const gate = metadataCooldownGate(settings, () => now)
     const execute = vi.fn(async (step: string) => {

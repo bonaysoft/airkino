@@ -90,6 +90,9 @@ export function isUnitOwnedSource(path: string): boolean {
   if (path === 'server/config.ts') return true
   if (path.startsWith('server/domain/')) return true
   if (path.startsWith('server/usecases/')) return !['server/usecases/deps.ts', 'server/usecases/ports.ts'].includes(path)
+  // A module keeps its business rules in domain/ and usecases/, as the layers above do (ADR 0024).
+  if (/^server\/modules\/[^/]+\/(domain|usecases)\//.test(path)) return true
+  if (path === 'server/kernel/errors.ts') return true
   if (path.startsWith('server/adapters/gateways/') || path.startsWith('server/adapters/providers/')) return true
   if (['server/http/openapi.ts', 'server/http/protocol.ts'].includes(path)) return true
   return path.startsWith('shared/') && path !== 'shared/types.ts'

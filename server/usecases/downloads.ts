@@ -1,4 +1,11 @@
 import type { Env } from '@server/env'
+import {
+  DownloadNotTerminalError,
+  IdempotencyConflictError,
+  ResourceConflictError,
+  ResourceNotFoundError,
+} from '@server/kernel/errors'
+import { hashSecret } from '@server/modules/identity'
 import { resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
@@ -6,7 +13,6 @@ import { dispatchToHub, resumeHostedDownload, startDownloadTask, withdrawHostedD
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
-import { hashSecret } from './identity'
 import { notifyDownloadFailed } from './notifications'
 import {
   type DownloadRecord,
@@ -16,12 +22,6 @@ import {
   StaleWriteError,
 } from './ports'
 import { assertRequestFulfillable, attachRequestDownload, type RequestActor } from './requests'
-import {
-  DownloadNotTerminalError,
-  IdempotencyConflictError,
-  ResourceConflictError,
-  ResourceNotFoundError,
-} from './resource-errors'
 
 export interface CreateDownloadRequest {
   resourceRef: string
@@ -358,7 +358,7 @@ export async function resumeDownload(deps: Deps, env: Env, userId: string, id: s
   if (current.status !== 'paused') throw new ResourceConflictError('The download is still pausing.')
   const downloader = await deps.downloadersRepo.getEnabled(current.downloaderId)
   if (!downloader) throw new ResourceConflictError('The download’s downloader is no longer available.')
-  if (downloader.kind === HOSTED_DOWNLOADER_KIND) return resumeHostedDownload(deps, env, downloader, current)
+  if (downloader.kind === HOSTED_DOWNLOADER_KIND) return resumeHostedDownload(deps, downloader, current)
   const resuming = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
     status: 'resuming',
     suspensionCreatedAt: null,
@@ -375,7 +375,7 @@ export async function cancelLongPausedDownloads(deps: Deps, env: Env, now = Date
   let canceled = 0
   for (const download of await deps.downloadsRepo.listPausedBefore(before, 100)) {
     try {
-      await cancelDownload(deps, env, download.userId, download.id, PAUSE_LIMIT_REASON)
+      await cancelDownload(deps, download.userId, download.id, PAUSE_LIMIT_REASON)
       canceled += 1
     } catch (error) {
       console.warn(
@@ -388,16 +388,10 @@ export async function cancelLongPausedDownloads(deps: Deps, env: Env, now = Date
 
 const PAUSE_LIMIT_REASON = 'Paused longer than the pause limit.'
 
-export async function cancelDownload(
-  deps: Deps,
-  env: Env,
-  userId: string,
-  id: string,
-  reason?: string,
-): Promise<DownloadRecord> {
+export async function cancelDownload(deps: Deps, userId: string, id: string, reason?: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.cancellationCreatedAt) return current
-  await withdrawHostedDownload(deps, env, current)
+  await withdrawHostedDownload(deps, current)
   await deps.downloaderHub?.cancelTask(current.downloaderId, current.id, reason ?? 'Canceled by user.')
   const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
     status: 'canceled',

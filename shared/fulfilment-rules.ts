@@ -2,6 +2,7 @@
 // The rules are instance-wide, one paragraph per media kind. The picker is pure so the
 // server fulfils with it and the Rules tab previews with it, against the same releases.
 
+import { z } from 'zod'
 import { normalizeReleaseText } from './indexer-search'
 import { analyzeIndexerRelease } from './release-analysis'
 import { releaseCoversSeason } from './release-season'
@@ -63,6 +64,37 @@ export interface FulfilmentRules {
   music: MusicRules
   book: BookRules
 }
+
+const tiers = <T extends readonly [string, ...string[]]>(values: T) =>
+  z
+    .tuple([z.enum(values)], z.enum(values).nullable())
+    .refine((list) => list.length <= values.length, 'Too many entries.')
+    .refine((list) => {
+      const present = list.filter(Boolean)
+      return new Set(present).size === present.length
+    }, 'Each entry may appear once.')
+
+/** The fulfilment rules as an administrator saves them and as the instance keeps them. */
+export const fulfilmentRulesSchema = z
+  .object({
+    video: z
+      .object({
+        tiers: tiers(VIDEO_TIERS),
+        preferBrowserPlayable: z.boolean(),
+        minSeeders: z.number().int().min(0).max(1000),
+        maxSizeGb: z.number().positive().max(1000).nullable(),
+        audio: z.enum(AUDIO_PREFERENCES),
+        subtitles: z.enum(SUBTITLE_PREFERENCES),
+        excludedWords: z.array(z.string().trim().min(1).max(40)).max(30),
+        upgrade: z.boolean(),
+        upgradeCeiling: z.enum(VIDEO_TIERS),
+        retryEvery: z.enum(RETRY_INTERVALS),
+      })
+      .strict(),
+    music: z.object({ formats: tiers(MUSIC_FORMATS), minSeeders: z.number().int().min(0).max(1000) }).strict(),
+    book: z.object({ ebookFormats: tiers(EBOOK_FORMATS), audiobookFormat: z.enum(AUDIOBOOK_FORMATS) }).strict(),
+  })
+  .strict()
 
 export const DEFAULT_FULFILMENT_RULES: FulfilmentRules = {
   video: {

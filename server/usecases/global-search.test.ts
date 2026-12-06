@@ -1,3 +1,5 @@
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import type { MediaSearchItem } from '@shared/types'
 import { expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -28,11 +30,9 @@ it('enriches only preview rows with availability in the all stream and preserves
       baseUrl: (provider: string) => `https://airmeta.test/${provider}`,
       providers: async () => ['tmdb'],
     },
-    metadataSettingsRepo: {
-      getPreferences: async () => null,
-      getMemberLanguage: async () => null,
-      listAddons: async () => [],
-    },
+    metadataSettingsRepo: { listAddons: async () => [] },
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: mediaSource },
     mediaProvider: { searchPage: media, searchPeople: async () => [] },
     musicProvider: {

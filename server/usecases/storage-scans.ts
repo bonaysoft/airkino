@@ -1,11 +1,11 @@
 import { rankScanCandidates } from '@server/domain/scan-match'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import type { StorageScanCollectionType, StorageScanFileGuess } from '@shared/types'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './media-sources'
 import { notifyScanUnidentified } from './notifications'
 import type { SourceTarget, StorageScanPatch, StorageScanRecord, StoredFile, StoredFilePage } from './ports'
-import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { resolveStorageConfig } from './storages'
 import { requireStorageGateway } from './stored-files'
 

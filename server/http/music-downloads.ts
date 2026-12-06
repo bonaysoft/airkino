@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { problem } from '@server/kernel/http'
 import { type MusicFileTags, prepareMusicFile, supportsMusicFileTagging } from '@server/music-tags'
 import { fetchNeteaseMusicCover } from '@server/music-tags/cover-loader'
 import { MusicDownloadError, resolveMusicTrackDownload } from '@server/usecases/music-downloads'
@@ -6,7 +7,6 @@ import type { ResolvedMusicResource } from '@server/usecases/ports'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv } from './context'
-import { problem } from './protocol'
 import { idParamsSchema } from './schemas'
 
 const downloadKeyQuerySchema = z.object({

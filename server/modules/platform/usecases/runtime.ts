@@ -1,0 +1,307 @@
+// The instance's secrets and the settings an administrator keeps in Admin › Instance. Every
+// secret is derived from one instance secret: AIRKINO_SECRET, or one generated on first use and
+// kept in D1. The site origin is PUBLIC_APP_ORIGIN, or the one saved here, which the first
+// request sets until an administrator changes it.
+import { parseSiteOrigin } from '@server/config'
+import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
+import {
+  type DerivedSecretPurpose,
+  deriveSecret,
+  generateInstanceSecret,
+  validateInstanceSecret,
+} from '@server/domain/instance-secret'
+import type { RuntimeSettings } from '@server/env'
+import {
+  MAX_PAUSE_LIMIT_MINUTES,
+  MAX_STREMIO_LIVE_STREAM_LIMIT,
+  type SiteSettingKey,
+  type SiteSettingValues,
+  type TraktApp,
+} from '@shared/settings'
+import type { SecretSealer, SiteSettings, SiteSettingsRepo } from '../ports'
+import { createSecretSealer } from './secret-sealer'
+import { createSiteSettings, decodeSiteSetting } from './site-settings'
+
+/**
+ * Where the site origin came from. `request` is the current request's own origin, used while none
+ * is saved: an anonymous request never saves it, a signed-in administrator's does.
+ */
+export type SiteOriginSource = 'environment' | 'setting' | 'request'
+
+export const DEFAULT_STREMIO_LIVE_STREAM_LIMIT = 2
+export const DEFAULT_PAUSE_LIMIT_MINUTES = 30
+const MAX_DOWNLOADER_ORDER = 100
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+
+const PLAIN_RUNTIME_KEYS = [
+  'site_origin',
+  'mail_from',
+  'music_auto_tagging',
+  'stremio_live_stream_limit',
+  'downloader_order',
+  'pause_limit_minutes',
+] as const satisfies readonly SiteSettingKey[]
+
+type PlainRuntimeValues = Partial<Pick<SiteSettingValues, (typeof PLAIN_RUNTIME_KEYS)[number]>>
+
+/** What the environment sets; trimmed, with empty values left out. */
+export interface ConfiguredRuntime {
+  instanceSecret?: string
+  siteOrigin?: string
+}
+
+export interface InstanceSecrets {
+  authSecret: string
+  connectorCredentialsSecret: string
+  downloadResourceRefSecret: string
+}
+
+export interface ResolvedRuntime extends InstanceSecrets {
+  /** Unknown only until the first request when neither the environment nor Admin › Instance sets it. */
+  siteOrigin?: string
+  siteOriginSource?: SiteOriginSource
+  settings: RuntimeSettings
+}
+
+export class InvalidInstanceSettingError extends Error {
+  constructor(
+    readonly field: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'InvalidInstanceSettingError'
+  }
+}
+
+export class SiteOriginFromEnvironmentError extends Error {
+  constructor() {
+    super('PUBLIC_APP_ORIGIN sets the site origin; remove it to change the origin here.')
+    this.name = 'SiteOriginFromEnvironmentError'
+  }
+}
+
+// The instance secret is read before the credentials secret derived from it exists.
+const NO_SEALER: SecretSealer = {
+  seal: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
+  open: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
+}
+
+/** Reads every setting in one D1 query, creating the instance secret the first time it is needed. */
+export async function resolveRuntime(
+  deps: { siteSettingsRepo: SiteSettingsRepo },
+  configured: ConfiguredRuntime,
+  requestOrigin: string | undefined,
+  now: number,
+): Promise<ResolvedRuntime> {
+  const rows = new Map(
+    (await deps.siteSettingsRepo.getMany(['instance_secret', 'trakt_app', ...PLAIN_RUNTIME_KEYS])).map((row) => [
+      row.key,
+      row,
+    ]),
+  )
+  const storedSecret = rows.get('instance_secret')
+  const instanceSecret =
+    configured.instanceSecret ??
+    (storedSecret
+      ? await decodeSiteSetting('instance_secret', storedSecret, NO_SEALER)
+      : await createSiteSettings(deps.siteSettingsRepo, NO_SEALER).getOrInsert(
+          'instance_secret',
+          generateInstanceSecret(),
+          now,
+        ))
+  validateInstanceSecret(instanceSecret)
+  const [authSecret, connectorCredentialsSecret, downloadResourceRefSecret] = await Promise.all([
+    derivedSecret(instanceSecret, 'better-auth'),
+    derivedSecret(instanceSecret, 'connector-credentials'),
+    derivedSecret(instanceSecret, 'download-resource-ref'),
+  ])
+  const sealer = createSecretSealer(() => connectorCredentialsSecret)
+  const plain: PlainRuntimeValues = {}
+  for (const key of PLAIN_RUNTIME_KEYS) {
+    const row = rows.get(key)
+    if (row) Object.assign(plain, { [key]: await decodeSiteSetting(key, row, sealer) })
+  }
+  const traktRow = rows.get('trakt_app')
+  const trakt = await readableTrakt(async () => (traktRow ? decodeSiteSetting('trakt_app', traktRow, sealer) : null))
+  return {
+    authSecret,
+    connectorCredentialsSecret,
+    downloadResourceRefSecret,
+    ...resolveSiteOrigin(configured.siteOrigin, plain.site_origin, requestOrigin),
+    settings: toSettings(plain, trakt),
+  }
+}
+
+/** The settings as stored now, for answering right after a change. */
+export async function readSettings(deps: { siteSettings: SiteSettings }) {
+  const [plain, trakt] = await Promise.all([
+    deps.siteSettings.getMany(PLAIN_RUNTIME_KEYS),
+    readableTrakt(() => deps.siteSettings.get('trakt_app')),
+  ])
+  return { siteOrigin: plain.site_origin, settings: toSettings(plain, trakt) }
+}
+
+function toSettings(stored: PlainRuntimeValues, trakt: TraktApp | null): RuntimeSettings {
+  return {
+    mailFrom: stored.mail_from ?? null,
+    trakt,
+    musicAutoTagging: stored.music_auto_tagging ?? false,
+    stremioLiveStreamLimit: stored.stremio_live_stream_limit ?? DEFAULT_STREMIO_LIVE_STREAM_LIMIT,
+    downloaderOrder: stored.downloader_order ?? [],
+    pauseLimitMinutes: stored.pause_limit_minutes ?? DEFAULT_PAUSE_LIMIT_MINUTES,
+  }
+}
+
+/**
+ * A Trakt app sealed under another instance secret (AIRKINO_SECRET changed, a restored D1)
+ * leaves Trakt unconfigured until it is saved again, rather than failing every request.
+ */
+async function readableTrakt(read: () => Promise<TraktApp | null>): Promise<TraktApp | null> {
+  try {
+    return await read()
+  } catch (error) {
+    if (!(error instanceof ConnectorCredentialsUnreadableError)) throw error
+    console.warn(JSON.stringify({ event: 'instance.trakt_secret.unreadable' }))
+    return null
+  }
+}
+
+function resolveSiteOrigin(
+  configured: string | undefined,
+  stored: string | undefined,
+  requestOrigin: string | undefined,
+): Pick<ResolvedRuntime, 'siteOrigin' | 'siteOriginSource'> {
+  if (configured) return { siteOrigin: configured, siteOriginSource: 'environment' }
+  if (stored) return { siteOrigin: stored, siteOriginSource: 'setting' }
+  const origin = requestOrigin ? usableOrigin(requestOrigin) : undefined
+  return origin ? { siteOrigin: origin, siteOriginSource: 'request' } : {}
+}
+
+/**
+ * Saves the origin an administrator is using as the site origin, when none is saved yet. Another
+ * request racing it may have saved its own first; the saved one is returned.
+ */
+export function adoptSiteOrigin(deps: { siteSettings: SiteSettings }, origin: string, now: number): Promise<string> {
+  return deps.siteSettings.getOrInsert('site_origin', origin, now)
+}
+
+/** A change from Admin › Instance; a field left out is kept, null clears it. */
+export interface InstanceSettingsChange {
+  siteOrigin?: string
+  mailFrom?: string | null
+  /** The Trakt app; a missing clientSecret keeps the saved one. */
+  trakt?: { clientId: string; clientSecret?: string } | null
+  musicAutoTagging?: boolean
+  stremioLiveStreamLimit?: number
+  /** Downloader ids, first choice first, for automatic downloads. */
+  downloaderOrder?: string[]
+  pauseLimitMinutes?: number
+}
+
+type SettingWrite = { [K in SiteSettingKey]: [key: K, value: SiteSettingValues[K]] }[SiteSettingKey]
+
+export async function updateInstanceSettings(
+  deps: { siteSettings: SiteSettings },
+  context: { siteOriginSource?: SiteOriginSource },
+  change: InstanceSettingsChange,
+  now: number,
+): Promise<void> {
+  const writes: SettingWrite[] = []
+  const clears: SiteSettingKey[] = []
+
+  if (change.siteOrigin !== undefined) {
+    if (context.siteOriginSource === 'environment') throw new SiteOriginFromEnvironmentError()
+    const origin = usableOrigin(change.siteOrigin)
+    if (!origin) {
+      throw new InvalidInstanceSettingError(
+        'siteOrigin',
+        'The site origin must be an HTTPS origin, such as https://airkino.example, with no path.',
+      )
+    }
+    writes.push(['site_origin', origin])
+  }
+  if (change.mailFrom !== undefined) {
+    const from = change.mailFrom?.trim()
+    if (!from) clears.push('mail_from')
+    else if (!EMAIL_ADDRESS.test(from)) {
+      throw new InvalidInstanceSettingError(
+        'mailFrom',
+        'The sender must be an email address, such as no-reply@airkino.example.',
+      )
+    } else writes.push(['mail_from', from])
+  }
+  if (change.trakt !== undefined) {
+    if (change.trakt === null) clears.push('trakt_app')
+    else {
+      const clientId = change.trakt.clientId.trim()
+      if (!clientId) throw new InvalidInstanceSettingError('trakt', 'The Trakt client ID is required.')
+      const clientSecret =
+        change.trakt.clientSecret?.trim() ||
+        (await readableTrakt(() => deps.siteSettings.get('trakt_app')))?.clientSecret
+      if (!clientSecret) throw new InvalidInstanceSettingError('trakt', 'The Trakt client secret is required.')
+      writes.push(['trakt_app', { clientId, clientSecret }])
+    }
+  }
+  if (change.musicAutoTagging !== undefined) writes.push(['music_auto_tagging', change.musicAutoTagging])
+  if (change.stremioLiveStreamLimit !== undefined) {
+    const limit = change.stremioLiveStreamLimit
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_STREMIO_LIVE_STREAM_LIMIT) {
+      throw new InvalidInstanceSettingError(
+        'stremioLiveStreamLimit',
+        `The Stremio stream limit must be a whole number from 1 to ${MAX_STREMIO_LIVE_STREAM_LIMIT}.`,
+      )
+    }
+    writes.push(['stremio_live_stream_limit', limit])
+  }
+  if (change.downloaderOrder !== undefined) {
+    const order = change.downloaderOrder
+    if (
+      order.length > MAX_DOWNLOADER_ORDER ||
+      new Set(order).size !== order.length ||
+      !order.every((id) => UUID.test(id))
+    ) {
+      throw new InvalidInstanceSettingError(
+        'downloaderOrder',
+        'The downloader order must list each downloader once, by its id.',
+      )
+    }
+    writes.push(['downloader_order', order])
+  }
+  if (change.pauseLimitMinutes !== undefined) {
+    const minutes = change.pauseLimitMinutes
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_PAUSE_LIMIT_MINUTES) {
+      throw new InvalidInstanceSettingError(
+        'pauseLimitMinutes',
+        `The pause limit must be a whole number of minutes from 1 to ${MAX_PAUSE_LIMIT_MINUTES}.`,
+      )
+    }
+    writes.push(['pause_limit_minutes', minutes])
+  }
+
+  // Everything is validated before anything is written.
+  for (const [key, value] of writes) await deps.siteSettings.set(key, value, now)
+  await deps.siteSettings.delete(clears, now)
+}
+
+const EMAIL_ADDRESS = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
+
+function usableOrigin(value: string): string | undefined {
+  try {
+    return parseSiteOrigin(value)
+  } catch {
+    return undefined
+  }
+}
+
+// Deriving is deterministic, so each secret is derived once per isolate.
+const derived = new Map<string, Promise<string>>()
+
+function derivedSecret(instanceSecret: string, purpose: DerivedSecretPurpose): Promise<string> {
+  const key = `${purpose}\u0000${instanceSecret}`
+  let value = derived.get(key)
+  if (!value) {
+    value = deriveSecret(instanceSecret, purpose)
+    derived.set(key, value)
+  }
+  return value
+}

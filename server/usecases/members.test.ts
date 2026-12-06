@@ -1,21 +1,16 @@
-import { NO_WEEKLY_QUOTAS } from '@shared/types'
-import { describe, expect, it, vi } from 'vitest'
-import type { Deps } from './deps'
+import { ResourceNotFoundError } from '@server/kernel/errors'
 import {
-  getMember,
-  listMembers,
+  createMemoryUserSettings,
+  type MemberRecord,
   MemberSelfChangeError,
   purgeRemovedMembers,
   removeMember,
-  updateMember,
-} from './members'
-import type { MemberRecord, RequestPolicy } from './ports'
-import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
-
-/** Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010). */
-const PRO_LICENCE = {
-  instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
-}
+} from '@server/modules/identity'
+import { NO_WEEKLY_QUOTAS } from '@shared/types'
+import { describe, expect, it, vi } from 'vitest'
+import type { Deps } from './deps'
+import { getMember, listMembers, updateMember } from './members'
+import { proSiteSettings } from './testing/site-settings'
 
 const now = Date.UTC(2026, 11, 15, 12)
 const DAY = 24 * 60 * 60 * 1000
@@ -32,16 +27,25 @@ function member(id: string, role: 'admin' | 'user' = 'user'): MemberRecord {
   }
 }
 
-function createDeps() {
+async function createDeps() {
   const members = new Map([
     ['admin', member('admin', 'admin')],
     ['mama', member('mama')],
   ])
-  const policies = new Map<string, RequestPolicy>([
-    ['mama', { autoApprove: true, weeklyQuotas: { ...NO_WEEKLY_QUOTAS, movie: 3 } }],
-    // A former member's leftover policy is ignored for an administrator.
-    ['admin', { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS, movie: 1 } }],
-  ])
+  const userSettings = createMemoryUserSettings()
+  await userSettings.set(
+    'mama',
+    'request_policy',
+    { autoApprove: true, weeklyQuotas: { ...NO_WEEKLY_QUOTAS, movie: 3 } },
+    now,
+  )
+  // A former member's leftover policy is ignored for an administrator.
+  await userSettings.set(
+    'admin',
+    'request_policy',
+    { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS, movie: 1 } },
+    now,
+  )
   const membersRepo = {
     list: vi.fn(async () => [...members.values()]),
     get: vi.fn(async (id: string) => members.get(id) ?? null),
@@ -54,15 +58,6 @@ function createDeps() {
     purgeRemoved: vi.fn(async () => 2),
     listDevices: vi.fn(async () => [{ kind: 'app' as const, client: 'Infuse', device: 'iPad', lastSeenAt: now - DAY }]),
     countPlayedSince: vi.fn(async () => 14),
-  }
-  const requestPoliciesRepo = {
-    list: vi.fn(async () => policies),
-    get: vi.fn(async (id: string) => policies.get(id) ?? { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS } }),
-    update: vi.fn(async (id: string, patch: Partial<RequestPolicy>) => {
-      const next = { ...(policies.get(id) ?? { autoApprove: false, weeklyQuotas: NO_WEEKLY_QUOTAS }), ...patch }
-      policies.set(id, next)
-      return next
-    }),
   }
   const requestsRepo = {
     countMadeSinceByUser: vi.fn(async () => new Map([['mama', 6]])),
@@ -95,13 +90,19 @@ function createDeps() {
         : [],
     ),
   }
-  const deps = { membersRepo, requestPoliciesRepo, requestsRepo, playStateRepo, ...PRO_LICENCE } as unknown as Deps
-  return { deps, membersRepo, requestPoliciesRepo, requestsRepo, policies }
+  const deps = {
+    membersRepo,
+    userSettings,
+    requestsRepo,
+    playStateRepo,
+    siteSettings: proSiteSettings(),
+  } as unknown as Deps
+  return { deps, membersRepo, userSettings, requestsRepo }
 }
 
 describe('members', () => {
   it('lists members with their policy, the poster of what they watch and their requests this month [spec: users/list]', async () => {
-    const { deps, requestsRepo } = createDeps()
+    const { deps, requestsRepo } = await createDeps()
     const members = await listMembers(deps, now)
     expect(requestsRepo.countMadeSinceByUser).toHaveBeenCalledWith(Date.UTC(2026, 11, 1))
     expect(members).toEqual([
@@ -125,7 +126,7 @@ describe('members', () => {
   })
 
   it('details a member with this month, recent requests and devices', async () => {
-    const { deps } = createDeps()
+    const { deps } = await createDeps()
     await expect(getMember(deps, 'mama', now)).resolves.toMatchObject({
       monthRequests: 1,
       monthWatched: 14,
@@ -136,20 +137,19 @@ describe('members', () => {
   })
 
   it('changes approval and quotas, keeping the quotas not named [spec: users/auto-approve]', async () => {
-    const { deps, requestPoliciesRepo } = createDeps()
+    const { deps, userSettings } = await createDeps()
     await updateMember(deps, 'admin', 'mama', { autoApprove: false, weeklyQuotas: { music: 2 } }, now)
-    expect(requestPoliciesRepo.update).toHaveBeenCalledWith(
-      'mama',
-      { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS, movie: 3, music: 2 } },
-      now,
-    )
+    expect(await userSettings.get('mama', 'request_policy')).toEqual({
+      autoApprove: false,
+      weeklyQuotas: { ...NO_WEEKLY_QUOTAS, movie: 3, music: 2 },
+    })
     await expect(updateMember(deps, 'admin', 'nobody', { autoApprove: true }, now)).rejects.toBeInstanceOf(
       ResourceNotFoundError,
     )
   })
 
   it('changes a role, but never the actor’s own [spec: users/role]', async () => {
-    const { deps, membersRepo } = createDeps()
+    const { deps, membersRepo } = await createDeps()
     await expect(updateMember(deps, 'admin', 'mama', { role: 'admin' }, now)).resolves.toMatchObject({
       role: 'admin',
       autoApprove: true,
@@ -164,7 +164,7 @@ describe('members', () => {
   })
 
   it('removes a member but not oneself or an administrator, and purges after 30 days [spec: users/remove]', async () => {
-    const { deps, membersRepo } = createDeps()
+    const { deps, membersRepo } = await createDeps()
     await expect(removeMember(deps, 'admin', 'admin', now)).rejects.toBeInstanceOf(MemberSelfChangeError)
     await updateMember(deps, 'admin', 'mama', { role: 'admin' }, now)
     await expect(removeMember(deps, 'other-admin', 'mama', now)).rejects.toBeInstanceOf(MemberSelfChangeError)
@@ -175,17 +175,5 @@ describe('members', () => {
 
     await expect(purgeRemovedMembers(deps, now)).resolves.toBe(2)
     expect(membersRepo.purgeRemoved).toHaveBeenCalledWith(now - 30 * DAY)
-  })
-
-  it('needs its repositories', async () => {
-    const { deps } = createDeps()
-    const bare = { ...deps, membersRepo: undefined } as Deps
-    await expect(listMembers(bare, now)).rejects.toBeInstanceOf(ResourceUnavailableError)
-    await expect(purgeRemovedMembers(bare, now)).resolves.toBe(0)
-    const noPolicies = { ...deps, requestPoliciesRepo: undefined } as Deps
-    await expect(updateMember(noPolicies, 'admin', 'mama', { autoApprove: true }, now)).rejects.toBeInstanceOf(
-      ResourceUnavailableError,
-    )
-    await expect(listMembers(noPolicies, now)).resolves.toHaveLength(2)
   })
 })

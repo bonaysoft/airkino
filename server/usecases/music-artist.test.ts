@@ -1,8 +1,9 @@
+import { MetadataBusyError } from '@server/kernel/errors'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { essentialAlbums, getMusicArtistPage } from './music-artist'
 import { MusicProviderError } from './ports'
-import { MetadataBusyError } from './resource-errors'
 
 const requested = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const canonical = 'a74b1b7f-71a5-4011-9441-d0b5e4122712'
@@ -28,11 +29,10 @@ function fixture(providers: string[], proxy = true) {
           : { options: { connection: 'direct' }, credentials: {} },
     },
     metadataCloud: { providers: async () => providers, baseUrl: (id: string) => `https://airmeta.test/v1/${id}` },
-    metadataSettingsRepo: {
-      getMemberLanguage: async () => 'zh-CN',
-      getPreferences: async () => null,
-      listAddons: async () => [],
-    },
+    metadataSettingsRepo: { listAddons: async () => [] },
+    siteSettings: createMemorySiteSettings(),
+    // Every member reads in Chinese.
+    userSettings: { get: async () => 'zh-CN' },
     artistAlbums: { read: discography },
     musicDetail: { artist, similar, topTracks },
     musicProvider: { artist: legacy },

@@ -1,12 +1,12 @@
 import { Scalar } from '@scalar/hono-api-reference'
 import { readResourceConfig } from '@server/config'
+import { problem } from '@server/kernel/http'
 import { resolveSourceTarget } from '@server/usecases/media-sources'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { catalogPage } from './catalog-representations'
 import { type AppEnv, readerOf } from './context'
 import { openapiDocument } from './openapi'
-import { problem } from './protocol'
 
 export function registerPublicContractRoutes(routes: Hono<AppEnv>) {
   routes.get('/openapi.json', (c) => c.json(openapiDocument(readResourceConfig(c.env))))

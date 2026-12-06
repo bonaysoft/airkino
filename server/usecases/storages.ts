@@ -1,5 +1,6 @@
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { generateUuidV7 } from '@server/domain/uuidv7'
+import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import type {
   StorageChoice,
   StorageCredentialsInput,
@@ -12,7 +13,6 @@ import type {
 import type { Deps } from './deps'
 import { assertWithinLimit } from './editions'
 import { StaleWriteError, type StorageConfig, type StorageRecord } from './ports'
-import { ResourceNotFoundError, ResourceUnavailableError } from './resource-errors'
 import { createZpanSession, redeemZpanGrant, ZpanAuthorizationError } from './zpan-authorization'
 
 const DEFAULT_ENDPOINTS: Partial<Record<StorageKind, string>> = {

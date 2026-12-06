@@ -1,4 +1,5 @@
 import type { Env } from '@server/env'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -60,7 +61,7 @@ function fixture(input: { downloaders: DownloaderRecord[]; online: string[]; dow
         return next
       },
     },
-    instanceRegistrationsRepo: { get: async () => null },
+    siteSettings: createMemorySiteSettings(),
     downloadReconciliationQueue: { enqueue },
   } as unknown as Deps
   return { deps, rows, assignTask, enqueue }

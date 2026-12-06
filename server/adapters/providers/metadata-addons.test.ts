@@ -1,4 +1,4 @@
-import { ResourceUpstreamError } from '@server/usecases/resource-errors'
+import { ResourceUpstreamError } from '@server/kernel/errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { metadataAddonsProvider, pickFanartLogo } from './metadata-addons'
 

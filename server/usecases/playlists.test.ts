@@ -1,3 +1,4 @@
+import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { PlaylistTitle } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
@@ -11,7 +12,6 @@ import {
   removePlaylistEntry,
 } from './playlists'
 import type { CatalogEntry, PlaylistEntryRecord, PlaylistRecord } from './ports'
-import { ResourceConflictError, ResourceNotFoundError } from './resource-errors'
 
 const TICKS_PER_MINUTE = 60 * 10_000_000
 

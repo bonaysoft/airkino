@@ -1,4 +1,7 @@
 import { encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { ResourceConflictError, ResourceUnavailableError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -9,7 +12,6 @@ import {
   storedFilePlayback,
 } from './media-server'
 import type { MediaFileRecord, MediaServerCatalog, StorageGateway, StorageRecord } from './ports'
-import { ResourceConflictError, ResourceUnavailableError } from './resource-errors'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
@@ -71,6 +73,8 @@ async function depsWith(input: { gateway?: Partial<StorageGateway>; uncatalogued
     ...input.gateway,
   }
   const deps = {
+    siteSettings: createMemorySiteSettings(),
+    userSettings: createMemoryUserSettings(),
     storagesRepo: { getEnabled: async (id: string) => (id === storage.id ? storage : null) },
     storageGateways: { s3: gateway },
     mediaSourcesRepo: { findEnabled: async () => null },

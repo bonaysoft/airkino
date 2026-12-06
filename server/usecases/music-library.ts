@@ -1,3 +1,4 @@
+import { ResourceUpstreamError } from '@server/kernel/errors'
 import type {
   MusicAlbumDetails,
   MusicCollectionDetails,
@@ -10,7 +11,6 @@ import { readMusicAlbum } from './music-detail'
 import { albumCoverRetryAt, completeAlbumCover } from './music-files'
 import { getMusicCollectionWithRequests } from './playlist-requests'
 import type { MusicTrackInput } from './ports'
-import { ResourceUpstreamError } from './resource-errors'
 
 /** The member's playlists or saved albums; a saved MusicBrainz album shows Deezer's cover when it has one. */
 export async function listMusicCollections(

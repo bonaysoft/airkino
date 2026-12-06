@@ -1,4 +1,5 @@
 import { patchStringMap } from '@server/domain/connection-patch'
+import { ResourceUnavailableError } from '@server/kernel/errors'
 import {
   type AppRuntimeConfig,
   type ConnectionPatch,
@@ -21,7 +22,6 @@ import {
   type SourceTarget,
   StaleWriteError,
 } from './ports'
-import { ResourceUnavailableError } from './resource-errors'
 
 export const TMDB_DIRECT_API_BASE = 'https://api.themoviedb.org/3'
 export const MUSICBRAINZ_DIRECT_API_BASE = 'https://musicbrainz.org/ws/2'
@@ -151,13 +151,13 @@ export async function resolveMusicLanguage(deps: Deps, userId?: string): Promise
   return language === 'original' ? DEFAULT_METADATA_LANGUAGE : language
 }
 
-async function readMemberLanguage(deps: Deps, userId: string): Promise<string | null> {
-  return (await deps.metadataSettingsRepo?.getMemberLanguage(userId)) ?? null
+function readMemberLanguage(deps: Deps, userId: string): Promise<string | null> {
+  return deps.userSettings.get(userId, 'metadata_language')
 }
 
-/** The instance's metadata preferences; null when this deployment keeps none (tests, older stores). */
-async function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences | null> {
-  return (await deps.metadataSettingsRepo?.getPreferences()) ?? null
+/** The instance's metadata preferences; null until an administrator saves them. */
+function readMetadataPreferences(deps: Deps): Promise<MetadataPreferences | null> {
+  return deps.siteSettings.get('metadata_preferences')
 }
 
 export async function resolveMusicTargets(deps: Deps, options?: MetadataReadOptions): Promise<MusicSourceTargets> {

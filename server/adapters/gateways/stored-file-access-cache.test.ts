@@ -1,6 +1,6 @@
+import { createSecretSealer } from '@server/modules/platform'
 import type { StoredFileAccess } from '@server/usecases/ports'
 import { describe, expect, it } from 'vitest'
-import { createSecretSealer } from './secret-sealer'
 import { createStoredFileAccessCache } from './stored-file-access-cache'
 
 const sealer = createSecretSealer(() => '0123456789abcdef0123456789abcdef')

@@ -1,7 +1,7 @@
+import { MetadataBusyError } from '@server/kernel/errors'
 import type { Deps } from './deps'
-import { MetadataBusyError } from './resource-errors'
 
-type CooldownDeps = Pick<Deps, 'instanceSettingsRepo'>
+type CooldownDeps = Pick<Deps, 'siteSettings'>
 
 /**
  * Remembers instance-wide that AirMeta is busy for `retryAfterSeconds`, so background work that
@@ -9,14 +9,13 @@ type CooldownDeps = Pick<Deps, 'instanceSettingsRepo'>
  */
 export async function holdMetadataCooldown(deps: CooldownDeps, retryAfterSeconds: number, now: number) {
   const until = now + retryAfterSeconds * 1000
-  await deps.instanceSettingsRepo.extendMetadataCooldown(until, now)
+  await deps.siteSettings.raise('metadata_busy_until', until, now)
 }
 
 /** When AirMeta's cooldown ends (epoch ms), or null when it is not cooling down. */
 export async function metadataCooldownUntil(deps: CooldownDeps, now: number): Promise<number | null> {
-  const { metadata_busy_until: stored } = await deps.instanceSettingsRepo.getMany(['metadata_busy_until'])
-  const until = Number(stored)
-  return Number.isFinite(until) && until > now ? until : null
+  const until = await deps.siteSettings.get('metadata_busy_until')
+  return until !== null && until > now ? until : null
 }
 
 /** Holds the cooldown when `error` is AirMeta saying it is busy; tells whether it was. */
