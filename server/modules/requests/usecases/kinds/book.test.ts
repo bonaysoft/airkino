@@ -1,14 +1,16 @@
 import { bookKey, createMemoryLibraryCatalog } from '@server/modules/library'
+import type { Deps } from '@server/usecases/deps'
+import type { RequestRecord } from '@server/usecases/ports'
+import { testMediaKinds } from '@server/usecases/testing/media-kinds'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { describe, expect, it, vi } from 'vitest'
-import type { Deps } from '../deps'
-import type { RequestRecord } from '../ports'
-import { bookKind } from './book'
 import type { FulfilmentRun } from './kind'
+
+const book = testMediaKinds.book
 
 const DUNE = 'openlibrary:work:OL893415W'
 
-vi.mock('../books', () => ({
+vi.mock('@server/usecases/books', () => ({
   getBook: vi.fn(async () => ({
     title: 'Dune',
     authors: ['Frank Herbert'],
@@ -23,7 +25,7 @@ describe('book requests [spec: books/get-whole]', () => {
   it('asks for a book whole by its ebook item, and an audiobook by its own, read once', async () => {
     const libraryCatalog = createMemoryLibraryCatalog()
     const deps = { libraryCatalog } as unknown as Deps
-    const whole = await bookKind.describeRequested(deps, { mediaKey: DUNE })
+    const whole = await book.request.describeRequested(deps, { mediaKey: DUNE })
     expect((await libraryCatalog.views([whole])).get(whole)).toMatchObject({
       type: 'Book',
       mediaKey: DUNE,
@@ -32,10 +34,12 @@ describe('book requests [spec: books/get-whole]', () => {
       imageUrl: 'https://covers.test/dune.jpg',
       creators: ['Frank Herbert'],
     })
-    expect(await bookKind.describeRequested(deps, { mediaKey: DUNE })).toBe(whole)
-    const audiobook = await bookKind.describeRequested(deps, { mediaKey: DUNE, bookFormat: 'audiobook' })
+    expect(await book.request.describeRequested(deps, { mediaKey: DUNE })).toBe(whole)
+    const audiobook = await book.request.describeRequested(deps, { mediaKey: DUNE, bookFormat: 'audiobook' })
     expect((await libraryCatalog.views([audiobook])).get(audiobook)?.type).toBe('AudioBook')
-    await expect(bookKind.describeRequested(deps, { mediaKey: 'tmdb:movie:1' })).rejects.toThrow('cannot be requested')
+    await expect(book.request.describeRequested(deps, { mediaKey: 'tmdb:movie:1' })).rejects.toThrow(
+      'cannot be requested',
+    )
   })
 
   it('looks again later for the format a completed book lacks while no release has it', async () => {
@@ -54,7 +58,7 @@ describe('book requests [spec: books/get-whole]', () => {
       search,
       note,
     } as unknown as FulfilmentRun
-    expect(await bookKind.followUp(run)).toEqual({ kind: 'skipped' })
+    expect(await book.request.followUp(run)).toEqual({ kind: 'skipped' })
     expect(search).toHaveBeenCalledWith(expect.objectContaining({ target: { kind: 'book', bookFormat: 'audiobook' } }))
     expect(note).toHaveBeenCalledWith(expect.objectContaining({ nextSearchAt: now + 1000 }))
   })

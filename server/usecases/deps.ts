@@ -4,6 +4,7 @@ import type { Library } from '@server/modules/library'
 import type { Metadata } from '@server/modules/metadata'
 import type { Notifications } from '@server/modules/notifications'
 import type { Platform } from '@server/modules/platform'
+import type { MediaKinds } from '@server/modules/requests'
 import type { Storage } from '@server/modules/storage'
 import type { Subscriptions } from '@server/modules/subscriptions'
 import type { SubtitleSourceId } from '@shared/types'
@@ -42,6 +43,8 @@ export interface Deps
   downloadSourceContent: DownloadSourceContentGateway
   defer?: (work: () => Promise<void>) => void
   requestsRepo: RequestsRepo
+  /** Each media kind's library, acquisition and requests faces (ADR 0024, decision 9). */
+  mediaKinds: MediaKinds
   downloadReconciliationQueue?: DownloadReconciliationQueue
   /** cloud licensing: every instance registers with the built-in cloud (ADR 0012). */
   licensing: Licensing

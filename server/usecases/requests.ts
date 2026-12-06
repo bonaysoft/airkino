@@ -9,6 +9,7 @@ import {
   RequestQuotaExceededError,
   RequestSeasonMismatchError,
   RequestStateConflictError,
+  requestedItem,
   requestKindOf,
 } from '@server/modules/requests'
 import { bookAuthorIdFromKey } from '@shared/book-address'
@@ -23,7 +24,6 @@ import {
   type RequestStatus,
 } from '@shared/types'
 import type { Deps } from './deps'
-import { requestedItem } from './media-kinds'
 import { notifyRequest } from './notifications'
 import type { RequestListGroup, RequestRecord } from './ports'
 
@@ -69,7 +69,7 @@ export async function createRequest(
   input: CreateRequestInput,
 ): Promise<RequestRecord> {
   requestKind(input.mediaKey)
-  const named = requestedItem(input)
+  const named = requestedItem(deps.mediaKinds.request, input)
   if (!named) throw new RequestItemInvalidError('This item cannot be requested.')
   const kind = requestKindOf(named.key.type)
   if (!kind) throw new RequestItemInvalidError('This item cannot be requested.')

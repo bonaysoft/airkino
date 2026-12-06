@@ -22,6 +22,8 @@ import type {
 export { type NewDownloadInput, newDownloadRecord } from './domain/download'
 export * from './ports'
 export { meterHostedTraffic } from './usecases/hosted-usage'
+export * from './usecases/kinds'
+export type { VideoSearchPlan, VideoWanted } from './usecases/video-release-search'
 
 /** What the acquisition module gives the rest of the server. */
 export interface Acquisition {

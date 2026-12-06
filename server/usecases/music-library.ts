@@ -4,7 +4,6 @@
 
 import type { MusicCollectionDetails, MusicCollectionSummary, MusicFavoriteTrackInput } from '@shared/types'
 import type { Deps } from './deps'
-import { musicKind } from './media-kinds'
 import { listSongLists, readLikedSongs, readSongList, songInput } from './song-lists'
 
 /** The member's playlists: the ones they sync and their liked songs. */
@@ -82,5 +81,5 @@ export async function songItem(
     ])
     return itemId as string
   }
-  return musicKind.itemOf(deps, track.mediaKey)
+  return deps.mediaKinds.music.library.itemOf(deps, track.mediaKey)
 }

@@ -17,6 +17,7 @@ import {
   setPlayerPreferences,
 } from './playback'
 import type { MediaSegment, PlayCatalogEpisode, PlayCatalogItem, PlayStateRecord, SubtitleRecord } from './ports'
+import { testMediaKinds } from './testing/media-kinds'
 
 // Reaching a storage is the api suite's job; here a subtitle's storage access is given.
 const storedFilePlayback = vi.hoisted(() => vi.fn())
@@ -77,7 +78,7 @@ function fakeDeps(options: {
       }),
     },
   }
-  return { deps: deps as never as Deps, states, ports: deps }
+  return { deps: { ...deps, mediaKinds: testMediaKinds } as never as Deps, states, ports: deps }
 }
 
 describe('web playback', () => {

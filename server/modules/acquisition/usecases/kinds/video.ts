@@ -1,0 +1,68 @@
+// Films and series fetched: a download is laid out as its film or its series, and the indexers
+// are searched for the title in English first.
+
+import type { LibraryKind } from '@server/modules/library'
+import { resolveSourceTarget } from '@server/modules/metadata'
+import { parseTmdbMediaKey } from '@shared/media-key'
+import { type VideoSearchPlan, type VideoWanted, videoSearchPlan } from '../video-release-search'
+import type { AcquisitionKind, AcquisitionKindDeps, TitleCardRead } from './kind'
+
+/** The video kind's acquisition face, with the release search the Stremio addon shares. */
+export interface VideoAcquisitionKind extends AcquisitionKind {
+  /** The search for a film, a season or one episode; see `videoSearchPlan`. */
+  releasePlan(
+    deps: AcquisitionKindDeps,
+    title: { kind: 'movie' | 'tv'; tmdbId: number; imdbId?: string | null },
+    wanted?: VideoWanted,
+  ): Promise<VideoSearchPlan>
+}
+
+export function createVideoAcquisitionKind(library: LibraryKind, titleCard: TitleCardRead): VideoAcquisitionKind {
+  return {
+    id: 'video',
+
+    async archiveSubject(deps, download) {
+      if (!library.owns({ mediaKey: download.resourceKey, category: download.spec.category ?? null })) return null
+      const media = parseTmdbMediaKey(download.resourceKey)
+      if (!media) return null
+      const releaseTitle = download.spec.title ?? null
+      const named = await resolveSourceTarget(deps, 'tmdb')
+        .then((source) => deps.mediaProvider.details(source, media.kind, media.tmdbId, 'US'))
+        .then(
+          (details) => ({ title: details.englishTitle || details.title, year: Number(details.releaseYear) || null }),
+          () => ({ title: releaseTitle || download.id, year: null }),
+        )
+      return media.kind === 'movie'
+        ? { kind: 'movie', tmdbId: media.tmdbId, ...named }
+        : { kind: 'series', tmdbId: media.tmdbId, releaseTitle, ...named }
+    },
+
+    async searchPlan(deps, work, wanted) {
+      const tmdb = parseTmdbMediaKey(work.mediaKey)
+      if (!tmdb) throw new Error('Not a film or series key.')
+      const plan = await this.releasePlan(
+        deps,
+        { kind: tmdb.kind, tmdbId: tmdb.tmdbId },
+        tmdb.kind === 'tv'
+          ? {
+              seasonNumber: work.seasonNumber ?? 1,
+              episodeNumber: wanted.episode?.number ?? null,
+              episodeCount: wanted.episode?.episodeCount ?? null,
+            }
+          : {},
+      )
+      const { summary } = plan
+      return {
+        display: { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl },
+        mediaKind: 'video',
+        target: plan.target,
+        inputs: plan.inputs,
+        unreleased: Boolean(summary.releaseYear && Number(summary.releaseYear) > new Date().getUTCFullYear()),
+      }
+    },
+
+    releasePlan(deps, title, wanted) {
+      return videoSearchPlan(deps, titleCard, title, wanted)
+    },
+  }
+}

@@ -3,6 +3,7 @@ import {
   type BookListItem,
   BookProviderError,
   type ComposedBookResponses,
+  type Metadata,
   type MetadataReadOptions,
   resolveSourceTarget,
 } from '@server/modules/metadata'
@@ -10,6 +11,9 @@ import { buildMediaKey, parseMediaKey } from '@shared/media-key'
 import type { BookDetails, BookDiscoveryInput, BookSearchItem, ResourcePage } from '@shared/types'
 import type { Deps } from './deps'
 import type { DoubanBookList } from './ports'
+
+/** What reading a book's details needs: the metadata sources and the settings that choose them. */
+type BookReadDeps = Pick<Deps, 'siteSettings' | 'userSettings'> & Metadata
 
 export function doubanCoverPath(url: string | null): string | null {
   return url ? `/api/book-covers/douban?url=${encodeURIComponent(url)}` : null
@@ -24,7 +28,7 @@ export async function readDoubanCover(deps: Deps, url: string): Promise<Response
 }
 
 export async function readComposedBook<K extends keyof ComposedBookResponses>(
-  deps: Deps,
+  deps: BookReadDeps,
   path: string,
   params: URLSearchParams,
   kind: K,
@@ -132,7 +136,7 @@ export function discoverBooks(deps: Deps, input: BookDiscoveryInput) {
 }
 
 export async function getBook(
-  deps: Deps,
+  deps: BookReadDeps,
   mediaKey: string,
   language?: string,
   evenIfOff = false,

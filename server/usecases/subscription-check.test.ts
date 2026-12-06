@@ -9,7 +9,7 @@ import {
   seriesKey,
 } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import { createMemoryRequestsRepo } from '@server/modules/requests'
+import { createMemoryRequestsRepo, requestedItem } from '@server/modules/requests'
 import {
   createMemorySubscriptionsRepo,
   type SubscriptionRecord,
@@ -18,9 +18,10 @@ import {
 import type { BookSearchItem, MediaSeasonSummary } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { requestedItem } from './media-kinds'
 import { checkSubscription, checkSubscriptions, RETRY_MS, subjectTitle } from './subscription-check'
 import { CONTINUE_MS, SUBSCRIPTION_CHECK_MS } from './subscription-sources'
+import { testMediaKinds } from './testing/media-kinds'
+import { plainlyRequested } from './testing/requested-items'
 
 const notify = vi.hoisted(() => vi.fn(async () => {}))
 const notifyRequest = vi.hoisted(() => vi.fn(async () => {}))
@@ -33,12 +34,6 @@ vi.mock('@server/modules/metadata', async (original) => ({
   ...(await original<typeof import('@server/modules/metadata')>()),
   resolveMusicTargets: vi.fn(async () => ({})),
 }))
-// The item a request asks for is recorded without reading its details.
-vi.mock('./media-kinds', async (original) => {
-  const real = await original<typeof import('./media-kinds')>()
-  const { describedPlainly } = await import('./testing/requested-items')
-  return { ...real, requestedItem: describedPlainly(real.requestedItem) }
-})
 const authorWorks = vi.hoisted(() => ({ value: null as BookSearchItem[] | null }))
 vi.mock('./author-follows', async (original) => ({
   ...(await original<typeof import('./author-follows')>()),
@@ -123,7 +118,7 @@ function memoryRequests() {
       createdAt: number
       status?: 'pending' | 'approved'
     }) {
-      const named = requestedItem({ mediaKey: input.mediaKey })
+      const named = requestedItem(testMediaKinds.request, { mediaKey: input.mediaKey })
       if (!named) throw new Error(`${input.mediaKey} cannot be requested`)
       const itemId = await catalog.put(named.key, { title: input.title })
       return repo.create({
@@ -165,6 +160,8 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
     },
     siteSettings: createMemorySiteSettings(),
     musicProvider: { artist },
+    // The item a request asks for is recorded without reading its details.
+    mediaKinds: plainlyRequested(),
   } as unknown as Deps
   /** A follow begun at FOLLOWED and due then, its subject described in the catalog. */
   const follow = async (

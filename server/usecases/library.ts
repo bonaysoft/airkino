@@ -4,7 +4,7 @@
 
 import { type LibraryResourceIdentity, toLibraryResource } from '@server/domain/library-resource'
 import { planMarkPlayed } from '@server/domain/play-state'
-import type { MarkedWork, MarkedWorkType } from '@server/modules/library'
+import { type ItemOfOptions, kindOfItem, type MarkedWork, type MarkedWorkType } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
@@ -25,7 +25,6 @@ import type { Deps } from './deps'
 import { mediaCard } from './item-cards'
 import { refreshTitleSoon } from './item-refresh'
 import { imageUrl } from './library-titles'
-import { type ItemOfOptions, MEDIA_KINDS } from './media-kinds'
 
 /** A member's marks on one work. */
 export interface LibraryState {
@@ -239,8 +238,8 @@ async function markPlayed(
 }
 
 /** The kind a work's media key belongs to. */
-function kindOf(mediaKey: string) {
-  const kind = MEDIA_KINDS.find((candidate) => candidate.itemKey(mediaKey) !== null)
+function kindOf(deps: Deps, mediaKey: string) {
+  const kind = kindOfItem(deps.mediaKinds.library, mediaKey)
   if (!kind) throw new Error(`No media kind marks ${mediaKey}`)
   return kind
 }
@@ -251,7 +250,7 @@ function workItem(deps: Deps, resource: LibraryResourceIdentity, options: MarkOp
   const card = preview
     ? { title: preview.title, details: preview.coverUrl ? { posterPath: preview.coverUrl } : {} }
     : undefined
-  return kindOf(resource.mediaKey).itemOf(deps, resource.mediaKey, { card, read: options.read })
+  return kindOf(deps, resource.mediaKey).itemOf(deps, resource.mediaKey, { card, read: options.read })
 }
 
 /** A MusicBrainz song: saving it likes it, an entry of the member's liked songs. */
@@ -274,7 +273,7 @@ async function likeSong(
 
 /** The work's item when the catalog knows it. */
 function findWorkItem(deps: Deps, resource: LibraryResourceIdentity): Promise<string | null> {
-  const key = kindOf(resource.mediaKey).itemKey(resource.mediaKey)
+  const key = kindOf(deps, resource.mediaKey).itemKey(resource.mediaKey)
   return key ? deps.libraryCatalog.find(key) : Promise.resolve(null)
 }
 

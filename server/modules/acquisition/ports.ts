@@ -170,6 +170,17 @@ export interface IndexerGateway {
   resolveDownloadSource(config: ConnectorConfig, uri: string): Promise<ResolvedDownloadSource | null>
 }
 
+/** What a search of the indexers in priority order found. */
+export interface FulfilmentSearchOutcome<T> {
+  /** The first acceptable choice, from the first indexer (by priority) that had one. */
+  choice: T | null
+  indexerId: string | null
+  /** Every release found across the indexers searched. */
+  releases: IndexerSearchItem[]
+  /** Whether at least one indexer answered. */
+  answered: boolean
+}
+
 export class IndexerNotConfiguredError extends Error {
   constructor() {
     super('No enabled indexers are configured.')

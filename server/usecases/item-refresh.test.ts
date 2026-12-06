@@ -1,11 +1,10 @@
-import { createMemoryLibraryCatalog, seriesKey } from '@server/modules/library'
+import { createMemoryLibraryCatalog, describeNewSeries, seriesKey } from '@server/modules/library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { followSeries } from './item-refresh'
-import { describeNewSeries } from './media-kinds/video'
 
-vi.mock('./media-kinds/video', async (original) => ({
-  ...(await original<typeof import('./media-kinds/video')>()),
+vi.mock('@server/modules/library', async (original) => ({
+  ...(await original<typeof import('@server/modules/library')>()),
   describeNewSeries: vi.fn(),
 }))
 

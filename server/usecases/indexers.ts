@@ -13,7 +13,13 @@ import type {
 } from '@shared/types'
 import type { Deps } from './deps'
 import { editionUsage } from './limit-usage'
-import { IndexerNotConfiguredError, type IndexerRecord, IndexerSearchError, type IndexerSearchInput } from './ports'
+import {
+  type FulfilmentSearchOutcome,
+  IndexerNotConfiguredError,
+  type IndexerRecord,
+  IndexerSearchError,
+  type IndexerSearchInput,
+} from './ports'
 
 export async function listIndexers(deps: Deps): Promise<IndexerSummary[]> {
   const records = await deps.indexersRepo.list()
@@ -203,16 +209,6 @@ export async function listIndexerActivity(deps: Deps, now: number): Promise<Inde
         : null,
     }
   })
-}
-
-export interface FulfilmentSearchOutcome<T> {
-  /** The first acceptable choice, from the first indexer (by priority) that had one. */
-  choice: T | null
-  indexerId: string | null
-  /** Every release found across the indexers searched. */
-  releases: IndexerSearchItem[]
-  /** Whether at least one indexer answered. */
-  answered: boolean
 }
 
 /**

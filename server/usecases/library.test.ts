@@ -12,8 +12,8 @@ import {
   saveLibraryState,
   setWatchedState,
 } from './library'
-import { bookKind, musicKind } from './media-kinds'
 import { memoryItemCards } from './testing/item-cards'
+import { testMediaKinds } from './testing/media-kinds'
 
 const ALBUM = 'musicbrainz:release-group:89ad4ac3-39f7-470e-963a-56509c546377'
 const BOOK = 'isbn:book:9780140328721'
@@ -47,6 +47,7 @@ describe('library pages', () => {
       memberStateRepo: memberState.repo,
       mediaSourcesRepo: { findEnabled },
       defer: () => {},
+      mediaKinds: testMediaKinds,
     } as unknown as Deps
 
     await expect(listLibrary(deps, 'member', { kind: 'book', page: 1, pageSize: 100 })).resolves.toMatchObject({
@@ -84,6 +85,7 @@ describe('library pages', () => {
       memberStateRepo: memberState.repo,
       itemCards: memoryItemCards([], { [BOOK]: { title: 'Matilda', year: 1988, details } }),
       bookLibraryRepo: { listFiles: vi.fn(async () => []) },
+      mediaKinds: testMediaKinds,
     } as unknown as Deps
     const card = {
       kind: 'book',
@@ -135,6 +137,7 @@ describe('library pages', () => {
       memberStateRepo: memberState.repo,
       mediaSourcesRepo: { findEnabled },
       mediaProvider: { summary, details },
+      mediaKinds: testMediaKinds,
     } as unknown as Deps
 
     const page = await listLibrary(deps, 'user-1', { kind: 'all', status: 'all', page: 1, pageSize: 50 })
@@ -176,7 +179,7 @@ describe('library resource state identity', () => {
 
     expect(state).toMatchObject({ mediaKey: BOOK, kind: 'book', tmdbId: null, savedAt: '2026-12-01T00:00:00.000Z' })
     expect(described.at(-1)?.items.at(-1)).toMatchObject({ card: { title: 'Matilda' } })
-    const itemId = catalogItemId(bookKind.itemKey(BOOK) as CatalogKey)
+    const itemId = catalogItemId(testMediaKinds.book.library.itemKey(BOOK) as CatalogKey)
     expect(memberState.marks.get('user-1')?.get(itemId)).toMatchObject({
       favoritedAt: Date.parse('2026-12-01T00:00:00.000Z'),
       playedAt: null,
@@ -220,6 +223,7 @@ describe('library resource state identity', () => {
         titleFacts: async () => ({ collectionId: null }),
         schedule: async () => ({ releases: [{ date: '1999-10-15', release: 'theatrical' }], episodes: [] }),
       },
+      mediaKinds: testMediaKinds,
     } as unknown as Deps
 
     await saveLibraryState(withSource, 'user-1', { kind: 'movie', mediaKey: 'tmdb:movie:550' })
@@ -239,7 +243,7 @@ describe('library resource state identity', () => {
   })
 
   it('unsaves an album by media key, and has nothing to remove for an album never marked', async () => {
-    const albumKey = musicKind.itemKey(ALBUM) as CatalogKey
+    const albumKey = testMediaKinds.music.library.itemKey(ALBUM) as CatalogKey
     const { deps, memberState } = markDeps([albumKey])
     memberState.mark('user-1', catalogItemId(albumKey), { favoritedAt: 1 })
 
@@ -270,6 +274,7 @@ function markDeps(known: CatalogKey[] = []) {
     libraryCatalog: catalog,
     memberStateRepo: memberState.repo,
     playStateRepo: memberState.playStates,
+    mediaKinds: testMediaKinds,
   } as unknown as Deps
   return { deps, memberState, described }
 }

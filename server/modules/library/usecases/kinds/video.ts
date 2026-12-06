@@ -1,27 +1,12 @@
-// Films and series: TMDB titles, filed as a Movie, or as an Episode under its Season under its
-// Series. A series file whose episode is unknown goes on its season, or on the series.
+// Films and series in the library: TMDB titles, filed as a Movie, or as an Episode under its
+// Season under its Series. A series file whose episode is unknown goes on its season, or on the
+// series.
 
 import type { MediaSchedule } from '@server/domain/calendar'
-import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode, readEpisode } from '@server/domain/media-file'
+import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode } from '@server/domain/media-file'
 import { rankScanCandidates } from '@server/domain/scan-match'
-import {
-  type CardDetails,
-  type CatalogCard,
-  type CatalogKey,
-  type CatalogNode,
-  type ExternalId,
-  episodeKey,
-  type FileMediaInfo,
-  type FilePlacement,
-  movieKey,
-  PROVIDERS,
-  seriesKey,
-} from '@server/modules/library'
 import { addonSources, noteMetadataBusy, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
-import { isPro } from '@server/modules/platform'
-import { RequestItemInvalidError } from '@server/modules/requests'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
-import { type FulfilmentRules, isUpgrade, type VideoTier } from '@shared/fulfilment-rules'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import {
   AIRING_SERIES_STATUSES,
@@ -29,13 +14,11 @@ import {
   type MediaSeasonDetails,
   type StorageScanFileMedia,
 } from '@shared/types'
-import type { Deps } from '../deps'
-import { videoSearchPlan } from '../video-release-search'
-import { ACTIVE_DOWNLOAD, fetchOnce } from './fetch'
-import type { FulfilmentOutcome, FulfilmentRun, MediaKind } from './kind'
+import { type CatalogKey, type ExternalId, episodeKey, movieKey, PROVIDERS, seriesKey } from '../../domain/item-keys'
+import type { CardDetails, CatalogCard, CatalogNode, FileMediaInfo, FilePlacement } from '../../ports'
+import type { LibraryKind, LibraryKindDeps } from './kind'
 
-/** How many newly aired episodes of one season start in one run. */
-const EPISODES_PER_RUN = 4
+type Deps = LibraryKindDeps
 
 /** A TMDB title and where in it a file sits. */
 interface TitlePlace {
@@ -45,28 +28,12 @@ interface TitlePlace {
   episodeNumber: number | null
 }
 
-export const videoKind: MediaKind = {
+export const videoLibraryKind: LibraryKind = {
   id: 'video',
 
   owns({ mediaKey, category }) {
     const type = parseAirkinoDownloadResourceType(category)
     return parseTmdbMediaKey(mediaKey) !== null && (type === 'movie' || type === 'tv' || type === null)
-  },
-
-  async archiveSubject(deps, download) {
-    if (!this.owns({ mediaKey: download.resourceKey, category: download.spec.category ?? null })) return null
-    const media = parseTmdbMediaKey(download.resourceKey)
-    if (!media) return null
-    const releaseTitle = download.spec.title ?? null
-    const named = await resolveSourceTarget(deps, 'tmdb')
-      .then((source) => deps.mediaProvider.details(source, media.kind, media.tmdbId, 'US'))
-      .then(
-        (details) => ({ title: details.englishTitle || details.title, year: Number(details.releaseYear) || null }),
-        () => ({ title: releaseTitle || download.id, year: null }),
-      )
-    return media.kind === 'movie'
-      ? { kind: 'movie', tmdbId: media.tmdbId, ...named }
-      : { kind: 'series', tmdbId: media.tmdbId, releaseTitle, ...named }
   },
 
   async locate(deps, source) {
@@ -98,30 +65,6 @@ export const videoKind: MediaKind = {
     })
     // The release title says the quality a file name often leaves out.
     return { ...title, mediaInfo: { quality: placement.quality } }
-  },
-
-  async searchPlan(deps, request, wanted) {
-    const tmdb = parseTmdbMediaKey(request.mediaKey)
-    if (!tmdb) throw new Error('Not a film or series key.')
-    const plan = await videoSearchPlan(
-      deps,
-      { kind: tmdb.kind, tmdbId: tmdb.tmdbId },
-      tmdb.kind === 'tv'
-        ? {
-            seasonNumber: request.seasonNumber ?? 1,
-            episodeNumber: wanted.episode?.number ?? null,
-            episodeCount: wanted.episode?.episodeCount ?? null,
-          }
-        : {},
-    )
-    const { summary } = plan
-    return {
-      display: { title: summary.title, year: summary.releaseYear, imageUrl: summary.posterUrl },
-      mediaKind: 'video',
-      target: plan.target,
-      inputs: plan.inputs,
-      unreleased: Boolean(summary.releaseYear && Number(summary.releaseYear) > new Date().getUTCFullYear()),
-    }
   },
 
   itemKey(mediaKey) {
@@ -163,80 +106,10 @@ export const videoKind: MediaKind = {
       await deps.libraryCatalog.refreshCard(key, card ?? {})
     }
   },
-  requestedItem({ mediaKey, seasonNumber, bookFormat }) {
-    const media = parseTmdbMediaKey(mediaKey)
-    if (!media) return null
-    if (bookFormat) throw new RequestItemInvalidError('Only a book takes a format.')
-    if (media.kind === 'movie') {
-      if (seasonNumber !== undefined) throw new RequestItemInvalidError('Only a series takes a season.')
-      return movieKey(media.tmdbId)
-    }
-    if (seasonNumber === undefined) throw new RequestItemInvalidError('A series is requested one season at a time.')
-    return seasonKey(media.tmdbId, seasonNumber)
-  },
-
-  async describeRequested(deps, { mediaKey, seasonNumber }) {
-    const media = parseTmdbMediaKey(mediaKey)
-    if (!media) throw new RequestItemInvalidError('This item cannot be requested.')
-    if (media.kind === 'movie' || seasonNumber === undefined) return this.itemOf(deps, mediaKey)
-    const source = await resolveSourceTarget(deps, 'tmdb')
-    return describeSeason(
-      deps,
-      media.tmdbId,
-      seasonNumber,
-      await deps.mediaProvider.season(source, media.tmdbId, seasonNumber),
-    )
-  },
-
-  alsoCompletedBy() {
-    return []
-  },
-
-  async requestPlans(deps, request) {
-    return [await this.searchPlan(deps, request, { bookFormat: 'ebook' })]
-  },
-
-  async fulfil(run) {
-    if (run.request.seasonNumber !== null) return fulfilSeason(this, run)
-    return fetchOnce(run, async () => [await this.searchPlan(run.deps, run.request, { bookFormat: 'ebook' })])
-  },
-
-  async followUp(run) {
-    const { request, rules, now } = run
-    // Upgrades run only on Pro, even when they were turned on before the licence ended.
-    if (!(await isPro(run.deps)) || (await this.followUpAt(run)) === null) {
-      await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
-      return { kind: 'skipped' }
-    }
-    const current = (request.release?.grade ?? null) as VideoTier | null
-    const plan = await this.searchPlan(run.deps, request, { bookFormat: 'ebook' })
-    const upgradeRules: FulfilmentRules = { ...rules, video: { ...rules.video, tiers: upgradeTiers(rules, current) } }
-    const found = await run.search(plan, upgradeRules)
-    if (!found.outcome.choice || !isUpgrade(rules.video, current, found.outcome.choice.grade)) {
-      await run.note({
-        fulfilment: null,
-        fulfilmentMessage: null,
-        lastSearchedAt: now,
-        nextSearchAt: now + run.interval,
-      })
-      return { kind: 'skipped' }
-    }
-    const download = await run.start(found, `${now}:upgrade`)
-    await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
-    return { kind: 'started', downloadIds: [download.id] }
-  },
-
-  async followUpAt({ request, rules, now, interval }) {
-    const current = (request.release?.grade ?? null) as VideoTier | null
-    return rules.video.upgrade && isUpgrade(rules.video, current, rules.video.upgradeCeiling) ? now + interval : null
-  },
-
-  downloadCategory() {
-    return null
-  },
 }
 
-function seasonKey(tmdbId: number, seasonNumber: number): CatalogKey {
+/** A season's item. */
+export function seasonKey(tmdbId: number, seasonNumber: number): CatalogKey {
   return { type: 'Season', series: { provider: PROVIDERS.tmdbTv, externalId: String(tmdbId) }, seasonNumber }
 }
 
@@ -244,7 +117,7 @@ function seasonKey(tmdbId: number, seasonNumber: number): CatalogKey {
  * Puts a season in the catalog with each episode TMDB lists, aired or not, so the library holds
  * the season once it holds every one of them. Returns the season's item.
  */
-async function describeSeason(
+export async function describeSeason(
   deps: Deps,
   tmdbId: number,
   seasonNumber: number,
@@ -265,97 +138,10 @@ async function describeSeason(
 }
 
 /**
- * A season request (ADR 0022): a finished season with nothing held is fetched as one pack when
- * the rules find one, otherwise its aired episodes one by one, newly aired ones as they appear.
- * It completes once the library holds every episode, which it can only once the season has ended.
- */
-async function fulfilSeason(kind: MediaKind, run: FulfilmentRun): Promise<FulfilmentOutcome> {
-  const { deps, request, now, interval } = run
-  const tmdb = parseTmdbMediaKey(request.mediaKey)
-  if (!tmdb || request.seasonNumber === null) return { kind: 'skipped' }
-  const seasonNumber = request.seasonNumber
-  const season = await deps.mediaProvider.season(await resolveSourceTarget(deps, 'tmdb'), tmdb.tmdbId, seasonNumber)
-  // Episodes TMDB lists since the last run join the season, so it is not held without them.
-  await describeSeason(deps, tmdb.tmdbId, seasonNumber, season)
-  if (await run.completeIfHeld()) return { kind: 'skipped' }
-  const today = new Date(now).toISOString().slice(0, 10)
-  const aired = season.episodes.filter((episode) => episode.airDate && episode.airDate <= today)
-  const nextAirDate =
-    season.episodes
-      .map((episode) => episode.airDate)
-      .filter((date): date is string => Boolean(date && date > today))
-      .sort()[0] ?? null
-  const held = new Set(
-    (await deps.mediaFilesRepo.listByTitles('series', [tmdb.tmdbId], seasonNumber)).flatMap((file) =>
-      file.episodeNumber === null ? [] : [file.episodeNumber],
-    ),
-  )
-  const downloads = await run.downloads()
-  const inFlight = downloads.filter((download) => ACTIVE_DOWNLOAD.has(download.status))
-  const searched = { lastSearchedAt: now, nextSearchAt: now + interval, nextAirDate }
-  if (inFlight.some((download) => !readEpisode(download.spec.title ?? ''))) {
-    // A season pack is downloading; it brings every episode.
-    await run.note({ fulfilment: null, fulfilmentMessage: null, ...searched })
-    return { kind: 'skipped' }
-  }
-  const coming = new Set(inFlight.flatMap((download) => readEpisode(download.spec.title ?? '')?.episodeNumber ?? []))
-  const missing = aired.filter((episode) => !held.has(episode.episodeNumber) && !coming.has(episode.episodeNumber))
-  if (missing.length === 0) {
-    const nothingYet = aired.length === 0 && downloads.length === 0
-    await run.note({
-      fulfilment: nothingYet ? 'waiting' : null,
-      fulfilmentMessage: nothingYet ? 'not-aired' : null,
-      ...searched,
-    })
-    return nothingYet ? { kind: 'waiting', message: 'not-aired' } : { kind: 'skipped' }
-  }
-
-  // A finished season with nothing held is fetched as one pack when the rules find one.
-  if (missing.length === season.episodes.length && !nextAirDate) {
-    const found = await run.search(await kind.searchPlan(deps, request, { bookFormat: 'ebook' }))
-    if (found.outcome.choice) {
-      const download = await run.start(found, `${now}:pack`)
-      await run.note({ fulfilment: null, fulfilmentMessage: null, ...searched })
-      return { kind: 'started', downloadIds: [download.id] }
-    }
-  }
-  const started: string[] = []
-  for (const episode of missing.slice(0, EPISODES_PER_RUN)) {
-    const plan = await kind.searchPlan(deps, request, {
-      episode: { number: episode.episodeNumber, episodeCount: season.episodes.length },
-      bookFormat: 'ebook',
-    })
-    const found = await run.search(plan)
-    if (!found.outcome.choice) continue
-    started.push((await run.start(found, `${now}:e${episode.episodeNumber}`)).id)
-  }
-  if (started.length > 0) {
-    await run.note({ fulfilment: null, fulfilmentMessage: null, ...searched })
-    return { kind: 'started', downloadIds: started }
-  }
-  const fetchedBefore = downloads.length > 0
-  await run.note({
-    fulfilment: fetchedBefore ? null : 'waiting',
-    fulfilmentMessage: fetchedBefore ? null : 'no-release',
-    ...searched,
-  })
-  return fetchedBefore ? { kind: 'skipped' } : { kind: 'waiting', message: 'no-release' }
-}
-
-/** The tiers above `current`, up to the ceiling, best first. */
-function upgradeTiers(rules: FulfilmentRules, current: VideoTier | null): FulfilmentRules['video']['tiers'] {
-  const order = ['2160p-hdr', '2160p', '1080p', '720p'] as const
-  const ceiling = order.indexOf(rules.video.upgradeCeiling)
-  const have = current ? order.indexOf(current) : order.length
-  const tiers = order.slice(ceiling, have) as VideoTier[]
-  return (tiers.length > 0 ? tiers : [rules.video.upgradeCeiling]) as FulfilmentRules['video']['tiers']
-}
-
-/**
  * The items a file of a title goes under, with the cards of those the catalog does not know yet:
  * the film; or the series, its season and the episode, as far as the file is placed.
  */
-export async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePlacement> {
+async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePlacement> {
   const source = await resolveSourceTarget(deps, 'tmdb')
   if (place.kind === 'movie') {
     const key = movieKey(place.tmdbId)
@@ -417,7 +203,7 @@ function withReleases(card: CatalogCard, releases: CardReleases | undefined): Ca
 }
 
 /** A film's or series' card and outside ids, as TMDB describes it. */
-export async function readTitle(
+async function readTitle(
   deps: Deps,
   source: SourceTarget,
   kind: 'movie' | 'tv',

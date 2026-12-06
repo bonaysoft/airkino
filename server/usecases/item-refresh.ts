@@ -4,12 +4,10 @@
 // download needs, and removes the virtual ones nothing needs any more.
 
 import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
-import { type DueItem, seriesKey } from '@server/modules/library'
+import { type DueItem, describeNewSeries, kindOfItem, seriesKey } from '@server/modules/library'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
-import { MEDIA_KINDS, videoKind } from './media-kinds'
-import { describeNewSeries } from './media-kinds/video'
 import { claimMetadataRead } from './metadata-read-lease'
 
 const HOUR_MS = 3_600_000
@@ -22,7 +20,7 @@ const ORPHAN_BATCH = 50
 
 /** The item a member follows a series on, made with its card when the catalog does not know it. */
 export function followedSeriesItem(deps: Deps, subjectKey: string): Promise<string> {
-  return videoKind.itemOf(deps, subjectKey)
+  return deps.mediaKinds.video.library.itemOf(deps, subjectKey)
 }
 
 /**
@@ -84,7 +82,7 @@ export async function refreshItemCards(
     for (const item of items) {
       if ((await metadataCooldownUntil(deps, Date.now())) !== null) break
       try {
-        await kindOf(item).refresh(deps, item)
+        await kindOf(deps, item).refresh(deps, item)
         refreshed += 1
       } catch (error) {
         if (await noteMetadataBusy(deps, error, Date.now())) break
@@ -138,7 +136,7 @@ export function describeTitleSoon(deps: Deps, mediaKey: string): void {
   if (!parseTmdbMediaKey(mediaKey) || !deps.defer) return
   deps.defer(async () => {
     try {
-      await videoKind.itemOf(deps, mediaKey)
+      await deps.mediaKinds.video.library.itemOf(deps, mediaKey)
     } catch (error) {
       if (await noteMetadataBusy(deps, error, Date.now())) return
       console.warn(
@@ -165,8 +163,8 @@ export async function removeUnreferencedItems(deps: Deps, now = Date.now()): Pro
   return unneeded.length
 }
 
-function kindOf(item: DueItem) {
-  const kind = MEDIA_KINDS.find((candidate) => candidate.itemKey(item.mediaKey) !== null)
+function kindOf(deps: Deps, item: DueItem) {
+  const kind = kindOfItem(deps.mediaKinds.library, item.mediaKey)
   if (!kind) throw new Error(`No media kind reads ${item.mediaKey}`)
   return kind
 }

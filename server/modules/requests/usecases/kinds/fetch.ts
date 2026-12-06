@@ -1,5 +1,6 @@
 // Fetching a request got as one release: a film, an album, a book.
-import type { FulfilmentOutcome, FulfilmentRun, SearchPlan } from './kind'
+import type { SearchPlan } from '@server/modules/acquisition'
+import type { FulfilmentOutcome, FulfilmentRun } from './kind'
 
 /** Download states in which a download is still on its way. */
 export const ACTIVE_DOWNLOAD: ReadonlySet<string> = new Set([

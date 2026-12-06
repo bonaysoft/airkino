@@ -1,21 +1,24 @@
 import type { ArchivedFile } from '@server/domain/media-file'
+import { videoSearchPlan } from '@server/modules/acquisition/usecases/video-release-search'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import {
   type CatalogKey,
   createMemoryLibraryCatalog,
+  describeNewSeries,
   episodeKey,
   movieKey,
   PROVIDERS,
   seriesKey,
 } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import type { Deps } from '@server/usecases/deps'
+import { testMediaKinds } from '@server/usecases/testing/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
-import type { Deps } from '../deps'
-import { videoSearchPlan } from '../video-release-search'
 import { requestedItem } from './index'
-import { describeNewSeries, videoKind } from './video'
 
-vi.mock('../video-release-search', () => ({ videoSearchPlan: vi.fn() }))
+vi.mock('@server/modules/acquisition/usecases/video-release-search', () => ({ videoSearchPlan: vi.fn() }))
+
+const video = testMediaKinds.video
 
 function archived(overrides: Partial<ArchivedFile>): ArchivedFile {
   return {
@@ -74,13 +77,13 @@ const season = (tmdbId: number, seasonNumber: number): CatalogKey => ({
 describe('video kind', () => {
   it('files a film under its title, with the quality its release names', async () => {
     const { deps } = fakeDeps()
-    expect(await videoKind.locate(deps, { from: 'download', file: archived({}) })).toEqual({
+    expect(await video.library.locate(deps, { from: 'download', file: archived({}) })).toEqual({
       collection: 'movies',
       items: [{ key: movieKey(550) }],
       mediaInfo: { quality: { resolution: '2160p', source: 'remux' } },
     })
     expect(
-      await videoKind.locate(deps, {
+      await video.library.locate(deps, {
         from: 'download',
         file: archived({ fileName: 'cover.jpg', contentType: 'image/jpeg' }),
       }),
@@ -90,7 +93,7 @@ describe('video kind', () => {
   it('places an anime episode numbered from the start of the series at the TMDB episode that aired that day [spec: library/anime-absolute-number]', async () => {
     const { deps, schedule, airing } = fakeDeps(['tmdb', 'anizip'])
     const onePiece = (fileName: string) =>
-      videoKind.locate(deps, {
+      video.library.locate(deps, {
         from: 'download',
         file: archived({ mediaKey: 'tmdb:tv:37854', releaseTitle: null, fileName, objectKey: `k/${fileName}` }),
       })
@@ -117,7 +120,7 @@ describe('video kind', () => {
 
     // Without ani.zip listed, an absolute number is not looked up.
     const unlisted = fakeDeps(['tmdb'])
-    const placed = await videoKind.locate(unlisted.deps, {
+    const placed = await video.library.locate(unlisted.deps, {
       from: 'download',
       file: archived({ mediaKey: 'tmdb:tv:37854', releaseTitle: null, fileName: 'One Piece - 1102.mkv' }),
     })
@@ -146,7 +149,7 @@ describe('video kind', () => {
       mediaProvider: { search },
     } as unknown as Deps
     const scan = (collectionType: 'movies' | 'tvshows', path: string, media: unknown = null) =>
-      videoKind.locate(scanning, { from: 'scan', collectionType, path, media: media as never })
+      video.library.locate(scanning, { from: 'scan', collectionType, path, media: media as never })
 
     expect(
       await scan('movies', 'Movies/Fight Club (1999).mkv', {
@@ -178,7 +181,7 @@ describe('video kind', () => {
       libraryCatalog: { knows: async (key: CatalogKey) => key.type !== 'Episode' },
       mediaProvider: { season: async () => ({ episodes: [] }) },
     } as unknown as Deps
-    const placed = await videoKind.locate(reading, {
+    const placed = await video.library.locate(reading, {
       from: 'match',
       path: 'x.mkv',
       match: { kind: 'tv', tmdbId: 4607, seasonNumber: 1, episodeNumber: 9 } as never,
@@ -202,7 +205,9 @@ describe('video kind', () => {
     }
     vi.mocked(videoSearchPlan).mockResolvedValue(plan as never)
     const request = (mediaKey: string, seasonNumber: number | null = null) => ({ mediaKey, seasonNumber })
-    expect(await videoKind.searchPlan(deps, request('tmdb:tv:4607', 2), { episode: { number: 3 } } as never)).toEqual({
+    expect(
+      await video.acquisition.searchPlan(deps, request('tmdb:tv:4607', 2), { episode: { number: 3 } } as never),
+    ).toEqual({
       display: { title: 'Lost', year: '2004', imageUrl: null },
       mediaKind: 'video',
       target: plan.target,
@@ -211,6 +216,7 @@ describe('video kind', () => {
     })
     expect(videoSearchPlan).toHaveBeenLastCalledWith(
       deps,
+      expect.any(Function),
       { kind: 'tv', tmdbId: 4607 },
       { seasonNumber: 2, episodeNumber: 3, episodeCount: null },
     )
@@ -218,15 +224,17 @@ describe('video kind', () => {
       ...plan,
       summary: { ...plan.summary, releaseYear: '2999' },
     } as never)
-    expect(await videoKind.searchPlan(deps, request('tmdb:movie:550'), {} as never)).toMatchObject({ unreleased: true })
-    expect(videoSearchPlan).toHaveBeenLastCalledWith(deps, { kind: 'movie', tmdbId: 550 }, {})
-    await expect(videoKind.searchPlan(deps, request('openlibrary:work:OL1W'), {} as never)).rejects.toThrow(
+    expect(await video.acquisition.searchPlan(deps, request('tmdb:movie:550'), {} as never)).toMatchObject({
+      unreleased: true,
+    })
+    expect(videoSearchPlan).toHaveBeenLastCalledWith(deps, expect.any(Function), { kind: 'movie', tmdbId: 550 }, {})
+    await expect(video.acquisition.searchPlan(deps, request('openlibrary:work:OL1W'), {} as never)).rejects.toThrow(
       'Not a film or series key.',
     )
 
-    expect(videoKind.itemKey('tmdb:movie:550')).toEqual(movieKey(550))
-    expect(videoKind.itemKey('tmdb:tv:4607')).toEqual(seriesKey(4607))
-    expect(videoKind.itemKey('openlibrary:work:OL1W')).toBeNull()
+    expect(video.library.itemKey('tmdb:movie:550')).toEqual(movieKey(550))
+    expect(video.library.itemKey('tmdb:tv:4607')).toEqual(seriesKey(4607))
+    expect(video.library.itemKey('openlibrary:work:OL1W')).toBeNull()
   })
 })
 
@@ -274,23 +282,23 @@ describe('video requests', () => {
 
   it('asks for a film by its title item, and refuses a format or a season for it', async () => {
     const { deps, libraryCatalog } = requestDeps()
-    const id = await videoKind.describeRequested(deps, { mediaKey: 'tmdb:movie:603' })
+    const id = await video.request.describeRequested(deps, { mediaKey: 'tmdb:movie:603' })
     expect((await libraryCatalog.views([id])).get(id)).toMatchObject({
       type: 'Movie',
       mediaKey: 'tmdb:movie:603',
       title: 'The Matrix',
       year: '1999',
     })
-    expect(() => videoKind.requestedItem({ mediaKey: 'tmdb:movie:603', bookFormat: 'audiobook' })).toThrow(
+    expect(() => video.request.requestedItem({ mediaKey: 'tmdb:movie:603', bookFormat: 'audiobook' })).toThrow(
       'Only a book takes a format.',
     )
-    expect(() => videoKind.requestedItem({ mediaKey: 'tmdb:movie:603', seasonNumber: 1 })).toThrow()
-    expect(requestedItem({ mediaKey: 'spotify:track:1' })).toBeNull()
+    expect(() => video.request.requestedItem({ mediaKey: 'tmdb:movie:603', seasonNumber: 1 })).toThrow()
+    expect(requestedItem(testMediaKinds.request, { mediaKey: 'spotify:track:1' })).toBeNull()
   })
 
   it('asks for a season with each of its episodes, so it is held once every episode is', async () => {
     const { deps, libraryCatalog } = requestDeps()
-    const id = await videoKind.describeRequested(deps, { mediaKey: 'tmdb:tv:95396', seasonNumber: 2 })
+    const id = await video.request.describeRequested(deps, { mediaKey: 'tmdb:tv:95396', seasonNumber: 2 })
     expect((await libraryCatalog.views([id])).get(id)).toMatchObject({
       type: 'Season',
       mediaKey: 'tmdb:tv:95396',
@@ -311,13 +319,13 @@ describe('video requests', () => {
       schedule,
       titleFacts: vi.fn(async () => ({ collectionId: null, releases })),
     })
-    const id = await videoKind.itemOf(deps, 'tmdb:movie:603')
+    const id = await video.library.itemOf(deps, 'tmdb:movie:603')
     expect(details).toHaveBeenCalledTimes(1)
     expect(schedule).not.toHaveBeenCalled()
     expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ title: 'The Matrix' })
 
     // Its refresh reads the details again, and nothing more.
-    await videoKind.refresh(deps, { itemId: id, key: movieKey(603) } as never)
+    await video.library.refresh(deps, { itemId: id, key: movieKey(603) } as never)
     expect(details).toHaveBeenCalledTimes(2)
     expect(schedule).not.toHaveBeenCalled()
   })

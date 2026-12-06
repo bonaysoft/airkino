@@ -2,17 +2,15 @@
 // none has it, or for a song, the instance's music sources are searched for each song and the song
 // they serve is downloaded and filed under its MusicBrainz album.
 
-import { matchSourceSong, pickAlbum } from '@server/domain/music-match'
-import { type MusicSourceTargets, resolveMusicTargets } from '@server/modules/metadata'
+import { pickAlbum } from '@server/domain/music-match'
+import type { DownloadRecord } from '@server/modules/acquisition'
+import { askOnce, type MusicSourceTargets, resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { FulfilmentMessage } from '@shared/types'
-import type { Deps } from './deps'
-import { ACTIVE_DOWNLOAD } from './media-kinds/fetch'
-import type { FulfilmentOutcome, FulfilmentRun } from './media-kinds/kind'
-import { downloadableSong, startSourceSongDownload } from './music-downloads'
-import { openMusicSources } from './music-sources'
-import { askOnce } from './musicbrainz-busy'
-import { type DownloadRecord, MusicResourceUnavailableError } from './ports'
+import { ACTIVE_DOWNLOAD } from './kinds/fetch'
+import type { FulfilmentOutcome, FulfilmentRun, RequestKindDeps, WantedSong } from './kinds/kind'
+
+type Deps = RequestKindDeps
 
 /** How many songs of one album start from the music sources in one run. */
 const SONGS_PER_RUN = 10
@@ -20,16 +18,6 @@ const SONGS_PER_RUN = 10
 const SONG_SEARCHES_PER_RUN = 20
 /** An album filled song by song is looked at again this soon, to complete it once every song is in. */
 const SONG_PROGRESS_CHECK_MS = 30 * 60 * 1000
-
-/** A MusicBrainz song to fetch: its recording, the album it is filed under, and what a source must match. */
-interface WantedSong {
-  recordingMbid: string
-  albumKey: string
-  title: string
-  artists: string[]
-  lengthMs: number | null
-  disambiguation: string | null
-}
 
 // ─── Songs ──────────────────────────────────────────────────────────────────
 
@@ -49,7 +37,7 @@ export async function fulfilSongRequest(run: FulfilmentRun): Promise<FulfilmentO
   const song = await wantedSong(deps, await resolveMusicTargets(deps), parsed.mbid)
   if (song === 'busy') return later(run)
   if (!song) return wait(run, 'no-release', now + interval)
-  const download = await startSongFromSources(run, song, `request:${request.id}:${now}`)
+  const download = await run.startSong(song, `request:${request.id}:${now}`)
   if (!download) return wait(run, 'no-release', now + interval)
   await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
   return { kind: 'started', downloadIds: [download.id] }
@@ -144,7 +132,7 @@ export async function fulfilAlbumFromSources(run: FulfilmentRun): Promise<Fulfil
   const rotated = [...pending.slice(offset), ...pending.slice(0, offset)]
   for (const song of rotated.slice(0, SONG_SEARCHES_PER_RUN)) {
     if (started.length >= SONGS_PER_RUN) break
-    const download = await startSongFromSources(run, song, `request:${request.id}:song:${song.recordingMbid}:${now}`)
+    const download = await run.startSong(song, `request:${request.id}:song:${song.recordingMbid}:${now}`)
     if (download) started.push(download.id)
     else unserved += 1
   }
@@ -170,65 +158,6 @@ async function comingRecordings(deps: Deps, downloads: readonly DownloadRecord[]
     if (mbid) coming.add(mbid)
   }
   return coming
-}
-
-// ─── Sources ────────────────────────────────────────────────────────────────
-
-/**
- * Searches the music sources that are on, in their order, for the song, and starts downloading
- * the first song a source serves in full that matches it. Null when no source has it. A member's
- * own sign-in never fetches audio.
- */
-async function startSongFromSources(
-  run: FulfilmentRun,
-  song: WantedSong,
-  idempotencyKey: string,
-): Promise<DownloadRecord | null> {
-  const { deps, env, request } = run
-  const recordingKey = buildMusicBrainzMediaKey('recording', song.recordingMbid)
-  for (const source of await openMusicSources(deps, env)) {
-    const found = await source.session
-      .searchSongs([song.title, song.artists[0]].filter(Boolean).join(' '))
-      .catch(() => [])
-    const match = matchSourceSong(
-      { title: song.title, artists: song.artists, lengthMs: song.lengthMs, disambiguation: song.disambiguation },
-      found,
-    )
-    if (!match) continue
-    // A song already matched to another recording, by a playlist, is not that recording.
-    const known = await deps.songsRepo.findByMediaKey(match.mediaKey)
-    if (known?.musicbrainz.recordingKey && known.musicbrainz.recordingKey !== recordingKey) continue
-    const [itemId] = await deps.songsRepo.record([
-      {
-        provider: match.provider,
-        externalId: match.externalId,
-        title: match.title,
-        artists: match.artists,
-        coverUrl: match.coverUrl,
-        durationMs: match.durationMs,
-        album: null,
-      },
-    ])
-    const now = Date.now()
-    await deps.songsRepo.setMatch(itemId as string, { recordingKey, albumKey: song.albumKey, checkedAt: now }, now)
-    const recorded = await deps.songsRepo.get(itemId as string)
-    if (!recorded) continue
-    const track = downloadableSong(recorded)
-    try {
-      return await startSourceSongDownload(deps, env, {
-        userId: request.requestedByUserId,
-        source,
-        track,
-        idempotencyKey,
-        requestId: request.id,
-      })
-    } catch (error) {
-      // This source cannot serve the full song; another one may.
-      if (error instanceof MusicResourceUnavailableError) continue
-      throw error
-    }
-  }
-  return null
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────

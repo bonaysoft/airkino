@@ -6,10 +6,16 @@ import {
   ResourceNotFoundError,
   ResourceUpstreamError,
 } from '@server/kernel/errors'
-import { createMemoryLibraryCatalog, movieKey } from '@server/modules/library'
+import {
+  createMemoryLibraryCatalog,
+  type LibraryKind,
+  type MemoryLibraryCatalog,
+  movieKey,
+  seriesKey,
+} from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { createMemoryJobsRepo, type Job } from '@server/modules/platform'
-import { createMemoryRequestsRepo } from '@server/modules/requests'
+import { createMemoryRequestsRepo, type MediaKinds } from '@server/modules/requests'
 import {
   connectorRecord,
   createMemoryConnectorsRepo,
@@ -17,6 +23,7 @@ import {
   type SubscriptionRecord,
   subscriptionRecord,
 } from '@server/modules/subscriptions'
+import { parseTmdbMediaKey } from '@shared/media-key'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import {
@@ -34,6 +41,7 @@ import { saveLibraryState, setWatchedState } from './library'
 import type { ImportedLibraryEntry, ImportListEntry, TraktLibrary } from './ports'
 import { checkSubscription } from './subscription-check'
 import { listKey, parseListKey, SUBSCRIPTION_SOURCE_READERS } from './subscription-sources'
+import { plainlyRequested } from './testing/requested-items'
 import { proSiteSettings } from './testing/site-settings'
 
 vi.mock('./notifications', () => ({ notifyRequest: vi.fn(async () => {}), notifyDownloadCompleted: vi.fn() }))
@@ -47,25 +55,19 @@ vi.mock('./library', () => ({
   saveLibraryState: vi.fn(async () => null),
   setWatchedState: vi.fn(async () => null),
 }))
-// A title's item is put in the catalog under its key, and a request's item likewise, without reading TMDB.
-vi.mock('./media-kinds', async (original) => {
-  const real = await original<typeof import('./media-kinds')>()
-  const { describedPlainly } = await import('./testing/requested-items')
-  const { movieKey, seriesKey } = await import('@server/modules/library')
-  const { parseTmdbMediaKey } = await import('@shared/media-key')
-  return {
-    ...real,
-    requestedItem: describedPlainly(real.requestedItem),
-    videoKind: {
-      ...real.videoKind,
-      itemOf: async (deps: Deps, mediaKey: string) => {
-        const title = parseTmdbMediaKey(mediaKey) as { kind: 'movie' | 'tv'; tmdbId: number }
-        const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
-        return (deps.libraryCatalog as ReturnType<typeof createMemoryLibraryCatalog>).put(key, { title: mediaKey })
-      },
+/** A title's item is put in the catalog under its key, and a request's item likewise, without reading TMDB. */
+function plainMediaKinds(): MediaKinds {
+  const kinds = plainlyRequested()
+  const library: LibraryKind = {
+    ...kinds.video.library,
+    async itemOf(deps, mediaKey) {
+      const title = parseTmdbMediaKey(mediaKey) as { kind: 'movie' | 'tv'; tmdbId: number }
+      const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
+      return (deps.libraryCatalog as MemoryLibraryCatalog).put(key, { title: mediaKey })
     },
   }
-})
+  return { ...kinds, video: { ...kinds.video, library } }
+}
 
 const SECRET = 'connector-secret-0123456789abcdef0123456789'
 const env = { connectorCredentialsSecret: SECRET } as Env
@@ -131,6 +133,7 @@ function setup(
     mediaProvider: { list: async () => options.tmdbList ?? null },
     libraryImporters: { douban: { fetchEntries: async () => douban.value } },
     trakt,
+    mediaKinds: plainMediaKinds(),
   } as unknown as Deps
   /** The requests made, in the order they were made. */
   const requests = async () =>

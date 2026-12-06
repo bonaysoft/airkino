@@ -39,6 +39,7 @@ export type {
   DownloadUploadsRepo,
   FailureStreak,
   FailureStreaks,
+  FulfilmentSearchOutcome,
   HostedUsageRecord,
   HostedUsageRepo,
   IndexerCheckInput,

@@ -1,10 +1,11 @@
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import type { Deps } from '@server/usecases/deps'
+import { titleCard } from '@server/usecases/item-cards'
+import { memoryItemCards } from '@server/usecases/testing/item-cards'
 import { metadataPreferences } from '@server/usecases/testing/site-settings'
 import type { MetadataLanguage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import type { Deps } from './deps'
-import { memoryItemCards } from './testing/item-cards'
 import { videoSearchPlan } from './video-release-search'
 
 const titles: Record<string, { title: string; originalTitle: string; releaseYear: string }> = {
@@ -43,7 +44,7 @@ function fixture(language: MetadataLanguage) {
 describe('the search for a film or an episode', () => {
   it('searches the English title first and the instance language next, and accepts either name [spec: indexing/search-english-first]', async () => {
     const { deps } = fixture('zh-CN')
-    const plan = await videoSearchPlan(deps, { kind: 'movie', tmdbId: 467244 })
+    const plan = await videoSearchPlan(deps, titleCard, { kind: 'movie', tmdbId: 467244 })
     expect(plan.inputs.map((input) => input.query)).toEqual(['The Zone of Interest 2023', '利益区域 2023'])
     expect(plan.target).toEqual({
       kind: 'movie',
@@ -60,14 +61,19 @@ describe('the search for a film or an episode', () => {
 
   it('searches an English instance from its item alone', async () => {
     const { deps, summary } = fixture('en-US')
-    const plan = await videoSearchPlan(deps, { kind: 'movie', tmdbId: 467244, imdbId: 'tt7160372' })
+    const plan = await videoSearchPlan(deps, titleCard, { kind: 'movie', tmdbId: 467244, imdbId: 'tt7160372' })
     expect(plan.inputs.map((input) => input.query)).toEqual(['The Zone of Interest 2023'])
     expect(summary).not.toHaveBeenCalled()
   })
 
   it('searches an episode, then its season pack, judging the pack per episode [spec: indexing/search-english-first]', async () => {
     const { deps } = fixture('en-US')
-    const plan = await videoSearchPlan(deps, { kind: 'tv', tmdbId: 1 }, { seasonNumber: 2, episodeNumber: 3 })
+    const plan = await videoSearchPlan(
+      deps,
+      titleCard,
+      { kind: 'tv', tmdbId: 1 },
+      { seasonNumber: 2, episodeNumber: 3 },
+    )
     expect(plan.inputs.map((input) => input.query)).toEqual(['The Zone of Interest S02E03', 'The Zone of Interest S02'])
     expect(plan.target).toMatchObject({ kind: 'tv', seasonNumber: 2, episodeNumber: 3, episodeCount: 8 })
   })

@@ -48,6 +48,7 @@ export {
 export { likedSongsListId } from './domain/liked-songs'
 export type * from './ports'
 export { createMemoryLibraryCatalog, type MemoryLibraryCatalog } from './testing'
+export * from './usecases/kinds'
 
 /** What the library module gives the rest of the server. */
 export interface Library {

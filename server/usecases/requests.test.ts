@@ -23,16 +23,11 @@ import {
   requestStage,
   withdrawRequest,
 } from './requests'
+import { plainlyRequested } from './testing/requested-items'
 
 const alice = { userId: 'alice', isAdmin: false }
 const bob = { userId: 'bob', isAdmin: false }
 const admin = { userId: 'admin', isAdmin: true }
-
-vi.mock('./media-kinds', async (original) => {
-  const real = await original<typeof import('./media-kinds')>()
-  const { describedPlainly } = await import('./testing/requested-items')
-  return { ...real, requestedItem: describedPlainly(real.requestedItem) }
-})
 
 function createDeps() {
   const libraryCatalog = createMemoryLibraryCatalog()
@@ -42,6 +37,7 @@ function createDeps() {
     libraryCatalog,
     userSettings: createMemoryUserSettings(),
     siteSettings: createMemorySiteSettings(),
+    mediaKinds: plainlyRequested(),
   } as unknown as Deps
   return { deps, requestsRepo, libraryCatalog }
 }

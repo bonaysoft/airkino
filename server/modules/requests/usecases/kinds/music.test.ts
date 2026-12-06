@@ -1,10 +1,12 @@
 import type { ArchivedFile } from '@server/domain/media-file'
 import { createMemoryLibraryCatalog } from '@server/modules/library'
+import type { Deps } from '@server/usecases/deps'
+import type { DownloadRecord, MusicLibraryAlbumRecord } from '@server/usecases/ports'
+import { testMediaKinds } from '@server/usecases/testing/media-kinds'
 import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Deps } from '../deps'
-import type { DownloadRecord, MusicLibraryAlbumRecord } from '../ports'
-import { musicKind } from './music'
+
+const music = testMediaKinds.music
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -103,7 +105,7 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
   return { deps, known, songs, detailsSpy, described }
 }
 
-const locate = (deps: Deps, file: ArchivedFile) => musicKind.locate(deps, { from: 'download', file })
+const locate = (deps: Deps, file: ArchivedFile) => music.library.locate(deps, { from: 'download', file })
 
 describe('music kind', () => {
   it('files an album file on its track, under its album and artist, listing the other tracks [spec: music/album-auto-library]', async () => {
@@ -192,12 +194,12 @@ describe('music kind', () => {
 
     const download = (resourceKey: string) =>
       ({ id: 'd', resourceKind: 'music_track', resourceKey, spec: { title: 'song' } }) as unknown as DownloadRecord
-    expect(await musicKind.archiveSubject(deps, download('netease:track:1'))).toEqual({
+    expect(await music.acquisition.archiveSubject(deps, download('netease:track:1'))).toEqual({
       kind: 'files',
       folder: 'Music/Radiohead/OK Computer (1997)',
       accept: ['audio'],
     })
-    expect(await musicKind.archiveSubject(deps, download('netease:track:2'))).toBeNull()
+    expect(await music.acquisition.archiveSubject(deps, download('netease:track:2'))).toBeNull()
   })
 
   it("keeps the resolution a lossless file's release names", async () => {
@@ -224,20 +226,22 @@ describe('music kind', () => {
     const download = (resourceKey: string) =>
       ({ id: 'd', resourceKind: 'release', resourceKey, spec: { title: 'OKC' } }) as unknown as DownloadRecord
     const plain = fakeDeps(async () => album({ releaseYear: null, artist: null, artists: [] }))
-    expect(await musicKind.archiveSubject(plain.deps, download(`musicbrainz:release:${GROUP}`))).toMatchObject({
+    expect(await music.acquisition.archiveSubject(plain.deps, download(`musicbrainz:release:${GROUP}`))).toMatchObject({
       folder: 'Music/Unknown Artist/OK Computer',
     })
     const failing = fakeDeps(async () => {
       throw new Error('down')
     })
-    expect(await musicKind.archiveSubject(failing.deps, download(ALBUM_KEY))).toMatchObject({ folder: 'Music/OKC' })
+    expect(await music.acquisition.archiveSubject(failing.deps, download(ALBUM_KEY))).toMatchObject({
+      folder: 'Music/OKC',
+    })
   })
 
   it('names the folder though the catalog cannot keep the album, and keeps a known album MusicBrainz cannot complete', async () => {
     const download = { id: 'd', resourceKind: 'release', resourceKey: ALBUM_KEY, spec: { title: 'OKC' } }
     const { deps, described } = fakeDeps()
     described.mockRejectedValueOnce(new Error('D1 down') as never)
-    expect(await musicKind.archiveSubject(deps, download as unknown as DownloadRecord)).toMatchObject({
+    expect(await music.acquisition.archiveSubject(deps, download as unknown as DownloadRecord)).toMatchObject({
       folder: 'Music/Radiohead/OK Computer (1997)',
     })
 
@@ -253,7 +257,7 @@ describe('music kind', () => {
       genres: [],
       tracks: [],
     })
-    expect(await musicKind.archiveSubject(degraded.deps, download as unknown as DownloadRecord)).toMatchObject({
+    expect(await music.acquisition.archiveSubject(degraded.deps, download as unknown as DownloadRecord)).toMatchObject({
       folder: 'Music/Radiohead/OK Computer',
     })
     expect(degraded.described).not.toHaveBeenCalled()
@@ -264,8 +268,8 @@ describe('music kind', () => {
 
   it('searches for an album by its artist and title, and names the items its keys hold', async () => {
     const { deps } = fakeDeps()
-    const request = { mediaKey: ALBUM_KEY } as Parameters<typeof musicKind.searchPlan>[1]
-    expect(await musicKind.searchPlan(deps, request, {} as never)).toMatchObject({
+    const request = { mediaKey: ALBUM_KEY } as Parameters<typeof music.acquisition.searchPlan>[1]
+    expect(await music.acquisition.searchPlan(deps, request, {} as never)).toMatchObject({
       display: { title: 'OK Computer', year: '1997', imageUrl: 'https://cover/250' },
       target: { kind: 'music' },
       inputs: [
@@ -273,15 +277,15 @@ describe('music kind', () => {
         { query: 'Radiohead OK Computer', searchType: 'audiosearch' },
       ],
     })
-    expect(musicKind.itemKey(ALBUM_KEY)).toMatchObject({ type: 'MusicAlbum', externalId: GROUP })
-    expect(musicKind.itemKey(`musicbrainz:release:${GROUP}`)).toEqual({
+    expect(music.library.itemKey(ALBUM_KEY)).toMatchObject({ type: 'MusicAlbum', externalId: GROUP })
+    expect(music.library.itemKey(`musicbrainz:release:${GROUP}`)).toEqual({
       type: 'MusicAlbum',
       provider: 'musicbrainz-release',
       externalId: GROUP,
     })
-    expect(musicKind.itemKey(`musicbrainz:recording:${GROUP}`)).toMatchObject({ type: 'Audio', externalId: GROUP })
-    expect(musicKind.itemKey(`musicbrainz:artist:${ARTIST}`)).toMatchObject({ type: 'MusicArtist' })
-    expect(musicKind.itemKey('tmdb:movie:1')).toBeNull()
+    expect(music.library.itemKey(`musicbrainz:recording:${GROUP}`)).toMatchObject({ type: 'Audio', externalId: GROUP })
+    expect(music.library.itemKey(`musicbrainz:artist:${ARTIST}`)).toMatchObject({ type: 'MusicArtist' })
+    expect(music.library.itemKey('tmdb:movie:1')).toBeNull()
   })
 })
 
@@ -307,7 +311,7 @@ describe('the item a member marks an album or a song on', () => {
 
   it('describes an album with its tracks from details already read, and names the album', async () => {
     const { deps, detailsSpy, describe: described } = catalogDeps()
-    const itemId = await musicKind.itemOf(deps, ALBUM_KEY, { read: { album: { ...album(), degraded: false } } })
+    const itemId = await music.library.itemOf(deps, ALBUM_KEY, { read: { album: { ...album(), degraded: false } } })
     expect(detailsSpy).not.toHaveBeenCalled()
     expect(itemId).toBe(`item:${GROUP}`)
     expect(described.mock.calls[0]?.[0]).toMatchObject({ collection: 'music', siblings: [expect.anything()] })
@@ -316,13 +320,13 @@ describe('the item a member marks an album or a song on', () => {
   it('describes an album without tracks on its own', async () => {
     const { deps, describe: described } = catalogDeps()
     const empty = { ...album({ media: [] as never }), degraded: false }
-    expect(await musicKind.itemOf(deps, ALBUM_KEY, { read: { album: empty } })).toBe(`item:${GROUP}`)
+    expect(await music.library.itemOf(deps, ALBUM_KEY, { read: { album: empty } })).toBe(`item:${GROUP}`)
     expect(described.mock.calls[0]?.[0]).not.toHaveProperty('siblings')
   })
 
   it('refuses a key that is neither an album nor a song', async () => {
     const { deps } = catalogDeps()
-    await expect(musicKind.itemOf(deps, `musicbrainz:artist:${ARTIST}`)).rejects.toThrow('Not an album or song key')
+    await expect(music.library.itemOf(deps, `musicbrainz:artist:${ARTIST}`)).rejects.toThrow('Not an album or song key')
   })
 
   it('names a song its album lists as that track, and one it does not by its own title', async () => {
@@ -331,11 +335,11 @@ describe('the item a member marks an album or a song on', () => {
     const { deps, describe: described } = catalogDeps()
     deps.musicProvider.details = (async () => listed) as never
     expect(
-      await musicKind.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a12', {
+      await music.library.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a12', {
         read: { song: recording() },
       }),
     ).toBe(`item:${GROUP}/1/2`)
-    const elsewhere = await musicKind.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a19', {
+    const elsewhere = await music.library.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a19', {
       read: {
         song: recording({ mediaKey: 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a19', title: 'B-side' }),
       },
@@ -346,7 +350,7 @@ describe('the item a member marks an album or a song on', () => {
 
   it('names a song MusicBrainz files on no album as an item of its own', async () => {
     const { deps, describe: described } = catalogDeps()
-    const itemId = await musicKind.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13', {
+    const itemId = await music.library.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13', {
       read: {
         song: recording({ mediaKey: 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13', album: null }),
       },
@@ -381,7 +385,7 @@ describe('music requests', () => {
     const recording = vi.fn()
     Object.assign(deps, { libraryCatalog, musicProvider: { ...deps.musicProvider, recording } })
 
-    const itemId = await musicKind.describeRequested(deps, { mediaKey: SONG, albumKey: ALBUM_KEY })
+    const itemId = await music.request.describeRequested(deps, { mediaKey: SONG, albumKey: ALBUM_KEY })
 
     const view = (await libraryCatalog.views([itemId])).get(itemId)
     expect(view).toMatchObject({ type: 'Audio', mediaKey: SONG, title: 'Paranoid Android' })
@@ -408,13 +412,13 @@ describe('music requests', () => {
     const libraryCatalog = createMemoryLibraryCatalog()
     const { deps } = fakeDeps(async () => albumWithSong())
     Object.assign(deps, { libraryCatalog })
-    const id = await musicKind.describeRequested(deps, { mediaKey: ALBUM_KEY })
+    const id = await music.request.describeRequested(deps, { mediaKey: ALBUM_KEY })
     expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ type: 'MusicAlbum', mediaKey: ALBUM_KEY })
     expect(await libraryCatalog.holdsItems([id])).toEqual([false])
 
     const empty = fakeDeps(async () => album({ media: [] as never }))
     Object.assign(empty.deps, { libraryCatalog })
-    await expect(musicKind.describeRequested(empty.deps, { mediaKey: ALBUM_KEY })).rejects.toThrow(
+    await expect(music.request.describeRequested(empty.deps, { mediaKey: ALBUM_KEY })).rejects.toThrow(
       'Complete album details are unavailable.',
     )
   })
@@ -431,11 +435,13 @@ describe('music requests', () => {
     }
     const recording = vi.fn(async () => song)
     Object.assign(deps, { libraryCatalog, musicProvider: { ...deps.musicProvider, recording } })
-    const id = await musicKind.describeRequested(deps, { mediaKey: SONG })
+    const id = await music.request.describeRequested(deps, { mediaKey: SONG })
     expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ type: 'Audio', mediaKey: SONG })
 
     recording.mockResolvedValueOnce({ ...song, album: null } as never)
-    await expect(musicKind.describeRequested(deps, { mediaKey: SONG })).rejects.toThrow('lists this song on no album')
+    await expect(music.request.describeRequested(deps, { mediaKey: SONG })).rejects.toThrow(
+      'lists this song on no album',
+    )
   })
 
   it('leaves an album alone while its release downloads, and looks for nothing once it is complete', async () => {
@@ -449,9 +455,9 @@ describe('music requests', () => {
       ...base,
       downloads: async () => [{ resourceKind: 'release', status: 'running' } as DownloadRecord],
     } as never
-    expect(await musicKind.fulfil(downloading)).toEqual({ kind: 'skipped' })
+    expect(await music.request.fulfil(downloading)).toEqual({ kind: 'skipped' })
     expect(note).toHaveBeenCalledWith(expect.objectContaining({ nextSearchAt: null }))
-    expect(await musicKind.followUp(base as never)).toEqual({ kind: 'skipped' })
-    expect(await musicKind.followUpAt(base as never)).toBeNull()
+    expect(await music.request.followUp(base as never)).toEqual({ kind: 'skipped' })
+    expect(await music.request.followUpAt(base as never)).toBeNull()
   })
 })

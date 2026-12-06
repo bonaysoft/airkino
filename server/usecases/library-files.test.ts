@@ -10,11 +10,9 @@ import {
   removeLibraryFile,
   storedFilePlayback,
 } from './library-files'
-import { kindOfDownload } from './media-kinds'
 import { claimMetadataRead } from './metadata-read-lease'
 import { openStoredFile, requireStorageGateway } from './stored-files'
 
-vi.mock('./media-kinds', () => ({ kindOfDownload: vi.fn() }))
 vi.mock('./storages', () => ({
   resolveStorageConfig: vi.fn(async () => ({ config: { kind: 's3' } })),
 }))
@@ -41,7 +39,8 @@ const file = (over: Partial<ArchivedFile> = {}): ArchivedFile => ({
 })
 
 const placement = { kind: 'movie' }
-const kind = { locate: vi.fn() }
+/** The one media kind, which owns every download unless a test says otherwise. */
+const kind = { owns: vi.fn(), locate: vi.fn() }
 const locateUpload = vi.fn()
 
 function makeDeps(overrides: Record<string, unknown> = {}) {
@@ -54,7 +53,13 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
     deferFiling: vi.fn(async () => undefined),
   }
   return {
-    deps: { libraryCatalog, downloadUploadsRepo, leases: {}, ...overrides } as unknown as Deps,
+    deps: {
+      libraryCatalog,
+      downloadUploadsRepo,
+      leases: {},
+      mediaKinds: { library: [kind] },
+      ...overrides,
+    } as unknown as Deps,
     libraryCatalog,
     downloadUploadsRepo,
   }
@@ -62,7 +67,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(kindOfDownload).mockReturnValue(kind as never)
+  kind.owns.mockReturnValue(true)
   kind.locate.mockResolvedValue(placement)
   locateUpload.mockResolvedValue('object-key')
   vi.mocked(requireStorageGateway).mockReturnValue({ locateUpload } as never)
@@ -86,7 +91,7 @@ describe('fileArchivedFile', () => {
 
   it('files nothing for a download of no kind, a missing object, or one the kind does not place', async () => {
     const { deps, libraryCatalog } = makeDeps()
-    vi.mocked(kindOfDownload).mockReturnValueOnce(null)
+    kind.owns.mockReturnValueOnce(false)
     await expect(fileArchivedFile(deps, 'secret', file())).resolves.toBeNull()
     locateUpload.mockResolvedValueOnce(null)
     await expect(fileArchivedFile(deps, 'secret', file())).resolves.toBeNull()

@@ -1,6 +1,4 @@
-import { MusicProviderError } from '@server/modules/metadata'
-
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+import { MusicProviderError } from '../ports'
 
 /**
  * Asks MusicBrainz once; null when it cannot answer, so the run moves on and a later run asks

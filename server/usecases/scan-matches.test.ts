@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import type { StorageScanFileRecord, UnidentifiedFilesRepo } from './ports'
 import { listUnidentifiedFiles, matchScanFile, scanFileCandidates, skipScanFile } from './scan-matches'
+import { testMediaKinds } from './testing/media-kinds'
 
 function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFileRecord {
   return {
@@ -80,6 +81,7 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
     mediaProvider: provider,
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: { baseUrl: () => 'https://tmdb-proxy.example.test/3', providers: async () => ['tmdb'] },
+    mediaKinds: testMediaKinds,
   } as unknown as Deps
   return { deps, rows, repo, catalog, provider }
 }

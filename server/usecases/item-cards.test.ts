@@ -6,6 +6,7 @@ import type { Deps } from './deps'
 import { titleCard, titleCards } from './item-cards'
 import { describeTitleSoon, refreshItemCards, refreshTitleSoon, removeUnreferencedItems } from './item-refresh'
 import { memoryItemCards } from './testing/item-cards'
+import { testMediaKinds } from './testing/media-kinds'
 
 const window = { before: 1_000, airingBefore: 2_000 }
 
@@ -42,6 +43,7 @@ function depsWith(overrides: Record<string, unknown> = {}) {
     composedBooks: { read: vi.fn(async () => null) },
     subscriptionsRepo: { keptItems: vi.fn(async () => new Set(['c'])) },
     ...overrides,
+    mediaKinds: testMediaKinds,
   } as unknown as Deps
   return { deps, jobs, itemCards, mediaProvider, libraryCatalog }
 }

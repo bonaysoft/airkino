@@ -27,6 +27,7 @@ import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
 import { type JobMessage, readInstanceIdentity, resolveRuntime } from './modules/platform'
 import { createPlatform, createSiteSettingsRepo } from './modules/platform/wiring'
+import { assembleMediaKinds } from './modules/requests'
 import { createRequests } from './modules/requests/wiring'
 import { createStorage } from './modules/storage/wiring'
 import { createSubscriptions } from './modules/subscriptions/wiring'
@@ -34,6 +35,7 @@ import { type TraceContext, traceCarrier } from './observability/trace'
 import type { Deps } from './usecases/deps'
 import type { DownloadReconciliationMessage } from './usecases/downloads'
 import { withLiveDownloaders, withLiveDownloads, withLiveJobs, withLiveRequests } from './usecases/live-events'
+import { mediaKindReads } from './usecases/media-kind-reads'
 import type { RequestFulfilmentMessage } from './usecases/request-fulfilment'
 
 /**
@@ -100,6 +102,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     defer,
     downloadsRepo: withLiveDownloads(acquisition.downloadsRepo, live),
     requestsRepo: withLiveRequests(requestsRepo, live),
+    mediaKinds: assembleMediaKinds(mediaKindReads),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
         const message: RequestFulfilmentMessage = { type: 'request_fulfilment', ...input, ...traceCarrier(trace) }

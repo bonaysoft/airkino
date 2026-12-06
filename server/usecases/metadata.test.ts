@@ -31,6 +31,7 @@ import {
   updateMetadataPreferences,
 } from './metadata'
 import { memoryItemCards } from './testing/item-cards'
+import { testMediaKinds } from './testing/media-kinds'
 import { metadataPreferences } from './testing/site-settings'
 
 const cloudTarget = { baseUrl: 'https://metadata.airkino.test/v1/tmdb', language: 'zh-CN' }
@@ -155,6 +156,7 @@ function createDeps(
     },
     composedBooks,
     libraryCatalog,
+    mediaKinds: testMediaKinds,
   } as never as Deps
   return {
     deps,
@@ -639,6 +641,7 @@ describe('readMetadataSample', () => {
       musicCharts: { chart },
       airTimes: { airTimes: async () => new Map([['1:1', '2022-02-18T07:00:00Z']]) },
       animeEpisodes: { airing: async () => ({ date: '2023-09-29' }) },
+      mediaKinds: testMediaKinds,
     } as never as Deps
     await expect(readMetadataSample(deps, 'airmeta')).resolves.toMatchObject({
       ok: true,
