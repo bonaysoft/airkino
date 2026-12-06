@@ -59,18 +59,17 @@ function d1Execute(sql: string) {
  * (an empty Books › Library, so /books opens Discover).
  */
 function forgetSpecState(created: { storageId?: string; downloaderId?: string }) {
-  const keys = `'openlibrary:work:${THREE_BODY}', '${LACKING_KEY}'`
   // The Book items of both works, found by the ids the catalog keeps them under.
   const items = `SELECT item_id FROM jf_media_item_external_ids WHERE external_id IN ('${THREE_BODY}', '${LACKING_ISBN}')`
   const storage = `'${created.storageId ?? ''}'`
   const node = `'${created.downloaderId ?? ''}'`
   const result = d1Execute(
     [
+      `DELETE FROM requests WHERE item_id IN (${items}) OR item_id IN (SELECT id FROM jf_media_items WHERE parent_id IN (${items}))`,
       `DELETE FROM book_annotations WHERE file_id IN (SELECT id FROM jf_media_files WHERE item_id IN (${items}) OR storage_id = ${storage})`,
       `DELETE FROM jf_media_files WHERE item_id IN (${items}) OR storage_id = ${storage}`,
       `DELETE FROM jf_media_items WHERE id IN (${items})`,
       `DELETE FROM jf_media_item_external_ids WHERE external_id IN ('${THREE_BODY}', '${LACKING_ISBN}')`,
-      `DELETE FROM requests WHERE media_key IN (${keys})`,
       `DELETE FROM jobs WHERE kind = 'storage_scan' AND json_extract(payload, '$.storageId') = ${storage}`,
       `DELETE FROM download_uploads WHERE storage_id = ${storage}`,
       `DELETE FROM downloads WHERE downloader_id = ${node} OR storage_id = ${storage}`,
