@@ -1,4 +1,4 @@
-// Forbidden: platform comes before identity in the module table, so it may not import it.
+// Forbidden: platform uses no module (ADR 0025), so it may not import identity.
 import { findMember } from '../../identity'
 
 export const later = findMember

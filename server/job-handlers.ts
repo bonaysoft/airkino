@@ -1,7 +1,7 @@
-import { backgroundTaskHandler } from '@server/modules/platform'
+import { backgroundTaskHandler, eventDeliveryHandler } from '@server/modules/platform'
 import { runConnectorSyncJob, runImportListSyncJob } from '@server/modules/subscriptions'
 import { backgroundTaskAction } from './background-task-actions'
-import { type AppDeps, storageCredentialsSecret } from './composition'
+import { type AppDeps, eventSubscribers, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { reconcileCollections, runStorageScanJob } from './modules/library'
 import { metadataCooldownGate, whileMetadataIdle } from './modules/metadata'
@@ -28,6 +28,8 @@ export function jobHandlers(env: Env, deps: AppDeps, trace?: TraceContext): JobH
       if (outcome.status === 'succeeded') await rebuildCollections(deps, trace)
       return outcome
     }),
+    // An event's subscriber that failed in the request that published the event, run again.
+    event_delivery: eventDeliveryHandler(eventSubscribers(deps)),
   }
 }
 

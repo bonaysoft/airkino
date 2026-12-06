@@ -52,10 +52,11 @@ const tasks = {
     // Run now does both passes: take over left checks, sync the accounts, then check what is due.
     manual: ['recover-subscription-checks', 'sync-connectors', 'check-subscriptions'],
   },
+  // Notifications due to be sent, and an event's retried subscribers whose queue message was lost.
   'deliver-notifications': {
     area: 'system',
     canRunManually: false,
-    frequent: ['deliver-notifications'],
+    frequent: ['deliver-notifications', 'recover-event-deliveries'],
   },
   'clean-expired-data': {
     area: 'system',

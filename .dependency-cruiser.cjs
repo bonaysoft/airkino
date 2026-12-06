@@ -1,5 +1,5 @@
 /**
- * Architecture enforcement for the server's modules (ADR 0024).
+ * Architecture enforcement for the server's modules (ADR 0024, ADR 0025).
  *
  *   pnpm add -D dependency-cruiser
  *   package.json: "lint:arch": "depcruise server/ shared/ --config .dependency-cruiser.cjs"
@@ -9,24 +9,69 @@
  */
 
 /**
- * The server's modules (ADR 0024), in the order they may depend on each other: a module imports
- * only the modules before it in this list, and only through their index.ts. notifications comes
- * right after identity because downloads, requests, storage scans and subscription checks all
- * send notifications, and it needs only the settings and the members. The edition rules and the
- * license sync are in platform; what they count and the hosted downloader are passed in.
+ * The server's modules and the modules each one uses (ADR 0025): a module imports only the modules
+ * it names here, and only through their index.ts. A module it does not use it tells by publishing
+ * an event. The uses form no cycle; loading this file fails when they do.
+ *
+ * ADR 0025's table names eleven modules, and two of them do not exist yet: shelf is still inside
+ * the library, and views is still called discovery. Until they do, library stands for library and
+ * shelf (shelf uses only modules the library uses, and the library itself), and discovery stands
+ * for views, which uses every module.
  */
-const MODULES = [
-  'platform',
-  'identity',
-  'notifications',
-  'metadata',
-  'storage',
-  'library',
-  'acquisition',
-  'requests',
-  'subscriptions',
-  'discovery',
+const USES = {
+  platform: [],
+  identity: ['platform'],
+  notifications: ['platform', 'identity'],
+  metadata: ['platform', 'identity'],
+  storage: ['platform'],
+  library: ['platform', 'identity', 'metadata', 'storage'],
+  acquisition: ['platform', 'identity', 'notifications', 'metadata', 'storage', 'library'],
+  requests: ['platform', 'identity', 'notifications', 'metadata', 'library', 'acquisition'],
+  subscriptions: ['platform', 'identity', 'notifications', 'metadata', 'library', 'acquisition', 'requests'],
+  discovery: [
+    'platform',
+    'identity',
+    'notifications',
+    'metadata',
+    'storage',
+    'library',
+    'acquisition',
+    'requests',
+    'subscriptions',
+  ],
+}
+const MODULES = Object.keys(USES)
+
+/**
+ * Imports today's code makes that ADR 0025's graph does not allow, each allowed only from the
+ * files named, until the task named removes it. The list only shrinks.
+ */
+const EXCEPTIONS = [
+  {
+    // A storage scan reports its unidentified files on the notification channels. RF19 has the
+    // library publish what it filed and the subscriber that knows whom to tell send it.
+    from: 'library',
+    to: 'notifications',
+    files: ['^server/modules/library/usecases/storage-scans\\.ts$', '^server/modules/library/usecases/files\\.ts$'],
+    task: 'RF19',
+  },
 ]
+
+assertNoCycle(USES)
+
+function assertNoCycle(uses) {
+  const done = new Set()
+  const visit = (name, path) => {
+    if (path.includes(name)) throw new Error(`The module uses form a cycle: ${[...path, name].join(' → ')}`)
+    if (done.has(name)) return
+    for (const used of uses[name]) {
+      if (!(used in uses)) throw new Error(`${name} uses ${used}, which is not a module.`)
+      visit(used, [...path, name])
+    }
+    done.add(name)
+  }
+  for (const name of Object.keys(uses)) visit(name, [])
+}
 
 /**
  * What may live in server/ outside a module, named one by one: the kernel every module stands on,
@@ -51,14 +96,33 @@ const OUTSIDE_MODULES = [
 const ENTRY =
   '^server/(composition|app|worker|job-handlers|background-task-actions|jellyfin|jellyfin-web-notice)\\.ts$|^server/(durable-objects|openapi|api-tests|test-support)/'
 
-/** One rule per module: it may not import itself-or-later modules' siblings. */
-const moduleDirectionRules = MODULES.slice(0, -1).map((name, index) => ({
-  name: `module-${name}-depends-only-on-earlier-modules`,
-  comment: `modules/${name} may import only the modules before it in the ADR 0024 table.`,
-  severity: 'error',
-  from: { path: `^server/modules/${name}/` },
-  to: { path: `^server/modules/(${MODULES.slice(index + 1).join('|')})/` },
-}))
+/** One rule per module: it may import no module it does not use, save the named exceptions. */
+const moduleUsesRules = MODULES.flatMap((name) => {
+  const exceptions = EXCEPTIONS.filter((exception) => exception.from === name)
+  const forbidden = MODULES.filter(
+    (other) => other !== name && !USES[name].includes(other) && !exceptions.some((e) => e.to === other),
+  )
+  return [
+    ...(forbidden.length
+      ? [
+          {
+            name: `module-${name}-uses-only-its-modules`,
+            comment: `modules/${name} may import only the modules it uses in ADR 0025's table: ${USES[name].join(', ') || 'none'}.`,
+            severity: 'error',
+            from: { path: `^server/modules/${name}/` },
+            to: { path: `^server/modules/(${forbidden.join('|')})/` },
+          },
+        ]
+      : []),
+    ...exceptions.map((exception) => ({
+      name: `module-${name}-uses-${exception.to}-until-${exception.task}`,
+      comment: `ADR 0025 does not let ${name} use ${exception.to}; only the named files still do, until ${exception.task}.`,
+      severity: 'error',
+      from: { path: `^server/modules/${name}/`, pathNot: exception.files },
+      to: { path: `^server/modules/${exception.to}/` },
+    })),
+  ]
+})
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -85,7 +149,7 @@ module.exports = {
       from: { path: '^server/modules/([^/]+)/' },
       to: { path: '^server/modules/[^/]+/', pathNot: ['^server/modules/$1/', '^server/modules/[^/]+/index\\.ts$'] },
     },
-    ...moduleDirectionRules,
+    ...moduleUsesRules,
     {
       name: 'server-code-in-modules',
       comment:
@@ -110,7 +174,7 @@ module.exports = {
     },
     {
       name: 'discovery-keeps-no-tables',
-      comment: 'discovery composes the modules before it and keeps nothing of its own: no repos, no schema, no drizzle.',
+      comment: 'discovery (views in ADR 0025) composes every module and keeps nothing of its own: no repos, no schema, no drizzle.',
       severity: 'error',
       from: { path: '^server/modules/discovery/' },
       to: { path: '^server/db/|^server/modules/discovery/repos/|node_modules/drizzle-orm' },

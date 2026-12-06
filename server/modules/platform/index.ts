@@ -19,8 +19,11 @@ export {
   type CloudSync,
   CloudUnauthorizedError,
   CloudUnavailableError,
+  type DomainEvent,
   type DownloaderRouting,
   type EditionUsage,
+  type EventPayload,
+  type Events,
   type HostedAttach,
   type HostedDownloads,
   type HostedTaskRef,
@@ -66,6 +69,16 @@ export {
   isPro,
   ProRequiredError,
 } from './usecases/editions'
+export {
+  createEvents,
+  defineEvent,
+  type EventDelivery,
+  type EventSubscriber,
+  type EventSubscribers,
+  type EventType,
+  eventDeliveryHandler,
+  on,
+} from './usecases/events'
 export {
   dispatchJob,
   enqueueJob,

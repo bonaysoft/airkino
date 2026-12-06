@@ -35,6 +35,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'search-subtitles': ({ deps, storageSecret }) => searchSubtitles(deps, storageSecret()),
   'check-instance-health': ({ deps, storageSecret }) => checkInstanceHealth(deps, storageSecret()),
   'deliver-notifications': ({ deps }) => deliverDueNotifications(deps),
+  'recover-event-deliveries': ({ deps }) => recoverJobs(deps, 'event_delivery'),
   'cancel-paused-downloads': ({ deps, env }) => cancelLongPausedDownloads(deps, env),
   'reroute-downloads': ({ deps, env }) => rerouteQueuedDownloads(deps, env),
   'match-music': ({ deps }) => matchMusicTracks(deps),
@@ -49,7 +50,10 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'purge-expired-release-searches': ({ deps }) => deps.releaseSearchesRepo.purgeExpired(Date.now(), 1_000),
   // A storage scan is kept: Admin › Storages lists them, and unidentified files point at theirs.
   'purge-finished-jobs': ({ deps }) =>
-    deps.jobsRepo.purgeFinished(['background_task', 'subscription_check'], Date.now() - JOB_HISTORY_MS),
+    deps.jobsRepo.purgeFinished(
+      ['background_task', 'subscription_check', 'event_delivery'],
+      Date.now() - JOB_HISTORY_MS,
+    ),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),
   'backfill-library-files': ({ deps, storageSecret }) => backfillLibraryFiles(deps, storageSecret()),
   'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),
