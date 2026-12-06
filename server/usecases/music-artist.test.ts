@@ -93,6 +93,25 @@ describe('composed artist page', () => {
   })
 })
 
+describe('without AirMeta music detail', () => {
+  it('reads the artist from MusicBrainz and the discography of the same shape, with its essential albums', async () => {
+    const { deps, discography, legacy } = fixture(['musicbrainz'])
+    Object.assign(deps, { musicDetail: undefined })
+    const kidA = { title: 'Kid A', primaryType: 'Album', secondaryTypes: [], appearance: false, listenCount: 10 }
+    discography.mockResolvedValueOnce({ albums: [kidA], photoUrl: 'https://example.org/photo.jpg' })
+    await expect(getMusicArtistPage(deps, `musicbrainz:artist:${requested}`)).resolves.toMatchObject({
+      name: 'Radiohead',
+      albums: [kidA],
+      essentialAlbums: [kidA],
+      photoUrl: 'https://example.org/photo.jpg',
+      backgroundUrl: null,
+      biography: null,
+    })
+    expect(legacy).toHaveBeenCalledOnce()
+    expect(discography).toHaveBeenCalledWith(requested)
+  })
+})
+
 describe('top songs', () => {
   it('lists them from one read with the canonical ID, and leaves them out when AirMeta cannot rank them [spec: music/artist-top-songs]', async () => {
     const { deps, topTracks } = fixture(['musicbrainz'])
