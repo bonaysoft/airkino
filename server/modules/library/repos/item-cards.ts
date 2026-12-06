@@ -1,7 +1,7 @@
 // The card each item carries (ADR 0024): what lists show, read from D1 alone, and what the one
 // refresher reads again. Episodes of the series members follow or mark are items too, virtual
 // until held, so the calendar reads their air dates here.
-import { jfMediaItemExternalIds, jfMediaItems, requests } from '@server/db/schema'
+import { jfMediaItemExternalIds, jfMediaItems } from '@server/db/schema'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
 import { and, asc, between, eq, gt, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
@@ -239,9 +239,6 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
 
     async listUnreferenced(createdBefore, limit, after) {
       const part = alias(jfMediaItems, 'part')
-      // The item itself or anything under it.
-      const inTree = (column: SQL) => sql`(${column} = ${jfMediaItems.id} or ${column} in (
-        select ${part.id} from ${jfMediaItems} as ${part} where ${part.rootId} = ${jfMediaItems.id}))`
       const rows = await db
         .select({ id: jfMediaItems.id, type: jfMediaItems.type, workId: workIdOf, createdAt: jfMediaItems.createdAt })
         .from(jfMediaItems)
@@ -260,8 +257,6 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
               : undefined,
             sql`not exists (select 1 from ${jfMediaItems} as ${part} where ${part.rootId} = ${jfMediaItems.id}
               and ${part.deletedAt} is null and ${part.addedAt} is not null)`,
-            // A request, open or not, names its item.
-            sql`not exists (select 1 from ${requests} where ${inTree(sql`${requests.itemId}`)})`,
           ),
         )
         .orderBy(asc(jfMediaItems.createdAt), asc(jfMediaItems.id))

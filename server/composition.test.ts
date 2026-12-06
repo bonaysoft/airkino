@@ -143,6 +143,7 @@ describe('event subscribers (ADR 0025)', () => {
       `${downloadCompleted.name} → requests.settle-request`,
       `${downloadFailed.name} → requests.notify-download-failed`,
       `${requestWithdrawn.name} → acquisition.forget-requester`,
+      `${requestWithdrawn.name} → requests.announce-request-changed`,
       `${memberRemoved.name} → shelf.forget-member`,
       `${memberRemoved.name} → acquisition.forget-member`,
     ])

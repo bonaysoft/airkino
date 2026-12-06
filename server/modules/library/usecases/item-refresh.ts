@@ -18,9 +18,6 @@ const DAY_MS = 24 * HOUR_MS
 const REFRESH_LANE = 'item-cards:refresh'
 /** A virtual work nothing needs is kept this long, so a page that just made it can still use it. */
 const ORPHAN_GRACE_MS = DAY_MS
-const ORPHAN_BATCH = 50
-/** How many pages of candidates one sweep reads. */
-const ORPHAN_PAGES = 5
 
 /** The item a member follows a series on, made with its card when the catalog does not know it. */
 export function followedSeriesItem(deps: LibraryDeps, subjectKey: string): Promise<string> {
@@ -154,25 +151,23 @@ export function describeTitleSoon(deps: LibraryDeps, mediaKey: string): void {
 }
 
 /**
- * Removes virtual works nothing needs any more: the library holds none of it, no request names any
- * of it, and the keepers (a member's marks and lists on the shelf, a live subscription that follows
- * it or has handled any of it) keep none of it.
+ * A page of the virtual works the library holds no part of, oldest first, after `after`: the
+ * candidates of the sweep of works nothing needs, which runs in views. Only works made more than a
+ * day ago are listed, so a page that just made one can still use it. A member's marks and lists,
+ * requests and follows are other modules', which views asks before it removes any (`removeWorks`).
  */
-export async function removeUnreferencedItems(deps: LibraryDeps, now = Date.now()): Promise<number> {
-  let removed = 0
-  let after: UnreferencedItem | null = null
-  // Works another module keeps stay candidates, so later pages are read past them, a few at most.
-  for (let page = 0; page < ORPHAN_PAGES && removed < ORPHAN_BATCH; page += 1) {
-    const candidates = await deps.itemCards.listUnreferenced(now - ORPHAN_GRACE_MS, ORPHAN_BATCH, after)
-    if (candidates.length === 0) break
-    const kept = await deps.itemKeepers.keptItems(candidates.map(({ itemId }) => itemId))
-    const unneeded = candidates.filter(({ itemId }) => !kept.has(itemId))
-    await deps.itemCards.remove(unneeded.map(({ itemId }) => itemId))
-    removed += unneeded.length
-    if (candidates.length < ORPHAN_BATCH) break
-    after = candidates.at(-1) ?? null
-  }
-  return removed
+export function listUnneededWorks(
+  deps: Pick<LibraryDeps, 'itemCards'>,
+  now: number,
+  limit: number,
+  after: Pick<UnreferencedItem, 'itemId' | 'createdAt'> | null,
+): Promise<UnreferencedItem[]> {
+  return deps.itemCards.listUnreferenced(now - ORPHAN_GRACE_MS, limit, after)
+}
+
+/** Removes works, and everything under them, that nothing needs any more. */
+export async function removeWorks(deps: Pick<LibraryDeps, 'itemCards'>, itemIds: readonly string[]): Promise<void> {
+  if (itemIds.length > 0) await deps.itemCards.remove(itemIds)
 }
 
 function kindOf(deps: LibraryDeps, item: DueItem) {

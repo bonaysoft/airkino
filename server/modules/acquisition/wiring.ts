@@ -1,6 +1,7 @@
 // Builds the acquisition module over D1. Only `server/composition.ts` and the API tests import
 // this file: it loads drizzle and the schema, which `index.ts` must not.
 import type { createDb } from '@server/db/client'
+import type { LiveEventsGateway } from '@server/modules/platform'
 import { createDownloaderHubGateway } from './gateways/downloader-hub'
 import { downloaderGateways } from './gateways/downloaders'
 import { indexerGateways } from './gateways/indexers'
@@ -15,6 +16,7 @@ import { createIndexersRepo } from './repos/indexers'
 import { createMusicSourcesRepo } from './repos/music-sources'
 import { createReleaseSearchesRepo } from './repos/release-searches'
 import { createSongAvailabilityRepo } from './repos/song-availability'
+import { withLiveDownloaders, withLiveDownloads } from './usecases/live-events'
 
 export { createDownloaderHubGateway } from './gateways/downloader-hub'
 export { createDownloadUploadsRepo } from './repos/download-uploads'
@@ -24,15 +26,19 @@ export { createIndexersRepo } from './repos/indexers'
 export { createMusicSourcesRepo } from './repos/music-sources'
 export { createReleaseSearchesRepo } from './repos/release-searches'
 
-/** The module over D1; without a hub binding, nothing reaches the downloaders' nodes. */
+/**
+ * The module over D1; without a hub binding, nothing reaches the downloaders' nodes. Downloads
+ * and downloaders announce their changes on the LiveHub `live`, when one is bound.
+ */
 export function createAcquisition(
   db: ReturnType<typeof createDb>,
   hub: Parameters<typeof createDownloaderHubGateway>[0] | undefined,
+  live?: LiveEventsGateway,
 ): Acquisition {
   return {
-    downloadsRepo: createDownloadsRepo(db),
+    downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
     downloadUploadsRepo: createDownloadUploadsRepo(db),
-    downloadersRepo: createDownloadersRepo(db),
+    downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
     downloaderHub: hub ? createDownloaderHubGateway(hub) : undefined,
     downloaderGateways,
     nodeProofVerifier: createNodeProofVerifier(),

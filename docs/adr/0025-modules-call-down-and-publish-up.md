@@ -24,7 +24,7 @@ The line is the cause of the third and hides the first two. Notifications, metad
 6. **An event is delivered in the request that published it.** Subscribers run in the listed order after the publisher's write. A subscriber's failure does not fail the publisher: it is recorded as a row of `jobs` and retried from there, so nothing subscribed is lost, and state across modules is consistent once the subscribers have run, not at the publisher's write.
 7. **A port is filled only from a module its owner uses, or from the runtime** (a queue, a Durable Object, the mailer). A port filled from a module the owner does not use is a hidden dependency and is not allowed. This removes the seven ports of the Context.
 8. **A table is written by one module.** A repo may read a table of a module its own module uses, in a join that would otherwise cost a query per row ([ADR 0020](0020-views-read-what-the-instance-keeps.md)). It never reads a table of a module it does not use. A test checks every repo's schema imports against the table below.
-9. **One module composes the others: `views`**, which replaces discovery. It uses every module, no module uses it, and it keeps no table. It holds what a screen or a client is shown from several modules: the home page, search, the calendar, a work's pages, Stremio's catalogue and streams, the members page, the edition summary and the live events sent to open pages. Its routes read, and a write goes to the module that owns the data.
+9. **One module composes the others: `views`**, which replaces discovery. It uses every module, no module uses it, and it keeps no table. It holds what a screen or a client is shown from several modules: the home page, search, the calendar, a work's pages, Stremio's catalogue and streams, the members page and the edition summary. Its routes read, and a write goes to the module that owns the data. A live event sent to open pages is not composed: the module whose repository changed sends it through platform's LiveHub, which every module uses.
 10. **The three faces of a media kind are assembled in `composition.ts`**, as decision 9 of ADR 0024 said, not in the requests module.
 
 | Module | Is for | Uses | Publishes |
@@ -57,7 +57,7 @@ Each hidden dependency of the Context ends in one of three ways.
 | `editionUsage` (platform, identity, notifications, filled from discovery) | A module passes its own count when it asks platform whether one more is allowed. The edition summary, which shows every count, is composed in views. |
 | `downloaderRouting` (platform, filled from acquisition) | The order of downloaders is acquisition's setting, shown and changed by acquisition's route. |
 | Identity deleting and reading `jf_` rows | Identity publishes `member.removed`; shelf deletes the member's rows. The members page is composed in views. |
-| Members page, live events, media-kind assembly in requests; limit usage in discovery | Views, views, `composition.ts`, and each module with the edition summary in views. |
+| Members page, live events, media-kind assembly in requests; limit usage in discovery | Views; the module that owns each changed repository, through platform's LiveHub; `composition.ts`; and each module, with the edition summary in views. |
 
 - The public pages now in metadata (books, authors, artists, charts, sign-in backdrops) move to views; metadata keeps the sources and the providers.
 - `shared/types.ts` is split by module, one file each, as ADR 0024 said and the code did not do.

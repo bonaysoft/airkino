@@ -1,12 +1,9 @@
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
-import {
-  listMusicCollections,
-  getMusicCollection as readSongList,
-} from '@server/modules/discovery/usecases/composed-pages'
 import type { SongInput } from '@server/modules/library'
 import { albumKey, albumTrackKey, artistKey, PROVIDERS } from '@server/modules/library'
 import { type SubscriptionRecord, subscriptionRecord } from '@server/modules/subscriptions'
+import { listMusicCollections, getMusicCollection as readSongList } from '@server/modules/views/usecases/composed-pages'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fileObject } from './library-fixtures'
 

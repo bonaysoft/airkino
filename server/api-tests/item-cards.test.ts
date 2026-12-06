@@ -1,9 +1,11 @@
-// Virtual works nothing in the instance needs are swept (ADR 0024): no member marks or lists them,
-// the library holds none of them, and no request names them or any part of them.
+// Virtual works nothing in the instance needs are swept (ADR 0025): the library holds none of them,
+// and no member marks or lists them, no request names them or any part of them, and no live
+// subscription follows or handled them. The sweep runs in views over each module's answer.
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
-import { movieKey, removeUnreferencedItems, seriesKey } from '@server/modules/library'
+import { listUnneededWorks, movieKey, seriesKey } from '@server/modules/library'
 import { subscriptionRecord } from '@server/modules/subscriptions'
+import { sweepUnneededWorks } from '@server/modules/views'
 import { describe, expect, it } from 'vitest'
 import { fileVideo, markTitle, testLibrary } from './library-fixtures'
 
@@ -36,8 +38,10 @@ describe('virtual works nothing needs', () => {
       .bind(userId, userId, `${userId}@airkino.test`, now, now)
       .run()
     const unneeded = await virtualFilm(7001)
-    await request(userId, await virtualFilm(7002))
+    const requested = await virtualFilm(7002)
+    await request(userId, requested)
     await markTitle({ userId, mediaType: 'movie', tmdbId: 7003 })
+    const marked = (await testLibrary().libraryCatalog.find(movieKey(7003))) as string
     // A film a member saved and then removed: its row stays, saying nothing, and keeps nothing.
     await markTitle({ userId, mediaType: 'movie', tmdbId: 7005 })
     const unsaved = (await testLibrary().libraryCatalog.find(movieKey(7005))) as string
@@ -89,22 +93,23 @@ describe('virtual works nothing needs', () => {
     })
     const held = (await testLibrary().libraryCatalog.find(seriesKey(7007))) as string
 
-    const { itemCards, itemKeepers } = createDeps(env)
+    const deps = createDeps(env)
+    const later = Date.now() + 2 * 86_400_000
     // A work younger than the cutoff is kept.
-    expect(await itemCards.listUnreferenced(now - 60_000, 50)).toEqual([])
-    // The library lists what it and requests do not keep; the shelf keeps what a member marks or lists.
-    const candidates = (await itemCards.listUnreferenced(Date.now() + 1_000, 50)).map(({ itemId }) => itemId)
-    expect(candidates).not.toContain(series)
+    expect(await deps.itemCards.listUnreferenced(now - 60_000, 50)).toEqual([])
+    // The library lists the works it holds no part of; the requests and the shelf say which they keep.
+    const candidates = (await listUnneededWorks(deps, later, 50, null)).map(({ itemId }) => itemId)
     expect(candidates).not.toContain(held)
-    const kept = await itemKeepers.keptItems(candidates)
-    const found = candidates.filter((itemId) => !kept.has(itemId))
-    expect(found).toEqual([unneeded, unsaved])
-    expect(kept).toContain(listed)
+    expect(await deps.requestsRepo.keptItems(candidates)).toEqual(new Set([requested, series]))
+    expect(await deps.memberRowsRepo.keptItems(candidates)).toEqual(new Set([marked, listed]))
 
-    await itemCards.remove([unneeded, unsaved])
-    const rest = (await itemCards.listUnreferenced(Date.now() + 1_000, 50)).map(({ itemId }) => itemId)
-    expect([...(await itemKeepers.keptItems(rest))].sort()).toEqual([...rest].sort())
+    expect(await sweepUnneededWorks(deps, later)).toBe(2)
     expect(await testLibrary().libraryCatalog.find(movieKey(7001))).toBeNull()
+    expect(await testLibrary().libraryCatalog.find(movieKey(7005))).toBeNull()
+    expect(await testLibrary().libraryCatalog.find(movieKey(7002))).toBe(requested)
+    expect(await testLibrary().libraryCatalog.find(seriesKey(7004))).toBe(series)
+    expect(await testLibrary().libraryCatalog.find(movieKey(7006))).toBe(listed)
+    expect(unneeded).toBeTruthy()
   })
 
   it('keeps a work a live subscription follows or has handled, and not one a removed one did', async () => {
@@ -159,7 +164,7 @@ describe('virtual works nothing needs', () => {
     expect(await deps.subscriptionsRepo.keptItems([followed as string, listed, seasoned as string, dropped])).toEqual(
       new Set([followed, listed, seasoned]),
     )
-    expect(await removeUnreferencedItems(deps, Date.now() + 2 * 86_400_000)).toBe(1)
+    expect(await sweepUnneededWorks(deps, Date.now() + 2 * 86_400_000)).toBe(1)
     expect(await testLibrary().libraryCatalog.find(movieKey(7104))).toBeNull()
     expect(await testLibrary().libraryCatalog.find(movieKey(7102))).toBe(listed)
     expect(await testLibrary().libraryCatalog.find(seriesKey(7101))).toBe(followed)

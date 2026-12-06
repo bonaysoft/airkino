@@ -13,14 +13,18 @@ import {
   usagePeriod,
 } from '@shared/editions'
 import { HOSTED_DOWNLOAD_SERVICE } from '@shared/types'
-import type { EditionUsage, HostedUsageReader, SiteSettings } from '../ports'
+import type { HostedUsageRecord, SiteSettings } from '../ports'
 
-/** What the edition rules read: the synced license, and the metered hosted traffic where it is kept. */
+/** What the edition rules read: the license last synced from the cloud. */
 export interface EditionDeps {
   siteSettings: SiteSettings
-  /** Absent in tests that do not meter hosted traffic. */
-  hostedUsageRepo?: HostedUsageReader
 }
+
+/**
+ * What counts against each of Community's limits, by name, one per counted item. Each limit counts
+ * a module's own things, so the edition summary, which shows them all, is composed in views.
+ */
+export type EditionCounts = Record<EditionLimit, string[]>
 
 /** An action Community does not allow: one more item past a limit, or a Pro feature. */
 export class ProRequiredError extends Error {
@@ -44,17 +48,16 @@ export async function isPro(deps: Pick<EditionDeps, 'siteSettings'>): Promise<bo
 }
 
 /**
- * Refuses adding one more item past Community's limit (ADR 0010). Pro has no limits, so `usage`
- * is read only on Community.
+ * Refuses adding one more item past Community's limit (ADR 0010). The module that owns what the
+ * limit counts passes its own count, read only on Community, since Pro has no limits.
  */
 export async function assertWithinLimit(
   deps: Pick<EditionDeps, 'siteSettings'>,
   limit: EditionLimit,
-  usage: EditionUsage,
+  count: () => Promise<number>,
 ): Promise<void> {
   if (await isPro(deps)) return
-  const { used } = await countLimit(usage, limit)
-  if (used >= COMMUNITY_LIMITS[limit]) throw new ProRequiredError({ kind: 'limit', limit })
+  if ((await count()) >= COMMUNITY_LIMITS[limit]) throw new ProRequiredError({ kind: 'limit', limit })
 }
 
 /** Refuses a Pro feature on Community. */
@@ -62,10 +65,14 @@ export async function assertProFeature(deps: Pick<EditionDeps, 'siteSettings'>, 
   if (!(await isPro(deps))) throw new ProRequiredError({ kind: 'feature', feature })
 }
 
-/** The edition, its usage against Community's limits, the account, the license and hosted-download usage. */
+/**
+ * The edition, its usage against Community's limits, the account, the license and hosted-download
+ * usage. `counts` and `metered` are the other modules', which views reads and passes in.
+ */
 export async function getEditionSummary(
   deps: EditionDeps,
-  usage: EditionUsage,
+  counts: EditionCounts,
+  metered: HostedUsageRecord | null,
   now = Date.now(),
 ): Promise<EditionSummary> {
   const registration = await deps.siteSettings.get('cloud_registration')
@@ -73,8 +80,8 @@ export async function getEditionSummary(
   const pro = isProLicense(license)
   const items: EditionUsageItem[] = []
   for (const limit of EDITION_LIMITS) {
-    const counted = await countLimit(usage, limit)
-    items.push({ limit, ...counted, max: pro ? null : COMMUNITY_LIMITS[limit] })
+    const names = counts[limit]
+    items.push({ limit, used: names.length, names, max: pro ? null : COMMUNITY_LIMITS[limit] })
   }
   return {
     edition: pro ? 'pro' : 'community',
@@ -91,14 +98,21 @@ export async function getEditionSummary(
             syncedAt: registration?.syncedAt ? new Date(registration.syncedAt).toISOString() : null,
           }
         : null,
-    hostedDownload: await getHostedDownloadUsage(deps, now),
+    hostedDownload: await getHostedDownloadUsage(deps, metered, now),
   }
 }
 
-/** This month's metered hosted-download traffic against the allowance the account may use (ADR 0011). */
-export async function getHostedDownloadUsage(deps: EditionDeps, now = Date.now()): Promise<HostedDownloadUsage> {
+/**
+ * This month's hosted-download traffic against the allowance the account may use (ADR 0011).
+ * Acquisition meters the traffic, so the caller passes this month's record, or null when none is kept.
+ */
+export async function getHostedDownloadUsage(
+  deps: EditionDeps,
+  record: HostedUsageRecord | null,
+  now = Date.now(),
+): Promise<HostedDownloadUsage> {
   const period = usagePeriod(now)
-  const metered = (await deps.hostedUsageRepo?.get(period)) ?? { period, downloadedBytes: 0, uploadedBytes: 0 }
+  const metered = record ?? { period, downloadedBytes: 0, uploadedBytes: 0 }
   const registration = await deps.siteSettings.get('cloud_registration')
   const service = registration?.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
   return {
@@ -113,9 +127,4 @@ export async function getHostedDownloadUsage(deps: EditionDeps, now = Date.now()
     refusal: registration?.hostedRefusal ?? null,
     failure: registration?.hostedFailure?.reason ?? null,
   }
-}
-
-async function countLimit(usage: EditionUsage, limit: EditionLimit): Promise<{ used: number; names: string[] }> {
-  const names = await usage.counted(limit)
-  return { used: names.length, names }
 }

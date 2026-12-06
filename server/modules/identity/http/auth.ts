@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { MIN_PASSWORD_LENGTH } from '../domain/credentials'
 import { getInterfaceLanguage } from '../usecases/account'
 import { chooseOwnPassword, SamePasswordError, setUpFirstAdministrator } from '../usecases/accounts'
+import { countedMembers } from '../usecases/members'
 import type { IdentityEnv } from './env'
 
 const password = z.string().min(MIN_PASSWORD_LENGTH).max(128)
@@ -21,7 +22,8 @@ export const authRoutes = new Hono<IdentityEnv>()
 // Community counts members, administrator included (ADR 0010): adding one past the limit needs Pro.
 // Registered ahead of Better Auth's routes, so the limit is checked before the account is created.
 authRoutes.post('/auth/admin/create-user', async (c, next) => {
-  await assertWithinLimit(c.get('deps'), 'members', c.get('deps').editionUsage)
+  const deps = c.get('deps')
+  await assertWithinLimit(deps, 'members', async () => (await countedMembers(deps)).length)
   await next()
 })
 

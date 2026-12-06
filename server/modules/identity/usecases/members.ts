@@ -7,6 +7,11 @@ export const REMOVED_MEMBER_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
 type MemberDeps = { membersRepo: MembersRepo }
 
+/** The members Community's members limit counts (ADR 0010), administrators included, by name. */
+export async function countedMembers(deps: MemberDeps): Promise<string[]> {
+  return (await deps.membersRepo.list()).map((member) => member.name || member.email)
+}
+
 /** An administrator may not change their own role or remove themselves, so a library always keeps one. */
 export class MemberSelfChangeError extends ResourceConflictError {}
 

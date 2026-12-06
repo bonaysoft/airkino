@@ -172,6 +172,10 @@ export function createMemoryRequestRows(): MemoryRequestRows {
         if (row.createdAt >= since) counts.set(row.requestedByUserId, (counts.get(row.requestedByUserId) ?? 0) + 1)
       return counts
     },
+    async keptItems(itemIds) {
+      const named = new Set([...rows.values()].map((row) => row.itemId))
+      return new Set(itemIds.filter((itemId) => named.has(itemId)))
+    },
     async withdraw(id, requestedByUserId, now, statuses = ['pending']) {
       const row = rows.get(id)
       if (!row || row.deletedAt !== null || row.requestedByUserId !== requestedByUserId) return false

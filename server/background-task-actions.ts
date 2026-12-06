@@ -22,6 +22,7 @@ import { searchSubtitles } from './modules/library'
 import { recoverJobs, syncLicense } from './modules/platform'
 import { backfillMusicArtwork, reconcileCollections } from './modules/shelf'
 import { refreshZpanSessions } from './modules/storage'
+import { sweepUnneededWorks } from './modules/views'
 import type { TraceContext } from './observability/trace'
 
 /** How long a finished run stays in Admin › Background tasks and can be read back by its id. */
@@ -65,7 +66,12 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),
   'recover-storage-scans': ({ deps }) => recoverJobs(deps, 'storage_scan'),
   'refresh-zpan-sessions': ({ deps, storageSecret }) => refreshZpanSessions(deps, storageSecret()),
-  'refresh-library-metadata': ({ deps, storageSecret }) => refreshLibraryMetadata(deps, storageSecret()),
+  // Views sweeps the works nothing needs after the library's refresh, as the library did before it.
+  'refresh-library-metadata': async ({ deps, storageSecret }) => {
+    const refreshed = await refreshLibraryMetadata(deps, storageSecret())
+    await sweepUnneededWorks(deps)
+    return refreshed
+  },
   'sync-license': ({ deps }) => syncLicense(deps),
 }
 

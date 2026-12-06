@@ -13,10 +13,7 @@
  * it names here, and only through their index.ts. A module it does not use it tells by publishing
  * an event. The uses form no cycle; loading this file fails when they do.
  *
- * ADR 0025's table names eleven modules, and one of them does not exist yet: views is still called
- * discovery, which uses every module. Acquisition and requests use shelf too: a member's download
- * of a song checks that it is in one of their lists, the music sources check the songs members
- * list, and a request marks its work on the member's shelf.
+ * This is ADR 0025's table, with no exception: views uses every module and no module uses views.
  */
 const USES = {
   platform: [],
@@ -38,7 +35,7 @@ const USES = {
     'acquisition',
     'requests',
   ],
-  discovery: [
+  views: [
     'platform',
     'identity',
     'notifications',
@@ -53,11 +50,6 @@ const USES = {
 }
 const MODULES = Object.keys(USES)
 
-/**
- * Imports today's code makes that ADR 0025's graph does not allow, each allowed only from the
- * files named, until the task named removes it. The list only shrinks.
- */
-const EXCEPTIONS = []
 
 assertNoCycle(USES)
 
@@ -98,32 +90,20 @@ const OUTSIDE_MODULES = [
 const ENTRY =
   '^server/(composition|app|worker|job-handlers|background-task-actions|jellyfin|jellyfin-web-notice)\\.ts$|^server/(durable-objects|openapi|api-tests|test-support)/'
 
-/** One rule per module: it may import no module it does not use, save the named exceptions. */
+/** One rule per module: it may import no module it does not use. */
 const moduleUsesRules = MODULES.flatMap((name) => {
-  const exceptions = EXCEPTIONS.filter((exception) => exception.from === name)
-  const forbidden = MODULES.filter(
-    (other) => other !== name && !USES[name].includes(other) && !exceptions.some((e) => e.to === other),
-  )
-  return [
-    ...(forbidden.length
-      ? [
-          {
-            name: `module-${name}-uses-only-its-modules`,
-            comment: `modules/${name} may import only the modules it uses in ADR 0025's table: ${USES[name].join(', ') || 'none'}.`,
-            severity: 'error',
-            from: { path: `^server/modules/${name}/` },
-            to: { path: `^server/modules/(${forbidden.join('|')})/` },
-          },
-        ]
-      : []),
-    ...exceptions.map((exception) => ({
-      name: `module-${name}-uses-${exception.to}-until-${exception.task}`,
-      comment: `ADR 0025 does not let ${name} use ${exception.to}; only the named files still do, until ${exception.task}.`,
-      severity: 'error',
-      from: { path: `^server/modules/${name}/`, pathNot: exception.files },
-      to: { path: `^server/modules/${exception.to}/` },
-    })),
-  ]
+  const forbidden = MODULES.filter((other) => other !== name && !USES[name].includes(other))
+  return forbidden.length
+    ? [
+        {
+          name: `module-${name}-uses-only-its-modules`,
+          comment: `modules/${name} may import only the modules it uses in ADR 0025's table: ${USES[name].join(', ') || 'none'}.`,
+          severity: 'error',
+          from: { path: `^server/modules/${name}/` },
+          to: { path: `^server/modules/(${forbidden.join('|')})/` },
+        },
+      ]
+    : []
 })
 
 /** @type {import('dependency-cruiser').IConfiguration} */
@@ -175,11 +155,11 @@ module.exports = {
       to: { path: ENTRY },
     },
     {
-      name: 'discovery-keeps-no-tables',
-      comment: 'discovery (views in ADR 0025) composes every module and keeps nothing of its own: no repos, no schema, no drizzle.',
+      name: 'views-keeps-no-tables',
+      comment: 'views composes every module and keeps nothing of its own: no repos, no schema, no drizzle.',
       severity: 'error',
-      from: { path: '^server/modules/discovery/' },
-      to: { path: '^server/db/|^server/modules/discovery/repos/|node_modules/drizzle-orm' },
+      from: { path: '^server/modules/views/' },
+      to: { path: '^server/db/|^server/modules/views/repos/|node_modules/drizzle-orm' },
     },
     {
       name: 'kernel-is-below-everything',

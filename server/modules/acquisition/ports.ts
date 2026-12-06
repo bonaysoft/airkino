@@ -4,7 +4,7 @@
 
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import type { FailureStreaks } from '@server/kernel/health'
-import type { HostedUsageReader } from '@server/modules/platform'
+import type { HostedUsageRecord } from '@server/modules/platform'
 import type { DownloadStatus } from '@shared/downloads'
 import type {
   ConnectorAuthChallenge,
@@ -309,8 +309,9 @@ export interface DownloadersRepo extends FailureStreaks {
   revokeHosted(id: string, now: number): Promise<DownloaderRecord | null>
 }
 
-/** Hosted-download traffic this instance metered, per UTC month (ADR 0010); the platform reads it for the license page. */
-export interface HostedUsageRepo extends HostedUsageReader {
+/** Hosted-download traffic this instance metered, per UTC month (ADR 0010); views shows it on the edition summary. */
+export interface HostedUsageRepo {
+  get(period: string): Promise<HostedUsageRecord>
   /** Adds to a month's counters, creating the month at zero. */
   add(period: string, input: { downloadedBytes: number; uploadedBytes: number; now: number }): Promise<void>
 }

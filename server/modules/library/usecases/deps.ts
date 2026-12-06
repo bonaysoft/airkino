@@ -1,5 +1,5 @@
 // What the library use cases are given (ADR 0024): the module's own ports, the modules it stands
-// on, and what the modules after it and `composition.ts` pass in.
+// on, and what `composition.ts` passes in from the runtime.
 import type { Identity } from '@server/modules/identity'
 import type { Metadata } from '@server/modules/metadata'
 import type { Events, Platform } from '@server/modules/platform'
@@ -13,15 +13,6 @@ export interface LibraryMediaKinds {
   library: readonly LibraryKind[]
   video: { library: LibraryKind }
   music: { library: MusicLibraryKind }
-}
-
-/**
- * What else keeps an item the library would otherwise sweep: the shelf's member rows and the
- * subscriptions, passed in by `composition.ts` until the sweep moves to views (RF21).
- */
-export interface ItemKeepers {
-  /** Of these items, the ones something outside the library still needs. */
-  keptItems(itemIds: readonly string[]): Promise<Set<string>>
 }
 
 export type LibraryDeps = Library &
@@ -38,5 +29,4 @@ export type LibraryDeps = Library &
     subtitleTranslator: SubtitleTranslator
     /** Tells the requests what the library filed (`file.filed`). */
     events: Events
-    itemKeepers: ItemKeepers
   }

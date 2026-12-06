@@ -46,11 +46,16 @@ async function ownList(deps: Deps, userId: string, id: string): Promise<Subscrip
   return list
 }
 
+/** The list links Community's limit counts across the library (ADR 0010), by title. */
+export async function countedListLinks(deps: Pick<Deps, 'subscriptionsRepo'>): Promise<string[]> {
+  return (await deps.subscriptionsRepo.listLive('list', 10_000)).map((item) => item.title ?? item.sourceKey)
+}
+
 export async function addImportList(deps: Deps, userId: string, input: ImportListInput): Promise<ImportListSummary> {
   const ref = parseImportListUrl(input.url)
   if (!ref) throw new ImportListUrlError(isImdbLink(input.url) ? 'imdb' : 'unsupported')
   // Community syncs one list link across the library (ADR 0010).
-  await assertWithinLimit(deps, 'listLinks', deps.editionUsage)
+  await assertWithinLimit(deps, 'listLinks', async () => (await countedListLinks(deps)).length)
   const now = Date.now()
   const record = await deps.subscriptionsRepo.create({
     id: generateUuidV7(now),

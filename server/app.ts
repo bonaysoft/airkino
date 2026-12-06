@@ -26,24 +26,11 @@ import {
   torrentRoutes,
 } from './modules/acquisition'
 import {
-  availabilityRoutes,
-  bookCoverRoutes,
-  bookPageRoutes,
-  calendarRoutes,
-  catalogRoutes,
-  chartRoutes,
-  musicPageRoutes,
-  nodeTaskRoutes,
-  searchRoutes,
-  stremioAddonRoutes,
-  stremioCorsMiddleware,
-  stremioSettingsRoutes,
-} from './modules/discovery'
-import {
   type AuthenticatedUser,
   accountRoutes,
   appPasswordRoutes,
   authRoutes,
+  memberRemovalRoutes,
   requireAuthMiddleware,
 } from './modules/identity'
 import {
@@ -58,7 +45,7 @@ import {
   storageScanRoutes,
   subtitleRoutes,
 } from './modules/library'
-import { metadataRoutes, noteMetadataBusy, signInBackdropRoutes } from './modules/metadata'
+import { metadataRoutes, noteMetadataBusy } from './modules/metadata'
 import { notificationRoutes } from './modules/notifications'
 import {
   backgroundTaskRoutes,
@@ -67,7 +54,7 @@ import {
   liveRoutes,
   ProRequiredError,
 } from './modules/platform'
-import { fulfilmentRuleRoutes, memberRoutes, requestDownloadRoutes, requestRoutes } from './modules/requests'
+import { fulfilmentRuleRoutes, requestDownloadRoutes, requestRoutes } from './modules/requests'
 import {
   bookPlaceRoutes,
   collectionRoutes,
@@ -78,6 +65,23 @@ import {
 } from './modules/shelf'
 import { storageRoutes, ZpanAuthorizationError } from './modules/storage'
 import { connectorRoutes, importListRoutes, musicSourceSignInRoutes, subscriptionRoutes } from './modules/subscriptions'
+import {
+  availabilityRoutes,
+  bookCoverRoutes,
+  bookPageRoutes,
+  calendarRoutes,
+  catalogRoutes,
+  chartRoutes,
+  editionRoutes,
+  memberRoutes,
+  musicPageRoutes,
+  nodeTaskRoutes,
+  searchRoutes,
+  signInBackdropRoutes,
+  stremioAddonRoutes,
+  stremioCorsMiddleware,
+  stremioSettingsRoutes,
+} from './modules/views'
 import { publicContractRoutes } from './openapi/routes'
 
 /** Every route is given the deps `composition.ts` assembles from the modules. */
@@ -159,6 +163,7 @@ routes.route('/', subtitleRoutes)
 routes.route('/', notificationRoutes)
 routes.route('/', downloaderRoutes)
 routes.route('/', licenseRoutes)
+routes.route('/', editionRoutes)
 routes.route('/', instanceSettingsRoutes)
 routes.route('/', storageRoutes)
 // A download for a request goes through the requests, which check it; any other to acquisition.
@@ -169,6 +174,7 @@ routes.route('/', downloadStreamRoutes)
 routes.route('/', requestRoutes)
 routes.route('/', fulfilmentRuleRoutes)
 routes.route('/', memberRoutes)
+routes.route('/', memberRemovalRoutes)
 routes.route('/', mediaFileRoutes)
 routes.route('/', availabilityRoutes)
 routes.route('/', playbackRoutes)

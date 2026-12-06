@@ -49,6 +49,7 @@ export function createRequestsRepo(rows: RequestRows, items: RequestItems): Requ
       })
     },
     countMadeSinceByUser: (since) => rows.countMadeSinceByUser(since),
+    keptItems: (itemIds) => rows.keptItems(itemIds),
     withdraw: (id, requestedByUserId, now, statuses) => rows.withdraw(id, requestedByUserId, now, statuses),
   }
 }

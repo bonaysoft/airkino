@@ -1,4 +1,3 @@
-import type { EditionLimit } from '@shared/editions'
 import type { JobKind, JobStatus } from '@shared/jobs'
 import type {
   CloudAccount,
@@ -256,25 +255,11 @@ export class CloudUnavailableError extends Error {
   }
 }
 
-/**
- * What counts against Community's limits (ADR 0010). The things counted belong to later modules,
- * so whoever asks the platform about a limit passes it this.
- */
-export interface EditionUsage {
-  /** The names of what counts against the limit, one per counted item. */
-  counted(limit: EditionLimit): Promise<string[]>
-}
-
 /** Hosted-download traffic this instance metered, per UTC month (ADR 0010). */
 export interface HostedUsageRecord {
   period: string
   downloadedBytes: number
   uploadedBytes: number
-}
-
-/** Reads the metered months; acquisition, which meters them, keeps them. */
-export interface HostedUsageReader {
-  get(period: string): Promise<HostedUsageRecord>
 }
 
 /** Asks the cloud to attach nodes to the hosted downloader, with a join code while none is bound. */
@@ -300,4 +285,6 @@ export interface Platform {
   jobsRepo: JobsRepo
   jobQueue: JobQueue
   leases: Leases
+  /** The LiveHub open pages listen to, from the runtime; absent where none is bound. */
+  liveEvents?: LiveEventsGateway
 }

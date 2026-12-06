@@ -1,7 +1,7 @@
 import type { Env } from '@server/env'
-import type { Deps } from '@server/modules/discovery/usecases/deps'
 import type { SongRecord } from '@server/modules/library'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
+import type { Deps } from '@server/modules/views/usecases/deps'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadRecord } from '../domain/download'
 import { MusicResourceUnavailableError, type MusicSourceRecord } from '../ports'

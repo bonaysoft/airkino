@@ -1,7 +1,7 @@
 // The requests table. A request's downloads name it (downloads.request_id), and it is read with
 // the newest of them.
 import type { createDb } from '@server/db/client'
-import { downloads, requests, user } from '@server/db/schema'
+import { downloads, jfMediaItems, requests, user } from '@server/db/schema'
 import type { RejectionReason } from '@shared/fulfilment-rules'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { RequestDownloadRecord, RequestRow, RequestRows } from '../ports'
@@ -255,6 +255,26 @@ export function createRequestRows(db: Db): RequestRows {
         .where(and(gte(requests.createdAt, since), isNull(requests.deletedAt)))
         .groupBy(requests.requestedByUserId)
       return new Map(rows.map((row) => [row.userId, row.value]))
+    },
+
+    async keptItems(itemIds) {
+      const kept = new Set<string>()
+      // Each query names the chunk twice, so half the usual chunk keeps it within D1's limit.
+      const size = CHUNK / 2
+      for (let start = 0; start < itemIds.length; start += size) {
+        const chunk = itemIds.slice(start, start + size)
+        // A request, open or not, names the work itself or anything under it.
+        const named = await db
+          .selectDistinct({ id: jfMediaItems.id, rootId: jfMediaItems.rootId })
+          .from(requests)
+          .innerJoin(jfMediaItems, eq(jfMediaItems.id, requests.itemId))
+          .where(or(inArray(jfMediaItems.id, chunk), inArray(jfMediaItems.rootId, chunk)))
+        for (const row of named) {
+          if (chunk.includes(row.id)) kept.add(row.id)
+          else if (row.rootId && chunk.includes(row.rootId)) kept.add(row.rootId)
+        }
+      }
+      return kept
     },
 
     async withdraw(id, requestedByUserId, now, statuses = ['pending']) {

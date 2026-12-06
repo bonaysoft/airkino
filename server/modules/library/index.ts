@@ -58,15 +58,16 @@ export {
   listHeldBooks,
   toProgress,
 } from './usecases/book-files'
-export type { ItemKeepers, LibraryDeps, LibraryMediaKinds } from './usecases/deps'
+export type { LibraryDeps, LibraryMediaKinds } from './usecases/deps'
 export { type FilingDeps, fileStoredObject, type StorageScanDeps } from './usecases/files'
 export {
   describeTitleSoon,
   followedSeriesItem,
   followSeries,
+  listUnneededWorks,
   refreshItemCards,
   refreshTitleSoon,
-  removeUnreferencedItems,
+  removeWorks,
 } from './usecases/item-refresh'
 export * from './usecases/kinds'
 export { fileArchivedFile, fileDownloadedFile, fileFiled, storedFilePlayback } from './usecases/library-files'

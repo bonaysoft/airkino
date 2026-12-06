@@ -3,6 +3,7 @@
 // face (`usecases/kinds`); `composition.ts` assembles the three faces (ADR 0025, decision 10).
 import type { RequestsRepo } from './ports'
 
+export { monthStart } from './domain/request-quota'
 export * from './errors'
 export { bookFormatOf, releaseGrade, requestKindOf } from './items'
 export type * from './ports'
@@ -15,9 +16,9 @@ export interface Requests {
   requestsRepo: RequestsRepo
 }
 export { requestRepresentation } from './http/requests'
-export { fulfilmentRuleRoutes, memberRoutes, requestDownloadRoutes, requestRoutes } from './http/routes'
+export { fulfilmentRuleRoutes, requestDownloadRoutes, requestRoutes } from './http/routes'
 export type { Deps as RequestsDeps } from './usecases/deps'
-export { withLiveDownloaders, withLiveDownloads, withLiveJobs, withLiveRequests } from './usecases/live-events'
+export { announceRequestChanged } from './usecases/live-events'
 export { checkInstanceHealth, notifyDownloadFailed } from './usecases/notifications'
 export {
   completeRequestOfFiledFile,
@@ -27,6 +28,7 @@ export {
   type RequestFulfilmentMessage,
   settleRequestForDownload,
 } from './usecases/request-fulfilment'
+export { changeRequestPolicy, type RequestPolicyPatch } from './usecases/request-policy'
 export {
   createRequest,
   requestStage,

@@ -37,8 +37,13 @@ export async function getIndexerHealth(deps: Deps, id: string): Promise<IndexerH
     : null
 }
 
+/** The indexers Community's limit counts (ADR 0010), by name. */
+export async function countedIndexers(deps: Pick<Deps, 'indexersRepo'>): Promise<string[]> {
+  return (await deps.indexersRepo.list()).map((item) => item.description || item.kind)
+}
+
 export async function createIndexer(deps: Deps, input: IndexerInput): Promise<IndexerSummary> {
-  await assertWithinLimit(deps, 'indexers', deps.editionUsage)
+  await assertWithinLimit(deps, 'indexers', async () => (await countedIndexers(deps)).length)
   return toSummary(await deps.indexersRepo.create(input))
 }
 

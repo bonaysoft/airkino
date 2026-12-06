@@ -118,6 +118,11 @@ export interface SiteSettingValues {
   pause_limit_minutes: number
   /** Until when (epoch ms) background work leaves AirMeta alone after it said it was busy. */
   metadata_busy_until: number
+  /**
+   * The last work the sweep of works nothing needs read, where its next run goes on; absent once
+   * it reached the newest, so the next run starts again from the oldest.
+   */
+  item_sweep_after: { itemId: string; createdAt: number }
   fulfilment_rules: FulfilmentRules
   metadata_preferences: MetadataPreferences
   subtitle_preferences: SubtitlePreferences
@@ -149,6 +154,7 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
   downloader_order: z.array(z.string()),
   pause_limit_minutes: z.number().int().min(1).max(MAX_PAUSE_LIMIT_MINUTES),
   metadata_busy_until: z.number().int(),
+  item_sweep_after: z.object({ itemId: z.string().min(1), createdAt: z.number().int() }),
   fulfilment_rules: fulfilmentRulesSchema,
   metadata_preferences: z.object({
     language: z.enum(METADATA_LANGUAGES).nullable(),

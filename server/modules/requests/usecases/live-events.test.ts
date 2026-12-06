@@ -1,239 +1,107 @@
-import type { DownloadersRepo, DownloadRecord, DownloadsRepo } from '@server/modules/acquisition'
-import type { LiveEventsGateway } from '@server/modules/platform'
-import { createMemoryJobsRepo, enqueueJob } from '@server/modules/platform'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryLibraryCatalog, movieKey } from '@server/modules/library'
+import { createMemorySiteSettings, type DomainEvent, type LiveEventsGateway } from '@server/modules/platform'
+import { plainlyRequested } from '@server/test-support/requested-items'
 import type { LiveEvent } from '@shared/types'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RequestsRepo } from '../ports'
-import {
-  NO_LISTENER_PAUSE_MS,
-  PROGRESS_EVENT_INTERVAL_MS,
-  resetLiveEventThrottle,
-  withLiveDownloaders,
-  withLiveDownloads,
-  withLiveJobs,
-  withLiveRequests,
-} from './live-events'
+import { createMemoryRequestsRepo } from '../testing'
+import type { Deps } from './deps'
+import { announceRequestChanged, withLiveRequests } from './live-events'
+import { requestWithdrawn, retellWithdrawals, withdrawRequest, withdrawRequestsOfSubscription } from './requests'
 
-const base: DownloadRecord = {
-  id: 'download-1',
-  userId: 'user-1',
-  idempotencyKey: 'key',
-  requestHash: 'hash',
-  resourceRef: 'ref',
-  resourceKind: 'release',
-  resourceKey: 'tmdb:movie:1',
-  downloaderId: 'downloader-1',
-  storageId: null,
-  infoHash: null,
-  spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:abc', title: 'Movie' },
-  status: 'running',
-  stage: 'downloading',
-  downloadedBytes: 0,
-  storageUploadedBytes: 0,
-  totalBytes: 1_000,
-  downloadBps: 0,
-  storageUploadBps: 0,
-  resultObjectId: null,
-  resultName: null,
-  resultTargetFolder: null,
-  error: null,
-  suspensionCreatedAt: null,
-  cancellationCreatedAt: null,
-  downloaderNodeId: null,
-  queueReason: null,
-  isAutoRouted: false,
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-01T00:00:00.000Z',
-  completedAt: null,
-  requestId: null,
-  forUserId: null,
-  indexerId: null,
-}
-
-let stored: DownloadRecord
-let published: LiveEvent[]
-let listeners: number
-let live: LiveEventsGateway
-
-function repo(): DownloadsRepo {
-  const inner = {
-    getAssigned: async () => stored,
-    update: async (_userId: string, _id: string, _at: string, patch: Partial<DownloadRecord>) => {
-      stored = { ...stored, ...patch }
-      return stored
-    },
-  } as unknown as DownloadsRepo
-  return withLiveDownloads(inner, live)
-}
-
-/** What the DownloaderHub does with one node frame: read the download, then write it. */
-async function report(patch: Partial<DownloadRecord>) {
-  const downloads = repo()
-  const current = await downloads.getAssigned('downloader-1', 'download-1')
-  await downloads.update('user-1', 'download-1', current?.updatedAt ?? '', patch)
-}
-
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.setSystemTime(new Date('2026-12-04T00:00:00.000Z'))
-  resetLiveEventThrottle()
-  stored = base
-  published = []
-  listeners = 1
-  live = {
+function gateway() {
+  const published: LiveEvent[] = []
+  const live: LiveEventsGateway = {
     publish: vi.fn(async (event: LiveEvent) => {
       published.push(event)
-      return { listeners }
+      return { listeners: 1 }
     }),
   }
-})
+  return { live, published }
+}
 
-afterEach(() => vi.useRealTimers())
-
-describe('withLiveDownloads [spec: downloads/live-progress-push]', () => {
-  it('sends a running download’s progress at most every five seconds', async () => {
-    await report({ status: 'running', downloadedBytes: 100, downloadBps: 50 })
-    vi.advanceTimersByTime(2_000)
-    await report({ status: 'running', downloadedBytes: 200, downloadBps: 50 })
-    vi.advanceTimersByTime(PROGRESS_EVENT_INTERVAL_MS)
-    await report({ status: 'running', downloadedBytes: 300, downloadBps: 60 })
-
-    expect(published).toEqual([
-      expect.objectContaining({ type: 'download.progress', id: 'download-1', downloadedBytes: 100 }),
-      expect.objectContaining({ type: 'download.progress', id: 'download-1', downloadedBytes: 300, downloadBps: 60 }),
-    ])
-  })
-
-  it('says a download changed when its state moves, however soon', async () => {
-    await report({ status: 'running', downloadedBytes: 100 })
-    await report({ status: 'completed', downloadedBytes: 1_000, downloadBps: 0 })
-
-    expect(published.map((event) => event.type)).toEqual(['download.progress', 'download.changed'])
-  })
-
-  it('stops sending progress for a while once nobody listens, but still sends changes', async () => {
-    listeners = 0
-    await report({ status: 'running', downloadedBytes: 100 })
-    vi.advanceTimersByTime(PROGRESS_EVENT_INTERVAL_MS)
-    await report({ status: 'running', downloadedBytes: 200 })
-    await report({ status: 'paused', downloadBps: 0 })
-    vi.advanceTimersByTime(NO_LISTENER_PAUSE_MS)
-    await report({ status: 'paused', downloadedBytes: 250 })
-
-    expect(published.map((event) => event.type)).toEqual(['download.progress', 'download.changed', 'download.progress'])
-  })
-
-  it('never fails the write when publishing fails', async () => {
-    live.publish = vi.fn(async () => {
-      throw new Error('hub down')
+/**
+ * Requests as the wiring builds them, announcing on the LiveHub, with `request.withdrawn`'s
+ * subscriber as composition.ts lists it.
+ */
+async function setup() {
+  const { live, published } = gateway()
+  const libraryCatalog = createMemoryLibraryCatalog()
+  const memory = createMemoryRequestsRepo(libraryCatalog)
+  const deps = {
+    requestsRepo: withLiveRequests(memory, live),
+    libraryCatalog,
+    liveEvents: live,
+    userSettings: createMemoryUserSettings(),
+    siteSettings: createMemorySiteSettings(),
+    mediaKinds: plainlyRequested(),
+  } as unknown as Deps
+  deps.events = {
+    publish: async (event: DomainEvent) => {
+      if (event.name === requestWithdrawn.name) await announceRequestChanged(deps)
+    },
+  } as Deps['events']
+  const film = (tmdbId: number) => libraryCatalog.put(movieKey(tmdbId), { title: `Film ${tmdbId}` })
+  const ask = async (id: string, tmdbId: number, subscriptionId: string | null = null) =>
+    memory.create({
+      id,
+      requestedByUserId: 'alice',
+      itemId: await film(tmdbId),
+      createdAt: tmdbId,
+      status: 'pending',
+      subscriptionId,
     })
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  return { deps, memory, published, ask }
+}
 
-    await expect(report({ status: 'completed' })).resolves.toBeUndefined()
-    expect(stored.status).toBe('completed')
-  })
-})
-
-describe('withLiveDownloads, writes other than a node report', () => {
-  it('says which download was created, deleted or failed with its downloader, and remembers what it read', async () => {
-    const inner = {
-      create: async () => true,
-      delete: async () => true,
-      failUnfinished: async () => [{ ...base, id: 'download-2' }],
-      get: async () => base,
-      findById: async () => base,
-      update: async (_userId: string, _id: string, _at: string, patch: Partial<DownloadRecord>) => ({
-        ...base,
-        ...patch,
-      }),
-    } as unknown as DownloadsRepo
-    const downloads = withLiveDownloads(inner, live)
-
-    await downloads.create(base)
-    await downloads.delete('user-1', 'download-1', base.updatedAt)
-    await downloads.failUnfinished('downloader-1', 'gone', base.updatedAt)
-    await downloads.get('user-1', 'download-1')
-    await downloads.update('user-1', 'download-1', base.updatedAt, { downloadedBytes: 10 })
-    await downloads.findById('download-1')
-    await downloads.update('user-1', 'download-1', base.updatedAt, { error: 'x' })
-
-    expect(published.map((event) => [event.type, 'id' in event ? event.id : null])).toEqual([
-      ['download.changed', 'download-1'],
-      ['download.changed', 'download-1'],
-      ['download.changed', 'download-2'],
-      ['download.progress', 'download-1'],
-      ['download.changed', 'download-1'],
-    ])
-  })
-
-  it('says nothing for a write that did not happen, and wraps nothing without a LiveHub', async () => {
-    const inner = {
-      create: async () => false,
-      delete: async () => false,
-      update: async () => null,
-    } as unknown as DownloadsRepo
-    const downloads = withLiveDownloads(inner, live)
-
-    await downloads.create(base)
-    await downloads.delete('user-1', 'download-1', base.updatedAt)
-    await downloads.update('user-1', 'download-1', base.updatedAt, { status: 'completed' })
-
-    expect(published).toEqual([])
-    expect(withLiveDownloads(inner, undefined)).toBe(inner)
-  })
-})
-
-describe('withLiveRequests, withLiveJobs and withLiveDownloaders', () => {
-  it('tell members a request changed only when a write took effect', async () => {
+describe('live events of requests', () => {
+  it('tell members a request changed only when a write took effect, and leave withdrawals to their event', async () => {
+    const { live, published } = gateway()
     const inner = {
       create: async () => ({ id: 'r1' }),
-      withdraw: async () => false,
       setFulfilment: async () => undefined,
       transition: async () => false,
+      withdraw: async () => true,
+      withdrawForSubscription: async () => ['r1', 'r2'],
     } as unknown as RequestsRepo
     const requests = withLiveRequests(inner, live)
 
     await requests.create({} as never)
-    await requests.withdraw('r1', 'user-1', 0)
     await requests.setFulfilment('r1', {} as never, 0)
     await requests.transition('r1', 'approved', { status: 'completed' }, 0)
+    await requests.withdraw('r1', 'alice', 0)
+    await requests.withdrawForSubscription('follow-1', 0)
 
     expect(published).toEqual([{ type: 'request.changed' }, { type: 'request.changed' }])
     expect(withLiveRequests(inner, undefined)).toBe(inner)
+    await announceRequestChanged({})
+    expect(published).toHaveLength(2)
   })
 
-  it('tell administrators which scan or downloader changed', async () => {
-    const jobsRepo = withLiveJobs(createMemoryJobsRepo(), live)
-    const { job: scan } = await enqueueJob({ jobsRepo }, { kind: 'storage_scan', payload: {} }, 0)
-    await jobsRepo.claim(scan.id, 'worker', 1, 60_000)
-    // A write that did not happen, and a job that is no scan, say nothing.
-    await jobsRepo.finish(scan.id, 'someone-else', { status: 'succeeded', result: null, error: null, now: 2 })
-    await enqueueJob({ jobsRepo }, { kind: 'background_task', payload: {} }, 0)
-    await jobsRepo.finish(scan.id, 'worker', { status: 'succeeded', result: null, error: null, now: 2 })
-    const downloaders = withLiveDownloaders(
-      {
-        update: async () => ({ id: 'd1' }),
-        delete: async () => true,
-        bindNode: async () => null,
-        recordNodePresence: async () => undefined,
-      } as unknown as DownloadersRepo,
-      live,
-    )
-    await downloaders.update('d1', {} as never, '')
-    await downloaders.delete('d2', '')
-    await downloaders.bindNode({ downloaderId: 'd3' } as never)
-    await downloaders.recordNodePresence('d4', {} as never)
+  it('send one message for a withdrawal, and none for a withdrawal that changed nothing', async () => {
+    const { deps, published, ask } = await setup()
+    await ask('r1', 1)
+    await ask('r2', 2)
+    await withdrawRequest(deps, { userId: 'alice', isAdmin: false }, 'r1')
+    expect(published).toEqual([{ type: 'request.changed' }])
 
-    expect(vi.mocked(live.publish).mock.calls).toEqual([
-      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
-      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
-      [{ type: 'storage-scan.changed', id: scan.id }, 'admins'],
-      [{ type: 'downloader.changed', id: 'd1' }, 'admins'],
-      [{ type: 'downloader.changed', id: 'd2' }, 'admins'],
-      [{ type: 'downloader.changed', id: 'd4' }, 'admins'],
-    ])
-    const inner = createMemoryJobsRepo()
-    expect(withLiveJobs(inner, undefined)).toBe(inner)
-    expect(withLiveDownloaders({} as DownloadersRepo, undefined)).toEqual({})
+    vi.spyOn(deps.requestsRepo, 'withdraw').mockResolvedValueOnce(false)
+    await expect(withdrawRequest(deps, { userId: 'alice', isAdmin: false }, 'r2')).rejects.toThrow()
+    expect(published).toHaveLength(1)
+  })
+
+  it('send one message per request a subscription withdraws, and one for a re-told withdrawal', async () => {
+    const { deps, memory, published, ask } = await setup()
+    await ask('r1', 1, 'follow-1')
+    await ask('r2', 2, 'follow-1')
+    await ask('r3', 3, 'follow-2')
+    expect(await withdrawRequestsOfSubscription(deps, 'follow-1', 10)).toEqual(['r1', 'r2'])
+    expect(published).toEqual([{ type: 'request.changed' }, { type: 'request.changed' }])
+
+    // A withdrawn request whose download still fetches for its requester is told again.
+    memory.store.addDownload('r1', { id: 'd1', status: 'failed', forUserId: 'alice' })
+    expect(await retellWithdrawals(deps)).toBe(1)
+    expect(published).toHaveLength(3)
   })
 })

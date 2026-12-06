@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
-import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
+import type { Deps } from '@server/modules/views/usecases/deps'
 import type { IndexerSearchItem, LocalDownload } from '@shared/types'
 import { Hono } from 'hono'
 import { afterEach, describe, expect, it, vi } from 'vitest'

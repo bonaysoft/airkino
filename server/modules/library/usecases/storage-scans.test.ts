@@ -1,5 +1,4 @@
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
-import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import {
   createMemoryJobQueue,
@@ -12,6 +11,7 @@ import {
 } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import type { StorageGateway, StorageRecord, StoredFilePage } from '@server/modules/storage'
+import type { Deps } from '@server/modules/views/usecases/deps'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ScannedFiles, StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'

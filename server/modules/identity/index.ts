@@ -6,6 +6,7 @@ export { hashSecret, MIN_PASSWORD_LENGTH } from './domain/credentials'
 export { accountRoutes } from './http/account'
 export { appPasswordRoutes } from './http/app-passwords'
 export { authRoutes } from './http/auth'
+export { memberRemovalRoutes } from './http/members'
 export { requireAuthMiddleware } from './http/middleware'
 export { identityOpenApiPaths, identityOpenApiSchemas } from './http/openapi'
 export type {
@@ -38,6 +39,7 @@ export {
 } from './usecases/app-passwords'
 export {
   changeMemberRole,
+  countedMembers,
   MemberSelfChangeError,
   memberRemoved,
   purgeRemovedMembers,

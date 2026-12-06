@@ -18,6 +18,7 @@ export type {
   NotifierGateway,
 } from './ports'
 export {
+  countedNotificationChannels,
   createNotificationChannel,
   deleteMemberNotifications,
   deleteNotificationChannel,

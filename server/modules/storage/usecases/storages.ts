@@ -76,13 +76,20 @@ export async function getStorageChoice(deps: StorageDeps, storageId: string): Pr
   return record ? toChoice(record) : null
 }
 
+/** The storages Community's limit counts (ADR 0010), by name. */
+export async function countedStorages(deps: Pick<StorageDeps, 'storagesRepo'>): Promise<string[]> {
+  if (!deps.storagesRepo) return []
+  const { items } = await deps.storagesRepo.list({ page: 1, pageSize: 100 })
+  return items.map((item) => item.name)
+}
+
 export async function createStorage(
   deps: StorageDeps,
   credentialsSecret: string,
   input: StorageInput,
 ): Promise<StorageSummary> {
   const repo = requireStoragesRepo(deps)
-  await assertWithinLimit(deps, 'storages', deps.editionUsage)
+  await assertWithinLimit(deps, 'storages', async () => (await countedStorages(deps)).length)
   const now = Date.now()
   const endpoint = (input.endpoint?.trim() || DEFAULT_ENDPOINTS[input.kind] || '').replace(/\/+$/u, '')
   const credentials =

@@ -151,6 +151,8 @@ export interface RequestRows {
   listMadeSince(requestedByUserId: string, since: number): Promise<Array<{ itemId: string; createdAt: number }>>
   /** How many live requests each user made since `since`, by user id. */
   countMadeSinceByUser(since: number): Promise<Map<string, number>>
+  /** Of these works, the ones a request, open or not, names: the work itself or anything under it. */
+  keptItems(itemIds: readonly string[]): Promise<Set<string>>
   /** Withdraws the requester's own request while it is in one of `statuses`. */
   withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
 }
@@ -191,5 +193,7 @@ export interface RequestsRepo {
   /** The requester's live requests since `since` that were not rejected: the kind of each and when. */
   listMadeSince(requestedByUserId: string, since: number): Promise<Array<{ kind: RequestKind; createdAt: number }>>
   countMadeSinceByUser(since: number): Promise<Map<string, number>>
+  /** Of these works, the ones a request names, which the sweep of works nothing needs keeps. */
+  keptItems(itemIds: readonly string[]): Promise<Set<string>>
   withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
 }

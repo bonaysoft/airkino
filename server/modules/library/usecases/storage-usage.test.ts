@@ -1,7 +1,7 @@
 import { ResourceUnavailableError } from '@server/kernel/errors'
-import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import type { StorageRecord } from '@server/modules/storage'
+import type { Deps } from '@server/modules/views/usecases/deps'
 import { describe, expect, it, vi } from 'vitest'
 import { storageUsage } from './storage-usage'
 

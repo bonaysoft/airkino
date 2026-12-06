@@ -58,6 +58,7 @@ export {
   startStreamingDownload,
 } from './usecases/download-streams'
 export {
+  countedDownloadNodes,
   createDownloader,
   followLicense,
   ManagedDownloaderError,
@@ -77,6 +78,7 @@ export {
 } from './usecases/downloads'
 export { meterHostedTraffic } from './usecases/hosted-usage'
 export {
+  countedIndexers,
   createIndexer,
   listIndexerActivity,
   probeEnabledIndexers,

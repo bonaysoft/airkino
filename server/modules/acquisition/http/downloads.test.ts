@@ -1,4 +1,4 @@
-import type { Deps } from '@server/modules/discovery/usecases/deps'
+import type { Deps } from '@server/modules/views/usecases/deps'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import { registerDownloadRoutes } from './downloads'
