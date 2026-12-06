@@ -4,6 +4,7 @@
 import type { StorageKind } from '@shared/types'
 import type { StorageGateway, StoragesRepo, StoredFileAccessCache, StoredFileProxy } from './ports'
 
+export { archivedFileError, respondWithArchivedFile } from './http/archived-files'
 export { credentialsSecret, storageRoutes } from './http/storages'
 export type * from './ports'
 export { ZpanGrantError, ZpanOAuthError } from './ports'
@@ -22,6 +23,9 @@ export {
   updateStorage,
 } from './usecases/storages'
 export {
+  ArchivedFileError,
+  type ArchivedFileStream,
+  openArchivedFile,
   openStoredFile,
   requireStorageGateway,
   STORED_FILE_ACCESS_TTL_SECONDS,

@@ -11,7 +11,9 @@ import {
   type LibraryKind,
   type MemoryLibraryCatalog,
   movieKey,
+  saveLibraryState,
   seriesKey,
+  setWatchedState,
 } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { createMemoryJobsRepo, type Job } from '@server/modules/platform'
@@ -37,7 +39,6 @@ import {
   syncImportList,
   updateImportList,
 } from './import-lists'
-import { saveLibraryState, setWatchedState } from './library'
 import type { ImportedLibraryEntry, ImportListEntry, TraktLibrary } from './ports'
 import { checkSubscription } from './subscription-check'
 import { listKey, parseListKey, SUBSCRIPTION_SOURCE_READERS } from './subscription-sources'
@@ -51,7 +52,8 @@ vi.mock('@server/modules/metadata', async (original) => ({
   resolveMusicTargets: vi.fn(async () => ({})),
 }))
 // Marking a title on the member's list is library.ts's; here it is only recorded.
-vi.mock('./library', () => ({
+vi.mock('@server/modules/library', async (original) => ({
+  ...(await original<typeof import('@server/modules/library')>()),
   saveLibraryState: vi.fn(async () => null),
   setWatchedState: vi.fn(async () => null),
 }))

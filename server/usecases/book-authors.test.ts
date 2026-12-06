@@ -1,9 +1,10 @@
+import { listLibraryBooks } from '@server/modules/library'
 import { createAirMetaBooks } from '@server/modules/metadata/gateways/airmeta-books'
 import { bookWork } from '@server/test-support/composed-books'
 import { describe, expect, it, vi } from 'vitest'
 import { getBookAuthor, listBookAuthorWorks, listRelatedBookWorks } from './book-authors'
+import { heldBooksByAuthor } from './composed-pages'
 import type { Deps } from './deps'
-import { listHeldBooksByAuthor } from './held-books-by-author'
 
 function fixture(body: unknown) {
   const fetcher = vi.fn<typeof fetch>(async () => Response.json(body))
@@ -14,7 +15,8 @@ function fixture(body: unknown) {
   return { deps, fetcher }
 }
 
-vi.mock('./book-files', () => ({
+vi.mock('@server/modules/library', async (original) => ({
+  ...(await original<typeof import('@server/modules/library')>()),
   listLibraryBooks: async () => [
     { mediaKey: 'one', authorIds: ['OL1A'], authors: ['Author'] },
     { mediaKey: 'two', authorRefs: [{ id: 'OL1A', name: 'Author' }], authors: ['Author'] },
@@ -57,7 +59,10 @@ describe('composed authors', () => {
 
   it('matches held author credits with zero public reads', async () => {
     const { deps, fetcher } = fixture(null)
-    expect((await listHeldBooksByAuthor(deps, 'user', 'OL1A')).map(({ mediaKey }) => mediaKey)).toEqual(['one', 'two'])
+    expect(heldBooksByAuthor(await listLibraryBooks(deps, 'user'), 'OL1A').map(({ mediaKey }) => mediaKey)).toEqual([
+      'one',
+      'two',
+    ])
     expect(fetcher).not.toHaveBeenCalled()
   })
 

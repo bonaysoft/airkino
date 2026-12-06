@@ -22,7 +22,7 @@ import {
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
-import { openStoredFile } from '@server/modules/storage'
+import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import { newDownloadRecord } from '../domain/download'
 import type { DownloadActor, DownloaderRecord, DownloadRecord } from '../ports'
@@ -147,9 +147,7 @@ export async function listStreamableFiles(deps: Deps, viewer: Viewer, downloadId
 }
 
 export type DownloadStream =
-  | { kind: 'redirect'; location: string }
-  /** An archived file on a storage without links, read through the Worker. */
-  | { kind: 'proxied'; response: Response }
+  | ArchivedFileStream
   | {
       kind: 'bytes'
       size: number
@@ -346,47 +344,6 @@ async function archivedFileStream(
     objectKey: upload.objectKey,
     ...input,
   })
-}
-
-/** Plays a file of the media index: any signed-in member may play what the drive holds. */
-export async function openIndexedFile(
-  deps: Deps,
-  credentialsSecret: string,
-  input: { fileId: string; range?: string; method: 'GET' | 'HEAD' },
-): Promise<DownloadStream> {
-  const file = await deps.mediaFilesRepo.get(input.fileId)
-  if (!file) throw new ResourceNotFoundError('File not found.')
-  return openArchivedFile(deps, credentialsSecret, {
-    storageId: file.storageId,
-    objectKey: file.objectKey,
-    range: input.range,
-    method: input.method,
-  })
-}
-
-/**
- * Opens an archived file for a player: a redirect to a short-lived link from its
- * storage, or, for a storage without links (Google Drive), its bytes through the Worker.
- */
-export async function openArchivedFile(
-  deps: Deps,
-  credentialsSecret: string,
-  input: { storageId: string; objectKey: string; range?: string; method: 'GET' | 'HEAD' },
-): Promise<DownloadStream> {
-  const access = await openStoredFile(deps, credentialsSecret, {
-    storageId: input.storageId,
-    objectKey: input.objectKey,
-    located: false,
-  })
-  if (access.kind === 'missing') {
-    throw new DownloadStreamError('file-not-found', 'The archived file is no longer in its storage.')
-  }
-  if (access.kind === 'unsupported') {
-    throw new DownloadStreamError('link-unsupported', 'The storage cannot hand out a playback link.')
-  }
-  if (access.kind === 'redirect') return { kind: 'redirect', location: access.location }
-  const response = await deps.storedFileProxy.fetch(access.request, { method: input.method, range: input.range })
-  return { kind: 'proxied', response }
 }
 
 // ─── Starting a stream ──────────────────────────────────────────────────────

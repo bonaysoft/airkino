@@ -22,16 +22,22 @@ moved yet:
   (`.dependency-cruiser.cjs`). `platform` holds the site's settings and `identity` accounts,
   members, app passwords and each member's settings. `metadata` holds the outside sources of
   Admin › Metadata (`metadata_sources`), AirMeta and the providers read through them,
-  `storage` the storages, their ZPan authorization and opening a stored file, `acquisition` the
-  indexers, music sources, downloaders and their nodes, downloads and their uploads, `library`
-  the one catalog, the files filed in it and the storage scans that find them, `requests` the
+  `storage` the storages, their ZPan authorization and opening a stored or archived file,
+  `acquisition` the indexers, music sources, downloaders and their nodes, downloads and their
+  uploads, `library` the one catalog, the files filed in it, the storage scans that find them,
+  each member's marks, play state, lists of songs, playlists, subtitles and book places and
+  annotations, and the built-in Jellyfin server's sign-in and storages, `requests` the
   requests, each read with the item it asks for, `subscriptions` a member's subscriptions to
   followed artists, authors and series, outside lists, synced playlists and connected accounts,
   the works each has handled, and the connectors, and `notifications` the channels, the event
   matrix and the deliveries. A module that needs a later one declares a port that
   `composition.ts` fills from it, as acquisition's `downloadRequests` and `downloadEvents` are
-  filled from the requests (`usecases/fulfilment-ports.ts`). The use cases and routes of requests
-  and subscriptions stay in `usecases/` and `http/` until editions is a module; one loop,
+  filled from the requests (`usecases/fulfilment-ports.ts`) and the library's `itemKeepers` and
+  `unfiledUploads` from the subscriptions and acquisition. A page that shows a module's data
+  beside a later one's, such as a list of songs with the playlist it syncs and each song's
+  request, merges them above both, in `usecases/composed-pages.ts` until discovery is a module.
+  The use cases and routes of requests and subscriptions stay in `usecases/` and `http/` until
+  editions is a module; one loop,
   `usecases/subscription-check.ts`, checks every subscription over the sources of
   `usecases/subscription-sources.ts`.
 - `server/kernel/` — errors, HTTP helpers and health-check streaks every module and layer stands on.

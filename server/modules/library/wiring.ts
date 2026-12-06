@@ -21,6 +21,7 @@ import { createSubtitlesRepo } from './repos/subtitles'
 import { createUnidentifiedFilesRepo } from './repos/unidentified-files'
 import { createLibraryVideoItems, createMediaFilesRepo } from './repos/video'
 
+export { createJellyfinAuth, createJellyfinStorageRegistry } from './gateways/jellyfin'
 export { LIBRARIES } from './repos/catalog'
 
 /** `fetchFn` reads TMDB for the collections rebuild, through the metadata transport. */

@@ -3,9 +3,9 @@
 // them; tests assemble the same kinds.
 
 import { titleCard } from '@server/modules/library'
+import { readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
 import type { MediaKindReads } from '@server/modules/requests'
 import { getBook } from './books'
-import { readMusicAlbum, readMusicRecording } from './music-detail'
 
 export const mediaKindReads: MediaKindReads = {
   book: (deps, mediaKey) => getBook(deps, mediaKey),

@@ -21,7 +21,6 @@ import {
   type DownloadStream,
   DownloadStreamError,
   listStreamableFiles,
-  openArchivedFile,
   openDownloadStream,
   resumeDownload,
   type StreamTiming,
@@ -30,7 +29,9 @@ import {
   suspendDownload,
 } from '@server/modules/acquisition'
 import { type AppTokenRecord, hashSecret } from '@server/modules/identity'
+import { describeTitleSoon } from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'
+import { openArchivedFile } from '@server/modules/storage'
 import {
   deriveStremioToken,
   issueStremioTicket,
@@ -42,7 +43,6 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import { analyzeIndexerRelease } from '@shared/release-analysis'
 import { HOSTED_DOWNLOADER_KIND, type IndexerSearchItem } from '@shared/types'
 import type { Deps } from './deps'
-import { describeTitleSoon } from './item-refresh'
 import type { DownloadRecord, DownloadStatus } from './ports'
 import { getFulfilmentRules } from './request-fulfilment'
 

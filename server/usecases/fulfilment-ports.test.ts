@@ -1,10 +1,10 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { RequestRefusedDownloadError } from '@server/modules/acquisition'
+import { fileCompletedUpload } from '@server/modules/library'
 import { RequestForbiddenError, RequestSeasonMismatchError, RequestStateConflictError } from '@server/modules/requests'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { downloadEventsOf, downloadRequestsOf } from './fulfilment-ports'
-import { fileCompletedUpload } from './library-files'
 import { notifyDownloadFailed } from './notifications'
 import { settleRequestForDownload } from './request-fulfilment'
 import { assertRequestFulfillable } from './requests'
@@ -12,7 +12,10 @@ import { assertRequestFulfillable } from './requests'
 vi.mock('./requests', () => ({ assertRequestFulfillable: vi.fn(async () => undefined) }))
 vi.mock('./request-fulfilment', () => ({ settleRequestForDownload: vi.fn(async () => undefined) }))
 vi.mock('./notifications', () => ({ notifyDownloadFailed: vi.fn(async () => undefined) }))
-vi.mock('./library-files', () => ({ fileCompletedUpload: vi.fn(async () => undefined) }))
+vi.mock('@server/modules/library', async (original) => ({
+  ...(await original<typeof import('@server/modules/library')>()),
+  fileCompletedUpload: vi.fn(async () => undefined),
+}))
 
 const listByDownloads = vi.fn(async () => [{ id: 'req-1' }])
 const deps = { requestsRepo: { listByDownloads } } as never as Deps

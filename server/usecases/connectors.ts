@@ -9,6 +9,7 @@ import {
   refreshMusicSourceAvailability,
 } from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
+import { songInput } from '@server/modules/library'
 import { noteMetadataBusy } from '@server/modules/metadata'
 import { dispatchJob, enqueueJob, type Job, type JobOutcome, latestJob } from '@server/modules/platform'
 import type { ConnectorRecord, SubscriptionRecord } from '@server/modules/subscriptions'
@@ -25,7 +26,6 @@ import {
 } from '@shared/types'
 import type { Deps } from './deps'
 import type { ImportedMusicRelease, ImportedMusicTrack, MusicPlatform, MusicPlatformSession, SongInput } from './ports'
-import { songInput } from './song-lists'
 import { checkSubscription } from './subscription-check'
 import { playlistExternalId, playlistKey } from './synced-playlists'
 

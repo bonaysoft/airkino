@@ -2,9 +2,8 @@
 // the library holds none of them, and no request names them or any part of them.
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
-import { movieKey, seriesKey } from '@server/modules/library'
+import { movieKey, removeUnreferencedItems, seriesKey } from '@server/modules/library'
 import { subscriptionRecord } from '@server/modules/subscriptions'
-import { removeUnreferencedItems } from '@server/usecases/item-refresh'
 import { describe, expect, it } from 'vitest'
 import { fileVideo, markTitle, testLibrary } from './library-fixtures'
 

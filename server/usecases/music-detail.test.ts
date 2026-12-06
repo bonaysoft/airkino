@@ -1,9 +1,10 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { readMusicAlbum, readMusicRecording, readRelatedMusicAlbums } from './music-detail'
+import { readRelatedMusicAlbums } from './music-detail'
 
 const id = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 

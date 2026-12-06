@@ -1,8 +1,8 @@
+import { saveLibraryState } from '@server/modules/library'
+import { readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
 import { getMediaKeyLibraryKind, musicRequestTarget } from '@shared/media-key'
 import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
 import type { Deps } from './deps'
-import { saveLibraryState } from './library'
-import { readMusicAlbum, readMusicRecording } from './music-detail'
 import type { RequestRecord } from './ports'
 import { type CreateRequestInput, createRequest, type RequestActor } from './requests'
 

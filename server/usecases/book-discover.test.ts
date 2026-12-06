@@ -5,7 +5,10 @@ import { discoverBooks, readDoubanBookChart } from './books'
 import type { Deps } from './deps'
 
 vi.mock('./books', () => ({ discoverBooks: vi.fn(), readDoubanBookChart: vi.fn() }))
-vi.mock('./book-files', () => ({ listLibraryBooks: async () => [] }))
+vi.mock('@server/modules/library', async (original) => ({
+  ...(await original<typeof import('@server/modules/library')>()),
+  listLibraryBooks: async () => [],
+}))
 
 function shelves() {
   const page = { results: [], page: 1, pageSize: 24, totalResults: 0, totalPages: 0 }

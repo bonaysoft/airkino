@@ -1,7 +1,7 @@
 import type { Viewer } from '@server/domain/availability'
 import type { Env } from '@server/env'
-import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { isAdministrator, problem, type RequestEnv } from '@server/kernel/http'
+import { archivedFileError, respondWithArchivedFile } from '@server/modules/storage'
 import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -82,15 +82,7 @@ export function registerDownloadStreamRoutes(routes: Hono<AcquisitionEnv>) {
 
 /** A player's response: a redirect to an archived file, or the requested bytes. */
 export function respondWithStream<E extends RequestEnv>(c: Context<E>, stream: DownloadStream): Response {
-  if (stream.kind === 'redirect') {
-    c.header('Cache-Control', 'private, no-store')
-    return c.redirect(stream.location, 302)
-  }
-  if (stream.kind === 'proxied') {
-    const headers = new Headers(stream.response.headers)
-    headers.set('Cache-Control', 'private, no-store')
-    return new Response(stream.response.body, { status: stream.response.status, headers })
-  }
+  if (stream.kind !== 'bytes') return respondWithArchivedFile(c, stream)
   c.executionCtx.waitUntil(stream.done)
   const headers: Record<string, string> = {
     'Content-Type': stream.contentType,
@@ -127,9 +119,7 @@ export function streamError<E extends RequestEnv>(c: Context<E>, error: unknown)
     }
   }
   if (error instanceof UploadTokenScopeMismatchError) return problem(c, 403, 'forbidden', error.message)
-  if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
-  if (error instanceof ResourceConflictError) return problem(c, 409, 'not-streamable', error.message)
-  throw error
+  return archivedFileError(c, error)
 }
 
 /** The signed-in person as the playback rules see them. */

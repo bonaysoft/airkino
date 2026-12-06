@@ -1,7 +1,8 @@
 // What the library module needs from the outside, and the records it gives back. The library is
 // airfin-core's catalog (ADR 0024): items for every work, and the files that make an item held.
 import type { AlbumTrack } from '@server/domain/music-file'
-import type { SourceTarget } from '@server/modules/metadata'
+import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
+import type { SourceTarget, SubtitleSourceCredentials } from '@server/modules/metadata'
 import type {
   BookAnnotationColor,
   BookAuthorRef,
@@ -985,4 +986,86 @@ export interface ItemCardsRepo {
   listUnreferenced(createdBefore: number, limit: number): Promise<UnreferencedItem[]>
   /** Removes works and everything under them. */
   remove(itemIds: readonly string[]): Promise<void>
+}
+
+// ─── Subtitle sites and the translator ───
+
+export interface SubtitleQuery {
+  kind: 'movie' | 'episode'
+  tmdbId: number
+  imdbId: string | null
+  title: string | null
+  originalTitle: string | null
+  year: number | null
+  seasonNumber: number | null
+  episodeNumber: number | null
+  /** The library file's name, its release. */
+  fileName: string
+}
+
+export interface SubtitleCandidate extends SubtitleCandidateInfo {
+  source: SubtitleSourceId
+  /** The site's id for the subtitle file. */
+  ref: string
+  /** For a season pack: the episode to take from it, as S01E02. */
+  episodeTag: string | null
+}
+
+/** A subtitle site. Each method throws SubtitleQuotaError when the site's quota is used up. */
+export interface SubtitleProvider {
+  search(credentials: SubtitleSourceCredentials, query: SubtitleQuery): Promise<SubtitleCandidate[]>
+  /** The subtitle file itself: its name (for the format) and bytes. */
+  download(
+    credentials: SubtitleSourceCredentials,
+    candidate: SubtitleCandidate,
+  ): Promise<{ fileName: string; bytes: Uint8Array }>
+}
+
+export class SubtitleQuotaError extends Error {
+  constructor(
+    message: string,
+    public readonly resetAt: string | null,
+  ) {
+    super(message)
+    this.name = 'SubtitleQuotaError'
+  }
+}
+
+export interface SubtitleTranslationConfig {
+  baseUrl: string
+  apiKey: string
+  model: string
+}
+
+/** An OpenAI-compatible chat API that translates subtitle lines. */
+export interface SubtitleTranslator {
+  /** The lines in the target language, one for each line given. */
+  translate(
+    config: SubtitleTranslationConfig,
+    lines: readonly string[],
+    target: 'zh-Hans' | 'zh-Hant',
+  ): Promise<string[]>
+}
+
+/** What the library module gives the rest of the server. */
+export interface Library {
+  libraryCatalog: LibraryCatalog
+  libraryVideoItems: LibraryVideoItems
+  itemCards: ItemCardsRepo
+  scannedFiles: ScannedFiles
+  collectionsRebuild: CollectionsRebuild
+  mediaFilesRepo: MediaFilesRepo
+  musicLibraryRepo: MusicLibraryRepo
+  bookLibraryRepo: BookLibraryRepo
+  bookAnnotationsRepo: BookAnnotationsRepo
+  playStateRepo: PlayStateRepo
+  memberStateRepo: MemberStateRepo
+  songsRepo: SongsRepo
+  songListsRepo: SongListsRepo
+  playlistsRepo: PlaylistsRepo
+  collectionsRepo: CollectionsRepo
+  mediaSegments: MediaSegmentsGateway
+  subtitlesRepo: SubtitlesRepo
+  fetchedSubtitlesRepo: FetchedSubtitlesRepo
+  unidentifiedFilesRepo: UnidentifiedFilesRepo
 }

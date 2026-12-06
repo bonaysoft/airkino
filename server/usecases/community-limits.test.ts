@@ -1,5 +1,6 @@
 import { createDownloader, createIndexer, meterHostedTraffic, updateIndexer } from '@server/modules/acquisition'
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { updateSubtitlePreferences } from '@server/modules/library'
 import {
   assertProFeature,
   assertWithinLimit,
@@ -19,7 +20,6 @@ import { addImportList } from './import-lists'
 import { editionUsage } from './limit-usage'
 import { updateMember } from './members'
 import { getFulfilmentRules, saveFulfilmentRules } from './request-fulfilment'
-import { updateSubtitlePreferences } from './subtitles'
 
 const NOW = Date.parse('2026-12-02T10:00:00.000Z')
 const SECRET = 'editions-usecase-test-secret-0123456789'
