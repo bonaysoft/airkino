@@ -31,6 +31,7 @@ describe('module boundaries (ADR 0024)', () => {
     expect((await violations()).sort()).toEqual([
       'module-platform-depends-only-on-earlier-modules: server/modules/platform/usecases/depends-on-later-module.ts → server/modules/identity/index.ts',
       'module-usecases-no-infrastructure: server/modules/identity/usecases/reaches-repo.ts → server/modules/identity/repos/members.ts',
+      'module-wiring-only-from-composition: server/usecases/reaches-wiring.ts → server/modules/identity/wiring.ts',
       'modules-meet-only-through-index: server/modules/identity/usecases/bypasses-index.ts → server/modules/platform/usecases/settings.ts',
       'modules-not-into-legacy-layers: server/modules/identity/usecases/reaches-legacy-layer.ts → server/usecases/uses-module-index.ts',
       'modules-only-through-index: server/usecases/reaches-into-module.ts → server/modules/identity/usecases/members.ts',

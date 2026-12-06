@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:test'
 import { createDb } from '@server/db/client'
-import { createUserSettings, createUserSettingsRepo } from '@server/modules/identity'
-import { createSecretSealer, createSiteSettings, createSiteSettingsRepo } from '@server/modules/platform'
+import { createUserSettings } from '@server/modules/identity'
+import { createUserSettingsRepo } from '@server/modules/identity/wiring'
+import { createSecretSealer, createSiteSettings } from '@server/modules/platform'
+import { createSiteSettingsRepo } from '@server/modules/platform/wiring'
 import { NO_WEEKLY_QUOTAS } from '@shared/types'
 import { describe, expect, it } from 'vitest'
 

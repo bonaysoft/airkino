@@ -1,13 +1,6 @@
 // The identity module: accounts, members, the credentials their clients hold, and each
 // member's settings (ADR 0024).
-import type { AppConfig } from '@server/config'
-import type { createDb } from '@server/db/client'
-import type { Accounts, AppPasswordsRepo, Mailer, MembersRepo, UserSettings } from './ports'
-import { createAccounts } from './repos/accounts'
-import { createAppPasswordsRepo } from './repos/app-passwords'
-import { createMembersRepo } from './repos/members'
-import { createUserSettingsRepo } from './repos/user-settings'
-import { createUserSettings } from './usecases/user-settings'
+import type { Accounts, AppPasswordsRepo, MembersRepo, UserSettings } from './ports'
 
 export { hashSecret, MIN_PASSWORD_LENGTH } from './domain/credentials'
 export { accountRoutes } from './http/account'
@@ -32,7 +25,6 @@ export type {
   UserSettings,
   UserSettingsRepo,
 } from './ports'
-export { createUserSettingsRepo } from './repos/user-settings'
 export { createMemoryUserSettings, createMemoryUserSettingsRepo } from './testing'
 export { getInterfaceLanguage, setInterfaceLanguage } from './usecases/account'
 export { chooseOwnPassword, SamePasswordError, setUpFirstAdministrator } from './usecases/accounts'
@@ -59,19 +51,4 @@ export interface Identity {
   membersRepo: MembersRepo
   appPasswordsRepo: AppPasswordsRepo
   userSettings: UserSettings
-}
-
-/** Builds the identity module over D1. Without a mailer, a forgotten password is reset by an administrator. */
-export function createIdentity(
-  db: ReturnType<typeof createDb>,
-  config: AppConfig,
-  mailer: Mailer | undefined,
-): Identity {
-  const userSettings = createUserSettings(createUserSettingsRepo(db))
-  return {
-    accounts: createAccounts(db, config, mailer, userSettings),
-    membersRepo: createMembersRepo(db),
-    appPasswordsRepo: createAppPasswordsRepo(db),
-    userSettings,
-  }
 }

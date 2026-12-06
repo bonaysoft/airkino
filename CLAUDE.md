@@ -17,7 +17,8 @@ moved yet:
 - `server/http/` — Hono routes (split by resource), zod validation, error mapping.
 - `server/modules/<module>/` — one module of ADR 0024, with its own `domain/`, `usecases/`,
   `ports.ts`, `repos/` and `http/`. Everything outside it, another module included, imports
-  only its `index.ts`, and a module imports only the modules before it in `MODULES`
+  only its `index.ts` (`composition.ts` also imports its `wiring.ts`, which builds it over D1
+  and is kept out of `index.ts` so that a use case importing a module does not load drizzle), and a module imports only the modules before it in `MODULES`
   (`.dependency-cruiser.cjs`). `platform` holds the site's settings and `identity` accounts,
   members, app passwords and each member's settings.
 - `server/kernel/` — errors and HTTP helpers every module and layer stands on.

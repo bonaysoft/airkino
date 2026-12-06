@@ -40,10 +40,18 @@ module.exports = {
   forbidden: [
     {
       name: 'modules-only-through-index',
-      comment: 'Code outside a module reaches it only through its index.ts.',
+      comment: 'Code outside a module reaches it only through its index.ts (wiring.ts has its own rule).',
       severity: 'error',
       from: { pathNot: '^server/modules/' },
-      to: { path: '^server/modules/[^/]+/', pathNot: '^server/modules/[^/]+/index\\.ts$' },
+      to: { path: '^server/modules/[^/]+/', pathNot: '^server/modules/[^/]+/(index|wiring)\\.ts$' },
+    },
+    {
+      name: 'module-wiring-only-from-composition',
+      comment:
+        'wiring.ts builds a module over D1 and loads its repos. Only composition.ts and the API tests import it; index.ts must not, or every use case that imports a module loads drizzle and Better Auth.',
+      severity: 'error',
+      from: { pathNot: '^server/(composition\\.ts$|api-tests/)' },
+      to: { path: '^server/modules/[^/]+/wiring\\.ts$' },
     },
     {
       name: 'modules-meet-only-through-index',
