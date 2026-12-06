@@ -313,6 +313,20 @@ describe('requests', () => {
     })
   })
 
+  it("counts a song against the member's weekly music quota [spec: users/weekly-quota]", async () => {
+    const { deps } = createDeps()
+    deps.userSettings = createMemoryUserSettings({
+      [alice.userId]: {
+        request_policy: { autoApprove: false, weeklyQuotas: { movie: null, tv: null, music: 1, book: null } },
+      },
+    })
+    await createRequest(deps, alice, { mediaKey: 'musicbrainz:recording:a74b1b7f-71a5-4011-9441-d0b5e4122711' })
+    await expect(
+      createRequest(deps, alice, { mediaKey: 'musicbrainz:release-group:b84b1b7f-71a5-4011-9441-d0b5e4122712' }),
+    ).rejects.toMatchObject({ kind: 'music', limit: 1 })
+    expect((await getOwnRequestPolicy(deps, alice, Date.now())).weeklyQuotas.music).toMatchObject({ remaining: 0 })
+  })
+
   it('tells a member their own weekly quota: what is left and when the next frees up [spec: users/weekly-quota]', async () => {
     const { deps } = createDeps()
     deps.userSettings = createMemoryUserSettings({
