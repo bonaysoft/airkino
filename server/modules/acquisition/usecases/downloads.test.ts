@@ -12,6 +12,7 @@ import {
   cancelLongPausedDownloads,
   createDownload,
   deleteDownload,
+  forgetMember,
   forgetRequester,
   pausable,
   processDownloadReconciliation,
@@ -616,5 +617,15 @@ describe('forgetRequester', () => {
     await forgetRequester(deps, { requestId: 'request-1' })
     await forgetRequester(deps, { requestId: 'request-1' })
     expect(forget.mock.calls).toEqual([['request-1'], ['request-1']])
+  })
+})
+
+describe('forgetMember', () => {
+  it('keeps no id of a removed member on the downloads fetched for them, safely twice', async () => {
+    const forget = vi.fn(async () => undefined)
+    const deps = { downloadsRepo: { forgetMember: forget } } as unknown as Deps
+    await forgetMember(deps, { userId: 'member-1' })
+    await forgetMember(deps, { userId: 'member-1' })
+    expect(forget.mock.calls).toEqual([['member-1'], ['member-1']])
   })
 })

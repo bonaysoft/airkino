@@ -4,21 +4,20 @@
 // an author's held books with the follow and the open book requests. The library knows none of
 // the modules after it, so the merge is here.
 
+import type { MusicLibraryLinks, SongRecord } from '@server/modules/library'
+import type { RequestRecord } from '@server/modules/requests'
+import { requestStage } from '@server/modules/requests'
 import {
   deleteSongList,
   type ListSource,
   likedSongsListId,
   listSongLists,
-  type MusicLibraryLinks,
   readMusicLibraryState,
   readSongList,
   type SongFetchState,
-  type SongRecord,
   songListSummary,
   songListTrack,
-} from '@server/modules/library'
-import type { RequestRecord } from '@server/modules/requests'
-import { requestStage } from '@server/modules/requests'
+} from '@server/modules/shelf'
 import {
   getSubscription,
   listSyncedPlaylists,

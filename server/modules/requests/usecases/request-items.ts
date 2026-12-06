@@ -1,5 +1,5 @@
-import { saveLibraryState } from '@server/modules/library'
 import { readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
+import { saveLibraryState } from '@server/modules/shelf'
 import { getMediaKeyLibraryKind, musicRequestTarget } from '@shared/media-key'
 import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
 import type { RequestRecord } from '../ports'

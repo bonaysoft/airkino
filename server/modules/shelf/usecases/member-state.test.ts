@@ -1,12 +1,12 @@
 import { createMemoryUserSettings } from '@server/modules/identity'
+import { type CatalogKey, movieKey } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { catalogItemId, memoryCatalog, memoryMemberState } from '@server/test-support/memory-music'
 import { describe, expect, it, vi } from 'vitest'
-import { type CatalogKey, movieKey } from '../domain/item-keys'
 import type { MarkedWork } from '../ports'
-import type { LibraryDeps as Deps } from './deps'
+import type { ShelfDeps as Deps } from './deps'
 import {
   deleteLibraryState,
   listLibrary,

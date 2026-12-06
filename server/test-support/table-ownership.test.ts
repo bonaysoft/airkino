@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 /**
  * Which module owns each table (ADR 0025, decision 8; ADR 0024's own tables). A repo writes only
  * its own module's tables, and reads only those and the tables of the modules its module uses.
- * The `jf_` tables are the library's until shelf is cut from it (RF20).
+ * The `jf_` tables of a member's state are the shelf's, the rest the library's.
  */
 const OWNERS: Record<string, string> = {
   site_settings: 'platform',
@@ -31,7 +31,7 @@ const OWNERS: Record<string, string> = {
   unidentified_files: 'library',
   fetched_subtitles: 'library',
   subtitle_searches: 'library',
-  book_annotations: 'library',
+  book_annotations: 'shelf',
   song_matches: 'library',
   jf_libraries: 'library',
   jf_media_items: 'library',
@@ -39,11 +39,11 @@ const OWNERS: Record<string, string> = {
   jf_media_files: 'library',
   jf_media_subtitles: 'library',
   jf_plugins: 'library',
-  jf_user_playback: 'library',
-  jf_playback_history: 'library',
-  jf_user_preferences: 'library',
-  jf_custom_lists: 'library',
-  jf_custom_list_items: 'library',
+  jf_user_playback: 'shelf',
+  jf_playback_history: 'shelf',
+  jf_user_preferences: 'shelf',
+  jf_custom_lists: 'shelf',
+  jf_custom_list_items: 'shelf',
   indexers: 'acquisition',
   indexer_checks: 'acquisition',
   music_sources: 'acquisition',
@@ -68,15 +68,6 @@ const OWNERS: Record<string, string> = {
  */
 const ALLOWED: Record<string, string> = {
   'library/repos/item-cards.ts read requests': 'RF21',
-  'identity/repos/members.ts read jf_custom_lists': 'RF20',
-  'identity/repos/members.ts read jf_media_items': 'RF20',
-  'identity/repos/members.ts read jf_playback_history': 'RF20',
-  'identity/repos/members.ts read jf_user_playback': 'RF20',
-  'identity/repos/members.ts read jf_user_preferences': 'RF20',
-  'identity/repos/members.ts write jf_custom_lists': 'RF20',
-  'identity/repos/members.ts write jf_playback_history': 'RF20',
-  'identity/repos/members.ts write jf_user_playback': 'RF20',
-  'identity/repos/members.ts write jf_user_preferences': 'RF20',
 }
 
 const root = path.join(import.meta.dirname, '..')

@@ -5,8 +5,8 @@ import { getBookDiscover } from './book-discover'
 import type { Deps } from './deps'
 
 vi.mock('@server/modules/metadata/usecases/books', () => ({ discoverBooks: vi.fn(), readDoubanBookChart: vi.fn() }))
-vi.mock('@server/modules/library', async (original) => ({
-  ...(await original<typeof import('@server/modules/library')>()),
+vi.mock('@server/modules/shelf', async (original) => ({
+  ...(await original<typeof import('@server/modules/shelf')>()),
   listLibraryBooks: async () => [],
 }))
 

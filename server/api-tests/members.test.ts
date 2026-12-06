@@ -222,6 +222,72 @@ describe('members API', () => {
     expect(await kept()).toBe(0)
     expect(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(memberId).first()).toBeNull()
   })
+
+  it('a purged member leaves no shelf rows and no download fetched for them [spec: users/remove]', async () => {
+    const { admin, member, memberId } = await library()
+    const adminId = ((await (await request('/auth/session', { cookie: admin })).json()) as { user: { id: string } })
+      .user.id
+    const save = (cookie: string) =>
+      request(`/api/library/items/${encodeURIComponent('tmdb:movie:9001')}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: 'saved' }),
+        cookie,
+      })
+    expect((await save(member)).status).toBe(200)
+    expect((await save(admin)).status).toBe(200)
+    expect((await post('/api/playlists', { name: 'Road trip', titles: [] }, member)).status).toBe(201)
+    const itemId = await env.DB.prepare('SELECT item_id FROM jf_user_playback WHERE user_id = ?')
+      .bind(memberId)
+      .first<string>('item_id')
+    const now = Date.now()
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO jf_playback_history (id, user_id, item_id, item_title, item_type, stopped_at, created_at, updated_at)
+         VALUES ('history-1', ?, ?, 'Film 9001', 'Movie', ?, ?, ?)`,
+      ).bind(memberId, itemId, now, now, now),
+      env.DB.prepare(
+        `INSERT INTO jf_user_preferences (user_id, pref_key, data_json, created_at, updated_at)
+         VALUES (?, 'display', '{}', ?, ?)`,
+      ).bind(memberId, now, now),
+      // The administrator started a download that fetched for the member.
+      env.DB.prepare(
+        `INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at)
+         VALUES ('downloader-1', 'airkino_agent', 'agent://one', ?, ?)`,
+      ).bind(now, now),
+      env.DB.prepare(
+        `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key,
+           downloader_id, spec_json, status, for_user_id, created_at, updated_at)
+         VALUES ('download-1', ?, 'key-1', 'hash-1', 'ref-1', 'release', 'tmdb:movie:9001', 'downloader-1', '{}',
+           'completed', ?, ?, ?)`,
+      ).bind(adminId, memberId, now, now),
+    ])
+    const rows = async (userId: string) => ({
+      marks: await env.DB.prepare('SELECT count(*) AS n FROM jf_user_playback WHERE user_id = ?')
+        .bind(userId)
+        .first('n'),
+      history: await env.DB.prepare('SELECT count(*) AS n FROM jf_playback_history WHERE user_id = ?')
+        .bind(userId)
+        .first('n'),
+      preferences: await env.DB.prepare('SELECT count(*) AS n FROM jf_user_preferences WHERE user_id = ?')
+        .bind(userId)
+        .first('n'),
+      lists: await env.DB.prepare('SELECT count(*) AS n FROM jf_custom_lists WHERE owner_user_id = ?')
+        .bind(userId)
+        .first('n'),
+    })
+    expect(await rows(memberId)).toEqual({ marks: 1, history: 1, preferences: 1, lists: 1 })
+
+    expect((await request(`/api/members/${memberId}`, { method: 'DELETE', cookie: admin })).status).toBe(204)
+    await runSixHourly(Date.now() + 31 * DAY)
+
+    // The shelf deleted the member's rows and acquisition forgot whom the download fetched for;
+    // the administrator's own mark and download stay.
+    expect(await rows(memberId)).toEqual({ marks: 0, history: 0, preferences: 0, lists: 0 })
+    expect(await rows(adminId)).toMatchObject({ marks: 1 })
+    expect(
+      await env.DB.prepare('SELECT user_id, for_user_id FROM downloads WHERE id = ?').bind('download-1').first(),
+    ).toEqual({ user_id: adminId, for_user_id: null })
+  })
 })
 
 function jellyfinSignIn(username: string, password: string) {

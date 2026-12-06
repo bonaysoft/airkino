@@ -31,7 +31,7 @@ export async function matchMusicTracks(
   now = new Date(),
   limit = MATCH_BATCH,
 ): Promise<{ matched: number; notFound: number }> {
-  const tracks = await deps.songsRepo.listToMatch(now.getTime() - RECHECK_AFTER_MS, limit)
+  const tracks = await deps.listedSongsRepo.listToMatch(now.getTime() - RECHECK_AFTER_MS, limit)
   if (tracks.length === 0) {
     await checkRequestingPlaylists(deps)
     return { matched: 0, notFound: 0 }

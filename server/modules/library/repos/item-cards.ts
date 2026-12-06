@@ -1,10 +1,10 @@
 // The card each item carries (ADR 0024): what lists show, read from D1 alone, and what the one
 // refresher reads again. Episodes of the series members follow or mark are items too, virtual
 // until held, so the calendar reads their air dates here.
-import { jfCustomListItems, jfMediaItemExternalIds, jfMediaItems, jfUserPlayback, requests } from '@server/db/schema'
+import { jfMediaItemExternalIds, jfMediaItems, requests } from '@server/db/schema'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
-import { and, asc, between, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, between, eq, gt, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import {
   BOOK_ITEM_PROVIDERS,
@@ -237,13 +237,13 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
       return entries
     },
 
-    async listUnreferenced(createdBefore, limit) {
+    async listUnreferenced(createdBefore, limit, after) {
       const part = alias(jfMediaItems, 'part')
       // The item itself or anything under it.
       const inTree = (column: SQL) => sql`(${column} = ${jfMediaItems.id} or ${column} in (
         select ${part.id} from ${jfMediaItems} as ${part} where ${part.rootId} = ${jfMediaItems.id}))`
       const rows = await db
-        .select({ id: jfMediaItems.id, type: jfMediaItems.type, workId: workIdOf })
+        .select({ id: jfMediaItems.id, type: jfMediaItems.type, workId: workIdOf, createdAt: jfMediaItems.createdAt })
         .from(jfMediaItems)
         .where(
           and(
@@ -252,15 +252,14 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
             isNull(jfMediaItems.parentId),
             isNull(jfMediaItems.addedAt),
             lt(jfMediaItems.createdAt, createdBefore),
+            after
+              ? or(
+                  gt(jfMediaItems.createdAt, after.createdAt),
+                  and(eq(jfMediaItems.createdAt, after.createdAt), gt(jfMediaItems.id, after.itemId)),
+                )
+              : undefined,
             sql`not exists (select 1 from ${jfMediaItems} as ${part} where ${part.rootId} = ${jfMediaItems.id}
               and ${part.deletedAt} is null and ${part.addedAt} is not null)`,
-            // A member's row keeps the work while it says something: unsaving leaves the row, empty.
-            sql`not exists (select 1 from ${jfUserPlayback} where ${jfUserPlayback.deletedAt} is null
-              and (${jfUserPlayback.favoritedAt} is not null or ${jfUserPlayback.isPlayed} = 1
-                or ${jfUserPlayback.positionTicks} > 0 or ${jfUserPlayback.textPosition} is not null)
-              and ${inTree(sql`${jfUserPlayback.itemId}`)})`,
-            sql`not exists (select 1 from ${jfCustomListItems} where ${jfCustomListItems.deletedAt} is null
-              and ${inTree(sql`${jfCustomListItems.itemId}`)})`,
             // A request, open or not, names its item.
             sql`not exists (select 1 from ${requests} where ${inTree(sql`${requests.itemId}`)})`,
           ),
@@ -270,12 +269,12 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
       return rows.flatMap((row) => {
         const [provider, externalId] = row.workId?.split('\t') ?? []
         if (!provider || !externalId) return []
+        const base = { itemId: row.id, createdAt: row.createdAt }
         if (provider === PROVIDERS.tmdbMovie)
-          return [{ itemId: row.id, mediaKey: buildTmdbMediaKey('movie', Number(externalId)) }]
-        if (provider === PROVIDERS.tmdbTv)
-          return [{ itemId: row.id, mediaKey: buildTmdbMediaKey('tv', Number(externalId)) }]
+          return [{ ...base, mediaKey: buildTmdbMediaKey('movie', Number(externalId)) }]
+        if (provider === PROVIDERS.tmdbTv) return [{ ...base, mediaKey: buildTmdbMediaKey('tv', Number(externalId)) }]
         const book = bookOfExternalId({ provider, externalId })
-        return book ? [{ itemId: row.id, mediaKey: book.mediaKey }] : []
+        return book ? [{ ...base, mediaKey: book.mediaKey }] : []
       })
     },
 

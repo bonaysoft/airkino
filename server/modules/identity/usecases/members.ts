@@ -1,4 +1,5 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { defineEvent, type Events } from '@server/modules/platform'
 import type { MembersRepo } from '../ports'
 
 /** How long a removed member's data is kept before it is deleted. */
@@ -36,7 +37,15 @@ export async function removeMember(deps: MemberDeps, actorId: string, userId: st
   await deps.membersRepo.remove(userId, now)
 }
 
-/** Deletes the members removed more than 30 days ago, with their data. */
-export function purgeRemovedMembers(deps: MemberDeps, now: number): Promise<number> {
-  return deps.membersRepo.purgeRemoved(now - REMOVED_MEMBER_RETENTION_MS)
+/**
+ * A member was deleted for good, 30 days after their removal (ADR 0025): the modules that keep
+ * rows of theirs without a foreign key to users delete or clear them.
+ */
+export const memberRemoved = defineEvent<{ userId: string }>('member.removed')
+
+/** Deletes the members removed more than 30 days ago, with their data, and tells of each. */
+export async function purgeRemovedMembers(deps: MemberDeps & { events: Events }, now: number): Promise<number> {
+  const purged = await deps.membersRepo.purgeRemoved(now - REMOVED_MEMBER_RETENTION_MS)
+  for (const userId of purged) await deps.events.publish(memberRemoved({ userId }))
+  return purged.length
 }

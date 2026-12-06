@@ -2,21 +2,17 @@ import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch } from '@shared/types'
 import type { BookAnnotationRecord } from '../ports'
-import type { LibraryDeps } from './deps'
+import type { ShelfDeps } from './deps'
 
 /** The member's highlights and notes in one ebook file, in the order they made them. */
-export async function listBookAnnotations(
-  deps: LibraryDeps,
-  userId: string,
-  fileId: string,
-): Promise<BookAnnotation[]> {
+export async function listBookAnnotations(deps: ShelfDeps, userId: string, fileId: string): Promise<BookAnnotation[]> {
   await ebookFile(deps, fileId)
   return (await deps.bookAnnotationsRepo.list(userId, fileId)).map(toAnnotation)
 }
 
 /** Marks a passage of an ebook file for the member, with a note when they wrote one. */
 export async function createBookAnnotation(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   fileId: string,
   input: BookAnnotationInput,
@@ -41,7 +37,7 @@ export async function createBookAnnotation(
 
 /** Changes an annotation's colour or note; only its owner sees or changes it. */
 export async function updateBookAnnotation(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   fileId: string,
   id: string,
@@ -62,7 +58,7 @@ export async function updateBookAnnotation(
 
 /** Takes an annotation away; the row stays as a tombstone. */
 export async function deleteBookAnnotation(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   fileId: string,
   id: string,
@@ -75,7 +71,7 @@ export async function deleteBookAnnotation(
 }
 
 /** Only an ebook file the library holds takes annotations. */
-async function ebookFile(deps: LibraryDeps, fileId: string) {
+async function ebookFile(deps: ShelfDeps, fileId: string) {
   const file = await deps.bookLibraryRepo.getFile(fileId)
   if (file?.format !== 'ebook') throw new ResourceNotFoundError('Book file not found.')
   return file

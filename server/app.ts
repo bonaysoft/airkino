@@ -48,14 +48,12 @@ import {
 } from './modules/identity'
 import {
   bookLibraryRoutes,
-  collectionRoutes,
   libraryRoutes,
   mediaFileRoutes,
   memberMetadataRoutes,
   metadataSettingRoutes,
   musicLibraryRoutes,
   playbackRoutes,
-  playlistRoutes,
   publicPlayRoutes,
   storageScanRoutes,
   subtitleRoutes,
@@ -70,6 +68,14 @@ import {
   ProRequiredError,
 } from './modules/platform'
 import { fulfilmentRuleRoutes, memberRoutes, requestDownloadRoutes, requestRoutes } from './modules/requests'
+import {
+  bookPlaceRoutes,
+  collectionRoutes,
+  favoriteSongRoutes,
+  markRoutes,
+  playlistRoutes,
+  playStateRoutes,
+} from './modules/shelf'
 import { storageRoutes, ZpanAuthorizationError } from './modules/storage'
 import { connectorRoutes, importListRoutes, musicSourceSignInRoutes, subscriptionRoutes } from './modules/subscriptions'
 import { publicContractRoutes } from './openapi/routes'
@@ -128,8 +134,10 @@ routes.route('/catalog', catalogRoutes)
 routes.route('/', searchRoutes)
 routes.route('/', chartRoutes)
 routes.route('/', musicLibraryRoutes)
+routes.route('/', favoriteSongRoutes)
 routes.route('/', musicPageRoutes)
 routes.route('/', bookLibraryRoutes)
+routes.route('/', bookPlaceRoutes)
 routes.route('/', bookPageRoutes)
 routes.route('/', subscriptionRoutes)
 routes.route('/', bookCoverRoutes)
@@ -140,6 +148,7 @@ routes.route('/', musicSourceRoutes)
 routes.route('/', musicSourceSignInRoutes)
 routes.route('/', torrentRoutes)
 routes.route('/', libraryRoutes)
+routes.route('/', markRoutes)
 routes.route('/', calendarRoutes)
 routes.route('/', collectionRoutes)
 routes.route('/', playlistRoutes)
@@ -163,6 +172,7 @@ routes.route('/', memberRoutes)
 routes.route('/', mediaFileRoutes)
 routes.route('/', availabilityRoutes)
 routes.route('/', playbackRoutes)
+routes.route('/', playStateRoutes)
 routes.route('/', accountRoutes)
 routes.route('/', appPasswordRoutes)
 routes.route('/', backgroundTaskRoutes)

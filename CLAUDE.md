@@ -26,9 +26,11 @@ modules its module uses, as `server/test-support/table-ownership.test.ts` checks
   the providers read through them, and the public pages read from them (books, authors,
   artists, charts, sign-in backdrops).
 - `storage` — the storages, their ZPan authorization and opening a stored or archived file.
-- `library` — the one catalog, the files filed in it, storage scans, each member's marks,
-  play state, song lists, playlists, subtitles, book places and annotations, metadata
+- `library` — the one catalog, the files filed in it, storage scans, subtitles, metadata
   refresh and preferences, and the built-in Jellyfin server's sign-in and storages.
+- `shelf` — each member's state on the catalog: marks, play state and continue watching,
+  song lists, playlists, collections, book places and annotations. It deletes a removed
+  member's rows on `member.removed`, and tells the sweep which works its rows keep.
 - `acquisition` — indexers, music sources and platforms, downloaders, their nodes and the
   order automatic downloads try them in, downloads and their uploads.
 - `requests` — the requests with their fulfilment and quotas, the members page that shows
@@ -43,7 +45,7 @@ modules its module uses, as `server/test-support/table-ownership.test.ts` checks
 An event's subscribers run in the order `eventSubscribers` in `composition.ts` lists them, and
 one that throws is run again from `jobs`, so each is safe to run twice. A module that must ask
 a later one a question declares a port that `composition.ts` fills from it: the library's
-`itemKeepers` from the subscriptions, and `editionUsage`, which platform, identity and
+`itemKeepers` from the shelf and the subscriptions, and `editionUsage`, which platform, identity and
 notifications read, from discovery. A page that shows one module's
 data beside a later one's is composed in the later module, usually discovery.
 

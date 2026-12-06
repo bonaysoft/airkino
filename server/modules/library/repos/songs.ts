@@ -2,24 +2,18 @@
 // there (`<platform>-track`), under a virtual MusicAlbum for the service's album; a MusicBrainz
 // song is a track item of its album. What MusicBrainz says a service's song is sits in
 // `song_matches`, so the song is held once the album track it was matched to is.
-import { jfCustomListItems, jfCustomLists, jfMediaItemExternalIds, jfMediaItems, songMatches } from '@server/db/schema'
+import { jfMediaItemExternalIds, jfMediaItems, songMatches } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { buildMediaKey, buildMusicBrainzMediaKey, parseMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { type ItemKey, MediaCatalog } from '@tftt/airfin-core'
 import type { MediaItemRow } from '@tftt/airfin-core/schema'
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { PROVIDERS, platformOfProvider, songAlbumKey, songKey } from '../domain/item-keys'
 import type { SongAlbum, SongInput, SongRecord, SongsRepo } from '../ports'
 import { CHUNK, chunks, type Db, itemsByExternalIds, liveItem } from './jf'
 
 const TICKS_PER_MS = 10_000
 const liveMatch = isNull(songMatches.deletedAt)
-
-/** An item a live list of a member has. */
-const listed = sql`exists (select 1 from ${jfCustomListItems}
-  join ${jfCustomLists} on ${jfCustomLists.id} = ${jfCustomListItems.listId}
-  where ${jfCustomListItems.itemId} = ${jfMediaItems.id}
-    and ${jfCustomListItems.deletedAt} is null and ${jfCustomLists.deletedAt} is null)`
 
 export function createSongsRepo(db: Db): SongsRepo {
   const catalog = new MediaCatalog(db)
@@ -190,25 +184,6 @@ export function createSongsRepo(db: Db): SongsRepo {
       return fresh
     },
 
-    async listToMatch(staleBefore, limit) {
-      const rows = await db
-        .select({ id: jfMediaItems.id })
-        .from(jfMediaItems)
-        .leftJoin(songMatches, and(eq(songMatches.itemId, jfMediaItems.id), liveMatch))
-        .where(
-          and(
-            eq(jfMediaItems.type, 'Audio'),
-            liveItem,
-            serviceSong,
-            listed,
-            or(isNull(songMatches.id), and(isNull(songMatches.recordingKey), lte(songMatches.checkedAt, staleBefore))),
-          ),
-        )
-        .orderBy(sql`${songMatches.checkedAt} is not null`, asc(songMatches.checkedAt), asc(jfMediaItems.id))
-        .limit(limit)
-      return load(rows.map((row) => row.id))
-    },
-
     async setMatch(itemId, match, now) {
       const values = {
         recordingKey: match.recordingKey,
@@ -225,32 +200,8 @@ export function createSongsRepo(db: Db): SongsRepo {
         await db.insert(songMatches).values({ id: generateUuidV7(now), itemId, ...values, createdAt: now })
       }
     },
-
-    async listListed(provider, after, limit) {
-      const rows = await db
-        .select({ id: jfMediaItems.id })
-        .from(jfMediaItems)
-        .where(
-          and(
-            eq(jfMediaItems.type, 'Audio'),
-            liveItem,
-            listed,
-            after === null ? undefined : gt(jfMediaItems.id, after),
-            sql`exists (select 1 from ${jfMediaItemExternalIds} where ${jfMediaItemExternalIds.itemId} = ${jfMediaItems.id}
-              and ${jfMediaItemExternalIds.provider} = ${`${provider}-track`} and ${jfMediaItemExternalIds.deletedAt} is null)`,
-          ),
-        )
-        .orderBy(asc(jfMediaItems.id))
-        .limit(limit)
-      return load(rows.map((row) => row.id))
-    },
   }
 }
-
-/** An item a music service's id names. */
-const serviceSong = sql`exists (select 1 from ${jfMediaItemExternalIds} where ${jfMediaItemExternalIds.itemId} = ${jfMediaItems.id}
-  and ${jfMediaItemExternalIds.provider} like '%-track' and ${jfMediaItemExternalIds.provider} <> ${PROVIDERS.musicbrainzAlbumTrack}
-  and ${jfMediaItemExternalIds.deletedAt} is null)`
 
 function albumCard(album: NonNullable<SongInput['album']>) {
   return {

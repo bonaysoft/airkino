@@ -7,7 +7,7 @@ import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import { seriesKey } from '../domain/item-keys'
-import type { DueItem } from '../ports'
+import type { DueItem, UnreferencedItem } from '../ports'
 import type { LibraryDeps } from './deps'
 import { describeNewSeries, kindOfItem } from './kinds'
 import { claimMetadataRead } from './metadata-read-lease'
@@ -19,6 +19,8 @@ const REFRESH_LANE = 'item-cards:refresh'
 /** A virtual work nothing needs is kept this long, so a page that just made it can still use it. */
 const ORPHAN_GRACE_MS = DAY_MS
 const ORPHAN_BATCH = 50
+/** How many pages of candidates one sweep reads. */
+const ORPHAN_PAGES = 5
 
 /** The item a member follows a series on, made with its card when the catalog does not know it. */
 export function followedSeriesItem(deps: LibraryDeps, subjectKey: string): Promise<string> {
@@ -152,17 +154,25 @@ export function describeTitleSoon(deps: LibraryDeps, mediaKey: string): void {
 }
 
 /**
- * Removes virtual works nothing needs any more: no member marks or lists them or any part of
- * them, the library holds none of it, no request names any of it, and no live subscription
- * follows it or has handled any of it.
+ * Removes virtual works nothing needs any more: the library holds none of it, no request names any
+ * of it, and the keepers (a member's marks and lists on the shelf, a live subscription that follows
+ * it or has handled any of it) keep none of it.
  */
 export async function removeUnreferencedItems(deps: LibraryDeps, now = Date.now()): Promise<number> {
-  const candidates = await deps.itemCards.listUnreferenced(now - ORPHAN_GRACE_MS, ORPHAN_BATCH)
-  if (candidates.length === 0) return 0
-  const kept = await deps.itemKeepers.keptItems(candidates.map(({ itemId }) => itemId))
-  const unneeded = candidates.filter(({ itemId }) => !kept.has(itemId))
-  await deps.itemCards.remove(unneeded.map(({ itemId }) => itemId))
-  return unneeded.length
+  let removed = 0
+  let after: UnreferencedItem | null = null
+  // Works another module keeps stay candidates, so later pages are read past them, a few at most.
+  for (let page = 0; page < ORPHAN_PAGES && removed < ORPHAN_BATCH; page += 1) {
+    const candidates = await deps.itemCards.listUnreferenced(now - ORPHAN_GRACE_MS, ORPHAN_BATCH, after)
+    if (candidates.length === 0) break
+    const kept = await deps.itemKeepers.keptItems(candidates.map(({ itemId }) => itemId))
+    const unneeded = candidates.filter(({ itemId }) => !kept.has(itemId))
+    await deps.itemCards.remove(unneeded.map(({ itemId }) => itemId))
+    removed += unneeded.length
+    if (candidates.length < ORPHAN_BATCH) break
+    after = candidates.at(-1) ?? null
+  }
+  return removed
 }
 
 function kindOf(deps: LibraryDeps, item: DueItem) {

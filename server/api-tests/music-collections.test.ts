@@ -147,7 +147,7 @@ describe('songs, lists and synced playlists in D1', () => {
     await deps.songListsRepo.replace(theirs.listId, [seven as string, eight as string])
 
     // The source checks each song of every member's synced playlists once.
-    const listed = await deps.songsRepo.listListed('netease', null, 500)
+    const listed = await deps.listedSongsRepo.listListed('netease', null, 500)
     const due = listed.filter((song) => ['track-7', 'track-8'].includes(song.externalId))
     expect(due.map((song) => song.externalId).sort()).toEqual(['track-7', 'track-8'])
     await deps.songAvailabilityRepo.save(

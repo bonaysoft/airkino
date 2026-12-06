@@ -4,17 +4,23 @@
 import type { SongAvailability, SongAvailabilityRepo } from '@server/modules/acquisition'
 import type {
   BookPlace,
-  ItemMark,
-  MarkedWork,
-  MemberStateRepo,
-  PlayStateRepo,
+  CatalogKey,
+  FilePlacement,
+  LibraryCatalog,
   SongInput,
-  SongList,
-  SongListsRepo,
   SongRecord,
   SongsRepo,
 } from '@server/modules/library'
-import { type CatalogKey, type FilePlacement, type LibraryCatalog, likedSongsListId } from '@server/modules/library'
+import {
+  type ItemMark,
+  type ListedSongsRepo,
+  likedSongsListId,
+  type MarkedWork,
+  type MemberStateRepo,
+  type PlayStateRepo,
+  type SongList,
+  type SongListsRepo,
+} from '@server/modules/shelf'
 import { parseMediaKey } from '@shared/media-key'
 
 type StoredSong = Omit<SongRecord, 'held' | 'musicbrainz'> & {
@@ -122,16 +128,19 @@ export function memorySongs(seed: Array<Partial<SongRecord> & Pick<SongRecord, '
       }
       return [...albums.values()]
     },
+    async setMatch(itemId, match) {
+      const song = songs.get(itemId)
+      if (song) song.match = { ...match }
+    },
+  }
+  /** The songs in members' lists, as the shelf reads them. */
+  const listedRepo: ListedSongsRepo = {
     async listToMatch(staleBefore, limit) {
       return [...songs.values()]
         .filter((song) => listedIds.has(song.id) && song.provider !== 'musicbrainz')
         .filter((song) => !song.match || (song.match.recordingKey === null && song.match.checkedAt <= staleBefore))
         .slice(0, limit)
         .map(toRecord)
-    },
-    async setMatch(itemId, match) {
-      const song = songs.get(itemId)
-      if (song) song.match = { ...match }
     },
     async listListed(provider, after, limit) {
       return [...songs.values()]
@@ -143,6 +152,7 @@ export function memorySongs(seed: Array<Partial<SongRecord> & Pick<SongRecord, '
   }
   return {
     repo,
+    listedRepo,
     add: (input: Partial<SongRecord> & Pick<SongRecord, 'provider' | 'externalId'>) => toRecord(add(input)),
     song: (id: string) => songs.get(id),
     /** Marks songs as in some member's list, as the list repo does. */

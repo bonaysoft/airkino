@@ -2,9 +2,10 @@
 // `usecases/composed-pages.ts`): each answers a page in one call.
 import { zValidator } from '@hono/zod-validator'
 import { idParamsSchema, problem } from '@server/kernel/http'
-import { bookLibraryLinks, getLibraryBook, listLibraryBooks, musicLibraryLinks } from '@server/modules/library'
+import { bookLibraryLinks, musicLibraryLinks } from '@server/modules/library'
 import { BookProviderError, calendarRangeDays } from '@server/modules/metadata'
 import { requestRepresentation } from '@server/modules/requests'
+import { getLibraryBook, listLibraryBooks } from '@server/modules/shelf'
 import {
   disablePlaylistRequests,
   enablePlaylistRequests,

@@ -2,6 +2,16 @@
 // Jellyfin client and the web show one state with nothing to reconcile. A work the library does
 // not hold is marked on a virtual item, which becomes held when a file for it is filed.
 
+import {
+  type ItemOfOptions,
+  imageUrl,
+  kindOfItem,
+  type LibraryResourceIdentity,
+  type MarkedWorkType,
+  mediaCard,
+  refreshTitleSoon,
+  toLibraryResource,
+} from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
@@ -17,15 +27,10 @@ import type {
   ReadingCard,
   ReadingPreview,
 } from '@shared/types'
-import type { MarkedWorkType } from '../domain/item-keys'
-import { type LibraryResourceIdentity, toLibraryResource } from '../domain/library-resource'
 import { planMarkPlayed } from '../domain/play-state'
 import type { MarkedWork } from '../ports'
-import { listLibraryBooks } from './book-files'
-import type { LibraryDeps } from './deps'
-import { refreshTitleSoon } from './item-refresh'
-import { type ItemOfOptions, kindOfItem } from './kinds'
-import { imageUrl, mediaCard } from './title-cards'
+import { listLibraryBooks } from './book-places'
+import type { ShelfDeps } from './deps'
 
 /** A member's marks on one work. */
 export interface LibraryState {
@@ -57,7 +62,7 @@ const KIND_OF_TYPE: Record<MarkedWorkType, LibraryKind> = {
  * so it calls no outside source per entry and shows while AirMeta is away.
  */
 export async function listLibrary(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   input: LibraryPageInput & { language?: string },
 ): Promise<LibraryMediaPage> {
@@ -96,7 +101,7 @@ export async function listLibrary(
 }
 
 /** Every work the member marked, of every kind, for the pages that show a work's marks. */
-export async function listLibraryStates(deps: LibraryDeps, userId: string): Promise<LibraryStateItem[]> {
+export async function listLibraryStates(deps: ShelfDeps, userId: string): Promise<LibraryStateItem[]> {
   const { rows } = await deps.memberStateRepo.listMarked(
     userId,
     { types: ['Movie', 'Series', 'MusicAlbum', 'Book'], status: 'all' },
@@ -135,7 +140,7 @@ export function readingCard(book: {
 }
 
 /** The card a book's item keeps, for the page that just saved it; undefined for another kind. */
-export async function savedReadingCard(deps: LibraryDeps, state: LibraryState): Promise<ReadingCard | undefined> {
+export async function savedReadingCard(deps: ShelfDeps, state: LibraryState): Promise<ReadingCard | undefined> {
   if (state.kind !== 'book' || !state.savedAt) return undefined
   const card = (await deps.itemCards.bookCards([state.mediaKey])).get(state.mediaKey)
   return card ? readingCard(card) : undefined
@@ -152,7 +157,7 @@ type MarkOptions = {
 
 /** Saves a work: a Favorite on its item, which a work saved before keeps from then. */
 export async function saveLibraryState(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   input: LibraryMediaInput | LibraryResourceInput,
   savedAt?: string,
@@ -173,7 +178,7 @@ export async function saveLibraryState(
 
 /** Unsaves a work and clears its watched mark, for Jellyfin clients too; false when it had neither. */
 export async function deleteLibraryState(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   input: LibraryResourceInput,
 ): Promise<boolean> {
@@ -197,7 +202,7 @@ export async function deleteLibraryState(
  * on each of its episodes, as Jellyfin marks them. Returns null when the work keeps no mark.
  */
 export async function setWatchedState(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   input: LibraryMediaInput | LibraryResourceInput,
   watched: boolean,
@@ -215,7 +220,7 @@ export async function setWatchedState(
 
 /** Writes Played: the work's item, and a series' episodes. Unmarking leaves alone what was never marked. */
 async function markPlayed(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   resource: LibraryResourceIdentity,
   itemId: string,
@@ -243,14 +248,14 @@ async function markPlayed(
 }
 
 /** The kind a work's media key belongs to. */
-function kindOf(deps: LibraryDeps, mediaKey: string) {
+function kindOf(deps: ShelfDeps, mediaKey: string) {
   const kind = kindOfItem(deps.mediaKinds.library, mediaKey)
   if (!kind) throw new Error(`No media kind marks ${mediaKey}`)
   return kind
 }
 
 /** The work's item, made virtual with its card when the catalog does not know it. */
-function workItem(deps: LibraryDeps, resource: LibraryResourceIdentity, options: MarkOptions): Promise<string> {
+function workItem(deps: ShelfDeps, resource: LibraryResourceIdentity, options: MarkOptions): Promise<string> {
   const preview = options.readingPreview
   const card = preview
     ? { title: preview.title, details: preview.coverUrl ? { posterPath: preview.coverUrl } : {} }
@@ -264,7 +269,7 @@ function isSongKey(mediaKey: string): boolean {
 }
 
 async function likeSong(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   resource: LibraryResourceIdentity,
   itemId: string,
@@ -277,13 +282,13 @@ async function likeSong(
 }
 
 /** The work's item when the catalog knows it. */
-function findWorkItem(deps: LibraryDeps, resource: LibraryResourceIdentity): Promise<string | null> {
+function findWorkItem(deps: ShelfDeps, resource: LibraryResourceIdentity): Promise<string | null> {
   const key = kindOf(deps, resource.mediaKey).itemKey(resource.mediaKey)
   return key ? deps.libraryCatalog.find(key) : Promise.resolve(null)
 }
 
 async function stateOf(
-  deps: LibraryDeps,
+  deps: ShelfDeps,
   userId: string,
   resource: LibraryResourceIdentity,
   itemId: string,
@@ -349,6 +354,6 @@ function titleCard(row: MarkedWork, title: TmdbTitleRef) {
 }
 
 /** A series a member just marked has its episodes read for the calendar. */
-function warmLibraryTitle(deps: LibraryDeps, state: LibraryState, options: MarkOptions) {
+function warmLibraryTitle(deps: ShelfDeps, state: LibraryState, options: MarkOptions) {
   if (options.prefetch !== false && state.kind === 'tv') refreshTitleSoon(deps, state.mediaKey)
 }

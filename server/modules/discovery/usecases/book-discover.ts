@@ -1,6 +1,6 @@
 import { MetadataBusyError } from '@server/kernel/errors'
-import { listLibraryBooks } from '@server/modules/library'
 import { discoverBooks, readDoubanBookChart } from '@server/modules/metadata'
+import { listLibraryBooks } from '@server/modules/shelf'
 import { BOOK_DISCOVER_SUBJECTS, type BookDiscover } from '@shared/types'
 import type { Deps } from './deps'
 

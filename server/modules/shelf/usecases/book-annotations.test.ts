@@ -1,13 +1,14 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
+import type { BookLibraryFileRow } from '@server/modules/library'
 import { describe, expect, it } from 'vitest'
-import type { BookAnnotationRecord, BookAnnotationsRepo, BookLibraryFileRow } from '../ports'
+import type { BookAnnotationRecord, BookAnnotationsRepo } from '../ports'
 import {
   createBookAnnotation,
   deleteBookAnnotation,
   listBookAnnotations,
   updateBookAnnotation,
 } from './book-annotations'
-import type { LibraryDeps as Deps } from './deps'
+import type { ShelfDeps as Deps } from './deps'
 
 const EPUB = 'file-epub'
 const PART = 'file-part'

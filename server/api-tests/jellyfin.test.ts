@@ -11,10 +11,10 @@ import {
   bookKey,
   type CatalogKey,
   movieKey,
-  reconcileCollections,
   searchSubtitles,
 } from '@server/modules/library'
 import { runJob } from '@server/modules/platform'
+import { reconcileCollections } from '@server/modules/shelf'
 import worker from '@server/worker'
 import type { CreatedAppPassword } from '@shared/identity'
 import type {
@@ -28,7 +28,7 @@ import type {
   StorageUsageReport,
 } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fileObject, fileVideo, testLibrary } from './library-fixtures'
+import { fileObject, fileVideo, testLibrary, testShelf } from './library-fixtures'
 import { connectNode } from './node-session'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -102,7 +102,7 @@ function jellyfinClient(deviceId: string) {
 
 async function signIn(label: string, role: 'admin' | 'user', userId: string = crypto.randomUUID()) {
   const token = crypto.randomUUID()
-  const now = new Date().toISOString()
+  const _now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users
@@ -956,7 +956,7 @@ describe('built-in Jellyfin server', () => {
     // The member saved it: a Favourite on its item.
     const library = testLibrary()
     const itemId = await library.libraryCatalog.find(movieKey(tmdbId))
-    await library.memberStateRepo.setFavorite(member.userId, itemId as string, Date.now(), Date.now())
+    await testShelf().memberStateRepo.setFavorite(member.userId, itemId as string, Date.now(), Date.now())
     const appPassword = await createAppPassword(instance.admin.cookie)
     const client = jellyfinClient(`remover-${crypto.randomUUID().slice(0, 4)}`)
     const { userId } = await client.signIn(instance.admin.name, appPassword.password)

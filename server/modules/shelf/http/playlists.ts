@@ -11,7 +11,7 @@ import {
   movePlaylistEntry,
   removePlaylistEntry,
 } from '../usecases/playlists'
-import type { LibraryEnv } from './env'
+import type { ShelfEnv } from './env'
 
 const tmdbId = z.number().int().positive()
 const playlistTitleSchema = z.discriminatedUnion('kind', [
@@ -38,7 +38,7 @@ const entryParamsSchema = playlistParamsSchema.extend({ entryId: z.string().trim
 const entryPatchSchema = z.object({ position: z.number().int().min(0) }).strict()
 
 /** Personal playlists, the same lists every Jellyfin client shows. */
-export function registerPlaylistRoutes(routes: Hono<LibraryEnv>) {
+export function registerPlaylistRoutes(routes: Hono<ShelfEnv>) {
   routes.get('/playlists', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await listPlaylists(c.get('deps'), c.get('user').id))

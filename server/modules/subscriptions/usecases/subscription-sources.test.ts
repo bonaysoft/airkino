@@ -10,14 +10,13 @@ import {
   type LibraryKind,
   type MemoryLibraryCatalog,
   movieKey,
-  saveLibraryState,
   seriesKey,
-  setWatchedState,
 } from '@server/modules/library'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { createMemoryJobsRepo, type Job } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { createMemoryRequestsRepo, type MediaKinds } from '@server/modules/requests'
+import { saveLibraryState, setWatchedState } from '@server/modules/shelf'
 import { plainlyRequested } from '@server/test-support/requested-items'
 import { proSiteSettings } from '@server/test-support/site-settings'
 import { parseTmdbMediaKey } from '@shared/media-key'
@@ -53,9 +52,9 @@ vi.mock('@server/modules/metadata', async (original) => ({
   resolveSourceTarget: vi.fn(async () => ({ provider: 'tmdb' })),
   resolveMusicTargets: vi.fn(async () => ({})),
 }))
-// Marking a title on the member's list is library.ts's; here it is only recorded.
-vi.mock('@server/modules/library', async (original) => ({
-  ...(await original<typeof import('@server/modules/library')>()),
+// Marking a title on the member's list is the shelf's; here it is only recorded.
+vi.mock('@server/modules/shelf', async (original) => ({
+  ...(await original<typeof import('@server/modules/shelf')>()),
   saveLibraryState: vi.fn(async () => null),
   setWatchedState: vi.fn(async () => null),
 }))

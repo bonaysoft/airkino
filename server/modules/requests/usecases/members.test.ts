@@ -55,9 +55,8 @@ async function createDeps() {
       return Boolean(found)
     }),
     remove: vi.fn(async (id: string) => members.delete(id)),
-    purgeRemoved: vi.fn(async () => 2),
+    purgeRemoved: vi.fn(async () => ['gone-1', 'gone-2']),
     listDevices: vi.fn(async () => [{ kind: 'app' as const, client: 'Infuse', device: 'iPad', lastSeenAt: now - DAY }]),
-    countPlayedSince: vi.fn(async () => 14),
   }
   const requestsRepo = {
     countMadeSinceByUser: vi.fn(async () => new Map([['mama', 6]])),
@@ -68,6 +67,7 @@ async function createDeps() {
     })),
   }
   const playStateRepo = {
+    countPlayedSince: vi.fn(async () => 14),
     listInProgress: vi.fn(async (userId: string) =>
       userId === 'mama'
         ? [
@@ -90,14 +90,16 @@ async function createDeps() {
         : [],
     ),
   }
+  const events = { publish: vi.fn(async () => {}) }
   const deps = {
     membersRepo,
     userSettings,
     requestsRepo,
     playStateRepo,
+    events,
     siteSettings: proSiteSettings(),
   } as unknown as Deps
-  return { deps, membersRepo, userSettings, requestsRepo }
+  return { deps, membersRepo, userSettings, requestsRepo, events }
 }
 
 describe('members', () => {
@@ -164,7 +166,7 @@ describe('members', () => {
   })
 
   it('removes a member but not oneself or an administrator, and purges after 30 days [spec: users/remove]', async () => {
-    const { deps, membersRepo } = await createDeps()
+    const { deps, membersRepo, events } = await createDeps()
     await expect(removeMember(deps, 'admin', 'admin', now)).rejects.toBeInstanceOf(MemberSelfChangeError)
     await updateMember(deps, 'admin', 'mama', { role: 'admin' }, now)
     await expect(removeMember(deps, 'other-admin', 'mama', now)).rejects.toBeInstanceOf(MemberSelfChangeError)
@@ -175,5 +177,10 @@ describe('members', () => {
 
     await expect(purgeRemovedMembers(deps, now)).resolves.toBe(2)
     expect(membersRepo.purgeRemoved).toHaveBeenCalledWith(now - 30 * DAY)
+    // The modules that keep a member's rows without a foreign key are told of each.
+    expect(events.publish.mock.calls).toEqual([
+      [{ name: 'member.removed', payload: { userId: 'gone-1' } }],
+      [{ name: 'member.removed', payload: { userId: 'gone-2' } }],
+    ])
   })
 })

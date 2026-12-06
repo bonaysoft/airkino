@@ -1,16 +1,6 @@
 import type { createDb } from '@server/db/client'
-import {
-  appPasswordSessions,
-  appPasswords,
-  jfCustomLists,
-  jfMediaItems,
-  jfPlaybackHistory,
-  jfUserPlayback,
-  jfUserPreferences,
-  session,
-  user,
-} from '@server/db/schema'
-import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, max, sql } from 'drizzle-orm'
+import { appPasswordSessions, appPasswords, session, user } from '@server/db/schema'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, max, sql } from 'drizzle-orm'
 import type { MemberDeviceRecord, MemberRecord, MembersRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
@@ -90,17 +80,12 @@ export function createMembersRepo(db: Db): MembersRepo {
         .select({ id: user.id })
         .from(user)
         .where(and(isNotNull(user.removedAt), lt(user.removedAt, new Date(before))))
-      if (!due.length) return 0
+      if (!due.length) return []
       const ids = due.map((row) => row.id)
-      // The media server's own tables carry no foreign key to users; everything else cascades.
-      await db.batch([
-        db.delete(jfUserPlayback).where(inArray(jfUserPlayback.userId, ids)),
-        db.delete(jfPlaybackHistory).where(inArray(jfPlaybackHistory.userId, ids)),
-        db.delete(jfUserPreferences).where(inArray(jfUserPreferences.userId, ids)),
-        db.delete(jfCustomLists).where(inArray(jfCustomLists.ownerUserId, ids)),
-        db.delete(user).where(inArray(user.id, ids)),
-      ])
-      return ids.length
+      // Every table of identity cascades; the rows other modules keep without a foreign key to
+      // users go on `member.removed`.
+      await db.delete(user).where(inArray(user.id, ids))
+      return ids
     },
 
     async listDevices(userId) {
@@ -135,24 +120,6 @@ export function createMembersRepo(db: Db): MembersRepo {
         }),
       ]
       return devices.sort((a, b) => b.lastSeenAt - a.lastSeenAt)
-    },
-
-    async countPlayedSince(userId, since) {
-      const rows = await db
-        .select({ value: count() })
-        .from(jfUserPlayback)
-        .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfUserPlayback.itemId))
-        .where(
-          and(
-            eq(jfUserPlayback.userId, userId),
-            inArray(jfMediaItems.type, ['Movie', 'Episode']),
-            gte(
-              sql`coalesce(${jfUserPlayback.lastPlayedAt}, ${jfUserPlayback.updatedAt})`,
-              new Date(since).toISOString(),
-            ),
-          ),
-        )
-      return rows[0]?.value ?? 0
     },
   }
 }

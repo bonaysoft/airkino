@@ -1,23 +1,21 @@
 import { jfCustomListItems, jfCustomLists, jfMediaItems } from '@server/db/schema'
+import type { CatalogEntries, CatalogEntry } from '@server/modules/library'
 import { and, asc, count, eq, isNull } from 'drizzle-orm'
 import type { CollectionRecord, CollectionsRepo } from '../ports'
-import { toCatalogEntries } from './catalog-entries'
 import { type Db, liveItem } from './jf'
 
 /** The collections (BoxSets) of airfin-core's `jf_custom_lists`, which Jellyfin clients list too. */
-export function createCollectionsRepo(db: Db): CollectionsRepo {
-  const entriesOf = async (listId: string, limit?: number) => {
+export function createCollectionsRepo(db: Db, catalogEntries: CatalogEntries): CollectionsRepo {
+  const entriesOf = async (listId: string, limit?: number): Promise<CatalogEntry[]> => {
     const query = db
-      .select({ item: jfMediaItems })
+      .select({ itemId: jfMediaItems.id })
       .from(jfCustomListItems)
       .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfCustomListItems.itemId))
       .where(and(eq(jfCustomListItems.listId, listId), isNull(jfCustomListItems.deletedAt), liveItem))
       .orderBy(asc(jfCustomListItems.position))
     const rows = limit ? await query.limit(limit) : await query
-    return toCatalogEntries(
-      db,
-      rows.map((row) => row.item),
-    )
+    const entries = await catalogEntries.of(rows.map((row) => row.itemId))
+    return rows.flatMap((row) => entries.get(row.itemId) ?? [])
   }
 
   return {

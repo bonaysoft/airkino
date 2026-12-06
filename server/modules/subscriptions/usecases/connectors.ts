@@ -15,7 +15,6 @@ import {
 } from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
 import type { SongInput } from '@server/modules/library'
-import { songInput } from '@server/modules/library'
 import { noteMetadataBusy } from '@server/modules/metadata'
 import {
   ConnectorCredentialsUnreadableError,
@@ -25,6 +24,7 @@ import {
   type JobOutcome,
   latestJob,
 } from '@server/modules/platform'
+import { songInput } from '@server/modules/shelf'
 import {
   type ConnectorSummary,
   type ConnectorSyncJobSummary,

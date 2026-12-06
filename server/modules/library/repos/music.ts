@@ -1,10 +1,10 @@
 // The library's music, read from the catalog: a track file is on its Audio item, under its album
 // (MusicAlbum) under the album's artist (MusicArtist). An album's Audio items are every track its
 // release lists, held or not.
-import { jfMediaFiles, jfMediaItems, jfUserPlayback, storages } from '@server/db/schema'
+import { jfMediaFiles, jfMediaItems, storages } from '@server/db/schema'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { PROVIDERS } from '../domain/item-keys'
 import type { AlbumTrack } from '../domain/music-file'
@@ -171,42 +171,6 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
         filter = and(filter, eq(externalIdOf(jfMediaItems.id, PROVIDERS.musicbrainzRecording), mbid))
       }
       return trackFiles(db, filter)
-    },
-
-    async listAlbumsDueForCover({ retryBefore, refreshBefore }, limit) {
-      const rows = await db
-        .select({
-          itemId: jfMediaItems.id,
-          releaseGroup: externalIdOf(jfMediaItems.id, PROVIDERS.musicbrainzReleaseGroup),
-        })
-        .from(jfMediaItems)
-        .where(
-          and(
-            eq(jfMediaItems.type, 'MusicAlbum'),
-            liveItem,
-            // Held, or saved by a member.
-            or(
-              isNotNull(jfMediaItems.addedAt),
-              sql`exists (select 1 from ${jfUserPlayback} where ${jfUserPlayback.itemId} = ${jfMediaItems.id}
-                and ${jfUserPlayback.favoritedAt} is not null and ${jfUserPlayback.deletedAt} is null)`,
-            ),
-            or(
-              isNull(jfMediaItems.refreshedAt),
-              lt(jfMediaItems.refreshedAt, refreshBefore),
-              and(
-                lt(jfMediaItems.refreshedAt, retryBefore),
-                sql`json_extract(${jfMediaItems.details}, '$.posterPath') is null`,
-              ),
-            ),
-          ),
-        )
-        .orderBy(asc(jfMediaItems.refreshedAt), asc(jfMediaItems.id))
-        .limit(limit)
-      return rows.flatMap((row) =>
-        row.releaseGroup
-          ? [{ itemId: row.itemId, albumKey: buildMusicBrainzMediaKey('release-group', row.releaseGroup) }]
-          : [],
-      )
     },
 
     async updateAlbumCover(itemId, coverUrl) {

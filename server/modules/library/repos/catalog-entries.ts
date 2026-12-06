@@ -1,15 +1,29 @@
 import { jfMediaItems } from '@server/db/schema'
 import { inArray } from 'drizzle-orm'
-import type { CatalogEntry } from '../ports'
+import type { CatalogEntries, CatalogEntry } from '../ports'
 import { chunks, type Db, tmdbIdOf } from './jf'
 
 type MediaItemRow = typeof jfMediaItems.$inferSelect
+
+/** The catalog's items as the shelf's collections and playlists list them. */
+export function createCatalogEntries(db: Db): CatalogEntries {
+  return {
+    async of(itemIds) {
+      const items: MediaItemRow[] = []
+      for (const chunk of chunks([...new Set(itemIds)])) {
+        items.push(...(await db.select().from(jfMediaItems).where(inArray(jfMediaItems.id, chunk))))
+      }
+      const entries = await toCatalogEntries(db, items)
+      return new Map(entries.map((entry) => [entry.itemId, entry]))
+    },
+  }
+}
 
 /**
  * Catalog items as collections and playlists list them. An episode carries its series' TMDB id,
  * title and poster, so it reads as "Series · S1E2".
  */
-export async function toCatalogEntries(db: Db, items: MediaItemRow[]): Promise<CatalogEntry[]> {
+async function toCatalogEntries(db: Db, items: MediaItemRow[]): Promise<CatalogEntry[]> {
   const ids = [...new Set(items.map((item) => (item.type === 'Episode' && item.rootId ? item.rootId : item.id)))]
   const tops = new Map<string, { item: MediaItemRow; tmdbId: number | null }>()
   for (const chunk of chunks(ids)) {

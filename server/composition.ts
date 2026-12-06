@@ -13,6 +13,7 @@ import {
   downloadCompleted,
   downloadFailed,
   followLicense,
+  forgetMember as forgetDownloadsMember,
   forgetRequester,
   type TitleCardRead,
 } from './modules/acquisition'
@@ -23,12 +24,14 @@ import {
   downloadSourceContentGateway,
 } from './modules/acquisition/wiring'
 import { type DiscoveryDeps, editionUsage } from './modules/discovery'
+import { memberRemoved } from './modules/identity'
 import { createCloudflareMailer, createIdentity } from './modules/identity/wiring'
 import {
   createBookLibraryKind,
   createMusicLibraryKind,
   fileDownloadedFile,
   fileFiled,
+  type ItemKeepers,
   type LibraryKindReads,
   titleCard,
   videoLibraryKind,
@@ -86,6 +89,8 @@ import {
   withLiveRequests,
 } from './modules/requests'
 import { createRequests } from './modules/requests/wiring'
+import { forgetMember } from './modules/shelf'
+import { createShelf } from './modules/shelf/wiring'
 import { createStorage, createZpanOAuth } from './modules/storage/wiring'
 import {
   createImportListFetcher,
@@ -125,7 +130,28 @@ export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string)
     on(downloadCompleted, 'requests.settle-request', (download) => settleRequestForDownload(deps, download)),
     on(downloadFailed, 'requests.notify-download-failed', (download) => notifyDownloadFailed(deps, download)),
     on(requestWithdrawn, 'acquisition.forget-requester', (withdrawn) => forgetRequester(deps, withdrawn)),
+    on(memberRemoved, 'shelf.forget-member', (removed) => forgetMember(deps, removed)),
+    on(memberRemoved, 'acquisition.forget-member', (removed) => forgetDownloadsMember(deps, removed)),
   ]
+}
+
+/**
+ * What keeps a work the library's sweep would remove: a member's rows on the shelf, then the
+ * subscriptions, each asked only of what the one before did not keep. The sweep moves to views
+ * with RF21, which removes this.
+ */
+function keepers(...modules: ItemKeepers[]): ItemKeepers {
+  return {
+    async keptItems(itemIds) {
+      const kept = new Set<string>()
+      for (const keeper of modules) {
+        const rest = itemIds.filter((itemId) => !kept.has(itemId))
+        if (rest.length === 0) break
+        for (const itemId of await keeper.keptItems(rest)) kept.add(itemId)
+      }
+      return kept
+    },
+  }
 }
 
 /** The reads the library and acquisition faces are given: a book's, an album's and a song's details, and a title's card. */
@@ -216,7 +242,8 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
   const acquisition = createAcquisition(db, env.DOWNLOADER_HUB)
-  const library = createLibrary(db, metadataTransport.fetch)
+  const library = createLibrary(db)
+  const shelf = createShelf(db, library, metadataTransport.fetch)
   const { requestsRepo } = createRequests(db, library.libraryCatalog)
   const subscriptions = createSubscriptions(db)
   const deps: AppDeps = {
@@ -261,13 +288,14 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
       version,
     },
     ...library,
+    ...shelf,
     subtitleProviders: createSubtitleProviders(),
     subtitleTranslator: openAiCompatibleTranslator,
     ...createStorage(db, secretSealer),
     zpanOAuth: createZpanOAuth(),
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
     ...subscriptions,
-    itemKeepers: subscriptions.subscriptionsRepo,
+    itemKeepers: keepers(shelf.memberRowsRepo, subscriptions.subscriptionsRepo),
     libraryImporters: { douban: doubanLibraryImporter },
     importListFetcher: createImportListFetcher(),
     trakt: env.settings.trakt ? createTraktGateway(env.settings.trakt) : undefined,

@@ -47,7 +47,7 @@ export async function getMember(deps: Deps, userId: string, now: number): Promis
     deps.userSettings.get(userId, 'request_policy'),
     deps.requestsRepo.listMadeSince(userId, since),
     currentlyWatching(deps, userId),
-    deps.membersRepo.countPlayedSince(userId, since),
+    deps.playStateRepo.countPlayedSince(userId, since),
     deps.requestsRepo.list({ requestedByUserId: userId, page: 1, pageSize: RECENT_REQUESTS }),
     deps.membersRepo.listDevices(userId),
   ])

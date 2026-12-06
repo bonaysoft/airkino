@@ -35,13 +35,13 @@ The line is the cause of the third and hides the first two. Notifications, metad
 | metadata | the outside sources an administrator sees, AirMeta and the providers read through them | platform, identity | — |
 | storage | storage backends and opening a stored file | platform | — |
 | library | items, their files, storage scans, subtitles | platform, identity, notifications, metadata, storage | `file.filed` |
-| shelf | a member's state on items: saved, played, position, song lists, playlists, annotations | platform, identity, library | — |
-| acquisition | indexers, music sources, downloaders and nodes, downloads, uploads | platform, identity, notifications, metadata, storage, library | `download.completed`, `download.failed`, `download.archived` |
-| requests | requests, their fulfilment and quotas | platform, identity, notifications, metadata, library, acquisition | `request.completed`, `request.withdrawn` |
+| shelf | a member's state on items: saved, played, position, song lists, playlists, collections, book places, annotations | platform, identity, metadata, library | — |
+| acquisition | indexers, music sources, downloaders and nodes, downloads, uploads | platform, identity, notifications, metadata, storage, library, shelf | `download.completed`, `download.failed`, `download.archived` |
+| requests | requests, their fulfilment and quotas | platform, identity, notifications, metadata, library, shelf, acquisition | `request.completed`, `request.withdrawn` |
 | subscriptions | follows, lists, synced playlists, connected accounts | platform, identity, notifications, metadata, library, shelf, acquisition, requests | — |
 | views | what is shown from several modules | all | — |
 
-Shelf is cut from the library because it needs the library and the library does not need it: an item and its files exist whether or not a member saved it. The `jf_` tables are divided by that line, `jf_user_playback`, `jf_custom_lists` and `jf_custom_list_items` to shelf and the rest to the library, and "the only module that touches `jf_` tables" no longer describes either.
+Shelf is cut from the library because it needs the library and the library does not need it: an item and its files exist whether or not a member saved it. The `jf_` tables are divided by that line, `jf_user_playback`, `jf_playback_history`, `jf_user_preferences`, `jf_custom_lists` and `jf_custom_list_items` to shelf, with `book_annotations`, and the rest to the library, and "the only module that touches `jf_` tables" no longer describes either.
 
 ## Consequences
 

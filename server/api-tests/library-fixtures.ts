@@ -14,9 +14,15 @@ import {
   seriesKey,
 } from '@server/modules/library'
 import { createLibrary } from '@server/modules/library/wiring'
+import { createShelf } from '@server/modules/shelf/wiring'
 
 export function testLibrary() {
   return createLibrary(createDb(env))
+}
+
+/** The shelf over the test library, for tests that mark what members saved and watched. */
+export function testShelf() {
+  return createShelf(createDb(env), testLibrary())
 }
 
 /** Files a stored object where `placement` puts it. */
@@ -109,11 +115,12 @@ export async function markTitle(input: {
     collection: input.mediaType === 'movie' ? 'movies' : 'tvshows',
     items: [{ key, card: { title: input.title ?? `Title ${input.tmdbId}` } }],
   })
+  const shelf = testShelf()
   const at = input.savedAt ?? Date.now()
-  await library.memberStateRepo.setFavorite(input.userId, itemId as string, at, at)
+  await shelf.memberStateRepo.setFavorite(input.userId, itemId as string, at, at)
   if (input.watched) {
     const time = new Date(at).toISOString()
-    await library.playStateRepo.saveStates(input.userId, [
+    await shelf.playStateRepo.saveStates(input.userId, [
       {
         itemId: itemId as string,
         positionTicks: 0,

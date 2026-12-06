@@ -1,5 +1,5 @@
-import { listLibraryBooks } from '@server/modules/library'
 import { createAirMetaBooks } from '@server/modules/metadata/gateways/airmeta-books'
+import { listLibraryBooks } from '@server/modules/shelf'
 import { bookWork } from '@server/test-support/composed-books'
 import { describe, expect, it, vi } from 'vitest'
 import { listRelatedBookWorks } from './book-authors'
@@ -15,8 +15,8 @@ function fixture(body: unknown) {
   return { deps, fetcher }
 }
 
-vi.mock('@server/modules/library', async (original) => ({
-  ...(await original<typeof import('@server/modules/library')>()),
+vi.mock('@server/modules/shelf', async (original) => ({
+  ...(await original<typeof import('@server/modules/shelf')>()),
   listLibraryBooks: async () => [
     { mediaKey: 'one', authorIds: ['OL1A'], authors: ['Author'] },
     { mediaKey: 'two', authorRefs: [{ id: 'OL1A', name: 'Author' }], authors: ['Author'] },
