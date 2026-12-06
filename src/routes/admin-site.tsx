@@ -15,8 +15,13 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { PendingClaim, useCloudClaim, useLicenseSync } from '@/features/license/cloud-account'
 import { useEdition } from '@/features/license/pro-gate'
-import { useDownloaders } from '@/hooks/use-downloader-queries'
-import { ApiError, getInstanceSettings, updateInstanceSettings } from '@/lib/api'
+import {
+  ApiError,
+  getDownloaderOrder,
+  getInstanceSettings,
+  setDownloaderOrder,
+  updateInstanceSettings,
+} from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
@@ -280,7 +285,7 @@ function SiteSettings({ settings }: { settings: InstanceSettings }) {
         <StremioLimitRow settings={settings} />
       </SettingsGroup>
       <SettingsGroup id="site-downloads-heading" title={t('siteDownloadsTitle')}>
-        <DownloaderOrderRow settings={settings} />
+        <DownloaderOrderRow />
         <PauseLimitRow settings={settings} />
       </SettingsGroup>
     </>
@@ -825,19 +830,28 @@ function Stepper({
 }
 
 /** The downloaders automatic downloads try, first choice first; each move is saved at once. */
-function DownloaderOrderRow({ settings }: { settings: InstanceSettings }) {
+function DownloaderOrderRow() {
   const { t } = useTranslation()
-  const save = useSaveSetting()
-  const downloaders = useDownloaders()
-  const byId = new Map((downloaders.data ?? []).map((item) => [item.id, item]))
-  const order = settings.downloaderOrder.filter((id) => byId.has(id))
+  const queryClient = useQueryClient()
+  const downloaders = useQuery({ queryKey: queryKeys.downloaderOrder, queryFn: getDownloaderOrder })
+  const save = useMutation({
+    mutationFn: setDownloaderOrder,
+    onSuccess: (saved) => {
+      queryClient.setQueryData(queryKeys.downloaderOrder, saved)
+      toast.success(t('instanceSaved'))
+    },
+    onError: () => toast.error(t('instanceSaveFailed')),
+  })
+  const ordered = downloaders.data?.items ?? []
+  const byId = new Map(ordered.map((item) => [item.id, item]))
+  const order = ordered.map((item) => item.id)
 
   function move(index: number, delta: -1 | 1) {
     const next = [...order]
     const [moved] = next.splice(index, 1)
     if (moved === undefined) return
     next.splice(index + delta, 0, moved)
-    save.mutate({ downloaderOrder: next })
+    save.mutate(next)
   }
 
   const moveClass =

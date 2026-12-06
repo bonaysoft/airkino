@@ -515,11 +515,11 @@ describe('routing, pause and resume', () => {
     const instance = await hostedInstance()
     const hostedNode = await joinHostedNode(instance, 'node-a')
     const own = await ownNode(instance)
-    const saved = await apiFetch('/api/instance-settings', {
-      method: 'PATCH',
+    const saved = await apiFetch('/api/downloader-order', {
+      method: 'PUT',
       cookie: instance.admin.cookie,
-      headers: { 'content-type': 'application/merge-patch+json' },
-      body: JSON.stringify({ downloaderOrder: [instance.downloaderId, own.id] }),
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ order: [instance.downloaderId, own.id] }),
     })
     expect(saved.status).toBe(200)
     const ordered = { ...env, settings: { ...env.settings, downloaderOrder: [instance.downloaderId, own.id] } }

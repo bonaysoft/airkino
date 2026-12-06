@@ -146,8 +146,9 @@ describe('Admin › Downloads (node tasks)', () => {
     const requestId = crypto.randomUUID()
     const itemId = await requestedItemId('tmdb:movie:792307', '可怜的东西', 'https://image.test/poor.jpg')
     await insertRequest({ id: requestId, userId: mum.userId, itemId, status: 'completed' }).run()
-    await env.DB.prepare('UPDATE downloads SET request_id = ?, indexer_id = ? WHERE id = ?')
-      .bind(requestId, indexerId, done)
+    // A download started from a request keeps the member it is for (ADR 0025).
+    await env.DB.prepare('UPDATE downloads SET request_id = ?, for_user_id = ?, indexer_id = ? WHERE id = ?')
+      .bind(requestId, mum.userId, indexerId, done)
       .run()
 
     const all = await api('/api/node-tasks', admin)

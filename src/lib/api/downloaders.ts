@@ -1,3 +1,4 @@
+import type { DownloaderOrder } from '@shared/downloader-order'
 import type {
   ConnectionPatch,
   DownloaderChoice,
@@ -12,6 +13,19 @@ import { apiRequest, jsonBody, mergePatch } from './client'
 /** Administrators only: the full shared downloaders. */
 export async function listDownloaders() {
   return apiRequest<{ items: DownloaderSummary[] }>('/api/downloaders', 'Failed to load downloaders.')
+}
+
+/** Administrators only: the enabled node downloaders automatic downloads try, first choice first. */
+export async function getDownloaderOrder() {
+  return apiRequest<DownloaderOrder>('/api/downloader-order', 'Failed to load the downloader order.')
+}
+
+/** Administrators only: saves the order automatic downloads try the downloaders in. */
+export async function setDownloaderOrder(order: string[]) {
+  return apiRequest<DownloaderOrder>('/api/downloader-order', 'Failed to save the downloader order.', {
+    ...jsonBody({ order }),
+    method: 'PUT',
+  })
 }
 
 /** Any user: the enabled shared downloaders to choose from when downloading. */

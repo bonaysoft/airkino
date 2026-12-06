@@ -15,15 +15,16 @@ export interface Requests {
   requestsRepo: RequestsRepo
 }
 export { requestRepresentation } from './http/requests'
-export { fulfilmentRuleRoutes, memberRoutes, requestRoutes } from './http/routes'
+export { fulfilmentRuleRoutes, memberRoutes, requestDownloadRoutes, requestRoutes } from './http/routes'
 export type { Deps as RequestsDeps } from './usecases/deps'
-export { downloadEventsOf, downloadRequestsOf } from './usecases/fulfilment-ports'
 export { withLiveDownloaders, withLiveDownloads, withLiveJobs, withLiveRequests } from './usecases/live-events'
 export { checkInstanceHealth, notifyDownloadFailed } from './usecases/notifications'
 export {
+  completeRequestOfFiledFile,
   fulfilDueRequests,
   fulfilRequest,
   getFulfilmentRules,
   type RequestFulfilmentMessage,
+  settleRequestForDownload,
 } from './usecases/request-fulfilment'
 export { createRequest, requestStage } from './usecases/requests'

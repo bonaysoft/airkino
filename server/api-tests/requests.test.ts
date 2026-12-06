@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
+import { downloadCompleted } from '@server/modules/acquisition'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
+import { fileFiled } from '@server/modules/library'
 import worker from '@server/worker'
 import type { IndexerSearchItem } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -497,6 +499,17 @@ describe('requests API', () => {
     expect(uploaded.status).toBe(200)
     const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
     expect(done).toMatchObject({ status: 'completed', download: { status: 'completed', totalBytes: 1_000 } })
+
+    // The requests' subscribers are safe to run twice: delivered again, the request stays completed
+    // when it was, and nothing fails to be retried.
+    const deps = createDeps(testEnv)
+    await deps.events.publish(
+      downloadCompleted({ downloadId: download.id, requestId: asked.id, releaseTitle: 'Film.9001.2160p' }),
+    )
+    await deps.events.publish(fileFiled({ fileId: crypto.randomUUID(), downloadId: download.id }))
+    const again = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
+    expect(again).toMatchObject({ status: 'completed', download: { id: download.id, status: 'completed' } })
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE kind = 'event_delivery'`).first('n')).toBe(0)
     agent.close(1000, 'done')
   })
 

@@ -8,8 +8,6 @@ export interface InstanceSettings {
   trakt: { clientId: string | null; configured: boolean }
   musicAutoTagging: boolean
   stremioLiveStreamLimit: number
-  /** The enabled downloaders, first choice first, that automatic downloads go to (ADR 0014). */
-  downloaderOrder: string[]
   /** Minutes a download may stay paused before it is canceled. */
   pauseLimitMinutes: number
 }
@@ -21,6 +19,5 @@ export interface InstanceSettingsPatch {
   trakt?: { clientId: string; clientSecret?: string } | null
   musicAutoTagging?: boolean
   stremioLiveStreamLimit?: number
-  downloaderOrder?: string[]
   pauseLimitMinutes?: number
 }

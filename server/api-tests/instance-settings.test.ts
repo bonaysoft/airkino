@@ -145,30 +145,33 @@ describe('Admin › Instance', () => {
       expect(response.status).toBe(201)
       return ((await response.json()) as { id: string }).id
     }
-    const read = async () =>
-      (await (await api('/api/instance-settings')).json()) as { downloaderOrder: string[]; pauseLimitMinutes: number }
+    const read = async () => (await (await api('/api/instance-settings')).json()) as { pauseLimitMinutes: number }
+    const order = async () =>
+      ((await (await api('/api/downloader-order')).json()) as { items: { id: string }[] }).items.map(({ id }) => id)
+    const setOrder = (ids: string[]) =>
+      api('/api/downloader-order', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ order: ids }),
+      })
     // Community allows one node of its own; the order lists it, and saving it keeps it first.
     const own = await create('Own node')
-    const before = await read()
-    expect(before.pauseLimitMinutes).toBe(30)
-    expect(before.downloaderOrder).toContain(own)
+    expect((await read()).pauseLimitMinutes).toBe(30)
+    expect(await order()).toContain(own)
 
+    const savedOrder = await setOrder([own])
+    expect(savedOrder.status).toBe(200)
+    expect((await order())[0]).toBe(own)
     const saved = await api('/api/instance-settings', {
       method: 'PATCH',
-      body: JSON.stringify({ downloaderOrder: [own], pauseLimitMinutes: 60 }),
+      body: JSON.stringify({ pauseLimitMinutes: 60 }),
     })
     expect(saved.status).toBe(200)
     expect(await saved.json()).toMatchObject({ pauseLimitMinutes: 60 })
-    const after = await read()
-    expect(after.pauseLimitMinutes).toBe(60)
-    expect(after.downloaderOrder[0]).toBe(own)
+    expect((await read()).pauseLimitMinutes).toBe(60)
 
     // A downloader listed twice, or a limit out of range, is refused.
-    const twice = await api('/api/instance-settings', {
-      method: 'PATCH',
-      body: JSON.stringify({ downloaderOrder: [own, own] }),
-    })
-    expect(twice.status).toBe(422)
+    expect((await setOrder([own, own])).status).toBe(422)
     const tooLong = await api('/api/instance-settings', {
       method: 'PATCH',
       body: JSON.stringify({ pauseLimitMinutes: 0 }),

@@ -34,7 +34,7 @@ The line is the cause of the third and hides the first two. Notifications, metad
 | notifications | channels, the event matrix, deliveries | platform, identity | — |
 | metadata | the outside sources an administrator sees, AirMeta and the providers read through them | platform, identity | — |
 | storage | storage backends and opening a stored file | platform | — |
-| library | items, their files, storage scans, subtitles | platform, identity, metadata, storage | `file.filed` |
+| library | items, their files, storage scans, subtitles | platform, identity, notifications, metadata, storage | `file.filed` |
 | shelf | a member's state on items: saved, played, position, song lists, playlists, annotations | platform, identity, library | — |
 | acquisition | indexers, music sources, downloaders and nodes, downloads, uploads | platform, identity, notifications, metadata, storage, library | `download.completed`, `download.failed`, `download.archived` |
 | requests | requests, their fulfilment and quotas | platform, identity, notifications, metadata, library, acquisition | `request.completed` |

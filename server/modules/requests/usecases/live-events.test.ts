@@ -46,6 +46,7 @@ const base: DownloadRecord = {
   updatedAt: '2026-12-01T00:00:00.000Z',
   completedAt: null,
   requestId: null,
+  forUserId: null,
   indexerId: null,
 }
 

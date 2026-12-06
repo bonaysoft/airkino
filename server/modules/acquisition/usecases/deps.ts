@@ -1,14 +1,11 @@
-// What the acquisition use cases are given (ADR 0024): the module's own ports, the storages and
-// library it stands on, and what the modules after it (requests, the library's filing) and
-// `composition.ts` pass in.
+// What the acquisition use cases are given (ADR 0024): the module's own ports, the modules it
+// uses, the events it publishes (ADR 0025), and what `composition.ts` passes in from the runtime.
 import type { MediaFilesRepo, SongListsRepo, SongsRepo } from '@server/modules/library'
-import type { Licensing, Platform } from '@server/modules/platform'
+import type { Events, Licensing, Platform } from '@server/modules/platform'
 import type { StorageDeps, StoredFileProxy } from '@server/modules/storage'
 import type {
   Acquisition,
-  DownloadEvents,
   DownloadReconciliationQueue,
-  DownloadRequests,
   DownloadSourceContentGateway,
   MusicPlatform,
   StreamBuffer,
@@ -32,6 +29,6 @@ export type Deps = Acquisition &
     /** Reads a torrent file a release links to, for a member's local download. */
     downloadSourceContent: DownloadSourceContentGateway
     musicPlatforms: ReadonlyMap<string, MusicPlatform>
-    downloadRequests: DownloadRequests
-    downloadEvents: DownloadEvents
+    /** Tells the library and the requests what became of a download. */
+    events: Events
   }

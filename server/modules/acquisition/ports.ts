@@ -795,10 +795,21 @@ export interface DownloadRequestView {
   display: { title: string; year: string | null; imageUrl: string | null }
 }
 
+/**
+ * What the requests tell Admin › Downloads › Tasks of the requests downloads fetch for.
+ * Acquisition does not use the requests, so the route that composes the page passes it.
+ */
+export interface TaskRequests {
+  /** The requests the downloads fetch for. */
+  listByDownloads(downloadIds: readonly string[]): Promise<DownloadRequestView[]>
+  /** How good a release is for a request of the kind, such as its video tier or audio format. */
+  releaseGrade(kind: RequestKind, title: string): string | null
+}
+
 /** Why the request a download would fetch for refuses it. */
 export type DownloadRefusal = 'forbidden' | 'season-mismatch' | 'not-fulfillable'
 
-/** The request a download would fetch for refuses it (DownloadRequests.assertFulfillable). */
+/** The request a download would fetch for refuses it, as the requests check before they start it. */
 export class RequestRefusedDownloadError extends Error {
   constructor(
     readonly refusal: DownloadRefusal,
@@ -807,38 +818,4 @@ export class RequestRefusedDownloadError extends Error {
     super(message)
     this.name = 'RequestRefusedDownloadError'
   }
-}
-
-/**
- * The requests downloads fetch for. The requests module comes after acquisition, so
- * `composition.ts` passes it in.
- */
-export interface DownloadRequests {
-  /**
-   * Refuses a download that would fetch `release` for request `requestId` with
-   * RequestRefusedDownloadError, or ResourceNotFoundError when there is no such request.
-   */
-  assertFulfillable(
-    actor: DownloadActor,
-    requestId: string,
-    release: { mediaKey: string; title: string },
-  ): Promise<void>
-  /** The requests the downloads fetch for. */
-  listByDownloads(downloadIds: readonly string[]): Promise<DownloadRequestView[]>
-  /** How good a release is for a request of the kind, such as its video tier or audio format. */
-  releaseGrade(kind: RequestKind, title: string): string | null
-}
-
-/**
- * What becomes of a download, for the modules after acquisition to act on: the request it
- * fetches for settles, the members are told of a failure, and the library files what it archived.
- * `composition.ts` passes it in.
- */
-export interface DownloadEvents {
-  /** A download completed. */
-  completed(download: Pick<DownloadRecord, 'id' | 'status' | 'requestId' | 'spec'>): Promise<void>
-  /** A download failed. */
-  failed(download: Pick<DownloadRecord, 'id' | 'requestId' | 'error' | 'spec' | 'resultName'>): Promise<void>
-  /** A file of a download finished uploading to its storage. */
-  archived(file: ArchivedFile, credentialsSecret: string): Promise<void>
 }

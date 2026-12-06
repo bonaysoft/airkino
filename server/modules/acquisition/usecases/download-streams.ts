@@ -360,8 +360,9 @@ export interface StartStreamInput {
   mediaKey?: string
   /** What the download is for, such as `airkino:audiobook`, which decides where its files go. */
   category?: string
-  /** The request it fetches for. */
+  /** The request it fetches for, and its requester. */
   requestId?: string
+  forUserId?: string
   /** The indexer automatic fulfilment found the release on. */
   indexerId?: string | null
 }
@@ -413,6 +414,7 @@ export async function startStreamingDownload(
     },
     isAutoRouted: true,
     requestId: input.requestId ?? null,
+    forUserId: input.forUserId ?? null,
     indexerId: input.indexerId ?? null,
   })
   if (!(await deps.downloadsRepo.create(record))) {
@@ -475,9 +477,7 @@ async function viewableDownload(deps: Deps, viewer: Viewer, downloadId: string):
   if (own) return own
   const download = await deps.downloadsRepo.findById(downloadId)
   if (!download) throw new ResourceNotFoundError('Download not found.')
-  const requesterIds = viewer.isAdmin
-    ? []
-    : (await deps.downloadRequests.listByDownloads([download.id])).map((request) => request.requestedByUserId)
+  const requesterIds = download.forUserId ? [download.forUserId] : []
   if (!mayOpenDownload(viewer, download, requesterIds)) throw new ResourceNotFoundError('Download not found.')
   return download
 }

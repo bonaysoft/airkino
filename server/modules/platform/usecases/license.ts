@@ -1,21 +1,32 @@
 import type { CloudRegistration, CloudRegistrationKey } from '@shared/settings'
-import { HOSTED_DOWNLOAD_SERVICE, type InstanceClaim, type InstanceLicense } from '@shared/types'
+import { HOSTED_DOWNLOAD_SERVICE, type HostedRefusal, type InstanceClaim, type InstanceLicense } from '@shared/types'
 import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
 import {
   type Cloud,
   CloudRefusedError,
-  type CloudSync,
   CloudUnauthorizedError,
-  type HostedDownloads,
+  type Events,
+  type HostedAttach,
   type Licensing,
   type SiteSettings,
 } from '../ports'
+import { defineEvent } from './events'
 
-/** What a license sync reads and writes: the site's settings and the cloud this instance registers with. */
+/**
+ * What a license sync reads and writes: the site's settings, the cloud this instance registers
+ * with, and the events it tells the sync by.
+ */
 export interface LicenseDeps {
   siteSettings: SiteSettings
   licensing: Licensing
+  events: Events
 }
+
+/**
+ * The license was synced (ADR 0025). `hostedDownloadEndpoint` is where the hosted-download service
+ * attaches nodes, or null when the account may not use it, so hosted download ends.
+ */
+export const licenseSynced = defineEvent<{ hostedDownloadEndpoint: string | null }>('license.synced')
 
 /** The license, account and services as last synced, without calling the cloud. */
 export async function getLicense(deps: Pick<LicenseDeps, 'siteSettings'>): Promise<InstanceLicense> {
@@ -24,23 +35,54 @@ export async function getLicense(deps: Pick<LicenseDeps, 'siteSettings'>): Promi
 
 /**
  * Registers the instance key with the cloud when it is not registered (or no
- * longer known), syncs the license, and provisions or ends hosted download to
- * match the services its account may use (ADR 0011). Without hosted download
- * among those services, hosted download ends. `hosted` is the hosted downloader,
- * which acquisition owns.
+ * longer known), syncs the license, and publishes `license.synced`, on which
+ * acquisition provisions or ends hosted download to match the services its
+ * account may use (ADR 0011). The answer is read after the subscribers ran, so it
+ * shows what the hosted-download service refused.
  */
-export async function syncLicense(
-  deps: LicenseDeps,
-  hosted: HostedDownloads,
-  now = Date.now(),
-): Promise<InstanceLicense> {
+export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<InstanceLicense> {
   const { licensing } = deps
   const { registration, key } = await registeredKey(deps, licensing.cloud, now)
   const synced = await withRegistration(deps, licensing, key, registration, now, () =>
     licensing.cloud.sync(key, { instanceUrl: licensing.instanceUrl, version: licensing.version }),
   )
-  await applySync(deps, hosted, licensing, key, registration, synced, now)
+  await saveRegistration(deps, { ...synced, syncedAt: now }, now)
+  const service = synced.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
+  await deps.events.publish(licenseSynced({ hostedDownloadEndpoint: service?.endpoint ?? null }))
   return getLicense(deps)
+}
+
+/**
+ * Asks the hosted-download service at `endpoint` to attach nodes to the hosted downloader, as
+ * this instance (ADR 0011, ADR 0014). Acquisition, which owns the downloader, calls it.
+ */
+export async function attachHostedDownload(
+  deps: Pick<LicenseDeps, 'siteSettings' | 'licensing'>,
+  endpoint: string,
+  input: Parameters<HostedAttach>[0],
+): ReturnType<HostedAttach> {
+  const { licensing } = deps
+  const key = await deps.siteSettings.get('cloud_registration_key')
+  if (!key) throw new CloudUnauthorizedError('The instance has no key to attach hosted download with.')
+  return licensing.cloud.attach(key, endpoint, {
+    instanceUrl: licensing.instanceUrl,
+    joinUrl: `${licensing.instanceUrl}/api/downloaders/joins`,
+    ...input,
+  })
+}
+
+/**
+ * Keeps what the hosted-download service last refused, or null once it attached or hosted
+ * download ended, for the license to show. Acquisition, which asks the service, says which.
+ */
+export async function noteHostedRefusal(
+  deps: Pick<LicenseDeps, 'siteSettings'>,
+  refusal: HostedRefusal | null,
+  now: number,
+): Promise<void> {
+  const current = await deps.siteSettings.get('cloud_registration')
+  if ((current?.hostedRefusal ?? null) === refusal) return
+  await saveRegistration(deps, { hostedRefusal: refusal }, now)
 }
 
 /**
@@ -48,7 +90,7 @@ export async function syncLicense(
  * returned code in the cloud, and the next sync shows the account. When the instance already
  * belongs to an account, it syncs so the account shows, and the refusal is rethrown.
  */
-export async function startClaim(deps: LicenseDeps, hosted: HostedDownloads, now = Date.now()): Promise<InstanceClaim> {
+export async function startClaim(deps: LicenseDeps, now = Date.now()): Promise<InstanceClaim> {
   const { licensing } = deps
   const { registration, key } = await registeredKey(deps, licensing.cloud, now)
   try {
@@ -62,7 +104,7 @@ export async function startClaim(deps: LicenseDeps, hosted: HostedDownloads, now
   } catch (error) {
     if (error instanceof CloudRefusedError && error.reason === 'instance-claimed') {
       // Best effort: the account shows once a sync lands; the refusal is what the caller needs.
-      await syncLicense(deps, hosted, now).catch(() => undefined)
+      await syncLicense(deps, now).catch(() => undefined)
     }
     throw error
   }
@@ -117,46 +159,6 @@ async function saveRegistration(
 ) {
   const current = (await deps.siteSettings.get('cloud_registration')) ?? UNREGISTERED
   await deps.siteSettings.set('cloud_registration', { ...current, ...patch }, now)
-}
-
-/**
- * Saves what the cloud returned and provisions or ends hosted download to match the account's
- * services. A refused attachment is saved for the administrator to see; the sync still succeeds.
- */
-async function applySync(
-  deps: LicenseDeps,
-  hosted: HostedDownloads,
-  licensing: Licensing,
-  key: CloudRegistrationKey,
-  registration: CloudRegistration,
-  synced: CloudSync,
-  now: number,
-) {
-  await saveRegistration(deps, { ...synced, syncedAt: now }, now)
-  const service = synced.services.find((item) => item.key === HOSTED_DOWNLOAD_SERVICE)
-  const clearRefusal = async () => {
-    if (registration.hostedRefusal) await saveRegistration(deps, { hostedRefusal: null }, now)
-  }
-  if (!service) {
-    await hosted.end(now)
-    await clearRefusal()
-    return
-  }
-  try {
-    await hosted.provision(
-      (input) =>
-        licensing.cloud.attach(key, service.endpoint, {
-          instanceUrl: licensing.instanceUrl,
-          joinUrl: `${licensing.instanceUrl}/api/downloaders/joins`,
-          ...input,
-        }),
-      now,
-    )
-    await clearRefusal()
-  } catch (error) {
-    if (!(error instanceof CloudRefusedError) || error.reason === 'instance-claimed') throw error
-    await saveRegistration(deps, { hostedRefusal: error.reason }, now)
-  }
 }
 
 /** Calls the cloud, registering first when the key is not registered yet or the cloud no longer knows it. */

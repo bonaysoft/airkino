@@ -19,7 +19,6 @@ import {
   indexerRoutes,
   ManagedDownloaderError,
   musicSourceRoutes,
-  nodeTaskRoutes,
   publicDownloaderSessionRoutes,
   publicLocalDownloadRoutes,
   publicMusicDownloadRoutes,
@@ -34,6 +33,7 @@ import {
   catalogRoutes,
   chartRoutes,
   musicPageRoutes,
+  nodeTaskRoutes,
   searchRoutes,
   stremioAddonRoutes,
   stremioCorsMiddleware,
@@ -69,7 +69,7 @@ import {
   liveRoutes,
   ProRequiredError,
 } from './modules/platform'
-import { fulfilmentRuleRoutes, memberRoutes, requestRoutes } from './modules/requests'
+import { fulfilmentRuleRoutes, memberRoutes, requestDownloadRoutes, requestRoutes } from './modules/requests'
 import { storageRoutes, ZpanAuthorizationError } from './modules/storage'
 import { connectorRoutes, importListRoutes, musicSourceSignInRoutes, subscriptionRoutes } from './modules/subscriptions'
 import { publicContractRoutes } from './openapi/routes'
@@ -152,6 +152,8 @@ routes.route('/', downloaderRoutes)
 routes.route('/', licenseRoutes)
 routes.route('/', instanceSettingsRoutes)
 routes.route('/', storageRoutes)
+// A download for a request goes through the requests, which check it; any other to acquisition.
+routes.route('/', requestDownloadRoutes)
 routes.route('/', downloadRoutes)
 routes.route('/', nodeTaskRoutes)
 routes.route('/', downloadStreamRoutes)

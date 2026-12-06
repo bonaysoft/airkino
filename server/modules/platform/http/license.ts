@@ -19,7 +19,7 @@ export function registerLicenseRoutes(routes: Hono<PlatformEnv>) {
 
   routes.post('/license/syncs', requireAdminMiddleware, async (c) => {
     try {
-      const license = await syncLicense(c.get('deps'), c.get('deps').hostedDownloads)
+      const license = await syncLicense(c.get('deps'))
       c.header('Content-Location', `${new URL(c.req.url).origin}/api/license`)
       c.header('Cache-Control', 'private, no-store')
       return c.json(license)
@@ -30,7 +30,7 @@ export function registerLicenseRoutes(routes: Hono<PlatformEnv>) {
 
   routes.post('/license/claims', requireAdminMiddleware, async (c) => {
     try {
-      const claim = await startClaim(c.get('deps'), c.get('deps').hostedDownloads)
+      const claim = await startClaim(c.get('deps'))
       c.header('Cache-Control', 'private, no-store')
       return c.json(claim, 201)
     } catch (error) {

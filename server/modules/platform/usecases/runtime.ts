@@ -30,8 +30,6 @@ export type SiteOriginSource = 'environment' | 'setting' | 'request'
 
 export const DEFAULT_STREMIO_LIVE_STREAM_LIMIT = 2
 export const DEFAULT_PAUSE_LIMIT_MINUTES = 30
-const MAX_DOWNLOADER_ORDER = 100
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
 
 const PLAIN_RUNTIME_KEYS = [
   'site_origin',
@@ -193,8 +191,6 @@ export interface InstanceSettingsChange {
   trakt?: { clientId: string; clientSecret?: string } | null
   musicAutoTagging?: boolean
   stremioLiveStreamLimit?: number
-  /** Downloader ids, first choice first, for automatic downloads. */
-  downloaderOrder?: string[]
   pauseLimitMinutes?: number
 }
 
@@ -252,20 +248,6 @@ export async function updateInstanceSettings(
       )
     }
     writes.push(['stremio_live_stream_limit', limit])
-  }
-  if (change.downloaderOrder !== undefined) {
-    const order = change.downloaderOrder
-    if (
-      order.length > MAX_DOWNLOADER_ORDER ||
-      new Set(order).size !== order.length ||
-      !order.every((id) => UUID.test(id))
-    ) {
-      throw new InvalidInstanceSettingError(
-        'downloaderOrder',
-        'The downloader order must list each downloader once, by its id.',
-      )
-    }
-    writes.push(['downloader_order', order])
   }
   if (change.pauseLimitMinutes !== undefined) {
     const minutes = change.pauseLimitMinutes

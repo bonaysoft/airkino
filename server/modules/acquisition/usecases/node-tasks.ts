@@ -21,6 +21,7 @@ import type {
   DownloadRequestView,
   DownloadStatus,
   OwnedDownloadRecord,
+  TaskRequests,
 } from '../ports'
 import type { Deps } from './deps'
 import { pausable } from './downloads'
@@ -36,9 +37,14 @@ export interface NodeTaskQuery extends AdminDownloadFilter {
 
 /**
  * Every user's downloads for Admin › Downloads › Tasks, newest first, with who asked for each
- * and the request it fulfils, and how many each group holds under the same filters.
+ * and the request it fulfils, which `requests` tells, and how many each group holds under the
+ * same filters.
  */
-export async function listNodeTasks(deps: Deps, query: NodeTaskQuery): Promise<AdminDownloadTaskPage> {
+export async function listNodeTasks(
+  deps: Deps,
+  requests: TaskRequests,
+  query: NodeTaskQuery,
+): Promise<AdminDownloadTaskPage> {
   const filter: AdminDownloadFilter = { downloaderId: query.downloaderId, requesterId: query.requesterId }
   const [page, byStatus] = await Promise.all([
     deps.downloadsRepo.listAll({
@@ -55,7 +61,7 @@ export async function listNodeTasks(deps: Deps, query: NodeTaskQuery): Promise<A
     counts.all += counts[group]
   }
   return {
-    items: (await describeTasks(deps, page.items)).map(({ task }) => task),
+    items: (await describeTasks(deps, requests, page.items)).map(({ task }) => task),
     total: page.total,
     page: query.page,
     pageSize: query.pageSize,
@@ -64,10 +70,14 @@ export async function listNodeTasks(deps: Deps, query: NodeTaskQuery): Promise<A
 }
 
 /** One download with its torrent's pieces and files and where it is stored, or null when there is none. */
-export async function getNodeTask(deps: Deps, id: string): Promise<AdminDownloadTaskDetails | null> {
+export async function getNodeTask(
+  deps: Deps,
+  requests: TaskRequests,
+  id: string,
+): Promise<AdminDownloadTaskDetails | null> {
   const record = await deps.downloadsRepo.findOwnedById(id)
   if (!record) return null
-  const [described] = await describeTasks(deps, [record])
+  const [described] = await describeTasks(deps, requests, [record])
   if (!described) return null
   const storage = record.storageId ? await deps.storagesRepo?.get(record.storageId) : null
   const { torrentFiles, ...torrent } = await torrentContents(deps, record)
@@ -161,11 +171,12 @@ function startedMedia(record: DownloadRecord, titles: Map<string, TitleSummary>)
 
 async function describeTasks(
   deps: Deps,
+  taskRequests: TaskRequests,
   records: OwnedDownloadRecord[],
 ): Promise<Array<{ task: AdminDownloadTask; request: DownloadRequestView | null }>> {
   if (records.length === 0) return []
   const [requests, downloaders, indexers] = await Promise.all([
-    deps.downloadRequests.listByDownloads(records.map((record) => record.id)),
+    taskRequests.listByDownloads(records.map((record) => record.id)),
     deps.downloadersRepo.list(),
     deps.indexersRepo.list(),
   ])
@@ -206,7 +217,7 @@ async function describeTasks(
             imageUrl: request.display.imageUrl,
             seasonNumber: request.seasonNumber,
             indexer: record.indexerId ? (indexerNames.get(record.indexerId) ?? null) : null,
-            grade: record.spec.title ? deps.downloadRequests.releaseGrade(request.kind, record.spec.title) : null,
+            grade: record.spec.title ? taskRequests.releaseGrade(request.kind, record.spec.title) : null,
           }
         : null,
       media: request

@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import type { RequestsEnv } from './env'
 import { registerFulfilmentRoutes } from './fulfilment-rules'
 import { registerMemberRoutes } from './members'
+import { registerRequestDownloadRoutes } from './request-downloads'
 import { registerRequestRoutes } from './requests'
 
 function routesOf(register: (routes: Hono<RequestsEnv>) => void): Hono<RequestsEnv> {
@@ -14,3 +15,5 @@ function routesOf(register: (routes: Hono<RequestsEnv>) => void): Hono<RequestsE
 export const requestRoutes = routesOf(registerRequestRoutes)
 export const fulfilmentRuleRoutes = routesOf(registerFulfilmentRoutes)
 export const memberRoutes = routesOf(registerMemberRoutes)
+/** `POST /downloads` for a request, mounted before acquisition's. */
+export const requestDownloadRoutes = routesOf(registerRequestDownloadRoutes)

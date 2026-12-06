@@ -1,5 +1,5 @@
 import { readEpisode } from '@server/kernel/domain/media-file'
-import type { DownloadRecord, FailureStreaks } from '@server/modules/acquisition'
+import type { FailureStreaks } from '@server/modules/acquisition'
 import { storageUsage } from '@server/modules/library'
 import {
   HEALTH_FAILURE_THRESHOLD,
@@ -117,10 +117,10 @@ export async function notifyRequestCompleted(deps: Deps, request: RequestRecord)
 export async function notifyRequestEpisode(
   deps: Deps,
   request: RequestRecord,
-  download: Pick<DownloadRecord, 'spec'>,
+  releaseTitle: string | null,
 ): Promise<void> {
   if (!deps.notificationsRepo || request.seasonNumber === null) return
-  const episode = readEpisode(download.spec.title ?? '')?.episodeNumber
+  const episode = readEpisode(releaseTitle ?? '')?.episodeNumber
   if (!episode) return
   await notify(deps, {
     event: 'new-episode',
@@ -130,10 +130,13 @@ export async function notifyRequestEpisode(
   })
 }
 
-/** A download failed: the administrators, and the member whose request it fulfils. */
+/**
+ * A download failed (`download.failed`): the administrators, and the member whose request it
+ * fulfils. It never throws, so it is never retried and nobody is told twice.
+ */
 export async function notifyDownloadFailed(
   deps: Deps,
-  download: Pick<DownloadRecord, 'id' | 'requestId' | 'error' | 'spec' | 'resultName'>,
+  download: { requestId: string | null; title: string; error: string | null },
 ): Promise<void> {
   if (!deps.notificationsRepo) return
   try {
@@ -142,7 +145,7 @@ export async function notifyDownloadFailed(
       event: 'download-failed',
       requesterId: request?.requestedByUserId ?? null,
       payload: {
-        ...(request ? requestPayload(request) : { title: download.spec.title ?? download.resultName ?? download.id }),
+        ...(request ? requestPayload(request) : { title: download.title }),
         reason: download.error,
       },
     })

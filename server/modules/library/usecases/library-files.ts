@@ -4,7 +4,8 @@
 
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
+import { noteMetadataBusy } from '@server/modules/metadata'
+import { defineEvent } from '@server/modules/platform'
 import {
   type ArchivedFileStream,
   openArchivedFile,
@@ -17,13 +18,6 @@ import type { LibraryFileRecord } from '../ports'
 import type { LibraryDeps } from './deps'
 import { fileStoredObject } from './files'
 import { kindOfDownload } from './kinds'
-import { claimMetadataRead } from './metadata-read-lease'
-
-/** How many unfiled uploads one backfill run tries. */
-const BACKFILL_LIMIT = 30
-/** An upload that failed to file is tried again after an hour; one that files nothing after a day. */
-const FAILED_RETRY_MS = 3_600_000
-const UNFILED_RETRY_MS = 24 * FAILED_RETRY_MS
 
 /**
  * Files an archived file of a download. Returns null for a file the library does not hold (no
@@ -46,17 +40,27 @@ export async function fileArchivedFile(
 }
 
 /**
- * Files a download's file as its upload completes. A failure (such as TMDB being unreachable)
- * does not fail the upload: the scheduled backfill files it later.
+ * The library filed a file a download archived (ADR 0025). The requests settle the request the
+ * download fetches for on it, when the filing came after the download completed.
  */
-export async function fileCompletedUpload(
+export const fileFiled = defineEvent<{ fileId: string; downloadId: string }>('file.filed')
+
+/**
+ * Files a file a download archived (`download.archived`) and publishes `file.filed` when the
+ * library now holds it. A failure (such as TMDB being unreachable) throws, so the filing is
+ * retried from `jobs`; a busy AirMeta also holds the metadata cooldown. Safe to run twice: the
+ * catalog keeps one file per stored object, and `file.filed` again finds its request settled.
+ */
+export async function fileDownloadedFile(
   deps: LibraryDeps,
   credentialsSecret: string,
   file: ArchivedFile,
 ): Promise<void> {
   try {
-    await fileArchivedFile(deps, credentialsSecret, file)
+    const filed = await fileArchivedFile(deps, credentialsSecret, file)
+    if (filed) await deps.events.publish(fileFiled({ fileId: filed.id, downloadId: file.downloadId }))
   } catch (error) {
+    if (error instanceof MetadataBusyError) await noteMetadataBusy(deps, error, Date.now())
     console.warn(
       JSON.stringify({
         event: 'library_file.deferred',
@@ -64,57 +68,14 @@ export async function fileCompletedUpload(
         errorClass: error instanceof Error ? error.name : 'UnknownError',
       }),
     )
+    throw error
   }
-}
-
-/**
- * Files completed uploads the library holds no file for: downloads archived before the library
- * held their kind, and files whose filing failed as their upload completed. An upload that files
- * nothing, or fails, waits before it is tried again; a removed file is never filed again.
- */
-export async function backfillLibraryFiles(
-  deps: LibraryDeps,
-  credentialsSecret: string,
-  now = Date.now(),
-): Promise<{ filed: number; failed: number }> {
-  const counts = { filed: 0, failed: 0 }
-  const uploads = deps.unfiledUploads
-  if (!uploads || (await metadataCooldownUntil(deps, now))) return counts
-  const release = await claimMetadataRead(deps.leases, 'backfill-library-files')
-  if (!release) return counts
-  try {
-    for (const file of await uploads.listUnfiled(now, BACKFILL_LIMIT)) {
-      try {
-        if (await fileArchivedFile(deps, credentialsSecret, file)) counts.filed += 1
-        else await uploads.deferFiling(file.uploadId, now + UNFILED_RETRY_MS)
-      } catch (error) {
-        if (error instanceof MetadataBusyError) {
-          await noteMetadataBusy(deps, error, now)
-          await uploads.deferFiling(file.uploadId, now + error.retryAfterSeconds * 1000)
-          break
-        }
-        counts.failed += 1
-        await uploads.deferFiling(file.uploadId, now + FAILED_RETRY_MS)
-        console.warn(
-          JSON.stringify({
-            event: 'library_file.backfill.failed',
-            downloadId: file.downloadId,
-            errorClass: error instanceof Error ? error.name : 'UnknownError',
-          }),
-        )
-      }
-    }
-  } finally {
-    await release()
-  }
-  if (counts.filed + counts.failed > 0)
-    console.info(JSON.stringify({ event: 'library_file.backfill.completed', ...counts }))
-  return counts
 }
 
 /**
  * Takes a file out of the library: the stored object stays, and the works above it leave the
- * libraries once nothing under them is held. A removed file is not filed again by the backfill.
+ * libraries once nothing under them is held. A removed file is not filed again by acquisition's
+ * refiling of unfiled uploads.
  */
 export async function removeLibraryFile(deps: LibraryDeps, fileId: string): Promise<void> {
   if (!(await deps.libraryCatalog.removeFile(fileId))) throw new ResourceNotFoundError('Media file not found.')

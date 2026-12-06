@@ -68,7 +68,6 @@ const OWNERS: Record<string, string> = {
  */
 const ALLOWED: Record<string, string> = {
   'library/repos/item-cards.ts read requests': 'RF21',
-  'acquisition/repos/downloads.ts read requests': 'RF19',
   'identity/repos/members.ts read jf_custom_lists': 'RF20',
   'identity/repos/members.ts read jf_media_items': 'RF20',
   'identity/repos/members.ts read jf_playback_history': 'RF20',

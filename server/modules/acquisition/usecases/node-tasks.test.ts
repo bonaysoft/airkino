@@ -3,7 +3,7 @@ import { releaseGrade } from '@server/modules/requests'
 import { memoryItemCards } from '@server/test-support/item-cards'
 import { downloadTaskGroup } from '@shared/download-task-groups'
 import { describe, expect, it, vi } from 'vitest'
-import type { OwnedDownloadRecord } from '../ports'
+import type { OwnedDownloadRecord, TaskRequests } from '../ports'
 import type { Deps } from './deps'
 import { managingUserId } from './downloads'
 import { getNodeTask, listNodeTasks } from './node-tasks'
@@ -53,7 +53,7 @@ const forRequest = {
   spec: { title: 'Poor.Things.2023.2160p.WEB-DL' } as OwnedDownloadRecord['spec'],
 }
 
-/** A request's fetching downloads come through the downloadRequests port, which `requestsRepo` fills. */
+/** The requests of the downloads, as the route that composes the page passes them, from `requestsRepo`. */
 function deps(overrides: Record<string, unknown> = {}) {
   const built = {
     downloadsRepo: {
@@ -96,14 +96,18 @@ function deps(overrides: Record<string, unknown> = {}) {
   } as { requestsRepo: { listByDownloads: (ids: readonly string[]) => Promise<unknown[]> } }
   return {
     ...built,
-    downloadRequests: { listByDownloads: built.requestsRepo.listByDownloads, releaseGrade },
+    taskRequests: { listByDownloads: built.requestsRepo.listByDownloads, releaseGrade },
   } as never as Deps
 }
+
+/** What the composing route passes of the requests these deps' `requestsRepo` holds. */
+const requestsOf = (d: Deps) => (d as unknown as { taskRequests: TaskRequests }).taskRequests
+const withRequests = (d: Deps) => [d, requestsOf(d)] as const
 
 describe('listNodeTasks', () => {
   it('lists every user’s downloads with their requester, request, node name and group counts', async () => {
     const d = deps()
-    const page = await listNodeTasks(d, {
+    const page = await listNodeTasks(d, requestsOf(d), {
       group: 'active',
       downloaderId: 'nas',
       requesterId: 'mum',
@@ -136,10 +140,10 @@ describe('listNodeTasks', () => {
   it('lists every group when none is chosen, and nothing extra for an empty page', async () => {
     const d = deps()
     d.downloadsRepo.listAll = vi.fn(async () => ({ items: [], total: 0 }))
-    const page = await listNodeTasks(d, { page: 1, pageSize: 20 })
+    const page = await listNodeTasks(d, requestsOf(d), { page: 1, pageSize: 20 })
     expect(d.downloadsRepo.listAll).toHaveBeenCalledWith(expect.objectContaining({ statuses: undefined }))
     expect(page.items).toEqual([])
-    expect(d.downloadRequests.listByDownloads).not.toHaveBeenCalled()
+    expect(requestsOf(d).listByDownloads).not.toHaveBeenCalled()
   })
 })
 
@@ -149,7 +153,7 @@ describe('getNodeTask', () => {
     d.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ storageId: 'drive', spec: { title: 'Oppenheimer', targetFolder: 'Airkino/电影' } as never }),
     )
-    const task = await getNodeTask(d, 'dl-run')
+    const task = await getNodeTask(d, requestsOf(d), 'dl-run')
     expect(task).toMatchObject({
       storage: { id: 'drive', name: 'Google Drive' },
       destination: 'Airkino/电影',
@@ -163,7 +167,7 @@ describe('getNodeTask', () => {
     d.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ id: 'dl-done', status: 'completed', resultTargetFolder: 'Airkino/电影/可怜的东西' }),
     )
-    const task = await getNodeTask(d, 'dl-done')
+    const task = await getNodeTask(d, requestsOf(d), 'dl-done')
     expect(task).toMatchObject({ storage: null, destination: 'Airkino/电影/可怜的东西', pieces: null })
     expect(task?.files.map((file) => file.path)).toEqual(['a.mkv', 'z.txt', 'b.srt'])
   })
@@ -172,20 +176,20 @@ describe('getNodeTask', () => {
     const unreachable = deps({
       downloaderHub: { getStreamLayout: vi.fn(async () => Promise.reject(new Error('gone'))) },
     })
-    expect(await getNodeTask(unreachable, 'dl-run')).toMatchObject({ pieces: null, files: [] })
+    expect(await getNodeTask(unreachable, requestsOf(unreachable), 'dl-run')).toMatchObject({ pieces: null, files: [] })
 
     const noHub = deps({ downloaderHub: undefined, downloadUploadsRepo: undefined })
-    expect(await getNodeTask(noHub, 'dl-run')).toMatchObject({ pieces: null, files: [] })
+    expect(await getNodeTask(noHub, requestsOf(noHub), 'dl-run')).toMatchObject({ pieces: null, files: [] })
     noHub.downloadsRepo.findOwnedById = vi.fn(async () => record({ status: 'completed' }))
-    expect(await getNodeTask(noHub, 'dl-run')).toMatchObject({ files: [] })
+    expect(await getNodeTask(noHub, requestsOf(noHub), 'dl-run')).toMatchObject({ files: [] })
 
     const queued = deps()
     queued.downloadsRepo.findOwnedById = vi.fn(async () => record({ status: 'queued' }))
-    expect(await getNodeTask(queued, 'dl-run')).toMatchObject({ pieces: null, files: [] })
+    expect(await getNodeTask(queued, requestsOf(queued), 'dl-run')).toMatchObject({ pieces: null, files: [] })
   })
 
   it('is null for a download that does not exist', async () => {
-    expect(await getNodeTask(deps(), 'missing')).toBeNull()
+    expect(await getNodeTask(deps(), requestsOf(deps()), 'missing')).toBeNull()
   })
   it('offers the film a running download fulfils, from its request or its release key, to watch while it downloads', async () => {
     const fromRequest = deps({
@@ -194,11 +198,15 @@ describe('getNodeTask', () => {
       },
     })
     fromRequest.downloadsRepo.findOwnedById = vi.fn(async () => record({ requestId: 'req-1' }))
-    expect(await getNodeTask(fromRequest, 'dl-run')).toMatchObject({ watch: { kind: 'movie', tmdbId: 872585 } })
+    expect(await getNodeTask(fromRequest, requestsOf(fromRequest), 'dl-run')).toMatchObject({
+      watch: { kind: 'movie', tmdbId: 872585 },
+    })
 
     const fromRelease = deps({ requestsRepo: { listByDownloads: vi.fn(async () => []) } })
     fromRelease.downloadsRepo.findOwnedById = vi.fn(async () => record({ resourceKey: 'tmdb:movie:792307' }))
-    expect(await getNodeTask(fromRelease, 'dl-run')).toMatchObject({ watch: { kind: 'movie', tmdbId: 792307 } })
+    expect(await getNodeTask(fromRelease, requestsOf(fromRelease), 'dl-run')).toMatchObject({
+      watch: { kind: 'movie', tmdbId: 792307 },
+    })
   })
 
   it('offers the first episode a season download holds once its node reports the files', async () => {
@@ -218,11 +226,11 @@ describe('getNodeTask', () => {
       { fileIdx: 0, path: 'Severance.S02/Severance.S02E08.2160p.mkv', length: 90 },
       { fileIdx: 1, path: 'Severance.S02/Severance.S02E07.2160p.mkv', length: 90 },
     ])
-    expect(await getNodeTask(held, 'dl-run')).toMatchObject({
+    expect(await getNodeTask(held, requestsOf(held), 'dl-run')).toMatchObject({
       watch: { kind: 'episode', tmdbId: 95396, seasonNumber: 2, episodeNumber: 7 },
     })
     // Until the node reports the files, a season pack names no episode to play.
-    expect(await getNodeTask(season(null), 'dl-run')).toMatchObject({ watch: null })
+    expect(await getNodeTask(...withRequests(season(null)), 'dl-run')).toMatchObject({ watch: null })
     // A release named for one episode, among several videos, has no known file yet.
     const single = season([
       { fileIdx: 0, path: 'a.mkv', length: 1 },
@@ -231,7 +239,7 @@ describe('getNodeTask', () => {
     single.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ spec: { title: 'Severance.S02E07.2160p' } as never }),
     )
-    expect(await getNodeTask(single, 'dl-run')).toMatchObject({ watch: null })
+    expect(await getNodeTask(single, requestsOf(single), 'dl-run')).toMatchObject({ watch: null })
   })
 
   it('names and pictures a download with no request by the title it was started for, as Stremio starts them [spec: downloads/started-title]', async () => {
@@ -269,7 +277,7 @@ describe('getNodeTask', () => {
       ],
       total: 3,
     }))
-    const { items } = await listNodeTasks(stremio, { page: 1, pageSize: 30 })
+    const { items } = await listNodeTasks(stremio, requestsOf(stremio), { page: 1, pageSize: 30 })
     expect(items.map((task) => task.media)).toEqual([
       { title: '奥本海默', year: '2023', imageUrl: 'https://image.test/872585.jpg', seasonNumber: null },
       { title: '人生切割术', year: '2022', imageUrl: 'https://image.test/95396.jpg', seasonNumber: 2 },
@@ -280,7 +288,7 @@ describe('getNodeTask', () => {
     stremio.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ resourceKey: 'tmdb:tv:95396', spec: { title: 'Severance.S02E07.2160p' } as never }),
     )
-    expect(await getNodeTask(stremio, 'dl-run')).toMatchObject({
+    expect(await getNodeTask(stremio, requestsOf(stremio), 'dl-run')).toMatchObject({
       media: { title: '人生切割术', seasonNumber: 2 },
       watch: { kind: 'episode', tmdbId: 95396, seasonNumber: 2, episodeNumber: 7 },
     })
@@ -292,22 +300,22 @@ describe('getNodeTask', () => {
         listByDownloads: vi.fn(async () => [{ ...request, downloadId: 'dl-run', mediaKey: 'tmdb:tv:95396' }]),
       },
     })
-    expect(await getNodeTask(tv, 'dl-run')).toMatchObject({ watch: null })
+    expect(await getNodeTask(tv, requestsOf(tv), 'dl-run')).toMatchObject({ watch: null })
 
     const plain = deps({ requestsRepo: { listByDownloads: vi.fn(async () => []) } })
-    expect(await getNodeTask(plain, 'dl-run')).toMatchObject({ watch: null })
+    expect(await getNodeTask(plain, requestsOf(plain), 'dl-run')).toMatchObject({ watch: null })
     plain.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ resourceKind: 'magnet', resourceKey: 'tmdb:movie:1' } as never),
     )
-    expect(await getNodeTask(plain, 'dl-run')).toMatchObject({ watch: null })
+    expect(await getNodeTask(plain, requestsOf(plain), 'dl-run')).toMatchObject({ watch: null })
 
     const http = deps({ requestsRepo: { listByDownloads: vi.fn(async () => []) } })
     http.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ resourceKey: 'tmdb:movie:1', spec: { title: 'x', sourceType: 'http' } as never }),
     )
-    expect(await getNodeTask(http, 'dl-run')).toMatchObject({ watch: null })
+    expect(await getNodeTask(http, requestsOf(http), 'dl-run')).toMatchObject({ watch: null })
     http.downloadsRepo.findOwnedById = vi.fn(async () => record({ resourceKey: 'tmdb:movie:1', status: 'queued' }))
-    expect(await getNodeTask(http, 'dl-run')).toMatchObject({ watch: null })
+    expect(await getNodeTask(http, requestsOf(http), 'dl-run')).toMatchObject({ watch: null })
   })
 })
 

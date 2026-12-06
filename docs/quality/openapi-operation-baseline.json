@@ -23213,6 +23213,182 @@
         }
       }
     },
+    "/downloader-order": {
+      "get": {
+        "operationId": "getDownloaderOrder",
+        "summary": "Read the order automatic downloads try the downloaders in",
+        "description": "Admin › Instance shows it beside the instance settings; acquisition keeps it (ADR 0025).",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloaderOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setDownloaderOrder",
+        "summary": "Change the order automatic downloads try the downloaders in",
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "x-airkino-local-role": "admin",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloaderOrderChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloaderOrder"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "invalid-downloader-order: a downloader is listed twice",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
     "/downloaders/{downloaderId}/session": {
       "get": {
         "operationId": "getDownloaderSession",
@@ -36303,6 +36479,41 @@
           }
         }
       },
+      "DownloaderOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Downloader"
+            }
+          }
+        },
+        "description": "The enabled node downloaders, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one."
+      },
+      "DownloaderOrderChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order"
+        ],
+        "properties": {
+          "order": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Downloader ids, first choice first; enabled ones it leaves out follow it."
+          }
+        }
+      },
       "DownloaderInput": {
         "type": "object",
         "additionalProperties": false,
@@ -38039,7 +38250,6 @@
           "trakt",
           "musicAutoTagging",
           "stremioLiveStreamLimit",
-          "downloaderOrder",
           "pauseLimitMinutes"
         ],
         "properties": {
@@ -38119,16 +38329,6 @@
             "minimum": 1,
             "maximum": 20
           },
-          "downloaderOrder": {
-            "type": "array",
-            "maxItems": 100,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one."
-          },
           "pauseLimitMinutes": {
             "type": "integer",
             "minimum": 1,
@@ -38178,16 +38378,6 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 20
-          },
-          "downloaderOrder": {
-            "type": "array",
-            "maxItems": 100,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Downloader ids, first choice first. A download that names no downloader goes to the first enabled, online one; one waiting in the hosted queue moves to the next online one."
           },
           "pauseLimitMinutes": {
             "type": "integer",

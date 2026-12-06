@@ -20,6 +20,7 @@ import {
 } from '../ports'
 import { dispatchToHub, resumeHostedDownload, startDownloadTask, withdrawHostedDownload } from './agent-dispatch'
 import type { Deps } from './deps'
+import { downloadFailedOf } from './download-events'
 import { resolveTorrentResourceRef } from './download-resource-ref'
 import { releaseDownloadStream } from './download-streams'
 import { resolveDownloadSource } from './downloaders'
@@ -28,8 +29,10 @@ export interface CreateDownloadRequest {
   resourceRef: string
   downloaderId: string
   storageId?: string
-  /** The approved request this download fulfils. */
+  /** The approved request this download fulfils; the requests checked it may. */
   requestId?: string
+  /** The member the request is for, which the requests pass with it. */
+  forUserId?: string
 }
 
 export interface DownloadReconciliationMessage {
@@ -49,7 +52,8 @@ export async function createDownload(
   input: CreateDownloadRequest,
 ): Promise<DownloadRecord> {
   const userId = actor.userId
-  const requestHash = await hashSecret(JSON.stringify(input))
+  const { forUserId, ...asked } = input
+  const requestHash = await hashSecret(JSON.stringify(asked))
   const existing = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
   if (existing) {
     if (existing.requestHash !== requestHash) throw new IdempotencyConflictError()
@@ -68,7 +72,6 @@ export async function createDownload(
     : null
   // A song is got by requesting it, never downloaded from its connector directly (ADR 0016).
   if (!release) throw new ResourceConflictError('The resourceRef type is unsupported.')
-  if (input.requestId) await deps.downloadRequests.assertFulfillable(actor, input.requestId, release)
   const unresolvedSpec = {
     sourceType: release.sourceType,
     uri: release.uri,
@@ -101,6 +104,7 @@ export async function createDownload(
     spec,
     isAutoRouted: false,
     requestId: input.requestId ?? null,
+    forUserId: input.requestId ? (forUserId ?? null) : null,
   })
   if (!(await deps.downloadsRepo.create(record))) {
     const raced = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
@@ -174,7 +178,7 @@ async function submitDownloadRecord(deps: Deps, env: Env, record: DownloadRecord
       error: error instanceof Error ? error.message : message,
       completedAt: new Date().toISOString(),
     })
-    if (failed) await deps.downloadEvents.failed(failed)
+    if (failed) await deps.events.publish(downloadFailedOf(failed))
     if (error instanceof DownloadSubmissionRejectedError) throw new ResourceConflictError(message, { cause: error })
     throw error
   }
@@ -238,7 +242,7 @@ async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadR
           error: error.message,
           completedAt: new Date().toISOString(),
         })
-        if (failed) await deps.downloadEvents.failed(failed)
+        if (failed) await deps.events.publish(downloadFailedOf(failed))
         return failed ?? current
       }
       const unknown = await markSubmissionUnknown(deps, current, error)

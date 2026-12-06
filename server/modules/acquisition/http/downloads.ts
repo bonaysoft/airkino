@@ -42,7 +42,6 @@ const createSchema = z
     resourceRef: z.string().trim().min(1).max(8_000),
     downloaderId: z.string().uuid().optional(),
     storageId: z.string().uuid().optional(),
-    requestId: z.string().uuid().optional(),
   })
   .strict()
 const listSchema = z.object({
@@ -90,9 +89,6 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
     const parsed = createSchema.safeParse(await safeJson(c))
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
     if (parsed.data.downloaderId === undefined) {
-      if (parsed.data.requestId) {
-        return problem(c, 422, 'validation-error', 'A request is fulfilled with a remote download')
-      }
       try {
         const source = await prepareLocalDownload(
           c.get('deps'),
@@ -118,10 +114,7 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
         ...parsed.data,
         downloaderId: parsed.data.downloaderId,
       })
-      c.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
-      c.header('ETag', `"download-${item.id}-${item.updatedAt}"`)
-      c.header('Cache-Control', 'no-transform')
-      return c.json(await representation(c, item), 201)
+      return createdDownload(c, item)
     } catch (error) {
       return resourceError(c, error)
     }
@@ -323,6 +316,20 @@ function cancellationRepresentation(c: Context<AcquisitionEnv>, item: DownloadRe
     createdAt: item.cancellationCreatedAt,
     links: { self: `${new URL(c.req.url).origin}/api/downloads/${item.id}/cancellation` },
   }
+}
+
+/** The answer to a download just started; the requests' route that starts one for a request shares it. */
+export async function createdDownload(c: Context, item: DownloadRecord): Promise<Response> {
+  const context = c as Context<AcquisitionEnv>
+  context.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
+  context.header('ETag', `"download-${item.id}-${item.updatedAt}"`)
+  context.header('Cache-Control', 'no-transform')
+  return context.json(await representation(context, item), 201)
+}
+
+/** The problem a download's route answers an error with; the requests' download route shares it. */
+export function downloadProblem(c: Context, error: unknown): Response {
+  return resourceError(c as Context<AcquisitionEnv>, error)
 }
 
 function resourceError(c: Context<AcquisitionEnv>, error: unknown): Response {

@@ -29,7 +29,7 @@ export function jobHandlers(env: Env, deps: AppDeps, trace?: TraceContext): JobH
       return outcome
     }),
     // An event's subscriber that failed in the request that published the event, run again.
-    event_delivery: eventDeliveryHandler(eventSubscribers(deps)),
+    event_delivery: eventDeliveryHandler(eventSubscribers(deps, () => storageCredentialsSecret(env))),
   }
 }
 

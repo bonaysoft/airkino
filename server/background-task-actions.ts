@@ -1,8 +1,8 @@
 import {
   cancelLongPausedDownloads,
-  hostedDownloads,
   probeEnabledIndexers,
   recoverDownloadReconciliations,
+  refileUnfiledUploads,
   rerouteQueuedDownloads,
 } from '@server/modules/acquisition'
 import { refreshLibraryMetadata } from '@server/modules/library'
@@ -18,7 +18,7 @@ import {
 import { type AppDeps, createDeps, storageCredentialsSecret } from './composition'
 import type { Env } from './env'
 import { purgeRemovedMembers } from './modules/identity'
-import { backfillLibraryFiles, backfillMusicArtwork, reconcileCollections, searchSubtitles } from './modules/library'
+import { backfillMusicArtwork, reconcileCollections, searchSubtitles } from './modules/library'
 import { recoverJobs, syncLicense } from './modules/platform'
 import { refreshZpanSessions } from './modules/storage'
 import type { TraceContext } from './observability/trace'
@@ -55,12 +55,13 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
       Date.now() - JOB_HISTORY_MS,
     ),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),
-  'backfill-library-files': ({ deps, storageSecret }) => backfillLibraryFiles(deps, storageSecret()),
+  // Acquisition hands the library again the uploads it never filed (`download.archived`).
+  'backfill-library-files': ({ deps }) => refileUnfiledUploads(deps),
   'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),
   'recover-storage-scans': ({ deps }) => recoverJobs(deps, 'storage_scan'),
   'refresh-zpan-sessions': ({ deps, storageSecret }) => refreshZpanSessions(deps, storageSecret()),
   'refresh-library-metadata': ({ deps, storageSecret }) => refreshLibraryMetadata(deps, storageSecret()),
-  'sync-license': ({ deps }) => syncLicense(deps, hostedDownloads(deps)),
+  'sync-license': ({ deps }) => syncLicense(deps),
 }
 
 export function backgroundTaskAction(env: Env) {

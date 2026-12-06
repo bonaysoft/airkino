@@ -241,7 +241,7 @@ export async function assertRequestFulfillable(
   actor: RequestActor,
   id: string,
   release: { mediaKey: string; title: string },
-): Promise<void> {
+): Promise<RequestRecord> {
   if (!actor.isAdmin) throw new RequestForbiddenError('Only an administrator can fulfil a request.')
   const request = await deps.requestsRepo.get(id)
   if (!request) throw new ResourceNotFoundError('Request not found.')
@@ -253,6 +253,7 @@ export async function assertRequestFulfillable(
       `The request is for season ${request.seasonNumber}, but the release "${release.title}" does not name that season.`,
     )
   }
+  return request
 }
 
 async function decide(

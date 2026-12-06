@@ -190,16 +190,21 @@ export async function fulfilDueRequests(deps: Deps, env: Env, now = Date.now()):
 }
 
 /**
- * A download that fetches for a request completed: the request completes when the library now
- * holds what it asks for, and its requester is told; otherwise it is looked at again at the next
- * scheduled run (a season with episodes still to come, an album with songs still missing). A
- * completed request looks for more on its kind's schedule.
+ * A download that fetches for a request completed (`download.completed`): the request completes
+ * when the library now holds what it asks for, and its requester is told; otherwise it is looked
+ * at again at the next scheduled run (a season with episodes still to come, an album with songs
+ * still missing). A completed request looks for more on its kind's schedule. The library filed the
+ * download's files before it completed, by the order of `composition.ts`; a filing that is retried
+ * completes the request when it lands (`completeRequestOfFiledFile`).
+ *
+ * Safe to run twice: only an approved request completes, so its requester is told once, and a
+ * second episode notice joins the first in its waiting message.
  */
 export async function settleRequestForDownload(
   deps: Deps,
-  download: Pick<DownloadRecord, 'id' | 'status' | 'requestId' | 'spec'> | null,
+  download: { requestId: string | null; releaseTitle: string | null },
 ): Promise<void> {
-  if (download?.status !== 'completed' || !download.requestId) return
+  if (!download.requestId) return
   const request = await deps.requestsRepo.get(download.requestId)
   if (!request) return
   const now = Date.now()
@@ -214,7 +219,7 @@ export async function settleRequestForDownload(
       nextSearchAt: now,
       nextAirDate: request.nextAirDate,
     })
-    await notifyRequestEpisode(deps, request, download)
+    await notifyRequestEpisode(deps, request, download.releaseTitle)
     return
   }
   if (request.status === 'completed') {
@@ -225,6 +230,22 @@ export async function settleRequestForDownload(
       nextSearchAt: await kindOfRequest(deps.mediaKinds.request, request).followUpAt(run),
     })
   }
+}
+
+/**
+ * The library filed a file a download archived (`file.filed`). When the download already
+ * completed, the filing was retried after it, so the request it fetches for completes now if the
+ * library holds what it asks for; a filing before the download completed leaves the request to
+ * `download.completed`. Safe to run twice: only an approved request completes, and once.
+ */
+export async function completeRequestOfFiledFile(deps: Deps, filed: { downloadId: string | null }): Promise<void> {
+  if (!filed.downloadId) return
+  const download = await deps.downloadsRepo.findById(filed.downloadId)
+  if (download?.status !== 'completed' || !download.requestId) return
+  const request = await deps.requestsRepo.get(download.requestId)
+  if (request?.status !== 'approved') return
+  const run = await createView(deps, request, Date.now())
+  await run.completeIfHeld()
 }
 
 /** An administrator fulfils a request with a release they picked. */
@@ -430,6 +451,7 @@ async function startRelease(
       title: pick.release.title,
       mediaKey: request.mediaKey,
       requestId: request.id,
+      forUserId: request.requestedByUserId,
       indexerId: pick.indexerId,
       ...(category ? { category } : {}),
     },

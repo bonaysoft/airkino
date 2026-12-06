@@ -1,6 +1,6 @@
 import type { Env } from '@server/env'
 import { DownloadNotTerminalError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { downloadEventsOf, downloadRequestsOf } from '@server/modules/requests/usecases/fulfilment-ports'
+import type { DomainEvent } from '@server/modules/platform'
 import type { IndexerSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { DownloadRecord } from '../domain/download'
@@ -40,6 +40,13 @@ describe('unified download management', () => {
       status: 'failed',
       completedAt: expect.any(String),
     })
+    // Whoever is told of a failure learns it from the event.
+    expect(f.published).toEqual([
+      {
+        name: 'download.failed',
+        payload: { downloadId: expect.any(String), requestId: null, title: 'Fight Club 1999', error: 'Rejected' },
+      },
+    ])
   })
 
   it('recovers interrupted submissions by dispatching them to the hub again, one lease at a time', async () => {
@@ -141,16 +148,12 @@ describe('unified download management', () => {
     expect(created.spec.tags).toEqual(['tmdbId=550', 'imdbId=137523'])
   })
 
-  it('links a download started from an approved request to that request [spec: requests/fulfil]', async () => {
+  it('links a download to the request and the member the requests passed, keeping them out of its idempotency', async () => {
     const secret = 'download-test-resource-reference-secret'
     const issued = await issueTorrentResourceRef(secret, 'admin-1', 'tmdb:movie:550', torrent())
     const created: DownloadRecord[] = []
-    const request = { id: 'request-1', status: 'approved', mediaKey: 'tmdb:movie:550', seasonNumber: null }
     const deps = {
       ...agentDeps(),
-      requestsRepo: {
-        get: async (id: string) => (id === request.id ? request : null),
-      },
       downloadsRepo: {
         findByIdempotency: async () => null,
         create: async (record: DownloadRecord) => {
@@ -161,30 +164,18 @@ describe('unified download management', () => {
           ({ ...patch }) as DownloadRecord,
       },
     } as never as Deps
-    wireRequests(deps)
-    const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef, requestId: request.id }
-
-    await expect(
-      createDownload(deps, testEnv(secret), { userId: 'admin-1', isAdmin: false }, 'request-download', input),
-    ).rejects.toThrow('Only an administrator')
-    const started = await createDownload(
-      deps,
-      testEnv(secret),
-      { userId: 'admin-1', isAdmin: true },
-      'request-download',
-      input,
-    )
-    expect(started.status).toBe('submitted')
-    // The download fetches for the request.
-    expect(created.map((record) => record.requestId)).toEqual(['request-1'])
-
-    await expect(
-      createDownload(deps, testEnv(secret), { userId: 'admin-1', isAdmin: true }, 'music-request', {
-        downloaderId: 'downloader-1',
-        resourceRef: 'music-track:musicbrainz:recording:b1392450-e666-3926-a536-22c65f834433',
-        requestId: request.id,
-      }),
-    ).rejects.toThrow('resourceRef type is unsupported')
+    const actor = { userId: 'admin-1', isAdmin: true }
+    const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef }
+    await createDownload(deps, testEnv(secret), actor, 'a', { ...input, requestId: 'request-1', forUserId: 'mum' })
+    await createDownload(deps, testEnv(secret), actor, 'b', { ...input, requestId: 'request-1' })
+    // A member named without a request is not kept: a download is for someone only through a request.
+    await createDownload(deps, testEnv(secret), actor, 'c', { ...input, forUserId: 'mum' })
+    expect(created.map(({ requestId, forUserId }) => ({ requestId, forUserId }))).toEqual([
+      { requestId: 'request-1', forUserId: 'mum' },
+      { requestId: 'request-1', forUserId: null },
+      { requestId: null, forUserId: null },
+    ])
+    expect(created[0]?.requestHash).toBe(created[1]?.requestHash)
   })
 
   it('refuses to download a connector song directly, as a song is got by request [spec: music/song-requested]', async () => {
@@ -405,6 +396,7 @@ function agentDeps() {
 }
 
 function submissionFixture() {
+  const published: DomainEvent[] = []
   let record: DownloadRecord | null = null
   let created = 0
   const dispatched: string[] = []
@@ -435,15 +427,9 @@ function submissionFixture() {
     },
     leases: { acquire: async () => true, release: async () => undefined },
     downloadReconciliationQueue: { enqueue: async () => undefined },
+    events: { publish: async (event: DomainEvent) => void published.push(event) },
   } as unknown as Deps
-  wireRequests(deps)
-  return { deps, dispatched, hub, creations: () => created }
-}
-
-/** The requests' side of the acquisition ports, wired over the deps as `composition.ts` does. */
-function wireRequests(deps: Deps): void {
-  deps.downloadRequests = downloadRequestsOf(() => deps as never)
-  deps.downloadEvents = downloadEventsOf(() => deps as never)
+  return { deps, dispatched, hub, creations: () => created, published }
 }
 
 function managedDeps(current: DownloadRecord): Deps {
@@ -485,6 +471,7 @@ function download(): DownloadRecord {
     updatedAt: '2026-08-05T00:00:00.000Z',
     completedAt: null,
     requestId: null,
+    forUserId: null,
     indexerId: null,
   }
 }
