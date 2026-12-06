@@ -1,9 +1,9 @@
 import type { MediaSchedule } from '@server/domain/calendar'
-import type { StreamLayout } from '@server/domain/download-stream'
 import type { ImportedItemState, ImportedStatus, ImportRequestState } from '@server/domain/imports'
 import type { ArchivedFile } from '@server/domain/media-file'
 import type { AlbumTrack } from '@server/domain/music-file'
 import type { SubtitleCandidateInfo } from '@server/domain/subtitle-search'
+import type { FailureStreaks } from '@server/modules/acquisition'
 import type { SourceTarget, SubtitleSourceCredentials, TmdbTitleRef } from '@server/modules/metadata'
 import type { RejectionSummary } from '@shared/fulfilment-rules'
 import type { CloudAccount, CloudLicense, CloudLinks, CloudRegistrationKey, CloudService } from '@shared/settings'
@@ -17,11 +17,7 @@ import type {
   ConnectorLoginPurpose,
   ConnectorStatus,
   ConnectorSyncResult,
-  CreateDownloadInput,
-  DownloaderInput,
-  DownloaderKind,
   DownloadUploadPartGrant,
-  DownloadUploadStatus,
   HealthStatus,
   HostedAttachment,
   HostedQueueReason,
@@ -30,10 +26,6 @@ import type {
   ImportListProvider,
   ImportListSyncResult,
   ImportPolicy,
-  IndexerInput,
-  IndexerKind,
-  IndexerMediaKind,
-  IndexerSearchItem,
   LibraryKind,
   LibraryPageInput,
   LiveEvent,
@@ -51,8 +43,6 @@ import type {
   MusicLibraryRelease,
   MusicLibraryTrack,
   MusicReleaseKind,
-  MusicSourceStatus,
-  NodePublicKey,
   PlaylistTitle,
   ReadingCard,
   RequestDownload,
@@ -74,97 +64,60 @@ import type {
   SubtitleSourceId,
 } from '@shared/types'
 
-/** Parsed connection settings for an external service configured by the user. */
-export interface ConnectorConfig {
-  endpoint: string
-  credentials: Record<string, string>
-  options: Record<string, string>
-}
-
-export interface DownloaderGateway {
-  readonly supportedSourceTypes: ReadonlyArray<CreateDownloadInput['sourceType']>
-  readonly supportsIdempotentSubmission?: boolean
-  /** Submits a download to the remote downloader. Throws on rejection. */
-  submit(
-    config: ConnectorConfig,
-    input: CreateDownloadInput,
-    idempotencyKey?: string,
-  ): Promise<{ externalTaskId: string | null }>
-}
-
-export class DownloadSubmissionRejectedError extends Error {}
-export class DownloadSubmissionUnknownError extends Error {}
-export class IndexerSearchError extends Error {}
-
-export type DownloadStatus =
-  | 'queued'
-  | 'resolving'
-  | 'waitingSource'
-  | 'submitting'
-  | 'submissionUnknown'
-  | 'submitted'
-  | 'running'
-  | 'pausing'
-  | 'paused'
-  | 'resuming'
-  | 'canceling'
-  | 'completed'
-  | 'failed'
-  | 'canceled'
-
-export interface DownloadSpec {
-  sourceType: CreateDownloadInput['sourceType']
-  uri: string
-  title?: string
-  category?: string
-  targetSubdirectory?: string
-  tags?: string[]
-  targetFolder?: string
-  /** A download started to stream a file: its node fetches that file's beginning first. */
-  stream?: { fileIdx: number }
-}
-
-export interface DownloadRecord {
-  id: string
-  userId: string
-  idempotencyKey: string
-  requestHash: string
-  resourceRef: string
-  resourceKind: 'release' | 'music_track'
-  resourceKey: string
-  downloaderId: string
-  storageId: string | null
-  infoHash: string | null
-  spec: DownloadSpec
-  status: DownloadStatus
-  stage: 'downloading' | 'uploading' | null
-  externalTaskId: string | null
-  downstreamStatus: string | null
-  downstreamRevision: string | null
-  downloadedBytes: number
-  storageUploadedBytes: number
-  totalBytes: number | null
-  downloadBps: number
-  storageUploadBps: number
-  resultObjectId: string | null
-  resultName: string | null
-  resultTargetFolder: string | null
-  error: string | null
-  suspensionCreatedAt: string | null
-  cancellationCreatedAt: string | null
-  legacyDownloadRecordId: string | null
-  /** The node that claimed the download and runs it; null until one does (ADR 0014). */
-  downloaderNodeId: string | null
-  /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
-  queueReason: HostedQueueReason | null
-  /** Started without naming a downloader: the routing order chose it, and may move it while it waits in the cloud's queue. */
-  autoRouted: boolean
-  createdAt: string
-  updatedAt: string
-  completedAt: string | null
-}
-
+export type {
+  AdminDownloadFilter,
+  AgentTaskAssignment,
+  ConnectorConfig,
+  ConnectorHealthPatch,
+  ConnectorHealthStatus,
+  DownloaderActivityRecord,
+  DownloaderGateway,
+  DownloaderHubGateway,
+  DownloaderHubStatus,
+  DownloaderNodePresence,
+  DownloaderNodeRecord,
+  DownloaderRecord,
+  DownloadersRepo,
+  DownloadReconciliationQueue,
+  DownloadRecord,
+  DownloadSpec,
+  DownloadStatus,
+  DownloadsRepo,
+  DownloadUploadPartRecord,
+  DownloadUploadRecord,
+  DownloadUploadsRepo,
+  FailureStreak,
+  FailureStreaks,
+  HostedUsageRecord,
+  HostedUsageRepo,
+  IndexerCheckInput,
+  IndexerChecksRepo,
+  IndexerGateway,
+  IndexerRecord,
+  IndexerSearchInput,
+  IndexersRepo,
+  MusicSourceRecord,
+  MusicSourcesRepo,
+  NodeProof,
+  NodeProofVerifier,
+  OwnedDownloadRecord,
+  ReleaseSearchesRepo,
+  ReleaseSearchRecord,
+  ResolvedDownloadSource,
+  StreamPieceWait,
+  StreamPieceWaitResult,
+} from '@server/modules/acquisition'
 /** A snapshot of the requested item, for display only. */
+// Moved to the acquisition module (ADR 0024); re-exported while the use cases that read them
+// still live outside it.
+export {
+  DownloadSubmissionRejectedError,
+  DownloadSubmissionUnknownError,
+  IndexerNotConfiguredError,
+  IndexerSearchError,
+  InvalidNodeProofError,
+} from '@server/modules/acquisition'
+
 export interface RequestDisplay {
   title: string
   year: string | null
@@ -305,274 +258,6 @@ export interface RequestsRepo {
   withdraw(id: string, requestedByUserId: string, now: number, statuses?: readonly RequestStatus[]): Promise<boolean>
 }
 
-export interface DownloadsRepo {
-  findByIdempotency(userId: string, key: string): Promise<DownloadRecord | null>
-  create(record: DownloadRecord): Promise<boolean>
-  get(userId: string, id: string): Promise<DownloadRecord | null>
-  /** A download of any user, by id. Callers decide who may see it. */
-  findById(id: string): Promise<DownloadRecord | null>
-  /** Release downloads of any user for these media keys whose status is one of `statuses`, newest first. */
-  listForMedia(mediaKeys: readonly string[], statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
-  /** A download of any user that runs on the given (shared) downloader. */
-  getAssigned(downloaderId: string, id: string): Promise<DownloadRecord | null>
-  /** Automatically routed downloads of the downloader that wait in the cloud's queue, unclaimed, oldest first. */
-  listAutoRoutedInQueue(downloaderId: string, limit: number): Promise<DownloadRecord[]>
-  /** Downloads of any user paused (or pausing) since before `before`, longest paused first. */
-  listPausedBefore(before: string, limit: number): Promise<DownloadRecord[]>
-  listReconciliationCandidates(limit: number): Promise<DownloadRecord[]>
-  list(
-    userId: string,
-    input: { status?: DownloadStatus; page: number; pageSize: number },
-  ): Promise<{ items: DownloadRecord[]; total: number }>
-  update(
-    userId: string,
-    id: string,
-    expectedUpdatedAt: string,
-    patch: Partial<DownloadRecord>,
-  ): Promise<DownloadRecord | null>
-  delete(userId: string, id: string, expectedUpdatedAt: string): Promise<boolean>
-  /** The user's downloads whose idempotency key starts with `prefix`, newest first, optionally of some statuses. */
-  listByIdempotencyPrefix(
-    userId: string,
-    prefix: string,
-    statuses?: readonly DownloadStatus[],
-  ): Promise<DownloadRecord[]>
-  /** Downloads of any user that run on the node, of these statuses. */
-  listOnNode(downloaderNodeId: string, statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
-  /** Fails every unfinished download on the downloader with the error, and returns them. */
-  failUnfinished(downloaderId: string, error: string, now: string): Promise<DownloadRecord[]>
-  /**
-   * Every user's downloads, newest first, for administrators: of some statuses, on one
-   * downloader, or asked for by one user (a linked request's requester, else the owner).
-   */
-  listAll(
-    filter: AdminDownloadFilter & { statuses?: readonly DownloadStatus[]; page: number; pageSize: number },
-  ): Promise<{ items: OwnedDownloadRecord[]; total: number }>
-  /** A download of any user, by id, with its owner's name. */
-  findOwnedById(id: string): Promise<OwnedDownloadRecord | null>
-  /** How many of every user's downloads have each status, under the same filter. */
-  countByStatus(filter: AdminDownloadFilter): Promise<Partial<Record<DownloadStatus, number>>>
-  /** Per downloader: its unfinished downloads, their speed, and bytes fetched by downloads active since `since`. */
-  activityByDownloader(since: string): Promise<DownloaderActivityRecord[]>
-}
-
-export interface AdminDownloadFilter {
-  downloaderId?: string
-  requesterId?: string
-}
-
-/** A download with the name of the user who owns it. */
-export interface OwnedDownloadRecord extends DownloadRecord {
-  ownerName: string
-}
-
-export interface DownloaderActivityRecord {
-  downloaderId: string
-  activeCount: number
-  unfinishedCount: number
-  downloadBps: number
-  weekBytes: number
-}
-
-export interface TorrentSnapshotRecord {
-  id: string
-  userId: string
-  mediaKey: string
-  item: IndexerSearchItem
-  createdAt: string
-  expiresAt: string
-}
-
-export interface TorrentSnapshotsRepo {
-  saveMany(records: TorrentSnapshotRecord[]): Promise<void>
-  get(userId: string, id: string, now: string): Promise<TorrentSnapshotRecord | null>
-  deleteExpired(now: string, limit: number): Promise<number>
-  saveQuery(record: {
-    id: string
-    userId: string
-    querySignature: string
-    items: IndexerSearchItem[]
-    expiresAt: string
-  }): Promise<void>
-  getQuery(
-    userId: string,
-    id: string,
-    now: string,
-  ): Promise<{ id: string; querySignature: string; items: IndexerSearchItem[]; expiresAt: string } | null>
-}
-
-export interface IndexerSearchInput {
-  query: string
-  searchType?: 'search' | 'audiosearch' | 'booksearch'
-  categories?: number[]
-  title?: string
-  year?: string
-  aliases?: string[]
-  kind?: 'movie' | 'tv'
-  imdbId?: string
-  tmdbId?: number
-  tvdbId?: number
-}
-
-export type ResolvedDownloadSource = Pick<CreateDownloadInput, 'uri' | 'sourceType'>
-
-export interface IndexerGateway {
-  search(config: ConnectorConfig, input: IndexerSearchInput): Promise<IndexerSearchItem[]>
-  /** Throws when the indexer is unreachable or misconfigured. */
-  probe(config: ConnectorConfig): Promise<void>
-  /** Whether the given download URL is served through this indexer instance. */
-  matchesDownloadUrl(config: ConnectorConfig, uri: string): boolean
-  /** Resolves an indexer proxy download URL to a direct source, null when unresolvable. */
-  resolveDownloadSource(config: ConnectorConfig, uri: string): Promise<ResolvedDownloadSource | null>
-}
-
-export class IndexerNotConfiguredError extends Error {
-  constructor() {
-    super('No enabled indexers are configured.')
-    this.name = 'IndexerNotConfiguredError'
-  }
-}
-
-export type ConnectorHealthStatus = 'unknown' | 'online' | 'offline'
-
-export interface ConnectorHealthPatch {
-  status: 'online' | 'offline'
-  message: string
-  checkedAt: string
-}
-
-export interface DownloaderRecord {
-  id: string
-  description: string | null
-  kind: DownloaderKind
-  config: ConnectorConfig
-  enabled: boolean
-  healthStatus: ConnectorHealthStatus
-  healthMessage: string | null
-  healthCheckedAt: string | null
-  /** The most recently joined of its nodes, or null before a node joins. */
-  node: DownloaderNodeRecord | null
-  /** Every node joined to it, oldest first: one for a node downloader, several for the hosted one (ADR 0014). */
-  nodes: DownloaderNodeRecord[]
-  /** The hosted downloader's attachment in the cloud; null for any other downloader. */
-  attachment: HostedAttachment | null
-  createdAt: string
-  updatedAt: string
-}
-
-/** A node key joined to a downloader. */
-export interface DownloaderNodeRecord {
-  id: string
-  publicKey: NodePublicKey
-  keyThumbprint: string
-  nodeName: string | null
-  agentVersion: string | null
-  /** The node's `GOOS/GOARCH`, as it reported when it joined or last said hello. */
-  platform: string | null
-  joinedAt: string
-  /** When the node was last heard from, as its session opened or closed. */
-  lastSeenAt: string | null
-}
-
-/** What a node's session tells about it as it opens (hello) or closes. */
-export interface DownloaderNodePresence {
-  /** The node whose session opened or closed; absent for a session opened with a legacy agent token. */
-  nodeId?: string | null
-  online: boolean
-  at: string
-  agentVersion?: string | null
-  platform?: string | null
-}
-
-/** Downloaders are instance-wide; only administrators manage them. */
-/** A run of failed health checks on one node, storage or indexer, kept on its own row. */
-export interface FailureStreak {
-  failures: number
-  /** The administrators were told about this run. */
-  alerted: boolean
-}
-
-export interface FailureStreaks {
-  /**
-   * Records one health check: a pass ends the run of failures, a failure adds one to it. Returns
-   * the run as it stands, or null when the row is gone.
-   */
-  recordHealthCheck(id: string, ok: boolean): Promise<FailureStreak | null>
-  markFailureAlerted(id: string): Promise<void>
-}
-
-export interface DownloadersRepo extends FailureStreaks {
-  list(): Promise<DownloaderRecord[]>
-  get(id: string): Promise<DownloaderRecord | null>
-  getEnabled(id: string): Promise<DownloaderRecord | null>
-  listEnabled(): Promise<DownloaderRecord[]>
-  create(input: DownloaderInput): Promise<DownloaderRecord>
-  update(id: string, input: DownloaderInput, expectedUpdatedAt: string): Promise<DownloaderRecord | null>
-  delete(id: string, expectedUpdatedAt: string): Promise<boolean>
-  setHealth(id: string, health: ConnectorHealthPatch): Promise<DownloaderRecord | null>
-  /** Records a joined node's session opening or closing: when, its version and platform, and its health. */
-  recordNodePresence(id: string, presence: DownloaderNodePresence): Promise<void>
-  /** Stores a join code's hash for the downloader and revokes its unused codes, at once. */
-  issueJoinCode(input: {
-    id: string
-    downloaderId: string
-    codeHash: string
-    expiresAt: number
-    now: number
-  }): Promise<void>
-  /** The downloader a live, unused, unexpired code belongs to; null for any other code. */
-  findJoinCode(codeHash: string, now: number): Promise<{ id: string; downloaderId: string } | null>
-  /**
-   * Consumes the code and joins the node key to its downloader. With `replace`, the key
-   * replaces the downloader's other nodes; otherwise it joins beside them. A key joined
-   * there already is joined again. Returns null when the code was consumed, revoked or
-   * expired meanwhile.
-   */
-  bindNode(input: {
-    joinCodeId: string
-    downloaderId: string
-    node: DownloaderNodeRecord
-    replace: boolean
-    now: number
-  }): Promise<DownloaderRecord | null>
-  /**
-   * Binds the node key to a downloader that has none and replaces its
-   * credentials (dropping the legacy agent token), at once. Returns null when
-   * the downloader changed since `expectedUpdatedAt` or has a node key.
-   */
-  exchangeAgentToken(input: {
-    downloaderId: string
-    expectedUpdatedAt: string
-    credentials: Record<string, string>
-    node: DownloaderNodeRecord
-  }): Promise<DownloaderRecord | null>
-  /** The hosted downloader, enabled or not; an instance has at most one. */
-  getHosted(): Promise<DownloaderRecord | null>
-  /** Creates the enabled hosted downloader unless one exists, and returns the one that does. */
-  ensureHosted(input: { description: string; now: string }): Promise<DownloaderRecord>
-  /** Enables the hosted downloader and records its attachment. */
-  provisionHosted(id: string, attachment: HostedAttachment | null, now: string): Promise<DownloaderRecord | null>
-  /**
-   * Disables the hosted downloader, forgets its node key and attachment and
-   * revokes its unused join codes, at once.
-   */
-  revokeHosted(id: string, now: number): Promise<DownloaderRecord | null>
-}
-
-/** This instance's registration with the cloud (ADR 0008 Contract 5). */
-/** Hosted-download traffic this instance metered, per UTC month (ADR 0010). */
-export interface HostedUsageRecord {
-  period: string
-  downloadedBytes: number
-  uploadedBytes: number
-}
-
-export interface HostedUsageRepo {
-  get(period: string): Promise<HostedUsageRecord>
-  /** Adds to a month's counters, creating the month at zero. */
-  add(period: string, input: { downloadedBytes: number; uploadedBytes: number; now: number }): Promise<void>
-}
-
 /** The instance, its account, the services the account may use and its license, as the cloud's sync returns them (ADR 0011). */
 export interface CloudSync {
   instanceId: string
@@ -675,69 +360,6 @@ export class CloudUnavailableError extends Error {
     super(message, options)
     this.name = 'CloudUnavailableError'
   }
-}
-
-/** A verified DPoP proof (RFC 9449) by a node key. */
-export interface NodeProof {
-  publicKey: NodePublicKey
-  keyThumbprint: string
-  jti: string
-  iat: number
-}
-
-/** Verifies a DPoP proof's signature and claims against the request it accompanies. */
-export interface NodeProofVerifier {
-  /** Throws InvalidNodeProofError when the proof is missing, malformed, stale or for another request. */
-  verify(proof: string | undefined, request: { method: string; url: string }): Promise<NodeProof>
-}
-
-export class InvalidNodeProofError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'InvalidNodeProofError'
-  }
-}
-
-export interface IndexerRecord {
-  id: string
-  description: string | null
-  kind: IndexerKind
-  config: ConnectorConfig
-  enabled: boolean
-  healthStatus: ConnectorHealthStatus
-  healthMessage: string | null
-  healthCheckedAt: string | null
-  priority: number
-  mediaKinds: IndexerMediaKind[]
-  createdAt: string
-  updatedAt: string
-}
-
-export interface IndexerCheckInput {
-  indexerId: string
-  kind: 'probe' | 'search'
-  checkedAt: number
-  ok: boolean
-  latencyMs: number
-  resultCount?: number | null
-  message?: string | null
-}
-
-export interface IndexerChecksRepo {
-  add(input: IndexerCheckInput): Promise<void>
-  /** Checks of every indexer since `since`, oldest first. */
-  listSince(since: number): Promise<Array<Required<IndexerCheckInput>>>
-  deleteBefore(before: number): Promise<void>
-}
-
-export interface IndexersRepo extends FailureStreaks {
-  list(): Promise<IndexerRecord[]>
-  get(id: string): Promise<IndexerRecord | null>
-  listEnabled(): Promise<IndexerRecord[]>
-  create(input: IndexerInput): Promise<IndexerRecord>
-  update(id: string, input: IndexerInput, expectedUpdatedAt: string): Promise<IndexerRecord | null>
-  delete(id: string, expectedUpdatedAt: string): Promise<boolean>
-  setHealth(id: string, health: ConnectorHealthPatch): Promise<IndexerRecord | null>
 }
 
 export interface LibraryRecord {
@@ -846,47 +468,6 @@ export interface ConnectorLoginAttemptsRepo {
       >
     >,
   ): Promise<ConnectorLoginAttemptRecord | null>
-}
-
-/** An instance music source, with its encrypted sign-in. Instants are epoch milliseconds. */
-export interface MusicSourceRecord {
-  id: string
-  platform: string
-  externalAccountId: string
-  displayName: string
-  avatarUrl: string | null
-  credentialsEncrypted: string
-  status: MusicSourceStatus
-  enabled: boolean
-  priority: number
-  healthMessage: string | null
-  healthCheckedAt: number | null
-  createdAt: number
-  updatedAt: number
-}
-
-export interface MusicSourcesRepo {
-  /** Live sources, in priority order. */
-  list(): Promise<MusicSourceRecord[]>
-  get(id: string): Promise<MusicSourceRecord | null>
-  findByPlatform(platform: string): Promise<MusicSourceRecord | null>
-  /** Signs a platform's account in: the live source of the platform takes the new account, or a new one is made. */
-  save(input: {
-    id: string
-    platform: string
-    externalAccountId: string
-    displayName: string
-    avatarUrl: string | null
-    credentialsEncrypted: string
-    now: number
-  }): Promise<MusicSourceRecord>
-  update(
-    id: string,
-    patch: Partial<Pick<MusicSourceRecord, 'enabled' | 'priority' | 'status' | 'healthMessage' | 'healthCheckedAt'>>,
-    now: number,
-  ): Promise<MusicSourceRecord | null>
-  /** Soft delete. */
-  delete(id: string, now: number): Promise<boolean>
 }
 
 export interface MusicCollectionRecord extends MusicCollectionSummary {
@@ -1028,31 +609,6 @@ export interface MusicCollectionsRepo {
     input: Omit<MusicTrackInput, 'release'>,
     match: { recordingKey: string; albumKey: string; checkedAt: string },
   ): Promise<MusicTrackRecord>
-}
-
-export interface MusicDownloadKeyRecord {
-  id: string
-  keyHash: string
-  userId: string
-  /** Null only on keys that expired before music sources existed. */
-  musicSourceId: string | null
-  trackId: string
-  downloaderId: string
-  quality: MusicDownloadQuality
-  resourceEncrypted?: string | null
-  expiresAt: string
-  revokedAt: string | null
-  createdAt: string
-}
-
-export interface DownloadReconciliationQueue {
-  enqueue(input: { userId: string; downloadId: string }, delaySeconds?: number): Promise<void>
-}
-
-export interface MusicDownloadKeysRepo {
-  create(record: MusicDownloadKeyRecord): Promise<void>
-  getByHash(keyHash: string): Promise<MusicDownloadKeyRecord | null>
-  revoke(id: string, revokedAt: string): Promise<void>
 }
 
 export interface TitleSummaryRecord {
@@ -1567,85 +1123,6 @@ export interface StoredFilePage {
   cursor: string | null
 }
 
-export interface DownloadUploadPartRecord {
-  partNumber: number
-  etag: string
-}
-
-export interface DownloadUploadRecord {
-  id: string
-  downloadId: string
-  storageId: string
-  idempotencyKey: string | null
-  requestHash: string | null
-  objectKey: string
-  fileName: string
-  contentType: string | null
-  /** The file's position in its torrent's info dictionary, when it comes from a torrent. */
-  fileIdx: number | null
-  /** How many files the download archives, as the agent declared; null means one. */
-  fileCount: number | null
-  totalBytes: number
-  partSizeBytes: number
-  partCount: number
-  providerUploadId: string
-  status: DownloadUploadStatus
-  completedParts: DownloadUploadPartRecord[]
-  resultEtag: string | null
-  expiresAt: number
-  completedAt: number | null
-  canceledAt: number | null
-  createdAt: number
-  updatedAt: number
-  deletedAt: number | null
-}
-
-export interface DownloadUploadsRepo {
-  create(record: DownloadUploadRecord): Promise<boolean>
-  get(downloadId: string, uploadId: string): Promise<DownloadUploadRecord | null>
-  findByIdempotency(downloadId: string, idempotencyKey: string): Promise<DownloadUploadRecord | null>
-  listByDownload(downloadId: string): Promise<DownloadUploadRecord[]>
-  complete(
-    downloadId: string,
-    uploadId: string,
-    expectedUpdatedAt: number,
-    input: { parts: DownloadUploadPartRecord[]; resultEtag: string | null; completedAt: number },
-  ): Promise<DownloadUploadRecord | null>
-  cancel(
-    downloadId: string,
-    uploadId: string,
-    expectedUpdatedAt: number,
-    canceledAt: number,
-  ): Promise<DownloadUploadRecord | null>
-}
-
-export interface AgentTaskAssignment {
-  type: 'task.assign'
-  downloadId: string
-  storageId: string
-  uploadToken: string
-  /** Where the agent reports the files it downloaded; the reply holds an upload session per file to archive. */
-  manifestUrl: string
-  /** The download's upload sessions, which the agent drives by id under this URL. */
-  uploadBaseUrl: string
-  resource: {
-    sourceType: CreateDownloadInput['sourceType']
-    uri: string
-    title?: string
-  }
-  /** A task started to be streamed: the agent fetches this file's beginning first. */
-  stream?: { fileIdx: number }
-  issuedAt: number
-}
-
-export interface DownloaderHubStatus {
-  online: boolean
-  connectionCount: number
-  connectedAt: string | null
-  lastSeenAt: string | null
-  agentVersion: string | null
-}
-
 /** Who a live event goes to: every signed-in member, or administrators only. */
 export type LiveAudience = 'members' | 'admins'
 
@@ -1654,40 +1131,6 @@ export interface LiveEventsGateway {
   /** Sends the event to the audience's open connections; returns how many there were. */
   publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
 }
-
-export interface DownloaderHubGateway {
-  getStatus(downloaderId: string): Promise<DownloaderHubStatus>
-  assignTask(downloaderId: string, assignment: AgentTaskAssignment): Promise<{ delivered: boolean; queued: boolean }>
-  cancelTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
-  abortTask(downloaderId: string, downloadId: string, reason?: string): Promise<{ delivered: boolean }>
-  /** Has the download's node stop it and keep its data; the node confirms with task.paused. */
-  pauseTask(downloaderId: string, downloadId: string): Promise<{ delivered: boolean }>
-  /** The piece layout the agent reported for a torrent it downloads; null before its metadata arrived. */
-  getStreamLayout(downloaderId: string, downloadId: string): Promise<StreamLayout | null>
-  /**
-   * Has the agent fetch and upload the pieces from `offset` of the file on, and
-   * waits until `piece` is in the stream buffer, at most `timeoutMs`.
-   */
-  waitForPiece(downloaderId: string, input: StreamPieceWait): Promise<StreamPieceWaitResult>
-  /** Records that a piece reached the stream buffer and wakes the requests waiting for it. */
-  pieceStored(downloaderId: string, downloadId: string, piece: number): Promise<void>
-  /** Forgets a download's stream state and fails the requests still waiting for it. */
-  releaseStream(downloaderId: string, downloadId: string): Promise<void>
-  /** Closes the downloader's open sessions, or only those opened with the given node key. */
-  closeSessions(downloaderId: string, keyThumbprint?: string): Promise<void>
-}
-
-export interface StreamPieceWait {
-  downloadId: string
-  readerId?: string
-  fileIdx: number
-  offset: number
-  piece: number
-  timeoutMs: number
-}
-
-/** stored: the piece arrived; timeout: it did not in time; offline: no agent is connected; released: the stream ended. */
-export type StreamPieceWaitResult = 'stored' | 'timeout' | 'offline' | 'released'
 
 /** Temporary storage for the verified pieces of torrents being streamed while they download. */
 export interface StreamBuffer {

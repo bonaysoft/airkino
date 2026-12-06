@@ -49,7 +49,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
     await syncDueImportLists(deps)
   },
   'recover-download-reconciliations': ({ deps }) => recoverDownloadReconciliations(deps),
-  'expire-torrent-snapshots': ({ deps }) => deps.torrentSnapshotsRepo.deleteExpired(new Date().toISOString(), 1_000),
+  'purge-expired-release-searches': ({ deps }) => deps.releaseSearchesRepo.purgeExpired(Date.now(), 1_000),
   // A storage scan is kept: Admin › Storages lists them, and unidentified files point at theirs.
   'purge-finished-jobs': ({ deps }) =>
     deps.jobsRepo.purgeFinished(['background_task', 'connector_sync', 'import_list_sync'], Date.now() - JOB_HISTORY_MS),

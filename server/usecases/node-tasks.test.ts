@@ -103,7 +103,7 @@ describe('listNodeTasks', () => {
     expect(d.downloadsRepo.listAll).toHaveBeenCalledWith({
       downloaderId: 'nas',
       requesterId: 'mum',
-      statuses: ['submitted', 'running', 'pausing', 'paused', 'resuming', 'canceling'],
+      statuses: ['submitted', 'running', 'pausing', 'paused', 'resuming'],
       page: 2,
       pageSize: 10,
     })
@@ -304,7 +304,7 @@ describe('managingUserId', () => {
 describe('downloadTaskGroup', () => {
   it('groups each status', () => {
     expect(downloadTaskGroup('running')).toBe('active')
-    expect(downloadTaskGroup('waitingSource')).toBe('queued')
+    expect(downloadTaskGroup('submissionUnknown')).toBe('queued')
     expect(downloadTaskGroup('completed')).toBe('completed')
     expect(downloadTaskGroup('canceled')).toBe('failed')
     expect(downloadTaskGroup('unknown' as never)).toBe('failed')

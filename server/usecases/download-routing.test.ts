@@ -30,7 +30,7 @@ function waiting(id: string, patch: Partial<DownloadRecord> = {}): DownloadRecor
     status: 'queued',
     queueReason: 'account-limit',
     downloaderNodeId: null,
-    autoRouted: true,
+    isAutoRouted: true,
     spec: { sourceType: 'magnet', uri: 'magnet:?xt=urn:btih:abc', stream: { fileIdx: 1 } },
     updatedAt: 't0',
     ...patch,

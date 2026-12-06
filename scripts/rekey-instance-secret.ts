@@ -20,7 +20,6 @@ import { deriveSecret, generateInstanceSecret, validateInstanceSecret } from '..
 const SEALED_COLUMNS = [
   ['connectors', 'credentials_encrypted'],
   ['connector_login_attempts', 'state_encrypted'],
-  ['music_download_keys', 'resource_encrypted'],
   ['storages', 'credentials_encrypted'],
   // Every secret site setting: the Trakt app, the translation key, the cloud registration key.
   ['site_settings', 'value_encrypted'],

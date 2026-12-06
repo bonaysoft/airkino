@@ -379,12 +379,14 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(storageRes.status).toBe(201)
     const storage = (await storageRes.json()) as { id: string }
 
-    // A downloader and token issued before the rename, as they sit in D1.
+    // A downloader and token issued before the rename, as they sit in D1 once the rename migration
+    // turned its kind into airkino_agent (rename-migration.test.ts proves that step).
     const downloaderId = crypto.randomUUID()
     const legacyToken = 'zme_agt_legacy-token-issued-before-the-rename'
+    const issuedAt = Date.parse('2026-11-01T00:00:00.000Z')
     await env.DB.prepare(
-      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, enabled, health_status, created_at, updated_at)
-       VALUES (?, 'Legacy Agent', 'zme_agent', '', ?, '{}', 1, 'unknown', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`,
+      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, is_enabled, health_status, created_at, updated_at)
+       VALUES (?, 'Legacy Agent', 'airkino_agent', '', ?, '{}', 1, 'unknown', ?, ?)`,
     )
       .bind(
         downloaderId,
@@ -393,14 +395,10 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
           tokenPrefix: legacyToken.slice(0, 14),
           tokenIssuedAt: '2026-11-01T00:00:00.000Z',
         }),
+        issuedAt,
+        issuedAt,
       )
       .run()
-
-    const renameMigration = env.TEST_MIGRATIONS.find((migration) =>
-      migration.name.endsWith('_rename_zme_to_airkino.sql'),
-    )
-    expect(renameMigration).toBeTruthy()
-    await env.DB.batch(renameMigration!.queries.map((query) => env.DB.prepare(query)))
 
     const migrated = await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })
     expect(migrated.status).toBe(200)

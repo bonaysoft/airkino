@@ -143,13 +143,6 @@ export async function openPublicMusicSession(
   return (await openPlatformMusicSource(deps, env, platform.id))?.session ?? platform.open(null)
 }
 
-/** Opens a source by id for a download key, whatever its state, so a key fails on a source that is gone. */
-export async function openMusicSourceById(deps: Deps, env: Env, id: string): Promise<OpenMusicSource | null> {
-  const source = await deps.musicSourcesRepo.get(id)
-  if (!source || !usable(deps, source)) return null
-  return openSource(deps, env, source)
-}
-
 /** A service answered that the source's account is no longer signed in: the source waits for the administrator. */
 export async function recordMusicSourceAnswer(
   deps: Deps,

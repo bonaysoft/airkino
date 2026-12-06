@@ -1,9 +1,9 @@
-import { encryptConnectorCredentials, encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
+import { signMusicDownloadKey } from '@server/security/music-download-address'
 import type { Deps } from '@server/usecases/deps'
 import {
   type DownloadRecord,
-  type MusicDownloadKeyRecord,
   MusicResourceUnavailableError,
   type MusicSourceRecord,
   type MusicTrackRecord,
@@ -22,6 +22,7 @@ vi.mock('./download-routing', () => ({
 const secret = 'music-download-test-secret-at-least-32-characters'
 const env = {
   connectorCredentialsSecret: secret,
+  downloadResourceRefSecret: secret,
   PUBLIC_APP_ORIGIN: 'https://airkino.test',
 } as never as Env
 
@@ -103,8 +104,7 @@ function musicPlatforms(resolve: (...args: never[]) => unknown) {
 }
 
 describe('music downloads', () => {
-  it('downloads a source song for a request from Airkino with a one-day key, at its best quality [spec: music/song-from-source]', async () => {
-    const keys: MusicDownloadKeyRecord[] = []
+  it('downloads a source song for a request from Airkino at a signed address, at its best quality [spec: music/song-from-source]', async () => {
     const created: DownloadRecord[] = []
     const resolve = vi.fn(async (_credentials: never, input: { quality: string }) => {
       if (input.quality === 'hires' || input.quality === 'lossless')
@@ -119,7 +119,6 @@ describe('music downloads', () => {
         create: async (record: DownloadRecord) => created.push(record) > 0,
       },
       storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
-      musicDownloadKeysRepo: { create: async (record: MusicDownloadKeyRecord) => keys.push(record) },
       musicPlatforms: musicPlatforms(resolve as never),
     } as never as Deps
 
@@ -134,12 +133,6 @@ describe('music downloads', () => {
     expect(
       resolve.mock.calls.every(([credentials]) => (credentials as string[])[0] === 'MUSIC_U=instance-account'),
     ).toBe(true)
-    expect(keys[0]).toMatchObject({
-      userId: 'requester-1',
-      musicSourceId: 'source-1',
-      trackId: 'track-1',
-      quality: 'exhigh',
-    })
     expect(availability).toHaveBeenLastCalledWith('source-1', [expect.objectContaining({ status: 'available' })])
     expect(download).toMatchObject({
       userId: 'requester-1',
@@ -152,7 +145,7 @@ describe('music downloads', () => {
     })
     const url = new URL(download.spec.uri)
     expect(url.pathname).toBe('/api/music/tracks/track-1/content')
-    expect(url.searchParams.get('key')).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(url.searchParams.get('key')).toMatch(new RegExp(`^${download.id}\\.exhigh\\.\\d+\\.[A-Za-z0-9_-]{43}$`))
     expect(startDownloadTask).toHaveBeenCalledOnce()
   })
 
@@ -167,7 +160,6 @@ describe('music downloads', () => {
         create: async () => false,
       },
       storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
-      musicDownloadKeysRepo: { create: async () => undefined },
       musicSourcesRepo: { update: vi.fn(async () => null) },
     } as never as Deps
     const input = {
@@ -225,7 +217,6 @@ describe('music downloads', () => {
       musicCollectionsRepo: { setTrackAvailabilities: async () => undefined },
       downloadsRepo: { findByIdempotency: async () => null, create: async () => true },
       storagesRepo: { getDefault: async () => ({ id: 'storage-1' }) },
-      musicDownloadKeysRepo: { create: async () => undefined },
     } as never as Deps
     const moved = await startSourceSongDownload(deps, { ...env, settings: { downloaderOrder: [] } } as never, {
       userId: 'requester-1',
@@ -312,21 +303,9 @@ describe('music downloads', () => {
     ])
   })
 
-  it('fetches a download key through the music source it names, and refuses one with none', async () => {
+  it("fetches a signed address through its service's music source while its download runs", async () => {
     const encrypted = await encryptConnectorCredentials(secret, ['MUSIC_U=instance-account'])
-    const access: MusicDownloadKeyRecord = {
-      id: 'key-1',
-      keyHash: 'stored-hash',
-      userId: 'user-1',
-      musicSourceId: 'source-1',
-      trackId: 'track-1',
-      downloaderId: 'downloader-1',
-      quality: 'exhigh',
-      resourceEncrypted: null,
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      revokedAt: null,
-      createdAt: new Date().toISOString(),
-    }
+    const download = { id: 'download-1', resourceKind: 'music_track', resourceKey: track.mediaKey, status: 'running' }
     const resolve = vi.fn(async () => ({
       url: 'https://m701.music.126.net/a.mp3',
       headers: {},
@@ -334,92 +313,64 @@ describe('music downloads', () => {
       extension: 'mp3',
     }))
     const deps = {
-      musicDownloadKeysRepo: { getByHash: async () => access },
+      downloadsRepo: { findById: async () => download },
       musicCollectionsRepo: { getTrack: async () => track, setTrackAvailabilities: async () => undefined },
-      musicSourcesRepo: { get: async () => ({ ...musicSource, credentialsEncrypted: encrypted }) },
+      musicSourcesRepo: { findByPlatform: async () => ({ ...musicSource, credentialsEncrypted: encrypted }) },
       musicPlatforms: musicPlatforms(resolve as never),
     } as never as Deps
+    const key = await signMusicDownloadKey(secret, {
+      downloadId: 'download-1',
+      trackId: 'track-1',
+      quality: 'exhigh',
+      expiresAt: Date.now() + 60_000,
+    })
 
-    await expect(resolveMusicTrackDownload(deps, env, 'track-1', 'key')).resolves.toMatchObject({
+    await expect(resolveMusicTrackDownload(deps, env, 'track-1', key)).resolves.toMatchObject({
       filename: '01-03 Track Name.mp3',
     })
     expect(resolve).toHaveBeenCalledWith(['MUSIC_U=instance-account'], { trackId: '123', quality: 'exhigh' })
-
-    access.musicSourceId = null
-    await expect(resolveMusicTrackDownload(deps, env, 'track-1', 'key')).rejects.toMatchObject({ status: 409 })
+    // Signed for another song, or altered, it is no address Airkino gave.
+    await expect(resolveMusicTrackDownload(deps, env, 'track-2', key)).rejects.toMatchObject({ status: 401 })
+    await expect(resolveMusicTrackDownload(deps, env, 'track-1', key.replace('exhigh', 'hires'))).rejects.toMatchObject(
+      {
+        status: 401,
+      },
+    )
   })
 
-  it('serves a stored resolved source without calling Netease again', async () => {
-    const resource = {
-      url: 'https://m701.music.126.net/audio.mp3',
-      headers: { Referer: 'https://music.163.com/' },
-      quality: 'exhigh' as const,
-      extension: 'mp3',
-      contentType: 'audio/mpeg',
-      contentLength: 4096,
-    }
-    const access: MusicDownloadKeyRecord = {
-      id: 'key-1',
-      keyHash: 'stored-hash',
-      userId: 'user-1',
-      musicSourceId: 'source-1',
-      trackId: 'track-1',
-      downloaderId: 'downloader-1',
-      quality: 'exhigh',
-      resourceEncrypted: await encryptConnectorPayload(secret, resource),
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      revokedAt: null,
-      createdAt: new Date().toISOString(),
-    }
-    const getSource = vi.fn()
+  it("stops serving a song's address as soon as its download is canceled", async () => {
+    const download = { id: 'download-1', resourceKind: 'music_track', resourceKey: track.mediaKey, status: 'running' }
     const resolve = vi.fn()
     const deps = {
-      musicDownloadKeysRepo: { getByHash: async () => access },
+      downloadsRepo: { findById: async () => ({ ...download, status: 'canceled' }) },
       musicCollectionsRepo: { getTrack: async () => track },
-      musicSourcesRepo: { get: getSource },
       musicPlatforms: musicPlatforms(resolve),
     } as never as Deps
-
-    await expect(resolveMusicTrackDownload(deps, env, 'track-1', 'temporary-key')).resolves.toEqual({
-      resource,
-      filename: '01-03 Track Name.mp3',
-      tags: {
-        title: 'Track Name',
-        artists: ['Artist'],
-        album: 'Album',
-        albumArtists: ['Artist'],
-        trackNumber: 3,
-        discNumber: 1,
-        releaseDate: '2024-03-02',
-        compilation: false,
-        coverUrl: null,
-      },
+    const key = await signMusicDownloadKey(secret, {
+      downloadId: 'download-1',
+      trackId: 'track-1',
+      quality: 'exhigh',
+      expiresAt: Date.now() + 60_000,
     })
-    expect(getSource).not.toHaveBeenCalled()
+
+    await expect(resolveMusicTrackDownload(deps, env, 'track-1', key)).rejects.toMatchObject({
+      message: 'Music download key is invalid.',
+      status: 401,
+    })
     expect(resolve).not.toHaveBeenCalled()
   })
 
   it('rejects an expired key before reading the track', async () => {
     const getTrack = vi.fn()
-    const deps = {
-      musicDownloadKeysRepo: {
-        getByHash: async () => ({
-          id: 'key-1',
-          keyHash: 'stored-hash',
-          userId: 'user-1',
-          musicSourceId: 'source-1',
-          trackId: 'track-1',
-          downloaderId: 'downloader-1',
-          quality: 'exhigh',
-          expiresAt: new Date(Date.now() - 1_000).toISOString(),
-          revokedAt: null,
-          createdAt: new Date().toISOString(),
-        }),
-      },
-      musicCollectionsRepo: { getTrack },
-    } as never as Deps
+    const deps = { musicCollectionsRepo: { getTrack } } as never as Deps
+    const key = await signMusicDownloadKey(secret, {
+      downloadId: 'download-1',
+      trackId: 'track-1',
+      quality: 'exhigh',
+      expiresAt: Date.now() - 1_000,
+    })
 
-    await expect(resolveMusicTrackDownload(deps, env, 'track-1', 'expired-key')).rejects.toMatchObject({
+    await expect(resolveMusicTrackDownload(deps, env, 'track-1', key)).rejects.toMatchObject({
       message: 'Music download key has expired.',
       status: 410,
     })

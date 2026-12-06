@@ -539,7 +539,7 @@ describe('routing, pause and resume', () => {
 
     // The hosted downloader comes first: the cloud starts the first download and the hosted node claims it.
     const started = await start('d')
-    expect(started).toMatchObject({ downloaderId: instance.downloaderId, status: 'submitted', autoRouted: true })
+    expect(started).toMatchObject({ downloaderId: instance.downloaderId, status: 'submitted', isAutoRouted: true })
     expect(await hostedNode.claim(started.id)).toMatchObject({ type: 'task.assign' })
 
     // The account is at its limit, and the self-hosted node is offline: the next one waits in the cloud's queue.

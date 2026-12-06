@@ -91,8 +91,6 @@ function download(downloadedBytes: number, completed: boolean) {
     tags: ['mediaKey=tmdb:movie:550'],
     status: completed ? 'completed' : 'running',
     stage: completed ? null : 'downloading',
-    externalTaskId: 'zpan-task-1',
-    downstreamStatus: completed ? 'completed' : 'running',
     progress: {
       downloadedBytes,
       storageUploadedBytes: completed ? 1_000 : 0,

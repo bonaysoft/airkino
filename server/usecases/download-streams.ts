@@ -21,6 +21,7 @@ import {
 } from '@server/domain/download-stream'
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { newDownloadRecord } from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
 import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import { startDownloadTask } from './agent-dispatch'
@@ -433,9 +434,7 @@ export async function startStreamingDownload(
     : await deps.storagesRepo?.getDefault()
   if (!storage) throw new ResourceConflictError('An enabled storage is required for airkino_agent downloads.')
   const infoHash = infoHashOf(uri)
-  const now = new Date().toISOString()
-  const record: DownloadRecord = {
-    id: crypto.randomUUID(),
+  const record = newDownloadRecord({
     userId: actor.userId,
     idempotencyKey,
     requestHash,
@@ -452,30 +451,8 @@ export async function startStreamingDownload(
       tags: [],
       ...(input.category ? { category: input.category } : {}),
     },
-    status: 'submitting',
-    stage: null,
-    externalTaskId: null,
-    downstreamStatus: null,
-    downstreamRevision: null,
-    downloadedBytes: 0,
-    storageUploadedBytes: 0,
-    totalBytes: null,
-    downloadBps: 0,
-    storageUploadBps: 0,
-    resultObjectId: null,
-    resultName: null,
-    resultTargetFolder: null,
-    error: null,
-    suspensionCreatedAt: null,
-    cancellationCreatedAt: null,
-    legacyDownloadRecordId: null,
-    downloaderNodeId: null,
-    queueReason: null,
-    autoRouted: true,
-    createdAt: now,
-    updatedAt: now,
-    completedAt: null,
-  }
+    isAutoRouted: true,
+  })
   if (!(await deps.downloadsRepo.create(record))) {
     const raced = await deps.downloadsRepo.findByIdempotency(actor.userId, idempotencyKey)
     if (!raced || raced.requestHash !== requestHash) throw new ResourceConflictError('Idempotency-Key was reused.')

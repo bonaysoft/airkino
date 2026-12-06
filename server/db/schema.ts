@@ -1,4 +1,5 @@
 import type { MediaSchedule } from '@server/domain/calendar'
+import { DOWNLOAD_RESOURCE_KINDS, DOWNLOAD_STAGES, DOWNLOAD_STATUSES } from '@shared/downloads'
 import { APP_PASSWORD_KINDS } from '@shared/identity'
 import { JOB_KINDS, JOB_STATUSES } from '@shared/jobs'
 import {
@@ -21,11 +22,14 @@ import {
   IMPORT_LIST_FREQUENCIES,
   IMPORT_LIST_PROVIDERS,
   IMPORT_POLICIES,
+  INDEXER_CHECK_KINDS,
   INDEXER_KINDS,
   MEDIA_FILE_MEDIA_TYPES,
   MEDIA_SOURCE_CONNECTIONS,
   type MediaSearchItem,
   type MemberNotificationEvent,
+  MUSIC_AVAILABILITY_REASONS,
+  MUSIC_DOWNLOAD_STATUSES,
   MUSIC_SOURCE_STATUSES,
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
@@ -263,6 +267,10 @@ export const leases = sqliteTable('leases', {
   deletedAt: integer('deleted_at'),
 })
 
+/**
+ * A member's download of a release or a song (ADR 0014): what to fetch, the node it runs on and
+ * how far it has got. `updated_at` is also the revision a change must name.
+ */
 export const downloads = sqliteTable(
   'downloads',
   {
@@ -273,7 +281,7 @@ export const downloads = sqliteTable(
     idempotencyKey: text('idempotency_key').notNull(),
     requestHash: text('request_hash').notNull(),
     resourceRef: text('resource_ref').notNull(),
-    resourceKind: text('resource_kind', { enum: ['release', 'music_track'] }).notNull(),
+    resourceKind: text('resource_kind', { enum: DOWNLOAD_RESOURCE_KINDS }).notNull(),
     resourceKey: text('resource_key').notNull(),
     downloaderId: text('downloader_id')
       .notNull()
@@ -281,28 +289,8 @@ export const downloads = sqliteTable(
     storageId: text('storage_id').references(() => storages.id, { onDelete: 'restrict' }),
     infoHash: text('info_hash'),
     specJson: text('spec_json').notNull(),
-    status: text('status', {
-      enum: [
-        'queued',
-        'resolving',
-        'waitingSource',
-        'submitting',
-        'submissionUnknown',
-        'submitted',
-        'running',
-        'pausing',
-        'paused',
-        'resuming',
-        'canceling',
-        'completed',
-        'failed',
-        'canceled',
-      ],
-    }).notNull(),
-    stage: text('stage', { enum: ['downloading', 'uploading'] }),
-    externalTaskId: text('external_task_id'),
-    downstreamStatus: text('downstream_status'),
-    downstreamRevision: text('downstream_revision'),
+    status: text('status', { enum: DOWNLOAD_STATUSES }).notNull(),
+    stage: text('stage', { enum: DOWNLOAD_STAGES }),
     downloadedBytes: integer('downloaded_bytes').notNull().default(0),
     storageUploadedBytes: integer('storage_uploaded_bytes').notNull().default(0),
     totalBytes: integer('total_bytes'),
@@ -312,28 +300,42 @@ export const downloads = sqliteTable(
     resultName: text('result_name'),
     resultTargetFolder: text('result_target_folder'),
     error: text('error'),
-    suspensionCreatedAt: text('suspension_created_at'),
-    cancellationCreatedAt: text('cancellation_created_at'),
-    legacyDownloadRecordId: text('legacy_download_record_id'),
+    /** When its suspension (a member's pause) was created; cleared as it resumes. */
+    suspensionCreatedAt: integer('suspension_created_at'),
+    /** When its cancellation was created. */
+    cancellationCreatedAt: integer('cancellation_created_at'),
     /** The node that claimed the download and runs it; null until one does (ADR 0014). */
     downloaderNodeId: text('downloader_node_id').references(() => downloaderNodes.id, { onDelete: 'set null' }),
     /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
     queueReason: text('queue_reason', { enum: HOSTED_QUEUE_REASONS }),
     /** Started without naming a downloader, so the routing order chose it and may move it (ADR 0014). */
-    autoRouted: integer('auto_routed', { mode: 'boolean' }).notNull().default(false),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
-    completedAt: text('completed_at'),
+    isAutoRouted: integer('is_auto_routed', { mode: 'boolean' }).notNull().default(false),
+    completedAt: integer('completed_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    uniqueIndex('downloads_user_idempotency_idx').on(table.userId, table.idempotencyKey),
+    check('downloads_status_check', oneOf(table.status, DOWNLOAD_STATUSES)),
+    check('downloads_resource_kind_check', oneOf(table.resourceKind, DOWNLOAD_RESOURCE_KINDS)),
+    check('downloads_stage_check', sql`${table.stage} IS NULL OR ${oneOf(table.stage, DOWNLOAD_STAGES)}`),
+    // One live download per member and idempotency key: the conflict downloadsRepo.create relies on.
+    uniqueIndex('downloads_user_idempotency_live_idx')
+      .on(table.userId, table.idempotencyKey)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves a member's downloads, newest first.
     index('downloads_user_created_idx').on(table.userId, table.createdAt),
+    // Serves the downloads in a status: reconciliation, paused downloads and the admin's filter.
     index('downloads_status_updated_idx').on(table.status, table.updatedAt),
     // Serves finding the downloads a hosted node ran when its session closes.
     index('downloads_downloader_node_idx').on(table.downloaderNodeId).where(sql`${table.downloaderNodeId} IS NOT NULL`),
   ],
 )
 
+/**
+ * Where downloads run: a node the administrator joined, or the hosted downloader the cloud
+ * attaches (ADR 0010, ADR 0014). `updated_at` is also the revision a change must name.
+ */
 export const downloaders = sqliteTable(
   'downloaders',
   {
@@ -343,12 +345,10 @@ export const downloaders = sqliteTable(
     endpoint: text('endpoint').notNull(),
     credentialsJson: text('credentials_json').notNull().default('{}'),
     optionsJson: text('options_json').notNull().default('{}'),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-    healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
-      .notNull()
-      .default('unknown'),
+    isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(true),
+    healthStatus: text('health_status', { enum: HEALTH_STATUSES }).notNull().default('unknown'),
     healthMessage: text('health_message'),
-    healthCheckedAt: text('health_checked_at'),
+    healthCheckedAt: integer('health_checked_at'),
     /** Health checks failed in a row; a passing check sets it back to zero. */
     failedCheckCount: integer('failed_check_count').notNull().default(0),
     /** The administrators were told about this run of failed checks. */
@@ -357,24 +357,37 @@ export const downloaders = sqliteTable(
     attachmentId: text('attachment_id'),
     attachmentStatus: text('attachment_status', { enum: HOSTED_ATTACHMENT_STATUSES }),
     attachmentError: text('attachment_error'),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    // An instance has at most one hosted downloader; the license sync creates it once.
-    uniqueIndex('downloaders_hosted_kind_idx').on(table.kind).where(sql`${table.kind} = 'airkino_cloud'`),
+    check('downloaders_kind_check', oneOf(table.kind, DOWNLOADER_KINDS)),
+    check('downloaders_health_status_check', oneOf(table.healthStatus, HEALTH_STATUSES)),
+    check(
+      'downloaders_attachment_status_check',
+      sql`${table.attachmentStatus} IS NULL OR ${oneOf(table.attachmentStatus, HOSTED_ATTACHMENT_STATUSES)}`,
+    ),
+    // An instance has at most one live hosted downloader; the license sync creates it once.
+    uniqueIndex('downloaders_hosted_kind_live_idx')
+      .on(table.kind)
+      .where(sql`${table.kind} = 'airkino_cloud' AND ${table.deletedAt} IS NULL`),
   ],
 )
 
 /**
  * Hosted-download traffic this instance metered, per UTC month (ADR 0010): the bytes the
  * hosted node downloaded and uploaded to storage, shown beside the account's allowance (ADR 0011).
+ * A month's row is a counter that only grows, so it is never deleted.
  */
 export const hostedDownloadUsage = sqliteTable('hosted_download_usage', {
   period: text('period').primaryKey(),
   downloadedBytes: integer('downloaded_bytes').notNull().default(0),
   uploadedBytes: integer('uploaded_bytes').notNull().default(0),
+  // Zero on the months metered before the column existed.
+  createdAt: integer('created_at').notNull().default(0),
   updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
 })
 
 /** One-time codes a node joins a downloader with. Only the code's hash is kept. */
@@ -435,38 +448,41 @@ export const downloaderJoinCodes = sqliteTable(
   ],
 )
 
-export const torrentSnapshots = sqliteTable(
-  'release_candidate_snapshots',
-  {
-    id: text('id').notNull(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    mediaKey: text('media_key').notNull(),
-    itemJson: text('item_json').notNull(),
-    createdAt: text('created_at').notNull(),
-    expiresAt: text('expires_at').notNull(),
-  },
-  (table) => [
-    uniqueIndex('release_candidate_snapshots_user_id_idx').on(table.userId, table.id),
-    index('release_candidate_snapshots_expires_idx').on(table.expiresAt),
-  ],
-)
-
-export const torrentQuerySnapshots = sqliteTable(
-  'torrent_query_snapshots',
+/**
+ * One member's search of the indexers for releases, kept for an hour so its later pages and the
+ * release a member picks from it read what the first page showed. `items_json` holds each
+ * downloadable result with the id the API gave it.
+ */
+export const releaseSearches = sqliteTable(
+  'release_searches',
   {
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    /** The query and target searched for; a later page must ask the same. */
     querySignature: text('query_signature').notNull(),
     itemsJson: text('items_json').notNull(),
-    expiresAt: text('expires_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
-  (table) => [index('torrent_query_snapshots_expires_idx').on(table.expiresAt)],
+  (table) => [
+    // Serves a member's live searches, which releaseSearchesRepo.get and findRelease read.
+    index('release_searches_user_expires_live_idx')
+      .on(table.userId, table.expiresAt)
+      .where(sql`${table.deletedAt} IS NULL`),
+    // Serves releaseSearchesRepo.purgeExpired.
+    index('release_searches_expires_idx').on(table.expiresAt),
+  ],
 )
 
+/**
+ * Where releases are searched for. `priority` and `media_kinds_json` say how fulfilment uses it:
+ * lower is searched first, and it is searched only for the media kinds listed. `updated_at` is
+ * also the revision a change must name.
+ */
 export const indexers = sqliteTable(
   'indexers',
   {
@@ -476,39 +492,28 @@ export const indexers = sqliteTable(
     endpoint: text('endpoint').notNull(),
     credentialsJson: text('credentials_json').notNull().default('{}'),
     optionsJson: text('options_json').notNull().default('{}'),
-    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
-    healthStatus: text('health_status', { enum: ['unknown', 'online', 'offline'] })
-      .notNull()
-      .default('unknown'),
+    isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(true),
+    priority: integer('priority').notNull().default(1),
+    // A JSON array of `video`, `music` and `book`; display-only, never filtered on.
+    mediaKindsJson: text('media_kinds_json').notNull().default('["video","music","book"]'),
+    healthStatus: text('health_status', { enum: HEALTH_STATUSES }).notNull().default('unknown'),
     healthMessage: text('health_message'),
-    healthCheckedAt: text('health_checked_at'),
+    healthCheckedAt: integer('health_checked_at'),
     /** Health checks failed in a row; a passing check sets it back to zero. */
     failedCheckCount: integer('failed_check_count').notNull().default(0),
     /** The administrators were told about this run of failed checks. */
     isFailureAlerted: integer('is_failure_alerted', { mode: 'boolean' }).notNull().default(false),
-    createdAt: text('created_at').notNull(),
-    updatedAt: text('updated_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check(
-      'indexers_kind_check',
-      sql`${table.kind} IN ('prowlarr', 'knaben', 'jackett', 'torznab', 'yts', 'torrentscsv', 'subsplease')`,
-    ),
+    check('indexers_kind_check', oneOf(table.kind, INDEXER_KINDS)),
+    check('indexers_health_status_check', oneOf(table.healthStatus, HEALTH_STATUSES)),
   ],
 )
 
-/** How fulfilment uses an indexer: its search order and the media kinds it is searched for. */
-export const indexerPreferences = sqliteTable('indexer_preferences', {
-  indexerId: text('indexer_id')
-    .primaryKey()
-    .references(() => indexers.id, { onDelete: 'cascade' }),
-  // Lower is searched first when a request is fulfilled.
-  priority: integer('priority').notNull().default(1),
-  // A JSON array of `video`, `music` and `book`.
-  mediaKindsJson: text('media_kinds_json').notNull().default('["video","music","book"]'),
-})
-
-/** One health probe or fulfilment search of an indexer, kept for about a week. */
+/** One health probe or fulfilment search of an indexer, kept for about a week and then purged. */
 export const indexerChecks = sqliteTable(
   'indexer_checks',
   {
@@ -516,14 +521,18 @@ export const indexerChecks = sqliteTable(
     indexerId: text('indexer_id')
       .notNull()
       .references(() => indexers.id, { onDelete: 'cascade' }),
-    kind: text('kind', { enum: ['probe', 'search'] }).notNull(),
+    kind: text('kind', { enum: INDEXER_CHECK_KINDS }).notNull(),
     checkedAt: integer('checked_at').notNull(),
-    ok: integer('ok', { mode: 'boolean' }).notNull(),
+    isOk: integer('is_ok', { mode: 'boolean' }).notNull(),
     latencyMs: integer('latency_ms').notNull(),
     resultCount: integer('result_count'),
     message: text('message'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
+    check('indexer_checks_kind_check', oneOf(table.kind, INDEXER_CHECK_KINDS)),
     // Serves the health history and the weekly stats of one indexer.
     index('indexer_checks_indexer_checked_idx').on(table.indexerId, table.checkedAt),
     // Serves pruning old checks.
@@ -889,67 +898,38 @@ export const musicCollectionTracks = sqliteTable(
 
 /**
  * Whether a music source's account can fetch a song in full: a cache of the service's answer,
- * checked again after a few hours, shared by every member.
+ * checked again after a few hours, shared by every member. Removing a source purges its rows.
  */
-export const musicTrackAvailability = sqliteTable(
-  'music_track_availability',
+export const musicSourceAvailability = sqliteTable(
+  'music_source_availability',
   {
+    id: text('id').primaryKey(),
     musicSourceId: text('music_source_id')
       .notNull()
       .references(() => musicSources.id, { onDelete: 'cascade' }),
     trackId: text('track_id')
       .notNull()
       .references(() => musicTracks.id, { onDelete: 'cascade' }),
-    status: text('status', { enum: ['available', 'unavailable', 'unknown'] }).notNull(),
-    reason: text('reason', {
-      enum: [
-        'membership_required',
-        'purchase_required',
-        'trial_only',
-        'region_restricted',
-        'removed_or_unlicensed',
-        'authentication_required',
-        'risk_control',
-        'rate_limited',
-        'provider_unavailable',
-        'provider_error',
-        'malformed_response',
-      ],
-    }),
+    status: text('status', { enum: MUSIC_DOWNLOAD_STATUSES }).notNull(),
+    reason: text('reason', { enum: MUSIC_AVAILABILITY_REASONS }),
     providerCode: text('provider_code'),
     providerDetailsJson: text('provider_details_json').notNull().default('{}'),
-    checkedAt: text('checked_at'),
-    updatedAt: text('updated_at').notNull(),
+    checkedAt: integer('checked_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
   },
   (table) => [
+    check('music_source_availability_status_check', oneOf(table.status, MUSIC_DOWNLOAD_STATUSES)),
+    check(
+      'music_source_availability_reason_check',
+      sql`${table.reason} IS NULL OR ${oneOf(table.reason, MUSIC_AVAILABILITY_REASONS)}`,
+    ),
     // Serves a song's answer for a source, and the upsert of a check.
-    uniqueIndex('music_track_availability_source_track_idx').on(table.musicSourceId, table.trackId),
+    uniqueIndex('music_source_availability_source_track_idx').on(table.musicSourceId, table.trackId),
+    // Serves the track_id foreign key.
+    index('music_source_availability_track_idx').on(table.trackId),
   ],
-)
-
-export const musicDownloadKeys = sqliteTable(
-  'music_download_keys',
-  {
-    id: text('id').primaryKey(),
-    keyHash: text('key_hash').notNull(),
-    userId: text('user_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
-    /** The source whose account fetches the song; null only on keys that expired before sources existed. */
-    musicSourceId: text('music_source_id').references(() => musicSources.id, { onDelete: 'cascade' }),
-    trackId: text('track_id')
-      .notNull()
-      .references(() => musicTracks.id, { onDelete: 'cascade' }),
-    downloaderId: text('downloader_id')
-      .notNull()
-      .references(() => downloaders.id, { onDelete: 'cascade' }),
-    quality: text('quality', { enum: ['standard', 'exhigh', 'lossless', 'hires'] }).notNull(),
-    resourceEncrypted: text('resource_encrypted'),
-    expiresAt: text('expires_at').notNull(),
-    revokedAt: text('revoked_at'),
-    createdAt: text('created_at').notNull(),
-  },
-  (table) => [uniqueIndex('music_download_keys_key_hash_idx').on(table.keyHash)],
 )
 
 export const storages = sqliteTable(
@@ -1351,8 +1331,6 @@ export type NewDownloadUploadRow = typeof downloadUploads.$inferInsert
 export type Downloader = typeof downloaders.$inferSelect
 export type DownloaderNode = typeof downloaderNodes.$inferSelect
 export type NewDownloader = typeof downloaders.$inferInsert
-export type TorrentSnapshot = typeof torrentSnapshots.$inferSelect
-export type NewTorrentSnapshot = typeof torrentSnapshots.$inferInsert
 export type Indexer = typeof indexers.$inferSelect
 export type IndexerCheckRow = typeof indexerChecks.$inferSelect
 export type NewIndexer = typeof indexers.$inferInsert
@@ -1364,7 +1342,6 @@ export type MusicCollection = typeof musicCollections.$inferSelect
 export type MusicTrackRow = typeof musicTracks.$inferSelect
 export type MusicReleaseRow = typeof musicReleases.$inferSelect
 export type MusicReleaseTrackRow = typeof musicReleaseTracks.$inferSelect
-export type MusicDownloadKey = typeof musicDownloadKeys.$inferSelect
 export type MediaFileRow = typeof mediaFiles.$inferSelect
 
 // Notification channels: an administrator's (user_id null, routed by the event matrix) or a

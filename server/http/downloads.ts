@@ -27,6 +27,7 @@ import { MusicDownloadError } from '@server/usecases/music-downloads'
 import type { DownloadRecord } from '@server/usecases/ports'
 import { RequestForbiddenError, RequestSeasonMismatchError, RequestStateConflictError } from '@server/usecases/requests'
 import { listTitleSummaries, summaryValue } from '@server/usecases/title-summaries'
+import { DOWNLOAD_STATUSES } from '@shared/downloads'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -47,24 +48,7 @@ const createSchema = z
   })
   .strict()
 const listSchema = z.object({
-  status: z
-    .enum([
-      'queued',
-      'resolving',
-      'waitingSource',
-      'submitting',
-      'submissionUnknown',
-      'submitted',
-      'running',
-      'pausing',
-      'paused',
-      'resuming',
-      'canceling',
-      'completed',
-      'failed',
-      'canceled',
-    ])
-    .optional(),
+  status: z.enum(DOWNLOAD_STATUSES).optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   include: z.literal('media').optional(),
@@ -271,7 +255,7 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     monitoringSupported: false,
     submissionRecoverySupported,
     pollingRequired:
-      ['queued', 'resolving', 'waitingSource', 'submitting', 'pausing', 'resuming'].includes(item.status) ||
+      ['queued', 'submitting', 'pausing', 'resuming'].includes(item.status) ||
       (item.status === 'submissionUnknown' && submissionRecoverySupported),
     sourceType: item.spec.sourceType,
     name: item.spec.title ?? item.resourceKey,
@@ -281,8 +265,6 @@ async function representation(c: Context<AppEnv>, item: DownloadRecord) {
     status: item.status,
     ...(item.status === 'queued' && item.queueReason ? { queueReason: item.queueReason } : {}),
     stage: item.stage,
-    externalTaskId: item.externalTaskId,
-    downstreamStatus: item.downstreamStatus,
     progress: {
       downloadedBytes: item.downloadedBytes,
       storageUploadedBytes: item.storageUploadedBytes,

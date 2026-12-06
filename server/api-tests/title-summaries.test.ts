@@ -190,7 +190,7 @@ it('keeps a stale title after concurrent refresh attempts and backs off after a 
 
 it('keeps Downloads and Home recent titles available when the TMDB source is unavailable', async () => {
   const { userId, cookie } = await member()
-  const now = new Date().toISOString()
+  const now = Date.now()
   await addTmdbSource({ description: 'Unavailable TMDB', credentials: {}, options: { connection: 'direct' } })
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO storages (id, name, kind, endpoint, bucket, credentials_encrypted, is_enabled, created_at, updated_at)

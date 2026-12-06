@@ -1,5 +1,5 @@
-import { knabenIndexerGateway } from '@server/adapters/gateways/knaben'
-import { prowlarrIndexerGateway } from '@server/adapters/gateways/prowlarr'
+import { knabenIndexerGateway } from '@server/modules/acquisition/gateways/knaben'
+import { prowlarrIndexerGateway } from '@server/modules/acquisition/gateways/prowlarr'
 import { DEFAULT_KNABEN_ENDPOINT } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'

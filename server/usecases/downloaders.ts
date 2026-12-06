@@ -119,15 +119,10 @@ export async function submitDownload(
     throw new DownloadSubmissionRejectedError(`${downloader.kind} does not support ${source} downloads.`)
   }
 
-  const submission = idempotencyKey
-    ? await gateway.submit(downloader.config, resolvedInput, idempotencyKey)
-    : await gateway.submit(downloader.config, resolvedInput)
+  if (idempotencyKey) await gateway.submit(downloader.config, resolvedInput, idempotencyKey)
+  else await gateway.submit(downloader.config, resolvedInput)
 
-  return {
-    downloaderId: downloader.id,
-    status: 'submitted',
-    externalTaskId: submission.externalTaskId,
-  }
+  return { downloaderId: downloader.id, status: 'submitted' }
 }
 
 export async function resolveDownloadSource(

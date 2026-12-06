@@ -14,8 +14,6 @@ import { readEpisode } from './media-file'
 /** Statuses of a download that is still bringing its title: not finished, failed or being canceled. */
 export const IN_FLIGHT_DOWNLOAD_STATUSES: readonly DownloadTaskStatus[] = [
   'queued',
-  'resolving',
-  'waitingSource',
   'submitting',
   'submissionUnknown',
   'submitted',

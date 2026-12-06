@@ -1,3 +1,4 @@
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
 import {
   DownloadNotTerminalError,
@@ -6,6 +7,7 @@ import {
   ResourceNotFoundError,
   StaleWriteError,
 } from '@server/kernel/errors'
+import { newDownloadRecord } from '@server/modules/acquisition'
 import { hashSecret } from '@server/modules/identity'
 import { resolveTorrentResourceRef } from '@server/security/download-resource-ref'
 import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
@@ -62,7 +64,6 @@ export async function createDownload(
     : await deps.storagesRepo?.getDefault()
   if (!storage) throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
   const targetStorageId = storage.id
-  const now = new Date().toISOString()
   const release = input.resourceRef.startsWith('torrent-ref:')
     ? await resolveTorrentResourceRef(env.downloadResourceRefSecret, userId, input.resourceRef)
     : null
@@ -88,8 +89,7 @@ export async function createDownload(
   if (!deps.downloaderGateways[downloader.kind].supportedSourceTypes.includes(spec.sourceType)) {
     throw new ResourceConflictError('The selected downloader does not support this resource.')
   }
-  const record: DownloadRecord = {
-    id: crypto.randomUUID(),
+  const record = newDownloadRecord({
     userId,
     idempotencyKey,
     requestHash,
@@ -100,30 +100,8 @@ export async function createDownload(
     storageId: targetStorageId,
     infoHash: null,
     spec,
-    status: 'submitting',
-    stage: null,
-    externalTaskId: null,
-    downstreamStatus: null,
-    downstreamRevision: null,
-    downloadedBytes: 0,
-    storageUploadedBytes: 0,
-    totalBytes: null,
-    downloadBps: 0,
-    storageUploadBps: 0,
-    resultObjectId: null,
-    resultName: null,
-    resultTargetFolder: null,
-    error: null,
-    suspensionCreatedAt: null,
-    cancellationCreatedAt: null,
-    legacyDownloadRecordId: null,
-    downloaderNodeId: null,
-    queueReason: null,
-    autoRouted: false,
-    createdAt: now,
-    updatedAt: now,
-    completedAt: null,
-  }
+    isAutoRouted: false,
+  })
   if (!(await deps.downloadsRepo.create(record))) {
     const raced = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
     if (!raced || raced.requestHash !== requestHash) throw new IdempotencyConflictError()
@@ -163,39 +141,16 @@ export async function retryDownload(
   if (current.storageId && !(await deps.storagesRepo?.getEnabled(current.storageId))) {
     throw new ResourceConflictError(AGENT_STORAGE_REQUIRED)
   }
-  const now = new Date().toISOString()
-  const retryId = crypto.randomUUID()
-  const record: DownloadRecord = {
+  const retryId = generateUuidV7()
+  const record = newDownloadRecord({
     ...current,
     id: retryId,
     downloaderId,
     idempotencyKey: `${current.idempotencyKey}:retry:${retryId}`,
     infoHash: null,
-    status: 'submitting',
-    stage: null,
-    externalTaskId: null,
-    downstreamStatus: null,
-    downstreamRevision: null,
-    downloadedBytes: 0,
-    storageUploadedBytes: 0,
-    totalBytes: null,
-    downloadBps: 0,
-    storageUploadBps: 0,
-    resultObjectId: null,
-    resultName: null,
-    resultTargetFolder: null,
-    error: null,
-    suspensionCreatedAt: null,
-    cancellationCreatedAt: null,
-    legacyDownloadRecordId: null,
-    downloaderNodeId: null,
-    queueReason: null,
     // Named by the retry, it stays there; otherwise it is routed as the first attempt was.
-    autoRouted: input.downloaderId ? false : current.autoRouted,
-    createdAt: now,
-    updatedAt: now,
-    completedAt: null,
-  }
+    isAutoRouted: input.downloaderId ? false : current.isAutoRouted,
+  })
   if (!(await deps.downloadsRepo.create(record))) throw new StaleWriteError()
   await deps.requestsRepo.moveDownload(current.id, record.id, Date.now())
   await deps.downloadsRepo.delete(userId, current.id, current.updatedAt)
@@ -242,11 +197,7 @@ export async function processDownloadReconciliation(
 ): Promise<number | null> {
   const current = await deps.downloadsRepo.get(message.userId, message.downloadId)
   if (!current || isTerminal(current.status)) return null
-  if (
-    !current.externalTaskId &&
-    current.resourceKind === 'release' &&
-    ['submitting', 'submissionUnknown'].includes(current.status)
-  ) {
+  if (current.resourceKind === 'release' && ['submitting', 'submissionUnknown'].includes(current.status)) {
     await recoverDownloadSubmission(deps, env, current)
   }
   return null
@@ -279,8 +230,7 @@ async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadR
   if (!(await deps.leases.acquire(laneKey, owner, now, now + 30_000))) return record
   try {
     const current = await deps.downloadsRepo.get(record.userId, record.id)
-    if (!current || current.externalTaskId || !['submitting', 'submissionUnknown'].includes(current.status))
-      return current ?? record
+    if (!current || !['submitting', 'submissionUnknown'].includes(current.status)) return current ?? record
     try {
       return await startDownloadTask(deps, env, current)
     } catch (error) {

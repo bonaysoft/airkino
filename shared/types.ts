@@ -1,3 +1,4 @@
+import type { DownloadStatus } from './downloads'
 export type MediaKind = 'movie' | 'tv'
 export type LibraryKind = MediaKind | 'music' | 'book'
 
@@ -940,19 +941,22 @@ export type MusicReleaseKind =
   | 'broadcast'
   | 'other'
   | 'unknown'
-export type MusicDownloadStatus = 'available' | 'unavailable' | 'unknown'
-export type MusicAvailabilityReason =
-  | 'membership_required'
-  | 'purchase_required'
-  | 'trial_only'
-  | 'region_restricted'
-  | 'removed_or_unlicensed'
-  | 'authentication_required'
-  | 'risk_control'
-  | 'rate_limited'
-  | 'provider_unavailable'
-  | 'provider_error'
-  | 'malformed_response'
+export const MUSIC_DOWNLOAD_STATUSES = ['available', 'unavailable', 'unknown'] as const
+export type MusicDownloadStatus = (typeof MUSIC_DOWNLOAD_STATUSES)[number]
+export const MUSIC_AVAILABILITY_REASONS = [
+  'membership_required',
+  'purchase_required',
+  'trial_only',
+  'region_restricted',
+  'removed_or_unlicensed',
+  'authentication_required',
+  'risk_control',
+  'rate_limited',
+  'provider_unavailable',
+  'provider_error',
+  'malformed_response',
+] as const
+export type MusicAvailabilityReason = (typeof MUSIC_AVAILABILITY_REASONS)[number]
 /** A member's request for a playlist song's MusicBrainz recording, and where it stands. */
 export interface MusicTrackRequest {
   id: string
@@ -1302,6 +1306,9 @@ export interface TorrentFull extends Torrent {
 
 export const INDEXER_KINDS = ['prowlarr', 'knaben', 'jackett', 'torznab', 'yts', 'torrentscsv', 'subsplease'] as const
 export type IndexerKind = (typeof INDEXER_KINDS)[number]
+/** A check of an indexer: a health probe, or a search fulfilment ran. */
+export const INDEXER_CHECK_KINDS = ['probe', 'search'] as const
+export type IndexerCheckKind = (typeof INDEXER_CHECK_KINDS)[number]
 export const DEFAULT_KNABEN_ENDPOINT = 'https://api.knaben.org/v1'
 
 /** What an indexer is searched for when a request is fulfilled. */
@@ -1863,21 +1870,7 @@ export interface DownloaderInput {
   enabled: boolean
 }
 
-export type DownloadTaskStatus =
-  | 'queued'
-  | 'resolving'
-  | 'waitingSource'
-  | 'submitting'
-  | 'submissionUnknown'
-  | 'submitted'
-  | 'running'
-  | 'pausing'
-  | 'paused'
-  | 'resuming'
-  | 'canceling'
-  | 'completed'
-  | 'failed'
-  | 'canceled'
+export type DownloadTaskStatus = DownloadStatus
 
 export interface DownloadTaskSummary {
   id: string
@@ -1899,7 +1892,6 @@ export interface DownloadTaskSummary {
   storageUploadBps: number
   errorMessage: string | null
   outputObjectId?: string | null
-  downstreamRevision?: string | null
 }
 
 export interface DownloadTaskPage {
@@ -1952,7 +1944,6 @@ export interface CreateDownloadResult {
   downloaderId: string
   status: 'queued' | 'submitted'
   downloadRecordId?: string
-  externalTaskId?: string | null
 }
 
 /** How the calendar groups a library title: films, live-action series, or animated series. */

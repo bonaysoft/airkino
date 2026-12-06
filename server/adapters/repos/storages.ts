@@ -1,9 +1,9 @@
 import type { createDb } from '@server/db/client'
+import { createFailureStreaks } from '@server/db/failure-streaks'
 import { type StorageRow, storages } from '@server/db/schema'
 import type { StorageOptions, StorageRecord, StoragesRepo } from '@server/usecases/ports'
 import { and, asc, count, eq, exists, isNull, lt, ne, or } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
-import { createFailureStreaks } from './failure-streaks'
 
 type Db = ReturnType<typeof createDb>
 

@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { problem } from '@server/kernel/http'
 import { issueTorrentResourceRef } from '@server/security/download-resource-ref'
@@ -71,7 +72,7 @@ export function registerTorrentRoutes(routes: Hono<AppEnv>) {
         return problem(c, 422, 'validation-error', 'The media association and requested target must be compatible')
       const snapshot = await c
         .get('deps')
-        .torrentSnapshotsRepo.get(c.get('principal').userId, c.req.valid('param').id, new Date().toISOString())
+        .releaseSearchesRepo.findRelease(c.get('principal').userId, c.req.valid('param').id, Date.now())
       if (!snapshot) return c.json({ code: 'TORRENT_NOT_FOUND', error: 'Torrent not found.' }, 404)
       c.header('Cache-Control', 'private, no-store')
       return c.json(
@@ -79,7 +80,7 @@ export function registerTorrentRoutes(routes: Hono<AppEnv>) {
           c.env.downloadResourceRefSecret,
           c.get('principal').userId,
           association.mediaKey ?? '',
-          snapshot.item,
+          { ...snapshot.item, downloadTarget: null },
           association.target,
           'compact',
           {
@@ -97,9 +98,7 @@ async function torrents(c: Context<AppEnv>, input: z.infer<typeof torrentQuerySc
   const userId = c.get('principal').userId
   const now = new Date()
   const querySignature = JSON.stringify({ q: input.q, target: input.target })
-  const snapshot = snapshotId
-    ? await c.get('deps').torrentSnapshotsRepo.getQuery(userId, snapshotId, now.toISOString())
-    : null
+  const snapshot = snapshotId ? await c.get('deps').releaseSearchesRepo.get(userId, snapshotId, now.getTime()) : null
   if (snapshotId && !snapshot) throw new ResourceNotFoundError('Torrent query snapshot not found or expired')
   if (snapshot && snapshot.querySignature !== querySignature)
     throw new ResourceConflictError('The snapshot belongs to a different query')
@@ -109,7 +108,9 @@ async function torrents(c: Context<AppEnv>, input: z.infer<typeof torrentQuerySc
     audiobook: { searchType: 'audiosearch' as const, categories: [3030] },
   }
   const search = input.target ? targets[input.target] : { searchType: 'search' as const, categories: undefined }
-  let results = snapshot?.items ?? (await searchIndexers(c.get('deps'), { query: input.q, ...search }))
+  let results =
+    snapshot?.releases.map((release) => release.item) ??
+    (await searchIndexers(c.get('deps'), { query: input.q, ...search }))
   if (!snapshot && input.target && results.length === 0) {
     results = await searchIndexers(c.get('deps'), { query: input.q, searchType: search.searchType })
   }
@@ -129,21 +130,16 @@ async function torrents(c: Context<AppEnv>, input: z.infer<typeof torrentQuerySc
       }),
     ),
   )
-  const createdAt = now.toISOString()
+  const id = snapshot?.id ?? generateUuidV7(now.getTime())
   if (!snapshot)
-    await c.get('deps').torrentSnapshotsRepo.saveMany(
-      candidates.map((candidate, index) => ({
-        id: candidate.id,
-        userId: principal.userId,
-        mediaKey: '',
-        item: { ...downloadable[index], downloadTarget: null },
-        createdAt,
-        expiresAt,
-      })),
-    )
-  const id = snapshot?.id ?? crypto.randomUUID()
-  if (!snapshot)
-    await c.get('deps').torrentSnapshotsRepo.saveQuery({ id, userId, querySignature, items: downloadable, expiresAt })
+    await c.get('deps').releaseSearchesRepo.save({
+      id,
+      userId,
+      querySignature,
+      releases: candidates.map((candidate, index) => ({ id: candidate.id, item: downloadable[index] })),
+      expiresAt,
+      createdAt: now.toISOString(),
+    })
   return { items: candidates, snapshotId: id, expiresAt }
 }
 

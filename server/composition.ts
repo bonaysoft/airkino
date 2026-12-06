@@ -3,13 +3,9 @@ import { type JellyfinDeps, MemoryCache, TmdbClient } from '@tftt/airfin-core'
 import { version } from '../package.json'
 import { CLOUD_ORIGIN, createCloud, signInstanceProof } from './adapters/gateways/cloud'
 import { downloadSourceContentGateway } from './adapters/gateways/download-source-content'
-import { createDownloaderHubGateway } from './adapters/gateways/downloader-hub'
-import { downloaderGateways } from './adapters/gateways/downloaders'
-import { indexerGateways } from './adapters/gateways/indexers'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './adapters/gateways/jellyfin'
 import { createLiveHubGateway } from './adapters/gateways/live-hub'
 import { createCloudflareMailer } from './adapters/gateways/mailer'
-import { createNodeProofVerifier } from './adapters/gateways/node-proof'
 import { storageGateways } from './adapters/gateways/storages'
 import { createStoredFileAccessCache } from './adapters/gateways/stored-file-access-cache'
 import { storedFileProxy } from './adapters/gateways/stored-file-proxy'
@@ -27,22 +23,14 @@ import { createCalendarSchedulesRepo } from './adapters/repos/calendar-schedules
 import { createCollectionsRepo } from './adapters/repos/collections'
 import { createConnectorLoginAttemptsRepo } from './adapters/repos/connector-login-attempts'
 import { createConnectorsRepo } from './adapters/repos/connectors'
-import { createDownloadUploadsRepo } from './adapters/repos/download-uploads'
-import { createDownloadersRepo } from './adapters/repos/downloaders'
-import { createDownloadsRepo } from './adapters/repos/downloads'
 import { createFetchedSubtitlesRepo } from './adapters/repos/fetched-subtitles'
-import { createHostedUsageRepo } from './adapters/repos/hosted-usage'
 import { createImportItemsRepo, createImportListsRepo, createImportRefCache } from './adapters/repos/imports'
-import { createIndexerChecksRepo } from './adapters/repos/indexer-checks'
-import { createIndexersRepo } from './adapters/repos/indexers'
 import { createLibraryRepo } from './adapters/repos/library'
 import { createMediaFilesRepo } from './adapters/repos/media-files'
 import { createMediaSegmentsGateway } from './adapters/repos/media-segments'
 import { createMediaServerCatalog } from './adapters/repos/media-server-catalog'
 import { createMusicCollectionsRepo } from './adapters/repos/music-collections'
-import { createMusicDownloadKeysRepo } from './adapters/repos/music-download-keys'
 import { createMusicLibraryRepo } from './adapters/repos/music-library'
-import { createMusicSourcesRepo } from './adapters/repos/music-sources'
 import { createPlayStateRepo } from './adapters/repos/play-state'
 import { createPlaylistsRepo } from './adapters/repos/playlists'
 import { createReadingCardsRepo } from './adapters/repos/reading-cards'
@@ -51,12 +39,12 @@ import { createStoragesRepo } from './adapters/repos/storages'
 import { createSubscriptionsRepo } from './adapters/repos/subscriptions'
 import { createSubtitlesRepo } from './adapters/repos/subtitles'
 import { createTitleSummariesRepo } from './adapters/repos/title-summaries'
-import { createTorrentSnapshotsRepo } from './adapters/repos/torrents'
 import { createUnidentifiedFilesRepo } from './adapters/repos/unidentified-files'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import { validateConnectorCredentialsSecret } from './domain/connector-credentials'
 import type { Env, RawEnv } from './env'
+import { createAcquisition } from './modules/acquisition/wiring'
 import { createIdentity } from './modules/identity/wiring'
 import { resolveSourceTarget } from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
@@ -114,11 +102,13 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
+  const acquisition = createAcquisition(db, env.DOWNLOADER_HUB)
   return {
     ...platform,
     jobsRepo: withLiveJobs(platform.jobsRepo, live),
     ...createIdentity(db, config, mailer),
     ...createMetadata(db, platform, metadataTransport, { cacheListing: config.metadataListingCache !== false }),
+    ...acquisition,
     connectorLoginQueue: {
       async enqueue(input, delaySeconds) {
         await env.MEDIA_DOWNLOAD_DISPATCH.send(
@@ -128,7 +118,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       },
     },
     downloadSourceContent: downloadSourceContentGateway,
-    nodeProofVerifier: createNodeProofVerifier(),
     libraryRepo: createLibraryRepo(db),
     readingCardsRepo: createReadingCardsRepo(db),
     titleSummariesRepo: createTitleSummariesRepo(db),
@@ -136,12 +125,9 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
     calendarSchedulesRepo: createCalendarSchedulesRepo(db),
     connectorsRepo: createConnectorsRepo(db),
     connectorLoginAttemptsRepo: createConnectorLoginAttemptsRepo(db),
-    musicSourcesRepo: createMusicSourcesRepo(db),
     musicCollectionsRepo: createMusicCollectionsRepo(db),
-    musicDownloadKeysRepo: createMusicDownloadKeysRepo(db),
-    downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
+    downloadsRepo: withLiveDownloads(acquisition.downloadsRepo, live),
     requestsRepo: withLiveRequests(createRequestsRepo(db), live),
-    indexerChecksRepo: createIndexerChecksRepo(db),
     requestFulfilmentQueue: {
       async enqueue(input, delaySeconds) {
         const message: RequestFulfilmentMessage = { type: 'request_fulfilment', ...input, ...traceCarrier(trace) }
@@ -158,15 +144,13 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
         await env.MEDIA_DOWNLOAD_DISPATCH.send(message, delaySeconds ? { delaySeconds } : undefined)
       },
     },
-    downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
-    hostedUsageRepo: createHostedUsageRepo(db),
+    downloadersRepo: withLiveDownloaders(acquisition.downloadersRepo, live),
     licensing: {
       cloud: createCloud(cloudOrigin),
       instanceUrl: config.appOrigin,
       version,
     },
     storagesRepo: createStoragesRepo(db),
-    downloadUploadsRepo: createDownloadUploadsRepo(db),
     mediaFilesRepo: createMediaFilesRepo(db),
     musicLibraryRepo: createMusicLibraryRepo(db),
     bookLibraryRepo: createBookLibraryRepo(db),
@@ -189,12 +173,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: Deps['defer']
       cache: typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Cache }).default,
       sealer: secretSealer,
     }),
-    downloaderHub: env.DOWNLOADER_HUB ? createDownloaderHubGateway(env.DOWNLOADER_HUB) : undefined,
     streamBuffer: createStreamBuffer(env.STREAM_BUFFER),
-    indexersRepo: createIndexersRepo(db),
-    torrentSnapshotsRepo: createTorrentSnapshotsRepo(db),
-    downloaderGateways,
-    indexerGateways,
     subscriptionsRepo: createSubscriptionsRepo(db),
     libraryImporters: { douban: doubanLibraryImporter },
     importItemsRepo: createImportItemsRepo(db),

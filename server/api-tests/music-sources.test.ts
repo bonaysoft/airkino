@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
-import { createMusicSourcesRepo } from '@server/adapters/repos/music-sources'
 import { createDb } from '@server/db/client'
+import { createMusicSourcesRepo } from '@server/modules/acquisition/wiring'
 import { describe, expect, it } from 'vitest'
 
 const account = (externalAccountId: string, now: number) => ({

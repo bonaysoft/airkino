@@ -77,9 +77,9 @@ async function insertDownload(row: DownloadRow): Promise<string> {
       row.totalBytes ?? null,
       row.downloadBps ?? 0,
       row.error ?? null,
-      now,
-      now,
-      row.completedAt ?? null,
+      Date.parse(now),
+      Date.parse(now),
+      row.completedAt ? Date.parse(row.completedAt) : null,
     )
     .run()
   return id

@@ -59,7 +59,12 @@ const tasks = {
   'clean-expired-data': {
     area: 'system',
     canRunManually: false,
-    maintenance: ['purge-removed-members', 'expire-torrent-snapshots', 'purge-finished-jobs', 'purge-expired-leases'],
+    maintenance: [
+      'purge-removed-members',
+      'purge-expired-release-searches',
+      'purge-finished-jobs',
+      'purge-expired-leases',
+    ],
   },
   'maintain-download-queue': {
     area: 'system',

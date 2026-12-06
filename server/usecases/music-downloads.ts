@@ -1,23 +1,21 @@
-import { decryptConnectorPayload } from '@server/domain/connector-credentials'
+import { generateUuidV7 } from '@server/domain/uuidv7'
 import type { Env } from '@server/env'
-import { buildMusicFileTags, type MusicFileTags, parseMusicFileTags } from '@server/music-tags'
+import { newDownloadRecord } from '@server/modules/acquisition'
+import { buildMusicFileTags, type MusicFileTags } from '@server/music-tags'
+import { readMusicDownloadKey, signMusicDownloadKey } from '@server/security/music-download-address'
 import {
   buildMusicDownloadFilename,
   buildMusicDownloadSubdirectory,
   DEFAULT_MUSIC_DOWNLOAD_QUALITY,
   getAirkinoDownloadResourceDirectory,
 } from '@shared/download-metadata'
+import { isDownloadFinished } from '@shared/downloads'
 import type { MusicDownloadQuality } from '@shared/types'
 import { startDownloadTask } from './agent-dispatch'
 import type { Deps } from './deps'
 import { pickAutomaticDownloader, rerouteQueuedDownloads } from './download-routing'
 import { musicPlatformCanDownload } from './music-platforms'
-import {
-  type OpenMusicSource,
-  openMusicSourceById,
-  openPlatformMusicSource,
-  recordMusicSourceAnswer,
-} from './music-sources'
+import { type OpenMusicSource, openPlatformMusicSource, recordMusicSourceAnswer } from './music-sources'
 import {
   type DownloadRecord,
   MusicResourceUnavailableError,
@@ -26,7 +24,8 @@ import {
   type ResolvedMusicResource,
 } from './ports'
 
-const MUSIC_DOWNLOAD_KEY_TTL_MS = 24 * 60 * 60 * 1000
+/** How long a node may take to fetch a song it was sent; its download must also still run. */
+const MUSIC_DOWNLOAD_ADDRESS_TTL_MS = 24 * 60 * 60 * 1000
 export class MusicDownloadError extends Error {
   constructor(
     message: string,
@@ -77,7 +76,8 @@ export async function resolveLocalMusicDownload(deps: Deps, env: Env, userId: st
  * Starts downloading a music source's song for a request (ADR 0016): the song's best quality the
  * source serves is resolved first, so a song it cannot serve is refused here, then the download
  * goes to the first online downloader in the administrator's order and fetches the song from
- * Airkino with a one-day key. The same idempotency key returns the same download.
+ * Airkino at an address signed for a day and good only while the download runs. The same
+ * idempotency key returns the same download.
  */
 export async function startSourceSongDownload(
   deps: Deps,
@@ -98,70 +98,44 @@ export async function startSourceSongDownload(
   const downloader = await pickAutomaticDownloader(deps, env.settings.downloaderOrder)
   const storage = await deps.storagesRepo?.getDefault()
   if (!storage) throw new MusicDownloadError('An enabled storage is required for downloads.', 409)
-  const key = createAccessKey()
   const now = new Date()
-  await deps.musicDownloadKeysRepo.create({
-    id: crypto.randomUUID(),
-    keyHash: await hashAccessKey(key),
-    userId,
-    musicSourceId: source.source.id,
+  const id = generateUuidV7(now.getTime())
+  const key = await signMusicDownloadKey(env.downloadResourceRefSecret, {
+    downloadId: id,
     trackId: track.id,
-    downloaderId: downloader.id,
     quality: resource.quality,
-    resourceEncrypted: null,
-    expiresAt: new Date(now.getTime() + MUSIC_DOWNLOAD_KEY_TTL_MS).toISOString(),
-    revokedAt: null,
-    createdAt: now.toISOString(),
+    expiresAt: now.getTime() + MUSIC_DOWNLOAD_ADDRESS_TTL_MS,
   })
   const downloadUrl = new URL(`/api/music/tracks/${encodeURIComponent(track.id)}/content`, env.PUBLIC_APP_ORIGIN)
   downloadUrl.searchParams.set('key', key)
   const targetSubdirectory = buildMusicDownloadSubdirectory(track)
-  const record: DownloadRecord = {
-    id: crypto.randomUUID(),
-    userId,
-    idempotencyKey,
-    requestHash: idempotencyKey,
-    resourceRef: `music-track:${track.mediaKey}`,
-    resourceKind: 'music_track',
-    resourceKey: track.mediaKey,
-    downloaderId: downloader.id,
-    storageId: storage.id,
-    infoHash: null,
-    spec: {
-      sourceType: 'http',
-      uri: downloadUrl.toString(),
-      title: buildMusicDownloadFilename(track, resource.extension),
-      category: 'airkino:music',
-      targetSubdirectory,
-      targetFolder: [getAirkinoDownloadResourceDirectory('airkino:music'), targetSubdirectory]
-        .filter(Boolean)
-        .join('/'),
-      tags: emptyDownloadTags(),
+  const record = newDownloadRecord(
+    {
+      id,
+      userId,
+      idempotencyKey,
+      requestHash: idempotencyKey,
+      resourceRef: `music-track:${track.mediaKey}`,
+      resourceKind: 'music_track',
+      resourceKey: track.mediaKey,
+      downloaderId: downloader.id,
+      storageId: storage.id,
+      infoHash: null,
+      spec: {
+        sourceType: 'http',
+        uri: downloadUrl.toString(),
+        title: buildMusicDownloadFilename(track, resource.extension),
+        category: 'airkino:music',
+        targetSubdirectory,
+        targetFolder: [getAirkinoDownloadResourceDirectory('airkino:music'), targetSubdirectory]
+          .filter(Boolean)
+          .join('/'),
+        tags: [],
+      },
+      isAutoRouted: true,
     },
-    status: 'submitting',
-    stage: null,
-    externalTaskId: null,
-    downstreamStatus: null,
-    downstreamRevision: null,
-    downloadedBytes: 0,
-    storageUploadedBytes: 0,
-    totalBytes: null,
-    downloadBps: 0,
-    storageUploadBps: 0,
-    resultObjectId: null,
-    resultName: null,
-    resultTargetFolder: null,
-    error: null,
-    suspensionCreatedAt: null,
-    cancellationCreatedAt: null,
-    legacyDownloadRecordId: null,
-    downloaderNodeId: null,
-    queueReason: null,
-    autoRouted: true,
-    createdAt: now.toISOString(),
-    updatedAt: now.toISOString(),
-    completedAt: null,
-  }
+    now,
+  )
   if (!(await deps.downloadsRepo.create(record))) {
     const raced = await deps.downloadsRepo.findByIdempotency(userId, idempotencyKey)
     if (raced) return raced
@@ -179,33 +153,31 @@ export async function resolveMusicTrackDownload(
   trackId: string,
   key: string,
 ): Promise<{ resource: ResolvedMusicResource; filename: string; tags: MusicFileTags }> {
-  const access = await deps.musicDownloadKeysRepo.getByHash(await hashAccessKey(key))
-  if (!access || access.trackId !== trackId || access.revokedAt) {
+  const grant = await readMusicDownloadKey(env.downloadResourceRefSecret, trackId, key)
+  if (!grant) throw new MusicDownloadError('Music download key is invalid.', 401)
+  if (grant.expiresAt <= Date.now()) throw new MusicDownloadError('Music download key has expired.', 410)
+
+  const track = await deps.musicCollectionsRepo.getTrack(trackId)
+  if (!track) throw new MusicDownloadError('Music track was not found.', 404)
+  // The address serves its download only while it runs: a canceled or finished one fetches nothing.
+  const download = await deps.downloadsRepo.findById(grant.downloadId)
+  if (
+    download?.resourceKind !== 'music_track' ||
+    download.resourceKey !== track.mediaKey ||
+    isDownloadFinished(download.status) ||
+    download.cancellationCreatedAt
+  ) {
     throw new MusicDownloadError('Music download key is invalid.', 401)
   }
-  if (Date.parse(access.expiresAt) <= Date.now()) {
-    throw new MusicDownloadError('Music download key has expired.', 410)
-  }
-
-  const track = await deps.musicCollectionsRepo.getTrack(access.trackId)
-  if (!track) throw new MusicDownloadError('Music track was not found.', 404)
   if (!musicPlatformCanDownload(deps.musicPlatforms.get(track.provider))) {
     throw new MusicDownloadError('This music provider does not support direct downloads.', 400)
   }
 
-  if (access.resourceEncrypted) {
-    const stored = parseStoredMusicResource(
-      await decryptConnectorPayload(env.connectorCredentialsSecret, access.resourceEncrypted),
-      track,
-    )
-    return stored
-  }
-
-  const source = access.musicSourceId ? await openMusicSourceById(deps, env, access.musicSourceId) : null
+  const source = await openPlatformMusicSource(deps, env, track.provider)
   if (!source) throw new MusicSourceNotConfiguredError(track.provider)
 
   try {
-    const resource = await resolveTrackResource(source, track, access.quality)
+    const resource = await resolveTrackResource(source, track, grant.quality)
     await setTrackAvailability(deps, source, track.id, availableResult())
     return {
       resource,
@@ -273,48 +245,6 @@ function delay(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms))
 }
 
-function emptyDownloadTags(): string[] {
-  return []
-}
-
-function parseResolvedMusicResource(value: unknown): ResolvedMusicResource {
-  if (typeof value !== 'object' || value === null) throw new Error('Stored music resource is invalid.')
-  const resource = value as Record<string, unknown>
-  if (
-    typeof resource.url !== 'string' ||
-    typeof resource.headers !== 'object' ||
-    resource.headers === null ||
-    !['standard', 'exhigh', 'lossless', 'hires'].includes(String(resource.quality)) ||
-    typeof resource.extension !== 'string'
-  ) {
-    throw new Error('Stored music resource is invalid.')
-  }
-  return value as ResolvedMusicResource
-}
-
-function parseStoredMusicResource(
-  value: unknown,
-  track: MusicTrackRecord,
-): { resource: ResolvedMusicResource; filename: string; tags: MusicFileTags } {
-  if (typeof value === 'object' && value !== null && 'resource' in value && 'filename' in value) {
-    const stored = value as { resource: unknown; filename: unknown; tags?: unknown }
-    if (typeof stored.filename !== 'string' || !stored.filename) throw new Error('Stored music filename is invalid.')
-    const currentTags = buildMusicFileTags(track)
-    const storedTags = stored.tags === undefined ? currentTags : parseMusicFileTags(stored.tags)
-    return {
-      resource: parseResolvedMusicResource(stored.resource),
-      filename: stored.filename,
-      tags: { ...storedTags, coverUrl: storedTags.coverUrl ?? currentTags.coverUrl },
-    }
-  }
-  const resource = parseResolvedMusicResource(value)
-  return {
-    resource,
-    filename: buildMusicDownloadFilename(track, resource.extension),
-    tags: buildMusicFileTags(track),
-  }
-}
-
 function qualityFallbacks(preferred: MusicDownloadQuality): MusicDownloadQuality[] {
   if (preferred === 'hires') return ['hires', 'lossless', 'exhigh', 'standard']
   if (preferred === 'lossless') return ['lossless', 'exhigh', 'standard']
@@ -325,16 +255,4 @@ function qualityFallbacks(preferred: MusicDownloadQuality): MusicDownloadQuality
 function toResolutionError(error: unknown): MusicDownloadError {
   const message = error instanceof Error ? error.message : 'Music resource resolution failed.'
   return new MusicDownloadError(message, error instanceof MusicResourceUnavailableError ? 409 : 502)
-}
-
-function createAccessKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  let binary = ''
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-}
-
-async function hashAccessKey(value: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))
-  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
