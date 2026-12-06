@@ -27,6 +27,8 @@ type TaskDefinition<Step extends string> = {
   frequent?: readonly Step[]
   maintenance?: readonly Step[]
   maintenanceRunKey?: string
+  /** What "Run now" runs, when it is not the maintenance steps (or, without them, the frequent ones). */
+  manual?: readonly Step[]
 }
 
 const tasks = {
@@ -55,6 +57,8 @@ const tasks = {
     maintenance: ['recover-subscription-checks', 'sync-connectors'],
     // The six-hourly sync runs even while a frequent pass is busy or waits out AirMeta.
     maintenanceRunKey: 'check-subscriptions:sync',
+    // Run now does both passes: take over left checks, sync the accounts, then check what is due.
+    manual: ['recover-subscription-checks', 'sync-connectors', 'check-subscriptions'],
   },
   'deliver-notifications': {
     area: 'system',
@@ -276,7 +280,7 @@ export function backgroundTaskHandler(
   return async (job) => {
     const { taskId, mode } = (job as BackgroundTaskJob).payload
     const task = definitions.get(taskId)
-    const steps = mode === 'manual' ? (task?.maintenance ?? task?.frequent) : task?.[mode]
+    const steps = mode === 'manual' ? (task?.manual ?? task?.maintenance ?? task?.frequent) : task?.[mode]
     // The task was removed after this run was queued.
     if (!steps) return { status: 'failed', error: 'execution' }
     return executeTask(execute, cooldown, taskId, job.id, steps, mode, trace ?? continueTrace({}))

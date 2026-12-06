@@ -145,3 +145,53 @@ it('reports the deferred run and resumes maintenance on a frequent pass [spec: a
     failure: null,
   })
 })
+
+it('checks every due follow and list when an administrator runs the subscription check [spec: admin/background-tasks]', async () => {
+  const send = vi
+    .fn<(message: JobMessage) => Promise<QueueSendResponse>>()
+    .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })
+  const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
+  // No upstream answers: the follow's check is recorded as failed, which still shows it was checked.
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  const admin = await signIn('admin')
+  const userId = crypto.randomUUID()
+  const now = Date.now()
+  const follow = crypto.randomUUID()
+  const list = crypto.randomUUID()
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users (id, name, role, disabled, created_at, updated_at) VALUES (?, 'member', 'user', 0, ?, ?)`,
+    ).bind(userId, now, now),
+    env.DB.prepare(
+      `INSERT INTO subscriptions (id, user_id, source, source_key, action, next_check_at, created_at, updated_at)
+       VALUES (?, ?, 'artist', 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711', 'notify', ?, ?, ?)`,
+    ).bind(follow, userId, now - 60_000, now, now),
+    env.DB.prepare(
+      `INSERT INTO subscriptions (id, user_id, source, source_key, action, title, frequency, next_check_at, created_at, updated_at)
+       VALUES (?, ?, 'list', 'douban:doulist:1', 'mark', 'Films', 'daily', ?, ?, ?)`,
+    ).bind(list, userId, now - 60_000, now, now),
+  ])
+
+  const accepted = await app.fetch(
+    new Request('https://airkino.test/api/background-tasks/check-subscriptions/runs', {
+      method: 'POST',
+      headers: { cookie: admin },
+    }),
+    testEnv,
+  )
+  expect(accepted.status).toBe(202)
+  const [run] = send.mock.calls[0]
+  const batch = { messages: [{ body: run, ack: vi.fn() }] } as unknown as Parameters<typeof worker.queue>[0]
+  await worker.queue(batch, testEnv)
+
+  const checked = await env.DB.prepare('SELECT checked_at, last_error FROM subscriptions WHERE id = ?')
+    .bind(follow)
+    .first<{ checked_at: number | null; last_error: string | null }>()
+  expect(checked?.last_error).toBeTruthy()
+  const listCheck = await env.DB.prepare("SELECT status FROM jobs WHERE kind = 'subscription_check' AND dedupe_key = ?")
+    .bind(list)
+    .first<{ status: string }>()
+  expect(listCheck).not.toBeNull()
+  vi.restoreAllMocks()
+})
