@@ -29,12 +29,6 @@ Feature: Indexing
     Then the preview shows the release the changed rules would choose, without saving first
     And saving keeps the rules
 
-  @indexing/never-get-list @web
-  Scenario: The administrator keeps a list of titles that are never fetched
-    Given the Rules tab
-    When the administrator adds a title to Never get and removes another
-    Then the list shows the change
-
   @indexing/knaben-form @web
   Scenario: Adding a public indexer offers its default address
     Given an instance with no indexers

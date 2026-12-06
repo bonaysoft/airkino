@@ -291,19 +291,15 @@ afterEach(() => {
 })
 
 describe('books', () => {
-  it('switches between the ebook and the audiobook on the book page, each with its own place [spec: books/two-formats]', async () => {
+  it('reads the ebook and listens to the audiobook from the book page, each with its own place [spec: books/two-formats]', async () => {
     serveBook()
     renderApp(path, { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: 'The Three-Body Problem' })
-    const formats = screen.getByRole('group', { name: 'Format' })
-    expect(within(formats).getByRole('button', { name: 'Ebook' })).toHaveAttribute('aria-pressed', 'true')
-    expect(await screen.findByText('Read 42% · Chapter 17')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Continue reading' })).toBeInTheDocument()
-    expect(screen.getByText(/2008 · Science fiction · EPUB · 2\.1 MB/)).toBeInTheDocument()
-
-    fireEvent.click(within(formats).getByRole('button', { name: 'Audiobook' }))
-    expect(await screen.findByText('Listened 75% · Three Body')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Continue reading' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue listening' })).toBeInTheDocument()
+    expect(screen.getByText('EPUB · 2.1 MB')).toBeInTheDocument()
+    expect(screen.getByText('Read 42%')).toBeInTheDocument()
+    expect(screen.getByText('Listened 75%')).toBeInTheDocument()
     const chapters = screen.getByRole('region', { name: 'Chapters' })
     expect(
       within(chapters)
@@ -365,7 +361,7 @@ describe('books', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/authors/OL7044246A'))
   })
 
-  it("shows an author's photo, biography and their held books before their other works [spec: books/author-page]", async () => {
+  it("shows an author's photo, biography and works, narrows them to the held or missing ones, and requests the missing ones [spec: books/author-page]", async () => {
     const work = (id: string, title: string) => ({
       mediaKey: `openlibrary:work:${id}`,
       title,
@@ -379,6 +375,8 @@ describe('books', () => {
       aliases: [],
     })
     const heldAsked: Array<string | null> = []
+    const requested: unknown[] = []
+    const followed: unknown[] = []
     server.use(
       http.get('/api/catalog/book-authors/:id', () =>
         HttpResponse.json({
@@ -404,7 +402,16 @@ describe('books', () => {
       ),
       http.get('/api/book-library/books', ({ request }) => {
         heldAsked.push(new URL(request.url).searchParams.get('author'))
-        return HttpResponse.json({ items: [heldBook([])] })
+        return HttpResponse.json({ items: [heldBook([])], requests: [], follow: null })
+      }),
+      http.post('/api/requests', async ({ request }) => {
+        requested.push(await request.json())
+        return HttpResponse.json({ id: 'r1', status: 'approved' }, { status: 201 })
+      }),
+      http.put('/api/subscriptions/:key', async ({ request }) => {
+        const body = (await request.json()) as Partial<Subscription>
+        followed.push(body)
+        return HttpResponse.json(authorFollow('openlibrary:author:OL7044246A', '刘慈欣', body))
       }),
     )
     const { router } = renderApp('/books/authors/douban-4561353', { role: 'user' })
@@ -417,18 +424,32 @@ describe('books', () => {
       'href',
       'https://en.wikipedia.org/wiki/Liu_Cixin',
     )
-    const held = await screen.findByRole('region', { name: 'In the library · 1' })
-    expect(within(held).getByRole('link', { name: /Three-Body/ })).toBeInTheDocument()
-    const others = await screen.findByRole('region', { name: 'More books' })
+    const works = await screen.findByRole('region', { name: 'Books' })
+    // Each work says whether the library holds it; the held ones come first.
+    await waitFor(() =>
+      expect(
+        within(works)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual(['The Three-Body ProblemIn library · 2008', 'Ball Lightning2008']),
+    )
+    expect(heldAsked).toContain('OL7044246A')
+    fireEvent.click(within(works).getByRole('button', { name: /^Missing/ }))
     expect(
-      within(others)
+      within(works)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Ball LightningLiu Cixin2008'])
-    expect(heldAsked).toContain('OL7044246A')
+    ).toEqual(['Ball Lightning2008'])
+
+    // The missing works are requested together, which follows the author too.
+    fireEvent.click(screen.getByRole('button', { name: 'Request' }))
+    const dialog = await screen.findByRole('dialog', { name: '刘慈欣' })
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Request 1 book' }))
+    await waitFor(() => expect(requested).toEqual([{ mediaKey: 'openlibrary:work:OL2W' }]))
+    await waitFor(() => expect(followed).toEqual([{ mode: 'auto', bookFormats: 'both' }]))
   })
 
-  it('follows an author from their page, told of new books by default or requesting them in the formats picked [spec: books/followed-authors, follows/choice]', async () => {
+  it('follows an author from their page, told of new books by default or requesting them [spec: books/followed-authors, follows/choice]', async () => {
     const asked: Array<Record<string, unknown>> = []
     let follow: Subscription | null = null
     server.use(
@@ -470,29 +491,24 @@ describe('books', () => {
     renderApp('/books/authors/OL31353A', { role: 'user' })
     const button = await screen.findByRole('button', { name: 'Follow' })
     await waitFor(() => expect(button).toBeEnabled())
-    // The author's page offers nothing else to do with the author.
-    expect(screen.queryByRole('button', { name: /Request/ })).not.toBeInTheDocument()
     fireEvent.click(button)
-    // Being told of new books is the default; requesting them asks how far back and in which formats.
+    // Being told of new books is the default; requesting them asks how far back, and gets each book whole.
     expect(await screen.findByRole('menuitemradio', { name: 'Tell me of new books' })).toHaveAttribute(
       'aria-checked',
       'true',
     )
-    expect(screen.queryByRole('menuitemradio', { name: 'Ebook' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Request new books' }))
-    expect(await screen.findByRole('menuitemradio', { name: 'Ebook' })).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Ebook and audiobook' }))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Earlier ones too' }))
+    // Nothing asks how far back or in which formats: earlier books are requested from the page.
+    expect(screen.queryByRole('menuitemradio', { name: 'Earlier ones too' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitemradio', { name: 'Ebook' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Follow' }))
     await waitFor(() =>
-      expect(asked).toEqual([
-        { followed: 'openlibrary:author:OL31353A', mode: 'auto', scope: 'all', bookFormats: 'both' },
-      ]),
+      expect(asked).toEqual([{ followed: 'openlibrary:author:OL31353A', mode: 'auto', bookFormats: 'both' }]),
     )
 
     // Once followed, Follow says so, and changes how it is followed.
     const following = await screen.findByRole('button', { name: 'Following' })
-    expect(following).toHaveAttribute('title', 'Requests every work · Ebook and audiobook')
+    expect(following).toHaveAttribute('title', 'Requests new works')
     fireEvent.click(following)
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tell me of new books' }))
     await waitFor(() => expect(asked.at(-1)).toEqual({ changed: true, mode: 'notify' }))
@@ -525,7 +541,7 @@ describe('books', () => {
     )
     expect(within(list).getByRole('link', { name: '刘慈欣' })).toHaveAttribute('href', '/books/authors/douban-4561353')
     expect(within(list).getByText('2 new works')).toBeInTheDocument()
-    expect(within(list).getByText('Requests every work · Ebook')).toBeInTheDocument()
+    expect(within(list).getByText('Requests every work')).toBeInTheDocument()
     expect(screen.getByText('2 authors')).toBeInTheDocument()
 
     const ursula = within(list).getByRole('article', { name: 'Ursula K. Le Guin' })
@@ -759,6 +775,8 @@ describe('books', () => {
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: /Read in the browser/ })).toHaveTextContent('Default')
     expect(within(menu).getByRole('menuitem', { name: /Download EPUB/ })).toHaveTextContent('2.1 MB')
+    // Listening has its own menu.
+    expect(screen.getByRole('button', { name: 'More ways to listen' })).toBeInTheDocument()
   })
 
   it('listens to the audiobook by chapter in the mini player, with speed and a sleep timer [spec: books/listen]', async () => {
@@ -827,27 +845,6 @@ describe('books', () => {
     expect(within(bar).getByRole('button', { name: 'Sleep timer' })).toBeInTheDocument()
   })
 
-  it('gets the audiobook of a book the drive holds only as an ebook [spec: books/get-audiobook]', async () => {
-    const asked: Array<Record<string, unknown>> = []
-    server.use(
-      http.get('/api/catalog/books/:key', () => HttpResponse.json(catalogBook())),
-      http.get('/api/catalog/books', () => HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 12 } })),
-      http.get('/api/book-library/books/:key', () =>
-        HttpResponse.json({ book: heldBook([], ['ebook']), files: [file(EPUB, {})] } satisfies LibraryBookDetails),
-      ),
-      http.get('/api/requests', () =>
-        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0 } }),
-      ),
-      http.post('/api/requests', async ({ request }) => {
-        asked.push((await request.json()) as Record<string, unknown>)
-        return HttpResponse.json({ id: 'r1' }, { status: 201 })
-      }),
-    )
-    renderApp(`${path}?f=audio`, { role: 'user' })
-    fireEvent.click(await screen.findByRole('button', { name: 'Request the audiobook' }))
-    await waitFor(() => expect(asked).toEqual([{ mediaKey: KEY, bookFormat: 'audiobook' }]))
-  })
-
   it('gives each book one clean address, and moves an ISBN or Douban address to its Open Library work [spec: books/clean-address]', async () => {
     serveBook()
     const asked: string[] = []
@@ -899,8 +896,9 @@ describe('books', () => {
     const { router } = renderApp('/books/9787309188189', { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: '身体与命运' })
     expect(router.state.location.pathname).toBe('/books/9787309188189')
-    fireEvent.click(await screen.findByRole('button', { name: 'Request the ebook' }))
-    await waitFor(() => expect(asked).toEqual([{ mediaKey: lacking, bookFormat: 'ebook' }]))
+    // A book is asked for whole, in no one format.
+    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
+    await waitFor(() => expect(asked).toEqual([{ mediaKey: lacking }]))
   })
 
   it("lists the library with each book's formats and place, and filters by format [spec: books/library]", async () => {

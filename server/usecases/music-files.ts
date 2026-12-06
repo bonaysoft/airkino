@@ -266,6 +266,18 @@ export async function listLibraryArtists(deps: Deps): Promise<LibraryArtist[]> {
   return [...artists.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** The albums the drive holds by an artist, with their held tracks, from one read of the drive. */
+export async function listArtistLibrary(
+  deps: Deps,
+  links: MusicLibraryLinks,
+  artistKey: string,
+): Promise<{ albums: LibraryAlbum[]; tracks: LibraryTrack[] }> {
+  const rows = await deps.musicLibraryRepo.listTracks()
+  const albums = groupAlbums(rows)
+  const mine = rows.filter((row) => row.album.artistKey === artistKey)
+  return { albums, tracks: mine.map((row) => toTrack(row, links)) }
+}
+
 /** Every track the drive holds, newest album first and in track order. */
 export async function listLibraryTracks(
   deps: Deps,
@@ -320,6 +332,7 @@ function groupAlbums(rows: MusicLibraryTrackRow[]): LibraryAlbum[] {
     coverUrl: album.coverUrl,
     genres: album.genres,
     trackCount: files.length,
+    listedTrackCount: album.tracks.length,
     durationMs: files.reduce((total, file) => total + (file.durationMs ?? 0), 0),
     formats: [...new Set(files.map((file) => file.format))],
     addedAt: new Date(Math.max(...files.map((file) => file.createdAt))).toISOString(),

@@ -222,7 +222,7 @@ export interface RequestRecord {
   requesterName: string
   mediaKey: string
   seasonNumber: number | null
-  /** A book request: the format asked for (null on an ebook request made before R17). */
+  /** A book asked for in one format; null for a book asked for whole, in each format found. */
   bookFormat: BookFormat | null
   status: RequestStatus
   rejectionReason: string | null
@@ -335,6 +335,11 @@ export interface RequestsRepo {
    * it, then the member's own closed ones, each newest first. Artist and author follows are left out.
    */
   listForItems(viewerUserId: string, mediaKeys: readonly string[]): Promise<RequestRecord[]>
+  /**
+   * Every open (pending or approved) request of the library whose item key starts with one of the
+   * prefixes, so an artist's or an author's page can mark the works being got.
+   */
+  listOpenByKeyPrefix(prefixes: readonly string[]): Promise<RequestRecord[]>
   /** Live requests the given downloads fulfil. */
   listByDownloads(downloadIds: readonly string[]): Promise<RequestRecord[]>
   /** When the requester made their live requests since `since` that were not rejected, with what they asked for. */
@@ -348,28 +353,6 @@ export interface RequestsRepo {
 export interface FulfilmentRulesRepo {
   get(): Promise<FulfilmentRules | null>
   put(rules: FulfilmentRules, now: number): Promise<void>
-}
-
-export interface NeverGetEntry {
-  mediaKey: string
-  title: string
-  note: string | null
-  createdAt: number
-}
-
-export interface NeverGetRepo {
-  list(): Promise<NeverGetEntry[]>
-  has(mediaKey: string): Promise<boolean>
-  put(entry: NeverGetEntry): Promise<NeverGetEntry>
-  delete(mediaKey: string): Promise<boolean>
-}
-
-/** A member's own never-get list: titles their imports never request. */
-export interface MemberNeverGetRepo {
-  list(userId: string): Promise<NeverGetEntry[]>
-  has(userId: string, mediaKey: string): Promise<boolean>
-  put(userId: string, entry: NeverGetEntry): Promise<NeverGetEntry>
-  delete(userId: string, mediaKey: string): Promise<boolean>
 }
 
 export interface RequestPolicy {

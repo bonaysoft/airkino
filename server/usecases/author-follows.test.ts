@@ -1,6 +1,6 @@
 import type { BookSearchItem } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
-import { followFormats, readAuthorWorks } from './author-follows'
+import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
 
 vi.mock('./metadata-addon-state', () => ({
@@ -126,11 +126,5 @@ describe("a followed author's works [spec: books/author-follow]", () => {
     const off = fixture({ douban: null })
     expect(await readAuthorWorks(off.deps, 'douban-4561353', 'new')).toBeNull()
     expect(await readAuthorWorks(off.deps, 'not-an-author', 'new')).toBeNull()
-  })
-
-  it('gets ebooks, audiobooks or both', () => {
-    expect(followFormats(null)).toEqual(['ebook'])
-    expect(followFormats('audiobook')).toEqual(['audiobook'])
-    expect(followFormats('both')).toEqual(['ebook', 'audiobook'])
   })
 })

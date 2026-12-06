@@ -1,6 +1,6 @@
 // List links (settings.html › Imports): a member follows a public list on Letterboxd, TMDB or
 // MDBList. Each sync saves its titles to their library, and under the `request` policy asks
-// for the ones new to the list; the never-get list and the library are respected. Lists sync daily
+// for the ones new to the list; the library is respected. Lists sync daily
 // or weekly from the six-hourly cron, and at once when added or when the member asks.
 
 import { type ImportListRef, isImdbLink, parseImportListUrl } from '@server/domain/imports'
@@ -145,7 +145,6 @@ export async function syncImportList(deps: Deps, env: Env, userId: string, id: s
           scanned: fetched.entries.length,
           added: outcome.added,
           requested: outcome.requested,
-          excluded: outcome.excluded,
           unmatched: resolved.unmatched,
         },
       },

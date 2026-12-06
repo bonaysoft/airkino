@@ -44,7 +44,6 @@ function memoryImportItems() {
 /** Fake ports for importing into one member's library and requesting titles for them. */
 function importDeps(
   options: {
-    neverGet?: string[]
     heldMovies?: number[]
     heldSeries?: number[]
     role?: 'admin' | 'user'
@@ -72,7 +71,6 @@ function importDeps(
       },
     },
     playStateRepo: { listTitleItemIds: async () => [] },
-    neverGetRepo: { has: async (key: string) => (options.neverGet ?? []).includes(key) },
     mediaFilesRepo: {
       listByTitles: async (_type: string, ids: number[]) =>
         ids.filter((id) => (options.heldMovies ?? []).includes(id)).map((tmdbId) => ({ tmdbId })),
@@ -117,11 +115,14 @@ function importDeps(
   return { deps: deps as never as Deps, library, requests, fulfilments, importItemsRepo }
 }
 
+// Marked a day ago: recent enough for any sync to request it (chooseImportRequests).
+const markedAt = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+
 const saved = (tmdbId: number, kind: 'movie' | 'tv' = 'movie'): ImportedTitle => ({
   kind,
   tmdbId,
   status: 'saved',
-  at: '2026-11-01T00:00:00.000Z',
+  at: markedAt,
 })
 
 describe('applyImport', () => {
@@ -132,8 +133,8 @@ describe('applyImport', () => {
     const first = await applyImport(deps, env, 'user-1', source, [saved(1), saved(2, 'tv')], 'request', {
       prune: true,
     })
-    expect(first).toEqual({ titles: 2, added: 2, saved: 2, watched: 0, requested: 2, excluded: 0 })
-    expect(library.get('tmdb:movie:1')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
+    expect(first).toEqual({ titles: 2, added: 2, saved: 2, watched: 0, requested: 2 })
+    expect(library.get('tmdb:movie:1')).toMatchObject({ savedAt: markedAt, watchedAt: null })
     expect(requests.map((request) => [request.mediaKey, request.seasonNumber, request.status])).toEqual([
       ['tmdb:movie:1', null, 'approved'],
       ['tmdb:tv:2', 1, 'approved'],
@@ -159,27 +160,12 @@ describe('applyImport', () => {
     expect(requests.map((request) => request.mediaKey)).toEqual(['tmdb:movie:2'])
   })
 
-  it('never requests a title on the never-get list, though it is still saved [spec: imports/never-get]', async () => {
-    const { deps, library, requests, importItemsRepo } = importDeps({ neverGet: ['tmdb:movie:7'] })
-    const source = { listId: 'list-1' }
-
-    const outcome = await applyImport(deps, env, 'user-1', source, [saved(7), saved(8)], 'request', { prune: true })
-
-    expect(outcome).toMatchObject({ saved: 2, requested: 1, excluded: 1 })
-    expect(requests.map((request) => request.mediaKey)).toEqual(['tmdb:movie:8'])
-    expect(library.has('tmdb:movie:7')).toBe(true)
-    expect(importItemsRepo.of(source).get('tmdb:movie:7')).toEqual({ status: 'saved', requestState: 'skipped' })
-    // Not asked for on a later sync either.
-    await applyImport(deps, env, 'user-1', source, [saved(7), saved(8)], 'request', { prune: true })
-    expect(requests).toHaveLength(1)
-  })
-
   it('does not ask for what the library already holds', async () => {
     const { deps, requests } = importDeps({ heldMovies: [1], heldSeries: [2] })
     const outcome = await applyImport(deps, env, 'user-1', { listId: 'l' }, [saved(1), saved(2, 'tv')], 'request', {
       prune: true,
     })
-    expect(outcome).toMatchObject({ requested: 0, excluded: 0 })
+    expect(outcome).toMatchObject({ requested: 0 })
     expect(requests).toHaveLength(0)
   })
 
@@ -258,12 +244,11 @@ function listDeps(
     entries?: ImportListEntry[]
     title?: string
     letterboxd?: Record<string, { kind: 'movie' | 'tv'; tmdbId: number } | null | 'error'>
-    neverGet?: string[]
     heldMovies?: number[]
     tmdbList?: { name: string; items: Array<{ kind: 'movie' | 'tv'; tmdbId: number }> } | null
   } = {},
 ) {
-  const base = importDeps({ neverGet: options.neverGet, heldMovies: options.heldMovies, role: 'admin' })
+  const base = importDeps({ heldMovies: options.heldMovies, role: 'admin' })
   const lists = new Map<string, ImportListRecord>()
   const queued: Array<{ userId: string; listId: string }> = []
   const cache = new Map<string, ImportRefResolution>()
@@ -419,7 +404,7 @@ describe('following lists', () => {
 })
 
 describe('syncing a list', () => {
-  it('saves the list, asks for new titles under auto-request and skips never-get [spec: imports/list-link-sync]', async () => {
+  it('saves the list, asks for new titles under auto-request and skips what is held [spec: imports/list-link-sync]', async () => {
     const { deps, lists, requests, library } = listDeps({
       title: 'Letterboxd’s Top 500',
       entries: [
@@ -429,7 +414,6 @@ describe('syncing a list', () => {
         { type: 'tmdb', kind: 'tv', tmdbId: 1399 },
       ],
       letterboxd: { harakiri: { kind: 'movie', tmdbId: 14537 }, 'unknown-film': null },
-      neverGet: ['tmdb:tv:1399'],
       heldMovies: [278],
     })
     const list = await addImportList(deps, 'user-1', {
@@ -445,9 +429,9 @@ describe('syncing a list', () => {
       itemCount: 3,
       inLibraryCount: 1,
       lastError: null,
-      lastResult: { scanned: 4, added: 3, requested: 1, excluded: 1, unmatched: 1 },
+      lastResult: { scanned: 4, added: 3, requested: 2, unmatched: 1 },
     })
-    expect(requests.map((request) => request.mediaKey)).toEqual(['tmdb:movie:14537'])
+    expect(requests.map((request) => request.mediaKey)).toEqual(['tmdb:movie:14537', 'tmdb:tv:1399'])
     expect([...library.keys()].sort()).toEqual(['tmdb:movie:14537', 'tmdb:movie:278', 'tmdb:tv:1399'])
   })
 

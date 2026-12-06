@@ -2,8 +2,8 @@ Feature: Books
   Books has the same three tabs as Films & Series and Music: Library (the books the drive holds),
   Discover (Open Library's and Douban Book's lists) and Saved (the books the member saved). A book can be held
   as an ebook, an audiobook or both. An ebook is read in the browser by default and can also be
-  downloaded as its file. An audiobook plays in the persistent mini player. Getting a book
-  follows the book rules of the fulfilment rules, and each format is asked for on its own.
+  downloaded as its file. An audiobook plays in the persistent mini player. A book is asked for
+  whole: it is got in each format a release is found in, under the book rules of the fulfilment rules.
 
   @books/library @web
   Scenario: Books → Library lists the books the drive holds, by format
@@ -16,7 +16,7 @@ Feature: Books
   Scenario: A book held in both formats keeps progress for each format
     Given a book whose ebook and audiobook are both filed in the library
     When a member opens the book page
-    Then they can switch between the ebook and the audiobook
+    Then they can read the ebook and listen to the audiobook from it
     And the place reached in one format is kept apart from the place reached in the other
 
   @books/read-in-browser @web
@@ -78,12 +78,14 @@ Feature: Books
     Then it plays in the mini player from where they stopped, which keeps playing on another page
     And they can jump to a chapter, change the speed and set a sleep timer for some minutes or the end of the chapter
 
-  @books/get-audiobook @web
-  Scenario: A member gets the audiobook of a book on its own
-    Given a book whose audiobook the drive does not hold
-    When a member chooses Request the audiobook on the book page
-    Then a request for the audiobook is made, which every member sees on the book page, and audiobook releases are searched for and preferred in the format the rules name
-    And once it downloads its files are filed under Audiobooks/Author/Title (Year) and play from the book page
+  @books/get-whole @usecase
+  Scenario: A book is asked for whole, in each format a release is found in
+    Given a book the drive does not hold
+    When a member chooses Request on the book page
+    Then one request is made for the book, which every member sees on the book page
+    And the ebook is searched for, and the audiobook when no ebook is found, each preferring the format the rules name
+    And once a format arrives the request is done, and the format still missing is looked for until a month after
+    And each format's files are filed under Ebooks or Audiobooks/Author/Title (Year)
 
   @books/empty-library-discover @web
   Scenario: An empty Books library opens Discover instead
@@ -133,14 +135,15 @@ Feature: Books
     Given a book AirMeta finds no Open Library work for
     When a member opens it by its ISBN, or by its Douban id when it has no ISBN
     Then its page shows what Douban Book or Google Books knows of it at /books/<ISBN-13>
-    And it can be saved, asked for as an ebook or an audiobook, filed into Books › Library under that ISBN and read with its place kept
+    And it can be saved, requested, filed into Books › Library under that ISBN and read with its place kept
 
   @books/author-page @usecase
   Scenario: An author has a page with their photo, biography and books
     Given an author Open Library holds, or a Douban author
     When a member opens /books/authors/<Open Library author id> or /books/authors/douban-<Douban author id>
     Then the page shows their photo, life years and a biography from Wikipedia through their Wikidata item, or from their Douban person page (first for a member reading in Chinese)
-    And the drive's books by them come first, then the rest of their works, each to open and get
+    And their works are listed, each showing whether the library holds it or is getting it, and can be narrowed to those held or missing
+    And the works the library neither holds nor is getting can be requested together, which follows the author as well
     And a Douban author AirMeta maps to an Open Library author opens that author's page in place of the address they were opened at
 
   @books/author-by-id @usecase
@@ -152,20 +155,19 @@ Feature: Books
 
   @books/author-follow @usecase
   Scenario: Following an author tells of their new books, or requests them
-    Given a member follows an author, to be told of new books or to have them requested in an ebook (the default), an audiobook or both
+    Given a member follows an author, to be told of new books or to have them requested
     When the follow is checked, once a day, reading the author's works newest first (Open Library's, or Douban's for a Douban author)
     Then each work first published in the year of the follow or later that was not out at the follow's first check is new
     And a follow that tells counts the new books and tells the member of them in one message
-    And an automatic follow requests each new book as the member in each chosen format, under approval and the weekly quota, and tells the member of each new book it requested
+    And an automatic follow requests each new book whole as the member, under approval and the weekly quota, and tells the member of each new book it requested
     And with every book asked for, their earlier works are requested as well
-    And a work the member asked for before in a format, or the library holds in it, is not requested in that format again
+    And a work the member asked for before, or the library holds in any format, is not requested again
 
   @books/followed-authors @web
   Scenario: An author is followed from their page, and listed in Books › Saved
     Given a member on an author's page
     When they choose Follow (关注)
-    Then they choose between being told of new books, the default, and having them requested, from the day of the follow or every earlier one too, in the formats they pick
-    And the author's page offers nothing else to do with the author
+    Then they choose between being told of new books, the default, and having them requested
     When they open Books › Saved › Authors
     Then each followed author is listed with their photo and how many new books a follow that tells has, or what a requesting follow gets, and opens their page
     And there, as on the author's page, the follow can be changed or stopped, and stopping it withdraws its requests that have not started downloading

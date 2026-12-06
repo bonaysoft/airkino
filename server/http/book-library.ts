@@ -13,7 +13,7 @@ import {
   openLibraryBookFile,
   saveBookProgress,
 } from '@server/usecases/book-files'
-import { listHeldBooksByAuthor } from '@server/usecases/held-books-by-author'
+import { listHeldBooksByAuthor, listOpenBookRequests } from '@server/usecases/held-books-by-author'
 import { BookProviderError } from '@server/usecases/ports'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/usecases/resource-errors'
 import { toSubscription } from '@server/usecases/subscriptions'
@@ -80,11 +80,17 @@ export function registerBookLibraryRoutes(routes: Hono<AppEnv>) {
       const deps = c.get('deps')
       const userId = c.get('user').id
       const key = bookAuthorKey(author)
-      const [items, follow] = await Promise.all([
+      const [items, follow, requests] = await Promise.all([
         listHeldBooksByAuthor(deps, userId, author),
         key ? deps.subscriptionsRepo.get(userId, key) : null,
+        listOpenBookRequests(deps),
       ])
-      return c.json({ items, follow: follow ? toSubscription(follow) : null })
+      return c.json({
+        items,
+        follow: follow ? toSubscription(follow) : null,
+        // The library's open book requests, for the page to mark the author's works being got.
+        requests: requests.map((request) => requestRepresentation(c, request, true)),
+      })
     } catch (error) {
       if (!(error instanceof BookProviderError)) throw error
       if (error.status === 404) return problem(c, 404, 'not-found', 'Author not found')

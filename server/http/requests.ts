@@ -26,7 +26,6 @@ import {
   RequestAlreadyOpenError,
   RequestForbiddenError,
   RequestItemInvalidError,
-  RequestNeverGetError,
   RequestQuotaExceededError,
   RequestStateConflictError,
   rejectRequest,
@@ -291,9 +290,6 @@ function requestError(c: Context<AppEnv>, error: unknown): Response {
   }
   if (error instanceof RequestStateConflictError) {
     return problem(c, 409, 'request-state-conflict', 'The request is not in a state that allows this', error.message)
-  }
-  if (error instanceof RequestNeverGetError) {
-    return problem(c, 422, 'request-never-get', 'The item is never fetched', error.message)
   }
   if (error instanceof RequestQuotaExceededError) {
     if (error.retryAt) c.header('Retry-After', String(Math.max(1, Math.ceil((error.retryAt - Date.now()) / 1000))))

@@ -63,7 +63,8 @@ Feature: Music
   Scenario: An artist page shows their albums in the drive and the rest to get
     Given an artist with albums in the library and others on MusicBrainz
     When a member opens the artist page
-    Then it shows who the artist is, their albums in the library, and their other albums and EPs, each once
+    Then it shows who the artist is and their albums and EPs, each once, with how many of its tracks the library holds
+    And the list can be narrowed to the albums held or missing, and opening an album's row shows its tracks
 
   @music/charts-through-airmeta @usecase
   Scenario: ListenBrainz charts are available through AirMeta

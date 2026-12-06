@@ -276,10 +276,11 @@ export function MusicSavedPage() {
           label={t('musicView')}
           value={view}
           options={[
+            // The library's own unit first, then what is liked and followed; imported playlists last.
             { value: 'albums', label: t('musicViewAlbums') },
             { value: 'songs', label: t('musicViewLikedSongs') },
-            { value: 'playlists', label: t('musicViewPlaylists') },
             { value: 'artists', label: t('musicViewFollowedArtists') },
+            { value: 'playlists', label: t('musicViewPlaylists') },
           ]}
           onChange={(value) =>
             setParams(value === 'albums' ? {} : { view: value }, {

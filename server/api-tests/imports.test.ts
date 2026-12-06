@@ -288,19 +288,14 @@ describe('imports', () => {
       body: JSON.stringify({ requestPolicy: 'request' }),
     })
     expect(patched.status).toBe(200)
-    await env.DB.prepare(
-      "INSERT INTO never_get (media_key, title, note, created_at) VALUES ('tmdb:tv:9102', 'Series 9102', null, ?)",
-    )
-      .bind(Date.now())
-      .run()
     expect(await drain('connector_sync')).toBe(1)
 
     const states = await libraryStates(member)
     expect(states.get('tmdb:movie:9101')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
     expect(states.get('tmdb:tv:9102')?.savedAt).toBeTruthy()
     expect(states.get('tmdb:movie:9103')?.watchedAt).toBe('2026-10-01T00:00:00.000Z')
-    // The watchlist film is requested; the never-get series and the watched film are not.
-    expect(await requestedKeys(member)).toEqual(['tmdb:movie:9101'])
+    // The watchlist titles are requested; the watched film is not.
+    expect(await requestedKeys(member)).toEqual(['tmdb:movie:9101', 'tmdb:tv:9102'])
 
     const after = (await (await api('/api/connectors', member)).json()) as {
       items: Array<{ kind: string; lastResult: Record<string, number> }>
@@ -308,8 +303,7 @@ describe('imports', () => {
     expect(after.items.find((item) => item.kind === 'trakt')?.lastResult).toMatchObject({
       saved: 2,
       watched: 1,
-      requested: 1,
-      excluded: 1,
+      requested: 2,
     })
   })
 
@@ -361,7 +355,7 @@ describe('imports', () => {
         itemCount: 2,
         inLibraryCount: 0,
         lastError: null,
-        lastResult: { scanned: 2, added: 2, requested: 2, excluded: 0, unmatched: 0 },
+        lastResult: { scanned: 2, added: 2, requested: 2, unmatched: 0 },
       }),
     ])
     expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201', 'tmdb:movie:9202'])
@@ -381,74 +375,5 @@ describe('imports', () => {
 
     expect((await api(`/api/import-lists/${list.id}`, admin, { method: 'DELETE' })).status).toBe(404)
     expect((await api(`/api/import-lists/${list.id}`, member, { method: 'DELETE' })).status).toBe(204)
-  })
-
-  it('keeps each member’s own Never get, which their imports respect [spec: imports/never-get]', async () => {
-    const put = await api('/api/me/never-get/tmdb:movie:9202', member, {
-      method: 'PUT',
-      body: JSON.stringify({ title: 'Film 9202' }),
-    })
-    expect(put.status).toBe(200)
-    expect(await put.json()).toMatchObject({ mediaKey: 'tmdb:movie:9202', title: 'Film 9202', note: null })
-    const invalid = await api('/api/me/never-get/douban:1', member, {
-      method: 'PUT',
-      body: JSON.stringify({ title: 'x' }),
-    })
-    expect(invalid.status).toBe(422)
-    const mine = (await (await api('/api/me/never-get', member)).json()) as { items: Array<{ mediaKey: string }> }
-    expect(mine.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:9202'])
-    // It is the member's own: another member's list and the instance list stay empty.
-    expect(((await (await api('/api/me/never-get', admin)).json()) as { items: unknown[] }).items).toEqual([])
-    expect(((await (await api('/api/never-get', admin)).json()) as { items: unknown[] }).items).toEqual([])
-
-    await api('/api/import-lists', member, {
-      method: 'POST',
-      body: JSON.stringify({ url: 'https://mdblist.com/lists/someone/best-2020s', policy: 'request' }),
-    })
-    await api('/api/import-lists', admin, {
-      method: 'POST',
-      body: JSON.stringify({ url: 'https://mdblist.com/lists/someone/best-2020s', policy: 'request' }),
-    })
-    expect(await drain('import_list_sync')).toBe(2)
-    const lists = (await (await api('/api/import-lists', member)).json()) as {
-      items: Array<{ lastResult: Record<string, number> }>
-    }
-    expect(lists.items[0]?.lastResult).toMatchObject({ added: 2, requested: 1, excluded: 1 })
-    expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201'])
-
-    expect((await api('/api/me/never-get/tmdb:movie:9202', member, { method: 'DELETE' })).status).toBe(204)
-    expect((await api('/api/me/never-get/tmdb:movie:9202', member, { method: 'DELETE' })).status).toBe(404)
-  })
-  it('keeps the admin’s instance-wide Never get, which every member’s imports respect [spec: imports/never-get]', async () => {
-    // Only an admin writes the instance list; a member is refused.
-    const refused = await api('/api/never-get/tmdb:movie:9201', member, {
-      method: 'PUT',
-      body: JSON.stringify({ title: 'Film 9201' }),
-    })
-    expect(refused.status).toBe(403)
-    const put = await api('/api/never-get/tmdb:movie:9201', admin, {
-      method: 'PUT',
-      body: JSON.stringify({ title: 'Film 9201' }),
-    })
-    expect(put.status).toBe(200)
-    const instance = (await (await api('/api/never-get', admin)).json()) as { items: Array<{ mediaKey: string }> }
-    expect(instance.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:9201'])
-    // It is not written to anyone's own list.
-    expect(((await (await api('/api/me/never-get', admin)).json()) as { items: unknown[] }).items).toEqual([])
-
-    await api('/api/import-lists', member, {
-      method: 'POST',
-      body: JSON.stringify({ url: 'https://mdblist.com/lists/someone/best-2020s', policy: 'request' }),
-    })
-    expect(await drain('import_list_sync')).toBe(1)
-    const lists = (await (await api('/api/import-lists', member)).json()) as {
-      items: Array<{ lastResult: Record<string, number> }>
-    }
-    expect(lists.items[0]?.lastResult).toMatchObject({ added: 2, requested: 1, excluded: 1 })
-    expect(await requestedKeys(member)).toEqual(['tmdb:movie:9202'])
-
-    // The admin takes it off again.
-    expect((await api('/api/never-get/tmdb:movie:9201', admin, { method: 'DELETE' })).status).toBe(204)
-    expect(((await (await api('/api/never-get', admin)).json()) as { items: unknown[] }).items).toEqual([])
   })
 })

@@ -1,8 +1,14 @@
 // Bringing titles from an import source (Douban, Trakt, a followed list) into a member's library:
-// saved or watched marks, and requests for new titles when the source's policy says so. A title
-// on the never-get list (the instance's or the member's own), one the library holds and one already asked for are never requested.
+// saved or watched marks, and requests for new titles when the source's policy says so, chosen by
+// when they were marked (chooseImportRequests) so a long backlog is not all requested. A title
+// the library holds and one already asked for are never requested.
 
-import { type ImportedStatus, type ImportRequestState, planImportItem } from '@server/domain/imports'
+import {
+  chooseImportRequests,
+  type ImportedStatus,
+  type ImportRequestState,
+  planImportItem,
+} from '@server/domain/imports'
 import type { Env } from '@server/env'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type { ImportPolicy } from '@shared/types'
@@ -15,7 +21,6 @@ import {
   type RequestActor,
   RequestAlreadyOpenError,
   RequestItemInvalidError,
-  RequestNeverGetError,
   RequestQuotaExceededError,
 } from './requests'
 import { warmTitleSummaries } from './title-summaries'
@@ -37,8 +42,6 @@ export interface ImportOutcome {
   saved: number
   watched: number
   requested: number
-  /** Titles not requested because they are on the never-get list. */
-  excluded: number
 }
 
 /** The D1 parameter limit, with room for the other conditions. */
@@ -65,14 +68,35 @@ export async function applyImport(
     if (!current || (current.status === 'saved' && title.status === 'watched')) byKey.set(mediaKey, title)
   }
   const previous = await deps.importItemsRepo.list(source)
-  const outcome: ImportOutcome = { titles: byKey.size, added: 0, saved: 0, watched: 0, requested: 0, excluded: 0 }
+  const outcome: ImportOutcome = { titles: byKey.size, added: 0, saved: 0, watched: 0, requested: 0 }
   const writes: ImportItemWrite[] = []
   const marked: ImportedTitle[] = []
   let actor: RequestActor | null = null
+  const plans = new Map(
+    [...byKey].map(([mediaKey, title]) => [
+      mediaKey,
+      planImportItem(previous.get(mediaKey) ?? null, title.status, policy),
+    ]),
+  )
+  const wanted = [...plans].filter(([, plan]) => plan.request).map(([mediaKey]) => mediaKey)
+  const held = await heldMediaKeys(deps, wanted)
+  // A held title is passed on, to be recorded as skipped; the rest are counted and chosen by date.
+  const chosen = chooseImportRequests(
+    wanted
+      .filter((mediaKey) => !held.has(mediaKey))
+      .map((mediaKey) => ({
+        mediaKey,
+        at: byKey.get(mediaKey)?.at ?? null,
+        retry: previous.get(mediaKey)?.requestState === null,
+      })),
+    previous.size === 0,
+    Date.now(),
+  )
+  for (const mediaKey of held) chosen.add(mediaKey)
 
   for (const [mediaKey, title] of byKey) {
     const before = previous.get(mediaKey) ?? null
-    const plan = planImportItem(before, title.status, policy)
+    const plan = plans.get(mediaKey) ?? planImportItem(before, title.status, policy)
     if (!before) outcome.added += 1
     const resource = { mediaKey, kind: title.kind }
     if (plan.save || plan.watch) marked.push(title)
@@ -84,13 +108,12 @@ export async function applyImport(
       await setWatchedState(deps, userId, resource, true, title.at ?? undefined, { prefetch: false })
       outcome.watched += 1
     }
-    let requestState = plan.requestState
-    if (plan.request) {
+    // A wanted title the sync did not choose is not requested, now or on a later sync.
+    let requestState = plan.request && !chosen.has(mediaKey) ? 'none' : plan.requestState
+    if (plan.request && chosen.has(mediaKey)) {
       actor ??= { userId, isAdmin: (await deps.membersRepo?.get(userId))?.role === 'admin' }
-      const result = await requestImported(deps, env, actor, title, mediaKey)
-      requestState = result.state
-      if (result.state === 'requested') outcome.requested += 1
-      if (result.excluded) outcome.excluded += 1
+      requestState = await requestImported(deps, env, actor, title, mediaKey)
+      if (requestState === 'requested') outcome.requested += 1
     }
     if (!before || before.status !== title.status || before.requestState !== requestState) {
       writes.push({ mediaKey, status: title.status, requestState })
@@ -109,10 +132,8 @@ async function requestImported(
   actor: RequestActor,
   title: ImportedTitle,
   mediaKey: string,
-): Promise<{ state: ImportRequestState | null; excluded: boolean }> {
-  if ((await deps.neverGetRepo?.has(mediaKey)) || (await deps.memberNeverGetRepo?.has(actor.userId, mediaKey)))
-    return { state: 'skipped', excluded: true }
-  if ((await heldMediaKeys(deps, [mediaKey])).has(mediaKey)) return { state: 'skipped', excluded: false }
+): Promise<ImportRequestState | null> {
+  if ((await heldMediaKeys(deps, [mediaKey])).has(mediaKey)) return 'skipped'
   try {
     // A series is asked for from its first season, the way people start watching one.
     const request = await createRequest(deps, actor, {
@@ -120,12 +141,10 @@ async function requestImported(
       seasonNumber: title.kind === 'tv' ? 1 : undefined,
     })
     if (request.status === 'approved') await scheduleFulfilment(deps, env, request.id)
-    return { state: 'requested', excluded: false }
+    return 'requested'
   } catch (error) {
-    if (error instanceof RequestNeverGetError) return { state: 'skipped', excluded: true }
-    if (error instanceof RequestAlreadyOpenError || error instanceof RequestItemInvalidError)
-      return { state: 'skipped', excluded: false }
-    if (error instanceof RequestQuotaExceededError) return { state: null, excluded: false }
+    if (error instanceof RequestAlreadyOpenError || error instanceof RequestItemInvalidError) return 'skipped'
+    if (error instanceof RequestQuotaExceededError) return null
     console.warn(
       JSON.stringify({
         event: 'import.request.failed',
@@ -134,7 +153,7 @@ async function requestImported(
         message: error instanceof Error ? error.message : String(error),
       }),
     )
-    return { state: null, excluded: false }
+    return null
   }
 }
 

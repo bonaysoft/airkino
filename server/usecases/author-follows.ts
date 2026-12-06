@@ -2,7 +2,7 @@
 // Open Library author and Douban's for a Douban author, newest first.
 
 import { parseBookAuthorId } from '@shared/book-address'
-import type { AuthorFollowFormat, BookFormat, BookSearchItem, SubscriptionScope } from '@shared/types'
+import type { BookSearchItem, SubscriptionScope } from '@shared/types'
 import { listBookAuthorWorks } from './book-authors'
 import type { Deps } from './deps'
 import { addonSources } from './metadata-addon-state'
@@ -12,12 +12,6 @@ const OPEN_LIBRARY_PAGE = 50
 /** Douban gives ten books a page. */
 const DOUBAN_PAGES = { new: 2, all: 5 } as const
 const OPEN_LIBRARY_PAGES = { new: 2, all: 4 } as const
-
-/** The formats an author follow gets each book in. */
-export function followFormats(formats: AuthorFollowFormat | null): BookFormat[] {
-  if (formats === 'both') return ['ebook', 'audiobook']
-  return [formats === 'audiobook' ? 'audiobook' : 'ebook']
-}
 
 /**
  * The author's works, newest first: a few pages for a follow of new works, more for one of every

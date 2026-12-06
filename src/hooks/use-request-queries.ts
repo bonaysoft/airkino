@@ -173,6 +173,14 @@ export function useCreateSeasonRequests() {
   )
 }
 
+/** One request per work, made in order (an artist's albums, an author's books); each one's outcome is reported. */
+export function useCreateRequests() {
+  const { i18n } = useTranslation()
+  return useRequestMutation((items: readonly { mediaKey: string }[]) =>
+    settleInOrder(items, (item) => createRequest(item, getTmdbLanguage(i18n.language))),
+  )
+}
+
 async function settleInOrder<T, R>(items: readonly T[], run: (item: T) => Promise<R>) {
   const results: PromiseSettledResult<R>[] = []
   for (const item of items) {

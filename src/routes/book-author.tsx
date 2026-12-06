@@ -1,19 +1,23 @@
 import { bookAuthorKey, parseBookAuthorId } from '@shared/book-address'
-import type { BookAuthorBiography, LibraryBook } from '@shared/types'
-import { UserRound } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import type { LibraryBook, RequestSummary } from '@shared/types'
+import { Download, UserRound } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
-import { authorPath, bookPath, lastFormat, leadAuthor } from '@/components/books/book-format'
+import { AuthorRequestDialog, type AuthorWorkEntry, stillToGet } from '@/components/books/author-request-dialog'
+import { authorPath, bookPath, lastFormat } from '@/components/books/book-format'
 import { BookPoster } from '@/components/books/books-chrome'
 import { FollowControl } from '@/components/follows/follow-control'
+import { HoldingFilter, type HoldingFilterValue } from '@/components/holding-filter'
+import { requestLine } from '@/components/requests/request-status'
+import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList, PosterGrid, PosterGridSkeleton } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryBooksByAuthor } from '@/hooks/use-book-queries'
 import { useBookAuthor, useBookAuthorWorks } from '@/hooks/use-resource-queries'
 import { useMarkFollowSeen } from '@/hooks/use-subscription-queries'
 import { cn } from '@/lib/utils'
-import { TopBar } from '@/routes/title-page'
+import { brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 
 /**
  * An author (`/books/authors/:id`), like a music artist's page: their photo, name, life years and
@@ -28,6 +32,8 @@ export function BookAuthorPage() {
   const navigate = useNavigate()
   const author = valid ? (details.data ?? null) : null
   const state = useLibraryBooksByAuthor(details.isPlaceholderData ? '' : (author?.id ?? ''))
+  const works = useBookAuthorWorks(author && !details.isPlaceholderData ? author.id : null, 24, true)
+  const [requesting, setRequesting] = useState(false)
   useMarkFollowSeen(state.data?.follow)
   // Only the answer for this address names where it lives; a placeholder is the previous author's.
   const canonical = author && !details.isPlaceholderData && author.id !== id ? author.id : null
@@ -49,6 +55,14 @@ export function BookAuthorPage() {
   const followKey = bookAuthorKey(author.id)
   const years = author.birthYear ? `${author.birthYear}–${author.deathYear ?? ''}` : null
   const facts = [years, ...author.alternateNames.slice(0, 2)].filter(Boolean).join(' · ')
+  const mine = state.data?.items ?? []
+  const entries = authorEntries(
+    mine,
+    (works.data?.pages ?? []).flatMap((page) => page.results),
+    state.data?.requests ?? [],
+  )
+  const follow = state.data?.follow ?? null
+  const missing = entries.filter(stillToGet).length
 
   return (
     <div className="relative">
@@ -75,8 +89,26 @@ export function BookAuthorPage() {
             {author.name}
           </h1>
           {facts ? <div className="mt-2.5 text-[14px] text-ink-2 tabular-nums">{facts}</div> : null}
-          {author.biography ? <AuthorBiography biography={author.biography} /> : null}
-          <div className="mt-6 flex gap-3">
+          {author.biography ? (
+            <TextExcerpt
+              text={author.biography.text}
+              title={author.name}
+              label={t('textExcerptLabel')}
+              source={{ label: t(`bookAuthorBioSource_${author.biography.source}`), url: author.biography.url }}
+              className="mt-4"
+            />
+          ) : null}
+          <div className="mt-6 flex flex-wrap gap-3">
+            {followKey && missing > 0 ? (
+              <button
+                type="button"
+                onClick={() => setRequesting(true)}
+                className={cn(primaryClassName, mine.length > 0 ? quietClassName : brandClassName)}
+              >
+                <Download className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                {t('titleGet')}
+              </button>
+            ) : null}
             {followKey ? (
               <FollowControl
                 subject="author"
@@ -89,53 +121,115 @@ export function BookAuthorPage() {
           </div>
         </div>
       </div>
-      <AuthorBooks id={author.id} mine={state.data?.items ?? []} />
+      <AuthorWorks
+        entries={entries}
+        mine={mine}
+        total={Math.max(works.data?.pages[0]?.totalResults ?? 0, entries.length)}
+        works={works}
+      />
+      {followKey ? (
+        <AuthorRequestDialog
+          open={requesting}
+          author={{ followKey, name: author.name, photoUrl: author.photoUrl }}
+          following={follow?.mode ?? null}
+          entries={entries}
+          onClose={() => setRequesting(false)}
+        />
+      ) : null}
     </div>
   )
 }
 
-/** The drive's books by the author first, then the rest of their works, page by page. */
-function AuthorBooks({ id, mine }: { id: string; mine: LibraryBook[] }) {
-  const { t } = useTranslation()
-  const works = useBookAuthorWorks(id)
-  const heldKeys = new Set(mine.map((book) => book.mediaKey))
-  const others = (works.data?.pages ?? [])
-    .flatMap((page) => page.results)
-    .filter((item) => !heldKeys.has(item.mediaKey))
+/**
+ * The author's works the library holds, then the rest of the catalogue's list of them, each marked
+ * held or being got.
+ */
+function authorEntries(
+  mine: LibraryBook[],
+  works: Array<{ mediaKey: string; title: string; coverUrl: string | null; firstPublishYear: number | null }>,
+  requests: RequestSummary[],
+): AuthorWorkEntry[] {
+  const open = (mediaKey: string) => requests.filter((request) => request.mediaKey === mediaKey)
+  const held = new Set(mine.map((book) => book.mediaKey))
+  return [
+    ...mine.map((book) => ({
+      mediaKey: book.mediaKey,
+      title: book.title,
+      coverUrl: book.coverUrl,
+      year: book.firstPublishYear,
+      heldFormats: book.formats,
+      requests: open(book.mediaKey),
+    })),
+    ...works
+      .filter((work) => !held.has(work.mediaKey))
+      .map((work) => ({
+        mediaKey: work.mediaKey,
+        title: work.title,
+        coverUrl: work.coverUrl,
+        year: work.firstPublishYear,
+        heldFormats: [],
+        requests: open(work.mediaKey),
+      })),
+  ]
+}
 
+/**
+ * The author's works in one grid, as an artist's discography: all of them, the held ones or the
+ * missing ones, each saying whether the library holds it or is getting it; more load page by page.
+ */
+function AuthorWorks({
+  entries,
+  mine,
+  total,
+  works,
+}: {
+  entries: AuthorWorkEntry[]
+  mine: LibraryBook[]
+  total: number
+  works: ReturnType<typeof useBookAuthorWorks>
+}) {
+  const { t, i18n } = useTranslation()
+  const [filter, setFilter] = useState<HoldingFilterValue>('all')
+  const heldKeys = new Set(mine.map((book) => book.mediaKey))
+  const counts = { all: total, held: mine.length, missing: Math.max(total - mine.length, 0) }
+  const shown = entries.filter((entry) =>
+    filter === 'all' ? true : filter === 'held' ? heldKeys.has(entry.mediaKey) : !heldKeys.has(entry.mediaKey),
+  )
   return (
-    <>
-      {mine.length > 0 ? (
-        <Shelf title={t('bookAuthorInLibrary', { count: mine.length })}>
-          {mine.map((book) => (
-            <HeldPoster key={book.mediaKey} book={book} />
-          ))}
-        </Shelf>
-      ) : null}
-      {works.isPending ? <PosterGridSkeleton count={6} /> : null}
+    <section aria-label={t('bookAuthorWorks')} className="pb-12">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 pt-2 sm:px-[56px]">
+        <h2 className="font-bold text-[20px] text-ink">{t('bookAuthorWorks')}</h2>
+        <HoldingFilter value={filter} counts={counts} onChange={setFilter} />
+      </div>
+      {works.isPending && entries.length === 0 ? <PosterGridSkeleton count={6} /> : null}
       {works.error ? <EmptyList>{t('bookAuthorWorksFailed')}</EmptyList> : null}
-      {others.length > 0 ? (
-        <Shelf title={mine.length > 0 ? t('bookAuthorMoreWorks') : t('bookAuthorWorks')}>
-          {others.map((item) => {
-            const lead = leadAuthor(item)
+      {!works.isPending && shown.length === 0 && !works.error ? (
+        <p className="px-4 pt-6 text-[14px] text-ink-3 sm:px-[56px]">{t('authorWorksEmpty')}</p>
+      ) : null}
+      {shown.length > 0 ? (
+        <PosterGrid>
+          {shown.map((entry) => {
+            const book = mine.find((item) => item.mediaKey === entry.mediaKey)
+            const request = entry.requests[0] ?? null
+            const year = entry.year ? String(entry.year) : null
             return (
               <BookPoster
-                key={item.mediaKey}
-                to={bookPath(item.mediaKey)}
-                mediaKey={item.mediaKey}
-                title={item.title}
-                // On their own page the author's name leads nowhere new.
-                author={lead.author}
-                authorId={lead.authorId === id ? null : lead.authorId}
-                coverUrl={item.coverUrl}
-                sub={item.firstPublishYear ? String(item.firstPublishYear) : null}
+                key={entry.mediaKey}
+                to={book ? bookPath(book.mediaKey, lastFormat(book)) : bookPath(entry.mediaKey)}
+                mediaKey={entry.mediaKey}
+                title={entry.title}
+                coverUrl={entry.coverUrl}
+                sub={[book ? t('bookInLibrary') : request ? requestLine(request, t, i18n.language) : null, year]
+                  .filter(Boolean)
+                  .join(' · ')}
+                subTone={book ? 'ready' : request ? 'in-flight' : undefined}
               />
             )
           })}
-        </Shelf>
+        </PosterGrid>
       ) : null}
-      {works.hasNextPage ? (
-        <div className="flex justify-center px-4 pb-14">
+      {works.hasNextPage && filter !== 'held' ? (
+        <div className="flex justify-center px-4 pt-2">
           <button
             type="button"
             disabled={works.isFetchingNextPage}
@@ -146,29 +240,6 @@ function AuthorBooks({ id, mine }: { id: string; mine: LibraryBook[] }) {
           </button>
         </div>
       ) : null}
-    </>
-  )
-}
-
-function HeldPoster({ book }: { book: LibraryBook }) {
-  const { t } = useTranslation()
-  return (
-    <BookPoster
-      to={bookPath(book.mediaKey, lastFormat(book))}
-      mediaKey={book.mediaKey}
-      title={book.title}
-      author={book.authors[0] ?? null}
-      coverUrl={book.coverUrl}
-      sub={book.firstPublishYear ? `${t('bookInLibrary')} · ${book.firstPublishYear}` : t('bookInLibrary')}
-    />
-  )
-}
-
-function Shelf({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title}>
-      <h2 className="px-4 pt-2 font-bold text-[20px] text-ink sm:px-[56px]">{title}</h2>
-      <PosterGrid>{children}</PosterGrid>
     </section>
   )
 }
@@ -190,30 +261,6 @@ function AuthorPhoto({ url, className }: { url: string | null; className?: strin
       className={cn('object-cover object-top', className)}
       onError={() => setFailed(true)}
     />
-  )
-}
-
-/** The biography, four lines until the member opens it, naming where it is from. */
-function AuthorBiography({ biography }: { biography: BookAuthorBiography }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const source = t(`bookAuthorBioSource_${biography.source}`)
-  return (
-    <div className="mt-4 max-w-[680px] text-[15px] text-ink-2 leading-[1.6]">
-      <p className={cn('whitespace-pre-line', !open && 'line-clamp-4')}>{biography.text}</p>
-      <div className="mt-1.5 flex gap-4 font-semibold text-[13px]">
-        <button type="button" className="text-ink hover:underline" onClick={() => setOpen(!open)}>
-          {open ? t('bookAuthorBioLess') : t('bookAuthorBioMore')}
-        </button>
-        {biography.url ? (
-          <a href={biography.url} target="_blank" rel="noreferrer" className="text-ink-3 hover:underline">
-            {source}
-          </a>
-        ) : (
-          <span className="text-ink-3">{source}</span>
-        )}
-      </div>
-    </div>
   )
 }
 

@@ -1,5 +1,12 @@
 import { bookKeyFromAddress } from '@shared/book-address'
-import type { BookDetails, BookFormat, LibraryBookDetails, LibraryBookFile, RequestSummary } from '@shared/types'
+import type {
+  BookDetails,
+  BookFormat,
+  BookProgress,
+  LibraryBookDetails,
+  LibraryBookFile,
+  RequestSummary,
+} from '@shared/types'
 import {
   BookOpen,
   ChevronDown,
@@ -14,11 +21,12 @@ import {
 } from 'lucide-react'
 import { Fragment, type ReactNode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { authorPath, bookPath, formatSize, readerPath } from '@/components/books/book-format'
 import { BookCover, BookMarkIcon, BookPoster } from '@/components/books/books-chrome'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList } from '@/components/title/films-chrome'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -41,16 +49,14 @@ import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar
 const menuItemClassName = 'gap-2.5 rounded-lg px-2.5 py-2 text-[14px]'
 
 /**
- * A book (book.html): the cover-tinted header with the format switch, Ebook or Audiobook (`?f=audio`),
- * each with its own place. A held ebook reads in the browser by default and can be downloaded; a held
- * audiobook plays in the mini player by chapter. A format the drive does not hold offers Get it.
+ * A book (book.html): the cover-tinted header. A book is got whole: one Get it fetches every format
+ * a release is found in. A held ebook reads in the browser and can be downloaded; a held audiobook
+ * plays in the mini player by chapter, its chapters listed under the header.
  */
 export function BookPage() {
   const { t } = useTranslation()
   const { key: address = '' } = useParams()
   const key = bookKeyFromAddress(address) ?? ''
-  const [params, setParams] = useSearchParams()
-  const format: BookFormat = params.get('f') === 'audio' ? 'audiobook' : 'ebook'
   const details = useBookDetails(key)
   // An address that names no book shows nothing, not the book shown before it.
   const book = key ? (details.data ?? null) : null
@@ -63,9 +69,12 @@ export function BookPage() {
     if (canonical) navigate(`${bookPath(canonical)}${search}`, { replace: true })
   }, [canonical, navigate, search])
   const state = useBookPageState(details.isPlaceholderData ? null : (book?.mediaKey ?? null))
-  const request = state.data?.requests?.find((item) => (item.bookFormat ?? 'ebook') === format) ?? null
+  // A book is requested whole; a request of one format, from before, stands for it too.
+  const requests = state.data?.requests ?? []
+  const request = requests.find((item) => item.bookFormat === null) ?? requests[0] ?? null
   const held = state.data?.book && state.data.files ? { book: state.data.book, files: state.data.files } : null
-  const files = held?.files.filter((file) => file.format === format) ?? []
+  const ebook = held?.files.filter((file) => file.format === 'ebook') ?? []
+  const audiobook = held?.files.filter((file) => file.format === 'audiobook') ?? []
 
   if (key && details.isPending) return <BookSkeleton />
   if (!book) {
@@ -79,28 +88,15 @@ export function BookPage() {
     )
   }
 
-  function choose(next: BookFormat) {
-    setParams(
-      (current) => {
-        const copy = new URLSearchParams(current)
-        if (next === 'audiobook') copy.set('f', 'audio')
-        else copy.delete('f')
-        return copy
-      },
-      { replace: true },
-    )
-  }
-
-  const progress = held?.book.progress.find((item) => item.format === format) ?? null
-  // Details cached by an older API may lack subjects.
-  const subject = held?.book.subjects[0] ?? book.subjects?.[0] ?? null
+  const progressOf = (format: BookFormat) => held?.book.progress.find((item) => item.format === format) ?? null
+  const reading = ebook.length > 0 ? progressOf('ebook') : null
+  const listened = audiobook.length > 0 ? progressOf('audiobook') : null
   const meta = [
+    // Open Library's subjects are free tags in any language, so they are left out of the header.
     book.firstPublishYear,
-    subject,
     book.pageCount ? t('bookPageCount', { count: book.pageCount }) : null,
     book.publisher,
     book.series,
-    ...fileFacts(files, format, t),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -129,7 +125,8 @@ export function BookPage() {
           className="mx-auto aspect-[2/3] w-[180px] rounded-lg shadow-[0_24px_60px_color-mix(in_srgb,var(--shadow)_55%,transparent)] sm:mx-0 sm:w-[200px] lg:w-[260px]"
         />
         <div className="min-w-0">
-          <h1 className="font-bold text-[34px] text-ink leading-none tracking-[-0.02em] sm:text-[52px]">
+          <small className="font-semibold text-[13px] text-ink-2">{t('book')}</small>
+          <h1 className="mt-2 font-bold text-[34px] text-ink leading-none tracking-[-0.02em] sm:text-[52px]">
             {book.title}
           </h1>
           {book.originalTitle ? <div className="mt-2 text-[15px] text-ink-3">{book.originalTitle}</div> : null}
@@ -150,62 +147,24 @@ export function BookPage() {
                 ))}
             {translators ? ` · ${translators}` : null}
           </div>
-          <fieldset aria-label={t('bookFormat')} className="mt-4 inline-flex rounded-[10px] border-0 bg-glass p-[3px]">
-            {(['ebook', 'audiobook'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={format === value}
-                onClick={() => choose(value)}
-                className={cn(
-                  'inline-flex h-8 items-center gap-[7px] rounded-lg px-3.5 font-semibold text-[14px] text-ink-2 transition-colors hover:text-ink',
-                  format === value && 'bg-glass-hover text-ink',
-                )}
-              >
-                {value === 'ebook' ? (
-                  <BookOpen className="size-[15px]" aria-hidden="true" />
-                ) : (
-                  <Headphones className="size-[15px]" aria-hidden="true" />
-                )}
-                {t(value)}
-              </button>
-            ))}
-          </fieldset>
           {meta ? <div className="mt-2.5 text-[14px] text-ink-2 tabular-nums">{meta}</div> : null}
           {book.rating ? <BookRatingLine rating={book.rating} /> : null}
-          {progress ? (
-            <div className="mt-3.5 flex items-center gap-2.5 text-[13px] text-ink-2">
-              <span className="h-1 w-[180px] overflow-hidden rounded-sm bg-glass">
-                <span className="block h-full rounded-sm bg-brand" style={{ width: `${progress.fraction * 100}%` }} />
-              </span>
-              <span className="tabular-nums">
-                {[
-                  t(format === 'audiobook' ? 'bookListenedPercent' : 'bookReadPercent', {
-                    percent: Math.round(progress.fraction * 100),
-                  }),
-                  progress.chapter,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </div>
+          {book.description ? (
+            <TextExcerpt text={book.description} title={book.title} label={t('textExcerptLabel')} className="mt-4" />
           ) : null}
           <BookActions
             book={book}
             held={held}
-            files={files}
-            format={format}
+            ebook={ebook}
+            audiobook={audiobook}
             request={request}
-            started={Boolean(progress)}
+            reading={Boolean(reading)}
+            listened={Boolean(listened)}
           />
-          {book.description ? (
-            <p className="mt-[22px] max-w-[62ch] whitespace-pre-line text-[16px] text-ink-2 leading-[1.7]">
-              {book.description}
-            </p>
-          ) : null}
+          <HeldFormats ebook={ebook} audiobook={audiobook} reading={reading} listened={listened} />
         </div>
       </div>
-      {format === 'audiobook' && held && files.length > 0 ? <ChapterList details={held} /> : null}
+      {held && audiobook.length > 0 ? <ChapterList details={held} /> : null}
       {lead?.id ? <MoreByAuthor author={lead.name} authorId={lead.id} current={book.mediaKey} /> : null}
     </div>
   )
@@ -236,38 +195,91 @@ function BookRatingLine({ rating }: { rating: NonNullable<BookDetails['rating']>
   )
 }
 
-/** The format's facts: `EPUB · 2.1 MB` for an ebook, `M4B · 412 MB · 14 chapters` for an audiobook. */
-function fileFacts(
-  files: LibraryBookFile[],
-  format: BookFormat,
-  t: (key: string, options?: Record<string, unknown>) => string,
-): string[] {
-  if (files.length === 0) return []
-  if (format === 'ebook') {
-    const [first] = files
-    return [first.fileFormat.toUpperCase(), formatSize(first.sizeBytes)]
-  }
-  const size = files.reduce((total, file) => total + file.sizeBytes, 0)
-  const kinds = [...new Set(files.map((file) => file.fileFormat.toUpperCase()))].join('/')
-  return [kinds, formatSize(size), files.length > 1 ? t('bookPartCount', { count: files.length }) : null].filter(
-    (item): item is string => Boolean(item),
+/**
+ * What the library holds of the book, a line per format: `Ebook · EPUB · 2.1 MB · Read 40%`,
+ * `Audiobook · M4B · 412 MB · 14 files · Listened 10%`. Nothing while it holds none.
+ */
+function HeldFormats({
+  ebook,
+  audiobook,
+  reading,
+  listened,
+}: {
+  ebook: LibraryBookFile[]
+  audiobook: LibraryBookFile[]
+  reading: BookProgress | null
+  listened: BookProgress | null
+}) {
+  const { t } = useTranslation()
+  const lines = [
+    ebook.length > 0
+      ? {
+          format: 'ebook' as const,
+          facts: [ebook[0].fileFormat.toUpperCase(), formatSize(ebook[0].sizeBytes)],
+          progress: reading,
+        }
+      : null,
+    audiobook.length > 0
+      ? {
+          format: 'audiobook' as const,
+          facts: [
+            [...new Set(audiobook.map((file) => file.fileFormat.toUpperCase()))].join('/'),
+            formatSize(audiobook.reduce((total, file) => total + file.sizeBytes, 0)),
+            audiobook.length > 1 ? t('bookPartCount', { count: audiobook.length }) : null,
+          ],
+          progress: listened,
+        }
+      : null,
+  ].filter((line) => line !== null)
+  if (lines.length === 0) return null
+  return (
+    <ul className="mt-4 grid gap-1.5 text-[13px] text-ink-3 tabular-nums">
+      {lines.map((line) => (
+        <li key={line.format} className="flex min-w-0 items-center gap-2">
+          {line.format === 'ebook' ? (
+            <BookOpen className="size-3.5 shrink-0 text-ready" strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <Headphones className="size-3.5 shrink-0 text-ready" strokeWidth={2} aria-hidden="true" />
+          )}
+          <span className="font-semibold text-ink-2">{t(line.format)}</span>
+          <span className="truncate">{line.facts.filter(Boolean).join(' · ')}</span>
+          {line.progress ? (
+            <>
+              <span className="h-1 w-16 shrink-0 overflow-hidden rounded-sm bg-glass">
+                <span
+                  className="block h-full rounded-sm bg-brand"
+                  style={{ width: `${line.progress.fraction * 100}%` }}
+                />
+              </span>
+              <span className="shrink-0">
+                {t(line.format === 'audiobook' ? 'bookListenedPercent' : 'bookReadPercent', {
+                  percent: Math.round(line.progress.fraction * 100),
+                })}
+              </span>
+            </>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   )
 }
 
 function BookActions({
   book,
   held,
-  files,
-  format,
+  ebook,
+  audiobook,
   request,
-  started,
+  reading,
+  listened,
 }: {
   book: BookDetails
   held: LibraryBookDetails | null
-  files: LibraryBookFile[]
-  format: BookFormat
+  ebook: LibraryBookFile[]
+  audiobook: LibraryBookFile[]
   request: RequestSummary | null
-  started: boolean
+  reading: boolean
+  listened: boolean
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -279,7 +291,7 @@ function BookActions({
   const inner = useAudiobookFileChapters(held?.files ?? [])
   const playAudiobook = usePlayAudiobook(held, inner.data ?? [])
   const status = library.getResourceStatus({ mediaKey: book.mediaKey, kind: 'book' })
-  const listening = format === 'audiobook' && player.book?.session.bookKey === book.mediaKey
+  const listening = player.book?.session.bookKey === book.mediaKey
 
   function copy(url: string) {
     void navigator.clipboard.writeText(url).then(
@@ -288,28 +300,25 @@ function BookActions({
     )
   }
 
-  let primary: ReactNode
-  let menu: ReactNode = null
-  if (files.length > 0 && format === 'ebook') {
-    const [first] = files
-    primary = (
-      <button
-        type="button"
+  // Reading leads when the library holds the ebook; listening then sits beside it, quieter.
+  const read =
+    ebook.length > 0 ? (
+      <SplitAction
+        tone="brand"
+        label={reading ? t('bookContinueReading') : t('bookStartReading')}
+        menuLabel={t('bookMoreWays')}
+        icon={<BookOpen className="size-5 shrink-0" aria-hidden="true" />}
         onClick={() => navigate(readerPath(book.mediaKey))}
-        className={cn(primaryClassName, brandClassName, 'rounded-r-none')}
       >
-        <BookOpen className="size-5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0 truncate">{started ? t('bookContinueReading') : t('bookStartReading')}</span>
-      </button>
-    )
-    menu = (
-      <>
-        <DropdownMenuItem className={menuItemClassName} onClick={() => navigate(readerPath(book.mediaKey, first.id))}>
+        <DropdownMenuItem
+          className={menuItemClassName}
+          onClick={() => navigate(readerPath(book.mediaKey, ebook[0].id))}
+        >
           <BookOpen strokeWidth={1.8} />
           <span className="flex-1">{t('bookReadInBrowser')}</span>
           <span className="text-[12px] text-ink-3">{t('bookDefault')}</span>
         </DropdownMenuItem>
-        {files.map((file) => (
+        {ebook.map((file) => (
           <DropdownMenuItem
             key={file.id}
             className={menuItemClassName}
@@ -320,92 +329,71 @@ function BookActions({
             <span className="text-[12px] text-ink-3 tabular-nums">{formatSize(file.sizeBytes)}</span>
           </DropdownMenuItem>
         ))}
-        <DropdownMenuItem className={menuItemClassName} onClick={() => copy(first.downloadUrl)}>
+        <DropdownMenuItem className={menuItemClassName} onClick={() => copy(ebook[0].downloadUrl)}>
           <Copy strokeWidth={1.8} />
           {t('bookCopyDownloadLink')}
         </DropdownMenuItem>
-      </>
-    )
-  } else if (files.length > 0) {
-    const size = files.reduce((total, file) => total + file.sizeBytes, 0)
-    primary = (
-      <button
-        type="button"
+      </SplitAction>
+    ) : null
+  const listen =
+    audiobook.length > 0 ? (
+      <SplitAction
+        tone={read ? 'quiet' : 'brand'}
+        label={listened || listening ? t('bookContinueListening') : t('bookStartListening')}
+        menuLabel={t('bookMoreWaysListen')}
+        icon={<Headphones className="size-5 shrink-0" aria-hidden="true" />}
         // A loaded audiobook resumes where the player is; otherwise it starts from the saved place.
         onClick={() => {
           if (!listening) playAudiobook()
           else if (!player.playing) player.toggle()
         }}
-        className={cn(primaryClassName, brandClassName, 'rounded-r-none')}
       >
-        <Play className="size-5 shrink-0 fill-current" aria-hidden="true" />
-        <span className="min-w-0 truncate">
-          {started || listening ? t('bookContinueListening') : t('bookStartListening')}
-        </span>
-      </button>
-    )
-    menu = (
-      <>
         <DropdownMenuItem className={menuItemClassName} onClick={() => playAudiobook()}>
           <Headphones strokeWidth={1.8} />
           <span className="flex-1">{t('bookListenInBrowser')}</span>
           <span className="text-[12px] text-ink-3">{t('bookDefault')}</span>
         </DropdownMenuItem>
-        {files.length === 1 ? (
-          <DropdownMenuItem className={menuItemClassName} onClick={() => window.open(files[0].downloadUrl, '_self')}>
+        {audiobook.length === 1 ? (
+          <DropdownMenuItem
+            className={menuItemClassName}
+            onClick={() => window.open(audiobook[0].downloadUrl, '_self')}
+          >
             <Download strokeWidth={1.8} />
-            <span className="flex-1">{t('bookDownloadFormat', { format: files[0].fileFormat.toUpperCase() })}</span>
-            <span className="text-[12px] text-ink-3 tabular-nums">{formatSize(size)}</span>
+            <span className="flex-1">{t('bookDownloadFormat', { format: audiobook[0].fileFormat.toUpperCase() })}</span>
+            <span className="text-[12px] text-ink-3 tabular-nums">{formatSize(audiobook[0].sizeBytes)}</span>
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem className={menuItemClassName} onClick={() => copy(files[0].contentUrl)}>
+        <DropdownMenuItem className={menuItemClassName} onClick={() => copy(audiobook[0].contentUrl)}>
           <Copy strokeWidth={1.8} />
           {t('bookCopyStreamLink')}
         </DropdownMenuItem>
-      </>
-    )
-  } else if (request) {
-    primary = <RequestState request={request} />
-  } else {
-    primary = (
+      </SplitAction>
+    ) : null
+
+  let get: ReactNode = null
+  if (!read && !listen) {
+    get = request ? (
+      <RequestState request={request} />
+    ) : (
       <button
         type="button"
         disabled={pending}
-        onClick={() =>
-          requestItem(
-            { mediaKey: book.mediaKey, kind: 'book', title: book.title, bookFormat: format },
-            { inline: true },
-          )
-        }
+        onClick={() => requestItem({ mediaKey: book.mediaKey, kind: 'book', title: book.title }, { inline: true })}
         className={cn(primaryClassName, brandClassName, 'disabled:opacity-70')}
       >
         <Download className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
-        {format === 'audiobook' ? t('bookGetAudiobook') : t('bookGetEbook')}
+        {t('titleGet')}
       </button>
     )
   }
 
   return (
     <>
-      {/* On a phone the primary action takes its own row, with the quiet actions under it. */}
-      <div className="relative mt-6 flex flex-wrap items-start gap-3 sm:flex-nowrap">
-        <div className="flex min-w-0 max-sm:basis-full">
-          {primary}
-          {menu ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                aria-label={t('bookMoreWays')}
-                title={t('bookMoreWays')}
-                className="grid h-[52px] w-11 shrink-0 place-items-center rounded-r-xl border-[color-mix(in_srgb,var(--brand-ink)_20%,transparent)] border-l bg-brand text-brand-ink hover:brightness-105 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2"
-              >
-                <ChevronDown className="size-5" aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" sideOffset={8} className="w-72 rounded-xl p-1.5">
-                {menu}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
+      {/* On a phone the main actions take their own row, with the quiet actions under it. */}
+      <div className="relative mt-6 flex flex-wrap items-start gap-3">
+        {read}
+        {listen}
+        {get}
         <ActionSibling
           label={status === 'none' ? t('bookSave') : t('bookUnsave')}
           pressed={status !== 'none'}
@@ -472,15 +460,12 @@ function BookActions({
               <BookMarkIcon status="watched" className="size-4" />
               {status === 'watched' ? t('bookMarkUnfinished') : t('bookMarkFinished')}
             </DropdownMenuItem>
-            {files.length > 0 ? (
+            {held ? (
               <DropdownMenuItem
                 className={menuItemClassName}
                 disabled={pending || Boolean(request)}
                 onClick={() =>
-                  requestItem(
-                    { mediaKey: book.mediaKey, kind: 'book', title: book.title, bookFormat: format },
-                    { inline: true },
-                  )
+                  requestItem({ mediaKey: book.mediaKey, kind: 'book', title: book.title }, { inline: true })
                 }
               >
                 <Download strokeWidth={1.8} />
@@ -505,8 +490,56 @@ function BookActions({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <RequestRefusal message={refusalFor({ mediaKey: book.mediaKey, bookFormat: format })} className="mt-3" />
+      <RequestRefusal message={refusalFor({ mediaKey: book.mediaKey })} className="mt-3" />
     </>
+  )
+}
+
+/** A main action with a menu of the other ways to it beside it: brand when it leads, quiet when another does. */
+function SplitAction({
+  tone,
+  label,
+  menuLabel,
+  icon,
+  onClick,
+  children,
+}: {
+  tone: 'brand' | 'quiet'
+  label: string
+  /** Names the menu of the other ways: to read, or to listen. */
+  menuLabel: string
+  icon: ReactNode
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex min-w-0">
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(primaryClassName, tone === 'brand' ? brandClassName : quietClassName, 'rounded-r-none')}
+      >
+        {icon}
+        <span className="min-w-0 truncate">{label}</span>
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={menuLabel}
+          title={menuLabel}
+          className={cn(
+            'grid h-[52px] w-11 shrink-0 place-items-center rounded-r-xl border-l focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2',
+            tone === 'brand'
+              ? 'border-[color-mix(in_srgb,var(--brand-ink)_20%,transparent)] bg-brand text-brand-ink hover:brightness-105'
+              : cn(quietClassName, 'border-line'),
+          )}
+        >
+          <ChevronDown className="size-5" aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" sideOffset={8} className="w-72 rounded-xl p-1.5">
+          {children}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }
 

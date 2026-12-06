@@ -124,7 +124,6 @@ function memoryRequests() {
 function setup(options: { admins?: string[]; quota?: number | null; autoApprove?: boolean } = {}) {
   const subscriptions = memorySubscriptions(new Set(options.admins ?? []))
   const requests = memoryRequests()
-  const neverGet = new Set<string>()
   const heldAlbums = new Set<string>()
   const heldBooks: Array<{ book: { bookKey: string }; format: 'ebook' | 'audiobook' }> = []
   const artist = vi.fn(async () => ({ albums: albums.value }))
@@ -133,7 +132,6 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
   const deps = {
     subscriptionsRepo: subscriptions.repo,
     requestsRepo: requests,
-    neverGetRepo: { has: async (key: string) => neverGet.has(key) },
     requestPoliciesRepo: {
       get: async () => ({
         autoApprove: options.autoApprove ?? false,
@@ -162,7 +160,7 @@ function setup(options: { admins?: string[]; quota?: number | null; autoApprove?
       endedAt: null,
       ...record,
     })
-  return { deps, subscriptions, requests, neverGet, heldAlbums, heldBooks, albums, artist, follow }
+  return { deps, subscriptions, requests, heldAlbums, heldBooks, albums, artist, follow }
 }
 
 afterEach(() => vi.useRealTimers())
@@ -209,12 +207,10 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     const f = setup()
     f.albums.value = [
       album('new', '2026-06-20'),
-      album('never', '2026-06-21'),
       album('held', '2026-06-22'),
       album('open', '2026-06-23'),
       album('old', '2001-05-01'),
     ]
-    f.neverGet.add(album('never', '').mediaKey)
     f.heldAlbums.add(album('held', '').mediaKey)
     await f.requests.create({
       id: 'bobs',
@@ -240,9 +236,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     // A pending request is the administrator's to approve, and nothing is marked on the member's list.
     expect(notifyRequest).toHaveBeenCalledWith(f.deps, 'request-pending', expect.objectContaining({ id: made[0]?.id }))
     expect(f.artist).toHaveBeenCalledTimes(1)
-    expect(f.subscriptions.follows[0]?.known).toEqual(
-      ['new', 'never', 'held', 'open'].map((id) => album(id, '').mediaKey),
-    )
+    expect(f.subscriptions.follows[0]?.known).toEqual(['new', 'held', 'open'].map((id) => album(id, '').mediaKey))
     expect(notify).not.toHaveBeenCalled()
   })
 
@@ -303,7 +297,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
 })
 
 describe('an author follow [spec: books/author-follow]', () => {
-  it('requests each new book in every chosen format, tells of it, and skips a format the library holds', async () => {
+  it('requests each new book whole, tells of it, and skips a book the library holds in any format', async () => {
     const f = setup({ autoApprove: true })
     authorWorks.value = [book('OL3W', 2026), book('OL1W', 1968)]
     await f.follow({
@@ -320,8 +314,8 @@ describe('an author follow [spec: books/author-follow]', () => {
     expect(f.requests.rows).toEqual([])
     expect(f.subscriptions.follows[0]?.known).toEqual(['openlibrary:work:OL3W'])
 
-    authorWorks.value = [book('OL4W', 2026), ...authorWorks.value]
-    f.heldBooks.push({ book: { bookKey: 'openlibrary:work:OL4W' }, format: 'audiobook' })
+    authorWorks.value = [book('OL5W', 2026), book('OL4W', 2026), ...authorWorks.value]
+    f.heldBooks.push({ book: { bookKey: 'openlibrary:work:OL5W' }, format: 'audiobook' })
     await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect(f.requests.rows.map((row) => [row.mediaKey, row.bookFormat, row.subscriptionId])).toEqual([
       ['openlibrary:work:OL4W', null, 'follow-1'],
@@ -331,7 +325,7 @@ describe('an author follow [spec: books/author-follow]', () => {
       {
         event: 'new-book',
         requesterId: 'alice',
-        payload: { title: 'Book OL4W', year: '2026', author: 'Ursula K. Le Guin', format: 'ebook' },
+        payload: { title: 'Book OL4W', year: '2026', author: 'Ursula K. Le Guin' },
       },
       FOLLOWED + SUBSCRIPTION_CHECK_MS,
     )
@@ -352,8 +346,8 @@ describe('an author follow [spec: books/author-follow]', () => {
     authorWorks.value = [book('OL3W', 2026), book('OL1W', 1968)]
     await checkSubscriptions(f.deps, FOLLOWED + SUBSCRIPTION_CHECK_MS)
     expect(f.requests.rows.map((row) => [row.mediaKey, row.bookFormat])).toEqual([
-      ['openlibrary:work:OL3W', 'audiobook'],
-      ['openlibrary:work:OL1W', 'audiobook'],
+      ['openlibrary:work:OL3W', null],
+      ['openlibrary:work:OL1W', null],
     ])
     // Works already out are not news.
     expect(notify).not.toHaveBeenCalled()

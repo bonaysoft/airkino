@@ -49,7 +49,6 @@ export async function syncTraktConnector(
     watched: outcome.watched,
     unmatched: 0,
     requested: outcome.requested,
-    excluded: outcome.excluded,
   }
 }
 

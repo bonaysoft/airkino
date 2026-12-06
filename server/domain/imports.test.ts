@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isImdbLink, parseImportListUrl, planImportItem } from './imports'
+import { chooseImportRequests, isImdbLink, parseImportListUrl, planImportItem } from './imports'
 
 describe('parseImportListUrl', () => {
   it.each([
@@ -121,5 +121,37 @@ describe('planImportItem', () => {
       request: false,
       requestState: 'requested',
     })
+  })
+})
+
+describe('chooseImportRequests', () => {
+  const now = Date.parse('2026-12-05T00:00:00Z')
+  const day = 24 * 60 * 60 * 1000
+  const item = (key: string, daysAgo: number | null, retry = false) => ({
+    mediaKey: key,
+    at: daysAgo === null ? null : new Date(now - daysAgo * day).toISOString(),
+    retry,
+  })
+
+  it('requests a short wanted list whole and a long one by its ten most recent marks [spec: imports/first-import-requests-recent]', () => {
+    const short = Array.from({ length: 10 }, (_, index) => item(`short:${index}`, 400 + index))
+    expect(chooseImportRequests(short, true, now).size).toBe(10)
+
+    const long = [
+      ...Array.from({ length: 12 }, (_, index) => item(`recent:${index}`, index + 1)),
+      ...Array.from({ length: 5 }, (_, index) => item(`old:${index}`, 60 + index)),
+      item('undated', null),
+    ]
+    const chosen = chooseImportRequests(long, true, now)
+    expect([...chosen].sort()).toEqual(Array.from({ length: 10 }, (_, index) => `recent:${index}`).sort())
+  })
+
+  it('makes a later sync request recent and undated titles, never late-matched old ones', () => {
+    const chosen = chooseImportRequests([item('new', 2), item('list', null), item('late', 200)], false, now)
+    expect([...chosen].sort()).toEqual(['list', 'new'])
+  })
+
+  it('asks again for a title an earlier sync chose', () => {
+    expect(chooseImportRequests([item('held-back', 300, true)], false, now)).toEqual(new Set(['held-back']))
   })
 })

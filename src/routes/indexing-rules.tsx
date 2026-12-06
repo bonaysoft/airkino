@@ -13,43 +13,20 @@ import {
   VIDEO_TIERS,
   type VideoTier,
 } from '@shared/fulfilment-rules'
-import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaSearchItem } from '@shared/types'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle, Plus, X } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Sentence, Token, tokenClass } from '@/components/admin/rule-sentence'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProGate } from '@/features/license/pro-gate'
-import { getTmdbLanguage } from '@/i18n'
-import {
-  addNeverGet,
-  getFulfilmentRules,
-  getRulesPreview,
-  listNeverGet,
-  removeNeverGet,
-  saveFulfilmentRules,
-  searchMedia,
-} from '@/lib/api'
-import { queryKeys } from '@/lib/query-keys'
+import { getFulfilmentRules, getRulesPreview, saveFulfilmentRules } from '@/lib/api'
 import { cn, formatBytes } from '@/lib/utils'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
 const rulesKey = ['fulfilment-rules'] as const
-const neverGetKey = queryKeys.neverGet
 const SEEDERS = [0, 1, 3, 5, 10, 20, 50]
 const SIZES = [4, 8, 15, 30, 60, null] as const
 
@@ -289,8 +266,6 @@ export function RulesTab() {
         <RulesPreview kind="music" rules={rules} />
       </Card>
 
-      <NeverGetSection />
-
       <SectionTitle>{t('rulesBooks')}</SectionTitle>
       <Card>
         <Sentence
@@ -461,133 +436,4 @@ function factsLine(grade: string, facts: ReturnType<typeof releaseFacts>, t: Tra
   ]
     .filter(Boolean)
     .join(' · ')
-}
-
-/** Titles that are never requested or fetched, even from an imported list. */
-function NeverGetSection() {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const list = useQuery({ queryKey: neverGetKey, queryFn: listNeverGet })
-  const remove = useMutation({
-    mutationFn: removeNeverGet,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: neverGetKey }),
-  })
-  const [adding, setAdding] = useState(false)
-  return (
-    <>
-      <SectionTitle
-        right={
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-glass px-3 font-medium text-[13px] text-ink hover:bg-glass-hover"
-          >
-            <Plus className="size-3.5" aria-hidden="true" />
-            {t('rulesNeverGetAdd')}
-          </button>
-        }
-      >
-        {t('rulesNeverGet')}
-        <small className="font-medium text-[13px] text-ink-3">{t('rulesNeverGetHint')}</small>
-      </SectionTitle>
-      <Card className="flex flex-wrap items-center gap-2.5">
-        {(list.data ?? []).map((entry) => (
-          <span
-            key={entry.mediaKey}
-            className="inline-flex h-7 items-center gap-1.5 rounded-[6px] bg-glass-hover pr-1 pl-2.5 text-[13px] text-ink"
-          >
-            {entry.note ? `${entry.title} · ${entry.note}` : entry.title}
-            <button
-              type="button"
-              aria-label={t('rulesNeverGetRemove', { title: entry.title })}
-              onClick={() => remove.mutate(entry.mediaKey)}
-              className="grid size-5 place-items-center rounded-[4px] text-ink-3 hover:bg-glass hover:text-ink"
-            >
-              <X className="size-3" aria-hidden="true" />
-            </button>
-          </span>
-        ))}
-        <span className="text-[13px] text-ink-3">
-          {list.data?.length ? t('rulesNeverGetElsewhere') : t('rulesNeverGetEmpty')}
-        </span>
-      </Card>
-      <AddNeverGetDialog open={adding} onClose={() => setAdding(false)} />
-    </>
-  )
-}
-
-function AddNeverGetDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t, i18n } = useTranslation()
-  const queryClient = useQueryClient()
-  const [query, setQuery] = useState('')
-  const [note, setNote] = useState('')
-  const search = useQuery({
-    queryKey: ['never-get', 'search', query, i18n.language] as const,
-    queryFn: async () => (await searchMedia(query, getTmdbLanguage(i18n.language))).results,
-    enabled: open && query.trim().length >= 2,
-    staleTime: 60_000,
-  })
-  const add = useMutation({
-    mutationFn: (item: MediaSearchItem) =>
-      addNeverGet({ mediaKey: buildTmdbMediaKey(item.kind, item.id), title: item.title, note: note.trim() || null }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: neverGetKey })
-      setQuery('')
-      setNote('')
-      onClose()
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('requestActionFailed')),
-  })
-  return (
-    <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t('rulesNeverGetAddTitle')}</DialogTitle>
-          <DialogDescription>{t('rulesNeverGetHint')}</DialogDescription>
-        </DialogHeader>
-        <Input
-          aria-label={t('rulesNeverGetSearch')}
-          placeholder={t('rulesNeverGetSearch')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <Input
-          aria-label={t('rulesNeverGetNote')}
-          placeholder={t('rulesNeverGetNote')}
-          value={note}
-          maxLength={200}
-          onChange={(event) => setNote(event.target.value)}
-        />
-        <ul className="max-h-72 overflow-y-auto">
-          {(search.data ?? []).slice(0, 8).map((item) => (
-            <li key={`${item.kind}:${item.id}`}>
-              <button
-                type="button"
-                disabled={add.isPending}
-                onClick={() => add.mutate(item)}
-                className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-glass"
-              >
-                {item.posterUrl ? (
-                  <img src={item.posterUrl} alt="" className="h-12 w-8 rounded object-cover" />
-                ) : (
-                  <span className="h-12 w-8 rounded bg-glass" />
-                )}
-                <span className="min-w-0">
-                  <b className="block truncate font-semibold text-[14px]">{item.title}</b>
-                  <small className="text-[12px] text-ink-3">
-                    {[item.kind === 'movie' ? t('movie') : t('tv'), item.releaseYear].filter(Boolean).join(' · ')}
-                  </small>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t('cancel')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
 }

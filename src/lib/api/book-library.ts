@@ -18,9 +18,9 @@ export async function listLibraryBooks(): Promise<LibraryBook[]> {
     .items
 }
 
-/** The books the drive holds by an author, matched by the author's id. */
+/** The books the drive holds by an author, matched by the author's id, with the library's open book requests. */
 export function listLibraryBooksByAuthor(authorId: string) {
-  return apiRequest<{ items: LibraryBook[]; follow: Subscription | null }>(
+  return apiRequest<{ items: LibraryBook[]; follow: Subscription | null; requests: RequestSummary[] }>(
     `/api/book-library/books?author=${encodeURIComponent(authorId)}`,
     'Failed to load the book library.',
   )

@@ -1,11 +1,9 @@
-import {
-  AUTHOR_FOLLOW_FORMATS,
-  type AuthorFollowFormat,
-  type Subscription,
-  type SubscriptionInput,
-  type SubscriptionMode,
-  type SubscriptionScope,
-  type SubscriptionSubject,
+import type {
+  Subscription,
+  SubscriptionInput,
+  SubscriptionMode,
+  SubscriptionScope,
+  SubscriptionSubject,
 } from '@shared/types'
 import type { TFunction } from 'i18next'
 import { Bell, BellRing, Check, ChevronDown, UserPlus } from 'lucide-react'
@@ -37,13 +35,12 @@ export type FollowControlLook = 'pill' | 'icon' | 'chip'
 interface FollowChoice {
   mode: SubscriptionMode
   scope: SubscriptionScope
-  bookFormats: AuthorFollowFormat
 }
 
 /**
  * Follow (ADR 0022; 关注 for an artist or author, 追更 for a series). It opens a choice between
- * being told of new works, the default, and having them requested, with how far back and, for an
- * author, the formats; once followed, the same menu changes that choice or stops the follow.
+ * being told of new works, the default, and having them requested; once followed, the same menu
+ * changes that choice or stops the follow.
  */
 export function FollowControl({
   subject,
@@ -120,7 +117,7 @@ function NewFollowChoices({
   onFollow: (input: SubscriptionInput) => void
 }) {
   const { t } = useTranslation()
-  const [choice, setChoice] = useState<FollowChoice>({ mode: 'notify', scope: 'new', bookFormats: 'ebook' })
+  const [choice, setChoice] = useState<FollowChoice>({ mode: 'notify', scope: 'new' })
   return (
     <>
       <FollowChoices
@@ -139,7 +136,7 @@ function NewFollowChoices({
   )
 }
 
-/** Told or requested; for a request of an artist or author, how far back, and an author's formats. */
+/** Told of new works or have them requested. */
 function FollowChoices({
   subject,
   choice,
@@ -151,61 +148,21 @@ function FollowChoices({
 }) {
   const { t } = useTranslation()
   const item = 'rounded-lg px-2.5 py-2 text-[14px]'
-  const requests = choice.mode === 'auto'
   return (
-    <>
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>{t('followHow')}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={choice.mode}
-          onValueChange={(mode) => onChange({ mode: mode as SubscriptionMode })}
-        >
-          <DropdownMenuRadioItem value="notify" className={item}>
-            {t(`followModeNotify_${subject}`)}
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="auto" className={item}>
-            {t(`followModeAuto_${subject}`)}
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
-      {requests && subject !== 'series' ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{t('followScope')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={choice.scope}
-              onValueChange={(scope) => onChange({ scope: scope as SubscriptionScope })}
-            >
-              <DropdownMenuRadioItem value="new" className={item}>
-                {t('followScopeNew')}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="all" className={item}>
-                {t('followScopeAll')}
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </>
-      ) : null}
-      {requests && subject === 'author' ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>{t('bookFollowFormat')}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={choice.bookFormats}
-              onValueChange={(bookFormats) => onChange({ bookFormats: bookFormats as AuthorFollowFormat })}
-            >
-              {AUTHOR_FOLLOW_FORMATS.map((value) => (
-                <DropdownMenuRadioItem key={value} value={value} className={item}>
-                  {t(`bookFollowFormat_${value}`)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </>
-      ) : null}
-    </>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{t('followHow')}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={choice.mode}
+        onValueChange={(mode) => onChange({ mode: mode as SubscriptionMode })}
+      >
+        <DropdownMenuRadioItem value="notify" className={item}>
+          {t(`followModeNotify_${subject}`)}
+        </DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="auto" className={item}>
+          {t(`followModeAuto_${subject}`)}
+        </DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </DropdownMenuGroup>
   )
 }
 
@@ -271,26 +228,23 @@ function FollowTrigger({
   )
 }
 
-/** What a follow does, in a line: `Requests new books · Ebook`, or how many new works it has. */
+/** What a follow does, in a line: `Requests new books`, or how many new works it has. */
 export function followLine(follow: Subscription, t: TFunction): string {
   if (follow.mode === 'notify') {
     return follow.newCount > 0 ? t('followNewWorks', { count: follow.newCount }) : t('followNoNewWorks')
   }
   if (follow.subject === 'series') return t('followLineAuto_series')
-  const requests = t(follow.scope === 'all' ? 'followLineAuto_all' : 'followLineAuto_new')
-  return follow.subject === 'author'
-    ? `${requests} · ${t(`bookFollowFormat_${follow.bookFormats ?? 'ebook'}`)}`
-    : requests
+  return t(follow.scope === 'all' ? 'followLineAuto_all' : 'followLineAuto_new')
 }
 
 function choiceOf(follow: Subscription): FollowChoice {
-  return { mode: follow.mode, scope: follow.scope ?? 'new', bookFormats: follow.bookFormats ?? 'ebook' }
+  return { mode: follow.mode, scope: follow.scope ?? 'new' }
 }
 
-/** What a new follow sends: a scope only to an artist's or author's requests, formats only to an author's. */
+/** What a new follow sends. An author's new books are got whole, every format. Earlier works are requested from the page. */
 function inputOf(subject: SubscriptionSubject, choice: FollowChoice): SubscriptionInput {
   if (choice.mode === 'notify') return { mode: 'notify' }
   if (subject === 'series') return { mode: 'auto' }
-  if (subject === 'artist') return { mode: 'auto', scope: choice.scope }
-  return { mode: 'auto', scope: choice.scope, bookFormats: choice.bookFormats }
+  if (subject === 'artist') return { mode: 'auto' }
+  return { mode: 'auto', bookFormats: 'both' }
 }

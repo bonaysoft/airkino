@@ -13,6 +13,7 @@ import {
   fulfilRequest,
   fulfilWithRelease,
   getFulfilmentRules,
+  MISSING_FORMAT_SEARCH_MS,
   previewCandidates,
   retryFulfilment,
   saveFulfilmentRules,
@@ -27,7 +28,7 @@ const PRO_LICENCE = {
   instanceRegistrationsRepo: { get: async () => ({ license: { status: 'active', entitlements: ['pro'] } }) },
 }
 
-import { createRequest, RequestNeverGetError } from './requests'
+import { createRequest } from './requests'
 
 vi.mock('./media-sources', () => ({
   resolveSourceTarget: vi.fn(async () => ({ kind: 'tmdb', language: 'en-US' })),
@@ -125,10 +126,16 @@ function requestRecord(overrides: Partial<RequestRecord> = {}): RequestRecord {
   }
 }
 
-function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; indexers?: IndexerRecord[] } = {}) {
+function createDeps(
+  options: {
+    releases?: Record<string, IndexerSearchItem[]>
+    indexers?: IndexerRecord[]
+    heldBookFormats?: string[]
+    downloadCompletedAt?: string | null
+  } = {},
+) {
   const rows = new Map<string, RequestRecord>()
   let savedRules: FulfilmentRules | null = null
-  const neverGet = new Set<string>()
   const checks: Array<Parameters<NonNullable<Deps['indexerChecksRepo']>['add']>[0]> = []
   const searches: Array<{ indexer: string; query: string }> = []
   const indexers = options.indexers ?? [indexer('knaben')]
@@ -227,7 +234,6 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
         savedRules = rules
       }),
     },
-    neverGetRepo: { has: vi.fn(async (key: string) => neverGet.has(key)) },
     requestPoliciesRepo: {
       get: vi.fn(async (userId: string) => ({ autoApprove: userId === 'trusted', weeklyQuotas: NO_WEEKLY_QUOTAS })),
     },
@@ -256,10 +262,16 @@ function createDeps(options: { releases?: Record<string, IndexerSearchItem[]>; i
     },
     composedBooks: { read: async () => bookWork() },
     mediaFilesRepo: { listByTitles: vi.fn(async () => [] as Array<{ episodeNumber: number | null }>) },
-    downloadsRepo: { listByIdempotencyPrefix: vi.fn(async () => downloads) },
+    downloadsRepo: {
+      listByIdempotencyPrefix: vi.fn(async () => downloads),
+      get: vi.fn(async () => ({ completedAt: options.downloadCompletedAt ?? null })),
+    },
+    bookLibraryRepo: {
+      listFiles: vi.fn(async () => (options.heldBookFormats ?? []).map((format) => ({ format }))),
+    },
     ...PRO_LICENCE,
   } as unknown as Deps
-  return { deps, rows, checks, searches, neverGet, downloads, requestsRepo }
+  return { deps, rows, checks, searches, downloads, requestsRepo }
 }
 
 beforeEach(() => {
@@ -537,17 +549,6 @@ describe('automatic fulfilment', () => {
     expect(rows.get('request-1')?.nextSearchAt).toBeNull()
   })
 
-  it('refuses a title on the never-get list and does not fetch it [spec: requests/never-get]', async () => {
-    const { deps, rows, neverGet, searches } = createDeps()
-    neverGet.add('tmdb:movie:467244')
-    await expect(
-      createRequest(deps, { userId: 'trusted', isAdmin: false }, { mediaKey: 'tmdb:movie:467244' }),
-    ).rejects.toBeInstanceOf(RequestNeverGetError)
-    rows.set('request-1', requestRecord())
-    expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'waiting', message: 'never-get' })
-    expect(searches).toHaveLength(0)
-  })
-
   it('searches albums and books by artist or author', async () => {
     const { deps, rows, searches } = createDeps({
       releases: {
@@ -566,11 +567,75 @@ describe('automatic fulfilment', () => {
   })
 })
 
-describe('audiobook requests', () => {
-  it("searches audiobooks by name, keeps the rules' format first and files the download as an audiobook [spec: books/get-audiobook]", async () => {
+describe('books got whole [spec: books/get-whole]', () => {
+  const DUNE = 'openlibrary:work:OL893415W'
+
+  it('gets the ebook when one is found, filed as an ebook', async () => {
+    const { deps, rows, searches } = createDeps({
+      releases: { 'Dune Frank Herbert': [release('Frank Herbert - Dune.epub')] },
+    })
+    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE }))
+    expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
+    expect(searches.map((search) => search.query)).toEqual(['Dune Frank Herbert'])
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'airkino:ebook' })
+  })
+
+  it('gets the audiobook when no ebook is found', async () => {
+    const { deps, rows, searches } = createDeps({
+      releases: { 'Dune Frank Herbert': [release('Frank Herbert - Dune [M4B]')] },
+    })
+    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE }))
+    expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
+    // The ebook searches find no ebook, so the audiobook is searched for.
+    expect(searches.map((search) => search.query)).toEqual([
+      'Dune Frank Herbert',
+      'Dune Frank Herbert',
+      'Dune Frank Herbert',
+    ])
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
+      title: 'Frank Herbert - Dune [M4B]',
+      mediaKey: DUNE,
+      category: 'airkino:audiobook',
+    })
+  })
+
+  it('after the book arrives, looks for the format it lacks and files it as that format', async () => {
+    const { deps, rows } = createDeps({
+      releases: { 'Dune Frank Herbert audiobook': [release('Frank Herbert - Dune [M4B]')] },
+      heldBookFormats: ['ebook'],
+      downloadCompletedAt: new Date(NOW - 24 * 60 * 60 * 1000).toISOString(),
+    })
+    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', downloadId: 'download-0' }))
+    await scheduleUpgradeSearch(deps, 'download-0')
+    expect(rows.get('book')?.nextSearchAt).toBeGreaterThan(NOW)
+    expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'airkino:audiobook' })
+  })
+
+  it('stops looking for the missing format a month after the book arrived', async () => {
+    const { deps, rows, searches } = createDeps({
+      heldBookFormats: ['ebook'],
+      downloadCompletedAt: new Date(NOW - MISSING_FORMAT_SEARCH_MS - 1).toISOString(),
+    })
+    rows.set(
+      'book',
+      requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', downloadId: 'download-0', nextSearchAt: NOW }),
+    )
+    expect(await fulfilRequest(deps, env, 'book')).toEqual({ kind: 'skipped' })
+    expect(searches).toEqual([])
+    expect(rows.get('book')?.nextSearchAt).toBeNull()
+  })
+
+  it('looks for nothing more once the library holds both formats', async () => {
+    const { deps, rows } = createDeps({ heldBookFormats: ['ebook', 'audiobook'] })
+    rows.set('book', requestRecord({ id: 'book', mediaKey: DUNE, status: 'completed', downloadId: 'download-0' }))
+    await scheduleUpgradeSearch(deps, 'download-0')
+    expect(rows.get('book')?.nextSearchAt).toBeNull()
+  })
+
+  it('an audiobook asked for on its own searches audiobooks by name and is filed as an audiobook', async () => {
     const { deps, rows, searches } = createDeps({
       releases: {
-        // An ebook found by the plain search is not an audiobook, so the named search runs too.
         'Dune Frank Herbert': [release('Frank Herbert - Dune.epub')],
         'Dune Frank Herbert audiobook': [
           release('Frank Herbert - Dune (Audiobook) [MP3]', { seeders: 40 }),
@@ -578,12 +643,11 @@ describe('audiobook requests', () => {
         ],
       },
     })
-    rows.set('audio', requestRecord({ id: 'audio', mediaKey: 'openlibrary:work:OL893415W', bookFormat: 'audiobook' }))
+    rows.set('audio', requestRecord({ id: 'audio', mediaKey: DUNE, bookFormat: 'audiobook' }))
     expect((await fulfilRequest(deps, env, 'audio')).kind).toBe('started')
     expect(searches.map((search) => search.query)).toEqual(['Dune Frank Herbert', 'Dune Frank Herbert audiobook'])
     expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
       title: 'Frank Herbert - Dune [M4B]',
-      mediaKey: 'openlibrary:work:OL893415W',
       category: 'airkino:audiobook',
     })
   })

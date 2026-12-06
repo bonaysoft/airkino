@@ -1,4 +1,4 @@
-import type { BookFormat, RequestKind } from '@shared/types'
+import type { RequestKind } from '@shared/types'
 import { Inbox, LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useMemo, useState } from 'react'
@@ -18,8 +18,6 @@ export interface RequestTarget {
   kind: RequestKind
   title: string
   seasonNumber?: number
-  /** A book: the format to get (an ebook when left out). */
-  bookFormat?: BookFormat
 }
 
 interface RequestComposerValue {
@@ -29,7 +27,7 @@ interface RequestComposerValue {
    */
   requestItem: (target: RequestTarget, options?: { inline?: boolean; onSuccess?: () => void }) => void
   /** Why the last inline request for this target was refused for the weekly quota, if it was. */
-  refusalFor: (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber' | 'bookFormat'>) => string | null
+  refusalFor: (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>) => string | null
   /** Opens the search palette to pick what to request. */
   openRequestPicker: () => void
   pending: boolean
@@ -51,7 +49,6 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
         {
           mediaKey: target.mediaKey,
           seasonNumber: target.seasonNumber,
-          bookFormat: target.bookFormat,
         },
         {
           onSuccess: () => {
@@ -91,7 +88,7 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
   )
 
   const refusalFor = useCallback(
-    (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber' | 'bookFormat'>) =>
+    (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>) =>
       refusal && refusal.key === targetKey(target) ? refusal.message : null,
     [refusal],
   )
@@ -114,8 +111,8 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
   )
 }
 
-function targetKey(target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber' | 'bookFormat'>): string {
-  return `${target.mediaKey}#${target.seasonNumber ?? ''}#${target.bookFormat ?? ''}`
+function targetKey(target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>): string {
+  return `${target.mediaKey}#${target.seasonNumber ?? ''}`
 }
 
 /** A refusal shown beside the control that made the request (UX.md: errors appear where the user acted). */

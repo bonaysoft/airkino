@@ -10,7 +10,7 @@ Feature: Requests
 
   @requests/one-per-work @api
   Scenario: A work has one open request, whoever made it
-    Given a member has requested a film, a season, an album, a song or a book in one format
+    Given a member has requested a film, a season, an album, a song or a book
     When another member opens that work
     Then they see where the request stands, Waiting for approval, Waiting for release or downloading, and cannot request it
     And a request they send for it anyway is refused as already open
@@ -129,12 +129,6 @@ Feature: Requests
     Given upgrades are on, and a completed request fulfilled below the ceiling
     When a release of a higher tier, not above the ceiling, appears
     Then its download starts for the request, and a title already at the ceiling is never searched again
-
-  @requests/never-get @usecase
-  Scenario: A title on the never-get list is not requested
-    Given a title the administrator never wants fetched
-    When a member requests it
-    Then the request is refused
 
   @requests/get-series @web
   Scenario: Requesting a series asks which seasons, and follows an airing one

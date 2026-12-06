@@ -1,7 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { downloads, type RequestRow, requests, user } from '@server/db/schema'
 import type { RequestDisplay, RequestRecord, RequestsRepo } from '@server/usecases/ports'
-import { isBookMediaKey } from '@shared/book-address'
 import type { RejectionReason } from '@shared/fulfilment-rules'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
 
@@ -283,6 +282,18 @@ export function createRequestsRepo(db: Db): RequestsRepo {
       return found.sort((a, b) => closed(a) - closed(b) || b.createdAt - a.createdAt || b.id.localeCompare(a.id))
     },
 
+    async listOpenByKeyPrefix(prefixes) {
+      if (prefixes.length === 0) return []
+      const rows = await selectRequests().where(
+        and(
+          or(...prefixes.map((prefix) => sql`${requests.mediaKey} LIKE ${`${prefix}%`}`)),
+          inArray(requests.status, ['pending', 'approved']),
+          isNull(requests.deletedAt),
+        ),
+      )
+      return rows.map(toRecord)
+    },
+
     async listByDownloads(downloadIds) {
       if (downloadIds.length === 0) return []
       const rows = await selectRequests().where(
@@ -327,7 +338,7 @@ function toRecord(row: {
     requesterName: row.requesterName,
     mediaKey: request.mediaKey,
     seasonNumber: request.seasonNumber,
-    bookFormat: request.bookFormat ?? (isBookMediaKey(request.mediaKey) ? 'ebook' : null),
+    bookFormat: request.bookFormat,
     status: request.status,
     rejectionReason: request.rejectionReason,
     downloadId: request.downloadId,

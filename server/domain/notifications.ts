@@ -54,9 +54,8 @@ export interface NotificationPayload {
   /** scan-unidentified: how many files, and where. */
   count?: number
   path?: string
-  /** new-book: the followed author, and the format the book is being got in. */
+  /** new-book: the followed author. */
   author?: string | null
-  format?: 'ebook' | 'audiobook'
   /** new-works: what is followed, and the new works' names, in order. */
   followed?: 'artist' | 'author' | 'series'
   works?: string[]
@@ -216,7 +215,7 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
     case 'new-book':
       return {
         title: '关注的作者有新书',
-        text: `${payload.author ?? '你关注的作者'}出了新书${name}，已开始获取${payload.format === 'audiobook' ? '有声书' : '电子书'}。`,
+        text: `${payload.author ?? '你关注的作者'}出了新书${name}，已开始获取。`,
       }
     case 'new-works':
       if (payload.followed === 'series') return { title: '追的剧有新一季', text: `${name}开播了。` }
@@ -287,7 +286,7 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
     case 'new-book':
       return {
         title: 'New book',
-        text: `${payload.author ?? 'An author you follow'} has a new book, ${name}. Its ${payload.format === 'audiobook' ? 'audiobook' : 'ebook'} is being got.`,
+        text: `${payload.author ?? 'An author you follow'} has a new book, ${name}. It is being got.`,
       }
     case 'new-works': {
       if (payload.followed === 'series') return { title: 'New season', text: `${name} has started airing.` }

@@ -47,10 +47,6 @@ const rulesSchema = z
   .strict()
 
 const previewQuerySchema = z.object({ kind: z.enum(['video', 'music', 'book']) }).strict()
-const neverGetParamsSchema = z.object({ mediaKey: z.string().trim().min(1).max(300) })
-const neverGetSchema = z
-  .object({ title: z.string().trim().min(1).max(300), note: z.string().trim().max(200).nullable().optional() })
-  .strict()
 const policyParamsSchema = z.object({ userId: z.string().trim().min(1).max(200) })
 const policySchema = z.object({ autoApprove: z.boolean() }).strict()
 
@@ -76,35 +72,6 @@ export function registerFulfilmentRoutes(routes: Hono<AppEnv>) {
       }
       throw error
     }
-  })
-
-  routes.get('/never-get', async (c) => {
-    const items = (await c.get('deps').neverGetRepo?.list()) ?? []
-    return c.json({ items: items.map((item) => ({ ...item, createdAt: new Date(item.createdAt).toISOString() })) })
-  })
-
-  routes.put(
-    '/never-get/:mediaKey',
-    zValidator('param', neverGetParamsSchema),
-    zValidator('json', neverGetSchema),
-    async (c) => {
-      const repo = c.get('deps').neverGetRepo
-      if (!repo) return problem(c, 503, 'unavailable', 'Never get is not configured')
-      const body = c.req.valid('json')
-      const entry = await repo.put({
-        mediaKey: c.req.valid('param').mediaKey,
-        title: body.title,
-        note: body.note ?? null,
-        createdAt: Date.now(),
-      })
-      return c.json({ ...entry, createdAt: new Date(entry.createdAt).toISOString() })
-    },
-  )
-
-  routes.delete('/never-get/:mediaKey', zValidator('param', neverGetParamsSchema), async (c) => {
-    const deleted = await c.get('deps').neverGetRepo?.delete(c.req.valid('param').mediaKey)
-    if (!deleted) return problem(c, 404, 'not-found', 'Resource not found')
-    return c.body(null, 204)
   })
 
   // A member's approval policy (G13). Users → member details puts a switch on it (R8).

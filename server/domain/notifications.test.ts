@@ -66,18 +66,17 @@ describe('notification messages', () => {
     )
   })
 
-  it("names a followed author's new book and the format it is being got in [spec: books/author-follow]", () => {
-    const book = { title: '三体', author: '刘慈欣' }
-    expect(renderNotification('new-book', { ...book, format: 'ebook' }, 'zh')).toEqual({
+  it("names a followed author's new book that is being got [spec: books/author-follow]", () => {
+    expect(renderNotification('new-book', { title: '三体', author: '刘慈欣' }, 'zh')).toEqual({
       title: '关注的作者有新书',
-      text: '刘慈欣出了新书《三体》，已开始获取电子书。',
+      text: '刘慈欣出了新书《三体》，已开始获取。',
     })
-    expect(renderNotification('new-book', { title: 'Tales', author: 'Le Guin', format: 'audiobook' }, 'en')).toEqual({
+    expect(renderNotification('new-book', { title: 'Tales', author: 'Le Guin' }, 'en')).toEqual({
       title: 'New book',
-      text: 'Le Guin has a new book, Tales. Its audiobook is being got.',
+      text: 'Le Guin has a new book, Tales. It is being got.',
     })
     expect(renderNotification('new-book', { title: 'X' }, 'en').text).toBe(
-      'An author you follow has a new book, X. Its ebook is being got.',
+      'An author you follow has a new book, X. It is being got.',
     )
   })
 

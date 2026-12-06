@@ -224,7 +224,6 @@ describe('syncing Trakt', () => {
       watched: 1,
       unmatched: 0,
       requested: 0,
-      excluded: 0,
     })
     expect(saved.get('tmdb:movie:1')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
     expect(saved.get('tmdb:tv:2')?.savedAt).not.toBeNull()

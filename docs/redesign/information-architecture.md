@@ -147,9 +147,9 @@ HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has abou
 
 | Area | Adopted | Where |
 |---|---|---|
-| Imports | Trakt (watchlist, lists, watch history → watched); public list links from Letterboxd, IMDb, TMDB and MDBList; per-source policy (save only, or also request); a never-get list | Settings → Imports; Indexers → Rules |
+| Imports | Trakt (watchlist, lists, watch history → watched); public list links from Letterboxd, IMDb, TMDB and MDBList; per-source policy (save only, or also request) | Settings → Imports; Indexers → Rules |
 | Notifications | Admin channels plus an event matrix; members bind their own channel for ready / declined / new episodes / failed | Admin → Notifications; Settings → Notifications |
-| Release rules | Audio language and Chinese subtitles, excluded words (CAM, TS), upgrade until a ceiling, never-get list, per-indexer priority and media kinds, Jackett/Torznab | Indexers |
+| Release rules | Audio language and Chinese subtitles, excluded words (CAM, TS), upgrade until a ceiling, per-indexer priority and media kinds, Jackett/Torznab | Indexers |
 | Metadata | Optional OMDb (IMDb, Rotten Tomatoes, Metacritic scores), fanart.tv (logos, art), Bangumi (anime; not in HolyArrs, added for Chinese users) | Metadata → Sources |
 | Requests | Per-kind weekly quotas, auto-approve per member (already planned, G13) | Users |
 

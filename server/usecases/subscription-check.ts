@@ -1,23 +1,17 @@
 // The subscription check (ADR 0022): one scheduled pass reads each followed subject that is due
 // once, finds the works its follows have not handled, and either tells the follower (`notify`) or
-// requests each one as the follower through createRequest (`auto`), under never-get, approval and
+// requests each one as the follower through createRequest (`auto`), under approval and
 // quota.
 
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { BookFormat, SubscriptionSubject } from '@shared/types'
-import { followFormats, readAuthorWorks } from './author-follows'
+import type { SubscriptionSubject } from '@shared/types'
+import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'
 import { resolveMusicTargets } from './media-sources'
 import { notify } from './notifications'
 import type { DueSubscriptionRecord, RequestDisplay } from './ports'
-import {
-  createRequest,
-  RequestAlreadyOpenError,
-  RequestItemInvalidError,
-  RequestNeverGetError,
-  RequestQuotaExceededError,
-} from './requests'
+import { createRequest, RequestAlreadyOpenError, RequestItemInvalidError, RequestQuotaExceededError } from './requests'
 import { MetadataBusyError } from './resource-errors'
 import { airedSeasons, readSeries } from './subscriptions'
 
@@ -197,7 +191,6 @@ async function requestWorks(
 ): Promise<{ known: string[]; more: boolean }> {
   const handled = [...known]
   if (wanted.length === 0) return { known: handled, more: false }
-  const formats: Array<BookFormat | null> = follow.subject === 'author' ? followFormats(follow.bookFormats) : [null]
   const asked = await deps.requestsRepo.listForRequester(
     follow.userId,
     wanted.map((work) => work.mediaKey),
@@ -222,10 +215,11 @@ async function requestWorks(
       )
     }
   }
-  const askedKeys = new Set(asked.map((request) => workKey(request.mediaKey, request.seasonNumber, request.bookFormat)))
+  // A book asked for in one format only, before books were got whole, still counts as asked for.
+  const askedKeys = new Set(asked.map((request) => workKey(request.mediaKey, request.seasonNumber)))
   const heldBooks =
     follow.subject === 'author'
-      ? new Set((await deps.bookLibraryRepo.listFiles()).map((row) => workKey(row.book.bookKey, null, row.format)))
+      ? new Set((await deps.bookLibraryRepo.listFiles()).map((row) => workKey(row.book.bookKey, null)))
       : new Set<string>()
   const actor = { userId: follow.userId, isAdmin: follow.followerIsAdmin }
   let made = 0
@@ -235,9 +229,8 @@ async function requestWorks(
       handled.push(work.key)
       continue
     }
-    for (const format of formats) {
-      const key = workKey(work.mediaKey, work.seasonNumber, format)
-      if (askedKeys.has(key) || heldBooks.has(key)) continue
+    const key = workKey(work.mediaKey, work.seasonNumber)
+    if (!askedKeys.has(key) && !heldBooks.has(key)) {
       try {
         const created = await createRequest(
           deps,
@@ -245,7 +238,6 @@ async function requestWorks(
           {
             mediaKey: work.mediaKey,
             ...(work.seasonNumber !== null ? { seasonNumber: work.seasonNumber } : {}),
-            ...(format === 'audiobook' ? { bookFormat: format } : {}),
             subscriptionId: follow.id,
           },
           undefined,
@@ -260,13 +252,13 @@ async function requestWorks(
             now,
           )
         }
-        if (follow.subject === 'author' && fresh.has(work.key) && format) {
+        if (follow.subject === 'author' && fresh.has(work.key)) {
           await notify(
             deps,
             {
               event: 'new-book',
               requesterId: follow.userId,
-              payload: { title: work.display.title, year: work.display.year, author: follow.display.title, format },
+              payload: { title: work.display.title, year: work.display.year, author: follow.display.title },
             },
             now,
           )
@@ -274,13 +266,7 @@ async function requestWorks(
       } catch (error) {
         // The quota is spent: the rest are requested at the next check.
         if (error instanceof RequestQuotaExceededError) return { known: handled, more: false }
-        if (
-          !(error instanceof RequestAlreadyOpenError) &&
-          !(error instanceof RequestNeverGetError) &&
-          !(error instanceof RequestItemInvalidError)
-        ) {
-          throw error
-        }
+        if (!(error instanceof RequestAlreadyOpenError) && !(error instanceof RequestItemInvalidError)) throw error
       }
     }
     handled.push(work.key)
@@ -310,8 +296,8 @@ async function tellOfNewWorks(deps: Deps, follow: DueSubscriptionRecord, works: 
   )
 }
 
-function workKey(mediaKey: string, seasonNumber: number | null, format: BookFormat | null): string {
-  return `${mediaKey} ${seasonNumber ?? ''} ${format ?? ''}`
+function workKey(mediaKey: string, seasonNumber: number | null): string {
+  return `${mediaKey} ${seasonNumber ?? ''}`
 }
 
 function isoDate(epochMs: number): string {

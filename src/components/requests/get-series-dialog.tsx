@@ -1,5 +1,5 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { MediaSeasonSummary, OwnWeeklyQuota } from '@shared/types'
+import type { MediaSeasonSummary, OwnWeeklyQuota, RequestKind } from '@shared/types'
 import { Check, CircleAlert, CircleCheck, Clock3, Download } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -207,7 +207,15 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
       </div>
 
       <footer className="mt-3 flex flex-wrap items-center gap-3 border-line border-t px-6 pt-[18px] pb-[22px]">
-        {policy.data ? <PolicyLine autoApprove={policy.data.autoApprove} quota={quota} chosen={chosen.length} /> : null}
+        {policy.data ? (
+          <PolicyLine
+            kind="tv"
+            autoApprove={policy.data.autoApprove}
+            quota={quota}
+            chosen={chosen.length}
+            quotaLeft={t('getSeriesQuotaLeft', { count: quota?.remaining ?? 0 })}
+          />
+        ) : null}
         <button
           type="button"
           disabled={chosen.length === 0 || create.isPending || quotaUsed}
@@ -234,24 +242,29 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
 }
 
 /**
- * Whether the request starts at once or waits for approval, and with a weekly season quota how
- * many seasons are left; once it is used up, that and when the next one fits instead.
+ * Whether the requests start at once or wait for approval, and with a weekly quota how many are
+ * left; once it is used up, that and when the next one fits instead.
  */
-function PolicyLine({
+export function PolicyLine({
+  kind,
   autoApprove,
   quota,
   chosen,
+  quotaLeft,
 }: {
+  kind: RequestKind
   autoApprove: boolean
   quota: OwnWeeklyQuota | undefined
   chosen: number
+  /** How many are left this week, in the kind's own words. */
+  quotaLeft: string
 }) {
   const { t, i18n } = useTranslation()
   if (quota && quota.remaining === 0) {
     return (
       <small className="flex min-w-0 flex-1 items-start gap-1.5 text-[13px] text-in-flight leading-snug">
         <CircleAlert className="mt-px size-[15px] shrink-0" aria-hidden="true" />
-        {quotaUsedUp('tv', quota.limit, quota.retryAt, t, i18n.language)}
+        {quotaUsedUp(kind, quota.limit, quota.retryAt, t, i18n.language)}
       </small>
     )
   }
@@ -266,14 +279,15 @@ function PolicyLine({
       {quota ? (
         <span className={cn(chosen > quota.remaining && 'text-in-flight')}>
           {' · '}
-          {t('getSeriesQuotaLeft', { count: quota.remaining })}
+          {quotaLeft}
         </span>
       ) : null}
     </small>
   )
 }
 
-function SeasonOption({
+/** A row to tick in a request dialog: a season, an album, or every one of them. */
+export function SeasonOption({
   label,
   sub,
   checked,

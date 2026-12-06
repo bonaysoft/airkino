@@ -65,6 +65,7 @@ export function BookPoster({
   author,
   coverUrl,
   sub,
+  subTone,
   authorId,
 }: {
   to: string
@@ -72,9 +73,12 @@ export function BookPoster({
   /** The author's page id; their name links there when it is known. */
   authorId?: string | null
   title: string
-  author: string | null
+  /** Left out on the author's own page, where it says nothing new. */
+  author?: string | null
   coverUrl: string | null
   sub?: string | null
+  /** The sub line tells a state: the library holds the book, or is getting it. */
+  subTone?: 'ready' | 'in-flight'
 }) {
   const { t } = useTranslation()
   const library = useLibrary()
@@ -91,8 +95,20 @@ export function BookPoster({
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{title}</b>
         {linked ? null : (
           <>
-            <span className="mt-0.5 block truncate text-[13px] text-ink-3">{author ?? t('unknown')}</span>
-            {sub ? <span className="mt-px block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+            {author === undefined ? null : (
+              <span className="mt-0.5 block truncate text-[13px] text-ink-3">{author ?? t('unknown')}</span>
+            )}
+            {sub ? (
+              <span
+                className={cn(
+                  'mt-px block truncate text-[13px] text-ink-3 tabular-nums',
+                  subTone === 'ready' && 'text-ready',
+                  subTone === 'in-flight' && 'text-in-flight',
+                )}
+              >
+                {sub}
+              </span>
+            ) : null}
           </>
         )}
       </Link>
@@ -104,7 +120,17 @@ export function BookPoster({
           >
             {linked.name}
           </Link>
-          {sub ? <span className="mt-px block truncate text-[13px] text-ink-3 tabular-nums">{sub}</span> : null}
+          {sub ? (
+            <span
+              className={cn(
+                'mt-px block truncate text-[13px] text-ink-3 tabular-nums',
+                subTone === 'ready' && 'text-ready',
+                subTone === 'in-flight' && 'text-in-flight',
+              )}
+            >
+              {sub}
+            </span>
+          ) : null}
         </>
       ) : null}
       <button
