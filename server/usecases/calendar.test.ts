@@ -24,7 +24,13 @@ function marked(itemId: string, type: 'Movie' | 'Series', tmdbId: number): Marke
   }
 }
 
-function film(titleItemId: string, tmdbId: number, date: string, held = false): CalendarItemRecord {
+function film(
+  titleItemId: string,
+  tmdbId: number,
+  date: string,
+  held = false,
+  release: CalendarItemRecord['release'] = 'theatrical',
+): CalendarItemRecord {
   return {
     titleItemId,
     kind: 'movie',
@@ -37,6 +43,8 @@ function film(titleItemId: string, tmdbId: number, date: string, held = false): 
     episodeNumber: null,
     episodeTitle: null,
     airTime: null,
+    release,
+    seasonFinale: false,
     held,
   }
 }
@@ -60,6 +68,8 @@ function episode(
     episodeNumber: number,
     episodeTitle: `Episode title ${number}`,
     airTime: null,
+    release: null,
+    seasonFinale: false,
     held: false,
     ...overrides,
   }

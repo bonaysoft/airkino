@@ -22,6 +22,7 @@ function depsWith(overrides: Record<string, unknown> = {}) {
     summary: vi.fn(async () => ({ id: 1, kind: 'movie', title: 'Read once' })),
     details: vi.fn(async () => ({ kind: 'movie', title: 'Film', releaseYear: '2026', rating: null, ids: {} })),
     titleFacts: vi.fn(async () => ({ collectionId: null })),
+    schedule: vi.fn(async () => ({ releases: [{ date: '2026-12-18', release: 'digital' }], episodes: [] })),
   }
   const libraryCatalog = {
     knows: vi.fn(async () => false),
@@ -111,6 +112,19 @@ describe('the card refresher', () => {
     refreshTitleSoon(deps, 'tmdb:tv:8')
     await jobs[1]()
     expect(itemCards.listDue).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a new film whose releases could not be read for the refresher to read again', async () => {
+    const { deps, jobs, libraryCatalog, mediaProvider } = depsWith()
+    mediaProvider.schedule.mockRejectedValueOnce(new Error('down'))
+    describeTitleSoon(deps, 'tmdb:movie:9')
+    await jobs[0]()
+    expect(libraryCatalog.describe).toHaveBeenCalledWith({
+      collection: 'movies',
+      items: [expect.objectContaining({ key: movieKey(9), fresh: false })],
+    })
+    const [[{ items }]] = libraryCatalog.describe.mock.calls as unknown as [[{ items: Array<{ card: object }> }]]
+    expect(items[0].card).not.toHaveProperty('details.releases')
   })
 
   it('makes the item of a title a download was started for, and lets a busy source be', async () => {

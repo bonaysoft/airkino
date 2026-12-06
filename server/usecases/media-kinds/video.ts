@@ -5,6 +5,7 @@ import type { MediaSchedule } from '@server/domain/calendar'
 import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode, readEpisode } from '@server/domain/media-file'
 import { rankScanCandidates } from '@server/domain/scan-match'
 import {
+  type CardDetails,
   type CatalogCard,
   type CatalogKey,
   type CatalogNode,
@@ -141,7 +142,8 @@ export const videoKind: MediaKind = {
     const { key } = item
     if (key.type === 'Movie') {
       const tmdbId = Number(key.externalId)
-      await deps.libraryCatalog.refreshCard(key, (await readTitle(deps, source, 'movie', tmdbId)).card)
+      const { card } = await readTitle(deps, source, 'movie', tmdbId)
+      await deps.libraryCatalog.refreshCard(key, withReleases(card, await readReleases(deps, source, tmdbId)))
       return
     }
     if (key.type === 'Series') {
@@ -355,8 +357,15 @@ export async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePla
   if (place.kind === 'movie') {
     const key = movieKey(place.tmdbId)
     if (await deps.libraryCatalog.knows(key)) return { collection: 'movies', items: [{ key }] }
-    const read = await readTitle(deps, source, 'movie', place.tmdbId)
-    return { collection: 'movies', items: [{ key, ...read, fresh: true }] }
+    const [read, releases] = await Promise.all([
+      readTitle(deps, source, 'movie', place.tmdbId),
+      // A film whose releases could not be read now is read again by the refresher.
+      readReleases(deps, source, place.tmdbId).catch(() => null),
+    ])
+    return {
+      collection: 'movies',
+      items: [{ key, ...read, card: withReleases(read.card, releases ?? undefined), fresh: releases !== null }],
+    }
   }
   const series = seriesKey(place.tmdbId)
   const items: CatalogNode[] = [
@@ -391,6 +400,18 @@ export async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePla
       : { key: episode, ...numbers, ...episodeNode(await readSeason(), episodeNumber) },
   )
   return { collection: 'tvshows', items }
+}
+
+/** A film's dated releases by kind, read with its schedule as the calendar shows them. */
+async function readReleases(deps: Deps, source: SourceTarget, tmdbId: number): Promise<CardReleases> {
+  const today = new Date().toISOString().slice(0, 10)
+  return (await deps.mediaProvider.schedule(source, 'movie', tmdbId, { from: today, to: today })).releases
+}
+
+type CardReleases = NonNullable<CardDetails['releases']>
+
+function withReleases(card: CatalogCard, releases: CardReleases | undefined): CatalogCard {
+  return releases ? { ...card, details: { ...card.details, releases } } : card
 }
 
 /** A film's or series' card and outside ids, as TMDB describes it. */
@@ -555,7 +576,7 @@ async function recordEpisodes(deps: Deps, source: SourceTarget, tmdbId: number, 
     const card: CatalogCard = {
       title: episode.episodeTitle ?? `Episode ${episode.episodeNumber}`,
       premiereDate: episode.date,
-      ...(airTime ? { details: { airTime } } : {}),
+      details: { seasonFinale: episode.seasonFinale, ...(airTime ? { airTime } : {}) },
     }
     if (await deps.libraryCatalog.refreshCard(key, card)) continue
     await deps.libraryCatalog.describe({

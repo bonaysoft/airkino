@@ -215,7 +215,11 @@ describe('library resource state identity', () => {
     }))
     const withSource = {
       ...deps,
-      mediaProvider: { details, titleFacts: async () => ({ collectionId: null }) },
+      mediaProvider: {
+        details,
+        titleFacts: async () => ({ collectionId: null }),
+        schedule: async () => ({ releases: [{ date: '1999-10-15', release: 'theatrical' }], episodes: [] }),
+      },
     } as unknown as Deps
 
     await saveLibraryState(withSource, 'user-1', { kind: 'movie', mediaKey: 'tmdb:movie:550' })
@@ -225,7 +229,12 @@ describe('library resource state identity', () => {
     expect(described[0].items[0]).toMatchObject({
       key: movieKey(550),
       fresh: true,
-      card: { title: 'Fight Club', year: 1999, premiereDate: '1999-10-15', details: { posterPath: '/fight.jpg' } },
+      card: {
+        title: 'Fight Club',
+        year: 1999,
+        premiereDate: '1999-10-15',
+        details: { posterPath: '/fight.jpg', releases: [{ date: '1999-10-15', release: 'theatrical' }] },
+      },
     })
   })
 

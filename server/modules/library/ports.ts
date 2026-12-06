@@ -6,6 +6,7 @@ import type {
   BookAnnotationColor,
   BookAuthorRef,
   BookFormat,
+  CalendarMovieRelease,
   MediaFileMediaType,
   MediaFileQuality,
   PlaylistTitle,
@@ -39,6 +40,10 @@ export interface CardDetails {
   logoPath?: string
   /** The instant an episode airs, as TVmaze gives it. */
   airTime?: string
+  /** A film's dated releases by kind (theatrical, digital, physical), read with its schedule. */
+  releases?: Array<{ date: string; release: CalendarMovieRelease }>
+  /** The episode is its season's last. */
+  seasonFinale?: boolean
 }
 
 /** An item's card, as its source describes it (airfin-core's ItemCard). */
@@ -924,6 +929,10 @@ export interface CalendarItemRecord {
   episodeTitle: string | null
   /** The instant the episode airs, when it is known. */
   airTime: string | null
+  /** Which release of a film this is; null for an episode. */
+  release: CalendarMovieRelease | null
+  /** The episode is its season's last; false for a film. */
+  seasonFinale: boolean
   /** The library holds the film or the episode. */
   held: boolean
 }

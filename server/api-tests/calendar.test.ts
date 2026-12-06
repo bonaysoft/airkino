@@ -83,8 +83,11 @@ async function followSeries(userId: string, tmdbId: number) {
   })
 }
 
+type ScheduledEpisode = { date: string; season: number; episode: number; finale?: boolean }
+type ScheduledRelease = { date: string; release: 'theatrical' | 'digital' | 'physical' }
+
 /** The card refresher's pass over the given items, with TMDB answering as `schedule` says. */
-async function refresh(itemIds: string[], episodes: Array<{ date: string; season: number; episode: number }>) {
+async function refresh(itemIds: string[], episodes: ScheduledEpisode[], releases: ScheduledRelease[] = []) {
   await addTmdbSource()
   const deps = createDeps(env)
   const now = Date.now()
@@ -93,21 +96,27 @@ async function refresh(itemIds: string[], episodes: Array<{ date: string; season
       ...deps,
       mediaProvider: {
         ...deps.mediaProvider,
-        details: async () =>
-          ({ kind: 'tv', title: 'Beta Series', status: 'Returning Series', rating: null, ids: {} }) as never,
-        schedule: async () => ({
+        details: async (_source, kind, id) =>
+          (kind === 'movie'
+            ? { kind, title: `Film ${id}`, rating: null, releaseInfo: null, ids: {} }
+            : { kind, title: 'Beta Series', status: 'Returning Series', rating: null, ids: {} }) as never,
+        titleFacts: async () => ({ collectionId: null }) as never,
+        schedule: async (_source, kind) => ({
           title: 'Beta Series',
           posterUrl: null,
           animation: false,
-          releases: [],
+          releases: kind === 'movie' ? releases : [],
           externalIds: null,
-          episodes: episodes.map(({ date, season, episode }) => ({
-            date,
-            seasonNumber: season,
-            episodeNumber: episode,
-            episodeTitle: `Episode title ${episode}`,
-            seasonFinale: false,
-          })),
+          episodes:
+            kind === 'movie'
+              ? []
+              : episodes.map(({ date, season, episode, finale }) => ({
+                  date,
+                  seasonNumber: season,
+                  episodeNumber: episode,
+                  episodeTitle: `Episode title ${episode}`,
+                  seasonFinale: finale ?? false,
+                })),
         }),
       },
     },
@@ -176,6 +185,54 @@ describe('library calendar', () => {
     })
     const january = await request('/api/library/calendar-entries?from=2027-01-01&to=2027-01-31', { cookie: bob })
     expect(await january.json()).toMatchObject({ items: [{ id: 'tmdb:tv:1399:s2e5' }] })
+  })
+
+  it('shows each kind of a saved film release on its date [spec: calendar/release-types]', async () => {
+    const cookie = await signIn('calendar-releases', 'user')
+    const itemId = await saveFilm('calendar-releases', 680, '2026-12-04')
+    await refresh(
+      [itemId],
+      [],
+      [
+        { date: '2026-12-04', release: 'theatrical' },
+        { date: '2026-12-22', release: 'digital' },
+        { date: '2027-01-19', release: 'physical' },
+      ],
+    )
+
+    const december = await (await request(DECEMBER, { cookie })).json()
+    expect(december).toMatchObject({
+      items: [
+        { id: 'tmdb:movie:680:theatrical', date: '2026-12-04', type: 'release', release: 'theatrical' },
+        { id: 'tmdb:movie:680:digital', date: '2026-12-22', type: 'release', release: 'digital' },
+      ],
+    })
+    expect((december as { items: unknown[] }).items).toHaveLength(2)
+    const january = await request('/api/library/calendar-entries?from=2027-01-01&to=2027-01-31', { cookie })
+    expect(await january.json()).toMatchObject({
+      items: [{ id: 'tmdb:movie:680:physical', date: '2027-01-19', release: 'physical' }],
+    })
+  })
+
+  it('marks the last episode of a season as its finale [spec: calendar/season-finale]', async () => {
+    const cookie = await signIn('calendar-finale', 'user')
+    await followSeries('calendar-finale', 1400)
+    const series = await testLibrary().libraryCatalog.find({ type: 'Series', provider: 'tmdb-tv', externalId: '1400' })
+    await refresh(
+      [series as string],
+      [
+        { date: '2026-12-09', season: 3, episode: 7 },
+        { date: '2026-12-16', season: 3, episode: 8, finale: true },
+      ],
+    )
+
+    const entries = await (await request(DECEMBER, { cookie })).json()
+    expect(entries).toMatchObject({
+      items: [
+        { id: 'tmdb:tv:1400:s3e7', seasonFinale: false },
+        { id: 'tmdb:tv:1400:s3e8', seasonFinale: true },
+      ],
+    })
   })
 
   it('shows a large library and what it holds, and keeps showing it and Saved while AirMeta is away [spec: calendar/large-library, calendar/reuse-schedules, calendar/background-refresh, library/saved-list-from-instance]', async () => {

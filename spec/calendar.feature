@@ -103,3 +103,15 @@ Feature: Calendar
     Given the refresher read a followed series once
     When members open their calendars
     Then each sees the dates of their own titles without another read, in the instance's language
+
+  @calendar/release-types @api
+  Scenario: A film shows each kind of release on its date
+    Given a member saved a film whose theatrical, digital and physical release dates the instance keeps
+    When they open the calendar for the months of those dates
+    Then each release appears on its date, named by its kind
+
+  @calendar/season-finale @api
+  Scenario: A season's last episode is marked as the finale
+    Given a member follows a series whose season ends this month
+    When they open the calendar
+    Then the season's last episode is marked as the finale

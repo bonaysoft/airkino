@@ -1,4 +1,4 @@
-// The calendar reads the catalog (ADR 0024): a saved film's release is its item's premiere date,
+// The calendar reads the catalog (ADR 0024): a saved film's releases are dated on its item's card,
 // and the episodes of the series a member saved or follows are items with their air dates,
 // virtual until held, which the card refresher records. It reads nothing outside D1.
 
@@ -71,7 +71,7 @@ export async function listCalendarEntries(
       titles.set(record.titleItemId, title)
     }
     if (record.kind === 'movie') {
-      title.schedule.releases.push({ date: record.date, release: 'theatrical' })
+      title.schedule.releases.push({ date: record.date, release: record.release ?? 'theatrical' })
       title.held = { ...title.held, film: record.held }
       continue
     }
@@ -81,7 +81,7 @@ export async function listCalendarEntries(
       seasonNumber: record.seasonNumber,
       episodeNumber: record.episodeNumber,
       episodeTitle: record.episodeTitle,
-      seasonFinale: false,
+      seasonFinale: record.seasonFinale,
     })
     const key = episodeKey(record.seasonNumber, record.episodeNumber)
     if (record.held) title.episodesHeld.add(key)

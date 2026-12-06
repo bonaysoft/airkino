@@ -162,30 +162,38 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
     async calendar({ movieItemIds, seriesItemIds, from, to }) {
       const entries: CalendarItemRecord[] = []
       for (const chunk of chunks([...new Set(movieItemIds)])) {
+        // A member's saved films are few; each release kind's date is in the card, read here.
         const rows = await db
           .select({
             item: jfMediaItems,
             tmdbId: externalIdOf(jfMediaItems.id, PROVIDERS.tmdbMovie),
           })
           .from(jfMediaItems)
-          .where(and(inArray(jfMediaItems.id, chunk), liveItem, between(jfMediaItems.premiereDate, from, to)))
+          .where(and(inArray(jfMediaItems.id, chunk), liveItem))
         for (const { item, tmdbId } of rows) {
+          if (!(Number(tmdbId) > 0)) continue
           const details = (item.details ?? {}) as CardDetails
-          if (!item.premiereDate || !(Number(tmdbId) > 0)) continue
-          entries.push({
-            titleItemId: item.id,
-            kind: 'movie',
-            tmdbId: Number(tmdbId),
-            title: item.title,
-            posterPath: details.posterPath ?? null,
-            genres: details.genres ?? [],
-            date: item.premiereDate,
-            seasonNumber: null,
-            episodeNumber: null,
-            episodeTitle: null,
-            airTime: null,
-            held: item.addedAt !== null,
-          })
+          const releases =
+            details.releases ?? (item.premiereDate ? [{ date: item.premiereDate, release: 'theatrical' as const }] : [])
+          for (const { date, release } of releases) {
+            if (date < from || date > to) continue
+            entries.push({
+              titleItemId: item.id,
+              kind: 'movie',
+              tmdbId: Number(tmdbId),
+              title: item.title,
+              posterPath: details.posterPath ?? null,
+              genres: details.genres ?? [],
+              date,
+              seasonNumber: null,
+              episodeNumber: null,
+              episodeTitle: null,
+              airTime: null,
+              release,
+              seasonFinale: false,
+              held: item.addedAt !== null,
+            })
+          }
         }
       }
       for (const chunk of chunks([...new Set(seriesItemIds)])) {
@@ -220,6 +228,8 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
             episodeNumber: episode.indexNumber,
             episodeTitle: /^Episode \d+$/u.test(episode.title) ? null : episode.title,
             airTime: (episode.details as CardDetails | null)?.airTime ?? null,
+            release: null,
+            seasonFinale: (episode.details as CardDetails | null)?.seasonFinale === true,
             held: episode.addedAt !== null,
           })
         }

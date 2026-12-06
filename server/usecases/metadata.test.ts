@@ -112,7 +112,10 @@ function createDeps(
     season: vi.fn(
       async (_source: unknown, _id: number, _season: number) => ({ episodes: [] }) as unknown as MediaSeasonDetails,
     ),
-    schedule: vi.fn(async () => ({ episodes: [] as unknown[] })),
+    schedule: vi.fn(async (_source: unknown, _kind: unknown) => ({
+      releases: [] as unknown[],
+      episodes: [] as unknown[],
+    })),
   }
   const musicProvider = {
     details: vi.fn(async () => ({
@@ -406,12 +409,21 @@ describe('metadata preferences', () => {
           ids: {},
         }) as unknown as MediaDetails,
     )
-    mediaProvider.schedule.mockResolvedValueOnce({
-      episodes: [
-        { date: '2026-12-08', seasonNumber: 2, episodeNumber: 1, episodeTitle: 'Return', seasonFinale: false },
-        { date: '2026-12-15', seasonNumber: 2, episodeNumber: 2, episodeTitle: null, seasonFinale: false },
-      ],
-    })
+    const releases = [
+      { date: '2026-12-18', release: 'theatrical' },
+      { date: '2027-02-02', release: 'digital' },
+    ]
+    mediaProvider.schedule.mockImplementation(async (_source: unknown, kind: unknown) =>
+      kind === 'movie'
+        ? { releases, episodes: [] }
+        : {
+            releases: [],
+            episodes: [
+              { date: '2026-12-08', seasonNumber: 2, episodeNumber: 1, episodeTitle: 'Return', seasonFinale: false },
+              { date: '2026-12-15', seasonNumber: 2, episodeNumber: 2, episodeTitle: null, seasonFinale: true },
+            ],
+          },
+    )
     // The first episode is known already; the second becomes a virtual item.
     libraryCatalog.refreshCard.mockImplementation(
       async (key: CatalogKey) => !(key.type === 'Episode' && key.episodeNumber === 2),
@@ -424,17 +436,24 @@ describe('metadata preferences', () => {
       refreshed: 3,
       failed: 0,
     })
-    expect(mediaProvider.schedule).toHaveBeenCalledOnce()
+    // One schedule read for the series' episodes, one for the film's releases by kind.
+    expect(mediaProvider.schedule).toHaveBeenCalledTimes(2)
     expect(mediaProvider.season).toHaveBeenCalledWith(expect.anything(), 2, 1)
     const cards = libraryCatalog.refreshCard.mock.calls
     expect(cards).toContainEqual([seriesKey(1), expect.objectContaining({ status: 'Continuing' })])
-    expect(cards).toContainEqual([movieKey(5), expect.objectContaining({ premiereDate: '2026-12-18' })])
-    expect(cards).toContainEqual([episodeKey(1, 2, 1), { title: 'Return', premiereDate: '2026-12-08' }])
+    expect(cards).toContainEqual([
+      movieKey(5),
+      expect.objectContaining({ premiereDate: '2026-12-18', details: expect.objectContaining({ releases }) }),
+    ])
+    expect(cards).toContainEqual([
+      episodeKey(1, 2, 1),
+      { title: 'Return', premiereDate: '2026-12-08', details: { seasonFinale: false } },
+    ])
     expect(cards).toContainEqual([episodeKey(2, 1, 3), expect.objectContaining({ title: 'Held' })])
     const [[placement]] = libraryCatalog.describe.mock.calls
     expect(placement.items.at(-1)).toMatchObject({
       key: episodeKey(1, 2, 2),
-      card: { title: 'Episode 2', premiereDate: '2026-12-15' },
+      card: { title: 'Episode 2', premiereDate: '2026-12-15', details: { seasonFinale: true } },
     })
   })
 
@@ -464,11 +483,12 @@ describe('metadata preferences', () => {
     expect(libraryCatalog.refreshCard).toHaveBeenCalledWith(episodeKey(1, 1, 1), {
       title: 'Pilot',
       premiereDate: '2099-12-08',
-      details: { airTime: '2099-12-08T01:00:00.000Z' },
+      details: { seasonFinale: false, airTime: '2099-12-08T01:00:00.000Z' },
     })
     expect(libraryCatalog.refreshCard).toHaveBeenCalledWith(episodeKey(1, 1, 2), {
       title: 'Two',
       premiereDate: '2099-12-15',
+      details: { seasonFinale: false },
     })
   })
 
