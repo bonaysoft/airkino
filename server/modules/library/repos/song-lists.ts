@@ -3,7 +3,7 @@
 // service. An entry may be a virtual item, which Jellyfin clients are not shown until it is held.
 import { jfCustomListItems, jfCustomLists } from '@server/db/schema'
 import { generateId } from '@tftt/airfin-core'
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { likedSongsListId } from '../domain/liked-songs'
 import type { SongListsRepo, SongsRepo } from '../ports'
 import { chunks, type Db } from './jf'
@@ -89,13 +89,11 @@ export function createSongListsRepo(db: Db, songs: SongsRepo): SongListsRepo {
 
     async list(userId) {
       return db
-        .select({
-          ...listColumns,
-          songCount: sql<number>`(SELECT count(*) FROM ${jfCustomListItems}
-            WHERE ${jfCustomListItems.listId} = ${jfCustomLists.id} AND ${jfCustomListItems.deletedAt} IS NULL)`,
-        })
+        .select({ ...listColumns, songCount: count(jfCustomListItems.id) })
         .from(jfCustomLists)
+        .leftJoin(jfCustomListItems, and(eq(jfCustomListItems.listId, jfCustomLists.id), liveEntry))
         .where(and(eq(jfCustomLists.kind, 'Playlist'), eq(jfCustomLists.ownerUserId, userId), liveList))
+        .groupBy(jfCustomLists.id)
         .orderBy(desc(jfCustomLists.createdAt))
     },
 
