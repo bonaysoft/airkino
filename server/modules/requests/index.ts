@@ -1,7 +1,6 @@
 // The requests module (ADR 0024): what members ask the library to hold. A request names one item
-// of the catalog; the downloads that fetch for it name it back. It assembles the media kinds from
-// each module's face of them (`usecases/kinds`). Its other use cases and routes still live in
-// `server/usecases/` and `server/http/` while the code they call is cut into modules.
+// of the catalog; the downloads that fetch for it name it back. It gives each media kind's requests
+// face (`usecases/kinds`); `composition.ts` assembles the three faces (ADR 0025, decision 10).
 import type { RequestsRepo } from './ports'
 
 export * from './errors'

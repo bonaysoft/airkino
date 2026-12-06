@@ -124,6 +124,24 @@ export interface JobQueue {
   send(jobId: string, delaySeconds?: number): Promise<void>
 }
 
+/** The ids an event carries, as JSON: a subscriber retried from `jobs` reads them back. */
+export type EventPayload = Readonly<Record<string, string | number | boolean | null | readonly (string | number)[]>>
+
+/** Something that happened, by its past-tense name, with the ids needed to act on it (ADR 0025). */
+export interface DomainEvent<Payload extends EventPayload = EventPayload> {
+  readonly name: string
+  readonly payload: Payload
+}
+
+/**
+ * Tells the modules a module does not use what happened. `publish` runs the event's subscribers,
+ * in the order `composition.ts` lists them, after the publisher's write; a subscriber that fails
+ * is retried from `jobs` and never fails the publisher.
+ */
+export interface Events {
+  publish(event: DomainEvent): Promise<void>
+}
+
 /** Short claims on a key, each held until it expires or its owner releases it. */
 export interface Leases {
   /** Claims the key until `expiresAt` unless a claim that has not expired holds it. */

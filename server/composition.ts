@@ -4,7 +4,15 @@ import { version } from '../package.json'
 import { readConfig, readResourceConfig } from './config'
 import { createDb } from './db/client'
 import type { Env, RawEnv } from './env'
-import { type DownloadReconciliationMessage, hostedDownloads, orderedDownloaders } from './modules/acquisition'
+import {
+  createBookAcquisitionKind,
+  createMusicAcquisitionKind,
+  createVideoAcquisitionKind,
+  type DownloadReconciliationMessage,
+  hostedDownloads,
+  orderedDownloaders,
+  type TitleCardRead,
+} from './modules/acquisition'
 import {
   createAcquisition,
   createMusicPlatformRegistry,
@@ -14,17 +22,27 @@ import {
 import { type DiscoveryDeps, editionUsage } from './modules/discovery'
 import { createCloudflareMailer, createIdentity } from './modules/identity/wiring'
 import {
+  createBookLibraryKind,
+  createMusicLibraryKind,
+  type LibraryKindReads,
+  titleCard,
+  videoLibraryKind,
+} from './modules/library'
+import {
   createJellyfinAuth,
   createJellyfinStorageRegistry,
   createLibrary,
   createSubtitleProviders,
   openAiCompatibleTranslator,
 } from './modules/library/wiring'
-import { resolveSourceTarget } from './modules/metadata'
+import { getBook, readMusicAlbum, readMusicRecording, resolveSourceTarget } from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
 import type { NotificationDeliveryMessage } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
 import {
+  createEvents,
+  type EventSubscribers,
+  type Events,
   type JobMessage,
   type PlatformRouteDeps,
   readInstanceIdentity,
@@ -40,9 +58,12 @@ import {
   signInstanceProof,
 } from './modules/platform/wiring'
 import {
-  assembleMediaKinds,
+  createBookRequestKind,
+  createMusicRequestKind,
+  createVideoRequestKind,
   downloadEventsOf,
   downloadRequestsOf,
+  type MediaKinds,
   type RequestFulfilmentMessage,
   withLiveDownloaders,
   withLiveDownloads,
@@ -60,10 +81,62 @@ import {
 import { type TraceContext, traceCarrier } from './observability/trace'
 
 /**
- * What every route and job is given: the deps of the last module, which reads every module before
- * it, and what the platform routes are passed of the modules after the platform.
+ * What every route and job is given: the deps of the module that uses every other, what the
+ * platform routes are passed of the modules after the platform, and the events.
  */
-export type AppDeps = DiscoveryDeps & PlatformRouteDeps
+export type AppDeps = DiscoveryDeps & PlatformRouteDeps & { events: Events }
+
+/**
+ * Who reacts to each event, in the order they run (ADR 0025, decision 5): the only place a
+ * publisher and its subscribers meet. A subscriber is listed with `on(event, name, handle)`.
+ */
+export function eventSubscribers(_deps: AppDeps): EventSubscribers {
+  return []
+}
+
+/** The reads the library and acquisition faces are given: a book's, an album's and a song's details, and a title's card. */
+const mediaKindReads: LibraryKindReads & { titleCard: TitleCardRead } = {
+  book: (deps, mediaKey) => getBook(deps, mediaKey),
+  musicAlbum: readMusicAlbum,
+  musicRecording: readMusicRecording,
+  titleCard,
+}
+
+/**
+ * The media kinds (ADR 0025, decision 10): each kind's library face, then its acquisition face
+ * over it, then its requests face over both.
+ */
+export function assembleMediaKinds(): MediaKinds {
+  const videoAcquisition = createVideoAcquisitionKind(videoLibraryKind, mediaKindReads.titleCard)
+  const video = {
+    library: videoLibraryKind,
+    acquisition: videoAcquisition,
+    request: createVideoRequestKind(videoLibraryKind, videoAcquisition),
+  }
+  const musicLibrary = createMusicLibraryKind(mediaKindReads)
+  const musicAcquisition = createMusicAcquisitionKind(musicLibrary)
+  const music = {
+    library: musicLibrary,
+    acquisition: musicAcquisition,
+    request: createMusicRequestKind(musicLibrary, musicAcquisition),
+  }
+  const bookLibrary = createBookLibraryKind(mediaKindReads)
+  const bookAcquisition = createBookAcquisitionKind(bookLibrary)
+  const book = {
+    library: bookLibrary,
+    acquisition: bookAcquisition,
+    request: createBookRequestKind(bookLibrary, bookAcquisition),
+  }
+  const all = [video, music, book]
+  return {
+    video,
+    music,
+    book,
+    library: all.map((kind) => kind.library),
+    acquisition: all.map((kind) => kind.acquisition),
+    request: all.map((kind) => kind.request),
+  }
+}
 
 /**
  * The environment with the secrets, the site origin and the Admin › Instance settings filled in
@@ -186,6 +259,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
     downloaderRouting: { ordered: (order) => orderedDownloaders(deps, order) },
     downloadRequests: downloadRequestsOf(() => deps),
     downloadEvents: downloadEventsOf(() => deps),
+    events: createEvents(platform, () => eventSubscribers(deps)),
   }
   return deps
 }

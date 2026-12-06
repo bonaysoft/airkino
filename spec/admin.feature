@@ -287,3 +287,10 @@ Feature: Admin connectors
     When a scheduled job would read metadata within that minute
     Then it reads nothing from the metadata service
     And it resumes on its next run after the minute
+
+  @platform/event-subscriber-retried @usecase
+  Scenario: A subscriber that fails is retried without failing what published the event
+    Given an event with two subscribers, the first of which fails
+    When the event is published
+    Then the publisher's result stands and the second subscriber runs
+    And the failed subscriber is run again later until it succeeds

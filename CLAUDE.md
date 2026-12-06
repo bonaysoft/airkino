@@ -12,8 +12,11 @@ first, typed in `usecases/deps.ts`), `repos/` (the only place drizzle and the sc
 touched), `gateways/` and `providers/` (the only place `fetch` is called) and `http/`
 (Hono routes and zod validation, mounted as sub-apps from `http/routes.ts`).
 
-Modules come in the order of `MODULES` in `.dependency-cruiser.cjs`, and a module imports
-only those before it, through their `index.ts`:
+A module imports only the modules `USES` in `.dependency-cruiser.cjs` names for it
+([ADR 0025](docs/adr/0025-modules-call-down-and-publish-up.md)), through their `index.ts`, and
+tells the others by publishing an event (`deps.events.publish`) whose subscribers
+`composition.ts` lists. A repo writes only its module's tables and reads only those of the
+modules its module uses, as `server/test-support/table-ownership.test.ts` checks. The modules:
 
 - `platform` — the site's settings with Admin › Instance, secrets, jobs, leases, edition
   and license, background tasks and the live connection.
@@ -29,8 +32,8 @@ only those before it, through their `index.ts`:
 - `acquisition` — indexers, music sources and platforms, downloaders and their nodes,
   downloads and their uploads.
 - `requests` — the requests with their fulfilment and quotas, the members page that shows
-  them, the media kinds assembled from each module's face, and the live events of downloads,
-  requests and jobs.
+  them, and the live events of downloads, requests and jobs. `composition.ts` assembles each
+  media kind from the library's, acquisition's and requests' faces of it.
 - `subscriptions` — followed artists, authors and series, outside lists, synced playlists,
   connected accounts and connectors, and the one subscription check.
 - `discovery` — the home page, charts, search, the calendar, a work's pages, Stremio's
