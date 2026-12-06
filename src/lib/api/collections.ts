@@ -1,4 +1,4 @@
-import type { CollectionDetails, Collections } from '@shared/types'
+import type { CollectionDetails, Collections } from '@shared/types/shelf'
 import { apiRequest, query } from './client'
 
 export function listCollections(): Promise<Collections> {

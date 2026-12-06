@@ -10,7 +10,7 @@ import {
   type StoredFile,
   type StoredFilePage,
 } from '@server/modules/storage'
-import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus } from '@shared/types'
+import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus } from '@shared/types/library'
 import { rankScanCandidates } from '../domain/scan-match'
 import { fileStoredObject, type StorageScanDeps } from './files'
 

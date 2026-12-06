@@ -1,6 +1,6 @@
 import { chartDefinitions } from '@server/modules/views'
 import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS } from '@shared/music-charts'
-import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types'
+import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types/metadata'
 
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const string = { type: 'string' }

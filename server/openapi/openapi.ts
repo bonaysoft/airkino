@@ -26,41 +26,47 @@ import {
 } from '@shared/fulfilment-rules'
 import { SEARCH_STREAM_TYPE, searchLineSchema, searchQuerySchema } from '@shared/global-search'
 import {
-  AUTHOR_FOLLOW_FORMATS,
   AVAILABILITY_STATES,
-  CALENDAR_MAX_RANGE_DAYS,
-  FULFILMENT_MESSAGES,
-  HOSTED_FAILURES,
-  HOSTED_QUEUE_REASONS,
-  IMPORT_LIST_FREQUENCIES,
-  IMPORT_LIST_PROVIDERS,
-  IMPORT_POLICIES,
   INDEXER_KINDS,
   INDEXER_MEDIA_KINDS,
-  LIBRARY_MARK_ORDERS,
+  MUSIC_SOURCE_STATUSES,
+} from '@shared/types/acquisition'
+import {
   LIBRARY_TITLE_KINDS,
   LIBRARY_TITLE_SORTS,
-  MAX_WEEKLY_QUOTA,
   MEDIA_FILE_MEDIA_TYPES,
-  MEMBER_NOTIFICATION_EVENTS,
-  METADATA_ADDON_IDS,
   METADATA_SAMPLE_PROVIDERS,
-  MUSIC_SOURCE_STATUSES,
-  NOTIFICATION_CHANNEL_KINDS,
-  NOTIFICATION_EVENTS,
-  NOTIFICATION_LANGUAGES,
-  REJECTION_REASONS,
-  REQUEST_LIST_GROUPS,
-  REQUEST_STAGES,
-  REQUEST_STATUSES,
   STORAGE_SCAN_CANDIDATE_REASONS,
   STORAGE_SCAN_COLLECTION_TYPES,
   STORAGE_SCAN_FILE_STATUSES,
   STORAGE_SCAN_STATUSES,
+} from '@shared/types/library'
+import { METADATA_ADDON_IDS } from '@shared/types/metadata'
+import {
+  MEMBER_NOTIFICATION_EVENTS,
+  NOTIFICATION_CHANNEL_KINDS,
+  NOTIFICATION_EVENTS,
+  NOTIFICATION_LANGUAGES,
+} from '@shared/types/notifications'
+import { HOSTED_FAILURES, HOSTED_QUEUE_REASONS } from '@shared/types/platform'
+import {
+  FULFILMENT_MESSAGES,
+  REJECTION_REASONS,
+  REQUEST_LIST_GROUPS,
+  REQUEST_STAGES,
+  REQUEST_STATUSES,
+} from '@shared/types/requests'
+import { LIBRARY_MARK_ORDERS } from '@shared/types/shelf'
+import {
+  AUTHOR_FOLLOW_FORMATS,
+  IMPORT_LIST_FREQUENCIES,
+  IMPORT_LIST_PROVIDERS,
+  IMPORT_POLICIES,
   SUBSCRIPTION_MODES,
   SUBSCRIPTION_SCOPES,
   SUBSCRIPTION_SUBJECTS,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
+import { CALENDAR_MAX_RANGE_DAYS, MAX_WEEKLY_QUOTA } from '@shared/types/views'
 import { z } from 'zod'
 import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'

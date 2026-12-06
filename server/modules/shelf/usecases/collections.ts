@@ -5,14 +5,14 @@
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { type CatalogEntry, imageUrl } from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import type {
   CollectionDetails,
   CollectionPart,
   CollectionSource,
   CollectionSummary,
   Collections,
-  MediaSearchItem,
-} from '@shared/types'
+} from '@shared/types/shelf'
 import { collectionName, collectionPartState } from '../domain/collections'
 import type { CollectionRecord } from '../ports'
 import type { ShelfDeps } from './deps'

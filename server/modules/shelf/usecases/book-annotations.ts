@@ -1,6 +1,6 @@
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch } from '@shared/types'
+import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch } from '@shared/types/shelf'
 import type { BookAnnotationRecord } from '../ports'
 import type { ShelfDeps } from './deps'
 

@@ -13,7 +13,7 @@ import type {
   MusicSongSearchItem,
   MusicTrack,
   ResourcePage,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import { pickAlbum, type RecordingCandidate } from '../../domain/music-match'
 import { fetchMetadata, type MetadataDestination } from '../../gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '../../gateways/metadata-cloud'

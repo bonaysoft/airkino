@@ -1,4 +1,6 @@
-import { MAX_WEEKLY_QUOTA, type MemberSummary, type RequestKind, type WeeklyQuotas } from '@shared/types'
+import type { RequestKind } from '@shared/types/common'
+import type { WeeklyQuotas } from '@shared/types/requests'
+import { MAX_WEEKLY_QUOTA, type MemberSummary } from '@shared/types/views'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy, RefreshCw } from 'lucide-react'
 import { type FormEvent, useState } from 'react'

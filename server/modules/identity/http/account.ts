@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { INTERFACE_LANGUAGES } from '@shared/identity'
+import { INTERFACE_LANGUAGES } from '@shared/types/identity'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { getInterfaceLanguage, setInterfaceLanguage } from '../usecases/account'

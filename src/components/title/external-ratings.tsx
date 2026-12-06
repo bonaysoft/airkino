@@ -1,4 +1,4 @@
-import type { MediaExternalRating } from '@shared/types'
+import type { MediaExternalRating } from '@shared/types/metadata'
 import { useTranslation } from 'react-i18next'
 
 const LABEL_KEYS: Record<MediaExternalRating['source'], string> = {

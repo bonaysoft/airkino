@@ -2,7 +2,7 @@ import { ResourceConflictError } from '@server/kernel/errors'
 import type { SubtitleSourceRecord } from '@server/modules/metadata'
 import { createMemorySiteSettingsRepo, createSecretSealer, createSiteSettings } from '@server/modules/platform'
 import { registrationWith } from '@server/test-support/site-settings'
-import type { SubtitlePreferences } from '@shared/types'
+import type { SubtitlePreferences } from '@shared/types/library'
 import { describe, expect, it, vi } from 'vitest'
 import {
   type FetchedSubtitleRecord,

@@ -26,7 +26,7 @@ import {
   updateNotificationChannel,
 } from '@server/modules/notifications'
 import { proSiteSettings } from '@server/test-support/site-settings'
-import type { MemberNotificationEvent } from '@shared/types'
+import type { MemberNotificationEvent } from '@shared/types/notifications'
 import { describe, expect, it, vi } from 'vitest'
 import type { RequestRecord } from '../ports'
 import type { Deps } from './deps'

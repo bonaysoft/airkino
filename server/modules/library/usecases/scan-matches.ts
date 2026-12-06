@@ -4,7 +4,7 @@
 
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { resolveSourceTarget } from '@server/modules/metadata'
-import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types'
+import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types/library'
 import { rankScanCandidates } from '../domain/scan-match'
 import type { StorageScanFileRecord } from '../ports'
 import { fileStoredObject, type StorageScanDeps } from './files'

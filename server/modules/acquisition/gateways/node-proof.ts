@@ -1,4 +1,4 @@
-import type { NodePublicKey } from '@shared/types'
+import type { NodePublicKey } from '@shared/types/acquisition'
 import { calculateJwkThumbprint, decodeProtectedHeader, importJWK, jwtVerify } from 'jose'
 import { InvalidNodeProofError, type NodeProof, type NodeProofVerifier } from '../ports'
 

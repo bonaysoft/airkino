@@ -1,4 +1,4 @@
-import type { CollectionSummary } from '@shared/types'
+import type { CollectionSummary } from '@shared/types/shelf'
 import { Layers, Sparkles } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'

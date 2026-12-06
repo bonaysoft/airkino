@@ -4,7 +4,7 @@ import {
   type MemberNotificationSettings,
   type NotificationChannelConfig,
   type NotificationChannelKind,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, LoaderCircle } from 'lucide-react'
 import { type FormEvent, useState } from 'react'

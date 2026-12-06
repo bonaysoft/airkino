@@ -1,4 +1,4 @@
-import type { StorageUsage } from '@shared/types'
+import type { StorageUsage } from '@shared/types/library'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import type { ReactNode } from 'react'

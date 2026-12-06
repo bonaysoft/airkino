@@ -1,7 +1,8 @@
 // A download: what it fetches, where it runs and how far it has got (ADR 0014).
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { DownloadStatus } from '@shared/downloads'
-import type { CreateDownloadInput, HostedQueueReason } from '@shared/types'
+import type { CreateDownloadInput } from '@shared/types/acquisition'
+import type { HostedQueueReason } from '@shared/types/platform'
 
 export interface DownloadSpec {
   sourceType: CreateDownloadInput['sourceType']

@@ -8,7 +8,7 @@ import {
   getAirkinoDownloadResourceDirectory,
 } from '@shared/download-metadata'
 import { isDownloadFinished } from '@shared/downloads'
-import type { MusicDownloadQuality } from '@shared/types'
+import type { MusicDownloadQuality } from '@shared/types/acquisition'
 import { newDownloadRecord } from '../domain/download'
 import { buildMusicFileTags, type MusicFileTags } from '../music-tags'
 import {

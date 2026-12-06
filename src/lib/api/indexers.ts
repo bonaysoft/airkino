@@ -6,7 +6,7 @@ import type {
   IndexerSummary,
   Torrent,
   TorrentFull,
-} from '@shared/types'
+} from '@shared/types/acquisition'
 import { apiRequest, jsonBody, mergePatch, query } from './client'
 
 export async function searchIndexerOnce(input: {

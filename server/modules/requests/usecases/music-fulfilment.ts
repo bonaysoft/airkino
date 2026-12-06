@@ -5,7 +5,7 @@
 import type { DownloadRecord } from '@server/modules/acquisition'
 import { askOnce, type MusicSourceTargets, pickAlbum, resolveMusicTargets } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
-import type { FulfilmentMessage } from '@shared/types'
+import type { FulfilmentMessage } from '@shared/types/requests'
 import { ACTIVE_DOWNLOAD } from './kinds/fetch'
 import type { FulfilmentOutcome, FulfilmentRun, RequestKindDeps, WantedSong } from './kinds/kind'
 

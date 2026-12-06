@@ -1,6 +1,8 @@
 import { sameMusicName } from '@shared/music-names'
-import type { BookSearchItem, BookTrendingPeriod, LibraryBook } from '@shared/types'
-import { BOOK_DISCOVER_SUBJECTS } from '@shared/types'
+import type { LibraryBook } from '@shared/types/library'
+import type { BookSearchItem } from '@shared/types/metadata'
+import type { BookTrendingPeriod } from '@shared/types/views'
+import { BOOK_DISCOVER_SUBJECTS } from '@shared/types/views'
 import { useQuery } from '@tanstack/react-query'
 import {
   Briefcase,

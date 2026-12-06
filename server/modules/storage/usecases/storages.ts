@@ -9,7 +9,7 @@ import type {
   StorageKind,
   StoragePatch,
   StorageSummary,
-} from '@shared/types'
+} from '@shared/types/storage'
 import type { StorageConfig, StorageDeps, StorageRecord } from '../ports'
 import { createZpanSession, redeemZpanGrant, ZpanAuthorizationError } from './zpan-authorization'
 

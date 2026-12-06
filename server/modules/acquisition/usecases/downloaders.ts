@@ -11,7 +11,6 @@ import {
   noteHostedRefusal,
 } from '@server/modules/platform'
 import {
-  type ConnectionPatch,
   type CreateDownloadInput,
   type CreateDownloadResult,
   type DownloaderChoice,
@@ -24,7 +23,8 @@ import {
   type DownloaderSummary,
   ENTITLEMENT_ENDED_ERROR,
   HOSTED_DOWNLOADER_KIND,
-} from '@shared/types'
+} from '@shared/types/acquisition'
+import type { ConnectionPatch } from '@shared/types/common'
 import {
   type DownloaderNodePresence,
   type DownloaderNodeRecord,

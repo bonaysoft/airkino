@@ -14,7 +14,7 @@ import {
 } from '@server/modules/platform'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import { memorySongAvailability, memorySongLists, memorySongs } from '@server/test-support/memory-music'
-import type { ConnectorPlaylist } from '@shared/types'
+import type { ConnectorPlaylist } from '@shared/types/subscriptions'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectorRecord } from '../ports'
 import {

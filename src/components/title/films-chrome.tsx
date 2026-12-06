@@ -1,4 +1,5 @@
-import type { MediaKind, MediaSearchItem } from '@shared/types'
+import type { MediaKind } from '@shared/types/common'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import { Check, ChevronDown, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'

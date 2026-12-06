@@ -1,4 +1,4 @@
-import type { PlaylistDetails, Playlists, PlaylistTitle } from '@shared/types'
+import type { PlaylistDetails, Playlists, PlaylistTitle } from '@shared/types/shelf'
 import { apiRequest, mergePatch } from './client'
 
 export function listPlaylists(): Promise<Playlists> {

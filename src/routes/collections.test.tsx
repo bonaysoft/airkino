@@ -1,4 +1,6 @@
-import type { CollectionDetails, Collections, MediaSearchItem, TitleAvailability } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
+import type { CollectionDetails, Collections } from '@shared/types/shelf'
+import type { TitleAvailability } from '@shared/types/views'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

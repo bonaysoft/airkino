@@ -1,5 +1,7 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaDetails, MediaExtras, MediaVersion, PlaybackState, TitleAvailability } from '@shared/types'
+import type { MediaDetails } from '@shared/types/metadata'
+import type { PlaybackState } from '@shared/types/shelf'
+import type { MediaExtras, MediaVersion, TitleAvailability } from '@shared/types/views'
 import {
   ArrowLeft,
   ChevronDown,

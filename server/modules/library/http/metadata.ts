@@ -1,7 +1,8 @@
 import { zValidator } from '@hono/zod-validator'
 import { requireMergePatch } from '@server/kernel/http'
 import { credentialsSecret } from '@server/modules/storage'
-import { METADATA_LANGUAGES, METADATA_REFRESH_INTERVALS, METADATA_SAMPLE_PROVIDERS } from '@shared/types'
+import { METADATA_SAMPLE_PROVIDERS } from '@shared/types/library'
+import { METADATA_LANGUAGES, METADATA_REFRESH_INTERVALS } from '@shared/types/metadata'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {

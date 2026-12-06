@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { MediaSearchItem } from '../shared/types'
+import type { MediaSearchItem } from '../shared/types/metadata'
 import { signIn } from './support/auth'
 
 const now = '2026-12-02T00:00:00.000Z'

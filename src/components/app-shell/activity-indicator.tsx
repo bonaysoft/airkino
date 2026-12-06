@@ -1,4 +1,4 @@
-import type { RequestSummary } from '@shared/types'
+import type { RequestSummary } from '@shared/types/requests'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'

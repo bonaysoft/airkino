@@ -1,4 +1,4 @@
-import type { CalendarEntry, CalendarEntryStatus } from '@shared/types'
+import type { CalendarEntry, CalendarEntryStatus } from '@shared/types/metadata'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { ChevronLeft, ChevronRight } from 'lucide-react'

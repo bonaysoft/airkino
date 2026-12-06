@@ -1,4 +1,5 @@
-import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack, MusicArtistDetails } from '@shared/types'
+import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types/library'
+import type { MusicArtistDetails } from '@shared/types/metadata'
 import { ApiError, apiRequest } from './client'
 
 /** Music → Library: the albums the drive holds, newest first. */
@@ -41,7 +42,7 @@ export function getMusicPageState(mediaKey: string, requestedKey?: string, artis
   const query = new URLSearchParams()
   if (requestedKey && requestedKey !== mediaKey) query.set('requestedKey', requestedKey)
   if (artistKey) query.set('artistKey', artistKey)
-  return apiRequest<import('@shared/types').MusicPageState>(
+  return apiRequest<import('@shared/types/views').MusicPageState>(
     `/api/music-library/page-state/${encodeURIComponent(mediaKey)}?${query}`,
     'Failed to load music library state.',
   )

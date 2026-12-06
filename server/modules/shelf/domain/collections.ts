@@ -1,6 +1,6 @@
 // Collections and playlists: the rules for a collection's parts and a playlist's order.
 
-import type { CollectionPartState } from '@shared/types'
+import type { CollectionPartState } from '@shared/types/shelf'
 
 // TMDB names a film series "沙丘（系列）" or "Dune Collection"; the page already says it is a series.
 const SERIES_SUFFIX = /\s*(?:[（(]系列[）)]|系列|\bCollection)\s*$/u

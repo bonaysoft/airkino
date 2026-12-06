@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { idParamsSchema, problem, requireMergePatch } from '@server/kernel/http'
-import { IMPORT_POLICIES, type MusicSourceSignIn } from '@shared/types'
+import { IMPORT_POLICIES, type MusicSourceSignIn } from '@shared/types/subscriptions'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import {

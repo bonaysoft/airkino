@@ -5,9 +5,9 @@ import type {
   SubtitlePreferencesPatch,
   SubtitleRetryDays,
   SubtitleSource,
-  SubtitleSourceId,
   SubtitleSourcePatch,
-} from '@shared/types'
+} from '@shared/types/library'
+import type { SubtitleSourceId } from '@shared/types/metadata'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Captions, LoaderCircle, RefreshCw } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'

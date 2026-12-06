@@ -1,6 +1,6 @@
 import { assertProFeature } from '@server/modules/platform'
 import type { RequestPolicy } from '@shared/settings'
-import { NO_WEEKLY_QUOTAS, type WeeklyQuotas } from '@shared/types'
+import { NO_WEEKLY_QUOTAS, type WeeklyQuotas } from '@shared/types/requests'
 import type { Deps } from './deps'
 
 const DEFAULT_REQUEST_POLICY: RequestPolicy = { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS } }

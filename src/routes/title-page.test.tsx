@@ -1,15 +1,13 @@
+import type { PlayerKind } from '@shared/types/library'
+import type { MediaDetails, MediaSearchItem } from '@shared/types/metadata'
+import type { LibraryStateItem, PlaybackState } from '@shared/types/shelf'
 import type {
   AvailabilityDownload,
-  LibraryStateItem,
-  MediaDetails,
   MediaExtras,
   MediaFileTech,
-  MediaSearchItem,
   MediaVersion,
-  PlaybackState,
-  PlayerKind,
   TitleAvailability,
-} from '@shared/types'
+} from '@shared/types/views'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'

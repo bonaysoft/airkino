@@ -3,7 +3,8 @@ import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/err
 import { problem, requireMergePatch } from '@server/kernel/http'
 import { libraryFileId } from '@server/modules/library'
 import { isBookMediaKey } from '@shared/book-address'
-import { BOOK_ANNOTATION_COLORS, BOOK_FORMATS } from '@shared/types'
+import { BOOK_FORMATS } from '@shared/types/library'
+import { BOOK_ANNOTATION_COLORS } from '@shared/types/shelf'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {

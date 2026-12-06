@@ -1,5 +1,6 @@
 import { storages, unidentifiedFiles } from '@server/db/schema'
-import type { StorageScanFileMatch, StorageScanFileMedia } from '@shared/types'
+import type { StorageScanFileMatch } from '@shared/types/library'
+import type { StorageScanFileMedia } from '@shared/types/storage'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
 import type { Db } from './jf'

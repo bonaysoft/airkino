@@ -4,7 +4,7 @@ import type {
   MediaSourceHealth,
   MediaSourceInput,
   MediaSourceSummary,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import { apiRequest, jsonBody, mergePatch } from './client'
 
 export async function getAppRuntimeConfig() {

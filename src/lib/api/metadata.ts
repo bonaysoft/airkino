@@ -1,9 +1,4 @@
 import type {
-  MetadataAddon,
-  MetadataAddonId,
-  MetadataAddonPatch,
-  MetadataPreferences,
-  MetadataPreferencesPatch,
   MetadataSample,
   MetadataSampleProvider,
   SubtitleCoverage,
@@ -11,9 +6,16 @@ import type {
   SubtitlePreferences,
   SubtitlePreferencesPatch,
   SubtitleSource,
-  SubtitleSourceId,
   SubtitleSourcePatch,
-} from '@shared/types'
+} from '@shared/types/library'
+import type {
+  MetadataAddon,
+  MetadataAddonId,
+  MetadataAddonPatch,
+  MetadataPreferences,
+  MetadataPreferencesPatch,
+  SubtitleSourceId,
+} from '@shared/types/metadata'
 import { apiRequest, mergePatch } from './client'
 
 export async function listMetadataAddons() {

@@ -1,5 +1,5 @@
 import { downloadTaskGroup } from '@shared/download-task-groups'
-import type { AdminDownloadTask, AdminDownloadTaskPage } from '@shared/types'
+import type { AdminDownloadTask, AdminDownloadTaskPage } from '@shared/types/acquisition'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   cancelDownloadTask,

@@ -1,7 +1,8 @@
 // What a request is, read from the type of the item it asks for.
 import type { CatalogItemType } from '@server/modules/library'
 import { audiobookFormat, ebookFormat, musicFormat, videoTier } from '@shared/fulfilment-rules'
-import type { BookFormat, RequestKind } from '@shared/types'
+import type { RequestKind } from '@shared/types/common'
+import type { BookFormat } from '@shared/types/library'
 
 /** The kinds of item a request may ask for, and the weekly quota each counts against. */
 const QUOTA_KINDS: Partial<Record<CatalogItemType, RequestKind>> = {

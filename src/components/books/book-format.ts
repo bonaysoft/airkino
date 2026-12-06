@@ -1,5 +1,6 @@
 import { bookAddress } from '@shared/book-address'
-import type { BookAuthorRef, BookFormat, LibraryBook } from '@shared/types'
+import type { BookFormat, LibraryBook } from '@shared/types/library'
+import type { BookAuthorRef } from '@shared/types/metadata'
 
 /**
  * A book's address under /books: its clean id (`OL27448W`, an ISBN-13 or `douban-<id>`). A key

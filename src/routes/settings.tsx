@@ -1,4 +1,4 @@
-import type { CreatedAppPassword } from '@shared/identity'
+import type { CreatedAppPassword } from '@shared/types/identity'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Copy, Download, KeyRound, Link2, LoaderCircle, Play, Plus, Tv, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'

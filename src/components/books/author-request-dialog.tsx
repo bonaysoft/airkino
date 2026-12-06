@@ -1,4 +1,6 @@
-import type { BookFormat, RequestSummary, SubscriptionMode } from '@shared/types'
+import type { BookFormat } from '@shared/types/library'
+import type { RequestSummary } from '@shared/types/requests'
+import type { SubscriptionMode } from '@shared/types/subscriptions'
 import { Check, Download } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'

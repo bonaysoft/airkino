@@ -1,4 +1,9 @@
-import { METADATA_ADDON_IDS, type MediaSourceKind, type MetadataAddon, type MetadataAddonId } from '@shared/types'
+import {
+  METADATA_ADDON_IDS,
+  type MediaSourceKind,
+  type MetadataAddon,
+  type MetadataAddonId,
+} from '@shared/types/metadata'
 import type {
   AddonTarget,
   BangumiTarget,

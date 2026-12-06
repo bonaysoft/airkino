@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { problem, requireMergePatch } from '@server/kernel/http'
 import { MemberSelfChangeError } from '@server/modules/identity'
-import { MAX_WEEKLY_QUOTA } from '@shared/types'
+import { MAX_WEEKLY_QUOTA } from '@shared/types/views'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { getMember, listMembers, updateMember } from '../usecases/members'

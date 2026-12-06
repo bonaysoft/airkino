@@ -1,4 +1,4 @@
-import type { LibraryTrack } from '@shared/types'
+import type { LibraryTrack } from '@shared/types/library'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 /**

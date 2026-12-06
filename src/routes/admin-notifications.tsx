@@ -6,7 +6,7 @@ import {
   type NotificationChannelKind,
   type NotificationEvent,
   type NotificationRoutes,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle, Pencil, Plus } from 'lucide-react'
 import { type FormEvent, useState } from 'react'

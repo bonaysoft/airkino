@@ -1,5 +1,5 @@
 import type { LiveAudience } from '@server/modules/platform'
-import type { LiveEvent } from '@shared/types'
+import type { LiveEvent } from '@shared/types/platform'
 
 /** Every signed-in browser's connection carries this tag; an administrator's also carries `admins`. */
 const MEMBERS: LiveAudience = 'members'

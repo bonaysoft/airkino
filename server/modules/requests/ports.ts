@@ -2,14 +2,9 @@
 // library's catalog, and the downloads that fetch for it name it back.
 import type { CatalogItemType, LibraryCatalog } from '@server/modules/library'
 import type { RejectionSummary } from '@shared/fulfilment-rules'
-import type {
-  BookFormat,
-  RequestDownload,
-  RequestFulfilmentState,
-  RequestKind,
-  RequestListGroup,
-  RequestStatus,
-} from '@shared/types'
+import type { RequestKind } from '@shared/types/common'
+import type { BookFormat } from '@shared/types/library'
+import type { RequestDownload, RequestFulfilmentState, RequestListGroup, RequestStatus } from '@shared/types/requests'
 
 /** Who is acting on requests: administrators decide, everyone else sees only their own. */
 export interface RequestActor {

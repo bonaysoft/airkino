@@ -1,4 +1,5 @@
-import type { ConnectorAuthChallenge, ConnectorLoginAttempt } from '@shared/types'
+import type { ConnectorAuthChallenge } from '@shared/types/acquisition'
+import type { ConnectorLoginAttempt } from '@shared/types/subscriptions'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'

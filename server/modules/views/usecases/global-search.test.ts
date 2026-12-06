@@ -1,6 +1,6 @@
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import type { MediaSearchItem } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import { expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
 import { startGlobalSearch } from './global-search'

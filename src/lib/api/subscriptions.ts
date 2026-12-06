@@ -1,4 +1,4 @@
-import type { Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types'
+import type { Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types/subscriptions'
 import { apiRequest } from './client'
 
 const path = (subjectKey: string) => `/api/subscriptions/${encodeURIComponent(subjectKey)}`

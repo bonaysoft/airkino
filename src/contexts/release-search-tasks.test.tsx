@@ -1,4 +1,4 @@
-import type { TorrentFull } from '@shared/types'
+import type { TorrentFull } from '@shared/types/acquisition'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'

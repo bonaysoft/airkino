@@ -1,4 +1,4 @@
-import type { MediaDetails, MediaVideo } from '@shared/types'
+import type { MediaDetails, MediaVideo } from '@shared/types/metadata'
 import { ExternalLink } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'

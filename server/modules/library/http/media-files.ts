@@ -7,7 +7,7 @@ import {
   openArchivedFile,
   respondWithArchivedFile,
 } from '@server/modules/storage'
-import { MEDIA_FILE_MEDIA_TYPES, type MediaFile } from '@shared/types'
+import { MEDIA_FILE_MEDIA_TYPES, type MediaFile } from '@shared/types/library'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { MediaFileRecord } from '../ports'

@@ -1,4 +1,4 @@
-import type { BookSearchItem } from '@shared/types'
+import type { BookSearchItem } from '@shared/types/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import { readAuthorWorks } from './author-follows'
 import type { Deps } from './deps'

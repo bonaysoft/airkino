@@ -8,7 +8,8 @@
 
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials } from '@server/modules/metadata'
-import type { SubtitleLanguage, SubtitleSourceId } from '@shared/types'
+import type { SubtitleLanguage } from '@shared/types/library'
+import type { SubtitleSourceId } from '@shared/types/metadata'
 import { subtitleFormatOf, subtitleLanguageOf } from '../domain/subtitle-search'
 import { type SubtitleCandidate, type SubtitleProvider, type SubtitleQuery, SubtitleQuotaError } from '../ports'
 

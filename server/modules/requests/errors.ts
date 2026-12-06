@@ -1,6 +1,6 @@
 // What refuses a request or a change to one.
 import { ResourceConflictError } from '@server/kernel/errors'
-import type { RequestKind } from '@shared/types'
+import type { RequestKind } from '@shared/types/common'
 
 /** The item cannot be requested: unknown kind, or a series without a season (or a season on anything else). */
 export class RequestItemInvalidError extends Error {}

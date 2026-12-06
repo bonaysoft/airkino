@@ -25,6 +25,7 @@ import {
   latestJob,
 } from '@server/modules/platform'
 import { songInput } from '@server/modules/shelf'
+import type { MusicCollectionSummary } from '@shared/types/shelf'
 import {
   type ConnectorSummary,
   type ConnectorSyncJobSummary,
@@ -33,9 +34,8 @@ import {
   IMPORT_POLICIES,
   type ImportPolicy,
   type LibraryImportSyncResult,
-  type MusicCollectionSummary,
   type MusicPlaylistSyncResult,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import type { ConnectorRecord, SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
 import { checkSubscription } from './subscription-check'

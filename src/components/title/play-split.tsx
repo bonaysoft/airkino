@@ -1,4 +1,6 @@
-import type { MediaVersion, PlaybackState, PlayerKind } from '@shared/types'
+import type { PlayerKind } from '@shared/types/library'
+import type { PlaybackState } from '@shared/types/shelf'
+import type { MediaVersion } from '@shared/types/views'
 import { Check, ChevronDown, Copy, ExternalLink, MonitorSmartphone, Play } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'

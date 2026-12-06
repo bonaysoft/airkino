@@ -1,7 +1,7 @@
 // The live events sent to open pages (`GET /api/live`), through the LiveHub. Each module announces
 // the changes of its own repositories by wrapping them (`announcing`) in its wiring; this is the
 // part they share: publishing without failing the write, and knowing when nobody listens.
-import type { LiveEvent } from '@shared/types'
+import type { LiveEvent } from '@shared/types/platform'
 import type { Job, JobsRepo, LiveAudience, LiveEventsGateway } from '../ports'
 
 /** After a publish finds no browser connected, frequent events such as progress are held this long. */

@@ -4,13 +4,13 @@ import { pageRepresentation, problem, type RequestEnv, setPageLinks } from '@ser
 import { cancelDownload, IndexerNotConfiguredError, IndexerSearchError } from '@server/modules/acquisition'
 import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
 import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
+import { BOOK_FORMATS } from '@shared/types/library'
 import {
-  BOOK_FORMATS,
   REQUEST_LIST_GROUPS,
   REQUEST_STATUSES,
   type RequestAlreadyOpenProblem,
   type RequestQuotaProblem,
-} from '@shared/types'
+} from '@shared/types/requests'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { RequestRecord } from '../ports'

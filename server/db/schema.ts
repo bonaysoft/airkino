@@ -1,5 +1,4 @@
 import { DOWNLOAD_RESOURCE_KINDS, DOWNLOAD_STAGES, DOWNLOAD_STATUSES } from '@shared/downloads'
-import { APP_PASSWORD_KINDS } from '@shared/identity'
 import { JOB_KINDS, JOB_STATUSES } from '@shared/jobs'
 import {
   METADATA_SOURCE_HEALTH_STATUSES,
@@ -7,48 +6,51 @@ import {
   METADATA_SOURCE_ROLES,
 } from '@shared/metadata-sources'
 import { SITE_SETTING_KEYS, USER_SETTING_KEYS } from '@shared/settings'
-import type { ConnectorPlaylist, SubscriptionCheckResult } from '@shared/types'
 import {
-  AUTHOR_FOLLOW_FORMATS,
-  BOOK_ANNOTATION_COLORS,
-  CONNECTOR_LOGIN_PURPOSES,
-  CONNECTOR_LOGIN_STATUSES,
-  CONNECTOR_STATUSES,
   DOWNLOAD_UPLOAD_STATUSES,
   DOWNLOADER_KINDS,
-  HEALTH_STATUSES,
-  HOSTED_ATTACHMENT_STATUSES,
-  HOSTED_QUEUE_REASONS,
-  IMPORT_LIST_FREQUENCIES,
   INDEXER_CHECK_KINDS,
   INDEXER_KINDS,
-  MEDIA_SOURCE_CONNECTIONS,
-  type MemberNotificationEvent,
-  MUSIC_AVAILABILITY_REASONS,
-  MUSIC_DOWNLOAD_STATUSES,
   MUSIC_SOURCE_STATUSES,
-  NOTIFICATION_CHANNEL_KINDS,
-  NOTIFICATION_DELIVERY_STATUSES,
-  NOTIFICATION_EVENTS,
-  NOTIFICATION_LANGUAGES,
-  type NotificationChannelConfig,
-  REQUEST_FULFILMENT_STATES,
-  REQUEST_STATUSES,
-  STORAGE_KINDS,
+} from '@shared/types/acquisition'
+import { HEALTH_STATUSES } from '@shared/types/common'
+import { APP_PASSWORD_KINDS } from '@shared/types/identity'
+import {
   STORAGE_SCAN_COLLECTION_TYPES,
   STORAGE_SCAN_FILE_REASONS,
   STORAGE_SCAN_FILE_STATUSES,
   STORAGE_SCAN_MATCH_KINDS,
-  SUBSCRIPTION_ACTIONS,
-  SUBSCRIPTION_ITEM_STATES,
-  SUBSCRIPTION_SCOPES,
-  SUBSCRIPTION_SOURCES,
   SUBTITLE_FORMATS,
   SUBTITLE_FOUND_IN,
   SUBTITLE_LANGUAGES,
   SUBTITLE_ORIGINS,
   SUBTITLE_SEARCH_STATUSES,
-} from '@shared/types'
+} from '@shared/types/library'
+import { MEDIA_SOURCE_CONNECTIONS } from '@shared/types/metadata'
+import {
+  type MemberNotificationEvent,
+  NOTIFICATION_CHANNEL_KINDS,
+  NOTIFICATION_DELIVERY_STATUSES,
+  NOTIFICATION_EVENTS,
+  NOTIFICATION_LANGUAGES,
+  type NotificationChannelConfig,
+} from '@shared/types/notifications'
+import { HOSTED_ATTACHMENT_STATUSES, HOSTED_QUEUE_REASONS } from '@shared/types/platform'
+import { REQUEST_FULFILMENT_STATES, REQUEST_STATUSES } from '@shared/types/requests'
+import { BOOK_ANNOTATION_COLORS, MUSIC_AVAILABILITY_REASONS, MUSIC_DOWNLOAD_STATUSES } from '@shared/types/shelf'
+import { STORAGE_KINDS } from '@shared/types/storage'
+import type { ConnectorPlaylist, SubscriptionCheckResult } from '@shared/types/subscriptions'
+import {
+  AUTHOR_FOLLOW_FORMATS,
+  CONNECTOR_LOGIN_PURPOSES,
+  CONNECTOR_LOGIN_STATUSES,
+  CONNECTOR_STATUSES,
+  IMPORT_LIST_FREQUENCIES,
+  SUBSCRIPTION_ACTIONS,
+  SUBSCRIPTION_ITEM_STATES,
+  SUBSCRIPTION_SCOPES,
+  SUBSCRIPTION_SOURCES,
+} from '@shared/types/subscriptions'
 import {
   customListItems as jfCustomListItems,
   customLists as jfCustomLists,

@@ -11,7 +11,7 @@ import {
   parseMusicBrainzMediaKey,
   parseTmdbMediaKey,
 } from '@shared/media-key'
-import type { BookFormat } from '@shared/types'
+import type { BookFormat } from '@shared/types/library'
 
 /** The id namespaces items are found by. A (provider, id) pair names at most one item. */
 export const PROVIDERS = {

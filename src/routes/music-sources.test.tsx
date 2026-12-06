@@ -1,4 +1,4 @@
-import type { MusicSourceSummary } from '@shared/types'
+import type { MusicSourceSummary } from '@shared/types/acquisition'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

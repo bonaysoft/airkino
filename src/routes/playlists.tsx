@@ -1,4 +1,4 @@
-import type { MusicCollectionSummary, PlaylistSummary } from '@shared/types'
+import type { MusicCollectionSummary, PlaylistSummary } from '@shared/types/shelf'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'

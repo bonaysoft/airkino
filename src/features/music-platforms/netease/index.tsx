@@ -1,4 +1,4 @@
-import type { ConnectorSummary, MusicProfileSummary } from '@shared/types'
+import type { ConnectorSummary, MusicProfileSummary } from '@shared/types/subscriptions'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Info, LoaderCircle, Music2, Search, Settings2, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'

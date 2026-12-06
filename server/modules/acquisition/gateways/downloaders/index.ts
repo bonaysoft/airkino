@@ -1,4 +1,4 @@
-import type { DownloaderKind } from '@shared/types'
+import type { DownloaderKind } from '@shared/types/acquisition'
 import type { DownloaderGateway } from '../../ports'
 import { airkinoAgentDownloaderGateway } from './airkino-agent'
 

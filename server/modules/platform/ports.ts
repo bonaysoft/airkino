@@ -8,7 +8,7 @@ import type {
   SiteSettingKey,
   SiteSettingValues,
 } from '@shared/settings'
-import type { HostedAttachment, HostedQueueReason, HostedRefusal, LiveEvent } from '@shared/types'
+import type { HostedAttachment, HostedQueueReason, HostedRefusal, LiveEvent } from '@shared/types/platform'
 
 /** A site setting as stored: its JSON in `value`, or sealed in `valueEncrypted` for a secret. */
 export interface SiteSettingRow {

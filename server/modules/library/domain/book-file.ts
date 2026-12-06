@@ -3,7 +3,7 @@
 // per chapter). Each kept file is filed under its book with its format, and an audio part with
 // its order and chapter name, read from its path.
 
-import type { BookFormat } from '@shared/types'
+import type { BookFormat } from '@shared/types/library'
 import { readTrackPosition, readTrackTitle } from './music-file'
 
 const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'djvu', 'cbz'])

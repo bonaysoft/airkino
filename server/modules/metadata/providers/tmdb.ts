@@ -1,4 +1,5 @@
 import { MetadataBusyError, ResourceUpstreamError, UpstreamNotFoundError } from '@server/kernel/errors'
+import type { MediaKind } from '@shared/types/common'
 import type {
   CalendarMovieRelease,
   CalendarRange,
@@ -10,7 +11,6 @@ import type {
   MediaDiscoverPage,
   MediaGenre,
   MediaImage,
-  MediaKind,
   MediaPersonCredits,
   MediaReleaseInfo,
   MediaSearchItem,
@@ -21,7 +21,7 @@ import type {
   MediaWatchProviderGroup,
   PersonCredit,
   PersonSearchItem,
-} from '@shared/types'
+} from '@shared/types/metadata'
 import type { MediaSchedule } from '../domain/calendar'
 import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'

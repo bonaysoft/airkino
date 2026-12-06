@@ -1,4 +1,4 @@
-import type { InstanceClaim } from '@shared/types'
+import type { InstanceClaim } from '@shared/types/platform'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'

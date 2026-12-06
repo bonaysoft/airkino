@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { idParamsSchema, problem, requireMergePatch } from '@server/kernel/http'
-import { IMPORT_LIST_FREQUENCIES, IMPORT_POLICIES } from '@shared/types'
+import { IMPORT_LIST_FREQUENCIES, IMPORT_POLICIES } from '@shared/types/subscriptions'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {

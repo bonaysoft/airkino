@@ -4,7 +4,7 @@ import { createUserSettings } from '@server/modules/identity'
 import { createUserSettingsRepo } from '@server/modules/identity/wiring'
 import { createSecretSealer, createSiteSettings } from '@server/modules/platform'
 import { createSiteSettingsRepo } from '@server/modules/platform/wiring'
-import { NO_WEEKLY_QUOTAS } from '@shared/types'
+import { NO_WEEKLY_QUOTAS } from '@shared/types/requests'
 import { describe, expect, it } from 'vitest'
 
 const SECRET = 'settings-stores-test-secret-0123456789abcdef'

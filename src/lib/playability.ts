@@ -1,4 +1,4 @@
-import type { MediaFileTech } from '@shared/types'
+import type { MediaFileTech } from '@shared/types/views'
 import { inJellyfinDesktop } from '@/lib/jellyfin-desktop'
 
 /** `HTMLMediaElement.canPlayType`: '' for no, 'maybe' or 'probably' for yes. */

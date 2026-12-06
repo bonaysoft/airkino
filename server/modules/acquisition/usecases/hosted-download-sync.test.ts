@@ -19,7 +19,7 @@ import {
   syncLicense,
 } from '@server/modules/platform'
 import type { CloudAccount, CloudLicense, CloudService } from '@shared/settings'
-import type { HostedAttachment } from '@shared/types'
+import type { HostedAttachment } from '@shared/types/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { DownloaderRecord } from '../ports'
 import type { Deps } from './deps'

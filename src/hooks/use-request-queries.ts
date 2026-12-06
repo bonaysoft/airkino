@@ -1,4 +1,4 @@
-import type { RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types'
+import type { RequestListGroup, RequestRelease, RequestStatus, RequestSummary } from '@shared/types/requests'
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { getTmdbLanguage } from '@/i18n'

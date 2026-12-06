@@ -1,5 +1,5 @@
-import type { AdminDownloadTask, DownloaderSummary } from '@shared/types'
-import { HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import type { AdminDownloadTask, DownloaderSummary } from '@shared/types/acquisition'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
 import { useTranslation } from 'react-i18next'
 import { formatSize, formatSpeed } from '@/components/admin/admin-ui'
 

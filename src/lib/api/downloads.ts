@@ -1,4 +1,4 @@
-import type { DownloadFile, DownloadPage, LocalDownload } from '@shared/types'
+import type { DownloadFile, DownloadPage, LocalDownload } from '@shared/types/acquisition'
 import { apiRequest, jsonBody, query } from './client'
 
 export async function listDownloadTasks(input: {

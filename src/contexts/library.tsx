@@ -1,5 +1,7 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { LibraryResourceInput, LibraryStateItem, MediaSearchItem } from '@shared/types'
+import type { LibraryResourceInput } from '@shared/types/library'
+import type { MediaSearchItem } from '@shared/types/metadata'
+import type { LibraryStateItem } from '@shared/types/shelf'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react'

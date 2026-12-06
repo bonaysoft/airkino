@@ -1,19 +1,19 @@
 import { enrichMediaExtras } from '@server/modules/library'
 import type { SourceTarget } from '@server/modules/metadata'
 import { type ReaderLanguage, resolveSourceTarget } from '@server/modules/metadata'
+import type { MediaKind } from '@shared/types/common'
 import type {
   MediaDetails,
   MediaDiscoverInput,
   MediaDiscoverPage,
-  MediaExtras,
   MediaGenre,
-  MediaKind,
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
   MediaSeasonSummary,
   PersonSearchItem,
-} from '@shared/types'
+} from '@shared/types/metadata'
+import type { MediaExtras } from '@shared/types/views'
 import type { Deps } from './deps'
 
 export async function searchMedia(deps: Deps, query: string, language?: ReaderLanguage): Promise<MediaSearchItem[]> {

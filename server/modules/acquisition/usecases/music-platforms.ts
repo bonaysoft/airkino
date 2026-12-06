@@ -1,4 +1,4 @@
-import type { ConnectorAuthMode, ConnectorCapability } from '@shared/types'
+import type { ConnectorAuthMode, ConnectorCapability } from '@shared/types/acquisition'
 import type { MusicPlatform, MusicPlatformCapability } from '../ports'
 import type { Deps } from './deps'
 

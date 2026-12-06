@@ -1,11 +1,5 @@
-import type {
-  ContinueWatching,
-  ExternalSubtitle,
-  PlaybackReport,
-  PlaybackState,
-  PlayerPreferences,
-  SeriesPlayback,
-} from '@shared/types'
+import type { ExternalSubtitle, PlayerPreferences } from '@shared/types/library'
+import type { ContinueWatching, PlaybackReport, PlaybackState, SeriesPlayback } from '@shared/types/shelf'
 import { apiRequest, query } from './client'
 
 /** A film, or one episode of a series, by its TMDB ids. */

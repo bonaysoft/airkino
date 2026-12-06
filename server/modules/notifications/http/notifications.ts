@@ -6,7 +6,7 @@ import {
   NOTIFICATION_CHANNEL_KINDS,
   NOTIFICATION_EVENTS,
   NOTIFICATION_LANGUAGES,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import {

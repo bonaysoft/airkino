@@ -1,4 +1,4 @@
-import type { LiveEvent } from '@shared/types'
+import type { LiveEvent } from '@shared/types/platform'
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createLiveEventHandler, patchDownloadProgress } from './live'

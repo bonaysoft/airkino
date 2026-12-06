@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { pageRepresentation, problem, requireAdminMiddleware, setPageLinks } from '@server/kernel/http'
 import { credentialsSecret } from '@server/modules/storage'
-import { STORAGE_SCAN_COLLECTION_TYPES, type StorageScan, type StorageScanFile } from '@shared/types'
+import { STORAGE_SCAN_COLLECTION_TYPES, type StorageScan, type StorageScanFile } from '@shared/types/library'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { StorageScanFileRecord } from '../ports'

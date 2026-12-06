@@ -1,13 +1,7 @@
-import type {
-  ExternalSubtitle,
-  MediaDetails,
-  MediaFileTech,
-  MediaSeasonDetails,
-  MediaVersion,
-  PlaybackReport,
-  PlaybackState,
-  SeasonAvailability,
-} from '@shared/types'
+import type { ExternalSubtitle } from '@shared/types/library'
+import type { MediaDetails, MediaSeasonDetails } from '@shared/types/metadata'
+import type { PlaybackReport, PlaybackState } from '@shared/types/shelf'
+import type { MediaFileTech, MediaVersion, SeasonAvailability } from '@shared/types/views'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'

@@ -4,15 +4,9 @@ import { defineEvent } from '@server/modules/platform'
 import { bookAuthorIdFromKey } from '@shared/book-address'
 import { getMediaKeyLibraryKind, musicRequestTarget } from '@shared/media-key'
 import { releaseCoversSeason } from '@shared/release-season'
-import type { RequestListGroup } from '@shared/types'
-import {
-  type BookFormat,
-  type OwnRequestPolicy,
-  REQUEST_KINDS,
-  type RequestKind,
-  type RequestStage,
-  type RequestStatus,
-} from '@shared/types'
+import { REQUEST_KINDS, type RequestKind } from '@shared/types/common'
+import type { BookFormat } from '@shared/types/library'
+import type { OwnRequestPolicy, RequestListGroup, RequestStage, RequestStatus } from '@shared/types/requests'
 import { QUOTA_WINDOW_MS, quotaVerdict } from '../domain/request-quota'
 import {
   RequestAlreadyOpenError,

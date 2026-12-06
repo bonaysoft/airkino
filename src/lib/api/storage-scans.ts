@@ -5,7 +5,7 @@ import type {
   StorageScanFileCandidate,
   StorageScanFileMatch,
   StorageUsageReport,
-} from '@shared/types'
+} from '@shared/types/library'
 import { apiRequest, jsonBody, query } from './client'
 
 export async function listStorageScans(input: { page: number; pageSize: number }): Promise<StorageScan[]> {

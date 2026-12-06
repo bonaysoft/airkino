@@ -12,8 +12,8 @@ import type {
   AdminDownloadTaskDetails,
   AdminDownloadTaskPage,
   AdminDownloadTaskWatch,
-  MediaSearchItem,
-} from '@shared/types'
+} from '@shared/types/acquisition'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import { downloadEpisodes, isStreamableNow, type TorrentFile } from '../domain/availability'
 import type {
   AdminDownloadFilter,

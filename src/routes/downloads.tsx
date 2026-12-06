@@ -1,4 +1,5 @@
-import type { DownloadSummary, DownloadTaskStatus, MediaKind } from '@shared/types'
+import type { DownloadSummary, DownloadTaskStatus } from '@shared/types/acquisition'
+import type { MediaKind } from '@shared/types/common'
 import {
   AlertTriangle,
   BrushCleaning,

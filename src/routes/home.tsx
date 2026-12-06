@@ -1,4 +1,7 @@
-import type { ContinueWatchingItem, MediaSearchItem, RecentLibraryTitle, RequestSummary } from '@shared/types'
+import type { RecentLibraryTitle } from '@shared/types/library'
+import type { MediaSearchItem } from '@shared/types/metadata'
+import type { RequestSummary } from '@shared/types/requests'
+import type { ContinueWatchingItem } from '@shared/types/shelf'
 import { Info, Play } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'

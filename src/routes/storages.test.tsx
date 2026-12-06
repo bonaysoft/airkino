@@ -1,11 +1,6 @@
-import type {
-  MediaSearchItem,
-  StorageScan,
-  StorageScanFile,
-  StorageScanFileCandidate,
-  StorageSummary,
-  StorageUsageReport,
-} from '@shared/types'
+import type { StorageScan, StorageScanFile, StorageScanFileCandidate, StorageUsageReport } from '@shared/types/library'
+import type { MediaSearchItem } from '@shared/types/metadata'
+import type { StorageSummary } from '@shared/types/storage'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { type HttpHandler, HttpResponse, http } from 'msw'

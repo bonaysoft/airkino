@@ -1,4 +1,4 @@
-import type { MediaVersion, SeasonAvailability } from '@shared/types'
+import type { MediaVersion, SeasonAvailability } from '@shared/types/views'
 import { canPlayInBrowser, chosenVersion } from '@/lib/title-action'
 
 /** How the web plays one episode, decided like a film's primary action. */

@@ -1,7 +1,7 @@
 // Imports (settings.html › Imports): which public list a link names, and what one sync does
 // with each title a source lists. Pure rules; the use cases fetch and write.
 
-import type { ImportListProvider } from '@shared/types'
+import type { ImportListProvider } from '@shared/types/subscriptions'
 
 /** A list link reduced to the list it names. */
 export interface ImportListRef {

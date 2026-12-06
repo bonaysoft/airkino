@@ -7,7 +7,7 @@ import { resolveSourceTarget } from '@server/modules/metadata'
 import type { FulfilmentTarget, ReleaseSubject } from '@shared/fulfilment-rules'
 import { uniqueStrings } from '@shared/indexer-search'
 import { seasonSearchToken } from '@shared/release-season'
-import type { MediaSearchItem } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import type { IndexerSearchInput } from '../ports'
 import type { AcquisitionKindDeps, TitleCardRead } from './kinds/kind'
 

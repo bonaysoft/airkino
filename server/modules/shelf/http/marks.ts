@@ -1,7 +1,7 @@
 import { zValidator } from '@hono/zod-validator'
 import { pageRepresentation, setPageLinks } from '@server/kernel/http'
 import { getMediaKeyLibraryKind } from '@shared/media-key'
-import { LIBRARY_MARK_ORDERS } from '@shared/types'
+import { LIBRARY_MARK_ORDERS } from '@shared/types/shelf'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import {

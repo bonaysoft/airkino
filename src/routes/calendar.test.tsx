@@ -1,4 +1,4 @@
-import type { CalendarEntry } from '@shared/types'
+import type { CalendarEntry } from '@shared/types/metadata'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

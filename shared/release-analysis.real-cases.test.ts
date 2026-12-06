@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeIndexerRelease } from './release-analysis'
-import type { TorrentFull } from './types'
+import type { TorrentFull } from './types/acquisition'
 
 interface RealReleaseCase {
   title: string

@@ -1,4 +1,4 @@
-import type { MusicDownloadQuality } from '@shared/types'
+import type { MusicDownloadQuality } from '@shared/types/acquisition'
 import {
   type MusicAvailabilityInterruption,
   MusicResourceUnavailableError,

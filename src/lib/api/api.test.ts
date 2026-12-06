@@ -1,4 +1,4 @@
-import type { CatalogAlbum, CatalogAlbumEdition } from '@shared/types'
+import type { CatalogAlbum, CatalogAlbumEdition } from '@shared/types/views'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDownload,

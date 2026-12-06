@@ -1,10 +1,10 @@
 import type {
-  MediaSearchItem,
   StorageScanCandidateReason,
   StorageScanCollectionType,
   StorageScanFileCandidate,
   StorageScanFileGuess,
-} from '@shared/types'
+} from '@shared/types/library'
+import type { MediaSearchItem } from '@shared/types/metadata'
 
 /** How many guesses the match workspace shows for one file. */
 export const MAX_SCAN_CANDIDATES = 4

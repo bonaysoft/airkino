@@ -1,9 +1,9 @@
 // What the subscriptions module keeps (ADR 0024): a member's standing instructions over sources of
 // works, the works each has handled, and the connected accounts and playlists they read.
 import type { TmdbTitleRef } from '@server/modules/metadata'
+import type { ConnectorAuthChallenge } from '@shared/types/acquisition'
 import type {
   AuthorFollowFormat,
-  ConnectorAuthChallenge,
   ConnectorKind,
   ConnectorLoginPurpose,
   ConnectorLoginStatus,
@@ -17,7 +17,7 @@ import type {
   SubscriptionItemState,
   SubscriptionScope,
   SubscriptionSource,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 
 /** A member's subscription to a source of works. */
 export interface SubscriptionRecord {

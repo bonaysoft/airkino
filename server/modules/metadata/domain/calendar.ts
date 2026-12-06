@@ -2,7 +2,8 @@
  * Calendar rules: which dated events of a user's library titles fall in a range,
  * and how they are grouped and ordered.
  */
-import type { CalendarEntry, CalendarEntryStatus, CalendarMovieRelease, CalendarRange, MediaKind } from '@shared/types'
+import type { MediaKind } from '@shared/types/common'
+import type { CalendarEntry, CalendarEntryStatus, CalendarMovieRelease, CalendarRange } from '@shared/types/metadata'
 
 /** A title's dated releases (films) or episodes (series), as read from the catalog. */
 export interface MediaSchedule {

@@ -1,5 +1,6 @@
 import { bookAuthorIdFromKey } from '@shared/book-address'
-import type { BookFormat, LibraryBook, LibraryStateItem } from '@shared/types'
+import type { BookFormat, LibraryBook } from '@shared/types/library'
+import type { LibraryStateItem } from '@shared/types/shelf'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'

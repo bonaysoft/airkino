@@ -1,8 +1,8 @@
 import { zValidator } from '@hono/zod-validator'
 import type { RuntimeSettings } from '@server/env'
 import { problem, requireAdminMiddleware, requireMergePatch } from '@server/kernel/http'
-import type { InstanceSettings } from '@shared/platform'
 import { MAX_PAUSE_LIMIT_MINUTES, MAX_STREMIO_LIVE_STREAM_LIMIT } from '@shared/settings'
+import type { InstanceSettings } from '@shared/types/platform'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import {

@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { requireMergePatch } from '@server/kernel/http'
-import { MEDIA_SOURCE_CONNECTIONS, MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types'
+import { MEDIA_SOURCE_CONNECTIONS, MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types/metadata'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { listMetadataAddons, updateMetadataAddon } from '../usecases/addons'

@@ -4,7 +4,7 @@
 
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { MediaSearchItem } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import type { ItemCardsRepo, TitleCardRecord } from '../ports'
 
 type Deps = { itemCards: ItemCardsRepo }

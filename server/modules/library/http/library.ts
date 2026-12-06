@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types'
+import { LIBRARY_TITLE_KINDS, LIBRARY_TITLE_SORTS } from '@shared/types/library'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { listRecentLibraryTitles } from '../usecases/home'

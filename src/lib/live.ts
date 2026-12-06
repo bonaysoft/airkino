@@ -1,4 +1,4 @@
-import type { LiveDownloadProgress, LiveEvent } from '@shared/types'
+import type { LiveDownloadProgress, LiveEvent } from '@shared/types/platform'
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/query-keys'
 

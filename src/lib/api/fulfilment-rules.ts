@@ -1,5 +1,5 @@
 import type { FulfilmentRules, FulfilmentTarget } from '@shared/fulfilment-rules'
-import type { IndexerActivity, IndexerSearchItem } from '@shared/types'
+import type { IndexerActivity, IndexerSearchItem } from '@shared/types/acquisition'
 import { apiRequest } from './client'
 
 export function getFulfilmentRules() {

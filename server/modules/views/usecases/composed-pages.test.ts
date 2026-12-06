@@ -6,7 +6,7 @@ import {
   subscriptionRecord,
 } from '@server/modules/subscriptions'
 import { memorySongAvailability, memorySongLists, memorySongs } from '@server/test-support/memory-music'
-import type { MusicFavoriteTrackInput } from '@shared/types'
+import type { MusicFavoriteTrackInput } from '@shared/types/shelf'
 import { describe, expect, it, vi } from 'vitest'
 import {
   getFavoriteSongs,

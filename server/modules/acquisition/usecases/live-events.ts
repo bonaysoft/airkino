@@ -7,7 +7,7 @@ import {
   publishLive,
   resetLiveListeners,
 } from '@server/modules/platform'
-import type { LiveDownloadProgress } from '@shared/types'
+import type { LiveDownloadProgress } from '@shared/types/platform'
 import type { DownloadersRepo, DownloadRecord, DownloadsRepo } from '../ports'
 
 /** A download's progress goes out at most this often; a node reports every two seconds. */

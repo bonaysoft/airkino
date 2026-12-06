@@ -2,7 +2,8 @@ import { readConfig } from '@server/config'
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceUpstreamError } from '@server/kernel/errors'
 import type { HostedTaskRef, InstanceKey } from '@server/modules/platform'
-import { HOSTED_DOWNLOAD_SERVICE, HOSTED_DOWNLOADER_KIND } from '@shared/types'
+import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
+import { HOSTED_DOWNLOAD_SERVICE } from '@shared/types/platform'
 import {
   type AgentTaskAssignment,
   type DownloaderRecord,

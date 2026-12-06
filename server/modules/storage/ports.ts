@@ -1,13 +1,13 @@
 // What the storage module needs and gives: storages, their gateways, and opening a stored file.
 import type { FailureStreaks } from '@server/kernel/health'
 import type { Leases, SiteSettings } from '@server/modules/platform'
+import type { HealthStatus } from '@shared/types/common'
 import type {
   DownloadUploadPartGrant,
-  HealthStatus,
   StorageCredentialsInput,
   StorageKind,
   StorageScanFileMedia,
-} from '@shared/types'
+} from '@shared/types/storage'
 
 export interface StorageOptions {
   forcePathStyle: boolean

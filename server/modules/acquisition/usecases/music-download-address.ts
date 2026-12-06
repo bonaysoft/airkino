@@ -1,6 +1,6 @@
 // The address a node fetches a requested song from (ADR 0024): signed, and good until it expires
 // and only while its download is live, so no key is stored for it.
-import type { MusicDownloadQuality } from '@shared/types'
+import type { MusicDownloadQuality } from '@shared/types/acquisition'
 
 const QUALITIES: readonly MusicDownloadQuality[] = ['standard', 'exhigh', 'lossless', 'hires']
 

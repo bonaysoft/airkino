@@ -13,7 +13,7 @@ import type {
   ImportListProvider,
   ImportListSummary,
   ImportPolicy,
-} from '@shared/types'
+} from '@shared/types/subscriptions'
 import { type ImportListRef, isImdbLink, parseImportListUrl } from '../domain/imports'
 import type { SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'

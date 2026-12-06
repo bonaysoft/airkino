@@ -1,16 +1,16 @@
+import type { MediaKind } from '@shared/types/common'
 import type {
   MediaDetails,
   MediaDiscoverInput,
-  MediaExtras,
   MediaGenre,
-  MediaKind,
   MediaPerson,
   MediaPersonCredits,
   MediaSearchItem,
   MediaSeasonDetails,
   PersonCredit,
   PersonSearchItem,
-} from '@shared/types'
+} from '@shared/types/metadata'
+import type { MediaExtras } from '@shared/types/views'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
 

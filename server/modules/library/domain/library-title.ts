@@ -1,7 +1,8 @@
 // The drive's film library: every film and series with indexed files, filtered by
 // kind and genre and ordered for browsing.
 
-import type { LibraryTitleKind, LibraryTitleSort, MediaKind } from '@shared/types'
+import type { MediaKind } from '@shared/types/common'
+import type { LibraryTitleKind, LibraryTitleSort } from '@shared/types/library'
 
 // TMDB's Animation genre (id 16) by name, in the languages the catalog can be read in.
 const ANIMATION_GENRES = new Set([

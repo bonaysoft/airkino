@@ -1,4 +1,5 @@
-import type { MemberDetail, MemberSummary, WeeklyQuotas } from '@shared/types'
+import type { WeeklyQuotas } from '@shared/types/requests'
+import type { MemberDetail, MemberSummary } from '@shared/types/views'
 import { apiRequest, mergePatch } from './client'
 
 export interface MemberPatch {

@@ -25,7 +25,7 @@ import {
   parseTmdbMediaKey,
 } from '@shared/media-key'
 import { isStudioAlbumOrEp } from '@shared/music-releases'
-import type { ImportListFrequency, ImportListProvider, SubscriptionSource } from '@shared/types'
+import type { ImportListFrequency, ImportListProvider, SubscriptionSource } from '@shared/types/subscriptions'
 import type { ImportedStatus } from '../domain/imports'
 import type { ImportListEntry, SubscriptionRecord } from '../ports'
 import { readAuthorWorks } from './author-follows'

@@ -1,5 +1,5 @@
 import type { EditionSummary } from '@shared/editions'
-import type { InstanceSettings, InstanceSettingsPatch } from '@shared/platform'
+import type { InstanceSettings, InstanceSettingsPatch } from '@shared/types/platform'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

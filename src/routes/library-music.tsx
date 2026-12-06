@@ -1,10 +1,6 @@
-import type {
-  MusicAutomaticRequests,
-  MusicAvailabilityReason,
-  MusicCollectionSummary,
-  MusicLibraryTrack,
-  RequestStage,
-} from '@shared/types'
+import type { RequestStage } from '@shared/types/requests'
+import type { MusicAvailabilityReason, MusicCollectionSummary, MusicLibraryTrack } from '@shared/types/shelf'
+import type { MusicAutomaticRequests } from '@shared/types/subscriptions'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, Disc3, Download, ListMusic, LoaderCircle, RadioTower, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'

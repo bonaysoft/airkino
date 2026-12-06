@@ -11,7 +11,7 @@ import {
   compareIndexerReleasesByRecommendation,
   getReleaseAvailabilityTier,
 } from './release-analysis'
-import type { TorrentFull } from './types'
+import type { TorrentFull } from './types/acquisition'
 
 describe('media indexer search planning', () => {
   it('keeps more title aliases for multilingual release searches', () => {

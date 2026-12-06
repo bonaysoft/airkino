@@ -1,6 +1,6 @@
 import { MetadataBusyError } from '@server/kernel/errors'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import type { MusicAlbumDetails } from '@shared/types'
+import type { MusicAlbumDetails } from '@shared/types/metadata'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ARTWORK_BACKFILL_ALBUM_LIMIT, backfillMusicArtwork } from './album-covers'
 import type { ShelfDeps as Deps } from './deps'

@@ -1,4 +1,4 @@
-import type { StorageScanFileMatch } from '@shared/types'
+import type { StorageScanFileMatch } from '@shared/types/library'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getStorageUsage,

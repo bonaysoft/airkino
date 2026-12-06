@@ -2,7 +2,7 @@
 // at the end of each, the next one. The queue lives in this tab's session, and the player's
 // address names it (`?queue=<playlist id>`), so a reload keeps going and another tab is unaffected.
 
-import type { PlaylistEntry } from '@shared/types'
+import type { PlaylistEntry } from '@shared/types/shelf'
 import { episodeWatchPath } from '@/lib/episode-play'
 
 const STORAGE_KEY = 'airkino.play-queue'

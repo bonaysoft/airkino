@@ -1,5 +1,5 @@
 import { isMusicBrainzId, parseMediaKey } from '@shared/media-key'
-import type { MusicChartItem } from '@shared/types'
+import type { MusicChartItem } from '@shared/types/metadata'
 
 /** The MusicBrainz id of a `musicbrainz:<type>:<mbid>` key, or a bare MusicBrainz id; null for anything else. */
 function mbidOf(key: string, type: string): string | null {

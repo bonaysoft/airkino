@@ -14,7 +14,7 @@ import {
 } from '@server/modules/subscriptions'
 import { bookAuthorKey, isBookMediaKey } from '@shared/book-address'
 import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
-import { CALENDAR_MAX_RANGE_DAYS } from '@shared/types'
+import { CALENDAR_MAX_RANGE_DAYS } from '@shared/types/views'
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { listCalendarEntries } from '../usecases/calendar'

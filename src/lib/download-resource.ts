@@ -1,6 +1,6 @@
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { DownloadSummary } from '@shared/types'
+import type { DownloadSummary } from '@shared/types/acquisition'
 
 export type DownloadCatalogResource = { kind: 'music' | 'book'; mediaKey: string }
 

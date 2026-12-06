@@ -1,4 +1,4 @@
-import type { MediaSearchItem } from '@shared/types'
+import type { MediaSearchItem } from '@shared/types/metadata'
 import { Bookmark, BookmarkCheck, CircleCheck, CircleCheckBig, X } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'

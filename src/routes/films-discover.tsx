@@ -1,4 +1,5 @@
-import type { MediaDiscoverInput, MediaDiscoverSort, MediaKind, MediaSearchItem } from '@shared/types'
+import type { MediaKind } from '@shared/types/common'
+import type { MediaDiscoverInput, MediaDiscoverSort, MediaSearchItem } from '@shared/types/metadata'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'

@@ -1,4 +1,4 @@
-import type { TorrentFull } from '@shared/types'
+import type { TorrentFull } from '@shared/types/acquisition'
 import type { ReleaseSearchMedia } from '@/components/release-search-dialog'
 import { ReleaseSearchDialog, ReleaseSearchSurface } from '@/components/release-search-dialog'
 import '@/i18n'

@@ -1,5 +1,6 @@
 import { buildTmdbMediaKey, getMediaKeyLibraryKind, musicRequestTarget, parseTmdbMediaKey } from '@shared/media-key'
-import type { LibraryKind, LibraryMediaInput, LibraryResourceInput, MediaKind } from '@shared/types'
+import type { LibraryKind, MediaKind } from '@shared/types/common'
+import type { LibraryMediaInput, LibraryResourceInput } from '@shared/types/library'
 
 export interface LibraryResourceIdentity {
   mediaKey: string

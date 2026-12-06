@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { createDb } from '@server/db/client'
 import { createReleaseSearchesRepo } from '@server/modules/acquisition/wiring'
-import type { IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 const USER_ID = 'release-search-user'

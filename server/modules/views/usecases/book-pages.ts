@@ -3,7 +3,7 @@
 
 import type { DoubanBookList, MetadataReadOptions } from '@server/modules/metadata'
 import { addonSources, getBook, isbnKey, readBookPage, resolveSourceTarget } from '@server/modules/metadata'
-import type { BookDiscoveryInput } from '@shared/types'
+import type { BookDiscoveryInput } from '@shared/types/views'
 import type { Deps } from './deps'
 
 export async function readDoubanCover(deps: Deps, url: string): Promise<Response | null> {

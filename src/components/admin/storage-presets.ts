@@ -1,4 +1,4 @@
-import type { StorageCredentialsInput, StorageInput, StorageKind } from '@shared/types'
+import type { StorageCredentialsInput, StorageInput, StorageKind } from '@shared/types/storage'
 import type { AdminGlyphName } from './admin-glyphs'
 
 export type StoragePresetId =

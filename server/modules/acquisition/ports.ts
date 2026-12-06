@@ -13,21 +13,23 @@ import type {
   DownloaderInput,
   DownloaderKind,
   DownloadUploadStatus,
-  HostedAttachment,
   IndexerInput,
   IndexerKind,
   IndexerMediaKind,
   IndexerSearchItem,
-  MusicAvailabilityReason,
   MusicDownloadQuality,
+  MusicSourceStatus,
+  NodePublicKey,
+} from '@shared/types/acquisition'
+import type { RequestKind } from '@shared/types/common'
+import type { HostedAttachment } from '@shared/types/platform'
+import type {
+  MusicAvailabilityReason,
   MusicDownloadStatus,
   MusicLibraryRelease,
   MusicLibraryTrack,
   MusicReleaseKind,
-  MusicSourceStatus,
-  NodePublicKey,
-  RequestKind,
-} from '@shared/types'
+} from '@shared/types/shelf'
 import type { DownloadRecord } from './domain/download'
 import type { StreamLayout } from './domain/download-stream'
 

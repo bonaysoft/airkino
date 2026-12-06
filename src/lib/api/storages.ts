@@ -1,4 +1,4 @@
-import type { StorageChoice, StorageHealth, StorageInput, StoragePatch, StorageSummary } from '@shared/types'
+import type { StorageChoice, StorageHealth, StorageInput, StoragePatch, StorageSummary } from '@shared/types/storage'
 import { ApiError, type ApiPage, apiRequest, jsonBody, mergePatch } from './client'
 
 export interface StorageWithEtag {

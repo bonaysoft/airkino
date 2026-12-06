@@ -4,7 +4,9 @@ import {
   type IndexerReleaseAnalysis,
   type ReleaseSourceTier,
 } from '@shared/release-analysis'
-import type { DownloaderChoice, MediaSearchItem, StorageChoice, TorrentFull } from '@shared/types'
+import type { DownloaderChoice, TorrentFull } from '@shared/types/acquisition'
+import type { MediaSearchItem } from '@shared/types/metadata'
+import type { StorageChoice } from '@shared/types/storage'
 import dayjs from 'dayjs'
 import type { TFunction } from 'i18next'
 import {

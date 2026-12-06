@@ -1,4 +1,4 @@
-import type { InterfaceLanguage } from '@shared/identity'
+import type { InterfaceLanguage } from '@shared/types/identity'
 import i18n, { browserLanguage, storedLanguage, storeLanguage } from '@/i18n'
 import { setInterfaceLanguage } from '@/lib/api/account'
 

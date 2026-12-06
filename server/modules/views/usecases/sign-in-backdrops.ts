@@ -1,5 +1,5 @@
 import { resolveSourceTarget } from '@server/modules/metadata'
-import type { SignInBackdrop } from '@shared/types'
+import type { SignInBackdrop } from '@shared/types/views'
 import type { Deps } from './deps'
 
 const BACKDROP_COUNT = 4

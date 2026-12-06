@@ -1,4 +1,4 @@
-import type { MusicArtistRelease } from './types'
+import type { MusicArtistRelease } from './types/metadata'
 
 /** The kinds an artist's discography is grouped by, in the order an artist page lists them. */
 export const ARTIST_RELEASE_KINDS = [

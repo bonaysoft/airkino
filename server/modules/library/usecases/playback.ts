@@ -3,7 +3,7 @@
 // fetched, and the member's player preference.
 
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import type { ExternalSubtitle, PlayerPreferences } from '@shared/types'
+import type { ExternalSubtitle, PlayerPreferences } from '@shared/types/library'
 import { FETCHED_SUBTITLE_STORAGE_ID, fetchedSubtitleLabel } from '../domain/subtitle-search'
 import { canConvertToWebVtt, toWebVtt } from '../domain/subtitles'
 import type { LibraryDeps } from './deps'

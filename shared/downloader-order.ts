@@ -1,4 +1,4 @@
-import type { DownloaderSummary } from './types'
+import type { DownloaderSummary } from './types/acquisition'
 
 /**
  * Admin › Instance's downloader order (ADR 0014): the enabled node downloaders automatic downloads

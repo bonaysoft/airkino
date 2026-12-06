@@ -10,7 +10,7 @@ import {
   type MusicLibraryLinks,
 } from '@server/modules/library'
 import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
-import type { MusicPageState } from '@shared/types'
+import type { MusicPageState } from '@shared/types/views'
 import { likedSongsListId } from '../domain/liked-songs'
 import type { ShelfDeps } from './deps'
 

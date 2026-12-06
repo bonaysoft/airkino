@@ -1,4 +1,5 @@
-import type { BookAnnotation, BookAnnotationColor, BookProgress, LibraryBookFile } from '@shared/types'
+import type { BookProgress, LibraryBookFile } from '@shared/types/library'
+import type { BookAnnotation, BookAnnotationColor } from '@shared/types/shelf'
 import type { FoliateFootnoteRender } from 'foliate-js/footnotes.js'
 import type {
   FoliateDrawDetail,

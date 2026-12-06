@@ -1,8 +1,6 @@
 import { parseMediaKey } from '@shared/media-key'
 import type { MusicChartId } from '@shared/music-charts'
 import type {
-  CatalogAlbum,
-  CatalogAlbumEdition,
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
@@ -13,8 +11,8 @@ import type {
   MusicReleaseSummary,
   MusicReleaseType,
   MusicSongSearchItem,
-  MusicSourceItem,
-} from '@shared/types'
+} from '@shared/types/metadata'
+import type { CatalogAlbum, CatalogAlbumEdition, MusicSourceItem } from '@shared/types/views'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
 

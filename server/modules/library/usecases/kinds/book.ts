@@ -4,7 +4,8 @@
 
 import { isBookMediaKey } from '@shared/book-address'
 import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
-import type { BookDetails, BookFormat } from '@shared/types'
+import type { BookFormat } from '@shared/types/library'
+import type { BookDetails } from '@shared/types/metadata'
 import { placeBookFile } from '../../domain/book-file'
 import { bookKey } from '../../domain/item-keys'
 import type { CatalogCard, CatalogNode } from '../../ports'

@@ -1,4 +1,4 @@
-import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS, SUBTITLE_SOURCE_IDS } from './types'
+import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS, SUBTITLE_SOURCE_IDS } from './types/metadata'
 
 /**
  * What an outside source on Admin › Metadata is for: a primary catalogue (films, music, books),

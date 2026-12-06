@@ -1,5 +1,6 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
-import type { CollectionDetails, CollectionPart, TitleAvailability } from '@shared/types'
+import type { CollectionDetails, CollectionPart } from '@shared/types/shelf'
+import type { TitleAvailability } from '@shared/types/views'
 import { Download, LoaderCircle, Play, Star } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -1,5 +1,5 @@
 import type { Env } from '@server/env'
-import type { IndexerSearchItem } from '@shared/types'
+import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { AcquisitionEnv } from './env'

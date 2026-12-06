@@ -1,11 +1,6 @@
-import type {
-  EpisodePlayback,
-  MediaFileTech,
-  MediaSeasonSummary,
-  MediaVersion,
-  SeasonAvailability,
-  TitleAvailability,
-} from '@shared/types'
+import type { MediaSeasonSummary } from '@shared/types/metadata'
+import type { EpisodePlayback } from '@shared/types/shelf'
+import type { MediaFileTech, MediaVersion, SeasonAvailability, TitleAvailability } from '@shared/types/views'
 import { describe, expect, it } from 'vitest'
 import {
   episodePlayback,

@@ -1,4 +1,4 @@
-import type { MusicSourceSummary } from '@shared/types'
+import type { MusicSourceSummary } from '@shared/types/acquisition'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'

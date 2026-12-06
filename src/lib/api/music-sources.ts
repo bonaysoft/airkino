@@ -1,9 +1,5 @@
-import type {
-  MusicSourceHealthCheck,
-  MusicSourcePlatformSummary,
-  MusicSourceSignIn,
-  MusicSourceSummary,
-} from '@shared/types'
+import type { MusicSourceHealthCheck, MusicSourcePlatformSummary, MusicSourceSummary } from '@shared/types/acquisition'
+import type { MusicSourceSignIn } from '@shared/types/subscriptions'
 import { apiRequest, mergePatch } from './client'
 
 // Admin › Indexers › Music sources: mirrors server/http/music-sources.ts.

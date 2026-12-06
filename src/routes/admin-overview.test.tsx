@@ -1,4 +1,4 @@
-import type { AppRuntimeConfig } from '@shared/types'
+import type { AppRuntimeConfig } from '@shared/types/metadata'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

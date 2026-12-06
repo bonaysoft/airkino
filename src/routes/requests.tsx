@@ -1,4 +1,4 @@
-import type { RequestSummary } from '@shared/types'
+import type { RequestSummary } from '@shared/types/requests'
 import { Inbox, LayoutGrid, List, Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'

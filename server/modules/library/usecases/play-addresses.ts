@@ -4,7 +4,7 @@
 // expires.
 
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import type { PlayAddress } from '@shared/types'
+import type { PlayAddress } from '@shared/types/library'
 import type { LibraryDeps } from './deps'
 import { issueStremioTicket, type PlayTicket, STREMIO_TICKET_TTL_MS } from './stremio-ticket'
 

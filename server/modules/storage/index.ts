@@ -1,7 +1,7 @@
 // The storage module (ADR 0024): the storages an administrator connects, the gateway of each kind,
 // the ZPan authorization a storage is saved with, and opening a stored file for a player.
 
-import type { StorageKind } from '@shared/types'
+import type { StorageKind } from '@shared/types/storage'
 import type { StorageGateway, StoragesRepo, StoredFileAccessCache, StoredFileProxy } from './ports'
 
 export { archivedFileError, respondWithArchivedFile } from './http/archived-files'

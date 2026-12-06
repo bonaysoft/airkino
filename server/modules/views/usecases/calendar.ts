@@ -5,7 +5,7 @@
 import { imageUrl, isAnimation, seriesKey } from '@server/modules/library'
 import { buildCalendarEntries, episodeKey, type ScheduledTitle } from '@server/modules/metadata'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
-import type { CalendarEntry, CalendarRange } from '@shared/types'
+import type { CalendarEntry, CalendarRange } from '@shared/types/metadata'
 import type { Deps } from './deps'
 
 /** The most followed series one calendar reads. */

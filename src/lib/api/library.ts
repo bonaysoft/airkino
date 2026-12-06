@@ -1,21 +1,22 @@
 import type {
-  CalendarEntry,
-  CalendarRange,
-  LibraryMediaItem,
-  LibraryMediaPage,
-  LibraryPageInput,
   LibraryResourceInput,
   LibraryResourceStateInput,
-  LibraryStateItem,
   LibraryTitleKind,
   LibraryTitleSort,
   LibraryTitles,
-  MusicAutomaticRequestsResult,
-  MusicCollectionDetails,
+  RecentLibraryTitles,
+} from '@shared/types/library'
+import type { CalendarEntry, CalendarRange } from '@shared/types/metadata'
+import type {
+  LibraryMediaItem,
+  LibraryMediaPage,
+  LibraryPageInput,
+  LibraryStateItem,
   MusicCollectionSummary,
   MusicFavoriteTrackInput,
-  RecentLibraryTitles,
-} from '@shared/types'
+} from '@shared/types/shelf'
+import type { MusicAutomaticRequestsResult } from '@shared/types/subscriptions'
+import type { MusicCollectionDetails } from '@shared/types/views'
 import { ApiError, type ApiPage, apiRequest, query } from './client'
 
 export async function listLibrary(input: LibraryPageInput): Promise<LibraryMediaPage> {

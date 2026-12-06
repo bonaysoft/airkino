@@ -1,6 +1,7 @@
 import { MusicProviderError } from '@server/modules/metadata'
 import { musicSourceUrl } from '@shared/music-source'
-import type { MusicIdSource, MusicIdType, MusicSourceItem } from '@shared/types'
+import type { MusicIdSource, MusicIdType } from '@shared/types/metadata'
+import type { MusicSourceItem } from '@shared/types/views'
 import type { Deps } from './deps'
 
 /**

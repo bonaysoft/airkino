@@ -1,4 +1,5 @@
-import type { ContinueWatchingItem, RecentLibraryTitle } from '@shared/types'
+import type { RecentLibraryTitle } from '@shared/types/library'
+import type { ContinueWatchingItem } from '@shared/types/shelf'
 import { episodeWatchPath } from '@/lib/episode-play'
 import { timeLeft } from '@/lib/players'
 

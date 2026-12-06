@@ -1,4 +1,4 @@
-import type { Subscription, SubscriptionSubject } from '@shared/types'
+import type { Subscription, SubscriptionSubject } from '@shared/types/subscriptions'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { ImageOff, UserRound } from 'lucide-react'
 import { type ReactNode, useState } from 'react'

@@ -4,12 +4,8 @@
 // whether it requests what it gains, is the subscriptions' to say, and the pages merge the two.
 
 import type { SongInput } from '@server/modules/library'
-import type {
-  MusicCollectionSummary,
-  MusicFavoriteTrackInput,
-  MusicLibraryTrack,
-  MusicTrackRequest,
-} from '@shared/types'
+import type { MusicTrackRequest } from '@shared/types/requests'
+import type { MusicCollectionSummary, MusicFavoriteTrackInput, MusicLibraryTrack } from '@shared/types/shelf'
 import type { ListEntry, SongList } from '../ports'
 import type { ShelfDeps } from './deps'
 

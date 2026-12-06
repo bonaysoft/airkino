@@ -3,7 +3,7 @@ import type {
   NotificationChannel,
   NotificationEvent,
   NotificationRoutes,
-} from '@shared/types'
+} from '@shared/types/notifications'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'

@@ -3,7 +3,8 @@
 
 import { addonSources, listBookAuthorWorks } from '@server/modules/metadata'
 import { parseBookAuthorId } from '@shared/book-address'
-import type { BookSearchItem, SubscriptionScope } from '@shared/types'
+import type { BookSearchItem } from '@shared/types/metadata'
+import type { SubscriptionScope } from '@shared/types/subscriptions'
 import type { Deps } from './deps'
 
 /** Open Library works read per page, newest first. */

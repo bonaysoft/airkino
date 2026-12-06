@@ -1,4 +1,4 @@
-import type { PlaylistDetails, PlaylistTitle } from '@shared/types'
+import type { PlaylistDetails, PlaylistTitle } from '@shared/types/shelf'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addPlaylistTitles,

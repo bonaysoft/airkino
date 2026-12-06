@@ -1,5 +1,5 @@
 import { parseTmdbMediaKey } from '@shared/media-key'
-import type { LibraryMediaItem } from '@shared/types'
+import type { LibraryMediaItem } from '@shared/types/shelf'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'

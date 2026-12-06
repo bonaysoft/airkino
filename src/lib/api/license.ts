@@ -1,5 +1,5 @@
 import type { EditionSummary } from '@shared/editions'
-import type { InstanceClaim, InstanceLicense } from '@shared/types'
+import type { InstanceClaim, InstanceLicense } from '@shared/types/platform'
 import { apiRequest } from './client'
 
 /** Administrators only: this instance's license as of the last sync. */

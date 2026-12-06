@@ -1,4 +1,4 @@
-import type { LibraryKind, MediaKind } from './types'
+import type { LibraryKind, MediaKind } from './types/common'
 
 const MUSICBRAINZ_MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

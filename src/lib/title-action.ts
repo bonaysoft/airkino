@@ -1,10 +1,5 @@
-import type {
-  AvailabilityDownload,
-  MediaFileQuality,
-  MediaFileTech,
-  MediaVersion,
-  TitleAvailability,
-} from '@shared/types'
+import type { MediaFileQuality } from '@shared/types/library'
+import type { AvailabilityDownload, MediaFileTech, MediaVersion, TitleAvailability } from '@shared/types/views'
 import { browserCanPlay } from '@/lib/playability'
 
 /**

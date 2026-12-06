@@ -1,4 +1,4 @@
-import type { TorrentFull } from './types'
+import type { TorrentFull } from './types/acquisition'
 
 type ReleaseAnalysisInput = Pick<
   TorrentFull,

@@ -7,7 +7,8 @@ import {
   resolveSourceTarget,
 } from '@server/modules/metadata'
 import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS, SPOTIFY_CHART_COUNTRIES } from '@shared/music-charts'
-import type { BookSearchItem, MediaSearchItem, MusicChartItem, MusicSearchItem, ResourcePage } from '@shared/types'
+import type { BookSearchItem, MediaSearchItem, MusicChartItem, ResourcePage } from '@shared/types/metadata'
+import type { MusicSearchItem } from '@shared/types/views'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { discoverBooks, readDoubanBookChart } from '../usecases/book-pages'

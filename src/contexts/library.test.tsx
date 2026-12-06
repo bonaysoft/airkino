@@ -1,4 +1,4 @@
-import type { LibraryStateItem } from '@shared/types'
+import type { LibraryStateItem } from '@shared/types/shelf'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, waitFor } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'

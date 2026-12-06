@@ -3,7 +3,7 @@
 // Infuse and every Jellyfin client share them (IA G4, G20).
 
 import type { MediaSegment } from '@server/modules/library'
-import type { PlaybackReport, PlaybackSegment, PlaybackState, SeriesPlayback } from '@shared/types'
+import type { PlaybackReport, PlaybackSegment, PlaybackState, SeriesPlayback } from '@shared/types/shelf'
 import { planProgress, seriesUpNext, TICKS_PER_SECOND } from '../domain/play-state'
 import type { PlayTitle } from '../ports'
 import type { ShelfDeps } from './deps'

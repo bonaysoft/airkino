@@ -1,4 +1,4 @@
-import type { PersonCredit } from '@shared/types'
+import type { PersonCredit } from '@shared/types/metadata'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 

@@ -1,5 +1,6 @@
 import { parseMediaKey } from '@shared/media-key'
-import type { BookAuthorDetails, BookDetails, BookDiscover, BookDiscoveryInput, BookSearchItem } from '@shared/types'
+import type { BookAuthorDetails, BookDetails, BookSearchItem } from '@shared/types/metadata'
+import type { BookDiscover, BookDiscoveryInput } from '@shared/types/views'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
 

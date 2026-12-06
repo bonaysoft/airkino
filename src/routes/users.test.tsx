@@ -1,4 +1,4 @@
-import type { MemberDetail, MemberSummary } from '@shared/types'
+import type { MemberDetail, MemberSummary } from '@shared/types/views'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
