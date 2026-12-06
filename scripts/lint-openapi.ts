@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { openapiDocument } from '../server/http/openapi'
+import { openapiDocument } from '../server/openapi/openapi'
 
 const config = { resourceUrl: 'https://airkino.example.test/api' }
 

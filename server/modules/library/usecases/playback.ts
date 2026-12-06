@@ -3,9 +3,6 @@
 // Infuse and every Jellyfin client share them (IA G4, G20). Subtitles stored next to a video come
 // from the same server's catalogue, as WebVTT for the browser, with the ones Airkino fetched.
 
-import { planProgress, seriesUpNext, TICKS_PER_SECOND } from '@server/domain/play-state'
-import { FETCHED_SUBTITLE_STORAGE_ID, fetchedSubtitleLabel } from '@server/domain/subtitle-search'
-import { canConvertToWebVtt, toWebVtt } from '@server/domain/subtitles'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type {
   ExternalSubtitle,
@@ -15,6 +12,9 @@ import type {
   PlayerPreferences,
   SeriesPlayback,
 } from '@shared/types'
+import { planProgress, seriesUpNext, TICKS_PER_SECOND } from '../domain/play-state'
+import { FETCHED_SUBTITLE_STORAGE_ID, fetchedSubtitleLabel } from '../domain/subtitle-search'
+import { canConvertToWebVtt, toWebVtt } from '../domain/subtitles'
 import type { MediaSegment, PlayTitle } from '../ports'
 import type { LibraryDeps } from './deps'
 import { storedFilePlayback } from './library-files'

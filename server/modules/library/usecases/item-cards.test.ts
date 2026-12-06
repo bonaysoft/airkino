@@ -1,11 +1,13 @@
 import { MetadataBusyError, UpstreamNotFoundError } from '@server/kernel/errors'
-import { bookKey, type DueItem, movieKey, titleCard, titleCards } from '@server/modules/library'
 import { createMemoryLeases, createMemorySiteSettings } from '@server/modules/platform'
-import { memoryItemCards } from '@server/usecases/testing/item-cards'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { memoryItemCards } from '@server/test-support/item-cards'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
+import { bookKey, movieKey } from '../domain/item-keys'
+import type { DueItem } from '../ports'
 import type { LibraryDeps as Deps } from './deps'
 import { describeTitleSoon, refreshItemCards, refreshTitleSoon, removeUnreferencedItems } from './item-refresh'
+import { titleCard, titleCards } from './title-cards'
 
 const window = { before: 1_000, airingBefore: 2_000 }
 

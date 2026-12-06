@@ -1,4 +1,4 @@
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
 import { openStoredFile, requireStorageGateway } from '@server/modules/storage'

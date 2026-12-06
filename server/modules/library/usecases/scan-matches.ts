@@ -2,10 +2,10 @@
 // administrator matches each to a TMDB title, which files it in the library, or skips it, after
 // which no scan offers it again.
 
-import { rankScanCandidates } from '@server/domain/scan-match'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types'
+import { rankScanCandidates } from '../domain/scan-match'
 import type { StorageScanFileRecord } from '../ports'
 import { fileStoredObject, type StorageScanDeps } from './files'
 

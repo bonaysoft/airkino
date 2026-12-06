@@ -1,6 +1,5 @@
-import { type DownloadedFile, planArchive } from '@server/domain/archive-layout'
-import type { ArchivedFile } from '@server/domain/media-file'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import {
   IdempotencyConflictError,
   NoArchivableFilesError,
@@ -11,11 +10,12 @@ import {
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { resolveStorageConfig, type StorageGateway } from '@server/modules/storage'
-import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
 import type { DownloadUploadPartGrant, DownloadUploadSession, StorageKind } from '@shared/types'
+import { type DownloadedFile, planArchive } from '../domain/archive-layout'
 import type { DownloadRecord, DownloadUploadPartRecord, DownloadUploadRecord } from '../ports'
 import type { Deps } from './deps'
 import { releaseDownloadStream } from './download-streams'
+import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from './download-upload-token'
 import { archiveSubject } from './kinds'
 
 const DEFAULT_PART_SIZE_BYTES = 8 * 1024 * 1024

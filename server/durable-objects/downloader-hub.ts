@@ -1,6 +1,14 @@
 import { createDeps, resolveRuntimeEnv } from '@server/composition'
-import type { StreamFile, StreamLayout } from '@server/domain/download-stream'
 import type { RawEnv } from '@server/env'
+import type {
+  AgentTaskAssignment,
+  DownloaderHubStatus,
+  DownloaderNodePresence,
+  StreamFile,
+  StreamLayout,
+  StreamPieceWait,
+  StreamPieceWaitResult,
+} from '@server/modules/acquisition'
 import {
   claimHostedTask,
   meterHostedTraffic,
@@ -9,14 +17,7 @@ import {
   rerouteQueuedDownloads,
   STREAM_READAHEAD_BYTES,
 } from '@server/modules/acquisition'
-import { notifyDownloadFailed } from '@server/usecases/notifications'
-import type {
-  AgentTaskAssignment,
-  DownloaderHubStatus,
-  DownloaderNodePresence,
-  StreamPieceWait,
-  StreamPieceWaitResult,
-} from '@server/usecases/ports'
+import { notifyDownloadFailed } from '@server/modules/requests'
 
 interface AgentSocketAttachment {
   downloaderId: string

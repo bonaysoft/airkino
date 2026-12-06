@@ -1,6 +1,6 @@
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import { metadataPreferences } from '@server/usecases/testing/site-settings'
+import { metadataPreferences } from '@server/test-support/site-settings'
 import type { MediaSourceKind, MetadataLanguage } from '@shared/types'
 import { describe, expect, it, vi } from 'vitest'
 import type { MediaSourceRecord, MetadataCloud, MetadataProviderId } from '../ports'

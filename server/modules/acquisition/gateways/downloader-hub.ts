@@ -1,4 +1,4 @@
-import type { StreamLayout } from '@server/domain/download-stream'
+import type { StreamLayout } from '../domain/download-stream'
 import type { AgentTaskAssignment, DownloaderHubGateway, DownloaderHubStatus, StreamPieceWaitResult } from '../ports'
 
 export function createDownloaderHubGateway(namespace: DurableObjectNamespace): DownloaderHubGateway {

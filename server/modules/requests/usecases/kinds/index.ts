@@ -17,8 +17,10 @@ import {
   type LibraryKind,
   type LibraryKindReads,
   type MusicLibraryKind,
+  titleCard,
   videoLibraryKind,
 } from '@server/modules/library'
+import { getBook, readMusicAlbum, readMusicRecording } from '@server/modules/metadata'
 import type { RequestKind as RequestQuotaKind } from '@shared/types'
 import { createBookRequestKind } from './book'
 import type { RequestKind, RequestTarget } from './kind'
@@ -56,11 +58,16 @@ export interface MediaKinds {
   request: readonly RequestKind[]
 }
 
-/** The reads the kinds make through use cases that are not in a module yet. */
-export type MediaKindReads = LibraryKindReads & { titleCard: TitleCardRead }
+/** The reads the library and acquisition faces are given: a book's, an album's and a song's details, and a title's card. */
+const reads: LibraryKindReads & { titleCard: TitleCardRead } = {
+  book: (deps, mediaKey) => getBook(deps, mediaKey),
+  musicAlbum: readMusicAlbum,
+  musicRecording: readMusicRecording,
+  titleCard,
+}
 
 /** Builds each kind's library face, then its acquisition face over it, then its requests face over both. */
-export function assembleMediaKinds(reads: MediaKindReads): MediaKinds {
+export function assembleMediaKinds(): MediaKinds {
   const videoAcquisition = createVideoAcquisitionKind(videoLibraryKind, reads.titleCard)
   const video = {
     library: videoLibraryKind,

@@ -1,8 +1,5 @@
-import type { LiveAudience } from '@server/usecases/ports'
+import type { LiveAudience } from '@server/modules/platform'
 import type { LiveEvent } from '@shared/types'
-
-/** The one LiveHub every browser connects to. */
-export const LIVE_HUB_NAME = 'live'
 
 /** Every signed-in browser's connection carries this tag; an administrator's also carries `admins`. */
 const MEMBERS: LiveAudience = 'members'

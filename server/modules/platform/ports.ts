@@ -9,7 +9,7 @@ import type {
   SiteSettingKey,
   SiteSettingValues,
 } from '@shared/settings'
-import type { HostedAttachment, HostedQueueReason, HostedRefusal } from '@shared/types'
+import type { HostedAttachment, HostedQueueReason, HostedRefusal, LiveEvent } from '@shared/types'
 
 /** A site setting as stored: its JSON in `value`, or sealed in `valueEncrypted` for a secret. */
 export interface SiteSettingRow {
@@ -271,4 +271,26 @@ export interface HostedDownloads {
   provision(attach: HostedAttach, now: number): Promise<void>
   /** Disables the hosted downloader and fails its unfinished downloads. */
   end(now: number): Promise<void>
+}
+
+/** The one LiveHub every browser connects to. */
+export const LIVE_HUB_NAME = 'live'
+
+/** Who a live event goes to: every signed-in member, or administrators only. */
+export type LiveAudience = 'members' | 'admins'
+
+/** Pushes events to the browsers connected to `GET /api/live`. */
+export interface LiveEventsGateway {
+  /** Sends the event to the audience's open connections; returns how many there were. */
+  publish(event: LiveEvent, audience: LiveAudience): Promise<{ listeners: number }>
+}
+
+/** What the platform module gives the rest of the server. */
+export interface Platform {
+  siteSettings: SiteSettings
+  siteSettingsRepo: SiteSettingsRepo
+  secretSealer: SecretSealer
+  jobsRepo: JobsRepo
+  jobQueue: JobQueue
+  leases: Leases
 }

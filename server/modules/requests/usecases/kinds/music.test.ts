@@ -1,10 +1,11 @@
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
+import type { DownloadRecord } from '@server/modules/acquisition'
+import type { MusicLibraryAlbumRecord } from '@server/modules/library'
 import { createMemoryLibraryCatalog } from '@server/modules/library'
-import type { Deps } from '@server/usecases/deps'
-import type { DownloadRecord, MusicLibraryAlbumRecord } from '@server/usecases/ports'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import type { MusicAlbumDetails, MusicBrainzMatch } from '@shared/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Deps } from '../deps'
 
 const music = testMediaKinds.music
 

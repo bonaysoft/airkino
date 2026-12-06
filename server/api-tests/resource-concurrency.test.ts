@@ -5,7 +5,11 @@ import { createDownloadersRepo, createIndexersRepo } from '@server/modules/acqui
 import { createMetadataSourcesRepos } from '@server/modules/metadata/wiring'
 import { enqueueJob, latestJob, plainSealer, recoverJobs } from '@server/modules/platform'
 import { createJobsRepo } from '@server/modules/platform/wiring'
-import { ConnectorNotFoundError, enqueueConnectorSync, getConnectorSyncJob } from '@server/usecases/connectors'
+import {
+  ConnectorNotFoundError,
+  enqueueConnectorSync,
+  getConnectorSyncJob,
+} from '@server/modules/subscriptions/usecases/connectors'
 import { expect, it, vi } from 'vitest'
 
 it('recovers an expired connector sync lease and rejects stale completion', async () => {

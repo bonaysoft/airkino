@@ -1,9 +1,9 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
-import { verifyStremioTicket } from '@server/security/stremio-ticket'
 import { describe, expect, it } from 'vitest'
 import type { MediaFileRecord } from '../ports'
 import type { LibraryDeps as Deps } from './deps'
 import { issuePlayAddress } from './play-addresses'
+import { verifyStremioTicket } from './stremio-ticket'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 const file = {

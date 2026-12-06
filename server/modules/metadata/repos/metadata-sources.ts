@@ -1,6 +1,6 @@
 import type { createDb } from '@server/db/client'
 import { metadataSources } from '@server/db/schema'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { SecretSealer } from '@server/modules/platform'
 import { STORED_METADATA_ADDON_IDS } from '@shared/metadata-sources'
 import type {

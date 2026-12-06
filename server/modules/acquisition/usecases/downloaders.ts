@@ -1,7 +1,7 @@
-import { patchStringMap } from '@server/domain/connection-patch'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
+import { patchStringMap } from '@server/modules/metadata'
 import { assertWithinLimit, type HostedAttach, type HostedDownloads } from '@server/modules/platform'
 import {
   type ConnectionPatch,

@@ -1,16 +1,16 @@
 import { bookKey, createMemoryLibraryCatalog } from '@server/modules/library'
-import type { Deps } from '@server/usecases/deps'
-import type { RequestRecord } from '@server/usecases/ports'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { describe, expect, it, vi } from 'vitest'
+import type { RequestRecord } from '../../ports'
+import type { Deps } from '../deps'
 import type { FulfilmentRun } from './kind'
 
 const book = testMediaKinds.book
 
 const DUNE = 'openlibrary:work:OL893415W'
 
-vi.mock('@server/usecases/books', () => ({
+vi.mock('@server/modules/metadata/usecases/books', () => ({
   getBook: vi.fn(async () => ({
     title: 'Dune',
     authors: ['Frank Herbert'],

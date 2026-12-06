@@ -1,6 +1,6 @@
-import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
+import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { createMemoryLeases } from '@server/modules/platform'
-import type { Deps } from '@server/usecases/deps'
+import { decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { describe, expect, it, vi } from 'vitest'
 import { type StorageRecord, ZpanGrantError, type ZpanOAuth } from '../ports'
 import {

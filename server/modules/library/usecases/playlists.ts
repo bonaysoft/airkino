@@ -2,10 +2,10 @@
 // every Jellyfin client and one made in Infuse is on the web. A person sees and changes their
 // own playlists and those without an owner.
 
-import { moveEntry } from '@server/domain/collections'
-import { TICKS_PER_SECOND } from '@server/domain/play-state'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, Playlists, PlaylistTitle } from '@shared/types'
+import { moveEntry } from '../domain/collections'
+import { TICKS_PER_SECOND } from '../domain/play-state'
 import type { PlaylistEntryRecord, PlaylistRecord } from '../ports'
 import type { LibraryDeps } from './deps'
 import { imageUrl } from './title-cards'

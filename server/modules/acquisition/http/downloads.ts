@@ -9,12 +9,12 @@ import {
 } from '@server/kernel/errors'
 import { isAdministrator, problem, setPageLinks } from '@server/kernel/http'
 import { titleCards } from '@server/modules/library'
-import { InvalidDownloadResourceRefError } from '@server/security/download-resource-ref'
 import { DOWNLOAD_STATUSES } from '@shared/downloads'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import { type DownloadRecord, RequestRefusedDownloadError } from '../ports'
+import { InvalidDownloadResourceRefError } from '../usecases/download-resource-ref'
 import {
   cancelDownload,
   createDownload,

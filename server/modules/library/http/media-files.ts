@@ -7,13 +7,13 @@ import {
   openArchivedFile,
   respondWithArchivedFile,
 } from '@server/modules/storage'
-import { InvalidStremioTicketError, verifyStremioTicket } from '@server/security/stremio-ticket'
 import { MEDIA_FILE_MEDIA_TYPES, type MediaFile } from '@shared/types'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { MediaFileRecord } from '../ports'
 import { openIndexedFile, removeLibraryFile } from '../usecases/library-files'
 import { issuePlayAddress } from '../usecases/play-addresses'
+import { InvalidStremioTicketError, verifyStremioTicket } from '../usecases/stremio-ticket'
 import type { LibraryEnv } from './env'
 import { libraryFileId } from './schemas'
 

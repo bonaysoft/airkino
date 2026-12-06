@@ -1,19 +1,20 @@
-import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
-import type { RecordingCandidate } from '@server/domain/music-match'
 import type { Env } from '@server/env'
-import { startSongFromSources, startSourceSongDownload } from '@server/modules/acquisition'
-import { MusicProviderError } from '@server/modules/metadata'
-import type { Deps } from '@server/usecases/deps'
 import {
   type DownloadRecord,
   type ImportedMusicTrack,
   MusicResourceUnavailableError,
   type MusicSourceRecord,
-  type RequestRecord,
-  type SongInput,
-} from '@server/usecases/ports'
+  startSongFromSources,
+  startSourceSongDownload,
+} from '@server/modules/acquisition'
+import type { SongInput } from '@server/modules/library'
+import { MusicProviderError } from '@server/modules/metadata'
+import type { RecordingCandidate } from '@server/modules/metadata/domain/music-match'
+import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
+import type { Deps } from '@server/modules/subscriptions/usecases/deps'
 import { DEFAULT_FULFILMENT_RULES } from '@shared/fulfilment-rules'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RequestRecord } from '../ports'
 import type { FulfilmentRun, WantedSong } from './kinds/kind'
 import { fillingSongBySong, fulfilAlbumFromSources, fulfilSongRequest } from './music-fulfilment'
 

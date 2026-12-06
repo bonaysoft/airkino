@@ -13,8 +13,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { decryptConnectorPayload, encryptConnectorPayload } from '../server/domain/connector-credentials'
-import { deriveSecret, generateInstanceSecret, validateInstanceSecret } from '../server/domain/instance-secret'
+import { decryptConnectorPayload, encryptConnectorPayload } from '../server/modules/platform/domain/connector-credentials'
+import { deriveSecret, generateInstanceSecret, validateInstanceSecret } from '../server/modules/platform/domain/instance-secret'
 
 /** Every column sealed with the connector credentials secret. */
 const SEALED_COLUMNS = [

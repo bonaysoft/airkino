@@ -2,17 +2,11 @@
 // under the album's artist (MusicArtist). Filing an album's first file lists all its tracks, the
 // rest virtual until their files arrive, so an album is held once each of its tracks is.
 
-import {
-  type AlbumTrack,
-  audioFormat,
-  isAudioFile,
-  placeAudioFile,
-  readAudioResolution,
-} from '@server/domain/music-file'
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types'
 import { albumKey, albumTrackKey, artistKey, type ExternalId, PROVIDERS } from '../../domain/item-keys'
+import { type AlbumTrack, audioFormat, isAudioFile, placeAudioFile, readAudioResolution } from '../../domain/music-file'
 import type { CatalogNode, FilePlacement } from '../../ports'
 import type { LibraryKind, LibraryKindDeps, LibraryKindReads } from './kind'
 

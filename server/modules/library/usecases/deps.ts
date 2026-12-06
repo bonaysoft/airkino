@@ -1,6 +1,6 @@
 // What the library use cases are given (ADR 0024): the module's own ports, the modules it stands
 // on, and what the modules after it and `composition.ts` pass in.
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import type { Identity } from '@server/modules/identity'
 import type { Metadata } from '@server/modules/metadata'
 import type { Platform } from '@server/modules/platform'

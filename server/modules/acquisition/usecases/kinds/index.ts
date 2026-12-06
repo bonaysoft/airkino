@@ -1,7 +1,7 @@
 // The acquisition faces of the media kinds, and the questions answered by asking each in turn.
 
-import type { ArchiveSubject } from '@server/domain/archive-layout'
 import { getAirkinoDownloadResourceDirectory, parseAirkinoDownloadResourceType } from '@shared/download-metadata'
+import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord } from '../../ports'
 import type { AcquisitionKind, AcquisitionKindDeps } from './kind'
 

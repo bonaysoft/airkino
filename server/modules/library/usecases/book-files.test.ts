@@ -1,16 +1,17 @@
-import { placeBookFile } from '@server/domain/book-file'
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { DownloadRecord } from '@server/modules/acquisition'
-import { type CatalogCard, type CatalogKey, downloadBookFormat } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import { memoryMemberState } from '@server/test-support/memory-music'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
 import type { BookDetails } from '@shared/types'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BookLibraryFileRow, BookLibraryRepo } from '../ports'
+import { placeBookFile } from '../domain/book-file'
+import type { CatalogKey } from '../domain/item-keys'
+import type { BookLibraryFileRow, BookLibraryRepo, CatalogCard } from '../ports'
 import { getLibraryBook, listLibraryBooks, openLibraryBookFile, saveBookProgress } from './book-files'
 import type { LibraryDeps as Deps } from './deps'
+import { downloadBookFormat } from './kinds/book'
 
 const book = testMediaKinds.book
 
@@ -43,7 +44,7 @@ const getBook = vi.fn(
     editions: [],
   }),
 )
-vi.mock('@server/usecases/books', () => ({ getBook: () => getBook() }))
+vi.mock('@server/modules/metadata/usecases/books', () => ({ getBook: () => getBook() }))
 
 const openArchivedFile = vi.fn(async () => ({ kind: 'redirect' as const, location: 'https://s3/file' }))
 vi.mock('@server/modules/storage', async (original) => ({

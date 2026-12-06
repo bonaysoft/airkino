@@ -1,5 +1,5 @@
-import { patchStringMap } from '@server/domain/connection-patch'
 import { StaleWriteError } from '@server/kernel/errors'
+import { patchStringMap } from '@server/modules/metadata'
 import { assertWithinLimit } from '@server/modules/platform'
 import type {
   ConnectionPatch,

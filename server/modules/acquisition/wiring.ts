@@ -45,3 +45,6 @@ export function createAcquisition(
     releaseSearchesRepo: createReleaseSearchesRepo(db),
   }
 }
+export { downloadSourceContentGateway } from './gateways/download-source-content'
+export { createStreamBuffer } from './gateways/stream-buffer'
+export { createMusicPlatformRegistry } from './providers/music-platforms/registry'

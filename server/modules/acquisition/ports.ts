@@ -2,8 +2,7 @@
 // uploads, the downloaders and their nodes, the indexers and their checks, the music sources and
 // the release searches members ran, with the services each is reached at.
 
-import type { StreamLayout } from '@server/domain/download-stream'
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import type { FailureStreaks } from '@server/kernel/health'
 import type { HostedUsageReader } from '@server/modules/platform'
 import type { DownloadStatus } from '@shared/downloads'
@@ -30,6 +29,7 @@ import type {
   RequestKind,
 } from '@shared/types'
 import type { DownloadRecord } from './domain/download'
+import type { StreamLayout } from './domain/download-stream'
 
 export type { FailureStreak, FailureStreaks } from '@server/kernel/health'
 export type { HostedUsageRecord } from '@server/modules/platform'

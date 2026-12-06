@@ -1,20 +1,20 @@
 // Members' songs, lists, marks and synced playlists, kept in memory for use-case tests. The real
 // repositories are proved against D1 by the API tests; these keep their rules.
-import { type CatalogKey, type FilePlacement, type LibraryCatalog, likedSongsListId } from '@server/modules/library'
+
+import type { SongAvailability, SongAvailabilityRepo } from '@server/modules/acquisition'
 import type {
   BookPlace,
   ItemMark,
   MarkedWork,
   MemberStateRepo,
   PlayStateRepo,
-  SongAvailability,
-  SongAvailabilityRepo,
   SongInput,
   SongList,
   SongListsRepo,
   SongRecord,
   SongsRepo,
-} from '@server/usecases/ports'
+} from '@server/modules/library'
+import { type CatalogKey, type FilePlacement, type LibraryCatalog, likedSongsListId } from '@server/modules/library'
 import { parseMediaKey } from '@shared/media-key'
 
 type StoredSong = Omit<SongRecord, 'held' | 'musicbrainz'> & {

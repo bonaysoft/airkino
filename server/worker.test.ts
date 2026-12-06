@@ -1,7 +1,7 @@
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
 import { metadataCooldownUntil, noteMetadataBusy } from '@server/modules/metadata'
-import { fulfilRequest } from '@server/usecases/request-fulfilment'
+import { fulfilRequest } from '@server/modules/requests/usecases/request-fulfilment'
 import worker from '@server/worker'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -15,8 +15,8 @@ vi.mock('@server/modules/metadata', async (importOriginal) => ({
   metadataCooldownUntil: vi.fn(async () => null),
   noteMetadataBusy: vi.fn(async () => false),
 }))
-vi.mock('@server/usecases/request-fulfilment', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@server/usecases/request-fulfilment')>()),
+vi.mock('@server/modules/requests/usecases/request-fulfilment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@server/modules/requests/usecases/request-fulfilment')>()),
   fulfilRequest: vi.fn(async () => undefined),
 }))
 

@@ -2,7 +2,6 @@
 // request's download are archived, and listed as Books → Library. A book can be held as an ebook,
 // an audiobook or both; each member's place in each format is kept apart.
 
-import { compareParts } from '@server/domain/book-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
 import type {
@@ -13,6 +12,7 @@ import type {
   LibraryBookDetails,
   LibraryBookFile,
 } from '@shared/types'
+import { compareParts } from '../domain/book-file'
 import type { BookLibraryBookRecord, BookLibraryFileRow, BookPlace } from '../ports'
 import type { LibraryDeps } from './deps'
 

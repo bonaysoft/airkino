@@ -1,8 +1,6 @@
 // What the metadata module reads and writes through: the outside sources an administrator sets
 // up, AirMeta, and the providers' own APIs.
 
-import type { MediaSchedule } from '@server/domain/calendar'
-import type { RecordingCandidate } from '@server/domain/music-match'
 import type {
   BookDetails,
   BookEditionSummary,
@@ -40,6 +38,8 @@ import type {
   ResourcePage,
   SubtitleSourceId,
 } from '@shared/types'
+import type { MediaSchedule } from './domain/calendar'
+import type { RecordingCandidate } from './domain/music-match'
 
 /** A primary source as stored: its credentials opened, its instants as ISO strings. */
 export interface MediaSourceRecord {
@@ -660,3 +660,6 @@ export interface Metadata {
   airTimes: AirTimeProvider
   animeEpisodes: AnimeEpisodeProvider
 }
+
+/** A Douban book chart. */
+export type DoubanBookList = 'top250' | 'latest'

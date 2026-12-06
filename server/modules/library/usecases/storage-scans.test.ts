@@ -1,7 +1,6 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
+import type { Deps } from '@server/modules/discovery/usecases/deps'
 import { createMemoryUserSettings } from '@server/modules/identity'
-import type { LibraryKind, ScannedFiles } from '@server/modules/library'
 import {
   createMemoryJobQueue,
   createMemoryJobsRepo,
@@ -11,16 +10,12 @@ import {
   recoverJobs,
   runJob,
 } from '@server/modules/platform'
-import type { Deps } from '@server/usecases/deps'
-import type {
-  StorageGateway,
-  StorageRecord,
-  StorageScanFileRecord,
-  StoredFilePage,
-  UnidentifiedFilesRepo,
-} from '@server/usecases/ports'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
+import type { StorageGateway, StorageRecord, StoredFilePage } from '@server/modules/storage'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ScannedFiles, StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
+import type { LibraryKind } from './kinds/kind'
 import { createStorageScan, getStorageScan, listStorageScans, runStorageScanJob } from './storage-scans'
 
 const SECRET = '0123456789abcdef0123456789abcdef'

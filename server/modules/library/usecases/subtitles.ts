@@ -5,6 +5,20 @@
 // up. Fetched subtitles reach Jellyfin clients as external subtitles and the web player as text
 // tracks.
 
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
+import { ResourceConflictError } from '@server/kernel/errors'
+import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
+import { assertProFeature, isPro } from '@server/modules/platform'
+import {
+  SUBTITLE_SOURCE_IDS,
+  type SubtitleCoverage,
+  type SubtitleMissingItem,
+  type SubtitlePreferences,
+  type SubtitlePreferencesPatch,
+  type SubtitleSource,
+  type SubtitleSourceId,
+  type SubtitleSourcePatch,
+} from '@shared/types'
 import {
   applySyncFit,
   type Cue,
@@ -21,22 +35,8 @@ import {
   releaseCarriesChinese,
   releaseSimilarity,
   subtitleFormatOf,
-} from '@server/domain/subtitle-search'
-import { canConvertToWebVtt } from '@server/domain/subtitles'
-import { generateUuidV7 } from '@server/domain/uuidv7'
-import { ResourceConflictError } from '@server/kernel/errors'
-import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
-import { assertProFeature, isPro } from '@server/modules/platform'
-import {
-  SUBTITLE_SOURCE_IDS,
-  type SubtitleCoverage,
-  type SubtitleMissingItem,
-  type SubtitlePreferences,
-  type SubtitlePreferencesPatch,
-  type SubtitleSource,
-  type SubtitleSourceId,
-  type SubtitleSourcePatch,
-} from '@shared/types'
+} from '../domain/subtitle-search'
+import { canConvertToWebVtt } from '../domain/subtitles'
 import {
   type FetchedSubtitleRecord,
   type SubtitleCandidate,

@@ -1,7 +1,7 @@
-import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { StaleWriteError } from '@server/kernel/errors'
-import type { Deps } from '@server/usecases/deps'
-import { proSiteSettings } from '@server/usecases/testing/site-settings'
+import type { Deps } from '@server/modules/discovery/usecases/deps'
+import { decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
+import { proSiteSettings } from '@server/test-support/site-settings'
 import { describe, expect, it, vi } from 'vitest'
 import type { StorageRecord, ZpanOAuth } from '../ports'
 import {

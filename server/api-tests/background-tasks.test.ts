@@ -2,13 +2,13 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'
 import { createMemoryJobQueue, type JobHandlers, type JobMessage } from '@server/modules/platform'
-import { createJobsRepo } from '@server/modules/platform/wiring'
 import {
   backgroundTaskHandler,
   listBackgroundTasks,
   type MetadataCooldownGate,
   runCronTasks,
-} from '@server/usecases/background-tasks'
+} from '@server/modules/platform/usecases/background-tasks'
+import { createJobsRepo } from '@server/modules/platform/wiring'
 import worker from '@server/worker'
 import { backgroundTaskCollectionSchema, backgroundTaskRunSchema } from '@shared/background-tasks'
 import { expect, it, vi } from 'vitest'

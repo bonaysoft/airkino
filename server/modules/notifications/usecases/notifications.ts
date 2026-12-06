@@ -1,4 +1,4 @@
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceConflictError, ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import type { SecretSealer, SiteSettings } from '@server/modules/platform'
 import type { NotificationRoute } from '@shared/settings'

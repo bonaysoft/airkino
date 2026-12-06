@@ -1,6 +1,8 @@
 import { StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { createMemoryLeases } from '@server/modules/platform'
+import type { CreateDownloadInput } from '@shared/types'
+import { describe, expect, it, vi } from 'vitest'
 import {
   type ConnectorHealthPatch,
   type DownloaderNodeRecord,
@@ -9,9 +11,7 @@ import {
   InvalidNodeProofError,
   type NodeProof,
   type ResolvedDownloadSource,
-} from '@server/usecases/ports'
-import type { CreateDownloadInput } from '@shared/types'
-import { describe, expect, it, vi } from 'vitest'
+} from '../ports'
 import type { Deps } from './deps'
 import {
   authenticateDownloaderSession,

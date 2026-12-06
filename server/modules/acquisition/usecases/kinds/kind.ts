@@ -2,10 +2,10 @@
 // is laid out in storage, and what the indexers are searched for to fetch one. It stands on the
 // kind's library face; the requests module's face stands on both.
 
-import type { ArchiveSubject } from '@server/domain/archive-layout'
 import type { ItemCardsRepo, LibraryKindDeps } from '@server/modules/library'
 import type { FulfilmentTarget } from '@shared/fulfilment-rules'
 import type { BookFormat, IndexerMediaKind, MediaSearchItem } from '@shared/types'
+import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord, IndexerSearchInput } from '../../ports'
 
 /** What a kind's acquisition face reads: what its library face does, and the titles' cards. */

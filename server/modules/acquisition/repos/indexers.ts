@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { createFailureStreaks } from '@server/db/failure-streaks'
 import { type Indexer, indexers } from '@server/db/schema'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { INDEXER_MEDIA_KINDS, type IndexerInput, type IndexerMediaKind } from '@shared/types'
 import { and, asc, eq, isNull, lt, or } from 'drizzle-orm'
 import type { ConnectorHealthPatch, IndexerRecord, IndexersRepo } from '../ports'

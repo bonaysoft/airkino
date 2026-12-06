@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
-import { issueStremioTicket } from '@server/security/stremio-ticket'
+import { issueStremioTicket } from '@server/modules/library/usecases/stremio-ticket'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileVideo } from './library-fixtures'
 import { sessionCookie, sessionInsert } from './sessions'

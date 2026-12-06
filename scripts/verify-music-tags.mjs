@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { parseFile } from 'music-metadata'
-import { prepareMusicFile } from '../server/music-tags/index.ts'
+import { prepareMusicFile } from '../server/modules/acquisition/music-tags/index.ts'
 
 const samples = [
   { extension: 'mp3', args: ['-c:a', 'libmp3lame'] },

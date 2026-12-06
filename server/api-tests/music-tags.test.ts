@@ -1,4 +1,4 @@
-import { prepareMusicFile } from '@server/music-tags'
+import { prepareMusicFile } from '@server/modules/acquisition/music-tags'
 import { describe, expect, it } from 'vitest'
 
 const AAC_SAMPLE =

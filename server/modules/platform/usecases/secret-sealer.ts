@@ -1,4 +1,4 @@
-import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
+import { decryptConnectorPayload, encryptConnectorPayload } from '../domain/connector-credentials'
 import type { SecretSealer } from '../ports'
 
 /**

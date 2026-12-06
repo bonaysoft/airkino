@@ -1,0 +1,364 @@
+import { ResourceNotFoundError } from '@server/kernel/errors'
+import { createMemoryUserSettings } from '@server/modules/identity'
+import { createMemoryLibraryCatalog } from '@server/modules/library'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { plainlyRequested } from '@server/test-support/requested-items'
+import { describe, expect, it, vi } from 'vitest'
+import { createMemoryRequestsRepo } from '../testing'
+import type { Deps } from './deps'
+import {
+  approveRequest,
+  assertRequestFulfillable,
+  cancelRequest,
+  createRequest,
+  getOwnRequestPolicy,
+  getRequest,
+  listRequests,
+  RequestAlreadyOpenError,
+  RequestForbiddenError,
+  RequestItemInvalidError,
+  RequestQuotaExceededError,
+  RequestSeasonMismatchError,
+  RequestStateConflictError,
+  rejectRequest,
+  requestStage,
+  withdrawRequest,
+} from './requests'
+
+const alice = { userId: 'alice', isAdmin: false }
+const bob = { userId: 'bob', isAdmin: false }
+const admin = { userId: 'admin', isAdmin: true }
+
+function createDeps() {
+  const libraryCatalog = createMemoryLibraryCatalog()
+  const requestsRepo = createMemoryRequestsRepo(libraryCatalog)
+  const deps = {
+    requestsRepo,
+    libraryCatalog,
+    userSettings: createMemoryUserSettings(),
+    siteSettings: createMemorySiteSettings(),
+    mediaKinds: plainlyRequested(),
+  } as unknown as Deps
+  return { deps, requestsRepo, libraryCatalog }
+}
+
+describe('requests', () => {
+  it("refuses a member's request beyond their weekly quota for its kind [spec: users/weekly-quota]", async () => {
+    const { deps } = createDeps()
+    const quotas = { movie: 1, tv: null, music: null, book: 0 }
+    const unlimited = { movie: null, tv: null, music: null, book: null }
+    deps.userSettings = createMemoryUserSettings({
+      [alice.userId]: { request_policy: { autoApprove: false, weeklyQuotas: quotas } },
+      [bob.userId]: { request_policy: { autoApprove: true, weeklyQuotas: unlimited } },
+    })
+    const first = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const refused = createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+    await expect(refused).rejects.toBeInstanceOf(RequestQuotaExceededError)
+    await expect(refused).rejects.toMatchObject({
+      kind: 'movie',
+      limit: 1,
+      retryAt: first.createdAt + 7 * 24 * 60 * 60 * 1000,
+      message: expect.stringContaining('1 movie request for this week'),
+    })
+    await expect(createRequest(deps, alice, { mediaKey: 'openlibrary:work:OL1W' })).rejects.toMatchObject({
+      kind: 'book',
+      limit: 0,
+      retryAt: null,
+    })
+    // A season is another kind, and a withdrawn request no longer counts.
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 1 })).resolves.toBeTruthy()
+    await withdrawRequest(deps, alice, first.id)
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })).resolves.toMatchObject({ status: 'pending' })
+    // Others' quotas are their own; administrators have none.
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:3' })).resolves.toMatchObject({ status: 'approved' })
+    await expect(createRequest(deps, admin, { mediaKey: 'tmdb:movie:4' })).resolves.toMatchObject({
+      status: 'approved',
+    })
+  })
+
+  it("counts a song against the member's weekly music quota [spec: users/weekly-quota]", async () => {
+    const { deps } = createDeps()
+    deps.userSettings = createMemoryUserSettings({
+      [alice.userId]: {
+        request_policy: { autoApprove: false, weeklyQuotas: { movie: null, tv: null, music: 1, book: null } },
+      },
+    })
+    await createRequest(deps, alice, { mediaKey: 'musicbrainz:recording:a74b1b7f-71a5-4011-9441-d0b5e4122711' })
+    await expect(
+      createRequest(deps, alice, { mediaKey: 'musicbrainz:release-group:b84b1b7f-71a5-4011-9441-d0b5e4122712' }),
+    ).rejects.toMatchObject({ kind: 'music', limit: 1 })
+    expect((await getOwnRequestPolicy(deps, alice, Date.now())).weeklyQuotas.music).toMatchObject({ remaining: 0 })
+  })
+
+  it('tells a member their own weekly quota: what is left and when the next frees up [spec: users/weekly-quota]', async () => {
+    const { deps } = createDeps()
+    deps.userSettings = createMemoryUserSettings({
+      [alice.userId]: {
+        request_policy: { autoApprove: true, weeklyQuotas: { movie: 2, tv: 1, music: null, book: 0 } },
+      },
+    })
+    await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
+      autoApprove: true,
+      weeklyQuotas: {
+        movie: { limit: 2, remaining: 2, retryAt: null },
+        tv: { limit: 1, remaining: 1, retryAt: null },
+        book: { limit: 0, remaining: 0, retryAt: null },
+      },
+    })
+    const film = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const season = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 1 })
+    const own = await getOwnRequestPolicy(deps, alice, Date.now())
+    expect(own.weeklyQuotas.movie).toEqual({ limit: 2, remaining: 1, retryAt: null })
+    expect(own.weeklyQuotas.tv).toEqual({
+      limit: 1,
+      remaining: 0,
+      retryAt: new Date(season.createdAt + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+    expect(film.status).toBe('approved')
+    // Administrators have no quota; a member nobody set a policy for is approved by an administrator.
+    await expect(getOwnRequestPolicy(deps, admin, Date.now())).resolves.toEqual({ autoApprove: true, weeklyQuotas: {} })
+    deps.userSettings = createMemoryUserSettings()
+    await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
+      autoApprove: false,
+      weeklyQuotas: {},
+    })
+  })
+
+  it('a user requests a film and sees it as pending; a second open request for it is refused [spec: requests/one-per-work]', async () => {
+    const { deps } = createDeps()
+    const created = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' })
+    expect(created).toMatchObject({
+      requestedByUserId: 'alice',
+      status: 'pending',
+      itemType: 'Movie',
+      mediaKey: 'tmdb:movie:438631',
+      seasonNumber: null,
+      display: { title: 'tmdb:movie:438631', year: null, imageUrl: null },
+    })
+
+    const mine = await listRequests(deps, alice, { page: 1, pageSize: 20 })
+    expect(mine.items.map((item) => [item.id, item.status])).toEqual([[created.id, 'pending']])
+
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' })).rejects.toBeInstanceOf(
+      RequestAlreadyOpenError,
+    )
+    // The request is the library's: another member cannot open a second one, and is shown the open one (ADR 0022)...
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).rejects.toMatchObject({
+      constructor: RequestAlreadyOpenError,
+      openRequestId: created.id,
+    })
+    // ...until it closes.
+    await withdrawRequest(deps, alice, created.id)
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).resolves.toMatchObject({
+      requestedByUserId: 'bob',
+      status: 'pending',
+    })
+  })
+
+  it('refuses an artist or an author, which is followed, not requested [spec: music/artist-unfollow]', async () => {
+    const { deps } = createDeps()
+    await expect(
+      createRequest(deps, alice, { mediaKey: 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711' }),
+    ).rejects.toThrow('An artist is followed, not requested.')
+    await expect(createRequest(deps, alice, { mediaKey: 'openlibrary:author:OL31353A' })).rejects.toThrow(
+      'An author is followed, not requested.',
+    )
+  })
+
+  it('asks for the item a work names: a season, an album, a song, a book whole or its audiobook', async () => {
+    const { deps } = createDeps()
+    const season = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723', seasonNumber: 3 })
+    expect(season).toMatchObject({ itemType: 'Season', kind: 'tv', mediaKey: 'tmdb:tv:81723', seasonNumber: 3 })
+    const album = await createRequest(deps, alice, {
+      mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
+      subscriptionId: 'follow-1',
+    })
+    expect(album).toMatchObject({ itemType: 'MusicAlbum', kind: 'music', subscriptionId: 'follow-1' })
+    const song = await createRequest(deps, alice, {
+      mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111',
+    })
+    expect(song).toMatchObject({
+      itemType: 'Audio',
+      kind: 'music',
+      mediaKey: 'musicbrainz:recording:11111111-1111-4111-8111-111111111111',
+      subscriptionId: null,
+    })
+    const book = await createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W' })
+    expect(book).toMatchObject({ itemType: 'Book', kind: 'book', bookFormat: null })
+    const audiobook = await createRequest(deps, bob, { mediaKey: 'openlibrary:work:OL27448W', bookFormat: 'audiobook' })
+    expect(audiobook).toMatchObject({
+      itemType: 'AudioBook',
+      kind: 'book',
+      mediaKey: 'openlibrary:work:OL27448W',
+      bookFormat: 'audiobook',
+    })
+    // Each is its own item, so each has its own open request.
+    expect(new Set([season, album, song, book, audiobook].map((request) => request.itemId)).size).toBe(5)
+
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723' })).rejects.toBeInstanceOf(
+      RequestItemInvalidError,
+    )
+    await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:1', seasonNumber: 1 })).rejects.toBeInstanceOf(
+      RequestItemInvalidError,
+    )
+    await expect(createRequest(deps, alice, { mediaKey: 'spotify:track:1' })).rejects.toBeInstanceOf(
+      RequestItemInvalidError,
+    )
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:5', bookFormat: 'audiobook' })).rejects.toThrow(
+      'Only a book takes a format.',
+    )
+  })
+
+  it('users see only their own requests and administrators see every request [spec: requests/visibility]', async () => {
+    const { deps } = createDeps()
+    const fromAlice = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const fromBob = await createRequest(deps, bob, { mediaKey: 'tmdb:movie:2' })
+
+    expect((await listRequests(deps, alice, { page: 1, pageSize: 20 })).items.map((item) => item.id)).toEqual([
+      fromAlice.id,
+    ])
+    await expect(listRequests(deps, alice, { requestedByUserId: 'bob', page: 1, pageSize: 20 })).rejects.toBeInstanceOf(
+      RequestForbiddenError,
+    )
+    expect((await listRequests(deps, alice, { requestedByUserId: 'alice', page: 1, pageSize: 20 })).items).toHaveLength(
+      1,
+    )
+    expect((await listRequests(deps, admin, { page: 1, pageSize: 20 })).items.map((item) => item.id).sort()).toEqual(
+      [fromAlice.id, fromBob.id].sort(),
+    )
+    expect(
+      (await listRequests(deps, admin, { requestedByUserId: 'bob', page: 1, pageSize: 20 })).items.map(
+        (item) => item.id,
+      ),
+    ).toEqual([fromBob.id])
+
+    await expect(getRequest(deps, alice, fromBob.id)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await expect(getRequest(deps, admin, fromBob.id)).resolves.toMatchObject({ id: fromBob.id })
+  })
+
+  it('administrators approve or reject pending requests with a reason [spec: requests/approve-reject]', async () => {
+    const { deps } = createDeps()
+    const first = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const second = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+
+    await expect(approveRequest(deps, alice, first.id)).rejects.toBeInstanceOf(RequestForbiddenError)
+    expect((await approveRequest(deps, admin, first.id)).status).toBe('approved')
+    // Approving again is a no-op; rejecting an approved request is not allowed.
+    expect((await approveRequest(deps, admin, first.id)).status).toBe('approved')
+    await expect(rejectRequest(deps, admin, first.id, null)).rejects.toBeInstanceOf(RequestStateConflictError)
+
+    const rejected = await rejectRequest(deps, admin, second.id, 'Quality too low')
+    expect(rejected).toMatchObject({ status: 'rejected', rejectionReason: 'Quality too low' })
+    expect((await getRequest(deps, alice, second.id)).rejectionReason).toBe('Quality too low')
+    expect((await listRequests(deps, admin, { status: 'pending', page: 1, pageSize: 1 })).total).toBe(0)
+
+    await expect(approveRequest(deps, admin, crypto.randomUUID())).rejects.toBeInstanceOf(ResourceNotFoundError)
+  })
+
+  it('cancels a downloading request: its download stops and the request is withdrawn', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const asked = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const cancel = vi.fn(async () => undefined)
+    // Not downloading yet: nothing to cancel.
+    await expect(cancelRequest(deps, alice, asked.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
+    await approveRequest(deps, admin, asked.id)
+    requestsRepo.store.addDownload(asked.id, { id: 'download-1', userId: 'admin', status: 'running' })
+    await expect(cancelRequest(deps, bob, asked.id, cancel)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    // An administrator's download is stopped for the requester as well.
+    await cancelRequest(deps, alice, asked.id, cancel)
+    expect(cancel).toHaveBeenCalledWith('admin', 'download-1')
+    expect(await requestsRepo.get(asked.id)).toBeNull()
+
+    // A download that already ended is not cancelled again, and a lost race is a conflict.
+    const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+    await approveRequest(deps, admin, again.id)
+    requestsRepo.store.addDownload(again.id, { id: 'download-2', userId: 'alice', status: 'failed' })
+    vi.spyOn(requestsRepo, 'withdraw').mockResolvedValueOnce(false)
+    await expect(cancelRequest(deps, admin, again.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
+
+  it('says where a request stands in one value', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const asked = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    expect(requestStage(asked)).toBe('pending')
+    const approved = await approveRequest(deps, admin, asked.id)
+    expect(requestStage(approved)).toBe('searching')
+    expect(requestStage({ ...approved, fulfilment: 'waiting' })).toBe('waiting')
+    requestsRepo.store.addDownload(asked.id, { id: 'd', status: 'running' })
+    const downloading = await getRequest(deps, admin, asked.id)
+    expect(requestStage(downloading)).toBe('downloading')
+    requestsRepo.store.addDownload(asked.id, { id: 'd2', status: 'failed' })
+    const failed = await getRequest(deps, admin, asked.id)
+    expect(requestStage(failed)).toBe('failed')
+    expect(requestStage({ ...failed, status: 'completed' })).toBe('completed')
+    expect(requestStage({ ...failed, status: 'rejected' })).toBe('rejected')
+  })
+
+  it('surfaces a decision that lost a race as a conflict', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const created = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    vi.spyOn(requestsRepo, 'transition').mockResolvedValueOnce(null)
+    await expect(approveRequest(deps, admin, created.id)).rejects.toBeInstanceOf(RequestStateConflictError)
+  })
+
+  it('only the requester withdraws a request that is not downloading', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const pending = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    await expect(withdrawRequest(deps, bob, pending.id)).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await expect(withdrawRequest(deps, admin, pending.id)).rejects.toBeInstanceOf(RequestForbiddenError)
+    await withdrawRequest(deps, alice, pending.id)
+    expect((await listRequests(deps, alice, { page: 1, pageSize: 20 })).total).toBe(0)
+    // Withdrawn, the item can be requested again.
+    const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+
+    await approveRequest(deps, admin, again.id)
+    // Approved but downloading: it is cancelled, not withdrawn.
+    requestsRepo.store.addDownload(again.id, { id: 'download-1', status: 'running' })
+    await expect(withdrawRequest(deps, alice, again.id)).rejects.toBeInstanceOf(RequestStateConflictError)
+    // Approved and still waiting for a release: the requester can withdraw it.
+    requestsRepo.store.downloads.delete('download-1')
+    await withdrawRequest(deps, alice, again.id)
+
+    const raced = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+    vi.spyOn(requestsRepo, 'withdraw').mockResolvedValueOnce(false)
+    await expect(withdrawRequest(deps, alice, raced.id)).rejects.toBeInstanceOf(RequestStateConflictError)
+  })
+
+  it('an administrator fulfils only an approved request, with a release for its item [spec: requests/fulfil]', async () => {
+    const { deps } = createDeps()
+    const request = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const release = { mediaKey: 'tmdb:movie:1', title: 'Film.2024.1080p' }
+
+    await expect(assertRequestFulfillable(deps, admin, request.id, release)).rejects.toBeInstanceOf(
+      RequestStateConflictError,
+    )
+    await approveRequest(deps, admin, request.id)
+    await expect(assertRequestFulfillable(deps, alice, request.id, release)).rejects.toBeInstanceOf(
+      RequestForbiddenError,
+    )
+    await expect(
+      assertRequestFulfillable(deps, admin, request.id, { ...release, mediaKey: 'tmdb:movie:2' }),
+    ).rejects.toBeInstanceOf(RequestStateConflictError)
+    await expect(assertRequestFulfillable(deps, admin, crypto.randomUUID(), release)).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
+    await assertRequestFulfillable(deps, admin, request.id, release)
+  })
+
+  it('a season request is fulfilled only by a release for that season [spec: requests/fulfil]', async () => {
+    const { deps } = createDeps()
+    const request = await createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723', seasonNumber: 2 })
+    await approveRequest(deps, admin, request.id)
+    const release = (title: string) => ({ mediaKey: 'tmdb:tv:81723', title })
+
+    for (const title of ['Fake.Series.1399.S01.1080p', 'Fake Series Complete 1080p', 'Fake.Series.S03E02.720p']) {
+      await expect(assertRequestFulfillable(deps, admin, request.id, release(title))).rejects.toBeInstanceOf(
+        RequestSeasonMismatchError,
+      )
+    }
+    for (const title of ['Fake.Series.S02.1080p', 'Fake.Series.S01-S04.Complete', 'Fake Series Season 2 WEB']) {
+      await assertRequestFulfillable(deps, admin, request.id, release(title))
+    }
+  })
+})

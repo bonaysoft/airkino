@@ -2,8 +2,6 @@
 // Jellyfin client and the web show one state with nothing to reconcile. A work the library does
 // not hold is marked on a virtual item, which becomes held when a file for it is filed.
 
-import { type LibraryResourceIdentity, toLibraryResource } from '@server/domain/library-resource'
-import { planMarkPlayed } from '@server/domain/play-state'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
@@ -20,6 +18,8 @@ import type {
   ReadingPreview,
 } from '@shared/types'
 import type { MarkedWorkType } from '../domain/item-keys'
+import { type LibraryResourceIdentity, toLibraryResource } from '../domain/library-resource'
+import { planMarkPlayed } from '../domain/play-state'
 import type { MarkedWork } from '../ports'
 import { listLibraryBooks } from './book-files'
 import type { LibraryDeps } from './deps'

@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
-import { encryptConnectorCredentials } from '@server/domain/connector-credentials'
 import type { Env } from '@server/env'
 import { cancelDownload, newDownloadRecord, resolveMusicTrackDownload } from '@server/modules/acquisition'
-import { signMusicDownloadKey } from '@server/security/music-download-address'
+import { signMusicDownloadKey } from '@server/modules/acquisition/usecases/music-download-address'
+import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import { expect, it, vi } from 'vitest'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'

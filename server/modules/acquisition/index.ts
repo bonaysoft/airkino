@@ -3,7 +3,21 @@
 // downloaders and their nodes, with their use cases and routes. What the modules after it do when
 // a download completes or fails, and the requests downloads fetch for, come in through the
 // `downloadEvents` and `downloadRequests` ports, which `composition.ts` fills.
+
+export {
+  availabilityState,
+  compareFileQuality,
+  downloadEpisodes,
+  downloadHoldsSeason,
+  downloadProgress,
+  IN_FLIGHT_DOWNLOAD_STATUSES,
+  isStreamableNow,
+  mayOpenDownload,
+  type TorrentFile,
+  type Viewer,
+} from './domain/availability'
 export { type NewDownloadInput, newDownloadRecord } from './domain/download'
+export type { StreamFile, StreamLayout } from './domain/download-stream'
 export { credentialsSecret, respondWithStream, streamError, viewer } from './http/download-streams'
 export type { AcquisitionEnv } from './http/env'
 export {
@@ -12,6 +26,7 @@ export {
   downloadStreamRoutes,
   downloadUploadRoutes,
   indexerRoutes,
+  instanceSettingsRoutes,
   musicSourceRoutes,
   nodeTaskRoutes,
   publicDownloaderSessionRoutes,

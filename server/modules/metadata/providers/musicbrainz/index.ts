@@ -1,4 +1,3 @@
-import { pickAlbum, type RecordingCandidate } from '@server/domain/music-match'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type {
   MusicAlbumDetails,
@@ -15,6 +14,7 @@ import type {
   MusicTrack,
   ResourcePage,
 } from '@shared/types'
+import { pickAlbum, type RecordingCandidate } from '../../domain/music-match'
 import { fetchMetadata, type MetadataDestination } from '../../gateways/airmeta-transport'
 import { throwIfMetadataBusy } from '../../gateways/metadata-cloud'
 import {

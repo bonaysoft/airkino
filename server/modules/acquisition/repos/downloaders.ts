@@ -7,7 +7,7 @@ import {
   downloaderNodes,
   downloaders,
 } from '@server/db/schema'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types'
 import { and, asc, eq, exists, gt, inArray, isNull, lt, notExists, or } from 'drizzle-orm'
 import type { ConnectorHealthPatch, DownloaderNodeRecord, DownloaderRecord, DownloadersRepo } from '../ports'

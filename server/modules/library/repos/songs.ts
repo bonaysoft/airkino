@@ -3,7 +3,7 @@
 // song is a track item of its album. What MusicBrainz says a service's song is sits in
 // `song_matches`, so the song is held once the album track it was matched to is.
 import { jfCustomListItems, jfCustomLists, jfMediaItemExternalIds, jfMediaItems, songMatches } from '@server/db/schema'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { buildMediaKey, buildMusicBrainzMediaKey, parseMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { type ItemKey, MediaCatalog } from '@tftt/airfin-core'
 import type { MediaItemRow } from '@tftt/airfin-core/schema'

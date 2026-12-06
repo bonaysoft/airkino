@@ -2,7 +2,7 @@ import path from 'node:path'
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers'
 import react from '@vitejs/plugin-react-swc'
 import { defineConfig } from 'vitest/config'
-import { deriveSecret } from './server/domain/instance-secret'
+import { deriveSecret } from './server/modules/platform/domain/instance-secret'
 
 // The API suite's instance secret. The secrets bound below are the ones the Worker entry derives
 // from it, so requests through app.fetch and through the Worker entry agree.

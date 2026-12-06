@@ -1,5 +1,6 @@
 // What the subscriptions module keeps (ADR 0024): a member's standing instructions over sources of
 // works, the works each has handled, and the connected accounts and playlists they read.
+import type { TmdbTitleRef } from '@server/modules/metadata'
 import type {
   AuthorFollowFormat,
   ConnectorAuthChallenge,
@@ -10,6 +11,7 @@ import type {
   ConnectorStatus,
   ConnectorSyncResult,
   ImportListFrequency,
+  ImportListProvider,
   SubscriptionAction,
   SubscriptionCheckResult,
   SubscriptionItemState,
@@ -209,4 +211,72 @@ export interface ConnectorLoginAttemptsRepo {
       >
     >,
   ): Promise<ConnectorLoginAttemptRecord | null>
+}
+
+export interface ImportedLibraryEntry {
+  sourceId: string
+  status: 'wish' | 'collect'
+  title: string
+  aliases: string[]
+  year: string | null
+  markedAt: string | null
+}
+
+export interface LibraryEntryImporter {
+  fetchEntries(profileId: string): Promise<ImportedLibraryEntry[]>
+}
+
+/** One title of a fetched list, as the list's site identifies it. */
+export type ImportListEntry = ({ type: 'tmdb' } & TmdbTitleRef) | { type: 'letterboxd'; slug: string }
+
+/** Reads public lists from Letterboxd and MDBList (TMDB lists go through the media provider). */
+export interface ImportListFetcher {
+  fetch(
+    provider: Exclude<ImportListProvider, 'tmdb'>,
+    externalId: string,
+  ): Promise<{ title: string; entries: ImportListEntry[] }>
+}
+
+export interface TraktTokens {
+  accessToken: string
+  refreshToken: string
+  /** ISO time the access token stops working. */
+  expiresAt: string
+}
+
+export interface TraktDeviceCode {
+  deviceCode: string
+  userCode: string
+  verificationUrl: string
+  expiresIn: number
+  interval: number
+}
+
+export type TraktDevicePoll =
+  | { status: 'authorized'; tokens: TraktTokens }
+  | { status: 'pending' | 'slow_down' | 'denied' | 'expired' }
+
+/** A title on Trakt, with when it was added or last watched. */
+export interface TraktItem extends TmdbTitleRef {
+  at: string | null
+}
+
+/** The member's Trakt account: what they want to watch, what they watched and their own lists. */
+export interface TraktLibrary {
+  watchlist: TraktItem[]
+  /** Films watched, and series with every aired episode watched. */
+  watched: TraktItem[]
+  /** Series with some but not all aired episodes watched. */
+  inProgress: TraktItem[]
+  lists: Array<{ name: string; items: TraktItem[] }>
+}
+
+/** Trakt's API with this instance's Trakt app (set in Admin › Instance). */
+export interface TraktGateway {
+  startDeviceLogin(): Promise<TraktDeviceCode>
+  pollDeviceLogin(deviceCode: string): Promise<TraktDevicePoll>
+  refresh(refreshToken: string): Promise<TraktTokens>
+  /** The account's username and display name. */
+  account(accessToken: string): Promise<{ username: string; name: string; avatarUrl: string | null }>
+  library(accessToken: string): Promise<TraktLibrary>
 }

@@ -1,4 +1,4 @@
-import type { ArchivedFile } from '@server/domain/media-file'
+import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { videoSearchPlan } from '@server/modules/acquisition/usecases/video-release-search'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import {
@@ -11,9 +11,9 @@ import {
   seriesKey,
 } from '@server/modules/library'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import type { Deps } from '@server/usecases/deps'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
+import type { Deps } from '../deps'
 import { requestedItem } from './index'
 
 vi.mock('@server/modules/acquisition/usecases/video-release-search', () => ({ videoSearchPlan: vi.fn() }))

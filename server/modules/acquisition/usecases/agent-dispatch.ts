@@ -2,7 +2,6 @@ import { readConfig } from '@server/config'
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceUpstreamError } from '@server/kernel/errors'
 import type { HostedTaskRef, InstanceKey } from '@server/modules/platform'
-import { issueDownloadUploadToken } from '@server/security/download-upload-token'
 import { HOSTED_DOWNLOAD_SERVICE, HOSTED_DOWNLOADER_KIND } from '@shared/types'
 import {
   type AgentTaskAssignment,
@@ -12,6 +11,7 @@ import {
   DownloadSubmissionRejectedError,
 } from '../ports'
 import type { Deps } from './deps'
+import { issueDownloadUploadToken } from './download-upload-token'
 
 /**
  * Starts a download on its downloader. A node downloader's hub is sent the task at once; a

@@ -1,13 +1,15 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { IdempotencyConflictError, NoArchivableFilesError, ResourceConflictError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import { UploadTokenScopeMismatchError } from '@server/security/download-upload-token'
-import { downloadEventsOf } from '@server/usecases/fulfilment-ports'
-import type { DownloadRecord, DownloadUploadRecord, StorageRecord } from '@server/usecases/ports'
-import { testMediaKinds } from '@server/usecases/testing/media-kinds'
+import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
+import { downloadEventsOf } from '@server/modules/requests/usecases/fulfilment-ports'
+import type { StorageRecord } from '@server/modules/storage'
+import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
+import type { DownloadRecord } from '../domain/download'
+import type { DownloadUploadRecord } from '../ports'
 import type { Deps } from './deps'
+import { UploadTokenScopeMismatchError } from './download-upload-token'
 import {
   cancelDownloadUpload,
   completeDownloadUpload,
@@ -20,13 +22,13 @@ import {
 const getBook = vi.hoisted(() => vi.fn())
 // The request a download fetches for is settled once it completes.
 const settled = vi.hoisted(() => [] as string[])
-vi.mock('@server/usecases/request-fulfilment', () => ({
+vi.mock('@server/modules/requests/usecases/request-fulfilment', () => ({
   settleRequestForDownload: vi.fn(async (_deps: unknown, download: { id: string; status: string } | null) => {
     if (download?.status === 'completed') settled.push(download.id)
   }),
 }))
-vi.mock('@server/usecases/books', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@server/usecases/books')>()),
+vi.mock('@server/modules/metadata/usecases/books', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@server/modules/metadata/usecases/books')>()),
   getBook,
 }))
 

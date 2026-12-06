@@ -1,7 +1,6 @@
-import { decryptConnectorPayload, encryptConnectorPayload } from '@server/domain/connector-credentials'
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError, ResourceUnavailableError, StaleWriteError } from '@server/kernel/errors'
-import { assertWithinLimit } from '@server/modules/platform'
+import { assertWithinLimit, decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform'
 import type {
   StorageChoice,
   StorageCredentialsInput,

@@ -27,3 +27,4 @@ export function createIdentity(
     userSettings,
   }
 }
+export { createCloudflareMailer } from './gateways/mailer'

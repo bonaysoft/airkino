@@ -1,5 +1,5 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { ResourceNotFoundError } from '@server/kernel/errors'
+import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import type { StoredFileAccess } from '@server/modules/storage'
 import { describe, expect, it, vi } from 'vitest'
 import type { LibraryDeps as Deps } from './deps'

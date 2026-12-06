@@ -1,6 +1,6 @@
-import { ConnectorCredentialsUnreadableError } from '@server/domain/connector-credentials'
 import type { CloudRegistration, CloudRegistrationKey } from '@shared/settings'
 import { HOSTED_DOWNLOAD_SERVICE, type InstanceClaim, type InstanceLicense } from '@shared/types'
+import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
 import {
   type Cloud,
   CloudRefusedError,

@@ -1,6 +1,6 @@
 import { createMemoryUserSettings } from '@server/modules/identity'
 import { createMemorySiteSettings } from '@server/modules/platform'
-import { memoryItemCards } from '@server/usecases/testing/item-cards'
+import { memoryItemCards } from '@server/test-support/item-cards'
 import { describe, expect, it, vi } from 'vitest'
 import type { IndexedTitle, InProgressRecord, MediaFileRecord } from '../ports'
 import type { LibraryDeps as Deps } from './deps'

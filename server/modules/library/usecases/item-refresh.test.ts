@@ -1,5 +1,6 @@
-import { createMemoryLibraryCatalog, seriesKey } from '@server/modules/library'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { seriesKey } from '../domain/item-keys'
+import { createMemoryLibraryCatalog } from '../testing'
 import type { LibraryDeps as Deps } from './deps'
 import { followedSeriesItem, followSeries } from './item-refresh'
 import { describeNewSeries } from './kinds'

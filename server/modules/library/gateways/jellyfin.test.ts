@@ -1,5 +1,5 @@
-import { encryptConnectorPayload } from '@server/domain/connector-credentials'
 import { type AppPasswordsRepo, hashSecret, type MediaServerUser } from '@server/modules/identity'
+import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { JellyfinGatewayDeps as Deps } from './jellyfin'
 import { createJellyfinAuth, createJellyfinStorageRegistry } from './jellyfin'

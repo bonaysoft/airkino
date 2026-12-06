@@ -31,3 +31,5 @@ export function createPlatform(
     leases: createLeasesRepo(db),
   }
 }
+export { CLOUD_ORIGIN, createCloud, signInstanceProof } from './gateways/cloud'
+export { createLiveHubGateway } from './gateways/live-hub'

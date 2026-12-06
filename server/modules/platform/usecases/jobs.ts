@@ -1,4 +1,4 @@
-import { generateUuidV7 } from '@server/domain/uuidv7'
+import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { JobKind } from '@shared/jobs'
 import type { Job, JobQueue, JobsRepo } from '../ports'
 

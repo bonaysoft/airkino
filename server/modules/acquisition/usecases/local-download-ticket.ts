@@ -1,6 +1,6 @@
-import type { MusicFileTags } from '@server/music-tags'
 import type { DownloadSourceType } from '@shared/types'
 import { EncryptJWT, jwtDecrypt } from 'jose'
+import type { MusicFileTags } from '../music-tags'
 import type { ResolvedMusicResource } from '../ports'
 
 export interface LocalDownloadTicket {
