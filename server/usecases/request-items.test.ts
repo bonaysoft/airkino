@@ -60,7 +60,7 @@ describe('requesting a work from its page', () => {
   it('likes an album and a song, read once for the mark [spec: requests/marks-list]', async () => {
     const deps = fakeDeps()
     await requestItem(deps, member, { mediaKey: albumKey })
-    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: albumKey }, undefined)
+    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: albumKey })
     // The album is saved the way every work is, from the details the request already read.
     expect(saveLibraryState).toHaveBeenLastCalledWith(
       deps,
@@ -73,7 +73,7 @@ describe('requesting a work from its page', () => {
     )
 
     await requestItem(deps, member, { mediaKey: songKey })
-    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: songKey }, undefined)
+    expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: songKey })
     // A song is saved the same way, which likes it.
     expect(saveLibraryState).toHaveBeenLastCalledWith(deps, 'member', { mediaKey: songKey, kind: 'music' }, undefined, {
       read: { album: undefined, song },
