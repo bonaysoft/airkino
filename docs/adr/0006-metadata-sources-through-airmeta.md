@@ -12,7 +12,6 @@ TMDB alone could be read through a proxy, configured by a full mirror base URL i
 1. **AirMeta's origin is built into the code.** A deployment configures nothing to read it; only tests stand it in. [rule: airkino/airmeta-origin-is-built-in] [rule: airkino/outside-origins-are-not-configured]
 2. **Each metadata source has a proxy or a direct connection, read by the same adapter.** The proxy reads the provider through AirMeta; direct reads the provider itself with the instance's own key where one is needed. A use case resolves the source's target, and the provider adapters read whatever target they are given, with no branch on the connection. [rule: airkino/providers-read-a-source-target]
 3. **The instance identifies itself to AirMeta** with its installation ID and a proof signed by its own key, and strips both before a redirect leaves AirMeta. [rule: airkino/airmeta-requests-identify-the-instance]
-4. **A source is read only while Admin › Metadata › Sources lists it** and its switch is on, and a proxy connection only while AirMeta lists the provider. [rule: airkino/metadata-source-before-use]
 
 ## Consequences
 

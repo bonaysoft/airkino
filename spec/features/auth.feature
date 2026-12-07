@@ -21,6 +21,12 @@ Feature: Authentication & access
     When someone submits the create-administrator form
     Then no account is created and they are not signed in
 
+  @auth/no-self-registration @api
+  Scenario: Nobody creates an account for themselves
+    Given an instance with an administrator
+    When a visitor signs themselves up with an email and a password
+    Then no account is created, and only the administrator can add them
+
   @auth/sign-in-password @e2e
   Scenario: Signing in with email and password
     Given an account with a password

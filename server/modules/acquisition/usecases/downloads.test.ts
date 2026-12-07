@@ -278,7 +278,6 @@ describe('unified download management', () => {
     )
   })
 
-  // [rule: airkino/paused-tasks-keep-data]
   it('pauses a download its node runs, and resumes a paused one with a fresh assignment', async () => {
     const t = pauseFixture(download())
     const paused = await suspendDownload(t.deps, 'user-1', 'download-1')
@@ -299,7 +298,6 @@ describe('unified download management', () => {
     )
   })
 
-  // [rule: airkino/paused-tasks-keep-data]
   it('refuses to pause a download that is not running on a node', async () => {
     for (const record of [
       { ...download(), status: 'completed' as const },
@@ -319,7 +317,6 @@ describe('unified download management', () => {
     )
   })
 
-  // [rule: airkino/paused-tasks-keep-data]
   it('cancels the downloads paused longer than the pause limit [spec: downloads/tasks/pause-limit]', async () => {
     const t = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
     const listPausedBefore = vi.fn(async (before: string) =>

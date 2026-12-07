@@ -9,9 +9,8 @@ When people moved to Airkino's own accounts ([ADR 0009](0009-own-accounts-on-bet
 
 ## Decision
 
-1. **`/api` authenticates a person by their account session alone.** No route a person calls reads an `Authorization` header; a request without a session gets `401 authentication-required` with no challenge. [rule: airkino/api-reads-no-authorization]
-2. **The Agent resource server is gone**: the issuer setting, the token validation, the scopes, the protected resource metadata and the published Agent skill. [rule: airkino/no-agent-tokens]
-3. **The OpenAPI contract has one security scheme for people, `accountSession`.** The other schemes authenticate download nodes: `nodeDpop`, `agentBearer` and the task-scoped `uploadBearer`. [rule: airkino/openapi-schemes-for-people-and-nodes]
+1. **`/api` authenticates a person by their account session alone, and accepts no token from an outside authorization server.** No route a person calls reads an `Authorization` header, and nothing validates an outside token or publishes resource metadata for one; a request without a session gets `401 authentication-required` with no challenge. [rule: airkino/api-reads-no-authorization] [rule: airkino/no-agent-tokens]
+2. **The OpenAPI contract has one security scheme for people, `accountSession`.** The other schemes authenticate download nodes: `nodeDpop`, `agentBearer` and the task-scoped `uploadBearer`. [rule: airkino/openapi-schemes-for-people-and-nodes]
 
 ## Consequences
 

@@ -10,10 +10,9 @@ Films and series are got in one way: a member requests a TMDB title, the request
 ## Decision
 
 1. **MusicBrainz is the only music catalogue.** Every music want is a request for a MusicBrainz album, song or artist, through the request flow films use. [rule: airkino/music-is-requested-by-mbid]
-2. **A music connector is only an importer and a source of audio.** It imports a member's playlists, and it supplies audio to fill a request; it downloads nothing by its own ids. [rule: airkino/audio-comes-from-music-sources]
+2. **A music connector only imports.** It brings in a member's playlists and downloads nothing; a song from a playlist is got by a request, like any other. [rule: airkino/connectors-only-import]
 3. **What is downloaded is filed on MusicBrainz**: a song under its MusicBrainz album, on its MusicBrainz track. [rule: airkino/music-is-filed-on-musicbrainz]
 
 ## Consequences
 
 - A song MusicBrainz does not know cannot be got, from a playlist or anywhere else, so MusicBrainz's coverage bounds what can be got.
-- Music connector sessions gain a song search.

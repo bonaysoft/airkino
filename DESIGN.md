@@ -230,6 +230,10 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 - **No status line.** The primary action carries the state on its own (Play, Play in IINA, Resume · N left, Play now · 62% with a progress bar, Waiting for approval, Waiting for release, Get it); details live in its tooltip and in the play menu.
 - **Version chips** below the row, only when the film is playable: source · quality · size, audio, subtitles.
 
+### Players
+- **Full-screen player:** Airkino's own controls over the video, in the dark values of the Artwork Stays Dark Rule.
+- **Download preview:** the packaged Video.js skin, coloured with the brand tokens, not the browser's native controls, which differ in every browser.
+
 ### Poster
 2:3 artwork, 10px radius, soft shadow; below it the title and the year. The art carries two marks and nothing else:
 

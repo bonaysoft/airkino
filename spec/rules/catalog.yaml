@@ -5,13 +5,6 @@
   scope: {include: ["server/db/schema.ts"]}
   check: {engine: grep, pattern: "uniqueIndex\\('requests_item_open_idx'\\)", require: true}
 
-- id: airkino/requests-complete-when-held
-  level: error
-  source: adr:0022
-  message: A request completes when the library holds the whole work, so a season still airing stays open.
-  scope: {include: ["server/modules/requests/usecases/request-fulfilment.test.ts", "server/modules/requests/usecases/music-fulfilment.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/requests-complete-when-held\\]", require: true}
-
 - id: airkino/follows-are-subscriptions
   level: error
   source: adr:0022
@@ -25,13 +18,6 @@
         - has: {stopBy: end, kind: property_identifier, regex: "^follow"}
     constraints:
       NAME: {regex: "^'requests'$"}
-
-- id: airkino/subscriptions-request-as-the-member
-  level: error
-  source: adr:0022
-  message: A subscription requests each work as its member, under approval and quota, and never twice.
-  scope: {include: ["server/modules/subscriptions/usecases/subscription-check.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/subscriptions-request-as-the-member\\]", require: true}
 
 - id: airkino/one-catalog-of-items
   level: error

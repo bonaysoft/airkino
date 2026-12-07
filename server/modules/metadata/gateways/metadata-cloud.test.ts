@@ -1,4 +1,3 @@
-// [rule: airkino/metadata-source-before-use]
 import { MetadataBusyError } from '@server/kernel/errors'
 import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types/metadata'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -243,7 +242,7 @@ describe('AirMeta saying it is busy', () => {
 })
 
 describe('the providers AirMeta is read for', () => {
-  it('each has a row on Admin › Metadata › Sources', () => {
+  it('each has a row on Admin › Metadata › Sources [spec: metadata/source-listed-before-use]', () => {
     const rows = new Set<string>([...MEDIA_SOURCE_KINDS, ...METADATA_ADDON_IDS])
     expect(Object.keys(METADATA_PROVIDER_SOURCES).sort()).toEqual([...PROVIDER_IDS].sort())
     for (const provider of PROVIDER_IDS) expect(rows).toContain(METADATA_PROVIDER_SOURCES[provider])

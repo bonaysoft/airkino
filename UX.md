@@ -18,6 +18,7 @@ Airkino's own interaction rules. Every page follows them. The visual system is i
 - Request (请求入库) asks the library to hold the work and marks it wanted, or liked for music, on the requester's own list. A film is requested directly; a series opens a season picker, with Follow on by default for airing series; a book asks for its format. The rules are in [ADR 0022](docs/adr/0022-requests-are-per-item-and-follows-are-subscriptions.md).
 - Follow (关注 for an artist or author, 追更 for a series) is the only action of an artist or author page, and sits beside Request on a series. On an artist, author or series it opens a choice between being told of new works, the default, and requesting them, with how far back and, for an author, which formats.
 - Several files of one title are versions; identical copies in different storages are one version with several locations, chosen by the system.
+- The web player's keyboard shortcuts work anywhere in the window while it is open, not only when the video has focus.
 
 ## Cards and lists
 

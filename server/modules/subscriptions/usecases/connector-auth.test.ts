@@ -184,7 +184,7 @@ describe('connector authentication state machine', () => {
     expect(continued).toHaveBeenCalledOnce()
   })
 
-  it('offers members a profile link on a music service, never its sign-in', () => {
+  it('offers members a profile link on a music service, never its sign-in [spec: music/playlists/linked-by-public-profile]', () => {
     const platform = fakePlatform({
       start: async () => ({ status: 'expired' }),
       continue: async () => ({ status: 'expired' }),

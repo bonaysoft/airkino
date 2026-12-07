@@ -231,7 +231,6 @@ describe('an artist follow [spec: follows/artist-new-albums]', () => {
     })
   })
 
-  // [rule: airkino/subscriptions-request-as-the-member]
   it('that requests asks for each new album as the member, under approval', async () => {
     const f = setup()
     f.albums.value = [
@@ -268,7 +267,6 @@ describe('an artist follow [spec: follows/artist-new-albums]', () => {
     expect(f.subscriptions.rows[0]).toMatchObject({ newCount: 0, lastResult: expect.objectContaining({ held: 1 }) })
   })
 
-  // [rule: airkino/subscriptions-request-as-the-member]
   it('never requests the same album twice, even once its request is withdrawn', async () => {
     const f = setup({ autoApprove: true })
     f.albums.value = [album('new', '2026-06-20')]
@@ -285,7 +283,6 @@ describe('an artist follow [spec: follows/artist-new-albums]', () => {
     expect(f.artist).toHaveBeenCalledTimes(3)
   })
 
-  // [rule: airkino/subscriptions-request-as-the-member]
   it('with every album, requests the earlier ones as well, and resumes at a later check once the quota is spent', async () => {
     const f = setup({ quota: 1, autoApprove: true })
     f.albums.value = [album('b', '2010-01-01'), album('a', '2001-01-01')]

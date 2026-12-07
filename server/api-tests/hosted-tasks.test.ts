@@ -410,7 +410,6 @@ describe('hosted tasks in the cloud queue', () => {
     replacement.ws.close(1000, 'done')
   })
 
-  // [rule: airkino/streams-reuse-their-download]
   it('submits a live stream to the cloud queue rather than refusing it, and a player retry reuses it', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
@@ -671,7 +670,6 @@ describe('Stremio streams on the downloaders', () => {
     exp: Math.floor(Date.now() / 1000) + 3600,
   })
 
-  // [rule: airkino/streams-reuse-their-download]
   it("pauses the user's earlier stream when they pick another release, and resumes it when they pick it again", async () => {
     const instance = await hostedInstance()
     const own = await ownNode(instance)
@@ -735,7 +733,6 @@ describe('Stremio streams on the downloaders', () => {
     session.ws.close(1000, 'done')
   })
 
-  // [rule: airkino/streams-reuse-their-download]
   it('answers a stream waiting in the cloud queue as queued, and the retry reuses its download', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')

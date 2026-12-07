@@ -44,22 +44,6 @@ Shelf is cut from the library because it needs the library and the library does 
 
 ## Consequences
 
-Each hidden dependency of the Context ends in one of three ways.
-
-| Today | Becomes |
-| --- | --- |
-| `downloadEvents` (acquisition, filled from requests) | `download.completed`, `download.failed` and `download.archived`. The library files an archived file and publishes `file.filed`; requests settles on `file.filed`, `download.completed` and `download.failed`; notifications are sent by the subscriber that knows whom to tell. |
-| `unfiledUploads` (library, filled from acquisition) | Removed. Filing that fails is the library's subscriber failing, retried from `jobs`. |
-| `hostedDownloads` (platform, filled from acquisition) | Acquisition subscribes to `license.synced` and provisions or ends the hosted downloader. What the cloud refused, or why provisioning failed, is acquisition's to store, and the sync answers with that failure. |
-| `downloadRequests` (acquisition, filled from requests), and acquisition reading `requests` | Requests checks a request before it starts a download and passes what the download needs of it: the member it is for and the grade of the release. Acquisition keeps `downloads.request_id` as a reference it does not follow, and on `request.withdrawn` stops fetching that request's downloads for its requester. |
-| `itemKeepers` (library, filled from subscriptions), and the library reading `requests` | The sweep of unreferenced virtual items runs in views: the library lists candidates, each module that refers to items says which it keeps, and the library removes the rest. |
-| `editionUsage` (platform, identity, notifications, filled from discovery) | A module passes its own count when it asks platform whether one more is allowed. The edition summary, which shows every count, is composed in views. |
-| `downloaderRouting` (platform, filled from acquisition) | The order of downloaders is acquisition's setting, shown and changed by acquisition's route. |
-| Identity deleting and reading `jf_` rows | Identity publishes `member.removed`; shelf deletes the member's rows. The members page is composed in views. |
-| Members page, live events, media-kind assembly in requests; limit usage in discovery | Views; the module that owns each changed repository, through platform's LiveHub; `composition.ts`; and each module, with the edition summary in views. |
-
-- The public pages now in metadata (books, authors, artists, charts, sign-in backdrops) move to views; metadata keeps the sources and the providers.
-- `shared/types.ts` is split by module, one file each.
-- A request no longer completes in the same write as its download: it completes when the library's and the requests' subscribers have run, which is the same request unless one of them fails and is retried.
+- State across modules is consistent once an event's subscribers have run, not at the publisher's write: a request completes when the library's and the requests' subscribers have run, which is the same request unless one of them fails and is retried.
 - Adding a media kind still touches the library, acquisition and requests, one face each.
-- No table is added. `jobs` gains the kind an event's failed subscriber is retried under.
+- `jobs` holds the kind an event's failed subscriber is retried under.

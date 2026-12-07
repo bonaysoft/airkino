@@ -12,16 +12,9 @@
   scope: {include: ["server/modules/requests/usecases/kinds/music.test.ts"]}
   check: {engine: grep, pattern: "\\[rule: airkino/music-is-filed-on-musicbrainz\\]", require: true}
 
-- id: airkino/audio-comes-from-music-sources
-  level: warning
-  source: adr:0017
-  message: Does every audio fetch here take its account from the instance's music sources, never from a member's connector?
-  scope: {include: ["server/modules/acquisition/usecases/song-sources.ts", "server/modules/acquisition/usecases/music-downloads.ts"]}
-  check: {engine: judge}
-
-- id: airkino/members-never-sign-in-to-music
+- id: airkino/connectors-only-import
   level: error
-  source: adr:0017
-  message: Members link a public music profile and have no sign-in of their own; only music sources sign in.
-  scope: {include: ["server/modules/*/http/**/*.ts", "src/**/*.ts", "src/**/*.tsx"], exclude: [$tests]}
-  check: {engine: grep, pattern: "connector-login-attempts"}
+  source: adr:0016
+  message: A music connector imports a member's playlists and downloads nothing itself; a song is got through a request, which starts its download.
+  scope: {include: ["server/modules/subscriptions/**/*.ts"], exclude: [$tests]}
+  check: {engine: grep, pattern: "\\b(startSongFromSources|createDownload|startSourceSongDownload)\\b"}
