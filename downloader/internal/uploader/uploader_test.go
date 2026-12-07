@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
 )
 
 func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {

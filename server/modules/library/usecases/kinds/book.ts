@@ -1,5 +1,5 @@
 import { isBookMediaKey } from '@shared/book-address'
-import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
+import { parseDownloadResourceType } from '@shared/download-metadata'
 import type { BookFormat } from '@shared/types/library'
 import type { BookDetails } from '@shared/types/metadata'
 import { placeBookFile } from '../../domain/book-file'
@@ -14,7 +14,7 @@ export interface BookLibraryKind extends LibraryKind {
 }
 
 export function downloadBookFormat(category: string | null | undefined): BookFormat {
-  return parseAirkinoDownloadResourceType(category) === 'audiobook' ? 'audiobook' : 'ebook'
+  return parseDownloadResourceType(category) === 'audiobook' ? 'audiobook' : 'ebook'
 }
 
 export function createBookLibraryKind(reads: Pick<LibraryKindReads, 'book'>): BookLibraryKind {

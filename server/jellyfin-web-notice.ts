@@ -2,23 +2,23 @@ const COPY = {
   zh: {
     lang: 'zh-CN',
     title: '这里没有 Jellyfin 网页版',
-    lead: 'Airkino 内置的 Jellyfin 服务器只给播放器 App 用，不提供 Jellyfin 网页版。',
+    lead: 'Airtrove 内置的 Jellyfin 服务器只给播放器 App 用，不提供 Jellyfin 网页版。',
     unsupported:
-      'Jellyfin 网页版、Jellyfin Media Player 和 Jellyfin 官方手机 App 打开的都是服务器自带的网页版，所以用不了。Jellyfin Desktop 会直接打开 Airkino。',
+      'Jellyfin 网页版、Jellyfin Media Player 和 Jellyfin 官方手机 App 打开的都是服务器自带的网页版，所以用不了。Jellyfin Desktop 会直接打开 Airtrove。',
     supportedTitle: '可以用这些 App',
-    steps: '服务器地址填 {{server}}，用户名填你的 Airkino 用户名，密码填在 Airkino 设置里创建的应用密码。',
-    back: '回到 Airkino',
+    steps: '服务器地址填 {{server}}，用户名填你的 Airtrove 用户名，密码填在 Airtrove 设置里创建的应用密码。',
+    back: '回到 Airtrove',
   },
   en: {
     lang: 'en',
     title: 'There is no Jellyfin web app here',
-    lead: 'The Jellyfin server built into Airkino is for player apps only. It does not serve the Jellyfin web app.',
+    lead: 'The Jellyfin server built into Airtrove is for player apps only. It does not serve the Jellyfin web app.',
     unsupported:
-      'Jellyfin Web, Jellyfin Media Player and the official Jellyfin phone apps all open the web app a server serves, so they cannot be used here. Jellyfin Desktop opens Airkino itself.',
+      'Jellyfin Web, Jellyfin Media Player and the official Jellyfin phone apps all open the web app a server serves, so they cannot be used here. Jellyfin Desktop opens Airtrove itself.',
     supportedTitle: 'Use one of these apps',
     steps:
-      'Enter {{server}} as the server, your Airkino username, and an app password created in Airkino settings as the password.',
-    back: 'Back to Airkino',
+      'Enter {{server}} as the server, your Airtrove username, and an app password created in Airtrove settings as the password.',
+    back: 'Back to Airtrove',
   },
 }
 
@@ -41,7 +41,7 @@ export function jellyfinWebNotice(request: Request, serverAddress: string): Resp
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(copy.title)} · Airkino</title>
+<title>${escapeHtml(copy.title)} · Airtrove</title>
 <script>if (typeof window.NativeShell === 'object') location.replace(${JSON.stringify(`${url.origin}/`)})</script>
 <style>
   :root { color-scheme: dark; }

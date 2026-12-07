@@ -41,7 +41,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers, redirect: 'manual' }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers, redirect: 'manual' }), testEnv)
 }
 
 async function signIn(label: string, role: 'admin' | 'user') {
@@ -53,7 +53,7 @@ async function signIn(label: string, role: 'admin' | 'user') {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, label, `${label}-${userId}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, label, `${label}-${userId}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -235,7 +235,7 @@ async function configureInstance() {
   const downloaderRes = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: admin.cookie,
-    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(downloaderRes.status).toBe(201)
   const downloader = (await downloaderRes.json()) as { id: string }
@@ -409,9 +409,7 @@ describe('music library', { timeout: 30_000 }, () => {
       `/api/music-library/albums/${encodeURIComponent(ALBUM_KEY)}`,
     )
     expect(details.tracks).toHaveLength(3)
-    expect(details.tracks[0].streamUrl).toBe(
-      `https://airkino.test/api/music-library/tracks/${details.tracks[0].id}/stream`,
-    )
+    expect(details.tracks[0].streamUrl).toBe(`https://app.test/api/music-library/tracks/${details.tracks[0].id}/stream`)
 
     const stream = await apiFetch(`/api/music-library/tracks/${details.tracks[0].id}/stream`, { cookie: member.cookie })
     expect(stream.status).toBe(302)
@@ -460,7 +458,7 @@ describe('music library', { timeout: 30_000 }, () => {
     const archived = await archiveAlbum(instance, ['Radiohead/OK Computer (1997)/07 偏执狂安卓.flac'])
     const songKey = `netease:track:${crypto.randomUUID()}`
     await env.DB.prepare(
-      `UPDATE downloads SET resource_kind = 'music_track', resource_key = ?, spec_json = json_set(spec_json, '$.category', 'airkino:music') WHERE id = ?`,
+      `UPDATE downloads SET resource_kind = 'music_track', resource_key = ?, spec_json = json_set(spec_json, '$.category', 'media:music') WHERE id = ?`,
     )
       .bind(songKey, archived.downloadId)
       .run()

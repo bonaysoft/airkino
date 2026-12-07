@@ -3,7 +3,7 @@ import { aniZipEpisodes } from './anizip'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const BASE = 'https://airmeta.airkino.test/v1/anizip'
+const BASE = 'https://airmeta.app.test/v1/anizip'
 
 describe('ani.zip episodes', () => {
   it('gives the air date of an absolute episode and how many aired before it that day', async () => {

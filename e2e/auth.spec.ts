@@ -7,7 +7,7 @@ test.use({ freshInstance: true })
 const MEMBER = { name: 'Mama', email: 'mama@e2e.test', password: 'mama-own-password' }
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
+  await page.addInitScript(() => window.localStorage.setItem('language', 'en-US'))
 })
 
 async function signInAsAdmin(page: Page, origin: string) {
@@ -61,7 +61,7 @@ test('a fresh instance opens on creating its administrator, whose session outliv
   await expect(page).toHaveURL((url) => url.pathname === '/admin')
   const architecture = page.getByRole('figure', { name: 'System architecture' }).getByRole('link', { name: /Users/ })
   await expect(architecture).toBeVisible()
-  const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Secure-airkino.session_token')
+  const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Secure-app.session_token')
   expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
 
   await page.reload()

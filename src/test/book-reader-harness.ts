@@ -85,7 +85,7 @@ function libraryBook(file: HeldFile) {
     book: {
       mediaKey: file.key,
       title: file.title,
-      authors: ['Airkino'],
+      authors: ['Airtrove'],
       firstPublishYear: 2026,
       coverUrl: null,
       subjects: [],
@@ -147,7 +147,7 @@ export async function bookFontSize(): Promise<string> {
 }
 
 export async function readAloudMarked(): Promise<boolean> {
-  return (await commands.inBook("CSS.highlights?.has('airkino-read-aloud') ?? false")).some(Boolean)
+  return (await commands.inBook("CSS.highlights?.has('read-aloud') ?? false")).some(Boolean)
 }
 
 export const { selectInBook, tapInBook, clickInBook } = commands

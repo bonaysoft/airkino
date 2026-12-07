@@ -8,23 +8,23 @@ RUN go mod download
 
 COPY . .
 ARG VERSION=0.1.0
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/airkino-downloader ./cmd/airkino-downloader
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/downloader ./cmd/downloader
 
 FROM alpine:3.21
 
 RUN apk add --no-cache ca-certificates tzdata \
-  && addgroup -S airkino \
-  && adduser -S -G airkino -h /data airkino \
+  && addgroup -S downloader \
+  && adduser -S -G downloader -h /data downloader \
   && mkdir -p /data/downloads /data/state \
-  && chown -R airkino:airkino /data
+  && chown -R downloader:downloader /data
 
-COPY --from=builder /out/airkino-downloader /usr/local/bin/airkino-downloader
+COPY --from=builder /out/downloader /usr/local/bin/downloader
 
-USER airkino
+USER downloader
 WORKDIR /data
 
 ENV DOWNLOAD_DIR=/data/downloads \
   STATE_DIR=/data/state
 
 # Pure outbound worker: intentionally exposes no inbound HTTP ports.
-ENTRYPOINT ["/usr/local/bin/airkino-downloader"]
+ENTRYPOINT ["/usr/local/bin/downloader"]

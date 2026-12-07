@@ -12,7 +12,7 @@ import {
   type Video,
 } from './support/stream-fixtures'
 
-const VIDEO_NAME = 'Airkino.Stremio.E2E.2026.240p.webm'
+const VIDEO_NAME = 'Airtrove.Stremio.E2E.2026.240p.webm'
 const VIDEO_SECONDS = 300
 const PIECE_LENGTH = 256 * 1024
 const IMDB_ID = 'tt9900001'
@@ -74,8 +74,8 @@ async function startOutsideServices(
       return json(200, {
         hits: [
           {
-            id: 'airkino-stremio-e2e',
-            title: 'Airkino Stremio E2E 2026 1080p WEBRip',
+            id: 'stremio-e2e',
+            title: 'Airtrove Stremio E2E 2026 1080p WEBRip',
             hash: seeder.infoHash,
             magnetUrl: `magnet:?xt=urn:btih:${seeder.infoHash}&dn=${encodeURIComponent(VIDEO_NAME)}&x.pe=${seeder.peer}`,
             bytes: video.size,
@@ -91,14 +91,14 @@ async function startOutsideServices(
     }
     if (url.pathname === `/v1/tmdb/find/${IMDB_ID}`) {
       return json(200, {
-        movie_results: [{ id: TMDB_ID, title: 'Airkino Stremio E2E', release_date: '2026-01-01' }],
+        movie_results: [{ id: TMDB_ID, title: 'Airtrove Stremio E2E', release_date: '2026-01-01' }],
         tv_results: [],
       })
     }
     const moviePath = `/v1/tmdb/movie/${TMDB_ID}`
     const movie = {
       id: TMDB_ID,
-      title: 'Airkino Stremio E2E',
+      title: 'Airtrove Stremio E2E',
       release_date: '2026-01-01',
       runtime: 5,
       external_ids: { imdb_id: IMDB_ID },
@@ -152,7 +152,7 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
   const live = (await (await api.get(streamsUrl)).json()).streams as Array<{ name: string; url: string }>
   expect(live).toHaveLength(1)
   expect(live[0]?.name).toContain('▶ 边下边播')
-  expect(outside.searched).toContain('Airkino Stremio E2E 2026')
+  expect(outside.searched).toContain('Airtrove Stremio E2E 2026')
 
   await page.setContent(`<video src="${live[0]?.url}" muted controls></video>`)
   const player = page.locator('video')
@@ -175,7 +175,7 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
   await expect
     .poll(
       async () => {
-        // workaround: https://github.com/bonaysoft/airkino/issues/339
+        // workaround: https://github.com/bonaysoft/airtrove/issues/339
         const files = await api
           .get(`/api/media-files?imdbId=${IMDB_ID}`, { timeout: 5_000 })
           .catch((error: Error) => (error.name === 'TimeoutError' ? null : Promise.reject(error)))
@@ -198,6 +198,6 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
   expect(played.status()).toBe(302)
   expect(played.headers().location).toContain(`${outside.origin}/s3/media/`)
   expect((await jellyfinMovies(api)).find((movie) => movie.ProviderIds.Tmdb === String(TMDB_ID))).toMatchObject({
-    Name: 'Airkino Stremio E2E',
+    Name: 'Airtrove Stremio E2E',
   })
 })

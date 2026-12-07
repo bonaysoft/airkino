@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/poll"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
-	"github.com/bonaysoft/airkino/downloader/internal/uploader"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/poll"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/uploader"
 )
 
 func (s *recordingSender) sent() []any {
@@ -56,8 +56,8 @@ func assignOf(downloadID string) protocol.TaskAssign {
 	return protocol.TaskAssign{
 		Type:          protocol.TypeTaskAssign,
 		DownloadID:    downloadID,
-		ManifestURL:   "https://airkino.test/api/downloads/" + downloadID + "/manifest",
-		UploadBaseURL: "https://airkino.test/api/downloads/" + downloadID + "/uploads",
+		ManifestURL:   "https://app.test/api/downloads/" + downloadID + "/manifest",
+		UploadBaseURL: "https://app.test/api/downloads/" + downloadID + "/uploads",
 		Resource:      protocol.TaskResource{SourceType: protocol.SourceTypeMagnet, URI: "magnet:?xt=urn:btih:abc"},
 	}
 }

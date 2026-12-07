@@ -25,11 +25,11 @@ const statements = [
   `DELETE FROM sign_in_lockouts WHERE email = ${quote(email)};`,
 ]
 
-const directory = mkdtempSync(join(tmpdir(), 'airkino-dev-admin-'))
+const directory = mkdtempSync(join(tmpdir(), 'dev-admin-'))
 try {
   const file = join(directory, 'dev-admin.sql')
   writeFileSync(file, statements.join('\n'), { mode: 0o600 })
-  execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'airkino', '--local', '--file', file], {
+  execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'DB', '--local', '--file', file], {
     stdio: ['ignore', 'ignore', 'inherit'],
   })
 } finally {

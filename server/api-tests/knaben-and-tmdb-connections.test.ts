@@ -12,7 +12,7 @@ function request(path: string, init?: RequestInit & { cookie?: string; env?: Rec
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), {
     ...env,
     downloadResourceRefSecret: env.downloadResourceRefSecret || 'api-test-download-resource-ref-secret',
     ...init?.env,
@@ -27,7 +27,7 @@ async function setupAdmin(): Promise<string> {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
-    ).bind('admin-user', 'admin@airkino.test', Date.now(), Date.now()),
+    ).bind('admin-user', 'admin@app.test', Date.now(), Date.now()),
     sessionInsert(env.DB, 'admin-user', token),
   ])
   return await sessionCookie(token)
@@ -61,7 +61,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(created.status).toBe(201)
     const knaben = (await created.json()) as { id: string }
     expect(knaben).toMatchObject({ kind: 'knaben', enabled: true, endpoint: directEndpoint, builtIn: false })
-    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/indexers/${knaben.id}`)
+    expect(created.headers.get('Location')).toBe(`https://app.test/api/indexers/${knaben.id}`)
     const readIndexer = await request(`/api/indexers/${knaben.id}`, { cookie })
     expect(readIndexer.status).toBe(200)
     expect(await readIndexer.json()).toMatchObject(knaben)
@@ -362,7 +362,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
 
   it('reads TMDB through the cloud mirror when the proxy connection is chosen, and only offers it for listed providers [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
     const cookie = await setupAdmin()
-    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-tmdb.airkino.test' }
+    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-tmdb.app.test' }
     const upstream: string[] = []
     vi.stubGlobal(
       'fetch',
@@ -409,7 +409,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     })
     expect(created.status).toBe(201)
     const source = (await created.json()) as { id: string }
-    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/media-sources/${source.id}`)
+    expect(created.headers.get('Location')).toBe(`https://app.test/api/media-sources/${source.id}`)
     const readSource = await request(`/api/media-sources/${source.id}`, { cookie, env: cloudEnv })
     expect(readSource.status).toBe(200)
     expect(await readSource.json()).toMatchObject({ id: source.id, kind: 'tmdb' })
@@ -421,13 +421,13 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(detail.status).toBe(200)
     const tmdbReads = upstream.filter((url) => !url.endsWith('/v1/providers'))
     expect(tmdbReads.length).toBeGreaterThan(0)
-    for (const url of tmdbReads) expect(url).toMatch(/^https:\/\/metadata-tmdb\.airkino\.test\/v1\/tmdb\//)
+    for (const url of tmdbReads) expect(url).toMatch(/^https:\/\/metadata-tmdb\.app\.test\/v1\/tmdb\//)
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
   it('uses composed music search with either MusicBrainz connection [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
     const cookie = await setupAdmin()
-    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.airkino.test' }
+    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.app.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
     const upstream: URL[] = []
     vi.stubGlobal(
@@ -483,7 +483,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(proxy.status).toBe(200)
     expect(await proxy.json()).toMatchObject({ degraded: true })
     const proxyReads = upstream.filter((url) => url.pathname !== '/v1/providers')
-    expect(proxyReads.map((url) => url.origin)).toEqual(proxyReads.map(() => 'https://metadata-music.airkino.test'))
+    expect(proxyReads.map((url) => url.origin)).toEqual(proxyReads.map(() => 'https://metadata-music.app.test'))
     expect(proxyReads.map((url) => url.pathname)).toEqual(['/v1/search/albums'])
 
     const switched = await request(`/api/media-sources/${source.id}`, {
@@ -501,15 +501,15 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       expect(await own.json()).toMatchObject({ items: expect.any(Array) })
     }
     expect(upstream.map((url) => `${url.hostname}${url.pathname}`)).toEqual([
-      'metadata-music.airkino.test/v1/search/albums',
-      'metadata-music.airkino.test/v1/search/artists',
-      'metadata-music.airkino.test/v1/search/songs',
+      'metadata-music.app.test/v1/search/albums',
+      'metadata-music.app.test/v1/search/artists',
+      'metadata-music.app.test/v1/search/songs',
     ])
   })
 
   it('reads Open Library through AirMeta by default once AirMeta lists it [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
     const cookie = await setupAdmin()
-    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-books.airkino.test' }
+    const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-books.app.test' }
     const upstream: URL[] = []
     vi.stubGlobal(
       'fetch',
@@ -537,7 +537,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(book.status).toBe(200)
 
     const reads = upstream.filter((url) => url.pathname !== '/v1/providers')
-    expect(reads.map((url) => url.origin)).toEqual(reads.map(() => 'https://metadata-books.airkino.test'))
+    expect(reads.map((url) => url.origin)).toEqual(reads.map(() => 'https://metadata-books.app.test'))
     expect(reads.map((url) => url.pathname)).toEqual(['/v1/books/search', '/v1/books/works/OL45804W'])
   })
 })

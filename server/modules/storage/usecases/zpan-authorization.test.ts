@@ -14,7 +14,7 @@ import {
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 const ENDPOINT = 'https://drive.zpan.test'
-const REDIRECT_URI = 'https://airkino.test/api/storages/zpan/callback'
+const REDIRECT_URI = 'https://app.test/api/storages/zpan/callback'
 
 function fakeZpanOAuth() {
   let issued = 0
@@ -78,7 +78,7 @@ async function storageWith(oauth: ZpanOAuth) {
 }
 
 describe('ZPan authorization', () => {
-  it('registers Airkino, sends the user to ZPan with PKCE, and seals the redeemed grant for its endpoint', async () => {
+  it('registers Airtrove, sends the user to ZPan with PKCE, and seals the redeemed grant for its endpoint', async () => {
     const { oauth } = fakeZpanOAuth()
     const started = await startZpanAuthorization({ zpanOAuth: oauth }, SECRET, {
       endpoint: `${ENDPOINT}/some/path`,

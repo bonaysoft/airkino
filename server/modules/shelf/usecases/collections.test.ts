@@ -91,7 +91,7 @@ function depsWith(input: {
     },
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
-      baseUrl: () => (input.tmdbConfigured === false ? null : 'https://cloud.airkino.test/tmdb/3'),
+      baseUrl: () => (input.tmdbConfigured === false ? null : 'https://cloud.app.test/tmdb/3'),
       providers: async () => ['tmdb'],
     },
     mediaProvider: { collection },
@@ -232,7 +232,7 @@ describe('collections', () => {
     const configured = depsWith({})
     await reconcileCollections(configured.deps, { onlyWhenChanged: true })
     expect(configured.reconcile).toHaveBeenCalledWith(
-      expect.objectContaining({ baseUrl: 'https://cloud.airkino.test/tmdb/3' }),
+      expect.objectContaining({ baseUrl: 'https://cloud.app.test/tmdb/3' }),
       {
         onlyWhenChanged: true,
       },

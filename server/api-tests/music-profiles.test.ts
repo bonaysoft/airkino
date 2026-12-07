@@ -23,7 +23,7 @@ function api(path: string, session: Session, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv)
 }
 
 async function signIn(name: string): Promise<Session> {
@@ -107,7 +107,7 @@ describe('music profile links', () => {
     })
     expect(linked.status).toBe(201)
     const connector = (await linked.json()) as { id: string }
-    expect(linked.headers.get('location')).toBe(`https://airkino.test/api/connectors/${connector.id}`)
+    expect(linked.headers.get('location')).toBe(`https://app.test/api/connectors/${connector.id}`)
     const read = await api(`/api/connectors/${connector.id}`, member)
     expect(read.status).toBe(200)
     expect(await read.json()).toEqual(connector)

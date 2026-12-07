@@ -7,7 +7,7 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 beforeEach(seedProLicense)
 
-const ORIGIN = 'https://airkino.test'
+const ORIGIN = 'https://app.test'
 
 function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
@@ -25,7 +25,7 @@ async function createAdmin(): Promise<string> {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
-    ).bind(userId, `${userId}@airkino.test`, Date.now(), Date.now()),
+    ).bind(userId, `${userId}@app.test`, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, sessionToken),
   ])
   return await sessionCookie(sessionToken)
@@ -35,7 +35,7 @@ async function createDownloader(cookie: string): Promise<string> {
   const created = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie,
-    body: JSON.stringify({ description: 'Node', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Node', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(created.status).toBe(201)
   const { id } = (await created.json()) as { id: string }
@@ -146,7 +146,7 @@ describe('download nodes', () => {
     const nodeUrl = `${ORIGIN}/api/downloaders/${downloaderId}/nodes/${key.thumbprint}`
     expect(await joined.json()).toEqual({
       downloaderId,
-      sessionUrl: `wss://airkino.test/api/downloaders/${downloaderId}/session`,
+      sessionUrl: `wss://app.test/api/downloaders/${downloaderId}/session`,
       nodeKeyThumbprint: key.thumbprint,
       links: { node: nodeUrl },
     })

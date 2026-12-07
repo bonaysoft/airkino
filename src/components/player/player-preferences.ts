@@ -20,7 +20,7 @@ export const DEFAULT_PLAYER_PREFERENCES: PlayerPreferences = {
 
 export const SUBTITLES_OFF = 'off'
 
-const STORAGE_KEY = 'airkino.player'
+const STORAGE_KEY = 'player'
 
 const storedSchema = z.object({
   version: z.literal(1),

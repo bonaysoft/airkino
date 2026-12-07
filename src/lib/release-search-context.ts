@@ -179,7 +179,7 @@ function toBookReleaseMedia(book: BookDetails, target: 'ebook' | 'audiobook'): R
     releaseYear: book.firstPublishYear ? String(book.firstPublishYear) : null,
     rating: null,
     genres: book.languages,
-    downloadCategory: `airkino:${target}`,
+    downloadCategory: `media:${target}`,
   }
 }
 
@@ -195,7 +195,7 @@ function toMusicReleaseMedia(album: MusicAlbumDetails): ReleaseSearchMedia {
     releaseYear: album.releaseYear,
     rating: null,
     genres: [],
-    downloadCategory: 'airkino:music',
+    downloadCategory: 'media:music',
   }
 }
 

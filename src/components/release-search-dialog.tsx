@@ -1479,5 +1479,5 @@ function formatReleaseDate(value: string | null, language: string, t: (key: stri
 }
 
 function getDownloaderLabel(item: DownloaderChoice) {
-  return item.description ? `Airkino Agent · ${item.description}` : 'Airkino Agent'
+  return item.description ? `Airtrove Agent · ${item.description}` : 'Airtrove Agent'
 }

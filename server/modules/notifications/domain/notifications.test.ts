@@ -20,7 +20,7 @@ describe('notification channel settings', () => {
       chatId: '-100',
     })
     expect(() => normalizeChannelConfig('telegram', { botToken: '1:ab' })).toThrow(NotificationConfigError)
-    expect(normalizeChannelConfig('ntfy', { topic: 'airkino', serverUrl: '' })).toEqual({ topic: 'airkino' })
+    expect(normalizeChannelConfig('ntfy', { topic: 'alerts', serverUrl: '' })).toEqual({ topic: 'alerts' })
     expect(normalizeChannelConfig('webhook', { url: 'https://hooks.test/a', secret: 's' })).toEqual({
       url: 'https://hooks.test/a',
       secret: 's',
@@ -127,7 +127,7 @@ describe('notification messages', () => {
       '扫描 /films 新增 3 个、更新 1 个、失败 0 个，4 个没认出来，去扫描结果里手动匹配。',
     )
     expect(renderNotification('request-approved', film, 'en').text).toBe(
-      'Your request for Dune was approved; Airkino is getting it now.',
+      'Your request for Dune was approved; Airtrove is getting it now.',
     )
     expect(
       renderNotification('list-sync-finished', { title: 'Letterboxd watchlist', reason: 'Not found' }, 'en'),

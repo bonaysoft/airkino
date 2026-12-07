@@ -25,7 +25,7 @@ function api(path: string, session: Session, init: RequestInit & { contentType?:
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body) headers.set('content-type', init.contentType ?? 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv)
 }
 
 function locationPath(response: Response) {
@@ -66,14 +66,14 @@ describe('Admin › Notifications', () => {
       method: 'POST',
       body: JSON.stringify({
         kind: 'telegram',
-        label: 'Airkino 管理群',
+        label: 'Airtrove 管理群',
         config: { botToken: '1:abc', chatId: '-1001' },
         language: 'zh',
       }),
     })
     expect(created.status).toBe(201)
     const channel = (await created.json()) as NotificationChannel
-    expect(created.headers.get('location')).toBe(`https://airkino.test/api/notifications/channels/${channel.id}`)
+    expect(created.headers.get('location')).toBe(`https://app.test/api/notifications/channels/${channel.id}`)
     const read = await api(locationPath(created), admin)
     expect(read.status).toBe(200)
     expect(await read.json()).toEqual(channel)
@@ -90,7 +90,7 @@ describe('Admin › Notifications', () => {
     expect(calls).toEqual([
       {
         url: 'https://api.telegram.org/bot1:abc/sendMessage',
-        body: { chat_id: '-1001', text: 'Airkino 测试通知\n这条渠道可以正常收到 Airkino 的通知。' },
+        body: { chat_id: '-1001', text: 'Airtrove 测试通知\n这条渠道可以正常收到 Airtrove 的通知。' },
       },
     ])
     const listed = (await (await api('/api/notifications/channels', admin)).json()) as { items: NotificationChannel[] }
@@ -160,7 +160,7 @@ describe('Admin › Notifications', () => {
       body: JSON.stringify({
         kind: 'webhook',
         label: 'Hook',
-        config: { url: 'https://hooks.test/airkino' },
+        config: { url: 'https://hooks.test/app' },
         language: 'en',
       }),
     })
@@ -232,7 +232,7 @@ describe('Settings › Notifications', () => {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
-        config: { topic: 'alice-airkino' },
+        config: { topic: 'alice-alerts' },
         language: 'zh',
         events: ['request-rejected', 'request-completed'],
       }),
@@ -261,7 +261,7 @@ describe('Settings › Notifications', () => {
     expect(calls).toEqual([
       {
         url: 'https://ntfy.sh/',
-        body: { topic: 'alice-airkino', title: '请求被拒绝', message: '《Sintel》的请求被拒绝了：画质不够好' },
+        body: { topic: 'alice-alerts', title: '请求被拒绝', message: '《Sintel》的请求被拒绝了：画质不够好' },
       },
     ])
     const after = (await (await api('/api/account/notification-channel', alice)).json()) as MemberNotificationSettings

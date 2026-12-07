@@ -41,7 +41,7 @@ export function speechOf(scope: typeof globalThis = globalThis): SpeechSynthesis
     : null
 }
 
-const HIGHLIGHT_NAME = 'airkino-read-aloud'
+const HIGHLIGHT_NAME = 'read-aloud'
 
 export function readAloudStyle(color: string): string {
   return `::highlight(${HIGHLIGHT_NAME}) { background-color: color-mix(in srgb, ${color} 45%, transparent); }`

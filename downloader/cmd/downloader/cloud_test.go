@@ -21,12 +21,12 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/coder/websocket"
 
-	"github.com/bonaysoft/airkino/downloader/internal/cloud"
-	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/poll"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
-	"github.com/bonaysoft/airkino/downloader/internal/sessions"
-	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
+	"github.com/bonaysoft/airtrove/downloader/internal/cloud"
+	"github.com/bonaysoft/airtrove/downloader/internal/node"
+	"github.com/bonaysoft/airtrove/downloader/internal/poll"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/sessions"
+	"github.com/bonaysoft/airtrove/downloader/internal/wsclient"
 )
 
 const (
@@ -162,7 +162,7 @@ func (inst *fakeInstance) join(w http.ResponseWriter, r *http.Request) {
 	if body.JoinCode != testJoinCode || claims.htu != inst.joinURL() || claims.htm != http.MethodPost {
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]string{"type": "https://airkino.test/problems/invalid-join-code", "detail": "the join code is not valid"})
+		_ = json.NewEncoder(w).Encode(map[string]string{"type": "https://app.test/problems/invalid-join-code", "detail": "the join code is not valid"})
 		return
 	}
 	inst.mu.Lock()

@@ -5,7 +5,7 @@ import { resetTmdbGenreLists, resetTmdbTitleCoreMemo } from '@server/modules/met
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const AIRMETA = 'https://title-core.airkino.test'
+const AIRMETA = 'https://title-core.app.test'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -18,7 +18,7 @@ function request(path: string, cookie: string, init?: RequestInit) {
   const headers = new Headers(init?.headers)
   headers.set('cookie', cookie)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/merge-patch+json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), {
     ...env,
     AIRMETA_ORIGIN: AIRMETA,
   })
@@ -33,7 +33,7 @@ async function signIn(role: 'admin' | 'user' = 'user'): Promise<string> {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(id, role, `${id}@airkino.test`, role, now, now),
+    ).bind(id, role, `${id}@app.test`, role, now, now),
     sessionInsert(env.DB, id, token),
   ])
   return await sessionCookie(token)
@@ -134,7 +134,7 @@ describe('title core and extras split', () => {
       title: 'Dune: Part Two',
       collection: null,
       directorFilms: [],
-      links: { extras: 'https://airkino.test/api/catalog/movies/693134/extras' },
+      links: { extras: 'https://app.test/api/catalog/movies/693134/extras' },
     })
     expect(coreBody).not.toHaveProperty('externalRatings')
     expect(airmetaReads.map((path) => path.split('?')[0])).toEqual([
@@ -257,12 +257,12 @@ describe('title core and extras split', () => {
         {
           seasonNumber: 1,
           title: 'Season 1',
-          links: { self: 'https://airkino.test/api/catalog/series/95396/seasons/1' },
+          links: { self: 'https://app.test/api/catalog/series/95396/seasons/1' },
         },
         {
           seasonNumber: 2,
           title: 'Season 2',
-          links: { self: 'https://airkino.test/api/catalog/series/95396/seasons/2' },
+          links: { self: 'https://app.test/api/catalog/series/95396/seasons/2' },
         },
       ],
     })

@@ -1,7 +1,7 @@
 import type { SecretSealer } from '@server/modules/platform'
 import type { StoredFileAccess, StoredFileAccessCache } from '../ports'
 
-const CACHE_KEY_ORIGIN = 'https://stored-file-access.airkino.internal'
+const CACHE_KEY_ORIGIN = 'https://stored-file-access.app.internal'
 const MEMORY_LIMIT = 256
 
 interface Entry {

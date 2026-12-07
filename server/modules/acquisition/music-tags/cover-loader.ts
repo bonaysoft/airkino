@@ -33,7 +33,7 @@ async function fetchNeteaseCover(initialUrl: URL): Promise<Response> {
     const response = await fetch(url, {
       headers: {
         Referer: 'https://music.163.com/',
-        'User-Agent': 'Mozilla/5.0 Airkino/0.0.1',
+        'User-Agent': 'Mozilla/5.0 Airtrove/0.0.1',
       },
       redirect: 'manual',
     })

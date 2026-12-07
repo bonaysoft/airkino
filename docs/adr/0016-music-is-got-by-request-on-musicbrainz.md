@@ -9,10 +9,10 @@ Films and series have one stable id, TMDB's, through which they are requested, f
 
 ## Decision
 
-1. **MusicBrainz is the only music catalogue.** A music want is a request for a MusicBrainz album or song, through the request flow films use; what is downloaded is filed under its MusicBrainz album and track; and each album, song and artist has one address, keyed by its MusicBrainz id. [rule: airkino/music-addresses-are-mbids]
-2. **A music connector only imports.** It brings in a member's playlists and downloads nothing; a song from a playlist is got by a request, like any other. [rule: airkino/connectors-only-import]
-3. **Chart and source ids are matched to MusicBrainz outside Airkino.** AirMeta answers which MusicBrainz item a Deezer, Apple Music or Spotify id is, and the views and music pages compare no names to find one. [rule: airkino/music-ids-matched-by-airmeta]
-4. **Airkino does not call the Spotify Web API**, whose terms forbid storing its content and combining it with other services. [rule: airkino/no-spotify-web-api]
+1. **MusicBrainz is the only music catalogue.** A music want is a request for a MusicBrainz album or song, through the request flow films use; what is downloaded is filed under its MusicBrainz album and track; and each album, song and artist has one address, keyed by its MusicBrainz id. [rule: app/music-addresses-are-mbids]
+2. **A music connector only imports.** It brings in a member's playlists and downloads nothing; a song from a playlist is got by a request, like any other. [rule: app/connectors-only-import]
+3. **Chart and source ids are matched to MusicBrainz outside Airtrove.** AirMeta answers which MusicBrainz item a Deezer, Apple Music or Spotify id is, and the views and music pages compare no names to find one. [rule: app/music-ids-matched-by-airmeta]
+4. **Airtrove does not call the Spotify Web API**, whose terms forbid storing its content and combining it with other services. [rule: app/no-spotify-web-api]
 
 ## Consequences
 

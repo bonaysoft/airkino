@@ -43,7 +43,7 @@ Feature: Download nodes
 
   @downloads/nodes/many-instances @unit
   Scenario: One node serves two instances at once
-    Given one node joined to two Airkino instances
+    Given one node joined to two Airtrove instances
     When each instance gives it a download
     Then both downloads run at the same time and each finishes on its own instance and storage
 

@@ -7,4 +7,4 @@ import { openapiDocument } from './openapi'
 export const publicContractRoutes = new Hono<RequestEnv>()
 
 publicContractRoutes.get('/openapi.json', (c) => c.json(openapiDocument(readResourceConfig(c.env))))
-publicContractRoutes.get('/docs', Scalar({ url: '/api/openapi.json', pageTitle: 'Airkino API' }))
+publicContractRoutes.get('/docs', Scalar({ url: '/api/openapi.json', pageTitle: 'Airtrove API' }))

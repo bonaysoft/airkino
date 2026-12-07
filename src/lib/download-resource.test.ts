@@ -8,11 +8,11 @@ describe('download resources', () => {
   })
 
   it('identifies catalog resources without downloader tags', () => {
-    expect(getDownloadCatalogResource({ category: 'airkino:music', resourceKey: 'netease:track:123' })).toEqual({
+    expect(getDownloadCatalogResource({ category: 'media:music', resourceKey: 'netease:track:123' })).toEqual({
       kind: 'music',
       mediaKey: 'netease:track:123',
     })
-    expect(getDownloadCatalogResource({ category: 'airkino:ebook', resourceKey: 'openlibrary:work:OL1W' })).toEqual({
+    expect(getDownloadCatalogResource({ category: 'media:ebook', resourceKey: 'openlibrary:work:OL1W' })).toEqual({
       kind: 'book',
       mediaKey: 'openlibrary:work:OL1W',
     })

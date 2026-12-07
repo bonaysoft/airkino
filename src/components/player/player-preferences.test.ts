@@ -21,11 +21,11 @@ describe('player preferences', () => {
 
   it('falls back to the defaults on anything it did not write, and when storage is blocked', () => {
     const storage = memoryStorage()
-    storage.setItem('airkino.player', '{"version":2,"volume":0.5}')
+    storage.setItem('player', '{"version":2,"volume":0.5}')
     expect(readPlayerPreferences(storage)).toEqual(DEFAULT_PLAYER_PREFERENCES)
-    storage.setItem('airkino.player', 'not json')
+    storage.setItem('player', 'not json')
     expect(readPlayerPreferences(storage)).toEqual(DEFAULT_PLAYER_PREFERENCES)
-    storage.setItem('airkino.player', '{"version":1,"volume":7,"muted":false,"rate":1,"subtitleSize":"medium"}')
+    storage.setItem('player', '{"version":1,"volume":7,"muted":false,"rate":1,"subtitleSize":"medium"}')
     expect(readPlayerPreferences(storage)).toEqual(DEFAULT_PLAYER_PREFERENCES)
     const blocked = {
       getItem: () => {

@@ -1,7 +1,7 @@
 import type { PlaylistEntry } from '@shared/types/shelf'
 import { episodeWatchPath } from '@/lib/episode-play'
 
-const STORAGE_KEY = 'airkino.play-queue'
+const STORAGE_KEY = 'play-queue'
 
 export interface QueueItem {
   path: string

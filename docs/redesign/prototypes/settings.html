@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>设置 · Airkino</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css"><title>设置 · Airtrove</title>
 <style>
 .set{display:grid;grid-template-columns:220px 1fr;gap:48px;padding:84px 56px 56px;max-width:1180px}
 .snav{display:flex;flex-direction:column;gap:2px;position:sticky;top:84px;align-self:start}
@@ -30,14 +30,14 @@
  <div>
   <div class="sec" id="players"><h2>播放器</h2><p>你的库通过 Jellyfin 协议提供给所有支持 Jellyfin 的播放器。在播放器里添加服务器，然后用下面的应用密码登录。</p>
    <div class="card">
-    <div class="item"><span class="ic" id="i1"></span><div><b>服务器地址</b><small>在 Infuse、Jellyfin、Swiftfin 里“添加服务器”时填这个</small></div><div class="r"><span class="field"><code>https://airkino.tftt.cc/jellyfin</code><button class="ib" id="c1"></button></span></div></div>
+    <div class="item"><span class="ic" id="i1"></span><div><b>服务器地址</b><small>在 Infuse、Jellyfin、Swiftfin 里“添加服务器”时填这个</small></div><div class="r"><span class="field"><code>https://airtrove.tftt.cc/jellyfin</code><button class="ib" id="c1"></button></span></div></div>
     <div class="item"><span class="ic" id="i2"></span><div><b>应用密码</b><small>每个播放器用一个，丢了可以单独撤销</small></div><div class="r"><button class="ib" id="n1"></button></div></div>
     <div class="item" style="padding-left:74px"><div><b>客厅的 Apple TV · Infuse</b><small>3 天前使用</small></div><div class="r"><button class="ib">撤销</button></div></div>
     <div class="item" style="padding-left:74px"><div><b>MacBook · IINA</b><small>今天使用</small></div><div class="r"><button class="ib">撤销</button></div></div>
    </div>
    <div class="apps"><div class="app"><b>Infuse</b>添加共享 → Jellyfin → 填服务器地址和应用密码</div><div class="app"><b>Jellyfin / Swiftfin</b>添加服务器 → 用户名填你的账号，密码填应用密码</div><div class="app"><b>电视盒子</b>安装 Jellyfin 客户端，步骤同上</div><div class="app"><b>Stremio</b>用下面的插件链接，不需要应用密码</div></div>
    <div class="card">
-    <div class="item"><span class="ic" id="i3"></span><div><b>Stremio 插件</b><small>在 Stremio 里粘贴安装。重置后旧链接立即失效</small></div><div class="r"><span class="field"><code>stremio://airkino.tftt.cc/s/••••••</code><button class="ib" id="c2"></button></span><button class="ib">重置</button></div></div>
+    <div class="item"><span class="ic" id="i3"></span><div><b>Stremio 插件</b><small>在 Stremio 里粘贴安装。重置后旧链接立即失效</small></div><div class="r"><span class="field"><code>stremio://airtrove.tftt.cc/s/••••••</code><button class="ib" id="c2"></button></span><button class="ib">重置</button></div></div>
     <div class="item"><span class="ic" id="i4"></span><div><b>网页里的默认播放方式</b><small>详情页播放按钮默认用哪个；浏览器播不了的版本会自动改用外部播放器</small></div><div class="r"><div class="seg radio"><button aria-pressed="true">浏览器</button><button>IINA</button><button>VLC</button><button>Infuse</button></div></div></div>
    </div></div>
   <div class="sec" id="imports"><h2>导入</h2><p>把你在其他平台的想看、看过、片单和歌单同步进来。每个来源可以决定：只同步成收藏，还是顺便发起请求。</p>

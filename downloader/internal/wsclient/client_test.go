@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/poll"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/poll"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
 	"github.com/coder/websocket"
 )
 
@@ -88,7 +88,7 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 			Type:        protocol.TypeTaskAssign,
 			DownloadID:  "task-1",
 			StorageID:   "storage-1",
-			UploadToken: "airkino_upl_123",
+			UploadToken: "upl_123",
 			Resource: protocol.TaskResource{
 				SourceType: protocol.SourceTypeMagnet,
 				URI:        "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
@@ -150,7 +150,7 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 	h := newTestHandler()
 	client, err := New(Config{
 		SessionURL:     wsURL,
-		Authorize:      bearer("airkino_agt_secret"),
+		Authorize:      bearer("agt_secret"),
 		AgentVersion:   "1.0.0",
 		PingInterval:   30 * time.Millisecond,
 		PongTimeout:    500 * time.Millisecond,
@@ -176,13 +176,13 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 		t.Fatal("timed out waiting for hub.welcome")
 	}
 
-	if got := authHeader.Load(); got != "Bearer airkino_agt_secret" {
-		t.Fatalf("Authorization header = %v, want Bearer airkino_agt_secret", got)
+	if got := authHeader.Load(); got != "Bearer agt_secret" {
+		t.Fatalf("Authorization header = %v, want Bearer agt_secret", got)
 	}
 
 	select {
 	case a := <-h.assigns:
-		if a.DownloadID != "task-1" || a.UploadToken != "airkino_upl_123" {
+		if a.DownloadID != "task-1" || a.UploadToken != "upl_123" {
 			t.Fatalf("unexpected assign: %+v", a)
 		}
 	case <-time.After(3 * time.Second):

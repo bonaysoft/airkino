@@ -4,7 +4,7 @@ import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-tra
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'
 import type { AddonTarget, BangumiSubject, BangumiTarget, FanartTitle, MetadataAddonsProvider } from '../ports'
 
-const BANGUMI_USER_AGENT = 'airkino/1.0 (https://github.com/bonaysoft/airkino)'
+const BANGUMI_USER_AGENT = 'airtrove/1.0 (https://github.com/bonaysoft/airtrove)'
 
 interface OmdbResponse {
   Response?: string

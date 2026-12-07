@@ -17,7 +17,7 @@ import {
 
 vi.mock('./agent-dispatch', () => ({ startDownloadTask: vi.fn(async (_deps, _env, record) => record) }))
 vi.mock('./download-routing', () => ({
-  pickAutomaticDownloader: vi.fn(async () => ({ id: 'downloader-1', kind: 'airkino_agent' })),
+  pickAutomaticDownloader: vi.fn(async () => ({ id: 'downloader-1', kind: 'agent' })),
   rerouteQueuedDownloads: vi.fn(async () => []),
 }))
 
@@ -25,7 +25,7 @@ const secret = 'music-download-test-secret-at-least-32-characters'
 const env = {
   connectorCredentialsSecret: secret,
   downloadResourceRefSecret: secret,
-  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  PUBLIC_APP_ORIGIN: 'https://app.test',
 } as never as Env
 
 const song: SongRecord = {
@@ -119,7 +119,7 @@ function musicPlatforms(resolve: (...args: never[]) => unknown) {
 }
 
 describe('music downloads', () => {
-  it('downloads a source song for a request from Airkino at a signed address, at its best quality [spec: music/get/song-from-source]', async () => {
+  it('downloads a source song for a request from Airtrove at a signed address, at its best quality [spec: music/get/song-from-source]', async () => {
     const created: DownloadRecord[] = []
     const resolve = vi.fn(async (_credentials: never, input: { quality: string }) => {
       if (input.quality === 'hires' || input.quality === 'lossless')
@@ -155,7 +155,7 @@ describe('music downloads', () => {
       resourceKey: track.mediaKey,
       downloaderId: 'downloader-1',
       storageId: 'storage-1',
-      spec: { sourceType: 'http', category: 'airkino:music', title: '01-03 Track Name.mp3' },
+      spec: { sourceType: 'http', category: 'media:music', title: '01-03 Track Name.mp3' },
     })
     const url = new URL(download.spec.uri)
     expect(url.pathname).toBe('/api/music/tracks/track-1/content')

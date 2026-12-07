@@ -1,6 +1,6 @@
 # Redesign: information architecture
 
-Status: **confirmed, revision 2** (2026-12-01). Revision 2 follows the corrected positioning in [PRODUCT.md](../../PRODUCT.md): Airkino is a private media library in the cloud that serves Jellyfin-compatible players, not a cinema and not a player client. The visual system is in [DESIGN.md](../../DESIGN.md).
+Status: **confirmed, revision 2** (2026-12-01). Revision 2 follows the corrected positioning in [PRODUCT.md](../../PRODUCT.md): Airtrove is a private media library in the cloud that serves Jellyfin-compatible players, not a cinema and not a player client. The visual system is in [DESIGN.md](../../DESIGN.md).
 
 ## Why the structure has to change
 
@@ -95,7 +95,7 @@ The primary action follows the title's state:
 | ID | Gap | Evidence | Size | Status |
 |---|---|---|---|---|
 | G1–G3 | Members cannot see availability or play from the media index, per title, season and episode. | | M–L | **Done in slice A** (`cff0051`). Note: G2 also needed playback rules for in-progress downloads (`viewableDownload`), not only the index. |
-| G4 | No continue watching or progress in the web UI. | airfin-core already stores per-user play state in `jf_user_playback` (`position_ticks`, `is_played`, `play_count`, `last_played_at`). | M | Read it, and write it from the web player, instead of building a second store. Mapping between Airkino users and Jellyfin users is to be verified. |
+| G4 | No continue watching or progress in the web UI. | airfin-core already stores per-user play state in `jf_user_playback` (`position_ticks`, `is_played`, `play_count`, `last_played_at`). | M | Read it, and write it from the web player, instead of building a second store. Mapping between Airtrove users and Jellyfin users is to be verified. |
 | G5 | Cancelling a running download has no UI. | `PUT /api/downloads/:id/cancellation` exists | S | Include with Activity. |
 | G6 | Suspend and resume always answer 409. | usecases/downloads.ts:338-348 | — | Dropped. |
 | G7 | Music download is disabled, and its i18n key is missing. | resource-pages.tsx:652-661, 704 | M–L | Built through requests (D5). |
@@ -106,11 +106,11 @@ The primary action follows the title's state:
 | G13 | No approval policy. | pending → approved/rejected only | S–M | Include, with G8. |
 | G14 | No monitoring for waiting requests or airing series. | | M | Include, on the existing cron. |
 | G15 | **Members cannot list the library.** Slice A answers per title; nothing lists what is in the drive. The media index covers video only. Whether music and books are indexed at all is unverified. | `GET /api/media-files` is admin-only; `media_files` keys on TMDB ids | M (video); unknown for music and books | **Done in R3 for video**: `GET /api/library/titles`, read from the media index with the built-in catalog's details. Music and book libraries depend on indexing them first. |
-| G16 | **The web cannot tell whether the browser can play a file.** Airkino's index stores resolution and source only. airfin-core's `jf_media_files` has `container`, `codec` and `media_info_json`, and `jf_media_subtitles` has external subtitles. Whether these are filled for Airkino's files is unverified. | shared/types.ts `MediaFileQuality`; airfin-core schema | S–M | **Done in R3**: container and codecs are read from file names (the index does not probe files, and airfin-core leaves `media_info_json` empty); the web decides with `canPlayType`. |
+| G16 | **The web cannot tell whether the browser can play a file.** Airtrove's index stores resolution and source only. airfin-core's `jf_media_files` has `container`, `codec` and `media_info_json`, and `jf_media_subtitles` has external subtitles. Whether these are filled for Airtrove's files is unverified. | shared/types.ts `MediaFileQuality`; airfin-core schema | S–M | **Done in R3**: container and codecs are read from file names (the index does not probe files, and airfin-core leaves `media_info_json` empty); the web decides with `canPlayType`. |
 | G17 | **External player handoff.** No player URL schemes are wired. | | S | IINA is wired in R3 (`iina://open?url=`, verified against IINA's `AppDelegate.swift`) with short-lived play addresses; the player switch and other players are R4. |
 | G18 | **A complete web player.** Today's player is a plain `<video>` in a dialog. | download-player-dialog.tsx | L | Full-screen player route with tracks, external subtitles, resume (G4), next episode and keyboard control. |
 | G19 | **Storage scans do not keep unidentified files.** A scan hands each file to the Jellyfin catalog (`mediaServerCatalog.addScannedFile`), counts outcomes and keeps only the last error. Files that fail, or are neither added nor updated, are not recorded individually, so nothing can be matched later. | usecases/storage-scans.ts `processStorageScan` | M | Record unidentified files per scan, list them on the scan result, and accept a manual match (TMDB title, season, episode) that adds the file to the catalog and the media index. |
-| G20 | **Watched has two sources.** The library state (`savedAt` / `watchedAt`, server/domain/library-state.ts) and the Jellyfin play state (`jf_user_playback.is_played`) are separate, so finishing a title in Infuse does not mark it watched in Airkino. | library-state.ts; airfin-core schema | S–M | Finishing playback in any client sets watched in the library state; marking watched on the web sets the play state too. |
+| G20 | **Watched has two sources.** The library state (`savedAt` / `watchedAt`, server/domain/library-state.ts) and the Jellyfin play state (`jf_user_playback.is_played`) are separate, so finishing a title in Infuse does not mark it watched in Airtrove. | library-state.ts; airfin-core schema | S–M | Finishing playback in any client sets watched in the library state; marking watched on the web sets the play state too. |
 | G21 | **Versions and locations are not modelled.** Slice A returns a flat `files` list per title (sorted by quality) without codecs, storage names or grouping, so identical copies in two storages show as two files. | shared/types.ts `PlayableFile` | M | **Done in R3**: same size and same name (or the same torrent file) is one version; locations are enabled storages, healthiest first. |
 | G11 | README claimed "a traditional download client". | | XS | Fixed. |
 
@@ -123,14 +123,14 @@ The primary action follows the title's state:
 - **D5. Music uses the same acquisition model** (the Lidarr pattern).
 - **D6. Organized by media kind.** Films & Series, Music and Books each have Library · Discover · Saved.
 - **D7. No organizing UI.** The library only ever contains organized media. Unidentifiable imports are skipped and counted.
-- **D8. Airkino is not a player client.** The web player is complete for what a browser can play. Everything else goes to an external player or a playable address.
-- **D11. Identity is Airkino's own, on Better Auth**, replacing the external OIDC provider (ADR 0009): email and password plus passkeys, no self-registration, members added by the admin (Pro: email invitations).
+- **D8. Airtrove is not a player client.** The web player is complete for what a browser can play. Everything else goes to an external player or a playable address.
+- **D11. Identity is Airtrove's own, on Better Auth**, replacing the external OIDC provider (ADR 0009): email and password plus passkeys, no self-registration, members added by the admin (Pro: email invitations).
 - **D10. Subtitles are fetched automatically**, Chinese first, configured under Metadata → Subtitles.
 - **D9. Manual matching lives in the storage scan result**, for imported files the system could not identify. It is a step of the import, not a library feature.
 
 ## Delivery
 
-Delivered as docket tasks R1-R19 in project `bonaysoft/airkino` (approved 2026-12-02). Each task is one PR.
+Delivered as docket tasks R1-R19 in project `bonaysoft/airtrove` (approved 2026-12-02). Each task is one PR.
 
 Conventions for every task:
 
@@ -143,7 +143,7 @@ Answers recorded at approval: books open in the web reader by default and can be
 
 ## Adopted from HolyArrs (2026-12-02)
 
-HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has about 30 settings pages. Most of them configure paths, naming, download clients and backups, which Airkino decides itself. Adopted, in the redesign:
+HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has about 30 settings pages. Most of them configure paths, naming, download clients and backups, which Airtrove decides itself. Adopted, in the redesign:
 
 | Area | Adopted | Where |
 |---|---|---|
@@ -153,9 +153,9 @@ HolyArrs (`HolyArrs/HolyArrs`) puts the whole *arr stack in one app and has abou
 | Metadata | Optional OMDb (IMDb, Rotten Tomatoes, Metacritic scores), fanart.tv (logos, art), Bangumi (anime; not in HolyArrs, added for Chinese users) | Metadata → Sources |
 | Requests | Per-kind weekly quotas, auto-approve per member (already planned, G13) | Users |
 
-Not adopted: backups UI, URL base and proxy, naming patterns and library folders (system-owned), download-client integrations (Airkino has its own nodes), media-server refresh (Airkino is the server), 2FA and local-network sign-in, VPN, plugins and remote access.
+Not adopted: backups UI, URL base and proxy, naming patterns and library folders (system-owned), download-client integrations (Airtrove has its own nodes), media-server refresh (Airtrove is the server), 2FA and local-network sign-in, VPN, plugins and remote access.
 
-Subtitles: adopted (D10). Airkino fetches subtitles automatically on import and retries: Simplified Chinese first (then Traditional, plus English, bilingual preferred), from assrt.net, OpenSubtitles and zimuku; timings are synced to the version; machine translation from English is optional and marked. Configured under Metadata → Subtitles. This is a new backend gap (G23).
+Subtitles: adopted (D10). Airtrove fetches subtitles automatically on import and retries: Simplified Chinese first (then Traditional, plus English, bilingual preferred), from assrt.net, OpenSubtitles and zimuku; timings are synced to the version; machine translation from English is optional and marked. Configured under Metadata → Subtitles. This is a new backend gap (G23).
 
 ## Editions (confirmed limits, 2026-12-02)
 

@@ -1,6 +1,6 @@
 # UX
 
-Airkino's own interaction rules. Every page follows them. The visual system is in [DESIGN.md](DESIGN.md), the product in [PRODUCT.md](PRODUCT.md), and the reference screens in [docs/redesign/prototypes](docs/redesign/prototypes/README.md).
+Airtrove's own interaction rules. Every page follows them. The visual system is in [DESIGN.md](DESIGN.md), the product in [PRODUCT.md](PRODUCT.md), and the reference screens in [docs/redesign/prototypes](docs/redesign/prototypes/README.md).
 
 ## Structure
 

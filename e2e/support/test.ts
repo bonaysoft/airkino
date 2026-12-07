@@ -40,7 +40,7 @@ export const test = base.extend<object, WorkerFixtures>({
         path,
         JSON.stringify({
           cookies: state.cookies,
-          origins: [{ origin: stack.origin, localStorage: [{ name: 'airkino.language', value: 'en-US' }] }],
+          origins: [{ origin: stack.origin, localStorage: [{ name: 'language', value: 'en-US' }] }],
         }),
       )
       await use(path)

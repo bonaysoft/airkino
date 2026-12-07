@@ -11,8 +11,8 @@ Feature: Metadata
     And each says how it is read (through AirMeta, with the administrator's own key, or directly), what it last found, and whether it works
 
   @metadata/source-listed-before-use @unit
-  Scenario: Airkino reads no outside source that is not listed on Admin › Metadata › Sources
-    Given an outside service Airkino reads metadata, artwork, charts or schedules from
+  Scenario: Airtrove reads no outside source that is not listed on Admin › Metadata › Sources
+    Given an outside service Airtrove reads metadata, artwork, charts or schedules from
     Then it has its own row on Admin › Metadata › Sources, or is named among AirMeta's upstreams on AirMeta's row
     And it is read only while its row allows it
 
@@ -100,7 +100,7 @@ Feature: Metadata
     And it resumes on its next run after the minute
 
   @metadata/instance-identified-only-to-airmeta @unit
-  Scenario: Airkino proves which instance it is only to AirMeta
+  Scenario: Airtrove proves which instance it is only to AirMeta
     Given an instance that is registered, or holds a license
     When it reads metadata through AirMeta, and when it reads any other service
     Then each read from AirMeta carries the instance's proof, and no other service ever receives it

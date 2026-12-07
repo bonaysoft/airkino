@@ -99,7 +99,7 @@ const createStorageSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['credentials', 'authorization'],
-          message: 'ZPan storage requires the authorization from authorizing Airkino in ZPan.',
+          message: 'ZPan storage requires the authorization from authorizing Airtrove in ZPan.',
         })
       }
     } else if (value.kind === 'google_drive') {
@@ -329,7 +329,7 @@ function registerStorageRoutes(routes: Hono<StorageEnv>) {
   })
 }
 
-const ZPAN_AUTHORIZATION_COOKIE = 'airkino_zpan_authorization'
+const ZPAN_AUTHORIZATION_COOKIE = 'zpan_authorization'
 const ZPAN_COOKIE_PATH = '/api/storages/zpan'
 
 function zpanRedirectUri(appOrigin: string): string {
@@ -353,13 +353,13 @@ function zpanAuthorizationResult(
   appOrigin: string,
   result: { endpoint: string; authorization: string } | { error: string },
 ) {
-  const message = { type: 'airkino:zpan-authorization', ...result }
+  const message = { type: 'zpan-authorization', ...result }
   const json = JSON.stringify(message).replace(/</gu, '\\u003c')
-  const text = 'error' in result ? result.error : 'Airkino is authorized. You can close this window.'
+  const text = 'error' in result ? result.error : 'Airtrove is authorized. You can close this window.'
   c.header('Cache-Control', 'no-store')
   c.header('Referrer-Policy', 'no-referrer')
   return c.html(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZPan authorization</title></head><body style="font-family:system-ui,sans-serif;padding:24px"><p>${escapeHtml(text)}</p><script>(function(){var m=${json};try{var c=new BroadcastChannel('airkino-zpan-authorization');c.postMessage(m);c.close();}catch(e){}if(window.opener){window.opener.postMessage(m,${JSON.stringify(appOrigin)});}window.close();})();</script></body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ZPan authorization</title></head><body style="font-family:system-ui,sans-serif;padding:24px"><p>${escapeHtml(text)}</p><script>(function(){var m=${json};try{var c=new BroadcastChannel('zpan-authorization');c.postMessage(m);c.close();}catch(e){}if(window.opener){window.opener.postMessage(m,${JSON.stringify(appOrigin)});}window.close();})();</script></body></html>`,
   )
 }
 

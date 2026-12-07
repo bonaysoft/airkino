@@ -15,9 +15,9 @@ Feature: Storages
     Then it says whether the storage answers, and an unreachable one is marked unhealthy
 
   @storages/zpan-authorized @api
-  Scenario: ZPan is connected by authorizing Airkino for one workspace
+  Scenario: ZPan is connected by authorizing Airtrove for one workspace
     Given an administrator who adds a ZPan storage
-    When they authorize Airkino in ZPan for one workspace
+    When they authorize Airtrove in ZPan for one workspace
     Then the storage is saved for that workspace and keeps working as ZPan renews its sign-in
 
   @storages/node-uploads-directly @api
@@ -29,7 +29,7 @@ Feature: Storages
   @storages/zpan-quota @unit
   Scenario: A ZPan storage reports its total and used space
     Given a ZPan storage authorized to read its quota
-    When Airkino reads its storage usage
+    When Airtrove reads its storage usage
     Then the workspace's total and used space are reported
     And a workspace with no quota limit reports no total
 

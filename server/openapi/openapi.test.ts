@@ -2,7 +2,7 @@ import { app } from '@server/app'
 import { describe, expect, it } from 'vitest'
 import { BOUNDED_COLLECTIONS, openapiDocument } from './openapi'
 
-const config = { resourceUrl: 'https://airkino.example/api' }
+const config = { resourceUrl: 'https://airtrove.example/api' }
 
 describe('resource OpenAPI contract', () => {
   const document = openapiDocument(config)
@@ -144,7 +144,7 @@ describe('resource OpenAPI contract', () => {
     expect(document.components.responses.PublicBadRequest.headers).not.toHaveProperty('API-Version')
     expect(document.components.responses.PublicInternalError.headers).not.toHaveProperty('API-Version')
     expect(paths['/catalog/albums'].get.description).toMatch(/at least one of q, artist, title, genre, or year/i)
-    expect(paths['/catalog/albums'].get['x-airkino-query-constraint']).toEqual({
+    expect(paths['/catalog/albums'].get['x-query-constraint']).toEqual({
       atLeastOne: ['q', 'artist', 'title', 'genre', 'year'],
     })
     expect(parameter(paths['/catalog/movies'].get, 'year').schema.maximum).toBe(new Date().getUTCFullYear() + 2)
@@ -204,7 +204,7 @@ describe('resource OpenAPI contract', () => {
 interface Operation {
   operationId: string
   description?: string
-  'x-airkino-query-constraint'?: { atLeastOne: string[] }
+  'x-query-constraint'?: { atLeastOne: string[] }
   tags?: string[]
   security?: Array<Record<string, string[]>>
   parameters: object[]

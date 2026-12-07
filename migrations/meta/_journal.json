@@ -57,6 +57,27 @@
       "when": 1796632700516,
       "tag": "20261207083820_blue_jigsaw",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796659434076,
+      "tag": "20261207160354_widen_downloader_kinds",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796659437430,
+      "tag": "20261207160357_rename_stored_values",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796659455907,
+      "tag": "20261207160415_narrow_downloader_kinds",
+      "breakpoints": true
     }
   ]
 }

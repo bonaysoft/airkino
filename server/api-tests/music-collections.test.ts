@@ -21,7 +21,7 @@ beforeEach(async () => {
     env.DB.prepare('INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').bind(
       USER_ID,
       'Music Tester',
-      'music-repo@airkino.test',
+      'music-repo@app.test',
       'admin',
       Date.now(),
       Date.now(),
@@ -131,7 +131,7 @@ describe('songs, lists and synced playlists in D1', () => {
     await env.DB.batch([
       env.DB.prepare(
         'INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      ).bind(OTHER_USER_ID, 'Other Member', 'music-repo-other@airkino.test', 'user', Date.now(), Date.now()),
+      ).bind(OTHER_USER_ID, 'Other Member', 'music-repo-other@app.test', 'user', Date.now(), Date.now()),
       env.DB.prepare(
         'INSERT INTO connectors (id, user_id, kind, external_account_id, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       ).bind(OTHER_CONNECTOR_ID, OTHER_USER_ID, 'netease', 'other-netease-user', 'Other', now, now),

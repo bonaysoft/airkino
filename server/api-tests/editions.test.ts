@@ -5,7 +5,7 @@ import { createFakeCloud, type FakeCloud } from '../../scripts/fake-cloud/cloud'
 import { nodeKey, nodeProof } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const ORIGIN = 'https://airkino.test'
+const ORIGIN = 'https://app.test'
 const CLOUD = 'https://cloud.test'
 const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
@@ -44,7 +44,7 @@ async function createUser(role: 'admin' | 'user'): Promise<{ cookie: string; use
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, `User ${userId.slice(0, 4)}`, `${userId}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, `User ${userId.slice(0, 4)}`, `${userId}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, sessionToken),
   ])
   return { cookie: await sessionCookie(sessionToken), userId }
@@ -64,7 +64,7 @@ function addNode(testEnv: Cloudflare.Env, cookie: string) {
   return apiFetch(testEnv, '/api/downloaders', {
     method: 'POST',
     cookie,
-    body: JSON.stringify({ kind: 'airkino_agent', description: 'NAS', enabled: true }),
+    body: JSON.stringify({ kind: 'agent', description: 'NAS', enabled: true }),
   })
 }
 
@@ -168,7 +168,7 @@ describe('editions (ADR 0011)', () => {
     const listed = (await (await apiFetch(h.env, '/api/downloaders', { cookie })).json()) as {
       items: Array<{ id: string; kind: string }>
     }
-    const hosted = listed.items.find((item) => item.kind === 'airkino_cloud') as { id: string }
+    const hosted = listed.items.find((item) => item.kind === 'hosted') as { id: string }
 
     const node = await nodeKey()
     const joined = await apiFetch(h.env, '/api/downloaders/joins', {
@@ -226,13 +226,11 @@ describe('editions (ADR 0011)', () => {
     const response = await apiFetch(h.env, '/auth/admin/create-user', {
       method: 'POST',
       cookie,
-      body: JSON.stringify({ name: 'Sixth', email: 'sixth@airkino.test', password: 'abcd-efgh-ijkl', role: 'user' }),
+      body: JSON.stringify({ name: 'Sixth', email: 'sixth@app.test', password: 'abcd-efgh-ijkl', role: 'user' }),
     })
     expect(response.status).toBe(403)
     expect(await response.json()).toMatchObject({ limit: 'members', max: 5 })
-    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'sixth@airkino.test'").first('n')).toBe(
-      0,
-    )
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'sixth@app.test'").first('n')).toBe(0)
   })
 
   it('refuses a second notification channel on Community before it is saved', async () => {

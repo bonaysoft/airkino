@@ -54,7 +54,7 @@ export function createMusicLibraryKind(
     id: 'music',
 
     owns({ mediaKey, category }) {
-      return isAlbumKey(mediaKey) || category === 'airkino:music'
+      return isAlbumKey(mediaKey) || category === 'media:music'
     },
 
     async locate(deps, source) {

@@ -112,7 +112,7 @@ export function AdminOverviewPage() {
     },
     {
       id: 'core',
-      title: 'Airkino',
+      title: 'Airtrove',
       to: '/admin/site',
       status: queryStatus(runtime) ?? { label: t('overviewGraphRunning'), tone: 'ready' },
     },

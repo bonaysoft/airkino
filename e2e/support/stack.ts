@@ -20,7 +20,7 @@ export interface Stack {
 }
 
 export async function startStack(): Promise<Stack> {
-  const dir = mkdtempSync(join(tmpdir(), 'airkino-e2e-'))
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-'))
   const persist = join(dir, 'state')
   const appPort = await availablePort()
   const [outside, cloud] = [await holdPort(), await holdPort()]
@@ -31,7 +31,7 @@ export async function startStack(): Promise<Stack> {
     envFile,
     Object.entries({
       PUBLIC_APP_ORIGIN: origin,
-      AIRKINO_SECRET: E2E_INSTANCE_SECRET,
+      INSTANCE_SECRET: E2E_INSTANCE_SECRET,
       AIRMETA_ORIGIN: outsideOrigin,
       AIRMETA_LISTING_CACHE: 'off',
       CLOUD_ORIGIN: `http://localhost:${cloud.port}`,
@@ -48,7 +48,7 @@ export async function startStack(): Promise<Stack> {
     [
       'dev',
       '--config',
-      resolve('dist/airkino/wrangler.json'),
+      resolve('dist/airtrove/wrangler.json'),
       '--env-file',
       envFile,
       '--ip',

@@ -90,7 +90,7 @@ describe('title page', () => {
         addressed.push(String(params.fileId))
         return HttpResponse.json(
           {
-            url: `https://airkino.test/api/play-addresses/t-${params.fileId}/Dune.mkv`,
+            url: `https://app.test/api/play-addresses/t-${params.fileId}/Dune.mkv`,
             expiresAt: '2026-12-02T12:00:00Z',
           },
           { status: 201 },
@@ -102,7 +102,7 @@ describe('title page', () => {
     const external = await screen.findByRole('link', { name: 'Play in IINA' })
     expect(external).toHaveAttribute(
       'href',
-      `iina://open?url=${encodeURIComponent('https://airkino.test/api/play-addresses/t-f-4k/Dune.mkv')}`,
+      `iina://open?url=${encodeURIComponent('https://app.test/api/play-addresses/t-f-4k/Dune.mkv')}`,
     )
     expect(addressed).toEqual(['f-4k'])
     expect(screen.queryByRole('link', { name: 'Play' })).toBeNull()
@@ -145,7 +145,7 @@ describe('title page', () => {
     await waitFor(() =>
       expect(infuse).toHaveAttribute(
         'href',
-        `infuse://x-callback-url/play?url=${encodeURIComponent('https://airkino.test/api/play-addresses/t-f-1080/Dune.mkv')}`,
+        `infuse://x-callback-url/play?url=${encodeURIComponent('https://app.test/api/play-addresses/t-f-1080/Dune.mkv')}`,
       ),
     )
     expect(writes).toEqual(['infuse'])
@@ -304,7 +304,7 @@ describe('title page', () => {
       http.post('/api/requests', () =>
         HttpResponse.json(
           {
-            type: 'https://airkino.test/problems/request-quota-exceeded',
+            type: 'https://app.test/problems/request-quota-exceeded',
             status: 429,
             detail: 'You have used your 0 movie requests for this week.',
             kind: 'movie',
@@ -559,7 +559,7 @@ function serveTitle(
     http.post('/api/media-files/:fileId/play-addresses', ({ params }) =>
       HttpResponse.json(
         {
-          url: `https://airkino.test/api/play-addresses/t-${params.fileId}/Dune.mkv`,
+          url: `https://app.test/api/play-addresses/t-${params.fileId}/Dune.mkv`,
           expiresAt: '2026-12-02T12:00:00Z',
         },
         { status: 201 },

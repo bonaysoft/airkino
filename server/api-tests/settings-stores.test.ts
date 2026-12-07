@@ -41,12 +41,12 @@ describe('site settings in D1', () => {
 
   it('clears a setting to a tombstone that a later value revives', async () => {
     const settings = site()
-    await settings.set('mail_from', 'no-reply@airkino.test', NOW)
+    await settings.set('mail_from', 'no-reply@app.test', NOW)
     await settings.delete(['mail_from'], NOW + 1)
     expect(await settings.get('mail_from')).toBeNull()
     expect(await row('mail_from')).toMatchObject({ deleted_at: NOW + 1 })
-    expect(await settings.getOrInsert('mail_from', 'first@airkino.test', NOW + 2)).toBe('first@airkino.test')
-    expect(await settings.getOrInsert('mail_from', 'late@airkino.test', NOW + 3)).toBe('first@airkino.test')
+    expect(await settings.getOrInsert('mail_from', 'first@app.test', NOW + 2)).toBe('first@app.test')
+    expect(await settings.getOrInsert('mail_from', 'late@app.test', NOW + 3)).toBe('first@app.test')
     expect(await row('mail_from')).toMatchObject({ deleted_at: null, created_at: NOW, updated_at: NOW + 2 })
   })
 
@@ -69,7 +69,7 @@ describe('member settings in D1', () => {
       ['settings-a', 'settings-b'].map((id) =>
         env.DB.prepare(
           "INSERT INTO users (id, name, email, role, disabled, created_at, updated_at) VALUES (?, 'M', ?, 'user', 0, ?, ?)",
-        ).bind(id, `${id}@airkino.test`, NOW, NOW),
+        ).bind(id, `${id}@app.test`, NOW, NOW),
       ),
     )
     await settings.set('settings-a', 'request_policy', policy, NOW)

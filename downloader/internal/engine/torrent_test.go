@@ -18,7 +18,7 @@ import (
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
-	"github.com/bonaysoft/airkino/downloader/internal/poll"
+	"github.com/bonaysoft/airtrove/downloader/internal/poll"
 )
 
 const testPieceLength = 16 << 10

@@ -419,7 +419,7 @@ describe('automatic fulfilment', () => {
     })
     await offline.put(requestRecord())
     vi.mocked(startStreamingDownload).mockRejectedValueOnce(
-      new DownloadStreamError('agent-offline', 'No Airkino downloader is online.'),
+      new DownloadStreamError('agent-offline', 'No Airtrove downloader is online.'),
     )
     expect(await fulfilRequest(offline.deps, env, 'request-1')).toEqual({ kind: 'failed', message: 'no-downloader' })
     expect(await offline.record('request-1')).toMatchObject({
@@ -639,7 +639,7 @@ describe('books got whole [spec: books/get-whole]', () => {
     await put(requestRecord({ id: 'book', mediaKey: DUNE }))
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
     expect(searches.map((search) => search.query)).toEqual(['Dune Frank Herbert'])
-    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'airkino:ebook' })
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'media:ebook' })
   })
 
   it('gets the audiobook when no ebook is found', async () => {
@@ -656,7 +656,7 @@ describe('books got whole [spec: books/get-whole]', () => {
     expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
       title: 'Frank Herbert - Dune [M4B]',
       mediaKey: DUNE,
-      category: 'airkino:audiobook',
+      category: 'media:audiobook',
     })
   })
 
@@ -669,7 +669,7 @@ describe('books got whole [spec: books/get-whole]', () => {
     await settleRequestForDownload(deps, { requestId: 'book', releaseTitle: null })
     expect((await record('book'))?.nextSearchAt).toBeGreaterThan(NOW)
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
-    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'airkino:audiobook' })
+    expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({ category: 'media:audiobook' })
   })
 
   it('stops looking for the missing format a month after the book arrived', async () => {
@@ -712,7 +712,7 @@ describe('books got whole [spec: books/get-whole]', () => {
     expect(searches.map((search) => search.query)).toEqual(['Dune Frank Herbert', 'Dune Frank Herbert audiobook'])
     expect(vi.mocked(startStreamingDownload).mock.calls.at(-1)?.[4]).toMatchObject({
       title: 'Frank Herbert - Dune [M4B]',
-      category: 'airkino:audiobook',
+      category: 'media:audiobook',
     })
   })
 })

@@ -9,13 +9,13 @@ vi.mock('./downloaders', () => ({
     (await deps.downloadersRepo.list()).map(({ id, kind }) => ({ id, kind, description: id })),
 }))
 
-function downloader(id: string, kind: DownloaderRecord['kind'] = 'airkino_agent'): DownloaderRecord {
+function downloader(id: string, kind: DownloaderRecord['kind'] = 'agent'): DownloaderRecord {
   return { id, kind, enabled: true } as unknown as DownloaderRecord
 }
 
 function setup() {
   const downloaders = [
-    downloader('hosted', 'airkino_cloud'),
+    downloader('hosted', 'hosted'),
     downloader('nas'),
     { ...downloader('qbit'), kind: 'qbittorrent' } as unknown as DownloaderRecord,
   ]

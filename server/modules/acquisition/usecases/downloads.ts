@@ -8,7 +8,7 @@ import {
   StaleWriteError,
 } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
-import { getAirkinoDownloadResourceDirectory } from '@shared/download-metadata'
+import { getDownloadResourceDirectory } from '@shared/download-metadata'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
 import { newDownloadRecord } from '../domain/download'
 import {
@@ -40,7 +40,7 @@ export interface DownloadReconciliationMessage {
   traceparent?: string
 }
 
-const AGENT_STORAGE_REQUIRED = 'An enabled storage is required for airkino_agent downloads.'
+const AGENT_STORAGE_REQUIRED = 'An enabled storage is required for agent downloads.'
 
 export async function createDownload(
   deps: Deps,
@@ -83,7 +83,7 @@ export async function createDownload(
     title: resolvedInput.title,
     category: resolvedInput.category,
     tags: resolvedInput.tags,
-    targetFolder: getAirkinoDownloadResourceDirectory(resolvedInput.category) ?? '',
+    targetFolder: getDownloadResourceDirectory(resolvedInput.category) ?? '',
   }
   if (!deps.downloaderGateways[downloader.kind].supportedSourceTypes.includes(spec.sourceType)) {
     throw new ResourceConflictError('The selected downloader does not support this resource.')

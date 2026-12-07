@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>我的完美日常 · Airkino</title>
+<title>我的完美日常 · Airtrove</title>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="common.css">
 <style>
@@ -149,7 +149,7 @@ function render(){
 }
 const q=new URLSearchParams(location.search);if(q.get('state'))st=q.get('state');if(q.get('menu'))menu=true;if(q.get('open'))open=q.get('open');if(q.get('mark'))mark=q.get('mark');if(q.get('v')){vi=+q.get('v');st=V[vi].web?'web':'extern'}
 if(new URLSearchParams(location.search).get('id')==='693134'){const t2=T(693134),D=DATA.dune
- document.title=t2.title+' · Airkino';document.getElementById('bd').style.backgroundImage=`url(${img(t2.backdrop,'original')})`
+ document.title=t2.title+' · Airtrove';document.getElementById('bd').style.backgroundImage=`url(${img(t2.backdrop,'original')})`
  document.querySelector('.logo').src=img(t2.logo,'w500');document.querySelector('.meta').innerHTML=`<span>2024</span><span>${D.genres.join(' · ')}</span><span>2 小时 46 分</span><span class="star">${ico('star')}${t2.vote}</span><span class="badge q">4K</span><span class="badge q">HDR</span>`
  document.getElementById('ov').textContent=D.overview;document.querySelector('.credits').innerHTML=`<b>导演</b> ${D.director.join('、')} · <b>主演</b> ${D.cast.slice(0,3).map(x=>x.name).join('、')}`
  document.getElementById('cast').innerHTML=D.cast.map(x=>`<a class="person" href="#"><img src="${img(x.profile,'w185')}" alt=""><b>${x.name}</b><span>${x.role}</span></a>`).join('')

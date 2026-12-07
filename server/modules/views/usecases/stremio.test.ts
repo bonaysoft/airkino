@@ -28,9 +28,9 @@ import {
 } from './stremio'
 
 const secret = '0123456789abcdef0123456789abcdef'
-const links = { play: 'https://airkino.test/stremio/t/play', live: 'https://airkino.test/stremio/t/live' }
+const links = { play: 'https://app.test/stremio/t/play', live: 'https://app.test/stremio/t/live' }
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  PUBLIC_APP_ORIGIN: 'https://app.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   downloadResourceRefSecret: secret,
   settings: { downloaderOrder: [], pauseLimitMinutes: 30 } as unknown as Env['settings'],
@@ -102,7 +102,7 @@ function fixture(
   })
   const assignTask = vi.fn(async () => ({ delivered: true, queued: false }))
   const pauseTask = vi.fn(async () => ({ delivered: true }))
-  const selfHosted = { id: 'downloader-1', kind: 'airkino_agent', enabled: true, nodes: [] }
+  const selfHosted = { id: 'downloader-1', kind: 'agent', enabled: true, nodes: [] }
   const deps = {
     appPasswordsRepo: tokensRepo(),
     siteSettings: createMemorySiteSettings(
@@ -131,7 +131,7 @@ function fixture(
     ),
     libraryCatalog: { knows: vi.fn(async () => true), describe: vi.fn(async () => ['title-item']) },
     mediaSourcesRepo: { findEnabled: async () => null },
-    metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
+    metadataCloud: { baseUrl: () => 'https://tmdb.app.test', providers: async () => ['tmdb'] },
     mediaProvider: {
       findByImdbId: vi.fn(async () => found),
       summary: vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
@@ -231,11 +231,11 @@ describe('the streams of a title', () => {
     const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
     expect(streams).toEqual([
       {
-        name: 'Airkino\n⚡ 已缓存',
+        name: 'Airtrove\n⚡ 已缓存',
         description: '⚡ 已缓存 · 1080p WEB-DL\nSintel (2010).mkv',
-        url: expect.stringMatching(/^https:\/\/airkino\.test\/stremio\/t\/play\//),
+        url: expect.stringMatching(/^https:\/\/app\.test\/stremio\/t\/play\//),
         behaviorHints: {
-          bingeGroup: 'airkino-cached-1080p',
+          bingeGroup: 'cached-1080p',
           notWebReady: true,
           filename: 'Sintel (2010).mkv',
           videoSize: 60,
@@ -258,7 +258,7 @@ describe('the streams of a title', () => {
       ],
     })
     const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
-    expect(streams.map((stream) => stream.name)).toEqual(['Airkino\n⚡ 已缓存', 'Airkino\n▶ 边下边播'])
+    expect(streams.map((stream) => stream.name)).toEqual(['Airtrove\n⚡ 已缓存', 'Airtrove\n▶ 边下边播'])
     expect(await verifyStremioTicket(secret, streams[1]?.url.split('/').pop() as string)).toMatchObject({
       kind: 'live',
       infoHash: HASH_B,
@@ -269,7 +269,7 @@ describe('the streams of a title', () => {
     const { deps, search } = fixture({ files: [mediaFile()] })
     search.mockRejectedValue(new Error('indexer down'))
     const streams = await listStremioStreams(deps, secret, { userId: 'user-1', type: 'movie', id: 'tt1727587', links })
-    expect(streams.map((stream) => stream.name)).toEqual(['Airkino\n⚡ 已缓存'])
+    expect(streams.map((stream) => stream.name)).toEqual(['Airtrove\n⚡ 已缓存'])
   })
 
   it('looks an episode up by its season and episode, and skips films under the same id', async () => {
@@ -313,9 +313,9 @@ describe('the streams of a title', () => {
     )
     expect(streams).toHaveLength(LIVE_CANDIDATE_LIMIT)
     expect(streams[0]).toMatchObject({
-      name: 'Airkino\n▶ 边下边播',
+      name: 'Airtrove\n▶ 边下边播',
       description: '▶ 边下边播 · 1080p BluRay · 👤 9\nSintel 2010 1080p BluRay',
-      url: expect.stringMatching(/^https:\/\/airkino\.test\/stremio\/t\/live\//),
+      url: expect.stringMatching(/^https:\/\/app\.test\/stremio\/t\/live\//),
       behaviorHints: { notWebReady: true },
     })
     expect(await verifyStremioTicket(secret, streams[0]?.url.split('/').pop() as string)).toMatchObject({
@@ -406,10 +406,10 @@ describe('the streams of a title', () => {
     })
     expect(streams).toHaveLength(2)
     expect(streams[0]).toMatchObject({
-      name: 'Airkino\n▶ 正在下载',
+      name: 'Airtrove\n▶ 正在下载',
       description: '▶ 正在下载 · 1080p BluRay\nSintel 2010 1080p BluRay',
     })
-    expect(streams[1]?.name).toBe('Airkino\n▶ 边下边播')
+    expect(streams[1]?.name).toBe('Airtrove\n▶ 边下边播')
 
     const ticket = (await verifyStremioTicket(secret, streams[0]?.url.split('/').pop() as string)) as LiveTicket
     expect(ticket.downloadId).toBe('dl-active')
@@ -587,7 +587,7 @@ describe('streaming while downloading', () => {
     const f = fixture({ downloads: [running], layout: null })
     const hosted = {
       id: 'hosted-1',
-      kind: 'airkino_cloud',
+      kind: 'hosted',
       enabled: true,
       nodes: [],
       attachment: { attachmentId: 'att_1', status: 'joined' },
@@ -778,7 +778,7 @@ describe('streaming while downloading', () => {
   })
 
   it('tells the player to retry while no node has taken the download, and the retry reuses it [spec: stremio/queued-stream]', async () => {
-    const hosted = { id: 'hosted-1', kind: 'airkino_cloud', enabled: true, nodes: [] }
+    const hosted = { id: 'hosted-1', kind: 'hosted', enabled: true, nodes: [] }
     for (const waiting of [
       download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'queued', downloaderId: 'hosted-1' }),
       download({ id: 'd1', idempotencyKey: `stremio:${HASH_A}:1`, status: 'submitted', downloaderId: 'hosted-1' }),

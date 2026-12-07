@@ -28,7 +28,7 @@ function fixture(jobsRepo: JobsRepo = createMemoryJobsRepo()) {
   const events: Events = { publish: vi.fn(async () => undefined) } as unknown as Events
   const deps = {
     siteSettings: createMemorySiteSettings(),
-    licensing: { cloud, instanceUrl: 'https://airkino.test', version: '1.0.0' },
+    licensing: { cloud, instanceUrl: 'https://app.test', version: '1.0.0' },
     events,
     jobsRepo,
   }

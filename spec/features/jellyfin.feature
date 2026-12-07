@@ -1,5 +1,5 @@
 Feature: Jellyfin
-  Airkino has a Jellyfin server built in, so Jellyfin clients can browse and play what the
+  Airtrove has a Jellyfin server built in, so Jellyfin clients can browse and play what the
   library holds, as the person signed in.
 
   @jellyfin/app-password @api
@@ -21,8 +21,8 @@ Feature: Jellyfin
     Given Jellyfin Desktop pointed at the server address shown under Settings › Players
     When it checks the address
     Then it finds the server there instead of retrying
-    And the page it opens says Airkino has no Jellyfin web app and names the apps that work
-    And Jellyfin Desktop itself goes on from that page to Airkino
+    And the page it opens says Airtrove has no Jellyfin web app and names the apps that work
+    And Jellyfin Desktop itself goes on from that page to Airtrove
 
   @jellyfin/archived-visible-without-scan @api
   Scenario: A finished download plays in clients without a library scan
@@ -38,11 +38,11 @@ Feature: Jellyfin
     And the album's tracks play in track order
 
   @jellyfin/saved-is-favourite @api
-  Scenario: Saved in Airkino is Favourite in a Jellyfin client
+  Scenario: Saved in Airtrove is Favourite in a Jellyfin client
     Given a member saved a film the library holds
     When they open a Jellyfin client
     Then the film is among their favourites
-    And a film they mark as a favourite there is on their Saved list in Airkino
+    And a film they mark as a favourite there is on their Saved list in Airtrove
 
   @jellyfin/unheld-hidden @api
   Scenario: A work the library does not hold is in no client list

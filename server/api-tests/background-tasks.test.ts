@@ -39,7 +39,7 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   const runPath = `${path}/${taskId}/runs`
   const [admin, member] = await Promise.all([signIn('admin'), signIn('user')])
   const api = (path: string, cookie: string, method = 'GET') =>
-    app.fetch(new Request(`https://airkino.test${path}`, { method, headers: { cookie } }), testEnv)
+    app.fetch(new Request(`https://app.test${path}`, { method, headers: { cookie } }), testEnv)
   const readTasks = async () => {
     const response = await api(path, admin)
     expect(response.status).toBe(200)
@@ -63,7 +63,7 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   expect((await api(`${path}/purge-removed-members/runs`, admin, 'POST')).status).toBe(404)
   const automatic = await api(`${path}/clean-expired-data/runs`, admin, 'POST')
   expect(automatic.status).toBe(409)
-  expect(await automatic.json()).toMatchObject({ type: 'https://airkino.test/problems/background-task-automatic' })
+  expect(await automatic.json()).toMatchObject({ type: 'https://app.test/problems/background-task-automatic' })
   expect(tasks.find(({ id }) => id === taskId)).toMatchObject({ canRunManually: true, run: null })
 
   const attempts = await Promise.all([api(runPath, admin, 'POST'), api(runPath, admin, 'POST')])
@@ -96,7 +96,7 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
 
 it('reports a dispatch failure and allows another attempt', async () => {
   const admin = await signIn('admin')
-  const path = 'https://airkino.test/api/background-tasks'
+  const path = 'https://app.test/api/background-tasks'
   const send = vi.fn().mockRejectedValueOnce(new Error('queue unavailable')).mockResolvedValue(undefined)
   const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
   const run = () =>
@@ -127,7 +127,7 @@ it('reports the deferred run and resumes maintenance on a frequent pass', async 
   await runCronTasks(deps, handlers(busy), 'maintenance')
   expect(execute).not.toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.anything())
   const response = await app.fetch(
-    new Request('https://airkino.test/api/background-tasks', {
+    new Request('https://app.test/api/background-tasks', {
       headers: { cookie: admin },
     }),
     env,
@@ -178,7 +178,7 @@ it('checks every due follow and list when an administrator runs the subscription
   ])
 
   const accepted = await app.fetch(
-    new Request('https://airkino.test/api/background-tasks/check-subscriptions/runs', {
+    new Request('https://app.test/api/background-tasks/check-subscriptions/runs', {
       method: 'POST',
       headers: { cookie: admin },
     }),

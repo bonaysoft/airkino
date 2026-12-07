@@ -74,7 +74,7 @@ export function createBookRequestKind(library: LibraryKind, acquisition: Acquisi
 
     downloadCategory(request, releaseTitle, target) {
       const format = target?.bookFormat ?? request.bookFormat ?? (audiobookFormat(releaseTitle) ? 'audiobook' : 'ebook')
-      return `airkino:${format}`
+      return `media:${format}`
     },
   }
 }

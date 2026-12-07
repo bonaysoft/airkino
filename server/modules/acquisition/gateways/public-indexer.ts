@@ -20,7 +20,7 @@ export async function readIndexerJson<T>(url: URL, source: string, schema: ZodTy
   let response: Response
   try {
     response = await fetch(url, {
-      headers: { Accept: 'application/json', 'User-Agent': 'Airkino' },
+      headers: { Accept: 'application/json', 'User-Agent': 'Airtrove' },
       signal: AbortSignal.timeout(10_000),
     })
   } catch (error) {

@@ -40,9 +40,9 @@ Feature: Notifications
 
   @notifications/webhook-signed @unit
   Scenario: Webhook deliveries are signed so the receiver can verify them
-    Given a webhook channel, which Airkino gives a signing secret
+    Given a webhook channel, which Airtrove gives a signing secret
     When a notification is delivered to it
-    Then the request carries X-Airkino-Timestamp and X-Airkino-Signature
+    Then the request carries X-Webhook-Timestamp and X-Webhook-Signature
     And the signature is the HMAC-SHA256 of "timestamp.body" with the secret, which the receiver can recompute
 
   @notifications/credentials-encrypted @unit

@@ -58,7 +58,7 @@ function hostedDownloader(patch: Partial<DownloaderRecord> = {}): DownloaderReco
   return {
     id: 'hosted-1',
     description: 'Hosted download',
-    kind: 'airkino_cloud',
+    kind: 'hosted',
     config: { endpoint: '', credentials: {}, options: {} },
     enabled: true,
     healthStatus: 'unknown',
@@ -126,7 +126,7 @@ function setup(
   const deps = {
     licensing: {
       cloud,
-      instanceUrl: 'https://airkino.test',
+      instanceUrl: 'https://app.test',
       version: '1.0.0',
     },
     siteSettings: createSiteSettings(
@@ -187,7 +187,7 @@ describe('license sync', () => {
     expect(t.registrationKey()?.valueEncrypted).not.toContain('"d"')
     expect(t.cloud.register).toHaveBeenCalledOnce()
     expect(t.cloud.sync).toHaveBeenCalledWith(expect.anything(), {
-      instanceUrl: 'https://airkino.test',
+      instanceUrl: 'https://app.test',
       version: '1.0.0',
     })
     expect(t.fakes.downloadersRepo.ensureHosted).not.toHaveBeenCalled()
@@ -206,8 +206,8 @@ describe('license sync', () => {
       expect.objectContaining({ downloaderId: 'hosted-1', expiresAt: NOW + 3_600_000 }),
     )
     expect(t.cloud.attach).toHaveBeenCalledWith(expect.anything(), SERVICE, {
-      instanceUrl: 'https://airkino.test',
-      joinUrl: 'https://airkino.test/api/downloaders/joins',
+      instanceUrl: 'https://app.test',
+      joinUrl: 'https://app.test/api/downloaders/joins',
       downloaderId: 'hosted-1',
       joinCode: expect.stringMatching(/^akj_/u),
     })

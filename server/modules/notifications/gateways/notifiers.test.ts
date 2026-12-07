@@ -45,7 +45,7 @@ describe('notifier', () => {
       message,
       envelope,
     )
-    await notifier.send(channel('ntfy', { topic: 'airkino', token: 'tk' }), message, envelope)
+    await notifier.send(channel('ntfy', { topic: 'alerts', token: 'tk' }), message, envelope)
     await notifier.send(channel('discord', { url: 'https://discord.test/api/webhooks/1/x' }), message, envelope)
     await notifier.send(channel('email', { email: 'a@b.test' }), message, envelope)
 
@@ -65,14 +65,14 @@ describe('notifier', () => {
       device_key: 'dk',
       title: message.title,
       body: message.text,
-      group: 'Airkino',
+      group: 'Airtrove',
     })
     expect(bodyOf(calls[3]?.init as RequestInit)).toEqual({
       msgtype: 'text',
       text: { content: `${message.title}\n${message.text}` },
     })
     expect(bodyOf(calls[4]?.init as RequestInit)).toEqual({
-      topic: 'airkino',
+      topic: 'alerts',
       title: message.title,
       message: message.text,
     })
@@ -112,7 +112,7 @@ describe('notifier', () => {
     const calls = stubFetch(() => new Response(null, { status: 204 }))
     const secret = 'whsec_test'
     await createNotifier(undefined).send(
-      channel('webhook', { url: 'https://hooks.test/airkino', secret }),
+      channel('webhook', { url: 'https://hooks.test/app', secret }),
       message,
       envelope,
     )
@@ -128,12 +128,12 @@ describe('notifier', () => {
       data: { title: 'Dune' },
       sentAt: '2026-12-02T12:00:00.000Z',
     })
-    const timestamp = headers['X-Airkino-Timestamp'] as string
+    const timestamp = headers['X-Webhook-Timestamp'] as string
     expect(timestamp).toBe(String(envelope.sentAt / 1000))
-    expect(headers['x-airkino-event']).toBe('request-completed')
+    expect(headers['x-webhook-event']).toBe('request-completed')
 
     const expected = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')}`
-    const signature = headers['X-Airkino-Signature'] as string
+    const signature = headers['X-Webhook-Signature'] as string
     expect(timingSafeEqual(Buffer.from(signature), Buffer.from(expected))).toBe(true)
     expect(await signWebhook('another-secret', timestamp, body)).not.toBe(signature)
     expect(await signWebhook(secret, timestamp, `${body} `)).not.toBe(signature)

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3dd3f1c0-5526-46af-b79e-71d35d040da9",
-  "prevId": "59327bfd-3f2a-47b2-a770-56c1e6eb238c",
+  "id": "621daac8-9c11-4a5e-a835-c465b51044d6",
+  "prevId": "5a0f380c-06ce-4eb1-8293-f298a73e2c37",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -1369,7 +1369,7 @@
             "kind"
           ],
           "isUnique": true,
-          "where": "\"downloaders\".\"kind\" = 'airkino_cloud' AND \"downloaders\".\"deleted_at\" IS NULL"
+          "where": "\"downloaders\".\"kind\" = 'hosted' AND \"downloaders\".\"deleted_at\" IS NULL"
         }
       },
       "foreignKeys": {},
@@ -1378,7 +1378,7 @@
       "checkConstraints": {
         "downloaders_kind_check": {
           "name": "downloaders_kind_check",
-          "value": "\"downloaders\".\"kind\" IN ('airkino_agent', 'airkino_cloud')"
+          "value": "\"downloaders\".\"kind\" IN ('agent', 'hosted')"
         },
         "downloaders_health_status_check": {
           "name": "downloaders_health_status_check",

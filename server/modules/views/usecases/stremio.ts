@@ -188,11 +188,11 @@ async function cachedStreams(
         objectKey: file.objectKey,
       }
       return {
-        name: `Airkino\n⚡ 已缓存`,
+        name: `Airtrove\n⚡ 已缓存`,
         description: `⚡ 已缓存 · ${qualityLabel(file.quality)}\n${file.fileName}`,
         url: `${links.play}/${await issueStremioTicket(ticketSecret, ticket)}`,
         behaviorHints: {
-          bingeGroup: `airkino-cached-${file.quality.resolution}`,
+          bingeGroup: `cached-${file.quality.resolution}`,
           ...(webReady(file.fileName) ? {} : { notWebReady: true }),
           filename: file.fileName,
           videoSize: file.sizeBytes,
@@ -268,10 +268,10 @@ async function liveStreams(
       const quality = qualityLabel({ resolution: analysis.resolution.id, source: analysis.source.id })
       const seeders = release.seeders === null ? '' : ` · 👤 ${release.seeders}`
       return {
-        name: `Airkino\n▶ 边下边播`,
+        name: `Airtrove\n▶ 边下边播`,
         description: `▶ 边下边播 · ${quality}${seeders}\n${release.title}`,
         url: `${links.live}/${await issueStremioTicket(ticketSecret, ticket)}`,
-        behaviorHints: { bingeGroup: `airkino-live-${analysis.resolution.id}`, notWebReady: true },
+        behaviorHints: { bingeGroup: `live-${analysis.resolution.id}`, notWebReady: true },
       }
     }),
   )
@@ -342,10 +342,10 @@ async function activeDownloadStreams(
       })
       const quality = qualityLabel({ resolution: analysis.resolution.id, source: analysis.source.id })
       return {
-        name: `Airkino\n▶ 正在下载`,
+        name: `Airtrove\n▶ 正在下载`,
         description: `▶ 正在下载 · ${quality}\n${label}`,
         url: `${links.live}/${await issueStremioTicket(ticketSecret, ticket)}`,
-        behaviorHints: { bingeGroup: `airkino-live-${analysis.resolution.id}`, notWebReady: true },
+        behaviorHints: { bingeGroup: `live-${analysis.resolution.id}`, notWebReady: true },
       }
     }),
   )

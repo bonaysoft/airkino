@@ -25,11 +25,11 @@ const oldSecret = process.env.OLD_CONNECTOR_CREDENTIALS_SECRET?.trim()
 if (!oldSecret) fail('Set OLD_CONNECTOR_CREDENTIALS_SECRET to the secret the values are sealed with now.')
 
 const statements: string[] = []
-const fromEnvironment = process.env.AIRKINO_SECRET?.trim()
+const fromEnvironment = process.env.INSTANCE_SECRET?.trim()
 const useStored = process.argv.includes('--stored-secret')
 if (Boolean(fromEnvironment) === useStored) {
   fail(
-    'Say which instance secret the Worker uses: set AIRKINO_SECRET to the value of its AIRKINO_SECRET, or pass --stored-secret when it has none and keeps its secret in D1.',
+    'Say which instance secret the Worker uses: set INSTANCE_SECRET to the value of its INSTANCE_SECRET, or pass --stored-secret when it has none and keeps its secret in D1.',
   )
 }
 let instanceSecret = fromEnvironment
@@ -70,7 +70,7 @@ if (statements.length === 0) {
   console.log('Nothing is sealed yet; there is nothing to move.')
   process.exit(0)
 }
-const directory = mkdtempSync(join(tmpdir(), 'airkino-rekey-'))
+const directory = mkdtempSync(join(tmpdir(), 'rekey-'))
 try {
   const file = join(directory, 'rekey.sql')
   writeFileSync(file, statements.join('\n'), { mode: 0o600 })
@@ -81,7 +81,7 @@ try {
 console.log(`Sealed ${resealed} values again with the secret derived from the instance secret.`)
 
 function wrangler<T>(command: string[], file?: string): T[] {
-  const args = ['exec', 'wrangler', 'd1', 'execute', 'airkino', ...location, '--json']
+  const args = ['exec', 'wrangler', 'd1', 'execute', 'DB', ...location, '--json']
   args.push(...(file ? ['--file', file] : ['--command', command[0]]))
   const output = execFileSync('pnpm', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   return (JSON.parse(output) as Array<{ results: T[] }>).flatMap((result) => result.results ?? [])

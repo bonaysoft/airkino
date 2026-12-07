@@ -131,7 +131,7 @@ export class DownloaderHub {
       if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
         return new Response('Expected WebSocket upgrade', { status: 426 })
       }
-      const downloaderId = request.headers.get('X-Airkino-Downloader-Id')?.trim()
+      const downloaderId = request.headers.get('X-Downloader-Id')?.trim()
       if (!downloaderId) {
         return new Response('Missing downloader session identity', { status: 400 })
       }
@@ -139,7 +139,7 @@ export class DownloaderHub {
       const pair = new WebSocketPair()
       const [client, server] = Object.values(pair)
       const now = new Date().toISOString()
-      const nodeId = request.headers.get('X-Airkino-Node-Id')?.trim() || null
+      const nodeId = request.headers.get('X-Node-Id')?.trim() || null
       const attachment: AgentSocketAttachment = {
         downloaderId,
         nodeId,
@@ -147,7 +147,7 @@ export class DownloaderHub {
         lastSeenAt: now,
         agentVersion: null,
       }
-      const nodeKey = request.headers.get('X-Airkino-Node-Key')?.trim()
+      const nodeKey = request.headers.get('X-Node-Key')?.trim()
       this.ctx.acceptWebSocket(server, [
         AGENT_TAG,
         ...(nodeKey ? [nodeKeyTag(nodeKey)] : []),

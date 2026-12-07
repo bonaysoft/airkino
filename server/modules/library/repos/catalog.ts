@@ -27,7 +27,7 @@ export const LIBRARIES: Record<LibraryCollection, { id: string; name: string }> 
   music: { id: '8c2e4f6a1b3d4c5e9f7a0b2c4d6e8f13', name: '音乐' },
   books: { id: '5b7d9f1a3c5e4d6f8a0b2c4e6f8a1b24', name: '图书' },
 }
-const LIBRARY_STORAGE_ID = 'airkino'
+const LIBRARY_STORAGE_ID = 'library'
 
 export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaCatalog } {
   const catalog = new MediaCatalog(db)

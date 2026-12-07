@@ -8,7 +8,7 @@ import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
 const defaults: InstanceSettings = {
-  site: { origin: 'https://first.airkino.test', source: 'setting' },
+  site: { origin: 'https://first.app.test', source: 'setting' },
   mail: { available: true, from: null },
   trakt: { clientId: null, configured: false },
   musicAutoTagging: false,
@@ -36,7 +36,7 @@ function serveSettings(initial: InstanceSettings) {
       patches.push(patch)
       if (patch.siteOrigin && !patch.siteOrigin.startsWith('https://')) {
         return HttpResponse.json(
-          { type: 'https://airkino.test/problems/invalid-instance-setting', status: 422, detail: 'Not HTTPS' },
+          { type: 'https://app.test/problems/invalid-instance-setting', status: 422, detail: 'Not HTTPS' },
           { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
         )
       }
@@ -92,8 +92,8 @@ describe('Admin › Site', () => {
   it('orders the downloaders for automatic downloads and sets the pause limit', async () => {
     serveEdition(editionSummary())
     const patches = serveSettings(defaults)
-    const hosted = { id: 'hosted-1', kind: 'airkino_cloud', description: null, enabled: true }
-    const own = { id: 'own-1', kind: 'airkino_agent', description: 'Home NAS', enabled: true }
+    const hosted = { id: 'hosted-1', kind: 'hosted', description: null, enabled: true }
+    const own = { id: 'own-1', kind: 'agent', description: 'Home NAS', enabled: true }
     const orders: unknown[] = []
     server.use(
       http.get('/api/downloader-order', () => HttpResponse.json({ items: [hosted, own] })),
@@ -140,23 +140,23 @@ describe('Admin › Site', () => {
     renderApp('/admin/site')
 
     const services = await screen.findByRole('region', { name: 'Site services' })
-    expect(within(services).getByText('https://first.airkino.test')).toBeInTheDocument()
+    expect(within(services).getByText('https://first.app.test')).toBeInTheDocument()
 
     fireEvent.click(within(services).getByRole('button', { name: 'Edit' }))
     const origin = within(services).getByLabelText('Site address')
-    expect(origin).toHaveValue('https://first.airkino.test')
+    expect(origin).toHaveValue('https://first.app.test')
     expect(within(services).getByText(/existing passkeys stop working/)).toBeInTheDocument()
-    fireEvent.change(origin, { target: { value: 'http://media.airkino.test' } })
+    fireEvent.change(origin, { target: { value: 'http://media.app.test' } })
     fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
     expect(await within(services).findByRole('alert')).toHaveTextContent('Enter an HTTPS address')
-    fireEvent.change(origin, { target: { value: 'https://media.airkino.test' } })
+    fireEvent.change(origin, { target: { value: 'https://media.app.test' } })
     fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(patches.at(-1)).toEqual({ siteOrigin: 'https://media.airkino.test' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ siteOrigin: 'https://media.app.test' }))
 
     fireEvent.click(within(services).getByRole('button', { name: 'Configure' }))
-    fireEvent.change(within(services).getByLabelText('Sender address'), { target: { value: 'no-reply@airkino.test' } })
+    fireEvent.change(within(services).getByLabelText('Sender address'), { target: { value: 'no-reply@app.test' } })
     fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(patches.at(-1)).toEqual({ mailFrom: 'no-reply@airkino.test' }))
+    await waitFor(() => expect(patches.at(-1)).toEqual({ mailFrom: 'no-reply@app.test' }))
 
     const integrations = screen.getByRole('region', { name: 'Integrations & playback' })
     fireEvent.click(within(integrations).getByRole('button', { name: 'Configure' }))
@@ -182,7 +182,7 @@ describe('Admin › Site', () => {
     serveEdition(editionSummary())
     serveSettings({
       ...defaults,
-      site: { origin: 'https://airkino.test', source: 'environment' },
+      site: { origin: 'https://app.test', source: 'environment' },
       mail: { available: false, from: null },
     })
     renderApp('/admin/site')
@@ -199,7 +199,7 @@ describe('Admin › Site', () => {
     const state = serveEdition(editionSummary({ used: full, account: ACCOUNT }))
     renderApp('/admin/site')
 
-    const community = await screen.findByRole('region', { name: 'Airkino' })
+    const community = await screen.findByRole('region', { name: 'Airtrove' })
     expect(within(community).getByText('Community')).toBeInTheDocument()
     expect(within(community).getByText(/Free to use\. The 6 items below have limits; 5 are full/u)).toBeInTheDocument()
     const storages = within(community).getByText('Storages').closest('li') as HTMLElement
@@ -227,7 +227,7 @@ describe('Admin › Site', () => {
     serveEdition(pro)
     renderApp('/admin/site')
 
-    const passport = await screen.findByRole('region', { name: 'Airkino' })
+    const passport = await screen.findByRole('region', { name: 'Airtrove' })
     expect(within(passport).getByText('PRO')).toBeInTheDocument()
     expect(within(passport).getByText('Saltbo')).toBeInTheDocument()
     expect(within(passport).getByText(/Everything unlocked/u)).toBeInTheDocument()
@@ -261,7 +261,7 @@ describe('Admin › Site', () => {
     )
     renderApp('/admin/site')
 
-    const card = await screen.findByRole('region', { name: 'Airkino' })
+    const card = await screen.findByRole('region', { name: 'Airtrove' })
     expect(within(card).getByText(/No cloud account connected/u)).toBeInTheDocument()
     expect(within(card).getByText(/free monthly allowance of hosted download/u)).toBeInTheDocument()
     fireEvent.click(within(card).getByRole('button', { name: 'Connect cloud account' }))

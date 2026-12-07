@@ -123,7 +123,7 @@ export async function authorizeZpanStorage(
   const start = await apiFetch(`/api/storages/zpan/authorize?${new URLSearchParams({ endpoint })}`, { cookie })
   expect(start.status).toBe(302)
   const transactionCookie = (start.headers.get('set-cookie') ?? '').split(';', 1)[0]
-  expect(transactionCookie).toMatch(/^airkino_zpan_authorization=/u)
+  expect(transactionCookie).toMatch(/^zpan_authorization=/u)
   const callback = await apiFetch(zpan.approve(start.headers.get('location') ?? ''), {
     cookie: `${cookie}; ${transactionCookie}`,
   })
@@ -133,6 +133,6 @@ export async function authorizeZpanStorage(
     type: string
     authorization: string
   }
-  expect(message.type).toBe('airkino:zpan-authorization')
+  expect(message.type).toBe('zpan-authorization')
   return message.authorization
 }

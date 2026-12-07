@@ -59,7 +59,7 @@ describe('useDownloadTasks with the live connection', () => {
 
     const { result } = renderHook(() => useDownloadTasks('all'), { wrapper })
     await waitFor(() => expect(result.current.data?.pages[0].items[0].status).toBe('running'))
-    const disconnect = connectLive(client, 'ws://airkino.test/api/live')
+    const disconnect = connectLive(client, 'ws://app.test/api/live')
 
     await act(async () => sockets[0].open())
     await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(2))
@@ -125,11 +125,11 @@ function task(status: DownloadSummary['status']): DownloadSummary {
     pollingRequired: !['completed', 'failed', 'canceled'].includes(status),
     downloaderId: 'zpan-1',
     downloaderName: 'ZPan',
-    downloaderKind: 'airkino_agent',
+    downloaderKind: 'agent',
     sourceType: 'magnet',
     name: 'Example',
     targetFolder: '/media',
-    category: 'airkino:movie',
+    category: 'media:movie',
     tags: [],
     status,
     downloadedBytes: 0,

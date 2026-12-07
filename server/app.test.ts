@@ -13,14 +13,14 @@ const env = {
       },
     },
   ),
-  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  PUBLIC_APP_ORIGIN: 'https://app.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   settings: { mailFrom: null, trakt: null, musicAutoTagging: false, stremioLiveStreamLimit: 2 },
 } as unknown as Env
 
 function request(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), env)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), env)
 }
 
 describe('http wiring', () => {
@@ -31,21 +31,21 @@ describe('http wiring', () => {
     '/api/docs',
   ])('serves %s without credentials or application dependencies', async (path) => {
     const publicEnv = {
-      PUBLIC_APP_ORIGIN: 'https://airkino.test',
+      PUBLIC_APP_ORIGIN: 'https://app.test',
       get DB() {
         throw new Error('Public service metadata must not initialize the database.')
       },
     } as unknown as Env
-    const response = await app.fetch(new Request(`https://airkino.test${path}`), publicEnv)
+    const response = await app.fetch(new Request(`https://app.test${path}`), publicEnv)
 
     expect(response.status).toBe(200)
-    expect(response.headers.get('link')).toContain('<https://airkino.test/api/openapi.json>; rel="service-desc"')
+    expect(response.headers.get('link')).toContain('<https://app.test/api/openapi.json>; rel="service-desc"')
     expect(response.headers.has('www-authenticate')).toBe(false)
     expect(response.headers.has('location')).toBe(false)
     if (path === '/api/docs') {
       expect(response.headers.get('content-type')).toContain('text/html')
       const html = await response.text()
-      expect(html).toContain('<title>Airkino API</title>')
+      expect(html).toContain('<title>Airtrove API</title>')
       expect(html).toContain('/api/openapi.json')
       expect(html).toContain('createApiReference')
     } else {
@@ -76,14 +76,14 @@ describe('http wiring', () => {
   it('serves the health check without authentication', async () => {
     const response = await request('/api/health')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ ok: true, name: 'airkino' })
+    expect(await response.json()).toEqual({ ok: true, name: 'airtrove' })
   })
 
   it('uses authentication rather than a protocol version header for protected routes', async () => {
-    const response = await app.fetch(new Request('https://airkino.test/api/library'), env)
+    const response = await app.fetch(new Request('https://app.test/api/library'), env)
     expect(response.status).toBe(401)
     expect(await response.json()).toMatchObject({
-      type: 'https://airkino.test/problems/authentication-required',
+      type: 'https://app.test/problems/authentication-required',
       status: 401,
     })
   })
@@ -93,7 +93,7 @@ describe('http wiring', () => {
     expect(response.status).toBe(422)
     expect(response.headers.get('content-type')).toContain('application/problem+json')
     expect(await response.json()).toMatchObject({
-      type: 'https://airkino.test/problems/validation-error',
+      type: 'https://app.test/problems/validation-error',
       status: 422,
       errors: expect.any(Array),
     })
@@ -106,7 +106,7 @@ describe('http wiring', () => {
     }
 
     for (const path of ['/api/catalog/items?q=dune', '/api/connectors']) {
-      expect((await request(path)).headers.get('www-authenticate'), path).toBe('Session realm="airkino"')
+      expect((await request(path)).headers.get('www-authenticate'), path).toBe('Session realm="api"')
     }
   })
 

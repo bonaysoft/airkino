@@ -252,7 +252,7 @@ async function toStorageConfig(
 
 function requireZpanAuthorization(credentials: StorageCredentialsInput): string {
   const authorization = credentials.authorization?.trim()
-  if (!authorization) throw new ZpanAuthorizationError('Authorize Airkino in ZPan before saving the storage.')
+  if (!authorization) throw new ZpanAuthorizationError('Authorize Airtrove in ZPan before saving the storage.')
   return authorization
 }
 

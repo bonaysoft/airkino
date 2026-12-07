@@ -68,7 +68,7 @@ func TestThumbprintFollowsRFC7638(t *testing.T) {
 func TestProofIsASignedDPoPJWTForTheHTTPFormOfTheURL(t *testing.T) {
 	key := testKey(t)
 	now := time.Unix(1_800_000_000, 0)
-	proof, err := key.Proof("get", "wss://airkino.example/api/downloaders/d/session?x=1#f", now)
+	proof, err := key.Proof("get", "wss://airtrove.example/api/downloaders/d/session?x=1#f", now)
 	if err != nil {
 		t.Fatalf("Proof: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestProofIsASignedDPoPJWTForTheHTTPFormOfTheURL(t *testing.T) {
 	if jwk := header["jwk"].(map[string]any); jwk["x"] != key.PublicJWK().X || jwk["d"] != nil {
 		t.Fatalf("header jwk = %v", jwk)
 	}
-	if claims["htm"] != "GET" || claims["htu"] != "https://airkino.example/api/downloaders/d/session" || claims["iat"] != float64(now.Unix()) {
+	if claims["htm"] != "GET" || claims["htu"] != "https://airtrove.example/api/downloaders/d/session" || claims["iat"] != float64(now.Unix()) {
 		t.Fatalf("claims = %v", claims)
 	}
 	again, _ := key.Proof("GET", "ws://localhost:8787/s", now)
@@ -147,11 +147,11 @@ func TestAttachmentsDropKeepsAnAttachmentSavedSince(t *testing.T) {
 }
 
 func TestParseJoinToken(t *testing.T) {
-	instance, code, err := ParseJoinToken(" https://airkino.example/#akj_code ")
-	if err != nil || instance != "https://airkino.example" || code != "akj_code" {
+	instance, code, err := ParseJoinToken(" https://airtrove.example/#akj_code ")
+	if err != nil || instance != "https://airtrove.example" || code != "akj_code" {
 		t.Fatalf("ParseJoinToken = %q, %q, %v", instance, code, err)
 	}
-	for _, bad := range []string{"https://airkino.example", "https://airkino.example#", "ftp://x#c", "#c"} {
+	for _, bad := range []string{"https://airtrove.example", "https://airtrove.example#", "ftp://x#c", "#c"} {
 		if _, _, err := ParseJoinToken(bad); err == nil {
 			t.Fatalf("ParseJoinToken(%q) succeeded", bad)
 		} else if strings.Contains(err.Error(), "#c") {
@@ -203,7 +203,7 @@ func TestJoinReportsTheRefusal(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"type":"https://airkino.example/problems/invalid-join-code","detail":"The join code is unknown, used or expired."}`))
+		_, _ = w.Write([]byte(`{"type":"https://airtrove.example/problems/invalid-join-code","detail":"The join code is unknown, used or expired."}`))
 	}))
 	defer srv.Close()
 	_, err := Join(context.Background(), srv.Client(), key, srv.URL, "akj_used", NodeInfo{}, time.Now())

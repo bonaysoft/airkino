@@ -26,7 +26,7 @@ function api(path: string, session: Session, init: RequestInit = {}, runEnv: Env
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), runEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), runEnv)
 }
 
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
@@ -73,7 +73,7 @@ function upstream() {
       if (url.pathname === '/oauth/device/code')
         return json({
           device_code: 'device-code-secret',
-          user_code: 'AIRKINO1',
+          user_code: 'DEVICE01',
           verification_url: 'https://trakt.tv/activate',
           expires_in: 600,
           interval: 5,
@@ -156,7 +156,7 @@ describe('imports', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('pauses a Douban sync on an AirMeta 429 and resumes the same job without repeating a match', async () => {
-    const airMeta = 'https://airmeta.airkino.test'
+    const airMeta = 'https://airmeta.app.test'
     await env.DB.prepare(`UPDATE metadata_sources SET connection = 'proxy' WHERE provider = 'tmdb'`).run()
     const films = new Map([
       ['First Film', 9301],
@@ -282,11 +282,11 @@ describe('imports', () => {
     const login = (await started.json()) as { id: string; userCode: string; verificationUrl: string; status: string }
     expect(login).toMatchObject({
       status: 'pending',
-      userCode: 'AIRKINO1',
+      userCode: 'DEVICE01',
       verificationUrl: 'https://trakt.tv/activate',
     })
 
-    expect(started.headers.get('Location')).toBe(`https://airkino.test/api/trakt-logins/${login.id}`)
+    expect(started.headers.get('Location')).toBe(`https://app.test/api/trakt-logins/${login.id}`)
     const checked = await api(`/api/trakt-logins/${login.id}`, member)
     const connected = (await checked.json()) as { status: string; connector: { id: string } }
     expect(connected).toMatchObject({
@@ -333,7 +333,7 @@ describe('imports', () => {
   })
 
   it('fails a list sync that cannot reach AirMeta and keeps the films and count it had', async () => {
-    const airMeta = 'https://airmeta.airkino.test'
+    const airMeta = 'https://airmeta.app.test'
     await env.DB.prepare(`UPDATE metadata_sources SET connection = 'proxy' WHERE provider = 'tmdb'`).run()
     const films: Record<string, number> = { harakiri: 9401, 'the-matrix': 9402 }
     let reachable = true

@@ -1,11 +1,11 @@
 Feature: Languages
-  Airkino's menus and buttons are in the interface language, English or Chinese. Titles,
+  Airtrove's menus and buttons are in the interface language, English or Chinese. Titles,
   overviews and posters are in the display language, set by each member or else by the instance.
 
   @languages/interface-follows-browser @web
   Scenario: Without a choice, the interface follows the browser's language
     Given a person who never chose an interface language
-    When they open Airkino in a Chinese browser
+    When they open Airtrove in a Chinese browser
     Then the interface is in Chinese
     And in a browser of any other language it is in English
 
@@ -21,7 +21,7 @@ Feature: Languages
   Scenario: The chosen interface language follows the member to another device
     Given a member who chose 中文 on their laptop
     When they sign in on their phone, whose browser is in English
-    Then Airkino opens in Chinese there too
+    Then Airtrove opens in Chinese there too
 
   @languages/signed-out-pages @web
   Scenario: The signed-out pages can switch language
@@ -39,7 +39,7 @@ Feature: Languages
   @languages/instance-display-language @api
   Scenario: The instance's display language is the default language of titles and overviews
     Given an administrator who sets the display language to English
-    When a member who reads Airkino in Chinese and has no display language of their own opens a title
+    When a member who reads Airtrove in Chinese and has no display language of their own opens a title
     Then its name and overview are in English
 
   @languages/member-display-language-first @unit

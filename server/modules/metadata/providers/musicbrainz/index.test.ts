@@ -96,7 +96,7 @@ describe('music provider', () => {
       }),
       expect.objectContaining({
         headers: expect.objectContaining({
-          'User-Agent': expect.stringContaining('airkino/'),
+          'User-Agent': expect.stringContaining('airtrove/'),
         }),
       }),
     )
@@ -316,14 +316,14 @@ describe('music provider', () => {
 
     await searchMusicAlbums(
       {
-        musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+        musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' },
       },
       { title: 'Kind of Blue' },
     )
 
     const urls = fetch.mock.calls.map(([input]) => new URL(input.toString()))
     expect(urls.map((url) => `${url.origin}${url.pathname}`)).toEqual([
-      'https://metadata.airkino.test/v1/musicbrainz/release-group',
+      'https://metadata.app.test/v1/musicbrainz/release-group',
     ])
   })
 
@@ -343,7 +343,7 @@ describe('music provider', () => {
     })
     vi.stubGlobal('fetch', fetch)
     const mirror = {
-      musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+      musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' },
     }
 
     const started = Date.now()
@@ -365,7 +365,7 @@ describe('music provider', () => {
     await expect(
       searchMusicAlbums(
         {
-          musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+          musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' },
         },
         { title: 'Kid A' },
       ),

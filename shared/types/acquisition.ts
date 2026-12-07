@@ -208,11 +208,11 @@ export interface SaveTarget {
   url: string
 }
 
-export const DOWNLOADER_KINDS = ['airkino_agent', 'airkino_cloud'] as const
+export const DOWNLOADER_KINDS = ['agent', 'hosted'] as const
 export type DownloaderKind = (typeof DOWNLOADER_KINDS)[number]
-export const NODE_DOWNLOADER_KINDS: readonly DownloaderKind[] = ['airkino_agent', 'airkino_cloud']
-export const ADMIN_DOWNLOADER_KINDS = ['airkino_agent'] as const satisfies readonly DownloaderKind[]
-export const HOSTED_DOWNLOADER_KIND = 'airkino_cloud' satisfies DownloaderKind
+export const NODE_DOWNLOADER_KINDS: readonly DownloaderKind[] = ['agent', 'hosted']
+export const ADMIN_DOWNLOADER_KINDS = ['agent'] as const satisfies readonly DownloaderKind[]
+export const HOSTED_DOWNLOADER_KIND = 'hosted' satisfies DownloaderKind
 export type DownloadSourceType = 'http' | 'magnet' | 'torrent_url'
 
 export const DOWNLOAD_UPLOAD_STATUSES = ['open', 'completed', 'canceled'] as const

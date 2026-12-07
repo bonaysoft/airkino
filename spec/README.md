@@ -7,7 +7,7 @@ trace back to scenarios by id.
 
 ## Positioning
 
-Airkino is a private media library in the cloud that needs no NAS: a large cloud drive is enough. It is for a self-hoster and a small circle of family and friends. It gets films, series, anime, music and books on request (a request is fulfilled automatically: a release is picked, downloaded by a pure-outbound download node or the hosted download service, and written straight into the user's cloud storage), organizes them invisibly, and serves them to every Jellyfin-compatible player and Stremio. The web app discovers, gets, browses and plays what a browser can play, with a complete player, and hands everything else to an external player.
+Airtrove is a private media library in the cloud that needs no NAS: a large cloud drive is enough. It is for a self-hoster and a small circle of family and friends. It gets films, series, anime, music and books on request (a request is fulfilled automatically: a release is picked, downloaded by a pure-outbound download node or the hosted download service, and written straight into the user's cloud storage), organizes them invisibly, and serves them to every Jellyfin-compatible player and Stremio. The web app discovers, gets, browses and plays what a browser can play, with a complete player, and hands everything else to an external player.
 
 It deliberately does not ship or enable any torrent site by default, does not host or proxy content for others, does not drive external downloaders such as qBittorrent or Transmission, does not offer self-registration, does not offer web novels (a novel published as a book is a book), and is not a player client: it does not try to play what a browser cannot.
 

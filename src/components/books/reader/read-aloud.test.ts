@@ -190,10 +190,10 @@ describe('ReadAloud', () => {
       const voice = new ReadAloud(view, speech as unknown as SpeechSynthesis, () => undefined)
       await voice.play()
       speech.say()
-      expect(registry.get('airkino-read-aloud')).toBeInstanceOf(FakeHighlight)
+      expect(registry.get('read-aloud')).toBeInstanceOf(FakeHighlight)
       expect(scrolled).toEqual([undefined])
       voice.stop()
-      expect(registry.has('airkino-read-aloud')).toBe(false)
+      expect(registry.has('read-aloud')).toBe(false)
     } finally {
       Reflect.deleteProperty(window, 'Highlight')
     }

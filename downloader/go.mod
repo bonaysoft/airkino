@@ -1,4 +1,4 @@
-module github.com/bonaysoft/airkino/downloader
+module github.com/bonaysoft/airtrove/downloader
 
 go 1.26.0
 

@@ -9,7 +9,7 @@ import { createFakeCloud, type FakeCloud, type FakeNodeFrame } from '../../scrip
 import { type NodeKey, nodeKey, nodeProof } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const ORIGIN = 'https://airkino.test'
+const ORIGIN = 'https://app.test'
 const CLOUD = (env as { CLOUD_ORIGIN?: string }).CLOUD_ORIGIN as string
 const ACCOUNT = { id: 'acc_tasks', name: 'Tasks household' }
 const LIMIT = 1
@@ -34,7 +34,7 @@ async function signIn(role: 'admin' | 'user' = 'admin') {
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Tasks', ?, ?, 0, ?, ?)`,
-    ).bind(userId, `${userId}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, `${userId}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -83,7 +83,7 @@ async function hostedInstance() {
   const listed = (await (await apiFetch('/api/downloaders', { cookie: admin.cookie })).json()) as {
     items: Array<{ id: string; kind: string; attachment?: { attachmentId: string } }>
   }
-  const hosted = listed.items.find((item) => item.kind === 'airkino_cloud')
+  const hosted = listed.items.find((item) => item.kind === 'hosted')
   expect(hosted?.attachment?.attachmentId).toBeTruthy()
   const storage = await apiFetch('/api/storages', {
     method: 'POST',
@@ -248,7 +248,7 @@ describe('hosted tasks in the cloud queue', () => {
       cookie: instance.admin.cookie,
       body: JSON.stringify({
         description: 'Own node',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,
@@ -454,7 +454,7 @@ async function ownNode(instance: Instance, description = `Own node ${crypto.rand
   const created = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: instance.admin.cookie,
-    body: JSON.stringify({ description, kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description, kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(created.status).toBe(201)
   const id = ((await created.json()) as { id: string }).id

@@ -26,7 +26,7 @@ export async function connectNode(
   apiFetch: ApiFetch,
   adminCookie: string,
   downloaderId: string,
-  origin = 'https://airkino.test',
+  origin = 'https://app.test',
 ): Promise<Response> {
   const issued = await apiFetch(`/api/downloaders/${downloaderId}/join-codes`, { method: 'POST', cookie: adminCookie })
   expect(issued.status).toBe(201)

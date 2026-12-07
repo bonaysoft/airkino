@@ -30,7 +30,7 @@ function fixture(language: MetadataLanguage) {
     mediaSourcesRepo: { findEnabled: async () => null },
     siteSettings: createMemorySiteSettings({ metadata_preferences: metadataPreferences({ language }) }),
     userSettings: createMemoryUserSettings(),
-    metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
+    metadataCloud: { baseUrl: () => 'https://tmdb.app.test', providers: async () => ['tmdb'] },
     mediaProvider: {
       summary,
       imdbId: vi.fn(async () => 'tt7160372'),

@@ -123,7 +123,7 @@ describe('liked songs', () => {
     const first = await like(deps, neteaseSong, true)
     const second = await like(deps, neteaseSong, true)
 
-    expect(first).toMatchObject({ kind: 'favorites', provider: 'airkino', trackCount: 1 })
+    expect(first).toMatchObject({ kind: 'favorites', provider: 'library', trackCount: 1 })
     expect(second?.tracks).toHaveLength(1)
     expect(second?.tracks[0]).toMatchObject({
       mediaKey: 'netease:track:42',
@@ -199,7 +199,7 @@ describe('the member’s playlists', () => {
 
     expect(items.map((item) => [item.kind, item.provider, item.title])).toEqual(
       expect.arrayContaining([
-        ['favorites', 'airkino', 'Favorite Songs'],
+        ['favorites', 'library', 'Favorite Songs'],
         ['playlist', 'netease', 'Road trip'],
       ]),
     )

@@ -9,8 +9,8 @@ The instance sent a hosted task straight to its node, which started at once, and
 
 ## Decision
 
-1. **The instance routes each download to one of its downloaders; the cloud decides when a hosted task starts.** A download names its downloader or goes to the first online one in the order the administrator sets. A hosted task waits until the cloud starts it, and the instance keeps no count of hosted capacity. [rule: airkino/routing-is-the-instances]
-2. **A hosted node runs a task only by claiming it from the instance**, which answers with the task or a refusal and records the claiming node on the download. The download's stream reads, pause and cancel go to that node, so one hosted downloader can use several nodes. [rule: airkino/downloads-stay-on-their-claiming-node]
+1. **The instance routes each download to one of its downloaders; the cloud decides when a hosted task starts.** A download names its downloader or goes to the first online one in the order the administrator sets. A hosted task waits until the cloud starts it, and the instance keeps no count of hosted capacity. [rule: app/routing-is-the-instances]
+2. **A hosted node runs a task only by claiming it from the instance**, which answers with the task or a refusal and records the claiming node on the download. The download's stream reads, pause and cancel go to that node, so one hosted downloader can use several nodes. [rule: app/downloads-stay-on-their-claiming-node]
 
 ## Consequences
 

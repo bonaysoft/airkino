@@ -18,8 +18,8 @@ import (
 	"github.com/anacrolix/torrent/storage"
 	"golang.org/x/time/rate"
 
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
-	"github.com/bonaysoft/airkino/downloader/internal/sessions"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/sessions"
 )
 
 // [spec: downloads/hosted/node-runs-only-given-tasks]

@@ -1,4 +1,4 @@
-# Airkino — agent guide
+# Airtrove — agent guide
 
 Media discovery SPA that saves remote resources into downloaders. Hono API on
 Cloudflare Workers (serving the React SPA as static assets) + D1.
@@ -14,7 +14,7 @@ schema are touched), `gateways/` and `providers/` (the only place `fetch` is cal
 `http/` (Hono routes and zod validation, mounted from `http/routes.ts`).
 
 Each module names the modules it uses in `USES` (`.dependency-cruiser.cjs`, which
-bstack-lint runs as `airkino/module-boundaries`). A module calls down: it imports a module it uses through that module's
+bstack-lint runs as `app/module-boundaries`). A module calls down: it imports a module it uses through that module's
 `index.ts`, which exports only what code outside the module imports, while files inside a
 module, its tests included, import each other directly. It
 tells a module it does not use by publishing up: `deps.events.publish` sends an event its
@@ -76,11 +76,11 @@ lightweight frontend rules), and `src/lib/api/` mirrors the server's routes. Pat
 Every request spends a self-hosted owner's Workers and D1 usage, and every read of AirMeta
 spends a service the instance shares with every other. So a page renders from one to
 three API calls composed on the server, and a list never requests details per item.
-Airkino keeps a copy in D1 only of what members hold in their library, scraped when added;
+Airtrove keeps a copy in D1 only of what members hold in their library, scraped when added;
 its background refreshers keep failures with a retry time, run one at a time under a D1
 lease, are capped per run, and stop while `metadataCooldownUntil` holds. Public metadata
 (charts, discographies, artist profiles, covers of items nobody holds, id matching) comes
-from one composed AirMeta endpoint per need; Airkino keeps no copy of it, and public data
+from one composed AirMeta endpoint per need; Airtrove keeps no copy of it, and public data
 AirMeta does not compose yet calls for a new AirMeta endpoint, not a table here. A 429
 from AirMeta becomes `MetadataBusyError` (503 `metadata-busy`), never a retry. The reasons
 are in [ADR 0020](docs/adr/0020-views-read-what-the-instance-keeps.md) and
@@ -88,7 +88,7 @@ are in [ADR 0020](docs/adr/0020-views-read-what-the-instance-keeps.md) and
 
 ## Outside sources
 
-Airkino reads no outside metadata service (metadata, artwork, charts, schedules) that
+Airtrove reads no outside metadata service (metadata, artwork, charts, schedules) that
 is not listed on Admin › Metadata › Sources, because the administrator must see every
 outside service their instance uses. A proxy connection reads an upstream through AirMeta without an instance key.
 A direct connection reads the upstream itself, using the instance key when required.
@@ -100,7 +100,7 @@ Sources that need no credentials stay on while available unless they change what
 Bangumi starts off. Douban Book starts on when available. Both have switches.
 Image URLs in metadata answers, such as TMDB images,
 Cover Art Archive artwork and Open Library covers, need no separate declaration. Declare
-services Airkino’s server fetches itself, such as the Douban cover proxy.
+services Airtrove’s server fetches itself, such as the Douban cover proxy.
 Before code reads a new one:
 
 1. Add its provider id to `MetadataProviderId` and map it in `METADATA_PROVIDER_SOURCES`

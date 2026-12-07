@@ -1,35 +1,35 @@
-# Airkino Downloader (`airkino-downloader`)
+# Airtrove Downloader (`downloader`)
 
-Pure-outbound self-hosted download & direct-upload worker for [Airkino](https://github.com/bonaysoft/airkino).
+Pure-outbound self-hosted download & direct-upload worker for [Airtrove](https://github.com/bonaysoft/airtrove).
 
 ## Highlights
 
 - **Zero inbound ports**: connects outbound over WSS (`GET /api/downloaders/{downloaderId}/session`), authenticated by a DPoP proof from the node key on every connect, with `ping`/`pong` keepalive and exponential backoff reconnect — works behind home NAS/NAT without port forwarding.
-- **Zero storage credentials**: receives task-scoped short-lived upload tokens and presigned URLs from Airkino, never stores S3 or cloud-drive secrets.
+- **Zero storage credentials**: receives task-scoped short-lived upload tokens and presigned URLs from Airtrove, never stores S3 or cloud-drive secrets.
 - **Built-in download engines**: Magnet and Torrent URL downloads run on an embedded BitTorrent engine ([anacrolix/torrent](https://github.com/anacrolix/torrent), including BEP 19 web seeds), and HTTP direct links on a resumable HTTP engine. Both report metadata (`infoHash`, `totalBytes`) and throttled progress, and clean up on `task.cancel` / `task.abort`. No external `aria2c` or other daemon is needed.
-- **Streaming while downloading**: when a player waits at a position of a torrent file, Airkino sends `stream.want`; the agent raises the priority of the pieces from there on and uploads each verified piece to Airkino's stream buffer as it completes.
-- **Optional seeding**: by default a torrent stops and its files are removed as soon as it is archived. Set `AIRKINO_SEED_RATIO` and/or `AIRKINO_SEED_TIME` to keep seeding until either limit is reached.
-- **Airkino decides the layout**: when a download finishes, the agent reports every file it fetched to `manifestUrl`. Airkino keeps the media files, chooses each one's storage path, and answers with an upload session per file; the agent sends each file's bytes to its session ([ADR 0005](../docs/adr/0005-airkino-decides-storage-layout.md)).
+- **Streaming while downloading**: when a player waits at a position of a torrent file, Airtrove sends `stream.want`; the agent raises the priority of the pieces from there on and uploads each verified piece to Airtrove's stream buffer as it completes.
+- **Optional seeding**: by default a torrent stops and its files are removed as soon as it is archived. Set `SEED_RATIO` and/or `SEED_TIME` to keep seeding until either limit is reached.
+- **Airtrove decides the layout**: when a download finishes, the agent reports every file it fetched to `manifestUrl`. Airtrove keeps the media files, chooses each one's storage path, and answers with an upload session per file; the agent sends each file's bytes to its session ([ADR 0005](../docs/adr/0005-the-instance-decides-storage-layout.md)).
 - **Concurrent multipart direct uploader**: streams slices via `io.SectionReader` with retry, `part-grants` renewal, instant-upload skip, and both per-part presigned PUT (S3/ZPan) and single-URL `Content-Range` PUT (Google Drive/OneDrive).
 
 ## Quick Start
 
-A node has its own Ed25519 key, created on first start in `STATE_DIR`, and joins an Airkino instance with a one-time join code ([ADR 0007](../docs/adr/0007-download-nodes-dial-out-with-their-own-key.md)). Airkino stores the node's public key, never a secret it issued.
+A node has its own Ed25519 key, created on first start in `STATE_DIR`, and joins an Airtrove instance with a one-time join code ([ADR 0007](../docs/adr/0007-download-nodes-dial-out-with-their-own-key.md)). Airtrove stores the node's public key, never a secret it issued.
 
-1. In Airkino, go to **System > Downloaders**, click **Add downloader**, and give it a name. Saving it shows the downloader's **join token**, `<instance-url>#<join-code>`, which works once within 24 hours. **New join code** on the downloader issues another and makes unused ones stop working.
-2. Start the node with the join token in `AIRKINO_JOIN`, using [docker-compose.yml](./docker-compose.yml):
+1. In Airtrove, go to **System > Downloaders**, click **Add downloader**, and give it a name. Saving it shows the downloader's **join token**, `<instance-url>#<join-code>`, which works once within 24 hours. **New join code** on the downloader issues another and makes unused ones stop working.
+2. Start the node with the join token in `JOIN_TOKENS`, using [docker-compose.yml](./docker-compose.yml):
 
 ```bash
-AIRKINO_JOIN='https://<your-airkino-host>#akj_...' docker compose up -d
+JOIN_TOKENS='https://<your-instance-host>#akj_...' docker compose up -d
 ```
 
 A node that is already running joins without a restart:
 
 ```bash
-docker exec airkino-downloader airkino-downloader join https://<your-airkino-host> akj_...
+docker exec downloader downloader join https://<your-instance-host> akj_...
 ```
 
-One node can join several instances, one downloader on each: run the join again with another instance's token, or list several tokens in `AIRKINO_JOIN`. The node keeps one session per attachment, each reconnecting on its own, and picks up an attachment that `airkino-downloader join` saved while it runs. Each attachment has its own working directory under `DOWNLOAD_DIR`, so two instances never share a task or a file, and each task uploads only to the storage of the instance that assigned it.
+One node can join several instances, one downloader on each: run the join again with another instance's token, or list several tokens in `JOIN_TOKENS`. The node keeps one session per attachment, each reconnecting on its own, and picks up an attachment that `downloader join` saved while it runs. Each attachment has its own working directory under `DOWNLOAD_DIR`, so two instances never share a task or a file, and each task uploads only to the storage of the instance that assigned it.
 
 The node keeps its key and attachments in `STATE_DIR`, so that directory must persist. A node that loses it has to join again with a new code. Joining a downloader again, from this node or another, replaces the key bound to it and closes the old key's session.
 
@@ -49,12 +49,12 @@ An instance can pause any node's task: the node stops the transfer and keeps wha
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `AIRKINO_JOIN` | No | — | Join tokens, separated by commas. Each is joined once; a token whose instance this node already joined is skipped. |
+| `JOIN_TOKENS` | No | — | Join tokens, separated by commas. Each is joined once; a token whose instance this node already joined is skipped. |
 | `CLOUD_URL`, `NODE_TOKEN` | No | — | The endpoint of a hosted-download service and this node's token for it; set both or neither. See [Hosted download](#hosted-download). |
 | `STATE_DIR` | No | `/data/state` | Holds the node key (`node.key`, PKCS#8 PEM) and `attachments.json`. |
 | `DOWNLOAD_DIR` | No | `/data/downloads` | Temporary working directory for active downloads, one subdirectory per attachment (cleaned after upload or cancel). |
-| `AIRKINO_SEED_RATIO` | No | `0` (no ratio limit) | Keep seeding an archived torrent until it has uploaded this many times its size, e.g. `1.5`. Flag: `-seed-ratio`. |
-| `AIRKINO_SEED_TIME` | No | `0` (no time limit) | Keep seeding an archived torrent for this long, e.g. `30m` or `24h`. Flag: `-seed-time`. |
+| `SEED_RATIO` | No | `0` (no ratio limit) | Keep seeding an archived torrent until it has uploaded this many times its size, e.g. `1.5`. Flag: `-seed-ratio`. |
+| `SEED_TIME` | No | `0` (no time limit) | Keep seeding an archived torrent for this long, e.g. `30m` or `24h`. Flag: `-seed-time`. |
 | `UPLOAD_CONCURRENCY` | No | `4` | Concurrent multipart upload workers. |
 | `PART_SIZE_BYTES` | No | `8388608` (8 MiB) | Preferred part size requested when creating upload sessions. |
 | `PROGRESS_INTERVAL` | No | `2s` | Minimum interval between `task.progress` updates. |
@@ -70,5 +70,5 @@ When neither seeding limit is set, the agent does not seed. When one is set, see
 ```bash
 cd downloader
 go test ./...
-docker build -t airkino-agent:local .
+docker build -t downloader:local .
 ```

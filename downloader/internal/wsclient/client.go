@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
 	"github.com/coder/websocket"
 )
 

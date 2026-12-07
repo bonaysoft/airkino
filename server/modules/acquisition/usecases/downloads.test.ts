@@ -307,9 +307,9 @@ describe('unified download management', () => {
         ResourceConflictError,
       )
     }
-    const hosted = pauseFixture({ ...download(), status: 'submitted' }, 'airkino_cloud')
+    const hosted = pauseFixture({ ...download(), status: 'submitted' }, 'hosted')
     await expect(suspendDownload(hosted.deps, 'user-1', 'download-1')).rejects.toBeInstanceOf(ResourceConflictError)
-    expect(pausable({ ...download(), downloaderNodeId: 'node-a' }, 'airkino_cloud')).toBe(true)
+    expect(pausable({ ...download(), downloaderNodeId: 'node-a' }, 'hosted')).toBe(true)
     const gone = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
     gone.deps.downloadersRepo.getEnabled = async () => null
     await expect(resumeDownload(gone.deps, testEnv(SECRET), 'user-1', 'download-1')).rejects.toThrow(
@@ -342,7 +342,7 @@ describe('unified download management', () => {
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
-function pauseFixture(initial: DownloadRecord, kind: 'airkino_agent' | 'airkino_cloud' = 'airkino_agent') {
+function pauseFixture(initial: DownloadRecord, kind: 'agent' | 'hosted' = 'agent') {
   let row: DownloadRecord = { ...initial, storageId: 'storage-1' }
   const downloader = { id: 'downloader-1', kind, nodes: [] }
   const pauseTask = vi.fn(async () => ({ delivered: true }))
@@ -377,14 +377,14 @@ function agentDeps() {
   const downloader = {
     id: 'downloader-1',
     description: 'Agent',
-    kind: 'airkino_agent' as const,
+    kind: 'agent' as const,
     config: { endpoint: '', credentials: {}, options: {} },
   }
   return {
     downloadersRepo: { get: async () => downloader, getEnabled: async () => downloader },
     storagesRepo: { getEnabled: async () => ({ id: 'storage-1' }), getDefault: async () => ({ id: 'storage-1' }) },
     indexersRepo: { listEnabled: async () => [] },
-    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'] } },
+    downloaderGateways: { agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'] } },
     downloaderHub: { assignTask: async () => ({ delivered: true, queued: false }) },
   }
 }
@@ -410,7 +410,7 @@ function submissionFixture() {
         return record
       },
     },
-    downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
+    downloaderGateways: { agent: { supportedSourceTypes: ['magnet'] } },
     downloaderHub: {
       assignTask: async (_downloaderId: string, task: { downloadId: string }) => {
         dispatched.push(task.downloadId)
@@ -498,13 +498,13 @@ function torrent(): IndexerSearchItem {
 
 function testEnv(secret: string): Env {
   return {
-    PUBLIC_APP_ORIGIN: 'https://airkino.test',
+    PUBLIC_APP_ORIGIN: 'https://app.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     downloadResourceRefSecret: secret,
   } as Env
 }
 
-describe('airkino_agent download dispatch and cancellation', () => {
+describe('agent download dispatch and cancellation', () => {
   it('resolves target storage, dispatches task.assign over DownloaderHub, and cancels via hub', async () => {
     const secret = '0123456789abcdef0123456789abcdef'
     const { resourceRef } = await issueTorrentResourceRef(secret, 'user-1', 'tmdb:movie:550', torrent())
@@ -517,7 +517,7 @@ describe('airkino_agent download dispatch and cancellation', () => {
     const agentDownloader = {
       id: 'downloader-agent',
       description: 'Agent',
-      kind: 'airkino_agent' as const,
+      kind: 'agent' as const,
       config: { endpoint: '', credentials: {}, options: {} },
       enabled: true,
       healthStatus: 'online' as const,
@@ -551,7 +551,7 @@ describe('airkino_agent download dispatch and cancellation', () => {
       },
       indexersRepo: { listEnabled: async () => [] },
       downloaderGateways: {
-        airkino_agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], supportsIdempotentSubmission: true },
+        agent: { supportedSourceTypes: ['magnet', 'torrent_url', 'http'], supportsIdempotentSubmission: true },
       },
       downloaderHub: { assignTask, cancelTask, releaseStream },
       streamBuffer: { deleteDownload },

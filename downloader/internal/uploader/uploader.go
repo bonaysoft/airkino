@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
 )
 
 const (
@@ -130,7 +130,7 @@ func (u *Uploader) SubmitManifest(ctx context.Context, manifestURL, token string
 		return nil, fmt.Errorf("decode manifest: %w", err)
 	}
 	if len(manifest.Files) == 0 {
-		return nil, errors.New("airkino archives none of the downloaded files")
+		return nil, errors.New("the instance archives none of the downloaded files")
 	}
 	return manifest.Files, nil
 }

@@ -183,7 +183,7 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
   const name = zhTitle(payload)
   switch (event) {
     case 'test':
-      return { title: 'Airkino 测试通知', text: '这条渠道可以正常收到 Airkino 的通知。' }
+      return { title: 'Airtrove 测试通知', text: '这条渠道可以正常收到 Airtrove 的通知。' }
     case 'request-pending':
       return { title: '有新请求', text: `${payload.requester ?? '有人'}请求了${name}，等你审批。` }
     case 'request-approved':
@@ -275,14 +275,14 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
   const name = enTitle(payload)
   switch (event) {
     case 'test':
-      return { title: 'Airkino test notification', text: 'This channel receives notifications from Airkino.' }
+      return { title: 'Airtrove test notification', text: 'This channel receives notifications from Airtrove.' }
     case 'request-pending':
       return {
         title: 'New request',
         text: `${payload.requester ?? 'Someone'} requested ${name}. It needs your approval.`,
       }
     case 'request-approved':
-      return { title: 'Request approved', text: `Your request for ${name} was approved; Airkino is getting it now.` }
+      return { title: 'Request approved', text: `Your request for ${name} was approved; Airtrove is getting it now.` }
     case 'request-completed':
       return { title: 'Request ready', text: `${name} is in the library and ready to watch.` }
     case 'request-rejected':
@@ -333,7 +333,7 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
     case 'connector-expired':
       return {
         title: 'Reconnect your account',
-        text: `${payload.title ?? 'A connected account'} no longer lets Airkino in. Connect it again to keep syncing.`,
+        text: `${payload.title ?? 'A connected account'} no longer lets Airtrove in. Connect it again to keep syncing.`,
       }
     case 'metadata-refresh-finished':
       return { title: 'Metadata refresh finished', text: 'Every work in the library has had its metadata read again.' }

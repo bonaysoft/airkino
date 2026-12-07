@@ -217,7 +217,7 @@ describe('a playlist', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play all' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/watch/tv/95396/1/2'))
     expect(router.state.location.search).toBe('?queue=pl-1')
-    const queue = JSON.parse(sessionStorage.getItem('airkino.play-queue') ?? '{}') as { items: Array<{ path: string }> }
+    const queue = JSON.parse(sessionStorage.getItem('play-queue') ?? '{}') as { items: Array<{ path: string }> }
     expect(queue.items.map((item) => item.path)).toEqual(['/watch/tv/95396/1/2', '/watch/movie/27205'])
   })
 
@@ -226,7 +226,7 @@ describe('a playlist', () => {
     const { router } = renderApp('/playlists/pl-1', { role: 'user' })
     fireEvent.click(await screen.findByRole('button', { name: 'Shuffle' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/watch/movie/27205'))
-    const queue = JSON.parse(sessionStorage.getItem('airkino.play-queue') ?? '{}') as { items: Array<{ path: string }> }
+    const queue = JSON.parse(sessionStorage.getItem('play-queue') ?? '{}') as { items: Array<{ path: string }> }
     expect(queue.items.map((item) => item.path)).toEqual([
       '/watch/movie/27205',
       '/watch/tv/95396/1/2',

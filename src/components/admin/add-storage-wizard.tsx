@@ -501,7 +501,7 @@ export function AddStorageWizard({
                         clearFieldError('bucket')
                         updateForm({ bucket: event.target.value })
                       }}
-                      placeholder="airkino-media"
+                      placeholder="airtrove-media"
                     />
                   </WizardField>
                 </div>
@@ -531,7 +531,7 @@ export function AddStorageWizard({
                           clearFieldError('bucket')
                           updateForm({ bucket: event.target.value })
                         }}
-                        placeholder={form.presetId === 's3_cos' ? 'airkino-1250000000' : 'airkino-media'}
+                        placeholder={form.presetId === 's3_cos' ? 'airtrove-1250000000' : 'airtrove-media'}
                       />
                     </WizardField>
                   </div>
@@ -592,7 +592,7 @@ export function AddStorageWizard({
                         clearFieldError('bucket')
                         updateForm({ bucket: event.target.value })
                       }}
-                      placeholder="airkino-media"
+                      placeholder="airtrove-media"
                     />
                   </WizardField>
                 </div>
@@ -935,11 +935,11 @@ export function AddStorageWizard({
                   </span>
                   <div className="grid gap-2.5 sm:grid-cols-3">
                     <LocationOptionCard
-                      selected={form.locationMode === 'airkino'}
+                      selected={form.locationMode === 'app-folder'}
                       badge={t('storageWizardRecommended')}
-                      title="/Airkino"
-                      description={t('storageWizardLocationAirkinoDesc')}
-                      onClick={() => updateForm({ locationMode: 'airkino' })}
+                      title="/Airtrove"
+                      description={t('storageWizardLocationAppFolderDesc')}
+                      onClick={() => updateForm({ locationMode: 'app-folder' })}
                     />
                     <LocationOptionCard
                       selected={form.locationMode === 'root'}

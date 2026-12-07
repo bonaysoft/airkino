@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/sessions"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/node"
+	"github.com/bonaysoft/airtrove/downloader/internal/sessions"
 )
 
 func env(values map[string]string) func(string) string {
@@ -30,7 +30,7 @@ func TestParseSeedPolicyDefaultsToNoSeeding(t *testing.T) {
 }
 
 func TestParseSeedPolicyReadsEnvAndFlagsOverrideIt(t *testing.T) {
-	vars := env(map[string]string{"AIRKINO_SEED_RATIO": "1.5", "AIRKINO_SEED_TIME": "2h"})
+	vars := env(map[string]string{"SEED_RATIO": "1.5", "SEED_TIME": "2h"})
 	policy, err := parseSeedPolicy(nil, vars)
 	if err != nil || policy != (engine.SeedPolicy{Ratio: 1.5, Time: 2 * time.Hour}) {
 		t.Fatalf("from env: %+v err=%v", policy, err)
@@ -46,8 +46,8 @@ func TestParseSeedPolicyRejectsInvalidValues(t *testing.T) {
 		args []string
 		vars map[string]string
 	}{
-		{nil, map[string]string{"AIRKINO_SEED_RATIO": "lots"}},
-		{nil, map[string]string{"AIRKINO_SEED_TIME": "forever"}},
+		{nil, map[string]string{"SEED_RATIO": "lots"}},
+		{nil, map[string]string{"SEED_TIME": "forever"}},
 		{[]string{"-seed-ratio=-1"}, nil},
 		{[]string{"-unknown"}, nil},
 	} {

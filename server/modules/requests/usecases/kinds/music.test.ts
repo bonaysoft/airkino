@@ -182,7 +182,7 @@ describe('music kind', () => {
       mediaKey: 'netease:track:1',
       objectKey: 'Music/Radiohead/OK Computer (1997)/07 偏执的安卓.flac',
       fileName: '07 偏执的安卓.flac',
-      category: 'airkino:music',
+      category: 'media:music',
     })
     expect((await locate(deps, song))?.items.at(-1)).toMatchObject({
       key: { externalId: `${GROUP}/1/2` },

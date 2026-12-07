@@ -189,7 +189,7 @@ export async function updateInstanceSettings(
     if (!origin) {
       throw new InvalidInstanceSettingError(
         'siteOrigin',
-        'The site origin must be an HTTPS origin, such as https://airkino.example, with no path.',
+        'The site origin must be an HTTPS origin, such as https://airtrove.example, with no path.',
       )
     }
     writes.push(['site_origin', origin])
@@ -200,7 +200,7 @@ export async function updateInstanceSettings(
     else if (!EMAIL_ADDRESS.test(from)) {
       throw new InvalidInstanceSettingError(
         'mailFrom',
-        'The sender must be an email address, such as no-reply@airkino.example.',
+        'The sender must be an email address, such as no-reply@airtrove.example.',
       )
     } else writes.push(['mail_from', from])
   }

@@ -9,14 +9,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const AIRMETA = 'https://metadata-busy.airkino.test'
+const AIRMETA = 'https://metadata-busy.app.test'
 
 afterEach(() => vi.unstubAllGlobals())
 
 function request(path: string, cookie: string, init?: RequestInit) {
   const headers = new Headers(init?.headers)
   headers.set('Cookie', cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), {
     ...env,
     AIRMETA_ORIGIN: AIRMETA,
     AIRMETA_LISTING_CACHE: 'off',
@@ -30,7 +30,7 @@ async function signInMember(role: 'admin' | 'user' = 'user'): Promise<string> {
     env.DB.prepare(
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
-       VALUES ('busy-member', 'Member', 'member@airkino.test', ?, 0, ?, ?)`,
+       VALUES ('busy-member', 'Member', 'member@app.test', ?, 0, ?, ?)`,
     ).bind(role, now, now),
     sessionInsert(env.DB, 'busy-member', token),
   ])
@@ -50,7 +50,7 @@ describe('a busy metadata service', () => {
 
     const response = await request('/api/catalog/books/openlibrary%3Awork%3AOL45804W', cookie)
     expect(response.status).toBe(502)
-    expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/upstream-unavailable' })
+    expect(await response.json()).toMatchObject({ type: 'https://app.test/problems/upstream-unavailable' })
     expect(await env.DB.prepare("SELECT 1 FROM site_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
   })
 
@@ -124,7 +124,7 @@ describe('a busy metadata service', () => {
     const response = await request('/api/metadata/samples/airmeta', cookie)
     expect(response.status).toBe(503)
     expect(response.headers.get('Retry-After')).toBe('35')
-    expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
+    expect(await response.json()).toMatchObject({ type: 'https://app.test/problems/metadata-busy' })
     const deps = { siteSettings: createSiteSettings(createSiteSettingsRepo(createDb(env)), plainSealer) }
     expect(await metadataCooldownUntil(deps, Date.now())).toBeGreaterThan(Date.now())
   })
@@ -153,7 +153,7 @@ describe('a busy metadata service', () => {
     expect(response.headers.get('Retry-After')).toBe('900')
     expect(response.headers.get('Content-Type')).toBe('application/problem+json')
     expect(await response.json()).toMatchObject({
-      type: 'https://airkino.test/problems/metadata-busy',
+      type: 'https://app.test/problems/metadata-busy',
       status: 503,
       detail: 'Metadata is busy right now; try again shortly.',
       retryAfter: 900,

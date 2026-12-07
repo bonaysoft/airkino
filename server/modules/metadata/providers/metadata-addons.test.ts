@@ -6,7 +6,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const omdb = (apiKey: string) => ({ baseUrl: 'https://www.omdbapi.com', apiKey })
 const fanart = (apiKey: string) => ({ baseUrl: 'https://webservice.fanart.tv/v3', apiKey })
-const AIRMETA = 'https://airmeta.airkino.test/v1'
+const AIRMETA = 'https://airmeta.app.test/v1'
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => handler(input.toString(), init))
@@ -208,7 +208,7 @@ describe('Bangumi', () => {
     expect(String(fetch.mock.calls[1][0])).toBe('https://api.bgm.tv/v0/subjects/400602')
     expect(init?.method).toBe('POST')
     expect(JSON.parse(String(init?.body))).toEqual({ keyword: '葬送のフリーレン', filter: { type: [2] } })
-    expect((init?.headers as Record<string, string>)['User-Agent']).toMatch(/^airkino\//)
+    expect((init?.headers as Record<string, string>)['User-Agent']).toMatch(/^airtrove\//)
   })
 
   it('answers null when nothing matches, and fails for a subject without a name', async () => {

@@ -215,7 +215,7 @@ function download(id: string, status: 'running' | 'completed' | 'failed', downlo
     resourceKey: `release:${id}`,
     downloaderId: 'zpan-1',
     downloaderName: 'ZPan',
-    downloaderKind: 'airkino_agent',
+    downloaderKind: 'agent',
     managementSupported: true,
     monitoringSupported: true,
     submissionRecoverySupported: true,
@@ -257,7 +257,7 @@ describe('isNavigationItemActive', () => {
 
 describe('the user menu', () => {
   it('switches the appearance, the same choice as Settings › Account [spec: appearance/follows-device-until-chosen]', async () => {
-    window.localStorage.removeItem('airkino.theme')
+    window.localStorage.removeItem('theme')
     renderApp('/books/saved', { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: 'Books' })
 
@@ -268,7 +268,7 @@ describe('the user menu', () => {
     fireEvent.click(appearance)
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Light' }))
     expect(document.documentElement.dataset.theme).toBe('light')
-    expect(window.localStorage.getItem('airkino.theme')).toBe('light')
+    expect(window.localStorage.getItem('theme')).toBe('light')
   })
 })
 

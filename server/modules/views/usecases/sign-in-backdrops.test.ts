@@ -27,7 +27,7 @@ function depsWith(trending: () => Promise<MediaSearchItem[]>, logos: Record<numb
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async () => null },
-    metadataCloud: { baseUrl: () => 'https://cloud.airkino.test/tmdb/3', providers: async () => ['tmdb'] },
+    metadataCloud: { baseUrl: () => 'https://cloud.app.test/tmdb/3', providers: async () => ['tmdb'] },
     mediaProvider: {
       trending: async (source: { language: string }) => {
         calls.push({ trending: source.language })

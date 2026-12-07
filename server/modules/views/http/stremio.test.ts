@@ -36,7 +36,7 @@ describe('the Stremio live stream route', () => {
       episode: null,
     })
     const response = await app.request(`/token/live/${ticket}`, {}, {
-      PUBLIC_APP_ORIGIN: 'https://airkino.test',
+      PUBLIC_APP_ORIGIN: 'https://app.test',
       downloadResourceRefSecret: secret,
       connectorCredentialsSecret: secret,
       settings: { stremioLiveStreamLimit: 2 },
@@ -45,7 +45,7 @@ describe('the Stremio live stream route', () => {
     expect(response.headers.get('Retry-After')).toBe('10')
     expect(response.headers.get('Content-Type')).toContain('application/problem+json')
     expect(await response.json()).toMatchObject({
-      type: 'https://airkino.test/problems/stream-queued',
+      type: 'https://app.test/problems/stream-queued',
       title: 'The stream waits for a downloader',
       status: 503,
       retryAfterSeconds: 10,

@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 const cloudEnv = {
-  AIRMETA_ORIGIN: 'https://metadata.airkino.test',
+  AIRMETA_ORIGIN: 'https://metadata.app.test',
   connectorCredentialsSecret: 'api-test-connector-credentials-secret-0123456789',
 }
 
@@ -24,7 +24,7 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/merge-patch+json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), {
     ...env,
     downloadResourceRefSecret: env.downloadResourceRefSecret || 'api-test-download-resource-ref-secret',
     ...cloudEnv,
@@ -39,7 +39,7 @@ async function signIn(role: 'admin' | 'user'): Promise<string> {
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(id, role, `${id}@airkino.test`, role, now, now),
+    ).bind(id, role, `${id}@app.test`, role, now, now),
     sessionInsert(env.DB, id, token),
   ])
   return await sessionCookie(token)
@@ -395,7 +395,7 @@ describe('Admin › Metadata › Subtitles', () => {
       body: JSON.stringify({
         retryInterval: 'weekly',
         retryDays: 90,
-        translation: { enabled: true, baseUrl: 'https://llm.airkino.test/v1', apiKey: 'sk-test-9876' },
+        translation: { enabled: true, baseUrl: 'https://llm.app.test/v1', apiKey: 'sk-test-9876' },
       }),
     })
     expect(saved.status).toBe(200)
@@ -403,7 +403,7 @@ describe('Admin › Metadata › Subtitles', () => {
     expect(body).toMatchObject({
       retryInterval: 'weekly',
       retryDays: 90,
-      translation: { enabled: true, baseUrl: 'https://llm.airkino.test/v1', keyHint: '9876' },
+      translation: { enabled: true, baseUrl: 'https://llm.app.test/v1', keyHint: '9876' },
     })
     expect(JSON.stringify(body)).not.toContain('sk-test')
     const stored = await env.DB.prepare(

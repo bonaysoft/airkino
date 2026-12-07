@@ -82,7 +82,7 @@ import { catalogOperations } from './catalog-contract'
 import { catalogPathParameter, catalogQueryParameters, catalogSchemas } from './catalog-openapi'
 
 const resourceInfo = {
-  title: 'Airkino Private Media Library',
+  title: 'Airtrove Private Media Library',
   description:
     'A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the downloaders an administrator shares with every user. Local roles and resource ownership restrict every operation.',
 }
@@ -279,7 +279,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
           operationId: 'getLocalDownloadContent',
           summary: 'Read a file using a temporary local download capability',
           description:
-            'Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies. Do not send Airkino credentials to any other origin. Magnet sources have no file content.',
+            'Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies. Do not send Airtrove credentials to any other origin. Magnet sources have no file content.',
           tags: ['downloads'],
           security: [],
           parameters: [...parameters, pathParameter('downloadId', { type: 'string', minLength: 1 })],
@@ -394,8 +394,8 @@ export function openapiDocument(config: { resourceUrl: string }) {
         accountSession: {
           type: 'apiKey',
           in: 'cookie',
-          name: '__Secure-airkino.session_token',
-          description: 'Account session established by signing in to Airkino.',
+          name: '__Secure-app.session_token',
+          description: 'Account session established by signing in to Airtrove.',
         },
         nodeDpop: {
           type: 'apiKey',
@@ -469,9 +469,9 @@ export function openapiDocument(config: { resourceUrl: string }) {
         },
         Challenge: {
           description:
-            'The challenge of the scheme the operation requires: `Session` for an account session, which signing in to Airkino sets as a cookie; `Bearer` for an upload, agent, or app token; `DPoP` for a download node.',
+            'The challenge of the scheme the operation requires: `Session` for an account session, which signing in to Airtrove sets as a cookie; `Bearer` for an upload, agent, or app token; `DPoP` for a download node.',
           schema: { type: 'string', minLength: 1 },
-          example: 'Session realm="airkino"',
+          example: 'Session realm="api"',
         },
         WwwAuthenticate: {
           description: 'DPoP challenge naming the proof algorithm a download node must sign with.',
@@ -871,7 +871,7 @@ const sessionOperations: SessionOperation[] = [
     'get',
     '/metadata/subtitles/preferences',
     'getSubtitlePreferences',
-    'Read which subtitles Airkino looks for',
+    'Read which subtitles Airtrove looks for',
     'configuration',
     'admin',
   ],
@@ -879,7 +879,7 @@ const sessionOperations: SessionOperation[] = [
     'patch',
     '/metadata/subtitles/preferences',
     'updateSubtitlePreferences',
-    'Change which subtitles Airkino looks for, and machine translation',
+    'Change which subtitles Airtrove looks for, and machine translation',
     'configuration',
     'admin',
   ],
@@ -975,11 +975,11 @@ function sessionApiPaths() {
         headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
       }
     }
-    if (policy === 'admin') operation['x-airkino-local-role'] = 'admin'
+    if (policy === 'admin') operation['x-local-role'] = 'admin'
     if (operationId === 'listAlbums') {
       operation.description =
         'At least one of q, artist, title, genre, or year is required. Returns albums, independently of their release editions.'
-      operation['x-airkino-query-constraint'] = { atLeastOne: ['q', 'artist', 'title', 'genre', 'year'] }
+      operation['x-query-constraint'] = { atLeastOne: ['q', 'artist', 'title', 'genre', 'year'] }
     }
     if (operationId === 'listBooks')
       operation.description = 'Provide exactly one of q, subject or author. Returns book works, not ISBN editions.'
@@ -1500,7 +1500,7 @@ function doubanCoverPath() {
   return {
     get: {
       operationId: 'getDoubanBookCover',
-      summary: 'Read a Douban Book cover, which Douban serves only to its own pages, through Airkino',
+      summary: 'Read a Douban Book cover, which Douban serves only to its own pages, through Airtrove',
       tags: ['catalog'],
       security: sessionSecurity,
       parameters: [
@@ -1874,7 +1874,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       required: ['ok', 'name'],
-      properties: { ok: { type: 'boolean', const: true }, name: { type: 'string', const: 'airkino' } },
+      properties: { ok: { type: 'boolean', const: true }, name: { type: 'string', const: 'airtrove' } },
     },
     ...catalogSchemas(),
     OpenApiDocument: {
@@ -3406,7 +3406,7 @@ function schemas() {
         episodeNumber: { type: ['integer', 'null'] },
         posterUrl: { type: ['string', 'null'], format: 'uri' },
         machineTranslated: { type: 'boolean' },
-        nextSearchAt: { ...nullableDateTime, description: 'Null once Airkino stopped looking.' },
+        nextSearchAt: { ...nullableDateTime, description: 'Null once Airtrove stopped looking.' },
       },
     },
     SubtitleMissingPage: {
@@ -4400,8 +4400,8 @@ function schemas() {
         description: nullableString,
         kind: {
           type: 'string',
-          enum: ['airkino_agent', 'airkino_cloud'],
-          description: '`airkino_cloud` is the hosted downloader, which only the license sync creates and removes.',
+          enum: ['agent', 'hosted'],
+          description: '`hosted` is the hosted downloader, which only the license sync creates and removes.',
         },
         supportedSourceTypes: { type: 'array', items: { type: 'string', enum: ['http', 'magnet', 'torrent_url'] } },
         endpoint: { type: 'string' },
@@ -4746,7 +4746,7 @@ function schemas() {
         description: { type: 'string' },
         kind: {
           type: 'string',
-          enum: ['airkino_agent'],
+          enum: ['agent'],
         },
         endpoint: { type: 'string' },
         credentials: stringMap,
@@ -4762,7 +4762,7 @@ function schemas() {
         description: { type: ['string', 'null'] },
         kind: {
           type: 'string',
-          enum: ['airkino_agent'],
+          enum: ['agent'],
         },
         endpoint: { type: 'string' },
         credentials: stringMapPatch,
@@ -4784,8 +4784,7 @@ function schemas() {
         storageId: {
           type: 'string',
           format: 'uuid',
-          description:
-            'Optional target storage ID. Required or resolved from default storage for airkino_agent downloaders.',
+          description: 'Optional target storage ID. Required or resolved from default storage for agent downloaders.',
         },
         requestId: {
           type: 'string',
@@ -4797,7 +4796,7 @@ function schemas() {
     },
     LocalDownload: {
       description:
-        'Temporary local handoff. expiresAt limits Airkino metadata and file access; it does not expire the underlying magnet URI.',
+        'Temporary local handoff. expiresAt limits Airtrove metadata and file access; it does not expire the underlying magnet URI.',
       oneOf: [
         {
           type: 'object',
@@ -4877,7 +4876,7 @@ function schemas() {
         downloaderName: { type: 'string' },
         downloaderKind: {
           type: ['string', 'null'],
-          enum: ['airkino_agent', 'airkino_cloud', null],
+          enum: ['agent', 'hosted', null],
         },
         storageId: { type: ['string', 'null'], format: 'uuid' },
         infoHash: nullableString,
@@ -4887,7 +4886,7 @@ function schemas() {
         },
         monitoringSupported: {
           type: 'boolean',
-          description: 'Whether Airkino can read progress and completion from this remote client.',
+          description: 'Whether Airtrove can read progress and completion from this remote client.',
         },
         submissionRecoverySupported: {
           type: 'boolean',
@@ -5000,7 +4999,7 @@ function schemas() {
       type: 'object',
       additionalProperties: false,
       description:
-        'A film or episode file an Airkino downloader archived to a storage, located by its TMDB and IMDb ids.',
+        'A film or episode file an Airtrove downloader archived to a storage, located by its TMDB and IMDb ids.',
       required: [
         'id',
         'tmdbId',
@@ -5373,7 +5372,7 @@ function schemas() {
         event: { type: 'string', enum: [...NOTIFICATION_EVENTS] },
         title: { type: 'string' },
         text: { type: 'string' },
-        link: { type: ['string', 'null'], description: 'The Airkino page the message is about, as a path.' },
+        link: { type: ['string', 'null'], description: 'The Airtrove page the message is about, as a path.' },
         read: { type: 'boolean' },
         createdAt: { type: 'string', format: 'date-time' },
       },
@@ -6452,7 +6451,7 @@ function schemas() {
       additionalProperties: false,
       required: ['files'],
       description:
-        'Every file the agent downloaded. Airkino decides which of them are archived and where each one goes in the storage.',
+        'Every file the agent downloaded. Airtrove decides which of them are archived and where each one goes in the storage.',
       properties: {
         files: {
           type: 'array',
@@ -6488,7 +6487,7 @@ function schemas() {
         files: {
           type: 'array',
           description:
-            'The files Airkino archives, each with the upload session opened at its storage path. The download completes once all of them are uploaded.',
+            'The files Airtrove archives, each with the upload session opened at its storage path. The download completes once all of them are uploaded.',
           items: {
             type: 'object',
             required: ['sourcePath', 'upload'],
@@ -6682,14 +6681,14 @@ function requestFulfilmentPaths() {
         'listRequestReleases',
         'List the releases found for a request, judged by the rules (administrators)',
         {
-          'x-airkino-local-role': 'admin',
+          'x-local-role': 'admin',
           responses: { '200': success('#/components/schemas/RequestReleaseCollection'), ...errors },
         },
       ),
     },
     '/requests/{requestId}/fulfilment': {
       put: operation('replaceRequestFulfilment', 'Fulfil a request with a release an administrator picked', {
-        'x-airkino-local-role': 'admin',
+        'x-local-role': 'admin',
         ...json('#/components/schemas/RequestFulfilmentInput'),
         responses: { '200': success('#/components/schemas/Request'), ...errors },
       }),
@@ -6711,7 +6710,7 @@ function mediaFilePath() {
         "The stored object stays in its storage. A work none of whose files is left leaves the web app's libraries and Jellyfin clients, and stays on members' lists as a work the library does not hold. A removed file is not filed again by the library's backfill.",
       tags: ['media-files'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, pathParameter('fileId', libraryFileId)],
       responses: { '204': { description: 'The file left the library', headers: headers() }, ...errors },
     },
@@ -6732,7 +6731,7 @@ function mediaFileCollectionPath() {
       summary: 'Query the media index by TMDB or IMDb id, with season and episode for a series (administrators)',
       tags: ['media-files'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [
         ...parameters,
         integerQuery('tmdbId', 'TMDB id of the film or series. Requires mediaType.'),
@@ -7185,7 +7184,7 @@ function memberMetadataPreferencesPath() {
 }
 
 function notificationPaths() {
-  const admin = { tags: ['configuration'], security: sessionSecurity, 'x-airkino-local-role': 'admin' }
+  const admin = { tags: ['configuration'], security: sessionSecurity, 'x-local-role': 'admin' }
   const own = { tags: ['configuration'], security: sessionSecurity }
   const channelId = pathParameter('channelId', { type: 'string' })
   const testId = pathParameter('testId', { type: 'string', format: 'uuid' })
@@ -7472,7 +7471,7 @@ function storageScanCollectionPath() {
       summary: 'List storage scans, newest first (administrators)',
       tags: ['storage-scans'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [
         ...parameters,
         { $ref: '#/components/parameters/Page' },
@@ -7485,7 +7484,7 @@ function storageScanCollectionPath() {
       summary: 'Scan a storage folder and add the videos found there to the Jellyfin libraries (administrators)',
       tags: ['storage-scans'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       requestBody: {
         required: true,
@@ -7506,7 +7505,7 @@ function storageScanItemPath() {
       summary: 'Get a storage scan and its progress (administrators)',
       tags: ['storage-scans'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, pathParameter('scanId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageScan'), ...errors },
     },
@@ -7534,7 +7533,7 @@ function livePath() {
 }
 
 function downloadTaskPaths() {
-  const admin = { tags: ['downloads'], security: sessionSecurity, 'x-airkino-local-role': 'admin' }
+  const admin = { tags: ['downloads'], security: sessionSecurity, 'x-local-role': 'admin' }
   return {
     '/node-tasks': {
       get: {
@@ -7583,7 +7582,7 @@ function downloadTaskPaths() {
 }
 
 function storageScanFilePaths() {
-  const admin = { tags: ['storage-scans'], security: sessionSecurity, 'x-airkino-local-role': 'admin' }
+  const admin = { tags: ['storage-scans'], security: sessionSecurity, 'x-local-role': 'admin' }
   const fileId = pathParameter('fileId', { type: 'string', format: 'uuid' })
   return {
     '/storage-scan-files': {
@@ -7667,7 +7666,7 @@ function storageCollectionPath() {
       summary: 'Create a storage',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       requestBody: {
         required: true,
@@ -7704,7 +7703,7 @@ function storageItemPath() {
       summary: 'Update a storage with merge-patch and If-Match',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [
         ...parameters,
         pathParameter('storageId', { type: 'string', format: 'uuid' }),
@@ -7727,7 +7726,7 @@ function storageItemPath() {
       summary: 'Soft-delete a storage',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: {
         '204': { description: 'Storage deleted', headers: headers() },
@@ -7745,7 +7744,7 @@ function storageHealthPath() {
       summary: 'Probe a storage connection',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, pathParameter('storageId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/StorageHealth'), ...errors },
     },
@@ -7754,7 +7753,7 @@ function storageHealthPath() {
 
 const zpanAuthorizationPage = {
   description:
-    'A page that posts `{ type: "airkino:zpan-authorization", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes',
+    'A page that posts `{ type: "zpan-authorization", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes',
   headers: headers(),
   content: { 'text/html': { schema: { type: 'string' } } },
 }
@@ -7763,12 +7762,12 @@ function zpanAuthorizePath() {
   return {
     get: {
       operationId: 'getZpanAuthorization',
-      summary: 'Start authorizing Airkino in a ZPan',
+      summary: 'Start authorizing Airtrove in a ZPan',
       description:
-        'Opened in a popup by the storage form. Registers Airkino with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).',
+        'Opened in a popup by the storage form. Registers Airtrove with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, queryParameter('endpoint', { type: 'string', format: 'uri' }, true)],
       responses: {
         '200': {
@@ -7793,11 +7792,11 @@ function zpanCallbackPath() {
   return {
     get: {
       operationId: 'getZpanAuthorizationCallback',
-      summary: 'Finish authorizing Airkino in a ZPan',
+      summary: 'Finish authorizing Airtrove in a ZPan',
       description: 'The OAuth redirect URI. Redeems the code and hands the sealed authorization to the storage form.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [
         ...parameters,
         queryParameter('code', { type: 'string' }),
@@ -7870,7 +7869,7 @@ function downloaderJoinCodesPath() {
       description: 'The code is valid once, for 24 hours. Issuing a new code makes the unused ones stop working.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
         '201': {
@@ -7892,7 +7891,7 @@ function downloaderJoinCodePath() {
       description: 'The code itself is shown only once, when it is issued.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [
         ...parameters,
         pathParameter('downloaderId', { type: 'string', format: 'uuid' }),
@@ -7910,7 +7909,7 @@ function downloaderNodePath() {
       summary: 'Read the node joined to a downloader with this key',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [
         ...parameters,
         pathParameter('downloaderId', { type: 'string', format: 'uuid' }),
@@ -7930,7 +7929,7 @@ function instanceSettingsPath() {
         'The site origin and where it comes from, the mail sender, the Trakt app (its secret is never returned), music tagging and the Stremio stream limit.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       responses: { '200': success('#/components/schemas/InstanceSettings'), ...errors },
     },
@@ -7941,7 +7940,7 @@ function instanceSettingsPath() {
         'A JSON merge patch: a field left out is kept, null clears it. Passkeys are bound to the site origin’s host name, so changing the host leaves existing passkeys unusable.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       requestBody: {
         required: true,
@@ -7966,7 +7965,7 @@ function downloaderOrderPath() {
       description: 'Admin › Instance shows it beside the instance settings; acquisition keeps it (ADR 0025).',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       responses: { '200': success('#/components/schemas/DownloaderOrder'), ...errors },
     },
@@ -7975,7 +7974,7 @@ function downloaderOrderPath() {
       summary: 'Change the order automatic downloads try the downloaders in',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       requestBody: {
         required: true,
@@ -7998,7 +7997,7 @@ function licensePath() {
       description: 'The registration and license as of the last sync. The cloud is not called.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       responses: { '200': success('#/components/schemas/License'), ...errors },
     },
@@ -8014,7 +8013,7 @@ function licenseSyncsPath() {
         'Registers the instance key when needed, syncs the license, and provisions or ends the hosted downloader to match it. Returns the sync with the license it brought, which is then also at `/license`.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       responses: {
         '201': {
@@ -8038,7 +8037,7 @@ function licenseClaimsPath() {
         'Registers the instance key when needed and starts a claim in the cloud (ADR 0011). The administrator approves the returned code in the cloud; the next sync shows the account. An instance that already belongs to an account is synced and refused with `instance-claimed`.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       responses: {
         '201': {
@@ -8061,7 +8060,7 @@ function licenseSyncPath() {
       summary: 'Read one sync of this instance’s license',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, pathParameter('syncId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/LicenseSync'), ...errors },
     },
@@ -8075,7 +8074,7 @@ function licenseClaimPath() {
       summary: 'Read a claim of this instance while its code is unexpired',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters: [...parameters, pathParameter('claimId', { type: 'string', format: 'uuid' })],
       responses: { '200': success('#/components/schemas/LicenseClaim'), ...errors },
     },
@@ -8091,7 +8090,7 @@ function editionPath() {
         'Community or Pro, the usage against each Community limit, the cloud account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
       tags: ['configuration'],
       security: sessionSecurity,
-      'x-airkino-local-role': 'admin',
+      'x-local-role': 'admin',
       parameters,
       responses: { '200': success('#/components/schemas/Edition'), ...errors },
     },
@@ -8151,9 +8150,9 @@ function downloadManifestPath() {
   return {
     put: {
       operationId: 'replaceDownloadManifest',
-      summary: 'Report the files of a download and open an upload session for each one Airkino archives',
+      summary: 'Report the files of a download and open an upload session for each one Airtrove archives',
       description:
-        'Airkino keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.',
+        'Airtrove keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.',
       tags: ['downloads'],
       security: [{ uploadBearer: [] }],
       parameters: [...parameters, pathParameter('downloadId', { type: 'string', format: 'uuid' })],

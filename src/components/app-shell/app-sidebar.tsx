@@ -13,7 +13,7 @@ export function AppSidebar() {
       <div className="px-2.5 pt-1 pb-[22px]">
         <AppBrand />
       </div>
-      <div className="airkino-y-scroll -mr-3 min-h-0 flex-1 overflow-y-auto pr-1">
+      <div className="y-scroller -mr-3 min-h-0 flex-1 overflow-y-auto pr-1">
         <AppNavigationMenu />
       </div>
       <div className="pt-2">
@@ -49,7 +49,7 @@ export function AppBrand({ onNavigate }: { onNavigate?: () => void }) {
       onClick={onNavigate}
     >
       <BrandMark />
-      Airkino
+      Airtrove
     </Link>
   )
 }

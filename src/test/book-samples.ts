@@ -18,7 +18,7 @@ export function sampleEpub(): Uint8Array {
     [
       'OEBPS/content.opf',
       `<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">airkino-e2e</dc:identifier><dc:title>Reader Sample</dc:title><dc:language>en</dc:language></metadata>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">e2e</dc:identifier><dc:title>Reader Sample</dc:title><dc:language>en</dc:language></metadata>
 <manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml" properties="scripted"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/><item id="three" href="three.xhtml" media-type="application/xhtml+xml"/><item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/><item id="evil" href="evil.js" media-type="text/javascript"/></manifest>
 <spine><itemref idref="one"/><itemref idref="two"/><itemref idref="three"/><itemref idref="notes" linear="no"/></spine></package>`,
     ],

@@ -206,7 +206,7 @@ describe('OpenSubtitles', () => {
       ['101', 'zh-Hans', true, true, false],
       ['102', 'en', false, false, true],
     ])
-    expect(fetch.mock.calls[0][1]?.headers).toMatchObject({ 'Api-Key': 'key', 'User-Agent': 'Airkino v1.0' })
+    expect(fetch.mock.calls[0][1]?.headers).toMatchObject({ 'Api-Key': 'key', 'User-Agent': 'Airtrove v1.0' })
     const file = await opensubtitles.download(credentials, found[0])
     await opensubtitles.download(credentials, found[1])
     expect(file.fileName).toBe('Dune.srt')

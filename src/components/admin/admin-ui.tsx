@@ -35,10 +35,7 @@ export interface AdminTab {
 
 function AdminTabs({ label, tabs }: { label: string; tabs: AdminTab[] }) {
   return (
-    <nav
-      aria-label={label}
-      className="airkino-x-scroll flex h-full min-w-0 items-stretch gap-1 overflow-x-auto sm:ml-4"
-    >
+    <nav aria-label={label} className="x-scroller flex h-full min-w-0 items-stretch gap-1 overflow-x-auto sm:ml-4">
       {tabs.map((tab) => (
         <Link
           key={tab.to}

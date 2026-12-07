@@ -38,7 +38,7 @@ function api(path: string, session: Session, init: RequestInit = {}, runEnv: typ
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body) headers.set('content-type', 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), runEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), runEnv)
 }
 
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
@@ -76,7 +76,7 @@ async function configureDownloads(admin: Session) {
   expect(storage.status).toBe(201)
   const downloader = await api('/api/downloaders', admin, {
     method: 'POST',
-    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(downloader.status).toBe(201)
   return { downloaderId: ((await downloader.json()) as { id: string }).id }
@@ -329,7 +329,7 @@ describe('requests API', () => {
          VALUES (?, ?, 'artist', ?, 'request', 'new', 'Radiohead', ?, ?)`,
       ).bind(subscriptionId, alice.userId, artist, now, now),
       env.DB.prepare(
-        `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('unfollow-node', 'airkino_agent', 'https://node.test', ?, ?, ?)`,
+        `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('unfollow-node', 'agent', 'https://node.test', ?, ?, ?)`,
       ).bind(await encryptConnectorPayload(env.connectorCredentialsSecret, {}), now, now),
       insert('pending', 1, 'pending'),
       insert('searching', 2, 'approved'),
@@ -497,7 +497,7 @@ describe('requests API', () => {
     expect(inProgress).toMatchObject({ status: 'approved', download: { id: download.id, status: 'submitted' } })
 
     const uploaded = await app.fetch(
-      new Request(`https://airkino.test/api/downloads/${download.id}/manifest`, {
+      new Request(`https://app.test/api/downloads/${download.id}/manifest`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${uploadToken}`, 'content-type': 'application/json' },
         body: JSON.stringify({ files: [{ path: 'Film 9001.mkv', sizeBytes: 1_000 }], partSizeBytes: 1_000 }),
@@ -527,7 +527,7 @@ describe('requests API', () => {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
-        config: { topic: 'alice-airkino' },
+        config: { topic: 'alice-alerts' },
         language: 'en',
         events: ['request-completed'],
       }),
@@ -564,7 +564,7 @@ describe('requests API', () => {
       MEDIA_DOWNLOAD_DISPATCH: { send: async (message: { type: string }) => void held.push(message) },
     } as unknown as typeof testEnv
     const uploaded = await app.fetch(
-      new Request(`https://airkino.test/api/downloads/${download.id}/manifest`, {
+      new Request(`https://app.test/api/downloads/${download.id}/manifest`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${uploadToken}`, 'content-type': 'application/json' },
         body: JSON.stringify({ files: [{ path: 'Film 9002.mkv', sizeBytes: 1_000 }], partSizeBytes: 1_000 }),
@@ -610,7 +610,7 @@ describe('requests API', () => {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
-        config: { topic: 'alice-airkino' },
+        config: { topic: 'alice-alerts' },
         language: 'en',
         events: ['download-failed'],
       }),

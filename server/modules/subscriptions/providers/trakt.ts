@@ -33,7 +33,7 @@ export function createTraktGateway(config: TraktAppConfig, fetcher: typeof fetch
       'Content-Type': 'application/json',
       'trakt-api-version': '2',
       'trakt-api-key': config.clientId,
-      'User-Agent': 'Airkino',
+      'User-Agent': 'Airtrove',
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     }
   }

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Airkino Private Media Library",
+    "title": "Airtrove Private Media Library",
     "description": "A private media library and download desk for discovering movies, series, anime, music, and books, finding releases, and sending them to the downloaders an administrator shares with every user. Local roles and resource ownership restrict every operation.",
     "version": "2.0.0",
     "license": {
@@ -11,7 +11,7 @@
   },
   "servers": [
     {
-      "url": "https://airkino.example.test/api"
+      "url": "https://app.example.test/api"
     }
   ],
   "tags": [
@@ -154,7 +154,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: The background tasks are defined in code."
       }
     },
@@ -243,7 +243,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/background-tasks/{taskId}/runs/{runId}": {
@@ -337,7 +337,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/": {
@@ -3362,7 +3362,7 @@
           }
         },
         "description": "At least one of q, artist, title, genre, or year is required. Returns albums, independently of their release editions.",
-        "x-airkino-query-constraint": {
+        "x-query-constraint": {
           "atLeastOne": [
             "q",
             "artist",
@@ -8075,7 +8075,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: Configured by an administrator."
       },
       "post": {
@@ -8153,7 +8153,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -8251,7 +8251,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       },
       "patch": {
         "operationId": "updateIndexer",
@@ -8337,7 +8337,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -8426,7 +8426,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/indexers/{id}/health": {
@@ -8511,7 +8511,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/indexer-activity": {
@@ -8587,7 +8587,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: One entry per indexer an administrator configured."
       }
     },
@@ -8664,7 +8664,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: The music platforms are defined in code."
       }
     },
@@ -8741,7 +8741,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: Configured by an administrator."
       }
     },
@@ -8830,7 +8830,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       },
       "patch": {
         "operationId": "updateMusicSource",
@@ -8916,7 +8916,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -9005,7 +9005,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/music-sources/{id}/health": {
@@ -9090,7 +9090,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/music-source-sign-ins": {
@@ -9169,7 +9169,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -9264,7 +9264,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/music-source-sign-ins/{id}/challenge-response": {
@@ -9370,7 +9370,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -9463,7 +9463,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/fulfilment-rules": {
@@ -9539,7 +9539,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       },
       "put": {
         "operationId": "replaceFulfilmentRules",
@@ -9613,7 +9613,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -9712,7 +9712,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/request-policies/{userId}": {
@@ -9800,7 +9800,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -12283,7 +12283,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: Created by an administrator, and within the edition limit."
       }
     },
@@ -12372,7 +12372,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       },
       "patch": {
         "operationId": "updateMember",
@@ -12458,7 +12458,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -12547,7 +12547,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/media-sources": {
@@ -12623,7 +12623,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: Configured by an administrator."
       },
       "post": {
@@ -12701,7 +12701,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -12799,7 +12799,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       },
       "patch": {
         "operationId": "updateMediaSource",
@@ -12885,7 +12885,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -12974,7 +12974,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/media-sources/{id}/health": {
@@ -13059,7 +13059,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/metadata/addons": {
@@ -13135,7 +13135,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: The metadata add-ons are defined in code."
       }
     },
@@ -13224,7 +13224,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -13319,7 +13319,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/metadata/preferences": {
@@ -13395,7 +13395,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       },
       "patch": {
         "operationId": "updateMetadataPreferences",
@@ -13469,7 +13469,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -13558,13 +13558,13 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/metadata/subtitles/preferences": {
       "get": {
         "operationId": "getSubtitlePreferences",
-        "summary": "Read which subtitles Airkino looks for",
+        "summary": "Read which subtitles Airtrove looks for",
         "tags": [
           "configuration"
         ],
@@ -13634,11 +13634,11 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       },
       "patch": {
         "operationId": "updateSubtitlePreferences",
-        "summary": "Change which subtitles Airkino looks for, and machine translation",
+        "summary": "Change which subtitles Airtrove looks for, and machine translation",
         "tags": [
           "configuration"
         ],
@@ -13708,7 +13708,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -13794,7 +13794,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "description": "Bounded collection, returned whole: The subtitle sources are defined in code."
       }
     },
@@ -13886,7 +13886,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -13972,7 +13972,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/metadata/subtitles/missing": {
@@ -14069,7 +14069,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/metadata/subtitles/searches": {
@@ -14148,7 +14148,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/downloaders": {
@@ -14301,7 +14301,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -14484,7 +14484,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -14573,7 +14573,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/downloaders/{id}/health": {
@@ -14658,7 +14658,7 @@
             "$ref": "#/components/responses/ServiceUnavailable"
           }
         },
-        "x-airkino-local-role": "admin"
+        "x-local-role": "admin"
       }
     },
     "/search": {
@@ -14902,7 +14902,7 @@
     "/book-covers/douban": {
       "get": {
         "operationId": "getDoubanBookCover",
-        "summary": "Read a Douban Book cover, which Douban serves only to its own pages, through Airkino",
+        "summary": "Read a Douban Book cover, which Douban serves only to its own pages, through Airtrove",
         "tags": [
           "catalog"
         ],
@@ -15631,7 +15631,7 @@
       "get": {
         "operationId": "getLocalDownloadContent",
         "summary": "Read a file using a temporary local download capability",
-        "description": "Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies. Do not send Airkino credentials to any other origin. Magnet sources have no file content.",
+        "description": "Use the exact href returned by createDownload when downloaderId is omitted. Possession of the unexpired encrypted ID authorizes this file read without cookies. Do not send Airtrove credentials to any other origin. Magnet sources have no file content.",
         "tags": [
           "downloads"
         ],
@@ -16314,7 +16314,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -16448,7 +16448,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -19089,7 +19089,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "listNotificationChannels",
         "summary": "List the notification channels (administrators)",
         "parameters": [
@@ -19164,7 +19164,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "createNotificationChannel",
         "summary": "Add a notification channel; it starts with the administrator events on (administrators)",
         "parameters": [
@@ -19253,7 +19253,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "getNotificationChannel",
         "summary": "Read a notification channel (administrators)",
         "parameters": [
@@ -19338,7 +19338,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "updateNotificationChannel",
         "summary": "Change a notification channel with merge-patch (administrators)",
         "parameters": [
@@ -19433,7 +19433,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "deleteNotificationChannel",
         "summary": "Remove a notification channel (administrators)",
         "parameters": [
@@ -19513,7 +19513,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "createNotificationChannelTest",
         "summary": "Send a test notification through a channel (administrators)",
         "parameters": [
@@ -19600,7 +19600,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "getNotificationChannelTest",
         "summary": "Read the outcome of a test sent through a channel (administrators)",
         "parameters": [
@@ -19693,7 +19693,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "getNotificationWebhookSecret",
         "summary": "Show a webhook channel's signing secret (administrators)",
         "parameters": [
@@ -19777,7 +19777,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "getNotificationRoutes",
         "summary": "Read which events go to which channels (administrators)",
         "parameters": [
@@ -19853,7 +19853,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "replaceNotificationRoute",
         "summary": "Turn one event on or off for a channel or for the requester (administrators)",
         "parameters": [
@@ -21552,7 +21552,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -21632,7 +21632,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -21721,7 +21721,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -21902,7 +21902,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "listUnidentifiedFiles",
         "summary": "List the video files scans could not identify, oldest found first (administrators)",
         "parameters": [
@@ -22008,7 +22008,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "listScanFileCandidates",
         "summary": "The system's guesses for an unidentified file, from a TMDB search for its name (administrators)",
         "parameters": [
@@ -22094,7 +22094,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "replaceStorageScanFileMatch",
         "summary": "Match an unidentified file to a TMDB title, adding it to the library (administrators)",
         "parameters": [
@@ -22189,7 +22189,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "replaceStorageScanFileSkip",
         "summary": "Skip an unidentified file; later scans do not offer it again (administrators)",
         "parameters": [
@@ -22274,7 +22274,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "getStorageUsage",
         "summary": "How full each storage is by kind of content, and the library totals (administrators)",
         "parameters": [
@@ -22350,7 +22350,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "listNodeTasks",
         "summary": "List every user’s downloads, newest first, with group counts (administrators)",
         "parameters": [
@@ -22466,7 +22466,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "operationId": "getNodeTask",
         "summary": "Get any user’s download with its torrent’s pieces and files and its storage (administrators)",
         "parameters": [
@@ -23284,7 +23284,7 @@
             }
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "responses": {
           "200": {
             "description": "Successful response",
@@ -23370,7 +23370,7 @@
             }
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "requestBody": {
           "required": true,
           "content": {
@@ -23602,7 +23602,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -23805,7 +23805,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -23930,7 +23930,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24014,7 +24014,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24090,8 +24090,8 @@
     "/storages/zpan/authorize": {
       "get": {
         "operationId": "getZpanAuthorization",
-        "summary": "Start authorizing Airkino in a ZPan",
-        "description": "Opened in a popup by the storage form. Registers Airkino with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).",
+        "summary": "Start authorizing Airtrove in a ZPan",
+        "description": "Opened in a popup by the storage form. Registers Airtrove with the ZPan as an OAuth client, then redirects to its consent page, where the user picks one workspace (authorization code flow with PKCE).",
         "tags": [
           "configuration"
         ],
@@ -24100,7 +24100,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24120,7 +24120,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A page that posts `{ type: \"airkino:zpan-authorization\", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes; only when the authorization could not start",
+            "description": "A page that posts `{ type: \"zpan-authorization\", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes; only when the authorization could not start",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -24199,7 +24199,7 @@
     "/storages/zpan/callback": {
       "get": {
         "operationId": "getZpanAuthorizationCallback",
-        "summary": "Finish authorizing Airkino in a ZPan",
+        "summary": "Finish authorizing Airtrove in a ZPan",
         "description": "The OAuth redirect URI. Redeems the code and hands the sealed authorization to the storage form.",
         "tags": [
           "configuration"
@@ -24209,7 +24209,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24252,7 +24252,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A page that posts `{ type: \"airkino:zpan-authorization\", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes",
+            "description": "A page that posts `{ type: \"zpan-authorization\", endpoint, authorization }`, or `{ type, error }` when the authorization failed, to the window that opened it, on this site’s origin only, and closes",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -24318,7 +24318,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24407,7 +24407,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24501,7 +24501,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24719,7 +24719,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24796,7 +24796,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24890,7 +24890,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -24976,7 +24976,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -25085,7 +25085,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -25171,7 +25171,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -25248,7 +25248,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -25323,7 +25323,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -25455,7 +25455,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -25529,7 +25529,7 @@
             "accountSession": []
           }
         ],
-        "x-airkino-local-role": "admin",
+        "x-local-role": "admin",
         "parameters": [
           {
             "$ref": "#/components/parameters/Traceparent"
@@ -25728,8 +25728,8 @@
     "/downloads/{downloadId}/manifest": {
       "put": {
         "operationId": "replaceDownloadManifest",
-        "summary": "Report the files of a download and open an upload session for each one Airkino archives",
-        "description": "Airkino keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.",
+        "summary": "Report the files of a download and open an upload session for each one Airtrove archives",
+        "description": "Airtrove keeps the media files, lays each out at its storage path and opens its upload session. Reporting the same files again returns the sessions already open.",
         "tags": [
           "downloads"
         ],
@@ -27252,8 +27252,8 @@
       "accountSession": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "__Secure-airkino.session_token",
-        "description": "Account session established by signing in to Airkino."
+        "name": "__Secure-app.session_token",
+        "description": "Account session established by signing in to Airtrove."
       },
       "nodeDpop": {
         "type": "apiKey",
@@ -27380,12 +27380,12 @@
         "example": "no-transform"
       },
       "Challenge": {
-        "description": "The challenge of the scheme the operation requires: `Session` for an account session, which signing in to Airkino sets as a cookie; `Bearer` for an upload, agent, or app token; `DPoP` for a download node.",
+        "description": "The challenge of the scheme the operation requires: `Session` for an account session, which signing in to Airtrove sets as a cookie; `Bearer` for an upload, agent, or app token; `DPoP` for a download node.",
         "schema": {
           "type": "string",
           "minLength": 1
         },
-        "example": "Session realm=\"airkino\""
+        "example": "Session realm=\"api\""
       },
       "WwwAuthenticate": {
         "description": "DPoP challenge naming the proof algorithm a download node must sign with.",
@@ -28922,7 +28922,7 @@
           },
           "name": {
             "type": "string",
-            "const": "airkino"
+            "const": "airtrove"
           }
         }
       },
@@ -36308,7 +36308,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Null once Airkino stopped looking."
+            "description": "Null once Airtrove stopped looking."
           }
         }
       },
@@ -39592,10 +39592,10 @@
           "kind": {
             "type": "string",
             "enum": [
-              "airkino_agent",
-              "airkino_cloud"
+              "agent",
+              "hosted"
             ],
-            "description": "`airkino_cloud` is the hosted downloader, which only the license sync creates and removes."
+            "description": "`hosted` is the hosted downloader, which only the license sync creates and removes."
           },
           "supportedSourceTypes": {
             "type": "array",
@@ -40474,7 +40474,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "airkino_agent"
+              "agent"
             ]
           },
           "endpoint": {
@@ -40511,7 +40511,7 @@
           "kind": {
             "type": "string",
             "enum": [
-              "airkino_agent"
+              "agent"
             ]
           },
           "endpoint": {
@@ -40566,7 +40566,7 @@
           "storageId": {
             "type": "string",
             "format": "uuid",
-            "description": "Optional target storage ID. Required or resolved from default storage for airkino_agent downloaders."
+            "description": "Optional target storage ID. Required or resolved from default storage for agent downloaders."
           },
           "requestId": {
             "type": "string",
@@ -40576,7 +40576,7 @@
         }
       },
       "LocalDownload": {
-        "description": "Temporary local handoff. expiresAt limits Airkino metadata and file access; it does not expire the underlying magnet URI.",
+        "description": "Temporary local handoff. expiresAt limits Airtrove metadata and file access; it does not expire the underlying magnet URI.",
         "oneOf": [
           {
             "type": "object",
@@ -40752,8 +40752,8 @@
               "null"
             ],
             "enum": [
-              "airkino_agent",
-              "airkino_cloud",
+              "agent",
+              "hosted",
               null
             ]
           },
@@ -40776,7 +40776,7 @@
           },
           "monitoringSupported": {
             "type": "boolean",
-            "description": "Whether Airkino can read progress and completion from this remote client."
+            "description": "Whether Airtrove can read progress and completion from this remote client."
           },
           "submissionRecoverySupported": {
             "type": "boolean",
@@ -41203,7 +41203,7 @@
       "MediaFile": {
         "type": "object",
         "additionalProperties": false,
-        "description": "A film or episode file an Airkino downloader archived to a storage, located by its TMDB and IMDb ids.",
+        "description": "A film or episode file an Airtrove downloader archived to a storage, located by its TMDB and IMDb ids.",
         "required": [
           "id",
           "tmdbId",
@@ -42315,7 +42315,7 @@
               "string",
               "null"
             ],
-            "description": "The Airkino page the message is about, as a path."
+            "description": "The Airtrove page the message is about, as a path."
           },
           "read": {
             "type": "boolean"
@@ -43482,7 +43482,7 @@
           },
           "password": {
             "type": "string",
-            "description": "The password to enter in a Jellyfin client, with the Airkino username. Shown only this once."
+            "description": "The password to enter in a Jellyfin client, with the Airtrove username. Shown only this once."
           }
         }
       },
@@ -45931,7 +45931,7 @@
         "required": [
           "files"
         ],
-        "description": "Every file the agent downloaded. Airkino decides which of them are archived and where each one goes in the storage.",
+        "description": "Every file the agent downloaded. Airtrove decides which of them are archived and where each one goes in the storage.",
         "properties": {
           "files": {
             "type": "array",
@@ -45981,7 +45981,7 @@
         "properties": {
           "files": {
             "type": "array",
-            "description": "The files Airkino archives, each with the upload session opened at its storage path. The download completes once all of them are uploaded.",
+            "description": "The files Airtrove archives, each with the upload session opened at its storage path. The download completes once all of them are uploaded.",
             "items": {
               "type": "object",
               "required": [

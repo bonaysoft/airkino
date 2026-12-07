@@ -98,13 +98,13 @@ export async function completeZpanAuthorization(
     throw new ZpanAuthorizationError('The ZPan authorization expired or was started elsewhere; start it again.')
   }
   if (!input.state || input.state !== transaction.state) {
-    throw new ZpanAuthorizationError('The ZPan authorization does not match the one Airkino started; start it again.')
+    throw new ZpanAuthorizationError('The ZPan authorization does not match the one Airtrove started; start it again.')
   }
   if (input.error) {
     throw new ZpanAuthorizationError(
       input.error === 'access_denied'
         ? 'The authorization was declined in ZPan.'
-        : `ZPan did not authorize Airkino (${input.error})${input.errorDescription ? `: ${input.errorDescription}` : '.'}`,
+        : `ZPan did not authorize Airtrove (${input.error})${input.errorDescription ? `: ${input.errorDescription}` : '.'}`,
     )
   }
   if (!input.code) throw new ZpanAuthorizationError('ZPan returned no authorization code.')
@@ -219,7 +219,7 @@ async function refreshZpanSession(
       } catch (error) {
         if (error instanceof ZpanGrantError) {
           throw new ZpanAuthorizationError(
-            'ZPan no longer accepts Airkino’s authorization; authorize the storage again in Admin › Storages.',
+            'ZPan no longer accepts Airtrove’s authorization; authorize the storage again in Admin › Storages.',
             { cause: error },
           )
         }

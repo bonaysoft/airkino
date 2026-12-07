@@ -4,7 +4,7 @@ import { CloudRefusedError, CloudUnauthorizedError, CloudUnavailableError } from
 import { CLOUD_ORIGIN, createCloud } from './cloud'
 
 const ORIGIN = 'https://cloud.test'
-const INPUT = { instanceUrl: 'https://airkino.test', version: '1.0.0' }
+const INPUT = { instanceUrl: 'https://app.test', version: '1.0.0' }
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
 function setup() {
@@ -55,7 +55,7 @@ describe('The cloud gateway', () => {
 
     const attachment = await cloud.attach(key, `${fake.serviceEndpoint}/`, {
       ...INPUT,
-      joinUrl: 'https://airkino.test/api/downloaders/joins',
+      joinUrl: 'https://app.test/api/downloaders/joins',
       downloaderId: 'dl-1',
       joinCode: 'akj_code',
     })
@@ -76,7 +76,7 @@ describe('The cloud gateway', () => {
     fake.setHostedLimits(ACCOUNT.id, { 'hosted_download.concurrent_tasks': 1 })
     const { attachmentId } = await cloud.attach(key, fake.serviceEndpoint, {
       ...INPUT,
-      joinUrl: 'https://airkino.test/api/downloaders/joins',
+      joinUrl: 'https://app.test/api/downloaders/joins',
       downloaderId: 'dl-1',
       joinCode: 'akj_code',
     })
@@ -125,7 +125,7 @@ describe('The cloud gateway', () => {
     await expect(cloud.claim(key)).rejects.toBeInstanceOf(CloudUnauthorizedError)
 
     const { instanceId } = await cloud.register(key, INPUT)
-    const attachInput = { ...INPUT, joinUrl: 'https://airkino.test/api/downloaders/joins', downloaderId: 'dl-1' }
+    const attachInput = { ...INPUT, joinUrl: 'https://app.test/api/downloaders/joins', downloaderId: 'dl-1' }
     await expect(cloud.attach(key, fake.serviceEndpoint, attachInput)).rejects.toMatchObject({
       name: 'CloudRefusedError',
       reason: 'account-required',

@@ -569,7 +569,7 @@ function JoinPanel({
         const created =
           target === '1' && !pending
             ? await createDownloader({
-                kind: 'airkino_agent',
+                kind: 'agent',
                 endpoint: '',
                 credentials: {},
                 options: {},
@@ -658,7 +658,7 @@ function JoinPanel({
   )
 }
 
-const PENDING_NODE_KEY = 'airkino.pendingNode'
+const PENDING_NODE_KEY = 'pendingNode'
 
 function writePending(id: string | null) {
   try {

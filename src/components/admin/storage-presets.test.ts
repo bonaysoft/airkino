@@ -29,13 +29,13 @@ describe('storage-presets', () => {
     r2.accessKeyId = 'ak'
     r2.secretAccessKey = 'sk'
     expect(resolveWizardEndpoint(r2)).toBe('https://acc999.r2.cloudflarestorage.com')
-    expect(resolveWizardPrefix(r2)).toBe('Airkino')
+    expect(resolveWizardPrefix(r2)).toBe('Airtrove')
     expect(buildWizardStorageInput(r2)).toMatchObject({
       kind: 's3',
       endpoint: 'https://acc999.r2.cloudflarestorage.com',
       bucket: 'movies',
       region: 'auto',
-      prefix: 'Airkino',
+      prefix: 'Airtrove',
       forcePathStyle: true,
       isDefault: true,
     })

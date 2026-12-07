@@ -12,7 +12,7 @@ import {
   type Video,
 } from './support/stream-fixtures'
 
-const VIDEO_NAME = 'airkino-stream-e2e.webm'
+const VIDEO_NAME = 'stream-e2e.webm'
 const VIDEO_SECONDS = 300
 const PIECE_LENGTH = 256 * 1024
 
@@ -51,8 +51,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, video: Video, s
       JSON.stringify({
         hits: [
           {
-            id: 'airkino-stream-e2e',
-            title: 'Airkino Stream E2E (2026) 240p',
+            id: 'stream-e2e',
+            title: 'Airtrove Stream E2E (2026) 240p',
             hash: seeder.infoHash,
             magnetUrl: `magnet:?xt=urn:btih:${seeder.infoHash}&dn=${encodeURIComponent(VIDEO_NAME)}&x.pe=${seeder.peer}`,
             bytes: video.size,
@@ -94,7 +94,7 @@ test('a user plays a download while it downloads and seeks to a part not downloa
   const downloadId = await downloadTorrent(api, downloaderId)
 
   await page.goto('/downloads')
-  await page.getByRole('button', { name: 'Play Airkino Stream E2E 240p' }).click()
+  await page.getByRole('button', { name: 'Play Airtrove Stream E2E 240p' }).click()
   const player = page.locator('video')
   await expect(player).toBeVisible()
   await player.evaluate((element: HTMLVideoElement) => {

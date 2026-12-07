@@ -9,9 +9,9 @@ Workers cannot run long BitTorrent downloads or proxy multi-gigabyte files, so d
 
 ## Decision
 
-1. **A node opens no inbound port.** It dials out over WebSocket to an instance's `DownloaderHub`, whether it is self-hosted or run by a hosting service. [rule: airkino/node-dials-out]
-2. **A node is identified by its own Ed25519 key** and joins an instance with a one-time join code that binds the key to one downloader. Every request in which a node proves its key carries a DPoP proof, and the instance stores the node's public key and the code's hash, never a secret it issued. [rule: airkino/nodes-prove-their-own-key]
-3. **Storage credentials stay on the instance.** A node uploads each file straight to the storage through presigned URLs, authorized by a task-scoped upload token, and is never given a storage credential. [rule: airkino/storage-credentials-stay-on-instance]
+1. **A node opens no inbound port.** It dials out over WebSocket to an instance's `DownloaderHub`, whether it is self-hosted or run by a hosting service. [rule: app/node-dials-out]
+2. **A node is identified by its own Ed25519 key** and joins an instance with a one-time join code that binds the key to one downloader. Every request in which a node proves its key carries a DPoP proof, and the instance stores the node's public key and the code's hash, never a secret it issued. [rule: app/nodes-prove-their-own-key]
+3. **Storage credentials stay on the instance.** A node uploads each file straight to the storage through presigned URLs, authorized by a task-scoped upload token, and is never given a storage credential. [rule: app/storage-credentials-stay-on-instance]
 
 ## Consequences
 

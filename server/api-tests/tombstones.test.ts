@@ -10,7 +10,7 @@ async function member(userId: string, now: number) {
     `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
      VALUES (?, ?, ?, 'user', 0, ?, ?)`,
   )
-    .bind(userId, userId, `${userId}@airkino.test`, now, now)
+    .bind(userId, userId, `${userId}@app.test`, now, now)
     .run()
 }
 

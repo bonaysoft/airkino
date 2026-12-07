@@ -21,13 +21,13 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/poll"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
-	"github.com/bonaysoft/airkino/downloader/internal/sessions"
-	"github.com/bonaysoft/airkino/downloader/internal/uploader"
-	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/node"
+	"github.com/bonaysoft/airtrove/downloader/internal/poll"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/sessions"
+	"github.com/bonaysoft/airtrove/downloader/internal/uploader"
+	"github.com/bonaysoft/airtrove/downloader/internal/wsclient"
 )
 
 const sharedDownloadID = "dl-shared"
@@ -462,7 +462,7 @@ func TestRemovedAttachmentStopsItsSession(t *testing.T) {
 
 func TestAttachmentKeyIsAPlainDirectoryName(t *testing.T) {
 	for _, tc := range []struct{ instance, id, want string }{
-		{"https://airkino.example", "0190-ab", "airkino.example_0190-ab"},
+		{"https://airtrove.example", "0190-ab", "airtrove.example_0190-ab"},
 		{"http://127.0.0.1:8787/", "d1", "127.0.0.1-8787_d1"},
 		{"https://host/sub/path", "../x", "host-sub-path_-x"},
 	} {

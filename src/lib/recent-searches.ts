@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-const STORAGE_KEY = 'airkino.search.recent'
+const STORAGE_KEY = 'search.recent'
 const LIMIT = 6
 
 const storedRecentSearches = z.object({ version: z.literal(1), queries: z.array(z.string()) })

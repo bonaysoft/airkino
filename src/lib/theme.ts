@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type Theme = 'light' | 'dark'
 
-export const THEME_STORAGE_KEY = 'airkino.theme'
+export const THEME_STORAGE_KEY = 'theme'
 
 const LIGHT_QUERY = '(prefers-color-scheme: light)'
 const listeners = new Set<() => void>()

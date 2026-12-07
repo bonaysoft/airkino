@@ -54,7 +54,7 @@ describe('resolveRuntime', () => {
     expect(JSON.parse(store.plain('instance_secret') ?? 'null')).toBe(generated)
   })
 
-  it('derives from AIRKINO_SECRET without storing a secret, and the same secret derives the same keys', async () => {
+  it('derives from INSTANCE_SECRET without storing a secret, and the same secret derives the same keys', async () => {
     const store = memoryRepo()
     const first = await resolveRuntime(store.deps, { instanceSecret: INSTANCE_SECRET }, undefined, NOW)
     expect(store.has('instance_secret')).toBe(false)
@@ -62,9 +62,9 @@ describe('resolveRuntime', () => {
     expect(elsewhere.connectorCredentialsSecret).toBe(first.connectorCredentialsSecret)
   })
 
-  it('refuses an AIRKINO_SECRET shorter than 32 characters', async () => {
+  it('refuses an INSTANCE_SECRET shorter than 32 characters', async () => {
     await expect(resolveRuntime(memoryRepo().deps, { instanceSecret: 'short' }, undefined, NOW)).rejects.toThrow(
-      'AIRKINO_SECRET must be at least 32 characters.',
+      'INSTANCE_SECRET must be at least 32 characters.',
     )
   })
 
@@ -193,7 +193,7 @@ describe('updateInstanceSettings', () => {
     for (const change of [
       { siteOrigin: 'http://media.example' },
       { siteOrigin: 'https://media.example/app' },
-      { mailFrom: 'Airkino' },
+      { mailFrom: 'Airtrove' },
       { trakt: { clientId: 'client' } },
       { stremioLiveStreamLimit: 0 },
       { musicAutoTagging: true, stremioLiveStreamLimit: 21 },

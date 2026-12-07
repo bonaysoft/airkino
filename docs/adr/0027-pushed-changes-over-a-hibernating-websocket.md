@@ -13,9 +13,9 @@ Server-Sent Events was considered and rejected. A Worker serving an event stream
 
 ## Decision
 
-1. **One WebSocket per signed-in tab, accepted with the Hibernation API.** The browser opens `/api/live` once, signed in by its session, and the single `LiveHub` Durable Object accepts it with the Hibernation API and answers its keep-alive without waking. [rule: airkino/live-hub-hibernates]
-2. **A change is announced by the module that wrote it.** It announces the write to the `LiveHub` after it succeeds, through the platform's one publisher, and a failed announcement never fails the write. [rule: airkino/live-events-follow-writes]
-3. **An event carries ids and numbers, never titles or paths.** Progress carries its new numbers, which the page applies in place; any other change names what changed, and the page reads it again through the API and its authorization. [rule: airkino/live-events-carry-no-titles]
+1. **One WebSocket per signed-in tab, accepted with the Hibernation API.** The browser opens `/api/live` once, signed in by its session, and the single `LiveHub` Durable Object accepts it with the Hibernation API and answers its keep-alive without waking. [rule: app/live-hub-hibernates]
+2. **A change is announced by the module that wrote it.** It announces the write to the `LiveHub` after it succeeds, through the platform's one publisher, and a failed announcement never fails the write. [rule: app/live-events-follow-writes]
+3. **An event carries ids and numbers, never titles or paths.** Progress carries its new numbers, which the page applies in place; any other change names what changed, and the page reads it again through the API and its authorization. [rule: app/live-events-carry-no-titles]
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # Accounts
 
-People sign in to Airkino's own accounts, built on [Better Auth](https://better-auth.com): an email and password, or a passkey. There is no self-registration. The first visitor of a fresh instance creates its administrator, and the administrator adds everyone else from Admin › Users with an initial password the member replaces at their first sign-in. The product behavior is specified in [`spec/features/auth.feature`](../spec/features/auth.feature).
+People sign in to Airtrove's own accounts, built on [Better Auth](https://better-auth.com): an email and password, or a passkey. There is no self-registration. The first visitor of a fresh instance creates its administrator, and the administrator adds everyone else from Admin › Users with an initial password the member replaces at their first sign-in. The product behavior is specified in [`spec/features/auth.feature`](../spec/features/auth.feature).
 
 `/api` accepts only these accounts' sessions ([ADR 0009](adr/0009-own-accounts-on-better-auth.md)).
 
@@ -9,10 +9,10 @@ People sign in to Airkino's own accounts, built on [Better Auth](https://better-
 | Variable | Meaning |
 | --- | --- |
 | `PUBLIC_APP_ORIGIN` | Optional. Exact public origin, with no path. It is the cookie and passkey origin, and the passkey relying-party ID is its host name. Unset, it is the origin saved in Admin › Instance, which the first request sets until an administrator changes it. |
-| `AIRKINO_SECRET` | Optional. The instance secret, at least 32 characters, that the session, credential and download-reference secrets are derived from. Unset, one is generated on first use and kept in D1. Changing it signs everyone out and makes stored credentials unreadable. |
+| `INSTANCE_SECRET` | Optional. The instance secret, at least 32 characters, that the session, credential and download-reference secrets are derived from. Unset, one is generated on first use and kept in D1. Changing it signs everyone out and makes stored credentials unreadable. |
 | `EMAIL` binding | Cloudflare Email Service. With it and a sender address set in Admin › Instance, a forgotten password is reset through a mailed link that lasts 30 minutes. Without a sender, the reset screen tells people to ask the administrator, who sets a new initial password from Admin › Users. |
 
-Keep `AIRKINO_SECRET` as a Worker secret (`wrangler secret put`).
+Keep `INSTANCE_SECRET` as a Worker secret (`wrangler secret put`).
 
 ## Sign-in rules
 
@@ -26,7 +26,7 @@ Keep `AIRKINO_SECRET` as a Worker secret (`wrangler secret put`).
 An instance from the external-OIDC era keeps every user ID, so every record a user owns, their Jellyfin app passwords, and their Stremio addon link stay theirs. The users only lack a password, which the operator issues once after the migration.
 
 1. Export the D1 database and keep the export as the rollback point.
-2. Before deploying, optionally set `AIRKINO_SECRET` as a Worker secret; without it the instance generates one. Set the mail sender in Admin › Instance afterwards if wanted. Remove `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_TOKEN_ENDPOINT_AUTH_METHOD`, `OIDC_ADMIN_SUBJECTS` and `OIDC_LEGACY_BINDINGS_JSON`, which nothing reads any more.
+2. Before deploying, optionally set `INSTANCE_SECRET` as a Worker secret; without it the instance generates one. Set the mail sender in Admin › Instance afterwards if wanted. Remove `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_TOKEN_ENDPOINT_AUTH_METHOD`, `OIDC_ADMIN_SUBJECTS` and `OIDC_LEGACY_BINDINGS_JSON`, which nothing reads any more.
 3. Deploy with `pnpm deploy`, which applies the migrations just before the new Worker goes live; between the two, the old Worker fails against the new schema. The migrations rename `users.oidc_email` to `email` in lowercase, add the account tables, and drop the OIDC sessions and login transactions, which signs everyone out. Emails are lowercased before the unique email index is built, so two users whose emails differ only in case stop the migration; merge or rename one first. Roles stay as they were, so the OIDC-era administrator remains administrator.
 4. Issue initial passwords with `pnpm accounts:issue-passwords --remote`. It gives every active user without a password a random initial one, prints each email with its password once, and stores only the hash. Hand them out privately; each user replaces theirs at the first sign-in. A user without an email stops the script; set one with `UPDATE users SET email = '…' WHERE id = '…'` and run it again.
 5. Sign in as the administrator, replace the initial password, and add a passkey under Settings › Account.
@@ -38,4 +38,4 @@ To roll back, deploy the previous Worker and restore the export from step 1. Acc
 ## Operational checks
 
 1. `GET /auth/session` without a cookie answers `setupRequired: false` on an instance with accounts, and `passwordReset` matches the mail configuration.
-2. Sign in, reload, and sign out in a real browser. The session cookie is `__Secure-airkino.session_token`, Secure, HttpOnly, SameSite=Lax, and Path `/`.
+2. Sign in, reload, and sign out in a real browser. The session cookie is `__Secure-app.session_token`, Secure, HttpOnly, SameSite=Lax, and Path `/`.

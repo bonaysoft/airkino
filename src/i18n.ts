@@ -135,7 +135,7 @@ const resources = {
       nodesInstall_synology: '群晖',
       nodesInstall_binary: '直接运行',
       nodesInstall_synologyHint: '在 Container Manager › 项目 › 新增 里选“创建 docker-compose.yml”，粘贴下面的内容。',
-      nodesInstall_binaryHint: '从 GitHub Releases 下载对应系统的 airkino-downloader，在它所在的目录执行：',
+      nodesInstall_binaryHint: '从 GitHub Releases 下载对应系统的 downloader，在它所在的目录执行：',
       nodesWaiting: '等待节点连接…',
       nodesWaitingHint: '连上后它会出现在下面，名字可以之后再改',
       nodeJoined: '“{{name}}”已连接',
@@ -143,7 +143,7 @@ const resources = {
       hostedDownloading: '正在下载 {{count}} 个任务',
       hostedPlanTitle: '不想自己跑机器？用托管下载',
       hostedPlanBody:
-        '由 Airkino 提供的下载节点。连接云账户就有每月免费额度，需要更多可以购买套餐或 Pro。开通后请求会自动交给它，你自己的节点也可以继续用。',
+        '由 Airtrove 提供的下载节点。连接云账户就有每月免费额度，需要更多可以购买套餐或 Pro。开通后请求会自动交给它，你自己的节点也可以继续用。',
       hostedPlanSync: '已购买，刷新',
       nodeDisabled: '已停用',
       nodeEdit: '编辑“{{name}}”',
@@ -205,7 +205,7 @@ const resources = {
       nodeTaskResumed: '已继续',
       nodeTaskRemove: '从列表移除',
       nodeTaskRemoved: '已从列表移除',
-      overviewHostedSubtitle: 'Airkino 托管',
+      overviewHostedSubtitle: 'Airtrove 托管',
       dayYesterday: '昨天',
       dayToday: '今天',
       capacityKind_movie: '电影',
@@ -542,9 +542,9 @@ const resources = {
       notifyKindLead_email: '通过 Cloudflare Email Service 发送，发件地址在管理后台的实例设置中配置。',
       notifyKindLead_ntfy: '填主题名；用自建 ntfy 或受保护的主题时再填服务器和访问令牌。',
       notifyKindLead_discord: '在频道设置 → 整合 → Webhook 里新建一个，复制它的地址。',
-      notifyKindLead_webhook: 'Airkino 以 JSON POST 到这个地址，每次都带 HMAC-SHA256 签名，接收方可以校验。',
+      notifyKindLead_webhook: 'Airtrove 以 JSON POST 到这个地址，每次都带 HMAC-SHA256 签名，接收方可以校验。',
       notifyChannelName: '名称',
-      notifyChannelNamePlaceholder: '例如：Airkino 管理群',
+      notifyChannelNamePlaceholder: '例如：Airtrove 管理群',
       notifyWebhookSecretLater: '保存后会生成签名密钥，在编辑里可以看到。',
       notifySecretKept: '已保存，加密存储。留空表示不改，填入新值则替换。',
       notifySecretShow: '显示',
@@ -567,7 +567,7 @@ const resources = {
       notifyHint_telegram_chatId: '群组 ID 以 -100 开头；私聊填你的用户 ID。',
       notifyWebhookSecret: '签名密钥',
       notifyWebhookVerify:
-        '每次请求都带 X-Airkino-Timestamp 和 X-Airkino-Signature。用这个密钥对「时间戳.原始请求体」算 HMAC-SHA256，与签名比对，并拒绝 5 分钟以前的时间戳：',
+        '每次请求都带 X-Webhook-Timestamp 和 X-Webhook-Signature。用这个密钥对「时间戳.原始请求体」算 HMAC-SHA256，与签名比对，并拒绝 5 分钟以前的时间戳：',
       notifyTitle: '通知',
       notifyMemberLead: '你请求的东西入库、被拒绝，或者追的剧更新时告诉你。',
       notifyUnbound: '已解绑',
@@ -1163,7 +1163,7 @@ const resources = {
       otherDevicesIntro: '你的库也能在电视、手机和平板上看，进度和网页是同一份。',
       otherDevicesInfuse: 'Infuse：添加 Jellyfin 共享，地址填 {{server}}，用你的用户名和一个应用密码登录。',
       otherDevicesJellyfin:
-        'VidHub、SenPlayer、Swiftfin、Findroid 等 Jellyfin 播放器：服务器地址填 {{server}}，同样用应用密码登录。在 Jellyfin Desktop 里填这个地址，会直接打开 Airkino，所有格式都能播。Jellyfin 网页版和 Jellyfin 官方手机 App 用不了。',
+        'VidHub、SenPlayer、Swiftfin、Findroid 等 Jellyfin 播放器：服务器地址填 {{server}}，同样用应用密码登录。在 Jellyfin Desktop 里填这个地址，会直接打开 Airtrove，所有格式都能播。Jellyfin 网页版和 Jellyfin 官方手机 App 用不了。',
       otherDevicesStremio: 'Stremio：在设置里复制插件链接，装进 Stremio。',
       otherDevicesSettings: '到设置里创建应用密码',
       playerPlay: '播放',
@@ -1899,7 +1899,7 @@ const resources = {
       indexerNotConfiguredDescription: '请管理员在「管理 → 索引器」添加或启用一个索引器，然后重新搜索。',
       indexerConnectionFailedTitle: '无法连接索引器',
       indexerConnectionFailedDescription:
-        'Airkino 无法访问已配置的索引器服务。请检查 Prowlarr 地址、API Key、网络或 Cloudflare Tunnel。',
+        'Airtrove 无法访问已配置的索引器服务。请检查 Prowlarr 地址、API Key、网络或 Cloudflare Tunnel。',
       searchFailed: '搜索失败。',
       invalidMediaRoute: '无效的媒体路由。',
       mediaNotFound: '没有找到媒体。',
@@ -2018,7 +2018,7 @@ const resources = {
       qrCodeExpired: '二维码已过期。',
       tryAgain: '重试',
       sessionUnavailableTitle: '暂时无法确认登录状态',
-      sessionUnavailableBody: 'Airkino 没能确认你的登录状态，登录状态没有改变。请稍后再试。',
+      sessionUnavailableBody: 'Airtrove 没能确认你的登录状态，登录状态没有改变。请稍后再试。',
       syncPlaylistNamed: '同步 {{name}}',
       loading: '正在加载…',
       filmAndTv: '影视',
@@ -2222,7 +2222,7 @@ const resources = {
       storageWizardCosConsoleLink: 'COS 控制台',
       storageWizardCosCamLink: 'CAM API 密钥',
       storageWizardCosGuideStep1:
-        '在 COS 控制台创建存储桶，记下含 APPID 的完整名称（如 airkino-1250000000）与所属地域。',
+        '在 COS 控制台创建存储桶，记下含 APPID 的完整名称（如 airtrove-1250000000）与所属地域。',
       storageWizardCosGuideStep2: '前往访问管理 CAM 创建子账号并授予目标桶读写权限。',
       storageWizardCosGuideStep3: '获取该子账号的 SecretId 与 SecretKey 填入下方。',
       storageWizardMinioGuideTitle: '如何连接 MinIO / 自建 S3',
@@ -2259,7 +2259,7 @@ const resources = {
       storageWizardFinish: '完成并连接',
       storageWizardLocationLabel: '存放目录',
       storageWizardRecommended: '推荐',
-      storageWizardLocationAirkinoDesc: '与网盘内其他文件隔离',
+      storageWizardLocationAppFolderDesc: '与网盘内其他文件隔离',
       storageWizardLocationRoot: '根目录 /',
       storageWizardLocationRootDesc: '直接存放在顶层目录',
       storageWizardLocationCustom: '自定义目录',
@@ -2344,19 +2344,19 @@ const resources = {
       siteOriginTitle: '站点地址',
       siteOriginLead: '成员访问本实例使用的地址。账号、通行密钥和各类链接都基于它。',
       siteOriginLabel: '站点地址',
-      siteOriginPlaceholder: 'https://airkino.example',
+      siteOriginPlaceholder: 'https://airtrove.example',
       siteOriginFromEnvironment: '由环境变量 PUBLIC_APP_ORIGIN 设置，删除该变量后才能在这里修改。',
       siteOriginUnknown: '还没有记录站点地址：保存一个，或者下一次访问时自动使用访问的地址。',
       siteOriginPasskeyWarning: '修改域名后，已注册的通行密钥将无法使用，成员需要用密码登录后重新添加。',
-      siteOriginInvalid: '请输入 HTTPS 地址，只包含协议和域名，例如 https://airkino.example。',
+      siteOriginInvalid: '请输入 HTTPS 地址，只包含协议和域名，例如 https://airtrove.example。',
       mailTitle: '邮件',
       mailLead: '通过 Cloudflare Email Service 发送找回密码和通知邮件。',
       mailFromLabel: '发件地址',
-      mailFromPlaceholder: 'no-reply@airkino.example',
+      mailFromPlaceholder: 'no-reply@airtrove.example',
       mailFromHint: '发件域名需要先在 Cloudflare Email Service 完成接入。留空则不发邮件，忘记密码时由管理员重置。',
       mailUnavailable:
         '这个 Worker 没有绑定 Cloudflare Email Service（wrangler.toml 中的 send_email 绑定 EMAIL），暂时无法发邮件。',
-      mailFromInvalid: '请输入邮箱地址，例如 no-reply@airkino.example。',
+      mailFromInvalid: '请输入邮箱地址，例如 no-reply@airtrove.example。',
       traktTitle: 'Trakt',
       traktLead:
         '在 trakt.tv/oauth/applications 创建应用（回调地址填 urn:ietf:wg:oauth:2.0:oob），成员即可导入 Trakt 的片单和观看记录。',
@@ -2367,7 +2367,7 @@ const resources = {
       traktIncomplete: 'Client ID 和 Client Secret 都需要填写。',
       musicTaggingTitle: '音乐标签',
       musicTaggingLabel: '自动补全音乐标签',
-      musicTaggingHint: '需要补全或修正标准标签时，MP3/FLAC 会经由 Airkino 转发下载。',
+      musicTaggingHint: '需要补全或修正标准标签时，MP3/FLAC 会经由 Airtrove 转发下载。',
       stremioLimitTitle: 'Stremio',
       stremioLimitLabel: '每位成员同时边下边播的数量',
       stremioLimitHint: '1 到 20。',
@@ -2476,14 +2476,14 @@ const resources = {
       hostedPlanStart: '开通',
       hostedOfferTitle: '开通托管下载',
       hostedOfferBody:
-        '由 Airkino 运行的下载节点替你下载，直接写进你自己的存储。连接云账户就有每月免费额度，开通后请求会自动交给它。',
+        '由 Airtrove 运行的下载节点替你下载，直接写进你自己的存储。连接云账户就有每月免费额度，开通后请求会自动交给它。',
       hostedOfferFree: '连接云账户即获得每月免费额度',
       hostedOfferUsage: '需要更多流量时购买托管下载套餐，下载和写入存储都计入',
       hostedOfferOwnNode: '你自己的节点也可以继续用',
       hostedOfferPro: 'Pro 每月额外增加托管下载额度',
       hostedOfferBuy: '购买托管下载',
-      airkinoAgentEndpointHint:
-        'Airkino 下载器由下载节点运行，节点主动连接 Airkino，无需填写地址。保存后会给出节点加入用的加入令牌。',
+      agentEndpointHint:
+        'Airtrove 下载器由下载节点运行，节点主动连接 Airtrove，无需填写地址。保存后会给出节点加入用的加入令牌。',
       copied: '已复制',
       downloaderName: '名称',
       downloaderNamePlaceholder: '例如：家里的 NAS',
@@ -2563,7 +2563,7 @@ const resources = {
       listLinks: '片单链接',
       listLinksDescription: '粘贴 Letterboxd、TMDB 或 MDBList 的公开片单链接，定期同步',
       listImdbHint: 'IMDb 片单请先导入 MDBList，再粘贴 MDBList 的链接',
-      listImdbViaMdblist: 'Airkino 不直接读取 IMDb。请在 mdblist.com 导入这个 IMDb 片单，再粘贴 MDBList 的链接。',
+      listImdbViaMdblist: 'Airtrove 不直接读取 IMDb。请在 mdblist.com 导入这个 IMDb 片单，再粘贴 MDBList 的链接。',
       listAdd: '添加片单',
       listAddTitle: '添加片单',
       listUrl: '片单链接',
@@ -2736,8 +2736,7 @@ const resources = {
       nodesInstall_binary: 'Run directly',
       nodesInstall_synologyHint:
         'In Container Manager › Project › Create, choose “Create docker-compose.yml” and paste this.',
-      nodesInstall_binaryHint:
-        'Download airkino-downloader for your system from GitHub Releases and run this in its folder:',
+      nodesInstall_binaryHint: 'Download downloader for your system from GitHub Releases and run this in its folder:',
       nodesWaiting: 'Waiting for the node to connect…',
       nodesWaitingHint: 'Once connected it appears below; you can rename it later',
       nodeJoined: '“{{name}}” connected',
@@ -2746,7 +2745,7 @@ const resources = {
       hostedDownloading_other: 'Downloading {{count}} tasks',
       hostedPlanTitle: 'Rather not run a machine? Use hosted download',
       hostedPlanBody:
-        'Download nodes run by Airkino. Connect a cloud account for a free monthly allowance, and buy a plan or Pro for more. Once on, requests go to it automatically, and your own nodes keep working.',
+        'Download nodes run by Airtrove. Connect a cloud account for a free monthly allowance, and buy a plan or Pro for more. Once on, requests go to it automatically, and your own nodes keep working.',
       hostedPlanSync: 'Bought it? Refresh',
       nodeDisabled: 'Disabled',
       nodeEdit: 'Edit “{{name}}”',
@@ -2809,7 +2808,7 @@ const resources = {
       nodeTaskResumed: 'Resumed',
       nodeTaskRemove: 'Remove from list',
       nodeTaskRemoved: 'Removed from the list',
-      overviewHostedSubtitle: 'Hosted by Airkino',
+      overviewHostedSubtitle: 'Hosted by Airtrove',
       dayYesterday: 'yesterday',
       dayToday: 'today',
       capacityKind_movie: 'Films',
@@ -3163,9 +3162,9 @@ const resources = {
       notifyKindLead_ntfy: 'Enter the topic. Add a server and access token for a self-hosted or protected topic.',
       notifyKindLead_discord: 'In the channel settings, Integrations → Webhooks, create one and copy its URL.',
       notifyKindLead_webhook:
-        'Airkino POSTs JSON to this address, each request signed with HMAC-SHA256 so the receiver can verify it.',
+        'Airtrove POSTs JSON to this address, each request signed with HMAC-SHA256 so the receiver can verify it.',
       notifyChannelName: 'Name',
-      notifyChannelNamePlaceholder: 'For example: Airkino admins',
+      notifyChannelNamePlaceholder: 'For example: Airtrove admins',
       notifyWebhookSecretLater: 'A signing secret is generated when you save; it shows when you edit the channel.',
       notifySecretKept: 'Saved and encrypted. Leave empty to keep it, or type a new value to replace it.',
       notifySecretShow: 'Show',
@@ -3188,7 +3187,7 @@ const resources = {
       notifyHint_telegram_chatId: 'A group ID starts with -100; for a private chat use your user ID.',
       notifyWebhookSecret: 'Signing secret',
       notifyWebhookVerify:
-        'Every request carries X-Airkino-Timestamp and X-Airkino-Signature. Compute HMAC-SHA256 of "timestamp.raw body" with this secret, compare it with the signature, and reject timestamps older than 5 minutes:',
+        'Every request carries X-Webhook-Timestamp and X-Webhook-Signature. Compute HMAC-SHA256 of "timestamp.raw body" with this secret, compare it with the signature, and reject timestamps older than 5 minutes:',
       notifyTitle: 'Notifications',
       notifyMemberLead: 'Hear when what you requested is ready or declined, or a series you follow has new episodes.',
       notifyUnbound: 'Unbound',
@@ -3235,7 +3234,7 @@ const resources = {
       authRequestNewLink: 'Ask for a new link',
       authFirstTitle: 'Choose a password of your own',
       authFirstLead:
-        'The administrator set your first password. Replace it with one only you know to start using Airkino.',
+        'The administrator set your first password. Replace it with one only you know to start using Airtrove.',
       authFirstHint: 'At least 8 characters, different from the initial password',
       authSamePassword: 'Must differ from the initial password',
       authSaveAndContinue: 'Save and continue',
@@ -3811,7 +3810,7 @@ const resources = {
       otherDevicesInfuse:
         'Infuse: add a Jellyfin share at {{server}} and sign in with your username and an app password.',
       otherDevicesJellyfin:
-        'Jellyfin players such as VidHub, SenPlayer, Swiftfin and Findroid: use {{server}} as the server and sign in with an app password. Jellyfin Desktop opens Airkino itself at that address and plays every format. Jellyfin Web and the official Jellyfin phone apps do not work.',
+        'Jellyfin players such as VidHub, SenPlayer, Swiftfin and Findroid: use {{server}} as the server and sign in with an app password. Jellyfin Desktop opens Airtrove itself at that address and plays every format. Jellyfin Web and the official Jellyfin phone apps do not work.',
       otherDevicesStremio: 'Stremio: copy the addon link in Settings and install it in Stremio.',
       otherDevicesSettings: 'Create an app password in Settings',
       playerPlay: 'Play',
@@ -4590,7 +4589,7 @@ const resources = {
         'Ask an administrator to add or enable an indexer in Admin > Indexing, then search again.',
       indexerConnectionFailedTitle: 'Could not reach the indexer',
       indexerConnectionFailedDescription:
-        'Airkino could not reach the configured indexer service. Check the Prowlarr URL, API key, network, or Cloudflare Tunnel.',
+        'Airtrove could not reach the configured indexer service. Check the Prowlarr URL, API key, network, or Cloudflare Tunnel.',
       searchFailed: 'Search failed.',
       invalidMediaRoute: 'Invalid media route.',
       mediaNotFound: 'Media not found.',
@@ -4716,7 +4715,7 @@ const resources = {
       qrCodeExpired: 'The QR code expired.',
       tryAgain: 'Try again',
       sessionUnavailableTitle: 'Session unavailable',
-      sessionUnavailableBody: 'Airkino could not check whether you are signed in. Nothing about your sign-in changed.',
+      sessionUnavailableBody: 'Airtrove could not check whether you are signed in. Nothing about your sign-in changed.',
       syncPlaylistNamed: 'Sync {{name}}',
       loading: 'Loading…',
       filmAndTv: 'Film & TV',
@@ -4924,7 +4923,7 @@ const resources = {
       storageWizardCosConsoleLink: 'COS Console',
       storageWizardCosCamLink: 'CAM API Keys',
       storageWizardCosGuideStep1:
-        'Create a bucket in the COS Console and note its full name with APPID (e.g. airkino-1250000000) and region.',
+        'Create a bucket in the COS Console and note its full name with APPID (e.g. airtrove-1250000000) and region.',
       storageWizardCosGuideStep2: 'Create a CAM sub-account with read/write permission for the bucket.',
       storageWizardCosGuideStep3: 'Copy the sub-account SecretId and SecretKey into the fields below.',
       storageWizardMinioGuideTitle: 'How to connect MinIO / self-hosted S3',
@@ -4964,7 +4963,7 @@ const resources = {
       storageWizardFinish: 'Finish & connect',
       storageWizardLocationLabel: 'Destination folder',
       storageWizardRecommended: 'Recommended',
-      storageWizardLocationAirkinoDesc: 'Keeps media separate from other files',
+      storageWizardLocationAppFolderDesc: 'Keeps media separate from other files',
       storageWizardLocationRoot: 'Root /',
       storageWizardLocationRootDesc: 'Store directly at the top level',
       storageWizardLocationCustom: 'Custom path',
@@ -5052,22 +5051,22 @@ const resources = {
       siteOriginTitle: 'Site address',
       siteOriginLead: 'The address members reach this instance at. Accounts, passkeys and links are built on it.',
       siteOriginLabel: 'Site address',
-      siteOriginPlaceholder: 'https://airkino.example',
+      siteOriginPlaceholder: 'https://airtrove.example',
       siteOriginFromEnvironment:
         'Set by the PUBLIC_APP_ORIGIN environment variable. Remove the variable to change it here.',
       siteOriginUnknown: 'No site address is saved yet. Save one, or the next visit’s address is used.',
       siteOriginPasskeyWarning:
         'After changing the domain, existing passkeys stop working; members sign in with their password and add them again.',
-      siteOriginInvalid: 'Enter an HTTPS address with only the scheme and host, such as https://airkino.example.',
+      siteOriginInvalid: 'Enter an HTTPS address with only the scheme and host, such as https://airtrove.example.',
       mailTitle: 'Mail',
       mailLead: 'Password-reset and notification mail goes out through Cloudflare Email Service.',
       mailFromLabel: 'Sender address',
-      mailFromPlaceholder: 'no-reply@airkino.example',
+      mailFromPlaceholder: 'no-reply@airtrove.example',
       mailFromHint:
         'Onboard the sending domain in Cloudflare Email Service first. Empty, no mail is sent and the administrator resets forgotten passwords.',
       mailUnavailable:
         'This Worker has no Cloudflare Email Service binding (send_email named EMAIL in wrangler.toml), so it cannot send mail.',
-      mailFromInvalid: 'Enter an email address, such as no-reply@airkino.example.',
+      mailFromInvalid: 'Enter an email address, such as no-reply@airtrove.example.',
       traktTitle: 'Trakt',
       traktLead:
         'Create an app at trakt.tv/oauth/applications (redirect URI urn:ietf:wg:oauth:2.0:oob) so members can import their Trakt lists and history.',
@@ -5078,7 +5077,7 @@ const resources = {
       traktIncomplete: 'Both the Client ID and the Client Secret are needed.',
       musicTaggingTitle: 'Music tags',
       musicTaggingLabel: 'Complete music tags automatically',
-      musicTaggingHint: 'MP3/FLAC downloads go through Airkino when standard tags need to be added or corrected.',
+      musicTaggingHint: 'MP3/FLAC downloads go through Airtrove when standard tags need to be added or corrected.',
       stremioLimitTitle: 'Stremio',
       stremioLimitLabel: 'Streams one member can download at once',
       stremioLimitHint: 'From 1 to 20.',
@@ -5198,14 +5197,14 @@ const resources = {
       hostedPlanStart: 'Get started',
       hostedOfferTitle: 'Start hosted download',
       hostedOfferBody:
-        'Download nodes run by Airkino download for you, straight into your own storage. A connected cloud account comes with a free monthly allowance, and once it is on, requests go to it automatically.',
+        'Download nodes run by Airtrove download for you, straight into your own storage. A connected cloud account comes with a free monthly allowance, and once it is on, requests go to it automatically.',
       hostedOfferFree: 'Connect a cloud account for a free monthly allowance',
       hostedOfferUsage: 'Buy a hosted-download plan when you need more; downloading and writing to storage both count',
       hostedOfferOwnNode: 'Your own nodes keep working alongside it',
       hostedOfferPro: 'Pro adds more hosted download every month',
       hostedOfferBuy: 'Buy hosted download',
-      airkinoAgentEndpointHint:
-        'A download node runs the Airkino downloader and connects outbound, so no address is needed. Saving it gives the join token a node joins with.',
+      agentEndpointHint:
+        'A download node runs the Airtrove downloader and connects outbound, so no address is needed. Saving it gives the join token a node joins with.',
       copied: 'Copied',
       downloaderName: 'Name',
       downloaderNamePlaceholder: 'e.g. Home NAS',
@@ -5214,7 +5213,7 @@ const resources = {
       deleteDownloaderConfirmDescription: '“{{name}}” will be deleted and its token revoked. This cannot be undone.',
       deleteConfirmTitle: 'Delete it?',
       deleteStorageConfirmDescription:
-        'The storage “{{name}}” will be removed from Airkino. Files already archived in it are kept. This cannot be undone.',
+        'The storage “{{name}}” will be removed from Airtrove. Files already archived in it are kept. This cannot be undone.',
       deleteIndexerConfirmDescription:
         'This indexer will be deleted and release searches stop querying it. This cannot be undone.',
       storageFolderIdHint:
@@ -5291,7 +5290,7 @@ const resources = {
       listLinksDescription: 'Paste the link of a public Letterboxd, TMDB or MDBList list to sync it regularly',
       listImdbHint: 'For an IMDb list, import it into MDBList first and paste the MDBList link',
       listImdbViaMdblist:
-        'Airkino does not read IMDb directly. Import this IMDb list on mdblist.com, then paste the MDBList link.',
+        'Airtrove does not read IMDb directly. Import this IMDb list on mdblist.com, then paste the MDBList link.',
       listAdd: 'Add list',
       listAddTitle: 'Add a list',
       listUrl: 'List link',
@@ -5348,7 +5347,7 @@ export function getTmdbLanguage(language: string): SupportedLanguage {
   return language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
 }
 
-export const LANGUAGE_STORAGE_KEY = 'airkino.language'
+export const LANGUAGE_STORAGE_KEY = 'language'
 
 export function browserLanguage(): SupportedLanguage {
   return typeof navigator !== 'undefined' ? getTmdbLanguage(navigator.language ?? '') : 'en-US'

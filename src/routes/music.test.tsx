@@ -58,7 +58,7 @@ function track(id: string, albumKey: string, number: number, title: string): Lib
     sampleRateHz: 44100,
     sizeBytes: 10,
     addedAt: '2026-12-01T00:00:00.000Z',
-    streamUrl: `https://airkino.test/api/music-library/tracks/${id}/stream`,
+    streamUrl: `https://app.test/api/music-library/tracks/${id}/stream`,
   }
 }
 
@@ -118,7 +118,7 @@ function favorites(tracks: MusicCollectionDetails['tracks']): MusicCollectionDet
   return {
     id: 'fav',
     kind: 'favorites',
-    provider: 'airkino',
+    provider: 'library',
     externalId: 'favorite-songs',
     title: 'Favorite Songs',
     description: null,
@@ -411,7 +411,7 @@ describe('Music', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Play' }))
     const bar = await screen.findByRole('region', { name: 'Now playing' })
     expect(within(bar).getByText('Airbag')).toBeInTheDocument()
-    await waitFor(() => expect(played).toEqual(['https://airkino.test/api/music-library/tracks/t1/stream']))
+    await waitFor(() => expect(played).toEqual(['https://app.test/api/music-library/tracks/t1/stream']))
 
     await act(() => router.navigate('/music?view=artists'))
     await screen.findByRole('region', { name: 'Artists' })
@@ -422,7 +422,7 @@ describe('Music', () => {
 
     fireEvent.click(within(still).getByRole('button', { name: 'Next' }))
     expect(await within(still).findByText('Paranoid Android')).toBeInTheDocument()
-    await waitFor(() => expect(played.at(-1)).toBe('https://airkino.test/api/music-library/tracks/t2/stream'))
+    await waitFor(() => expect(played.at(-1)).toBe('https://app.test/api/music-library/tracks/t2/stream'))
     fireEvent.click(within(still).getByRole('button', { name: 'Pause' }))
     expect(await within(still).findByRole('button', { name: 'Play' })).toBeInTheDocument()
     fireEvent.click(within(still).getByRole('button', { name: 'Close the player' }))
@@ -761,7 +761,7 @@ describe('Music', () => {
         }
         return HttpResponse.json(
           {
-            type: 'https://airkino.test/problems/music-source-not-configured',
+            type: 'https://app.test/problems/music-source-not-configured',
             title: 'No music source is set up',
             status: 409,
             detail: 'No music source is set up for netease.',
@@ -1287,9 +1287,7 @@ describe('Music → Discover', () => {
     try {
       serveLibrary()
       const asked = serveCharts()
-      const busy = vi.fn(() =>
-        HttpResponse.json({ type: 'https://airkino.test/problems/metadata-busy' }, { status: 503 }),
-      )
+      const busy = vi.fn(() => HttpResponse.json({ type: 'https://app.test/problems/metadata-busy' }, { status: 503 }))
       server.use(http.get('/api/charts/songs-spotify/entries', busy))
       renderApp(path, { role: 'user' })
       if (rail) {
@@ -1599,7 +1597,7 @@ describe('Music addresses', () => {
             sourceUrl: `https://open.spotify.com/${params.type}/${params.id}`,
           })
         return HttpResponse.json(
-          { type: 'https://airkino.test/problems/upstream-unavailable', title: 'Unavailable', status: 502 },
+          { type: 'https://app.test/problems/upstream-unavailable', title: 'Unavailable', status: 502 },
           { status: 502 },
         )
       }),

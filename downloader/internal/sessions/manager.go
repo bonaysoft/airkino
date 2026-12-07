@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/runner"
-	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
+	"github.com/bonaysoft/airtrove/downloader/internal/node"
+	"github.com/bonaysoft/airtrove/downloader/internal/runner"
+	"github.com/bonaysoft/airtrove/downloader/internal/wsclient"
 )
 
 const defaultPollInterval = 2 * time.Second
@@ -107,7 +107,7 @@ func (m *Manager) Run(ctx context.Context) error {
 		if err != nil {
 			m.logger.Error("failed to read attachments", "error", err)
 		} else if count == 0 && !waiting {
-			m.logger.Info("not joined to any instance yet; waiting for `airkino-downloader join` or AIRKINO_JOIN")
+			m.logger.Info("not joined to any instance yet; waiting for `downloader join` or JOIN_TOKENS")
 			waiting = true
 		} else if count > 0 {
 			waiting = false

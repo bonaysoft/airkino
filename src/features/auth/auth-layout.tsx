@@ -15,7 +15,7 @@ export function AuthLayout({ title, lead, children }: { title: string; lead?: Re
       <SignInBackdrops />
       <div className="absolute top-6 left-4 z-10 flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] [text-shadow:0_2px_20px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:top-10 sm:left-12">
         <BrandMark className="size-[34px]" />
-        Airkino
+        Airtrove
       </div>
       <LanguageSwitch />
       <main className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-24">

@@ -1,4 +1,4 @@
-import { getAirkinoDownloadResourceDirectory, parseAirkinoDownloadResourceType } from '@shared/download-metadata'
+import { getDownloadResourceDirectory, parseDownloadResourceType } from '@shared/download-metadata'
 import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord } from '../../ports'
 import type { AcquisitionKind, AcquisitionKindDeps } from './kind'
@@ -17,8 +17,8 @@ export async function archiveSubject(
     const subject = await kind.archiveSubject(deps, download)
     if (subject) return subject
   }
-  const type = parseAirkinoDownloadResourceType(download.spec.category)
-  const directory = getAirkinoDownloadResourceDirectory(download.spec.category) ?? 'Downloads'
+  const type = parseDownloadResourceType(download.spec.category)
+  const directory = getDownloadResourceDirectory(download.spec.category) ?? 'Downloads'
   if (type === 'music') {
     return {
       kind: 'files',

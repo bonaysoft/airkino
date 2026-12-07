@@ -14,7 +14,7 @@ import { renderApp } from '@/test/render-app'
 const telegram: NotificationChannel = {
   id: 'ch-tg',
   kind: 'telegram',
-  label: 'Airkino admins',
+  label: 'Airtrove admins',
   config: { botToken: '••••wxyz', chatId: '-1001' },
   language: 'en',
   sentToday: 4,
@@ -27,7 +27,7 @@ const webhook: NotificationChannel = {
   id: 'ch-hook',
   kind: 'webhook',
   label: 'Webhook',
-  config: { url: 'https://hooks.example/airkino', secret: '••••9f3a' },
+  config: { url: 'https://hooks.example/app', secret: '••••9f3a' },
   language: 'en',
   sentToday: 0,
   lastSentAt: null,
@@ -101,10 +101,10 @@ describe('AdminNotificationsPage', () => {
     renderApp('/admin/notifications')
 
     expect(await screen.findByRole('heading', { name: 'Notifications', level: 1 })).toBeInTheDocument()
-    expect((await screen.findAllByText('Airkino admins')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('Airtrove admins')).length).toBeGreaterThan(0)
     expect(screen.getByText('Telegram · -1001')).toBeInTheDocument()
     expect(screen.getByText('Working · 4 sent today')).toBeInTheDocument()
-    expect(screen.getByText('Webhook · hooks.example/airkino · signed')).toBeInTheDocument()
+    expect(screen.getByText('Webhook · hooks.example/app · signed')).toBeInTheDocument()
     expect(screen.getByText('Failing: The webhook answered HTTP 500.')).toBeInTheDocument()
 
     const table = screen.getByRole('table')
@@ -112,8 +112,8 @@ describe('AdminNotificationsPage', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((cell) => cell.textContent),
-    ).toEqual(['Event', 'Airkino admins', 'Webhook', 'The requester'])
-    const cell = await within(table).findByRole('checkbox', { name: 'New request → Airkino admins' })
+    ).toEqual(['Event', 'Airtrove admins', 'Webhook', 'The requester'])
+    const cell = await within(table).findByRole('checkbox', { name: 'New request → Airtrove admins' })
     expect(cell).toBeChecked()
     expect(within(table).queryByRole('checkbox', { name: /New request → The requester/ })).toBeNull()
     expect(within(table).getByRole('checkbox', { name: 'Request ready → The requester' })).toBeChecked()
@@ -136,18 +136,18 @@ describe('AdminNotificationsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'ntfy' }))
     const add = within(dialog).getByRole('button', { name: 'Add channel' })
     expect(add).toBeDisabled()
-    fireEvent.change(within(dialog).getByLabelText('Topic'), { target: { value: 'airkino' } })
+    fireEvent.change(within(dialog).getByLabelText('Topic'), { target: { value: 'alerts' } })
     fireEvent.click(add)
     await waitFor(() =>
       expect(calls).toContainEqual({
-        created: { kind: 'ntfy', label: 'ntfy', config: { topic: 'airkino' }, language: 'en' },
+        created: { kind: 'ntfy', label: 'ntfy', config: { topic: 'alerts' }, language: 'en' },
       }),
     )
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1] as HTMLElement)
     const edit = await screen.findByRole('dialog')
     expect(within(edit).getByText('••••9f3a')).toBeInTheDocument()
-    expect(within(edit).getByText(/HMAC_SHA256\(secret, X-Airkino-Timestamp/)).toBeInTheDocument()
+    expect(within(edit).getByText(/HMAC_SHA256\(secret, X-Webhook-Timestamp/)).toBeInTheDocument()
     fireEvent.click(within(edit).getByRole('button', { name: 'Show' }))
     expect(await within(edit).findByText('whsec_0123456789f3a')).toBeInTheDocument()
     expect(calls).toContainEqual({ revealed: 'ch-hook' })
@@ -171,7 +171,7 @@ describe('AdminNotificationsPage', () => {
     await waitFor(() =>
       expect(calls).toContainEqual({
         updated: 'ch-tg',
-        body: { label: 'Airkino admins', config: { chatId: '-1002' } },
+        body: { label: 'Airtrove admins', config: { chatId: '-1002' } },
       }),
     )
   })

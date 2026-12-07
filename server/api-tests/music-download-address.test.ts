@@ -25,10 +25,10 @@ it('serves a song’s signed address while its download runs, and refuses it onc
   const now = Date.now()
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES ('member', 'Member', 'member@airkino.test', 'user', ?, ?)",
+      "INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES ('member', 'Member', 'member@app.test', 'user', ?, ?)",
     ).bind(now, now),
     env.DB.prepare(
-      "INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('node', 'airkino_agent', '', ?, ?, ?)",
+      "INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('node', 'agent', '', ?, ?, ?)",
     ).bind(await encryptConnectorPayload(CREDENTIALS_SECRET, {}), now, now),
     env.DB.prepare(
       "INSERT INTO music_sources (id, platform, external_account_id, credentials_encrypted, created_at, updated_at) VALUES ('source-1', 'netease', '42', ?, ?, ?)",
@@ -67,7 +67,7 @@ it('serves a song’s signed address while its download runs, and refuses it onc
     downloaderId: 'node',
     storageId: null,
     infoHash: null,
-    spec: { sourceType: 'http', uri: `https://airkino.test/api/music/tracks/${trackId}/content`, tags: [] },
+    spec: { sourceType: 'http', uri: `https://app.test/api/music/tracks/${trackId}/content`, tags: [] },
     isAutoRouted: true,
   })
   expect(await deps.downloadsRepo.create(download)).toBe(true)

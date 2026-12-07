@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
-	"github.com/bonaysoft/airkino/downloader/internal/uploader"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/uploader"
 )
 
 type recordingSender struct {
@@ -145,9 +145,9 @@ func TestRunnerFullTaskFlowDownloadReportUploadAndCleanup(t *testing.T) {
 		Type:          protocol.TypeTaskAssign,
 		DownloadID:    "task-1",
 		StorageID:     "st-1",
-		UploadToken:   "airkino_upl_abc",
-		ManifestURL:   "https://airkino.test/api/downloads/task-1/manifest",
-		UploadBaseURL: "https://airkino.test/api/downloads/task-1/uploads",
+		UploadToken:   "upl_abc",
+		ManifestURL:   "https://app.test/api/downloads/task-1/manifest",
+		UploadBaseURL: "https://app.test/api/downloads/task-1/uploads",
 		Resource: protocol.TaskResource{
 			SourceType: protocol.SourceTypeMagnet,
 			URI:        "magnet:?xt=urn:btih:abc123",
@@ -263,17 +263,17 @@ func TestRunnerScopesItsTasksInTheSharedEngines(t *testing.T) {
 		seen = req
 		return nil, errors.New("source gone")
 	})
-	r := New(Config{DownloadDir: baseDir, Scope: "airkino.example_d1"}, eng, &fakeUploader{})
+	r := New(Config{DownloadDir: baseDir, Scope: "app.example_d1"}, eng, &fakeUploader{})
 	r.SetSender(&recordingSender{})
 	r.OnTaskAssign(context.Background(), protocol.TaskAssign{
 		Type: protocol.TypeTaskAssign, DownloadID: "task-1",
 		Resource: protocol.TaskResource{SourceType: protocol.SourceTypeHTTP, URI: "https://example.com/a"},
 	})
 	r.Wait()
-	if seen.DownloadID != "airkino.example_d1/task-1" || seen.Dir != filepath.Join(baseDir, "task-1") {
+	if seen.DownloadID != "app.example_d1/task-1" || seen.Dir != filepath.Join(baseDir, "task-1") {
 		t.Fatalf("engine request = %+v, want the scoped id in this runner's directory", seen)
 	}
-	if _, ok := eng.released()["airkino.example_d1/task-1"]; !ok {
+	if _, ok := eng.released()["app.example_d1/task-1"]; !ok {
 		t.Fatalf("released = %v, want the scoped id", eng.released())
 	}
 }

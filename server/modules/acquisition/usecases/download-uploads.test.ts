@@ -41,7 +41,7 @@ async function createUploadDeps() {
     endpoint: 'https://s3.example.test',
     bucket: 'media',
     region: 'auto',
-    prefix: 'airkino',
+    prefix: 'media',
     capacityBytes: null,
     credentialsEncrypted,
     options: { forcePathStyle: true },
@@ -206,7 +206,7 @@ describe('download upload usecases', () => {
     exp: Date.now() + 60_000,
   }
   const movie = { path: 'movie.mkv', sizeBytes: 100, fileIdx: null }
-  const plannedKey = 'airkino/Movies/Movie [tmdbid-1]/Movie.mkv'
+  const plannedKey = 'media/Movies/Movie [tmdbid-1]/Movie.mkv'
 
   async function submitOne(
     deps: Deps,
@@ -427,18 +427,18 @@ describe('download upload usecases', () => {
     })
 
     const { upload } = await submitOne(deps)
-    expect(upload.objectKey).toBe('airkino/Movies/Sintel (2010) [tmdbid-1]/Sintel (2010).mkv')
+    expect(upload.objectKey).toBe('media/Movies/Sintel (2010) [tmdbid-1]/Sintel (2010).mkv')
   })
 
   it.each([
     [
-      { category: 'airkino:music', targetSubdirectory: 'Artist/Album' },
+      { category: 'media:music', targetSubdirectory: 'Artist/Album' },
       'track.flac',
-      'airkino/Music/Artist/Album/track.flac',
+      'media/Music/Artist/Album/track.flac',
     ],
-    [{ category: 'airkino:ebook' }, 'book.epub', 'airkino/Ebooks/Release/book.epub'],
-    [{ category: 'airkino:audiobook' }, 'chapter.m4b', 'airkino/Audiobooks/Release/chapter.m4b'],
-    [{}, 'clip.mp4', 'airkino/Downloads/Release/clip.mp4'],
+    [{ category: 'media:ebook' }, 'book.epub', 'media/Ebooks/Release/book.epub'],
+    [{ category: 'media:audiobook' }, 'chapter.m4b', 'media/Audiobooks/Release/chapter.m4b'],
+    [{}, 'clip.mp4', 'media/Downloads/Release/clip.mp4'],
   ])('lays out a %o download under its category folder', async (spec, path, objectKey) => {
     const { deps, setDownload, getDownload } = await createUploadDeps()
     setDownload({ resourceKey: '', spec: { ...getDownload().spec, title: 'Release', ...spec } })
@@ -464,13 +464,13 @@ describe('download upload usecases', () => {
           coverArt: { frontUrl: null, frontThumbnailUrl: null },
           media: [],
         }),
-        'airkino/Music/Radiohead/OK Computer (1997)/CD1/01 Airbag.flac',
+        'media/Music/Radiohead/OK Computer (1997)/CD1/01 Airbag.flac',
       ],
       [
         async () => {
           throw new Error('MusicBrainz is down')
         },
-        'airkino/Music/Radiohead - OK Computer/CD1/01 Airbag.flac',
+        'media/Music/Radiohead - OK Computer/CD1/01 Airbag.flac',
       ],
     ] as const) {
       const { deps, setDownload, getDownload } = await createUploadDeps()
@@ -503,11 +503,11 @@ describe('download upload usecases', () => {
     for (const [musicbrainz, objectKey] of [
       [
         { status: 'matched', recordingKey: 'musicbrainz:recording:r', albumKey },
-        'airkino/Music/Radiohead/OK Computer (1997)/02 Paranoid Android.flac',
+        'media/Music/Radiohead/OK Computer (1997)/02 Paranoid Android.flac',
       ],
       [
         { status: 'not_found', recordingKey: null, albumKey: null },
-        'airkino/Music/Radiohead/OK Computer/02 Paranoid Android.flac',
+        'media/Music/Radiohead/OK Computer/02 Paranoid Android.flac',
       ],
     ] as const) {
       const { deps, setDownload, getDownload } = await createUploadDeps()
@@ -541,7 +541,7 @@ describe('download upload usecases', () => {
         spec: {
           ...getDownload().spec,
           title: '02 Paranoid Android.flac',
-          category: 'airkino:music',
+          category: 'media:music',
           targetSubdirectory: 'Radiohead/OK Computer',
         },
       })
@@ -558,17 +558,17 @@ describe('download upload usecases', () => {
     const book = { degraded: false, title: 'The Three-Body Problem', authors: ['Liu Cixin'], firstPublishYear: 2008 }
     for (const [category, findBook, objectKeys] of [
       [
-        'airkino:audiobook',
+        'media:audiobook',
         async () => book,
-        ['airkino/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/01 Chapter One.mp3'],
+        ['media/Audiobooks/Liu Cixin/The Three-Body Problem (2008)/01 Chapter One.mp3'],
       ],
-      ['airkino:ebook', async () => book, ['airkino/Ebooks/Liu Cixin/The Three-Body Problem (2008)/book.epub']],
+      ['media:ebook', async () => book, ['media/Ebooks/Liu Cixin/The Three-Body Problem (2008)/book.epub']],
       [
-        'airkino:ebook',
+        'media:ebook',
         async () => {
           throw new Error('D1 is down')
         },
-        ['airkino/Ebooks/Three-Body/book.epub'],
+        ['media/Ebooks/Three-Body/book.epub'],
       ],
     ] as const) {
       const { deps, setDownload, getDownload } = await createUploadDeps()

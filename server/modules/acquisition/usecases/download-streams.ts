@@ -331,7 +331,7 @@ export async function startStreamingDownload(
   const storage = input.storageId
     ? await deps.storagesRepo?.getEnabled(input.storageId)
     : await deps.storagesRepo?.getDefault()
-  if (!storage) throw new ResourceConflictError('An enabled storage is required for airkino_agent downloads.')
+  if (!storage) throw new ResourceConflictError('An enabled storage is required for agent downloads.')
   const infoHash = infoHashOf(uri)
   const record = newDownloadRecord({
     userId: actor.userId,

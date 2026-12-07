@@ -1,5 +1,5 @@
 Feature: Subtitles
-  Airkino finds Chinese subtitles for what the library holds, fits them to its files and offers
+  Airtrove finds Chinese subtitles for what the library holds, fits them to its files and offers
   them to every player. Administrators set the rules on Admin › Metadata › Subtitles.
 
   @subtitles/fetched-for-new-films @unit

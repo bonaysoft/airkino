@@ -33,7 +33,7 @@ function request(path: string, init?: RequestInit & { cookie?: string; secret?: 
   const headers = new Headers(init?.headers)
   if (typeof init?.body === 'string' && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  const url = path.startsWith('https://') ? path : `https://airkino.test${path}`
+  const url = path.startsWith('https://') ? path : `https://app.test${path}`
   const envForRequest = init?.secret ? { ...testEnv, connectorCredentialsSecret: init.secret } : testEnv
   return app.fetch(new Request(url, { ...init, headers }), envForRequest, {
     waitUntil: () => undefined,
@@ -51,7 +51,7 @@ async function signIn(label: string, role: 'admin' | 'user' = 'user') {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, label, `${label}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, label, `${label}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -108,7 +108,7 @@ describe('the Stremio addon', () => {
     const { storageId } = await createStorage()
     const user = await signIn('stremio-install')
     const link = await installLink(user.cookie)
-    expect(link.manifestUrl).toMatch(/^https:\/\/airkino\.test\/stremio\/[A-Za-z0-9_-]{43}\/manifest\.json$/)
+    expect(link.manifestUrl).toMatch(/^https:\/\/app\.test\/stremio\/[A-Za-z0-9_-]{43}\/manifest\.json$/)
     expect(link.installUrl).toBe(link.manifestUrl.replace('https://', 'stremio://'))
     expect((await installLink(user.cookie)).manifestUrl).toBe(link.manifestUrl)
 
@@ -123,7 +123,7 @@ describe('the Stremio addon', () => {
     expect(manifest.status).toBe(200)
     expect(manifest.headers.get('Access-Control-Allow-Origin')).toBe('*')
     expect(await manifest.json()).toMatchObject({
-      id: 'cc.tftt.airkino',
+      id: 'cc.tftt.airtrove',
       resources: ['stream'],
       types: ['movie', 'series'],
       idPrefixes: ['tt'],
@@ -255,7 +255,7 @@ describe('the Stremio addon', () => {
       cookie: admin.cookie,
       body: JSON.stringify({
         description: 'Agent',
-        kind: 'airkino_agent',
+        kind: 'agent',
         credentials: {},
         options: {},
         enabled: true,

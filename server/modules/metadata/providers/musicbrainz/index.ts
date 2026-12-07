@@ -124,7 +124,7 @@ interface MusicBrainzTrack {
 }
 
 const COVER_ART_ARCHIVE_IMAGE_BASE = 'https://coverartarchive.org'
-const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airkino)'
+const MUSICBRAINZ_USER_AGENT = 'airtrove/0.0.1 (https://github.com/bonaysoft/airtrove)'
 const MUSICBRAINZ_REQUEST_INTERVAL_MS = 1000
 const MUSICBRAINZ_HOST = 'musicbrainz.org'
 const MIRROR_BUSY_RETRIES = 2

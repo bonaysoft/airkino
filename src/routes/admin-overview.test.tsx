@@ -31,7 +31,7 @@ function serveOverview({ configured = true, active = false } = {}) {
         {
           id: 'node',
           enabled: true,
-          kind: 'airkino_agent',
+          kind: 'agent',
           node: { nodeName: 'Home NAS' },
           healthStatus: 'online',
           activity: { downloadBps: 18_400_000 },
@@ -76,7 +76,7 @@ describe('AdminOverviewPage', () => {
     serveOverview()
     renderApp('/admin')
     const graph = within(await screen.findByRole('figure', { name: 'System architecture' }))
-    expect(await graph.findByRole('link', { name: /Airkino.*Running/ })).toHaveAttribute('href', '/admin/site')
+    expect(await graph.findByRole('link', { name: /Airtrove.*Running/ })).toHaveAttribute('href', '/admin/site')
     expect(await graph.findByRole('link', { name: /Lin.*Last active/ })).toHaveAttribute(
       'href',
       '/admin/users?member=lin',

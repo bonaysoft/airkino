@@ -17,11 +17,11 @@ import (
 
 	"github.com/anacrolix/torrent"
 
-	"github.com/bonaysoft/airkino/downloader/internal/cloud"
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/sessions"
-	"github.com/bonaysoft/airkino/downloader/internal/uploader"
+	"github.com/bonaysoft/airtrove/downloader/internal/cloud"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/node"
+	"github.com/bonaysoft/airtrove/downloader/internal/sessions"
+	"github.com/bonaysoft/airtrove/downloader/internal/uploader"
 )
 
 var version = "0.1.0"
@@ -38,7 +38,7 @@ func main() {
 
 func runJoin(args []string, logger *slog.Logger) int {
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: airkino-downloader join <instance-url> <join-code>")
+		fmt.Fprintln(os.Stderr, "usage: downloader join <instance-url> <join-code>")
 		return 2
 	}
 	stateDir := envOrDefault("STATE_DIR", defaultStateDir)
@@ -71,10 +71,10 @@ func runNode(logger *slog.Logger) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := serve(ctx, cfg, logger); err != nil {
-		logger.Error("airkino-downloader stopped with error", "error", err)
+		logger.Error("downloader stopped with error", "error", err)
 		return 1
 	}
-	logger.Info("airkino-downloader stopped cleanly")
+	logger.Info("downloader stopped cleanly")
 	return 0
 }
 
@@ -102,7 +102,7 @@ func parseNodeConfig(args []string, getenv func(string) string) (nodeConfig, err
 		PartSizeBytes:     envInt64OrDefault(getenv, "PART_SIZE_BYTES", 8*1024*1024),
 		ProgressInterval:  envDurationOrDefault(getenv, "PROGRESS_INTERVAL", 2*time.Second),
 		PingInterval:      envDurationOrDefault(getenv, "PING_INTERVAL", 25*time.Second),
-		Join:              getenv("AIRKINO_JOIN"),
+		Join:              getenv("JOIN_TOKENS"),
 	}
 	var err error
 	if cfg.Seed, err = parseSeedPolicy(args, getenv); err != nil {
@@ -188,7 +188,7 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 		return fmt.Errorf("start sessions: %w", err)
 	}
 
-	logger.Info("starting airkino-downloader (pure outbound mode, no inbound HTTP ports)",
+	logger.Info("starting downloader (pure outbound mode, no inbound HTTP ports)",
 		"version", version,
 		"node", key.Thumbprint(),
 		"stateDir", cfg.StateDir,
@@ -221,14 +221,14 @@ func joinFromEnv(ctx context.Context, key *node.Key, attachments *node.Attachmen
 		}
 		instanceURL, joinCode, err := node.ParseJoinToken(token)
 		if err != nil {
-			logger.Error("invalid AIRKINO_JOIN token", "error", err)
+			logger.Error("invalid JOIN_TOKENS token", "error", err)
 			continue
 		}
 		if _, ok, err := attachments.ForInstance(instanceURL); err != nil {
 			logger.Error("failed to read attachments", "error", err)
 			continue
 		} else if ok {
-			logger.Info("already joined; skipping its AIRKINO_JOIN token", "instance", instanceURL)
+			logger.Info("already joined; skipping its JOIN_TOKENS token", "instance", instanceURL)
 			continue
 		}
 		attachment, err := node.Join(ctx, nil, key, instanceURL, joinCode, nodeInfo(), time.Now())
@@ -268,23 +268,23 @@ func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval tim
 
 func parseSeedPolicy(args []string, getenv func(string) string) (engine.SeedPolicy, error) {
 	var policy engine.SeedPolicy
-	if raw := strings.TrimSpace(getenv("AIRKINO_SEED_RATIO")); raw != "" {
+	if raw := strings.TrimSpace(getenv("SEED_RATIO")); raw != "" {
 		ratio, err := strconv.ParseFloat(raw, 64)
 		if err != nil {
-			return policy, fmt.Errorf("AIRKINO_SEED_RATIO: %w", err)
+			return policy, fmt.Errorf("SEED_RATIO: %w", err)
 		}
 		policy.Ratio = ratio
 	}
-	if raw := strings.TrimSpace(getenv("AIRKINO_SEED_TIME")); raw != "" {
+	if raw := strings.TrimSpace(getenv("SEED_TIME")); raw != "" {
 		d, err := time.ParseDuration(raw)
 		if err != nil {
-			return policy, fmt.Errorf("AIRKINO_SEED_TIME: %w", err)
+			return policy, fmt.Errorf("SEED_TIME: %w", err)
 		}
 		policy.Time = d
 	}
-	flags := flag.NewFlagSet("airkino-downloader", flag.ContinueOnError)
-	flags.Float64Var(&policy.Ratio, "seed-ratio", policy.Ratio, "stop seeding an archived torrent once it uploaded this many times its size (0: no ratio limit) [AIRKINO_SEED_RATIO]")
-	flags.DurationVar(&policy.Time, "seed-time", policy.Time, "stop seeding an archived torrent after this long, e.g. 30m or 24h (0: no time limit) [AIRKINO_SEED_TIME]")
+	flags := flag.NewFlagSet("downloader", flag.ContinueOnError)
+	flags.Float64Var(&policy.Ratio, "seed-ratio", policy.Ratio, "stop seeding an archived torrent once it uploaded this many times its size (0: no ratio limit) [SEED_RATIO]")
+	flags.DurationVar(&policy.Time, "seed-time", policy.Time, "stop seeding an archived torrent after this long, e.g. 30m or 24h (0: no time limit) [SEED_TIME]")
 	if err := flags.Parse(args); err != nil {
 		return policy, err
 	}

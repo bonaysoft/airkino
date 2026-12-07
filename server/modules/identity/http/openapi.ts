@@ -66,7 +66,7 @@ function appPasswordSchemas() {
         createdAt: dateTime,
         password: {
           type: 'string',
-          description: 'The password to enter in a Jellyfin client, with the Airkino username. Shown only this once.',
+          description: 'The password to enter in a Jellyfin client, with the Airtrove username. Shown only this once.',
         },
       },
     },

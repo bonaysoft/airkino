@@ -36,7 +36,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (typeof init?.body === 'string' && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv, {
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv, {
     waitUntil: () => undefined,
     passThroughOnException: () => undefined,
     props: {},
@@ -52,7 +52,7 @@ async function signIn(label: string, role: 'admin' | 'user' = 'admin') {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, label, `${label}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, label, `${label}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -152,7 +152,7 @@ async function configureInstance() {
   const downloaderRes = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: admin.cookie,
-    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   const downloader = (await downloaderRes.json()) as { id: string }
   const wsRes = await connectNode(apiFetch, admin.cookie, downloader.id)
@@ -239,7 +239,7 @@ describe('streaming a download while it downloads', () => {
           fileIdx: 1,
           path: 'Sintel/Sintel.mp4',
           sizeBytes: 60,
-          links: { stream: `https://airkino.test/api/downloads/${downloadId}/files/1/stream` },
+          links: { stream: `https://app.test/api/downloads/${downloadId}/files/1/stream` },
         },
       ],
       pagination: onePage(1),
@@ -383,7 +383,7 @@ describe('streaming a download while it downloads', () => {
 })
 
 describe('starting a stream', () => {
-  it('downloads a magnet on a connected Airkino downloader with the file fetched first', async () => {
+  it('downloads a magnet on a connected Airtrove downloader with the file fetched first', async () => {
     const instance = await configureInstance()
     await waitFor(async () => {
       const res = await apiFetch(`/api/downloaders/${instance.downloader.id}/health`, { cookie: instance.admin.cookie })

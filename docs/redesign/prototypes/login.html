@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登录 · Airkino</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>登录 · Airtrove</title>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="common.css">
 <style>
 .bg{position:fixed;inset:0;z-index:0;overflow:hidden;background:#000}
@@ -46,13 +46,13 @@ form{display:flex;flex-direction:column;gap:16px}
 @media (prefers-reduced-motion:reduce){.bg i{animation:none;transition:none}}
 </style></head><body>
 <div class="bg" id="bg" aria-hidden="true"></div><div class="scrim"></div>
-<div class="brandtop"><svg viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)"/><path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)"/></svg>Airkino</div>
+<div class="brandtop"><svg viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)"/><path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)"/></svg>Airtrove</div>
 <div class="now" id="now"></div><div class="dots" id="dots"></div>
 <div class="panel2"><main class="box" id="box"></main></div>
 <aside class="proto" aria-label="原型控制"><p>原型 · 页面状态</p><div id="sw"></div></aside>
 <script src="data.js"></script><script src="shell.js"></script>
 <script>
-const logo=`<div class="mark"><svg viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)"/><path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)"/></svg>Airkino</div>`
+const logo=`<div class="mark"><svg viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)"/><path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)"/></svg>Airtrove</div>`
 const eye=`<button type="button" class="eye" aria-label="显示密码">${ico('eye')}</button>`
 const pw=(label,link,val='',bad=false)=>`<div class="f"><span class="lb"><label for="pw">${label}</label>${link||''}</span><div class="in"><input id="pw" type="password" value="${val}" autocomplete="current-password" class="${bad?'bad':''}">${eye}</div></div>`
 const em=(val='',bad=false)=>`<div class="f"><span class="lb"><label for="em">邮箱</label></span><div class="in"><input id="em" type="email" value="${val}" autocomplete="email" class="${bad?'bad':''}"></div></div>`
@@ -76,7 +76,7 @@ function showNow(){document.getElementById('now').innerHTML=`<span>正在流行<
 showNow()
 if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{const L=bg.children;L[cur].classList.remove('on');cur=(cur+1)%L.length;L[cur].classList.add('on');showNow()},8000)
 let st=new URLSearchParams(location.search).get('s')||'login'
-function render(){const s=S[st]||S.login;document.getElementById('box').innerHTML=s[1]();document.title=s[0]+' · Airkino'
+function render(){const s=S[st]||S.login;document.getElementById('box').innerHTML=s[1]();document.title=s[0]+' · Airtrove'
  document.getElementById('sw').innerHTML=Object.entries(S).map(([k,[n]])=>`<button aria-pressed="${k===st}" data-k="${k}">${n}</button>`).join('')
  document.querySelectorAll('#sw button').forEach(b=>b.onclick=()=>{st=b.dataset.k;history.replaceState(null,'','?s='+st);render()})
  document.querySelectorAll('a[href^="?s="]').forEach(a=>a.onclick=e=>{e.preventDefault();st=a.getAttribute('href').slice(3);history.replaceState(null,'','?s='+st);render()})}

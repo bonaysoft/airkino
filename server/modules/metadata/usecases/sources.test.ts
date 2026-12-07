@@ -39,7 +39,7 @@ function sourceRecord(overrides: Partial<MediaSourceRecord> = {}): MediaSourceRe
 
 function cloud(providers: MetadataProviderId[] = ['tmdb', 'musicbrainz']): MetadataCloud {
   return {
-    baseUrl: (provider) => `https://metadata.airkino.test/v1/${provider}`,
+    baseUrl: (provider) => `https://metadata.app.test/v1/${provider}`,
     providers: async () => providers,
     batch: async () => [],
   }
@@ -66,7 +66,7 @@ describe('resolveSourceTarget', () => {
 
   it('reads the TMDB cloud mirror without a source row when AirMeta lists it', async () => {
     await expect(resolveSourceTarget(depsWith({}, cloud()), 'tmdb', 'fr-FR')).resolves.toEqual({
-      baseUrl: 'https://metadata.airkino.test/v1/tmdb',
+      baseUrl: 'https://metadata.app.test/v1/tmdb',
       language: 'fr-FR',
     })
   })
@@ -113,7 +113,7 @@ describe('resolveSourceTarget', () => {
   it('reads the cloud mirror of the provider in the proxy connection', async () => {
     const proxyRecord = sourceRecord({ credentials: {}, options: { connection: 'proxy', language: 'zh-CN' } })
     await expect(resolveSourceTarget(depsWith({ tmdb: proxyRecord }, cloud()), 'tmdb')).resolves.toEqual({
-      baseUrl: 'https://metadata.airkino.test/v1/tmdb',
+      baseUrl: 'https://metadata.app.test/v1/tmdb',
       language: 'zh-CN',
     })
   })
@@ -154,14 +154,14 @@ describe('resolveSourceTarget', () => {
 
   it('reads music through the cloud by default when the cloud mirrors MusicBrainz', async () => {
     await expect(resolveMusicTargets(depsWith({}, cloud()))).resolves.toMatchObject({
-      musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz' },
+      musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz' },
     })
   })
 
   it('follows the configured MusicBrainz source connection', async () => {
     const proxy = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { connection: 'proxy' } })
     await expect(resolveMusicTargets(depsWith({ musicbrainz: proxy }, cloud()))).resolves.toEqual({
-      musicbrainz: { baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' },
+      musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' },
     })
     const own = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { connection: 'direct' } })
     await expect(resolveMusicTargets(depsWith({ musicbrainz: own }, cloud()))).resolves.toEqual({
@@ -284,7 +284,7 @@ describe('checkMediaSourceHealth', () => {
     const record = sourceRecord({ kind: 'musicbrainz', credentials: {}, options: { connection: 'proxy' } })
     const health = await checkMediaSourceHealth(createDeps(probe, record, cloud()), 'media-source-1')
     expect(health?.status).toBe('online')
-    expect(probe).toHaveBeenCalledWith({ baseUrl: 'https://metadata.airkino.test/v1/musicbrainz', language: 'en-US' })
+    expect(probe).toHaveBeenCalledWith({ baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' })
   })
 
   it('reports an proxy source offline when no cloud is configured', async () => {

@@ -8,7 +8,7 @@ export function generateInstanceSecret(): string {
 
 export function validateInstanceSecret(secret: string): void {
   if (secret.length < MIN_INSTANCE_SECRET_LENGTH) {
-    throw new Error(`AIRKINO_SECRET must be at least ${MIN_INSTANCE_SECRET_LENGTH} characters.`)
+    throw new Error(`INSTANCE_SECRET must be at least ${MIN_INSTANCE_SECRET_LENGTH} characters.`)
   }
 }
 
@@ -21,7 +21,7 @@ export async function deriveSecret(instanceSecret: string, purpose: DerivedSecre
     false,
     ['sign'],
   )
-  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(`airkino:${purpose}`))
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(`instance:${purpose}`))
   return toHex(new Uint8Array(signature))
 }
 

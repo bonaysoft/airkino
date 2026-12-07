@@ -1,5 +1,5 @@
 # Copy to .dev.vars for local development. Also the source of variable names for
-# `wrangler types` (pnpm cf-typegen). Every variable is optional: Airkino runs with all of them empty.
+# `wrangler types` (pnpm cf-typegen). Every variable is optional: Airtrove runs with all of them empty.
 # Mail sender, Trakt app, music tagging and the Stremio stream limit are set in Admin -> Instance.
 
 # The site origin. Empty here so local development does not use the production value from
@@ -10,4 +10,4 @@ PUBLIC_APP_ORIGIN=
 # The instance secret, at least 32 random characters. Empty, one is generated on first use and
 # kept in D1. Session cookies, encrypted credentials and download references each use a secret
 # derived from it, so changing it signs everyone out and makes stored credentials unreadable.
-AIRKINO_SECRET=
+INSTANCE_SECRET=

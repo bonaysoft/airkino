@@ -1,4 +1,4 @@
-- id: airkino/module-boundaries
+- id: app/module-boundaries
   level: error
   source: adr:0025
   always: true
@@ -6,42 +6,42 @@
   scope: {include: ["server/**", "shared/**", "src/**", ".dependency-cruiser.cjs", "tsconfig.depcruise.json", "package.json", "pnpm-lock.yaml"]}
   check: {engine: command, run: "pnpm exec depcruise server/ shared/ src/ --config .dependency-cruiser.cjs"}
 
-- id: airkino/ports-filled-from-used-modules
+- id: app/ports-filled-from-used-modules
   level: warning
   source: adr:0025
   message: Is every port filled only from a module its owner uses, or from the runtime (a queue, a Durable Object, the mailer)?
   scope: {include: ["server/composition.ts", "server/modules/*/wiring.ts", "server/modules/*/ports.ts"]}
   check: {engine: judge}
 
-- id: airkino/table-ownership
+- id: app/table-ownership
   level: error
   source: adr:0025
   message: A repo writes only its module's tables and reads only those of the modules its module uses.
   scope: {include: ["server/test-support/table-ownership.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/table-ownership\\]", require: true}
+  check: {engine: grep, pattern: "\\[rule: app/table-ownership\\]", require: true}
 
-- id: airkino/views-only-read
+- id: app/views-only-read
   level: error
   source: adr:0025
   message: views keeps no table and reaches no database; a write goes to the module that owns the data.
   scope: {include: ["server/modules/views/**/*.ts"]}
   check: {engine: grep, pattern: "from '(@server/db|drizzle-orm)[^']*'|\\.prepare\\("}
 
-- id: airkino/openapi-document-current
+- id: app/openapi-document-current
   level: error
   source: openapi@4
   message: docs/openapi.json differs from the document the server builds. Run pnpm openapi:write and commit it.
   scope: {include: ["server/**", "shared/**", "scripts/write-openapi.ts", "docs/openapi.json"]}
   check: {engine: command, run: "pnpm -s openapi:write && git diff --quiet -- docs/openapi.json"}
 
-- id: airkino/openapi-document-valid
+- id: app/openapi-document-valid
   level: error
   source: openapi@4
   message: docs/openapi.json breaks Redocly's recommended-strict ruleset.
   scope: {include: ["docs/openapi.json"]}
   check: {engine: command, run: "pnpm exec redocly lint docs/openapi.json --extends recommended-strict"}
 
-- id: airkino/events-publish-up
+- id: app/events-publish-up
   level: error
   source: adr:0025
   message: composition.ts holds the one list of each event's subscribers.

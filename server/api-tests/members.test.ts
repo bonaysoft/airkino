@@ -11,9 +11,9 @@ import { addTmdbSource } from './tmdb-source'
 
 beforeEach(seedProLicense)
 
-const ORIGIN = 'https://airkino.test'
-const ADMIN = { name: 'Saltbo', email: 'admin@airkino.test', password: 'orbit-lamp-77' }
-const MEMBER = { name: 'Mama', email: 'mama@airkino.test', password: 'mama-own-pass-1' }
+const ORIGIN = 'https://app.test'
+const ADMIN = { name: 'Saltbo', email: 'admin@app.test', password: 'orbit-lamp-77' }
+const MEMBER = { name: 'Mama', email: 'mama@app.test', password: 'mama-own-pass-1' }
 const DAY = 24 * 60 * 60 * 1000
 const STREMIO_TOKEN = 'memberStremioToken_0123456789abcdefghijklmn'
 const jellyfinEnv = env
@@ -244,7 +244,7 @@ describe('members API', () => {
       ).bind(memberId, now, now),
       env.DB.prepare(
         `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at)
-         VALUES ('downloader-1', 'airkino_agent', 'agent://one', ?, ?, ?)`,
+         VALUES ('downloader-1', 'agent', 'agent://one', ?, ?, ?)`,
       ).bind(await encryptConnectorPayload(env.connectorCredentialsSecret, {}), now, now),
       env.DB.prepare(
         `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key,

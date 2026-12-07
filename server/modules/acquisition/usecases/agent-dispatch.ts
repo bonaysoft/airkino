@@ -55,7 +55,7 @@ async function taskAssignment(
   record: DownloadRecord,
   stream: { fileIdx: number } | undefined,
 ): Promise<AgentTaskAssignment> {
-  if (!record.storageId) throw new ResourceConflictError('An enabled storage is required for airkino_agent downloads.')
+  if (!record.storageId) throw new ResourceConflictError('An enabled storage is required for agent downloads.')
   const config = readConfig(env)
   const uploadToken = await issueDownloadUploadToken(env.downloadResourceRefSecret, {
     downloadId: record.id,

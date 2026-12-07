@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
 )
 
 type StreamEngine interface {

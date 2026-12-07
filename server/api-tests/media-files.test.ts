@@ -27,7 +27,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv)
 }
 
 async function signIn(label: string, role: 'admin' | 'user') {
@@ -39,7 +39,7 @@ async function signIn(label: string, role: 'admin' | 'user') {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, label, `${label}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, label, `${label}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -149,7 +149,7 @@ async function configureInstance() {
   const downloaderRes = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: admin.cookie,
-    body: JSON.stringify({ description: 'Agent', kind: 'airkino_agent', credentials: {}, options: {}, enabled: true }),
+    body: JSON.stringify({ description: 'Agent', kind: 'agent', credentials: {}, options: {}, enabled: true }),
   })
   expect(downloaderRes.status).toBe(201)
   const downloader = (await downloaderRes.json()) as { id: string }
@@ -257,7 +257,7 @@ async function queryIndex(cookie: string, query: string) {
 }
 
 describe('media index', () => {
-  it('indexes the films and season-pack episodes an Airkino downloader archives [spec: library/archived-media-indexed]', async () => {
+  it('indexes the films and season-pack episodes an Airtrove downloader archives [spec: library/archived-media-indexed]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     await archiveRelease(instance, {

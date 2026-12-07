@@ -20,8 +20,8 @@ describe('safe download representations', () => {
     }
     const deps = {
       downloadsRepo: { get: async () => record },
-      downloadersRepo: { get: async () => ({ kind: 'airkino_agent' }) },
-      downloaderGateways: { airkino_agent: { supportsIdempotentSubmission: true } },
+      downloadersRepo: { get: async () => ({ kind: 'agent' }) },
+      downloaderGateways: { agent: { supportsIdempotentSubmission: true } },
     } as unknown as Deps
     const app = new Hono<AcquisitionEnv>()
     app.use('*', async (c, next) => {
@@ -59,8 +59,8 @@ describe('safe download representations', () => {
       }
       const deps = {
         downloadsRepo: { get: async () => record },
-        downloadersRepo: { get: async () => ({ kind: 'airkino_agent' }) },
-        downloaderGateways: { airkino_agent: { supportsIdempotentSubmission: true } },
+        downloadersRepo: { get: async () => ({ kind: 'agent' }) },
+        downloaderGateways: { agent: { supportsIdempotentSubmission: true } },
       } as unknown as Deps
       const app = new Hono<AcquisitionEnv>()
       app.use('*', async (c, next) => {

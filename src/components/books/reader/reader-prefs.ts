@@ -21,7 +21,7 @@ export const DEFAULT_READER_PREFS: ReaderPrefs = {
   speechRate: 1,
 }
 
-const STORAGE_KEY = 'airkino.reader'
+const STORAGE_KEY = 'reader'
 const stored = z.object({
   version: z.literal(1),
   fontSize: z.number().refine((value) => (FONT_SIZES as readonly number[]).includes(value)),

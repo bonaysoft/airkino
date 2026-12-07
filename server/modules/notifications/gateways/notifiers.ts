@@ -3,8 +3,8 @@ import type { NotifierGateway } from '../ports'
 
 const TIMEOUT_MS = 10_000
 
-export const WEBHOOK_SIGNATURE_HEADER = 'X-Airkino-Signature'
-export const WEBHOOK_TIMESTAMP_HEADER = 'X-Airkino-Timestamp'
+export const WEBHOOK_SIGNATURE_HEADER = 'X-Webhook-Signature'
+export const WEBHOOK_TIMESTAMP_HEADER = 'X-Webhook-Timestamp'
 
 export async function signWebhook(secret: string, timestamp: string, body: string): Promise<string> {
   const key = await crypto.subtle.importKey(
@@ -41,7 +41,7 @@ export function createNotifier(mailer: Mailer | undefined): NotifierGateway {
             device_key: config.deviceKey,
             title: message.title,
             body: message.text,
-            group: 'Airkino',
+            group: 'Airtrove',
           })
           await expectOk(response, 'Bark', () => readMessage(response))
           return
@@ -88,9 +88,9 @@ export function createNotifier(mailer: Mailer | undefined): NotifierGateway {
           const timestamp = String(Math.floor(envelope.sentAt / 1000))
           const headers: Record<string, string> = {
             'content-type': 'application/json',
-            'user-agent': 'Airkino-Webhook/1',
-            'x-airkino-event': envelope.event,
-            'x-airkino-delivery': envelope.id,
+            'user-agent': 'Airtrove-Webhook/1',
+            'x-webhook-event': envelope.event,
+            'x-webhook-delivery': envelope.id,
             [WEBHOOK_TIMESTAMP_HEADER]: timestamp,
           }
           if (config.secret) headers[WEBHOOK_SIGNATURE_HEADER] = await signWebhook(config.secret, timestamp, body)

@@ -199,7 +199,7 @@ describe('leases in D1', () => {
 
   it('holds a key that is never released until it expires, so a proof is accepted once', async () => {
     const leases = createLeasesRepo(createDb(env))
-    const proof = `dpop-proof:airkino-node:thumb:${crypto.randomUUID()}`
+    const proof = `dpop-proof:node:thumb:${crypto.randomUUID()}`
     expect(await leases.acquire(proof, 'thumb', NOW, NOW + 300_000)).toBe(true)
     expect(await leases.acquire(proof, 'thumb', NOW + 1, NOW + 300_001)).toBe(false)
     expect(await leases.acquire(proof, 'thumb', NOW + 299_999, NOW + 600_000)).toBe(false)

@@ -43,7 +43,7 @@ describe('download resource references', () => {
     expect(Date.parse(issued.resourceRefExpiresAt) - now.getTime()).toBe(60 * 60 * 1000)
     await expect(resolveTorrentResourceRef(secret, 'user-1', issued.resourceRef)).resolves.toMatchObject({
       uri: item.magnetUrl,
-      category: 'airkino:series',
+      category: 'media:series',
       mediaKey: 'tmdb:tv:44652',
       tags: ['tmdbId=44652'],
     })
@@ -70,7 +70,15 @@ describe('download resource references', () => {
     expect(second.resourceRef).not.toBe(first.resourceRef)
     await expect(resolveTorrentResourceRef(secret, 'user-1', second.resourceRef)).resolves.toMatchObject({
       mediaKey: 'tmdb:movie:550',
-      category: 'airkino:movie',
+      category: 'media:movie',
+    })
+  })
+
+  it('files a release with no media key and no target under other', async () => {
+    const issued = await issueTorrentResourceRef(secret, 'user-1', '', item)
+
+    await expect(resolveTorrentResourceRef(secret, 'user-1', issued.resourceRef)).resolves.toMatchObject({
+      category: 'media:other',
     })
   })
 

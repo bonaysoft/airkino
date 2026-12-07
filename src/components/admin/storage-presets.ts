@@ -243,7 +243,7 @@ export function parseCapacityInput(value: string, unit: CapacityUnit): { bytes: 
   return { bytes, valid: true }
 }
 
-export type WizardLocationMode = 'root' | 'airkino' | 'custom'
+export type WizardLocationMode = 'root' | 'app-folder' | 'custom'
 
 export interface WizardFormState {
   presetId: StoragePresetId
@@ -279,7 +279,7 @@ export function createWizardForm(presetId: StoragePresetId, isDefault: boolean):
     bucket: preset.defaultBucket,
     region: preset.defaultRegion,
     prefix: '',
-    locationMode: preset.kind === 'google_drive' ? 'root' : 'airkino',
+    locationMode: preset.kind === 'google_drive' ? 'root' : 'app-folder',
     capacityLimit: '',
     capacityUnit: 'GB',
     accessKeyId: '',
@@ -308,7 +308,7 @@ export function resolveWizardPrefix(form: WizardFormState): string | null {
   const preset = getStoragePreset(form.presetId)
   if (preset.kind === 'google_drive') return null
   if (form.locationMode === 'root') return null
-  if (form.locationMode === 'airkino') return 'Airkino'
+  if (form.locationMode === 'app-folder') return 'Airtrove'
   const cleaned = form.prefix.trim().replace(/^\/+|\/+$/gu, '')
   return cleaned || null
 }
