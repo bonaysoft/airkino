@@ -322,6 +322,7 @@ describe('Settings › Imports', () => {
       watched: 0,
       unmatched: 0,
       pending: 1,
+      remaining: 30,
     },
     requestPolicy: 'save',
     imported: { saved: 128, watched: 412 },
@@ -400,7 +401,7 @@ describe('Settings › Imports', () => {
     ) as HTMLElement
     expect(
       await within(imports).findByText(
-        /128 wanted · 412 watched · 1 film still being matched, read again within the hour/,
+        /128 wanted · 412 watched · 30 films still to come · 1 film still being matched, read again within the hour/,
       ),
     ).toBeInTheDocument()
     expect(within(imports).getByText('Letterboxd · Best of the 2020s')).toBeInTheDocument()

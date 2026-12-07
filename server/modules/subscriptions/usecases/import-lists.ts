@@ -134,7 +134,8 @@ async function queueSubscriptionCheck(
 
 export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
   const { userId, subscriptionId, manual } = (job as Job<SubscriptionCheckPayload>).payload
-  const error = await syncImportList(deps, env, userId, subscriptionId)
+  const { error, remaining } = await syncImportList(deps, env, userId, subscriptionId)
+  if (error === null && remaining > 0) return { status: 'queued' }
   if (manual) {
     const list = await deps.subscriptionsRepo.get(subscriptionId)
     await notify(deps, {
@@ -152,16 +153,21 @@ export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Prom
   return error === null ? { status: 'succeeded' } : { status: 'failed', error }
 }
 
-export async function syncImportList(deps: Deps, env: Env, userId: string, id: string): Promise<string | null> {
+export async function syncImportList(
+  deps: Deps,
+  env: Env,
+  userId: string,
+  id: string,
+): Promise<{ error: string | null; remaining: number }> {
   const subscription = await deps.subscriptionsRepo.get(id)
-  if (!subscription || subscription.userId !== userId) return null
-  if (subscription.source !== 'list' && subscription.source !== 'account') return null
+  if (!subscription || subscription.userId !== userId) return { error: null, remaining: 0 }
+  if (subscription.source !== 'list' && subscription.source !== 'account') return { error: null, remaining: 0 }
   try {
-    await checkSubscription(deps, env, subscription)
-    return null
+    const outcome = await checkSubscription(deps, env, subscription)
+    return { error: null, remaining: outcome?.remaining ?? 0 }
   } catch (error) {
     if (error instanceof MetadataBusyError) throw error
-    return error instanceof Error ? error.message : 'The list could not be read.'
+    return { error: error instanceof Error ? error.message : 'The list could not be read.', remaining: 0 }
   }
 }
 
@@ -200,6 +206,7 @@ function toSummary(record: SubscriptionRecord): ImportListSummary {
           requested: result.requested,
           unmatched: result.unmatched,
           pending: result.pending,
+          remaining: result.remaining ?? 0,
         }
       : null,
     createdAt: new Date(record.createdAt).toISOString(),

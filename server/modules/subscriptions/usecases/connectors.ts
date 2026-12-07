@@ -279,6 +279,9 @@ export async function runConnectorSyncJob(deps: Deps, env: Env, job: Job): Promi
     })
   try {
     const result = await syncConnector(deps, env, userId, connectorId, 'manual')
+    if (result.capability === 'library.import' && (result.remaining ?? 0) > 0) {
+      return { status: 'queued', progress: result }
+    }
     await tell({
       sync:
         result.capability === 'library.import'
@@ -506,6 +509,7 @@ async function syncAccount(deps: Deps, env: Env, connector: ConnectorRecord): Pr
     watched: outcome.watched,
     unmatched: outcome.unmatched,
     pending: outcome.pending,
+    remaining: outcome.remaining,
     requested: outcome.requested,
   }
 }
