@@ -1,7 +1,7 @@
 import { jfMediaItems, jfUserPlayback } from '@server/db/schema'
 import { and, count, desc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm'
 import type { InProgressRecord, PlayStateRecord, PlayStateRepo } from '../ports'
-import { CHUNK, type Db, iso, itemByTmdbId, itemTmdbId, liveItem } from './jf'
+import { type Db, IDS_PER_STATEMENT, iso, itemByTmdbId, itemTmdbId, liveItem } from './jf'
 
 export function createPlayStateRepo(db: Db): PlayStateRepo {
   const findSeries = async (tmdbId: number) => {
@@ -74,14 +74,14 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
 
     async listStates(userId, itemIds) {
       const states: PlayStateRecord[] = []
-      for (let start = 0; start < itemIds.length; start += CHUNK) {
+      for (let start = 0; start < itemIds.length; start += IDS_PER_STATEMENT) {
         const rows = await db
           .select()
           .from(jfUserPlayback)
           .where(
             and(
               eq(jfUserPlayback.userId, userId),
-              inArray(jfUserPlayback.itemId, itemIds.slice(start, start + CHUNK)),
+              inArray(jfUserPlayback.itemId, itemIds.slice(start, start + IDS_PER_STATEMENT)),
               isNull(jfUserPlayback.deletedAt),
             ),
           )
@@ -157,7 +157,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
         string,
         { tmdbId: number | null; title: string; backdropPath: string | null; posterPath: string | null }
       >()
-      for (let start = 0; start < seriesIds.length; start += CHUNK) {
+      for (let start = 0; start < seriesIds.length; start += IDS_PER_STATEMENT) {
         const found = await db
           .select({
             id: jfMediaItems.id,
@@ -166,7 +166,7 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
             details: jfMediaItems.details,
           })
           .from(jfMediaItems)
-          .where(inArray(jfMediaItems.id, seriesIds.slice(start, start + CHUNK)))
+          .where(inArray(jfMediaItems.id, seriesIds.slice(start, start + IDS_PER_STATEMENT)))
         for (const { details, ...item } of found) {
           series.set(item.id, {
             ...item,

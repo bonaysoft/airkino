@@ -1,3 +1,4 @@
+import { rowsPerStatement } from '@server/db/client'
 import { jfCustomListItems, jfCustomLists } from '@server/db/schema'
 import type { SongsRepo } from '@server/modules/library'
 import { generateId } from '@tftt/airfin-core'
@@ -6,7 +7,7 @@ import { likedSongsListId } from '../domain/liked-songs'
 import type { SongListsRepo } from '../ports'
 import { chunks, type Db } from './jf'
 
-const INSERT_CHUNK = 15
+const ENTRIES_PER_INSERT = rowsPerStatement(6)
 const LIKED_SONGS = 'Liked songs'
 
 const liveList = isNull(jfCustomLists.deletedAt)
@@ -41,7 +42,7 @@ export function createSongListsRepo(db: Db, songs: SongsRepo): SongListsRepo {
       createdAt: now,
       updatedAt: now,
     }))
-    for (const chunk of chunks(rows, INSERT_CHUNK)) await db.insert(jfCustomListItems).values(chunk)
+    for (const chunk of chunks(rows, ENTRIES_PER_INSERT)) await db.insert(jfCustomListItems).values(chunk)
   }
 
   const get = async (userId: string, id: string) => {

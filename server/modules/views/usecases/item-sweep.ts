@@ -3,7 +3,7 @@ import type { Deps } from './deps'
 
 export const SWEEP_PAGE = 50
 export const SWEEP_PAGES = 5
-export const SWEEP_REMOVALS = 50
+export const SWEEP_REMOVALS_WITHIN_QUERY_LIMIT = 50
 
 function keepers(deps: Deps) {
   return [deps.memberRowsRepo, deps.requestsRepo, deps.subscriptionsRepo]
@@ -22,7 +22,7 @@ async function keptOf(deps: Deps, itemIds: readonly string[]): Promise<Set<strin
 export async function sweepUnneededWorks(deps: Deps, now = Date.now()): Promise<number> {
   let after: Pick<UnreferencedItem, 'itemId' | 'createdAt'> | null = await deps.siteSettings.get('item_sweep_after')
   let removed = 0
-  for (let page = 0; page < SWEEP_PAGES && removed < SWEEP_REMOVALS; page += 1) {
+  for (let page = 0; page < SWEEP_PAGES && removed < SWEEP_REMOVALS_WITHIN_QUERY_LIMIT; page += 1) {
     const candidates = await listUnneededWorks(deps, now, SWEEP_PAGE, after)
     const kept = await keptOf(
       deps,
@@ -32,7 +32,7 @@ export async function sweepUnneededWorks(deps: Deps, now = Date.now()): Promise<
     let read = 0
     for (const { itemId } of candidates) {
       if (!kept.has(itemId)) {
-        if (removed + unneeded.length >= SWEEP_REMOVALS) break
+        if (removed + unneeded.length >= SWEEP_REMOVALS_WITHIN_QUERY_LIMIT) break
         unneeded.push(itemId)
       }
       read += 1

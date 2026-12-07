@@ -14,7 +14,7 @@ import {
   seriesKey,
 } from '../domain/item-keys'
 import type { BookCardRecord, CalendarItemRecord, CardDetails, DueItem, ItemCardsRepo, TitleCardRecord } from '../ports'
-import { CHUNK, chunks, type Db, externalIdOf, itemsByExternalIds, liveItem } from './jf'
+import { chunks, type Db, externalIdOf, IDS_PER_STATEMENT, itemsByExternalIds, liveItem } from './jf'
 
 const WORKS = ['Movie', 'Series', 'Book', 'AudioBook'] as const
 
@@ -121,7 +121,13 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
         })
         .from(jfMediaItems)
         .leftJoin(series, eq(series.id, jfMediaItems.rootId))
-        .where(and(liveItem, or(work, heldEpisode), itemIds ? inArray(jfMediaItems.id, itemIds.slice(0, CHUNK)) : due))
+        .where(
+          and(
+            liveItem,
+            or(work, heldEpisode),
+            itemIds ? inArray(jfMediaItems.id, itemIds.slice(0, IDS_PER_STATEMENT)) : due,
+          ),
+        )
         .orderBy(sql`coalesce(${jfMediaItems.refreshedAt}, 0)`, asc(jfMediaItems.id))
         .limit(limit)
       return rows.flatMap((row): DueItem[] => {

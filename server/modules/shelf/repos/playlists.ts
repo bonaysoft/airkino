@@ -1,13 +1,14 @@
+import { rowsPerStatement } from '@server/db/client'
 import { jfCustomListItems, jfCustomLists, jfMediaItems } from '@server/db/schema'
 import type { CatalogEntries } from '@server/modules/library'
 import { generateId } from '@tftt/airfin-core'
 import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import type { PlaylistEntryRecord, PlaylistRecord, PlaylistsRepo } from '../ports'
-import { CHUNK, type Db, iso, itemByTmdbId, liveItem } from './jf'
+import { type Db, IDS_PER_STATEMENT, iso, itemByTmdbId, liveItem } from './jf'
 
 type ListRow = typeof jfCustomLists.$inferSelect
 
-const INSERT_CHUNK = 12
+const ENTRIES_PER_INSERT = rowsPerStatement(6)
 
 const liveList = isNull(jfCustomLists.deletedAt)
 const liveEntry = isNull(jfCustomListItems.deletedAt)
@@ -15,13 +16,19 @@ const liveEntry = isNull(jfCustomListItems.deletedAt)
 export function createPlaylistsRepo(db: Db, catalogEntries: CatalogEntries): PlaylistsRepo {
   const entriesOf = async (listIds: string[]) => {
     const rows: Array<{ listId: string; entryId: string; itemId: string }> = []
-    for (let start = 0; start < listIds.length; start += CHUNK) {
+    for (let start = 0; start < listIds.length; start += IDS_PER_STATEMENT) {
       rows.push(
         ...(await db
           .select({ listId: jfCustomListItems.listId, entryId: jfCustomListItems.id, itemId: jfMediaItems.id })
           .from(jfCustomListItems)
           .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfCustomListItems.itemId))
-          .where(and(inArray(jfCustomListItems.listId, listIds.slice(start, start + CHUNK)), liveEntry, liveItem))
+          .where(
+            and(
+              inArray(jfCustomListItems.listId, listIds.slice(start, start + IDS_PER_STATEMENT)),
+              liveEntry,
+              liveItem,
+            ),
+          )
           .orderBy(asc(jfCustomListItems.position), asc(jfCustomListItems.createdAt))),
       )
     }
@@ -59,8 +66,8 @@ export function createPlaylistsRepo(db: Db, catalogEntries: CatalogEntries): Pla
       createdAt: now,
       updatedAt: now,
     }))
-    for (let start = 0; start < rows.length; start += INSERT_CHUNK) {
-      await db.insert(jfCustomListItems).values(rows.slice(start, start + INSERT_CHUNK))
+    for (let start = 0; start < rows.length; start += ENTRIES_PER_INSERT) {
+      await db.insert(jfCustomListItems).values(rows.slice(start, start + ENTRIES_PER_INSERT))
     }
   }
 
