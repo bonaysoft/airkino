@@ -1660,6 +1660,23 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     return { cookie: instance.admin.cookie, client, userId: userId as string }
   }
 
+  it('serves an empty Top rated collection on a new instance [spec: collections/top-rated-empty]', async () => {
+    const { cookie } = await signIn('member', 'user')
+    const response = await apiFetch('/api/collections/smart-top-rated', { cookie })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      id: 'smart-top-rated',
+      source: 'smart',
+      name: 'Top rated',
+      parts: [],
+      tmdbCollectionId: null,
+      overview: null,
+      posterUrl: null,
+      backdropUrl: null,
+    })
+    expect((await apiFetch('/api/collections/missing', { cookie })).status).toBe(404)
+  })
+
   it('keeps film series and smart collections that Jellyfin clients see [spec: collections/system-rebuilt]', async () => {
     const { cookie, client, userId } = await libraryWithFilms()
     const deps = createDeps(testEnv)

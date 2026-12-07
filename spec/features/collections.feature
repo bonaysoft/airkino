@@ -36,3 +36,15 @@ Feature: Collections
     Given a film that belongs to a TMDB film series
     When a member opens the film's page
     Then a row names the series with how many parts it has, and "View collection" opens the series' page
+
+  @collections/top-rated-empty @api
+  Scenario: Top rated is empty when the library has no highly rated titles
+    Given a new instance with an empty library
+    When a member reads the Top rated collection
+    Then it contains no titles and loads successfully
+
+  @collections/home-without-top-rated @e2e
+  Scenario: Home opens with no Top rated row in an empty library
+    Given an administrator with a new library
+    When they open Home
+    Then the Top rated section is absent and its collection loads successfully
