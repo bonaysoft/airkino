@@ -13,9 +13,10 @@ Airkino's goal is getting media into downloaders. The kind never reached that go
 
 The owner decided on 2026-12-05 that Airkino no longer offers web novels. AirMeta drops its novel catalogue and the 起点, 晋江 and DaoSearch providers in its own change.
 
-1. **Removed from Airkino**: the Novels tab, its discover, saved and novel pages, and the `/novels` routes; the novel follows (追更 of a novel): the `novel` subject of `subscriptions`, its chapter watch (`novel_watches`) and the hourly novel check inside `check-subscriptions`; the novel catalogue API (`/api/catalog/novels*`); novels in global search and in the search palette; the `new-chapter` and `novel-finished` notifications; the `check-followed-novels` background task; novel reading cards; the AirMeta novel client; and the `novel` library kind, the novel media key and the `NOVEL_PLATFORMS` of the shared contract.
-2. **The library kind narrows** from `movie`, `tv`, `music`, `book`, `novel` to the first four. `library.kind` has no database constraint, so this is a change of the type alone.
-3. **Books are unchanged.** A novel that is published as a book is found, requested and read as a book.
+1. **Removed from Airkino**: the Novels tab, its discover, saved and novel pages, and the `/novels` routes; the novel follows (追更 of a novel): the `novel` subject of `subscriptions`, its chapter watch (`novel_watches`) and the hourly novel check inside `check-subscriptions`; the novel catalogue API; novels in global search and in the search palette; the `new-chapter` and `novel-finished` notifications; the `check-followed-novels` background task; novel reading cards; the AirMeta novel client; and the `novel` library kind, the novel media key and the `NOVEL_PLATFORMS` of the shared contract. [rule: airkino/no-web-novels]
+2. **The library kind narrows** from `movie`, `tv`, `music`, `book`, `novel` to the first four. `library.kind` has no database constraint, so this is a change of the type alone. [rule: airkino/no-web-novels]
+
+Books are unchanged: a novel that is published as a book is found, requested and read as a book.
 
 ## Consequences
 

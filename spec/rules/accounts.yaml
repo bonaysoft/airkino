@@ -1,0 +1,50 @@
+- id: airkino/accounts-on-better-auth
+  level: error
+  source: adr:0009
+  message: People sign in to accounts the instance holds, on Better Auth.
+  scope: {include: ["package.json"]}
+  check: {engine: grep, pattern: "\"better-auth\":", require: true}
+
+- id: airkino/no-self-registration
+  level: error
+  source: adr:0009
+  message: Nobody registers themselves; the administrator adds every member.
+  scope: {include: ["server/modules/identity/repos/accounts.ts"]}
+  check: {engine: grep, pattern: "disableSignUp: true", require: true}
+
+- id: airkino/sign-in-resists-guessing
+  level: warning
+  source: adr:0009
+  message: Does a failed sign-in never say which half was wrong, and do five failures in a row refuse that email for five minutes?
+  scope: {include: ["server/modules/identity/**/*.ts"], exclude: [$tests]}
+  check: {engine: judge}
+
+- id: airkino/api-reads-no-authorization
+  level: error
+  source: adr:0013
+  message: /api authenticates a person by the account session alone; only download-node routes read Authorization.
+  scope: {include: ["server/modules/*/http/**"], exclude: [$tests, "server/modules/acquisition/http/downloaders.ts", "server/modules/acquisition/http/download-uploads.ts"]}
+  check:
+    engine: ast-grep
+    rule: {pattern: "$C.req.header('Authorization')"}
+
+- id: airkino/no-agent-tokens
+  level: error
+  source: adr:0013
+  message: The Agent resource server is gone; nothing reads OIDC_ISSUER or serves protected resource metadata or an Agent skill.
+  scope: {include: ["server/**/*.ts", "shared/**/*.ts", "src/**/*.ts", "src/**/*.tsx", "wrangler.toml", ".dev.vars.example"], exclude: [$tests]}
+  check: {engine: grep, pattern: "OIDC_ISSUER|oauth-protected-resource|agent-skills"}
+
+- id: airkino/openapi-schemes-for-people-and-nodes
+  level: warning
+  source: adr:0013
+  message: Does the OpenAPI document keep one security scheme for people, accountSession, and only the node schemes (nodeDpop, agentBearer, uploadBearer) besides it?
+  scope: {include: ["server/openapi/**/*.ts"], exclude: [$tests]}
+  check: {engine: judge}
+
+- id: airkino/stored-identities-stay
+  level: warning
+  source: adr:0013
+  message: Do the issuer, subject and identity_bound_at columns of users keep their values, unread, and does the replay guard for node proofs stay?
+  scope: {include: ["server/db/schema.ts"]}
+  check: {engine: judge}

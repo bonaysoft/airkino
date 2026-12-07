@@ -10,9 +10,9 @@ Every Airkino instance talks to the same cloud, served at `https://cloud.tftt.cc
 
 ## Decision
 
-1. **The cloud origin is a constant**, `https://cloud.tftt.cc`, in the cloud gateway, as AirMeta's origin is ([ADR 0006](0006-metadata-sources-through-airmeta.md)). `CLOUD_ORIGIN` stands a test double in for it in tests and the local e2e stack; deployments never set it.
-2. **The cloud's dashboard pages derive from the origin.** The instance's account is managed at `/instances`; Pro and hosted-download plans are bought at `/billing`.
-3. **Licensing is always on.** Every instance registers with the cloud at its first sync or claim. There is no unconfigured state: `GET /api/license` loses `configured`, `GET /api/edition` loses `licensing` and always carries `manageUrl`, `proPurchaseUrl` and `hostedPurchaseUrl`, and `POST /api/license/claims` no longer answers `503 licensing-unavailable`. An unreachable cloud fails the sync and is retried at the next one, as before.
+1. **The cloud origin is a constant**, `https://cloud.tftt.cc`, in the cloud gateway, as AirMeta's origin is ([ADR 0006](0006-metadata-sources-through-airmeta.md)). `CLOUD_ORIGIN` stands a test double in for it in tests and the local e2e stack; deployments never set it. [rule: airkino/cloud-origin-is-built-in]
+2. **The cloud's dashboard pages derive from the origin.** The instance's account is managed at `/instances`; Pro and hosted-download plans are bought at `/billing`. [rule: airkino/licensing-is-always-on]
+3. **Licensing is always on.** Every instance registers with the cloud at its first sync or claim. There is no unconfigured state: the license answer has no `configured` flag, the edition answer has no `licensing` flag and always carries the management and purchase links, and a claim is never refused as `licensing-unavailable`. An unreachable cloud fails the sync and is retried at the next one, as before. [rule: airkino/licensing-is-always-on]
 
 ## Consequences
 

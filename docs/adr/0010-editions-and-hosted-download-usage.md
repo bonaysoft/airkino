@@ -12,47 +12,12 @@ ADR 0008 lets an instance register and sync, but gives no way to bind a purchase
 
 ## Decision
 
-1. **Pro is an entitlement.** An instance is Pro while its synced licence is `active` and its `entitlements` include `pro`. The cloud's Airkino Pro edition lists `pro` among its features. No licence, or a licence that grants only `hosted_download`, is Community. Pro is perpetual, so the last synced Pro licence keeps counting while the cloud is unreachable or no longer configured.
-2. **Community's limits live in Airkino** (`shared/editions.ts`), not in the licence, because they define the free product rather than a sale. A limit refuses adding one more item; what exists keeps working and can be changed. The API answers such an action with `403` and the problem type `pro-required`, carrying `limit` and `max`, or `feature` for a Pro-only feature. Pro-only features that run on their own, automatic upgrades and machine-translated subtitles, also stop running when the licence is no longer Pro.
-3. **A licence code binds a licence to the instance.** The administrator enters the code; the instance calls the cloud, saves the returned licence and provisions or ends hosted download exactly as after a sync. It keeps the code only masked, for display.
-4. **The instance meters hosted traffic itself.** For downloads on the hosted downloader, it adds the growth of each progress report's received bytes and bytes stored to the current UTC month. Downloaded and uploaded bytes both count, since every GB crosses the hosted node twice. It reports the month with every sync and activation. The cloud remains the authority that enforces the allowance (ADR 0008 decision 3); the instance's figure is what it shows and reports.
+1. **Pro is an entitlement.** An instance is Pro while its synced licence is `active` and its `entitlements` include `pro`. The cloud's Airkino Pro edition lists `pro` among its features. No licence, or a licence that grants only `hosted_download`, is Community. Pro is perpetual, so the last synced Pro licence keeps counting while the cloud is unreachable or no longer configured. [rule: airkino/pro-is-the-licence-entitlement]
+2. **Community's limits live in Airkino** (`shared/editions.ts`), not in the licence, because they define the free product rather than a sale. A limit refuses adding one more item; what exists keeps working and can be changed. The API answers such an action with `403` and the problem type `pro-required`, carrying `limit` and `max`, or `feature` for a Pro-only feature. Pro-only features that run on their own, automatic upgrades and machine-translated subtitles, also stop running when the licence is no longer Pro. [rule: airkino/community-limits-live-in-airkino]
 
-## Contract additions to ADR 0008 Contract 5
+The third decision, licence codes, was replaced by the account claim of [ADR 0011](0011-instances-belong-to-cloud-accounts.md).
 
-All additions are optional on both sides, so the cloud and Airkino can deploy in either order.
-
-### Licence activation
-
-`POST {CLOUD_URL}/v1/license/activations`, with a `DPoP` proof by the instance key and no `Authorization`. Body `{ "licenseCode", "instanceUrl", "version", "usage"? }`. Returns `200` with the same body as the licence sync. Errors:
-
-- `401` for an unregistered key; the instance registers and retries, as for a sync.
-- `404` `invalid-license-code` for a code the cloud does not know.
-- `409` `license-code-used` for a code bound to another instance.
-
-Activating a code already bound to the same instance returns its licence again.
-
-### Usage report
-
-The licence sync and activation bodies carry `usage`:
-
-```json
-{ "hostedDownload": { "period": "2026-12", "downloadedBytes": 107374182400, "uploadedBytes": 92341796864 } }
-```
-
-Counters are cumulative for the UTC month, so a repeated report is harmless.
-
-### Licence fields
-
-The synced `license` may carry:
-
-| Field | Meaning |
-| --- | --- |
-| `services[].validUntil` | When a service included for a time ends, such as Pro's year of hosted download |
-| `balances["hosted_download.pack_bytes"]` | Prepaid traffic packs left, which do not expire |
-| `holder` | Whom the licence was sold or granted to |
-| `grantedAt` | When it was bought or granted |
-
-The monthly allowance is the existing limit `hosted_download.bytes_per_month`.
+4. **The instance meters hosted traffic itself.** For downloads on the hosted downloader, it adds the growth of each progress report's received bytes and bytes stored to the current UTC month. Downloaded and uploaded bytes both count, since every GB crosses the hosted node twice. The cloud remains the authority that enforces the allowance (ADR 0008 decision 3); the instance's figure is what it shows. Reporting it to the cloud ended with ADR 0011. [rule: airkino/hosted-download-follows-the-account]
 
 ## Consequences
 
