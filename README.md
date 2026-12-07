@@ -18,7 +18,7 @@
 
 Airkino (*air* + *kino*, a cinema in the cloud) is a self-hosted private cinema for you and your circle. Where the traditional stack assumes a NAS or an always-on server with local disks, Airkino only needs a large cloud drive: it unifies **discovery**, **release search**, and **acquisition**, and plays straight from your storage. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents through an indexer an administrator configures, and dispatch downloads to a pure-outbound **Airkino downloader** (`downloader/`), self-hosted or hosted, that uploads directly to your storage.
 
-The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Archived media plays straight from your storage; only a file still downloading passes through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) while someone watches it ([ADR 0004](docs/adr/0004-airkino-downloader-streaming-and-opt-in-indexers.md)).
+The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Archived media plays straight from your storage; only a file still downloading passes through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) while someone watches it ([ADR 0004](docs/adr/0004-one-downloader-and-an-r2-stream-buffer.md)).
 
 - **Opt-in torrent search**. Under Admin › Indexing, an administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr, or Torznab. The form prefills public source addresses and offers Jackett's aggregate address for Torznab.
 - **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airkino lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-airkino-decides-storage-layout.md)).
@@ -129,10 +129,7 @@ Account settings, password-reset mail, and upgrading an instance from external O
 | Download & Storage | Pure-outbound `downloader/` (`airkino_agent`, Go, built-in BitTorrent + HTTP engines) · S3 / ZPan / Google Drive / OneDrive direct uploads |
 | Tooling | TypeScript, Biome, Vitest, Playwright, Go, Docker, Wrangler, pnpm |
 
-Architecture decisions and cross-repository contracts live in `docs/adr/`:
-
-- [ADR 0001: External OIDC identity and a versioned resource API](docs/adr/0001-external-oidc-and-resource-api.md), superseded by [ADR 0009: Airkino owns its accounts, on Better Auth](docs/adr/0009-own-accounts-on-better-auth.md) and [ADR 0013: The API accepts only account sessions](docs/adr/0013-the-api-accepts-only-account-sessions.md)
-- [ADR 0002: Self-hosted direct-upload architecture and airkino-cloud integration contract](docs/adr/0002-self-hosted-architecture-and-zme-cloud-contract.md)
+Architecture decisions live in [`docs/adr/`](docs/adr/), each enforced by a rule in [`spec/rules/`](spec/rules/).
 
 The API's operations are published at `/api/openapi.json`; it accepts a signed-in account session ([ADR 0013](docs/adr/0013-the-api-accepts-only-account-sessions.md)).
 

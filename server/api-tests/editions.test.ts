@@ -97,7 +97,7 @@ async function connect(h: Harness, cookie: string) {
   return sync(h.env, cookie)
 }
 
-describe('editions (ADR 0010, ADR 0011)', () => {
+describe('editions (ADR 0011)', () => {
   it('refuses a second own node on Community, then Pro bought in the cloud unlocks at the next sync [spec: editions/pro-from-sync]', async () => {
     const h = withCloud()
     const { cookie } = await createUser('admin')

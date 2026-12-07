@@ -7,16 +7,16 @@
   check: {engine: command, run: "pnpm exec depcruise server/ shared/ src/ --config .dependency-cruiser.cjs"}
 
 - id: airkino/events-publish-up
-  level: warning
+  level: error
   source: adr:0025
-  message: Does a module tell a module it does not use only by publishing an event it declares, in the past tense with the ids to act on, with composition.ts as the one list of each event's subscribers in order, run after the write in the same request, and a failed subscriber recorded in jobs and retried, so each subscriber is safe to run twice?
+  message: composition.ts lists each event's subscribers in order, a failed subscriber is retried from jobs, and each is safe to run twice.
   scope: {include: ["server/composition.ts", "server/modules/platform/usecases/events.ts", "server/job-handlers.ts"]}
-  check: {engine: judge}
+  check: {engine: command, run: "pnpm exec vitest run --project unit server/composition.test.ts server/modules/platform/usecases/events.test.ts"}
 
 - id: airkino/ports-filled-from-used-modules
   level: warning
   source: adr:0025
-  message: Is every port filled only from a module its owner uses, or from the runtime (a queue, a Durable Object, the mailer), never from a module its owner does not use?
+  message: Is every port filled only from a module its owner uses, or from the runtime (a queue, a Durable Object, the mailer)?
   scope: {include: ["server/composition.ts", "server/modules/*/wiring.ts", "server/modules/*/ports.ts"]}
   check: {engine: judge}
 
@@ -28,11 +28,11 @@
   check: {engine: command, run: "pnpm exec vitest run --project unit server/test-support/table-ownership.test.ts"}
 
 - id: airkino/views-only-read
-  level: warning
+  level: error
   source: adr:0025
-  message: Does views only compose what a screen or a client is shown from several modules, keep no table, and send every write to the module that owns the data?
-  scope: {include: ["server/modules/views/**/*.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: views keeps no table and reaches no database; a write goes to the module that owns the data.
+  scope: {include: ["server/modules/views/**/*.ts"]}
+  check: {engine: grep, pattern: "from '(@server/db|drizzle-orm)[^']*'|\\.prepare\\("}
 
 - id: airkino/openapi-document-current
   level: error
