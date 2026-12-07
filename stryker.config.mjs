@@ -8,7 +8,11 @@ function unitOf(file) {
 
 const changedLinesInScope = (process.env.MUTATE_LINES ?? '').split(',').filter((range) => {
   const file = range.split(':')[0]
-  return SOURCE.test(file) && !REACHED_ONLY_BY_API_TESTS.test(file)
+  return (
+    SOURCE.test(file) &&
+    !REACHED_ONLY_BY_API_TESTS.test(file) &&
+    (!process.env.MUTATE_UNIT || unitOf(file) === process.env.MUTATE_UNIT)
+  )
 })
 const unitsUnderTest = process.env.MUTATE_UNIT
   ? [process.env.MUTATE_UNIT]
@@ -40,4 +44,4 @@ export default {
 }
 
 const runDirectly = import.meta.url === `file://${process.argv[1]}`
-if (runDirectly) console.log(changedLinesInScope.join(','))
+if (runDirectly) console.log(JSON.stringify(unitsUnderTest))
