@@ -14,7 +14,7 @@ import {
   searchMedia,
 } from './media'
 
-const cloudTarget = { baseUrl: 'https://metadata.app.test/v1/tmdb', language: 'zh-CN' }
+const cloudTarget = { baseUrl: 'https://metadata.app.test/api/mirrors/tmdb', language: 'zh-CN' }
 
 function createDeps() {
   const mediaProvider = {

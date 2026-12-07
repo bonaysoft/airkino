@@ -65,7 +65,7 @@ const schemas: { [K in keyof ComposedBookResponses]: z.ZodType<ComposedBookRespo
 export function createAirMetaBooks(origin = AIRMETA_ORIGIN, fetchImpl: typeof fetch = fetch): ComposedBooks {
   return {
     async read(kind, path, params, options) {
-      const url = new URL(`/v1/books/${path}`, origin)
+      const url = new URL(`/api/book/${path}`, origin)
       url.search = params.toString()
       const timeout = AbortSignal.timeout(15_000)
       const response = await fetchImpl(url, {

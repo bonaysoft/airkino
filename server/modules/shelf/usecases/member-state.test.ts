@@ -271,7 +271,7 @@ function markDeps(known: CatalogKey[] = []) {
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async () => null },
-    metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
+    metadataCloud: { baseUrl: () => 'https://airmeta.test/api/mirrors/tmdb', providers: async () => ['tmdb'] },
     libraryCatalog: catalog,
     memberStateRepo: memberState.repo,
     playStateRepo: memberState.playStates,

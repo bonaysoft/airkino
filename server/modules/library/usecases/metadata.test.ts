@@ -26,7 +26,7 @@ import {
   updateMetadataPreferences,
 } from './metadata'
 
-const cloudTarget = { baseUrl: 'https://metadata.app.test/v1/tmdb', language: 'zh-CN' }
+const cloudTarget = { baseUrl: 'https://metadata.app.test/api/mirrors/tmdb', language: 'zh-CN' }
 
 function settingsRepo(addons: MetadataAddonRecord[] = []) {
   const records = [...addons]
@@ -132,7 +132,7 @@ function createDeps(
   const deps = {
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
-      baseUrl: (provider: string) => `https://metadata.app.test/v1/${provider}`,
+      baseUrl: (provider: string) => `https://metadata.app.test/api/mirrors/${provider}`,
       providers: async () => listed,
     },
     metadataSettingsRepo,
@@ -286,7 +286,7 @@ describe('metadata add-ons', () => {
     await expect(readMetadataSample(deps, 'fanart')).resolves.toMatchObject({ ok: true })
     expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith(
       {
-        baseUrl: 'https://metadata.app.test/v1/fanart',
+        baseUrl: 'https://metadata.app.test/api/mirrors/fanart',
         apiKey: null,
       },
       { kind: 'movie', tmdbId: 693134 },
@@ -316,16 +316,16 @@ describe('metadata add-ons', () => {
     const { deps, metadataAddons } = createDeps([], {}, listed)
     await enrichMediaExtras(deps, details(), null, cloudTarget)
     expect(metadataAddons.omdbRatings).toHaveBeenCalledWith(
-      { baseUrl: 'https://metadata.app.test/v1/omdb', apiKey: null },
+      { baseUrl: 'https://metadata.app.test/api/mirrors/omdb', apiKey: null },
       'tt15239678',
     )
     expect(metadataAddons.mdblistRatings).toHaveBeenCalledWith(
-      { baseUrl: 'https://metadata.app.test/v1/mdblist', apiKey: null },
+      { baseUrl: 'https://metadata.app.test/api/mirrors/mdblist', apiKey: null },
       'movie',
       'tt15239678',
     )
     expect(metadataAddons.fanartLogo).toHaveBeenCalledWith(
-      { baseUrl: 'https://metadata.app.test/v1/fanart', apiKey: null },
+      { baseUrl: 'https://metadata.app.test/api/mirrors/fanart', apiKey: null },
       { kind: 'movie', tmdbId: 693134 },
       'zh',
     )
@@ -488,7 +488,7 @@ describe('metadata preferences', () => {
     const airTimes = vi.fn(async () => new Map([['s1e1', '2099-12-08T01:00:00.000Z']]))
     await refreshLibraryMetadata({ ...deps, airTimes: { airTimes } } as never as Deps, 'secret')
     expect(airTimes).toHaveBeenCalledOnce()
-    expect(airTimes).toHaveBeenCalledWith('https://metadata.app.test/v1/tvmaze', { tvdb: 121361, imdb: null })
+    expect(airTimes).toHaveBeenCalledWith('https://metadata.app.test/api/mirrors/tvmaze', { tvdb: 121361, imdb: null })
     expect(libraryCatalog.refreshCard).toHaveBeenCalledWith(episodeKey(1, 1, 1), {
       title: 'Pilot',
       premiereDate: '2099-12-08',
@@ -568,7 +568,7 @@ describe('metadata preferences', () => {
 
 describe('readMetadataSample', () => {
   it.each([
-    ['proxy', 'https://metadata.app.test/v1/openlibrary'],
+    ['proxy', 'https://metadata.app.test/api/mirrors/openlibrary'],
     ['direct', 'https://openlibrary.org'],
   ] as const)('checks Open Library through its %s connection', async (connection, baseUrl) => {
     const listed = connection === 'proxy' ? MEDIA_PROVIDERS : ['tmdb', 'musicbrainz']
@@ -775,7 +775,7 @@ describe('enrichMediaExtras', () => {
     const served = createDeps(turnedOn, {}, [...MEDIA_PROVIDERS, 'bangumi'])
     await enrichMediaExtras(served.deps, anime, null, cloudTarget)
     expect(served.metadataAddons.bangumiSearch).toHaveBeenCalledWith(
-      { baseUrl: 'https://metadata.app.test/v1/bangumi', viaAirMeta: true },
+      { baseUrl: 'https://metadata.app.test/api/mirrors/bangumi', viaAirMeta: true },
       '葬送のフリーレン',
     )
     expect((await listMetadataAddons(served.deps)).find((addon) => addon.id === 'bangumi')).toMatchObject({
@@ -784,7 +784,7 @@ describe('enrichMediaExtras', () => {
     })
     await readMetadataSample(served.deps, 'bangumi')
     expect(served.metadataAddons.bangumiSubject).toHaveBeenCalledWith(
-      { baseUrl: 'https://metadata.app.test/v1/bangumi', viaAirMeta: true },
+      { baseUrl: 'https://metadata.app.test/api/mirrors/bangumi', viaAirMeta: true },
       400602,
     )
 

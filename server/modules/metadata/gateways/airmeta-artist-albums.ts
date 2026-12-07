@@ -39,7 +39,7 @@ export function createAirMetaArtistAlbums(
 ): ArtistAlbumsProvider {
   return {
     async read(mbid) {
-      const url = new URL(`/v1/artists/${encodeURIComponent(mbid)}/albums`, origin)
+      const url = new URL(`/api/music/albums?artist=${encodeURIComponent(mbid)}`, origin)
       const response = await fetchImpl(url, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(15_000),

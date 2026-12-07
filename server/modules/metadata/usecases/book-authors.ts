@@ -4,11 +4,13 @@ import { BookProviderError } from '../ports'
 import { bookImage, readBookPage, readComposedBook } from './books'
 import type { Deps } from './deps'
 
-function authorPath(id: string): string {
+function authorId(id: string): string {
   const author = parseBookAuthorId(id)
   if (!author) throw new BookProviderError('Unsupported book author', 400)
-  return `authors/${encodeURIComponent(author.source === 'douban' ? `douban:${author.id}` : author.id)}`
+  return author.source === 'douban' ? `douban:${author.id}` : author.id
 }
+
+const authorPath = (id: string) => `authors/${encodeURIComponent(authorId(id))}`
 
 export async function getBookAuthor(deps: Deps, id: string, language?: string): Promise<BookAuthorDetails> {
   const { data: author } = await readComposedBook(
@@ -37,5 +39,8 @@ export async function getBookAuthor(deps: Deps, id: string, language?: string): 
 }
 
 export function listBookAuthorWorks(deps: Deps, id: string, page: number, pageSize: number, sort = 'popular') {
-  return readBookPage(deps, `${authorPath(id)}/works`, page, Math.min(pageSize, 50), { sort })
+  return readBookPage(deps, 'works', page, Math.min(pageSize, 50), {
+    author: authorId(id),
+    orderBy: sort === 'newest' ? 'firstPublishYear desc' : 'popularity desc',
+  })
 }

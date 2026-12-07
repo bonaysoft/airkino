@@ -1448,8 +1448,8 @@ describe('web playback and Jellyfin clients', () => {
   it("lists a saved film, album and book on each kind's Saved [spec: saved/one-list-every-kind]", async () => {
     const releaseGroup = crypto.randomUUID()
     stubUpstreams({}, (url) => {
-      if (url.pathname === `/v1/albums/${releaseGroup}`) return Response.json(composedAlbum(releaseGroup))
-      if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
+      if (url.pathname === `/api/music/albums/${releaseGroup}`) return Response.json(composedAlbum(releaseGroup))
+      if (url.pathname.endsWith('/api/mirrors/providers')) return new Response('down', { status: 503 })
       if (url.hostname.includes('openlibrary') || url.hostname.includes('musicbrainz'))
         return new Response('not found', { status: 404 })
       return null

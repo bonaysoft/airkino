@@ -12,7 +12,7 @@ function fixture(body: unknown, off = false) {
     composedBooks: createAirMetaBooks('https://airmeta.test', fetcher),
     metadataCloud: {
       providers: async () => ['openlibrary', 'doubanbook', 'googlebooks'],
-      baseUrl: (id: string) => `https://airmeta.test/v1/${id}`,
+      baseUrl: (id: string) => `https://airmeta.test/api/mirrors/${id}`,
     },
     metadataSettingsRepo: { listAddons: async () => (off ? [{ id: 'doubanbook', enabled: false }] : []) },
     doubanCover,
@@ -42,7 +42,7 @@ describe('composed books', () => {
       { mediaKey: 'doubanbook:book:123' },
     ])
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(url().pathname).toBe('/v1/books/search')
+    expect(url().pathname).toBe('/api/book/works')
     expect(url().searchParams.get('q')).toBe('沙丘')
     expect(url().searchParams.get('lang')).toBe('zh')
     expect(url().searchParams.get('pageSize')).toBe('40')
@@ -50,8 +50,8 @@ describe('composed books', () => {
 
   it.each([
     ['trending', 'charts/trending'],
-    ['subject', 'subjects/science%20fiction'],
-    ['author', 'search'],
+    ['subject', 'works'],
+    ['author', 'works'],
   ] as const)('reads the %s list once', async (mode, path) => {
     const { deps, fetcher, url } = fixture({
       items: [],
@@ -63,8 +63,10 @@ describe('composed books', () => {
       totalResults: 21,
     })
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(url().pathname).toBe(`/v1/books/${path}`)
+    expect(url().pathname).toBe(`/api/book/${path}`)
     if (mode === 'trending') expect(url().searchParams.get('period')).toBe('weekly')
+    if (mode === 'subject') expect(url().searchParams.get('subject')).toBe('science fiction')
+    if (mode === 'author') expect(url().searchParams.get('authorName')).toBe('Le Guin')
   })
 
   it.each([
@@ -73,7 +75,7 @@ describe('composed books', () => {
   ] as const)('reads the composed Douban %s chart [spec: books/douban-charts]', async (list) => {
     const { deps, url } = fixture({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })
     await readDoubanBookChart(deps, { list, page: 1, pageSize: 20 })
-    expect(url().pathname).toBe(`/v1/books/charts/douban-${list === 'latest' ? 'new' : list}`)
+    expect(url().pathname).toBe(`/api/book/charts/douban-${list === 'latest' ? 'new' : list}`)
   })
 
   it('honours the Douban switch for its chart, detail and cover [spec: metadata/source-listed-before-use, metadata/keyed-source-on-with-key, metadata/title-changing-source-starts-off]', async () => {
@@ -143,7 +145,7 @@ describe('composed books', () => {
       rating: { value: 9, votes: 87, scale: 10 },
     })
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(url().pathname).toBe(`/v1/books/works/isbn%3A${isbn}`)
+    expect(url().pathname).toBe(`/api/book/works/isbn%3A${isbn}`)
     expect(url().searchParams.get('lang')).toBe('zh')
     expect(await getBookEdition(deps, isbn)).toMatchObject({ editionKey: 'openlibrary:edition:OL2M' })
   })

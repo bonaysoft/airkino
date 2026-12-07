@@ -370,11 +370,11 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
         const url = new URL(input.toString())
         upstream.push(url.href)
         expect(new Headers(init?.headers).get('Authorization')).toBeNull()
-        if (url.pathname === '/v1/providers') {
-          return Response.json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        if (url.pathname === '/api/mirrors/providers') {
+          return Response.json({ items: [{ id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' }] })
         }
-        if (url.pathname.startsWith('/v1/tmdb/genre/')) return Response.json({ genres: [] })
-        if (url.pathname === '/v1/tmdb/search/movie') {
+        if (url.pathname.startsWith('/api/mirrors/tmdb/genre/')) return Response.json({ genres: [] })
+        if (url.pathname === '/api/mirrors/tmdb/search/movie') {
           return Response.json({
             page: 1,
             total_pages: 1,
@@ -382,7 +382,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
             results: [{ id: 603, media_type: 'movie', title: 'The Matrix', release_date: '1999-03-30' }],
           })
         }
-        if (url.pathname === '/v1/tmdb/movie/603') {
+        if (url.pathname === '/api/mirrors/tmdb/movie/603') {
           return Response.json({
             id: 603,
             title: 'The Matrix',
@@ -419,9 +419,9 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(await search.json()).toMatchObject({ items: [expect.objectContaining({ id: 603, title: 'The Matrix' })] })
     const detail = await request('/api/catalog/movies/603', { cookie, env: cloudEnv })
     expect(detail.status).toBe(200)
-    const tmdbReads = upstream.filter((url) => !url.endsWith('/v1/providers'))
+    const tmdbReads = upstream.filter((url) => !url.endsWith('/api/mirrors/providers'))
     expect(tmdbReads.length).toBeGreaterThan(0)
-    for (const url of tmdbReads) expect(url).toMatch(/^https:\/\/metadata-tmdb\.app\.test\/v1\/tmdb\//)
+    for (const url of tmdbReads) expect(url).toMatch(/^https:\/\/metadata-tmdb\.app\.test\/api\/mirrors\/tmdb\//)
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
@@ -435,18 +435,18 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
         upstream.push(url)
-        if (url.pathname === '/v1/providers') {
+        if (url.pathname === '/api/mirrors/providers') {
           return Response.json({
-            providers: ['tmdb', 'musicbrainz', 'deezer'].map((id) => ({
+            items: ['tmdb', 'musicbrainz', 'deezer'].map((id) => ({
               id,
-              basePath: `/v1/${id}`,
+              basePath: `/api/mirrors/${id}`,
             })),
           })
         }
-        if (['/v1/search/artists', '/v1/search/songs'].includes(url.pathname)) {
+        if (['/api/music/artists', '/api/music/recordings'].includes(url.pathname)) {
           return Response.json({ items: [], degraded: false })
         }
-        if (url.pathname === '/v1/search/albums') {
+        if (url.pathname === '/api/music/albums') {
           return Response.json({
             items: [
               {
@@ -482,9 +482,9 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     const proxy = await request('/api/catalog/albums?q=Kind%20of%20Blue', { cookie, env: cloudEnv })
     expect(proxy.status).toBe(200)
     expect(await proxy.json()).toMatchObject({ degraded: true })
-    const proxyReads = upstream.filter((url) => url.pathname !== '/v1/providers')
+    const proxyReads = upstream.filter((url) => url.pathname !== '/api/mirrors/providers')
     expect(proxyReads.map((url) => url.origin)).toEqual(proxyReads.map(() => 'https://metadata-music.app.test'))
-    expect(proxyReads.map((url) => url.pathname)).toEqual(['/v1/search/albums'])
+    expect(proxyReads.map((url) => url.pathname)).toEqual(['/api/music/albums'])
 
     const switched = await request(`/api/media-sources/${source.id}`, {
       method: 'PATCH',
@@ -501,9 +501,9 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       expect(await own.json()).toMatchObject({ items: expect.any(Array) })
     }
     expect(upstream.map((url) => `${url.hostname}${url.pathname}`)).toEqual([
-      'metadata-music.app.test/v1/search/albums',
-      'metadata-music.app.test/v1/search/artists',
-      'metadata-music.app.test/v1/search/songs',
+      'metadata-music.app.test/api/music/albums',
+      'metadata-music.app.test/api/music/artists',
+      'metadata-music.app.test/api/music/recordings',
     ])
   })
 
@@ -516,14 +516,14 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
         upstream.push(url)
-        if (url.pathname === '/v1/providers') {
-          return Response.json({ providers: ['openlibrary'].map((id) => ({ id, basePath: `/v1/${id}` })) })
+        if (url.pathname === '/api/mirrors/providers') {
+          return Response.json({ items: ['openlibrary'].map((id) => ({ id, basePath: `/api/mirrors/${id}` })) })
         }
         const work = bookWork({ work: 'OL45804W', requestedId: 'OL45804W', title: 'Fantastic Mr Fox', authors: [] })
-        if (url.pathname === '/v1/books/search') {
+        if (url.pathname === '/api/book/works') {
           return Response.json({ items: [work], pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 } })
         }
-        if (url.pathname === '/v1/books/works/OL45804W') return Response.json(work)
+        if (url.pathname === '/api/book/works/OL45804W') return Response.json(work)
         return new Response('not found', { status: 404 })
       }),
     )
@@ -536,8 +536,8 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     const book = await request('/api/catalog/books/openlibrary%3Awork%3AOL45804W', { cookie, env: cloudEnv })
     expect(book.status).toBe(200)
 
-    const reads = upstream.filter((url) => url.pathname !== '/v1/providers')
+    const reads = upstream.filter((url) => url.pathname !== '/api/mirrors/providers')
     expect(reads.map((url) => url.origin)).toEqual(reads.map(() => 'https://metadata-books.app.test'))
-    expect(reads.map((url) => url.pathname)).toEqual(['/v1/books/search', '/v1/books/works/OL45804W'])
+    expect(reads.map((url) => url.pathname)).toEqual(['/api/book/works', '/api/book/works/OL45804W'])
   })
 })

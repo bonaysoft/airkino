@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 describe('TMDB genre lists', () => {
-  const airmeta = { baseUrl: 'https://airmeta.tftt.cc/v1/tmdb', language: 'en-US' }
+  const airmeta = { baseUrl: 'https://airmeta.tftt.cc/api/mirrors/tmdb', language: 'en-US' }
   const genres = { genres: [{ id: 18, name: 'Drama' }] }
   const title = (id: number) => ({ id, title: `Film ${id}`, name: `Series ${id}`, genre_ids: [18] })
 
@@ -46,7 +46,7 @@ describe('TMDB genre lists', () => {
     expect(items.every((item) => item.genres?.includes('Drama'))).toBe(true)
     await createTmdbMediaProvider().summary(airmeta, 'movie', 99)
     expect(genreReads().map((url) => `${url.pathname}?${url.searchParams}`)).toEqual([
-      '/v1/tmdb/genre/movie/list?language=en-US',
+      '/api/mirrors/tmdb/genre/movie/list?language=en-US',
     ])
 
     await Promise.all([
@@ -56,9 +56,9 @@ describe('TMDB genre lists', () => {
       provider.summary({ ...airmeta, baseUrl: 'https://api.themoviedb.org/3' }, 'movie', 4),
     ])
     expect(genreReads().map((url) => `${url.origin}${url.pathname}?${url.searchParams}`)).toEqual([
-      'https://airmeta.tftt.cc/v1/tmdb/genre/movie/list?language=en-US',
-      'https://airmeta.tftt.cc/v1/tmdb/genre/movie/list?language=zh-CN',
-      'https://airmeta.tftt.cc/v1/tmdb/genre/tv/list?language=en-US',
+      'https://airmeta.tftt.cc/api/mirrors/tmdb/genre/movie/list?language=en-US',
+      'https://airmeta.tftt.cc/api/mirrors/tmdb/genre/movie/list?language=zh-CN',
+      'https://airmeta.tftt.cc/api/mirrors/tmdb/genre/tv/list?language=en-US',
       'https://api.themoviedb.org/3/genre/movie/list?language=en-US',
     ])
   })
@@ -98,7 +98,7 @@ describe('TMDB genre lists', () => {
       .filter((url) => url.pathname.includes('/genre/'))
       .map((url) => `${url.pathname}?${url.searchParams}`)
     expect(genreReads.length).toBe(new Set(genreReads).size)
-    expect(genreReads).toContain('/v1/tmdb/genre/movie/list?language=en-US')
+    expect(genreReads).toContain('/api/mirrors/tmdb/genre/movie/list?language=en-US')
   })
 
   it('reads a list again after a day, and after a failed read', async () => {
@@ -120,7 +120,7 @@ describe('TMDB through a busy AirMeta [spec: metadata/busy-reported]', () => {
   it('turns a 429 into the busy error with its Retry-After, asking once', async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 429, headers: { 'Retry-After': '42' } }))
     vi.stubGlobal('fetch', fetch)
-    const source = { baseUrl: 'https://airmeta.tftt.cc/v1/tmdb', language: 'en-US' }
+    const source = { baseUrl: 'https://airmeta.tftt.cc/api/mirrors/tmdb', language: 'en-US' }
     await expect(tmdbMediaProvider.collection(source, 10)).rejects.toEqual(new MetadataBusyError(42))
     expect(fetch).toHaveBeenCalledOnce()
   })
@@ -270,9 +270,9 @@ describe('TMDB request boundaries', () => {
       }),
     )
 
-    await tmdbMediaProvider.probe({ baseUrl: 'https://cloud.app.test/v1/tmdb', language: 'en-US' })
+    await tmdbMediaProvider.probe({ baseUrl: 'https://cloud.app.test/api/mirrors/tmdb', language: 'en-US' })
     const [managedUrl, managedInit] = fetch.mock.calls[1] as unknown as [string, RequestInit]
-    expect(managedUrl).toBe('https://cloud.app.test/v1/tmdb/configuration')
+    expect(managedUrl).toBe('https://cloud.app.test/api/mirrors/tmdb/configuration')
     expect((managedInit.headers as Record<string, string>).Authorization).toBeUndefined()
   })
 
@@ -943,7 +943,7 @@ describe('TMDB release schedule', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('batches TMDB schedule reads through AirMeta /v1/batch when using the proxy source', async () => {
+  it('batches TMDB schedule reads through AirMeta /api/lookup/batch-reads when using the proxy source', async () => {
     const batch = vi
       .fn()
       .mockResolvedValueOnce([
@@ -993,11 +993,11 @@ describe('TMDB release schedule', () => {
         { status: 502, body: null },
       ])
     const provider = createTmdbMediaProvider({
-      baseUrl: (id) => `https://airmeta.test/v1/${id}`,
+      baseUrl: (id) => `https://airmeta.test/api/mirrors/${id}`,
       providers: async () => ['tmdb'],
       batch,
     })
-    const managed = { baseUrl: 'https://airmeta.test/v1/tmdb', language: 'en-US' }
+    const managed = { baseUrl: 'https://airmeta.test/api/mirrors/tmdb', language: 'en-US' }
     const results = await provider.schedules?.(managed, [
       { kind: 'movie', id: 101, range: december },
       { kind: 'tv', id: 201, range: december },
@@ -1037,11 +1037,11 @@ describe('TMDB release schedule', () => {
       ...Array.from({ length: 49 }, () => ({ status: 429, body: null, retryAfterSeconds: 75 })),
     ])
     const provider = createTmdbMediaProvider({
-      baseUrl: (id) => `https://airmeta.test/v1/${id}`,
+      baseUrl: (id) => `https://airmeta.test/api/mirrors/${id}`,
       providers: async () => ['tmdb'],
       batch,
     })
-    const managed = { baseUrl: 'https://airmeta.test/v1/tmdb', language: 'en-US' }
+    const managed = { baseUrl: 'https://airmeta.test/api/mirrors/tmdb', language: 'en-US' }
     const results = await provider.schedules?.(managed, [
       { kind: 'tv', id: 201, range: december },
       ...Array.from({ length: 50 }, (_, index) => ({ kind: 'movie' as const, id: 101 + index, range: december })),
@@ -1058,7 +1058,7 @@ describe('TMDB release schedule', () => {
 })
 
 describe('title card summaries', () => {
-  const source = { baseUrl: 'https://airmeta.tftt.cc/v1/tmdb', language: 'zh-CN' }
+  const source = { baseUrl: 'https://airmeta.tftt.cc/api/mirrors/tmdb', language: 'zh-CN' }
   const title = { kind: 'movie', tmdbId: 42 } as const
   const film = {
     id: 42,
@@ -1167,7 +1167,7 @@ it('treats a direct TMDB origin rate limit as an upstream error', async () => {
 
 it('recognizes a rate limit from the configured AirMeta origin on each TMDB read', async () => {
   const origin = 'https://metadata.app.test'
-  const source = { baseUrl: `${origin}/v1/tmdb`, language: 'en-US' }
+  const source = { baseUrl: `${origin}/api/mirrors/tmdb`, language: 'en-US' }
   const range = { from: '2026-12-01', to: '2026-12-31' }
   const provider = createTmdbMediaProvider(undefined, origin)
   const error = new MetadataBusyError(45)

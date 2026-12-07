@@ -78,7 +78,7 @@ async function bookCandidates(
     }
   }
   if (!guess.title.trim()) return []
-  const search = (q: string) => readBookPage(deps, 'search', 1, SEARCH_SIZE, { q })
+  const search = (q: string) => readBookPage(deps, 'works', 1, SEARCH_SIZE, { q })
   let { results } = await search([guess.title, guess.creator].filter(Boolean).join(' '))
   if (results.length === 0 && guess.creator) results = (await search(guess.title)).results
   return rankBookCandidates(guess, results)

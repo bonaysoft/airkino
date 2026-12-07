@@ -52,8 +52,8 @@ function stubUpstreams(bookStatus?: number) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
-    if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
-    if (url.pathname.startsWith('/v1/books/works/')) {
+    if (url.pathname.endsWith('/api/mirrors/providers')) return new Response('down', { status: 503 })
+    if (url.pathname.startsWith('/api/book/works/')) {
       if (bookStatus) return new Response(null, { status: bookStatus, headers: { 'Retry-After': '30' } })
       const id = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
       if (id === 'isbn:9787309188189') {

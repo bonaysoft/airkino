@@ -87,7 +87,7 @@ export function createAirMetaMusicCharts(
 } {
   async function read(source: Source, chart: Chart, selector: Record<string, string>, paging: Paging) {
     const query = new URLSearchParams({ ...selector, page: String(paging.page), pageSize: String(paging.pageSize) })
-    const url = new URL(`/v1/charts/${source}/${chart}?${query}`, origin)
+    const url = new URL(`/api/music/charts/${source}-${chart}?${query}`, origin)
     const response = await fetchImpl(url, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),

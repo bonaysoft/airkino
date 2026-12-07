@@ -15,7 +15,7 @@ export function searchBooks(
   options?: MetadataReadOptions,
   language?: string,
 ) {
-  return readBookPage(deps, 'search', page, Math.min(pageSize, 40), language ? { q, lang: language } : { q }, options)
+  return readBookPage(deps, 'works', page, Math.min(pageSize, 40), language ? { q, lang: language } : { q }, options)
 }
 
 export function readDoubanBookChart(deps: Deps, input: { list: DoubanBookList; page: number; pageSize: number }) {
@@ -29,18 +29,19 @@ export function readDoubanBookChart(deps: Deps, input: { list: DoubanBookList; p
 
 export function discoverBooks(deps: Deps, input: BookDiscoveryInput) {
   const { mode, subject, author, page, pageSize, period } = input
-  const path =
-    mode === 'trending'
-      ? 'charts/trending'
-      : mode === 'subject'
-        ? `subjects/${encodeURIComponent(subject ?? '')}`
-        : 'search'
+  const path = mode === 'trending' ? 'charts/trending' : 'works'
   return readBookPage(
     deps,
     path,
     page,
     Math.min(pageSize, 40),
-    mode === 'trending' ? { period } : author ? { author } : {},
+    mode === 'trending'
+      ? { period }
+      : mode === 'subject'
+        ? { subject: subject ?? '' }
+        : author
+          ? { authorName: author }
+          : {},
   )
 }
 

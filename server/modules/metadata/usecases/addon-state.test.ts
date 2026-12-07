@@ -25,7 +25,7 @@ function depsWith(listed: string[] | null, records: MetadataAddonRecord[] = []) 
   return {
     metadataCloud: listed
       ? {
-          baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+          baseUrl: (provider: string) => `https://airmeta.test/api/mirrors/${provider}`,
           providers: async () => listed,
           batch: async () => [],
         }
@@ -73,7 +73,7 @@ describe('add-on state', () => {
 
   it('reads a source that needs no credentials through AirMeta while AirMeta serves it', async () => {
     await expect(addonSources(depsWith(['tvmaze'], [record('tvmaze', false)]), 'tvmaze')).resolves.toEqual({
-      tvmaze: 'https://airmeta.test/v1/tvmaze',
+      tvmaze: 'https://airmeta.test/api/mirrors/tvmaze',
     })
     await expect(addonSources(depsWith([]), 'anizip')).resolves.toBeNull()
   })
@@ -82,21 +82,21 @@ describe('add-on state', () => {
     expect(toAddon('doubanbook', undefined, true)).toMatchObject({ enabled: true, switchable: true, takesKey: false })
     expect(toAddon('doubanbook', undefined, false)).toMatchObject({ enabled: false, available: false })
     await expect(addonSources(depsWith(['doubanbook']), 'doubanbook')).resolves.toEqual({
-      doubanbook: 'https://airmeta.test/v1/doubanbook',
+      doubanbook: 'https://airmeta.test/api/mirrors/doubanbook',
     })
     await expect(
       addonSources(depsWith(['doubanbook'], [record('doubanbook', false)]), 'doubanbook'),
     ).resolves.toBeNull()
     await expect(
       addonSources(depsWith(['doubanbook'], [record('doubanbook', false)]), 'doubanbook', { evenIfOff: true }),
-    ).resolves.toEqual({ doubanbook: 'https://airmeta.test/v1/doubanbook' })
+    ).resolves.toEqual({ doubanbook: 'https://airmeta.test/api/mirrors/doubanbook' })
   })
 
   it('reads a source without a switch even while the stored settings cannot be read', async () => {
     const deps = {
-      metadataCloud: { providers: async () => ['tvmaze'], baseUrl: () => 'https://airmeta.test/v1/tvmaze' },
+      metadataCloud: { providers: async () => ['tvmaze'], baseUrl: () => 'https://airmeta.test/api/mirrors/tvmaze' },
       metadataSettingsRepo: { listAddons: async () => Promise.reject(new Error('d1 down')) },
     } as never
-    await expect(addonSources(deps, 'tvmaze')).resolves.toEqual({ tvmaze: 'https://airmeta.test/v1/tvmaze' })
+    await expect(addonSources(deps, 'tvmaze')).resolves.toEqual({ tvmaze: 'https://airmeta.test/api/mirrors/tvmaze' })
   })
 })

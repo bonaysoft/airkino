@@ -316,14 +316,14 @@ describe('music provider', () => {
 
     await searchMusicAlbums(
       {
-        musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' },
+        musicbrainz: { baseUrl: 'https://metadata.app.test/api/mirrors/musicbrainz', language: 'en-US' },
       },
       { title: 'Kind of Blue' },
     )
 
     const urls = fetch.mock.calls.map(([input]) => new URL(input.toString()))
     expect(urls.map((url) => `${url.origin}${url.pathname}`)).toEqual([
-      'https://metadata.app.test/v1/musicbrainz/release-group',
+      'https://metadata.app.test/api/mirrors/musicbrainz/release-group',
     ])
   })
 
@@ -332,7 +332,7 @@ describe('music provider', () => {
     let busy = true
     const fetch = vi.fn(async (input: URL | string) => {
       const url = new URL(input.toString())
-      if (url.pathname === `/v1/musicbrainz/artist/${artistMbid}`) {
+      if (url.pathname === `/api/mirrors/musicbrainz/artist/${artistMbid}`) {
         if (busy) {
           busy = false
           return new Response(null, { status: 503, headers: { 'Retry-After': '0' } })
@@ -343,16 +343,16 @@ describe('music provider', () => {
     })
     vi.stubGlobal('fetch', fetch)
     const mirror = {
-      musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' },
+      musicbrainz: { baseUrl: 'https://metadata.app.test/api/mirrors/musicbrainz', language: 'en-US' },
     }
 
     const started = Date.now()
     const artist = await getMusicArtist(mirror, `musicbrainz:artist:${artistMbid}`)
     expect(artist).toMatchObject({ name: 'Radiohead', albums: [] })
     expect(fetch.mock.calls.map(([input]) => new URL(input.toString()).pathname)).toEqual([
-      `/v1/musicbrainz/artist/${artistMbid}`,
-      '/v1/musicbrainz/release-group',
-      `/v1/musicbrainz/artist/${artistMbid}`,
+      `/api/mirrors/musicbrainz/artist/${artistMbid}`,
+      '/api/mirrors/musicbrainz/release-group',
+      `/api/mirrors/musicbrainz/artist/${artistMbid}`,
     ])
     expect(Date.now() - started).toBeLessThan(900)
   })
@@ -365,7 +365,7 @@ describe('music provider', () => {
     await expect(
       searchMusicAlbums(
         {
-          musicbrainz: { baseUrl: 'https://metadata.app.test/v1/musicbrainz', language: 'en-US' },
+          musicbrainz: { baseUrl: 'https://metadata.app.test/api/mirrors/musicbrainz', language: 'en-US' },
         },
         { title: 'Kid A' },
       ),

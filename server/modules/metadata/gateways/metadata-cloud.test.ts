@@ -16,26 +16,26 @@ afterEach(() => {
 })
 
 const listing = {
-  providers: [
-    { id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' },
-    { id: 'musicbrainz', name: 'MusicBrainz', basePath: '/v1/musicbrainz' },
-    { id: 'somethingnew', name: 'Not known to Airtrove', basePath: '/v1/somethingnew' },
+  items: [
+    { id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' },
+    { id: 'musicbrainz', name: 'MusicBrainz', basePath: '/api/mirrors/musicbrainz' },
+    { id: 'somethingnew', name: 'Not known to Airtrove', basePath: '/api/mirrors/somethingnew' },
   ],
 }
 
 describe('AirMeta', () => {
   it('reads the built-in AirMeta origin by default', () => {
     expect(AIRMETA_ORIGIN).toBe('https://airmeta.tftt.cc')
-    expect(createMetadataCloud().baseUrl('tmdb')).toBe('https://airmeta.tftt.cc/v1/tmdb')
+    expect(createMetadataCloud().baseUrl('tmdb')).toBe('https://airmeta.tftt.cc/api/mirrors/tmdb')
   })
 
-  it('mirrors each provider under /v1/{provider} and lists the providers the cloud names', async () => {
+  it('mirrors each provider under /api/mirrors/{provider} and lists the providers the cloud names', async () => {
     const fetch = vi.fn(async () => Response.json(listing))
     const cloud = createMetadataCloud('https://metadata.app.test', fetch)
 
-    expect(cloud.baseUrl('tmdb')).toBe('https://metadata.app.test/v1/tmdb')
+    expect(cloud.baseUrl('tmdb')).toBe('https://metadata.app.test/api/mirrors/tmdb')
     await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
-    expect(fetch).toHaveBeenCalledWith('https://metadata.app.test/v1/providers', {
+    expect(fetch).toHaveBeenCalledWith('https://metadata.app.test/api/mirrors/providers', {
       headers: { Accept: 'application/json' },
     })
   })
@@ -88,7 +88,7 @@ describe('AirMeta', () => {
     expect(fetch).toHaveBeenCalledTimes(3)
     const cached = createMetadataCloud(
       'https://metadata.app.test',
-      vi.fn(async () => Response.json({ providers: [] })),
+      vi.fn(async () => Response.json({ items: [] })),
     )
     await expect(cached.providers()).resolves.toEqual([])
   })
@@ -99,7 +99,7 @@ describe('AirMeta', () => {
       const body = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
       bodies.push(body)
       const responses = body.requests.map(({ path }) => ({ status: 200, etag: null, maxAge: 0, body: { path } }))
-      return Response.json({ responses: responses.length === 50 ? responses : responses.slice(1) })
+      return Response.json({ responses: responses.length === 50 ? responses : responses.slice(1) }, { status: 201 })
     })
     const cloud = createMetadataCloud('https://metadata.app.test', fetch)
     const reads = Array.from({ length: 52 }, (_, index) => ({
@@ -109,12 +109,12 @@ describe('AirMeta', () => {
 
     const answers = await cloud.batch(reads)
     expect(fetch).toHaveBeenCalledTimes(2)
-    expect(fetch.mock.calls[0]?.[0]).toBe('https://metadata.app.test/v1/batch')
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://metadata.app.test/api/lookup/batch-reads')
     expect(bodies[1]).toEqual({
-      requests: [{ path: '/v1/musicbrainz/artist/50' }, { path: '/v1/musicbrainz/artist/51' }],
+      requests: [{ path: '/api/mirrors/musicbrainz/artist/50' }, { path: '/api/mirrors/musicbrainz/artist/51' }],
     })
-    expect(answers[0]).toEqual({ status: 200, body: { path: '/v1/musicbrainz/artist/0' } })
-    expect(answers[50]).toEqual({ status: 200, body: { path: '/v1/musicbrainz/artist/51' } })
+    expect(answers[0]).toEqual({ status: 200, body: { path: '/api/mirrors/musicbrainz/artist/0' } })
+    expect(answers[50]).toEqual({ status: 200, body: { path: '/api/mirrors/musicbrainz/artist/51' } })
     expect(answers[51]).toEqual({ status: 502, body: null })
   })
 
@@ -126,7 +126,10 @@ describe('AirMeta', () => {
       if (call === 2) return new Response('budget spent', { status: 429 })
       if (call === 3) throw new Error('offline')
       const body = JSON.parse(String(init?.body)) as { requests: { path: string }[] }
-      return Response.json({ responses: body.requests.map(({ path }) => ({ status: 200, body: { path } })) })
+      return Response.json(
+        { responses: body.requests.map(({ path }) => ({ status: 200, body: { path } })) },
+        { status: 201 },
+      )
     })
     const cloud = createMetadataCloud('https://metadata.app.test', fetch)
     const reads = Array.from({ length: 120 }, (_, index) => ({
@@ -137,7 +140,7 @@ describe('AirMeta', () => {
     const answers = await cloud.batch(reads)
     expect(fetch).toHaveBeenCalledTimes(3)
     expect(answers).toHaveLength(120)
-    expect(answers[49]).toEqual({ status: 200, body: { path: '/v1/musicbrainz/artist/49' } })
+    expect(answers[49]).toEqual({ status: 200, body: { path: '/api/mirrors/musicbrainz/artist/49' } })
     expect(answers[50]).toEqual({ status: 429, body: null, unanswered: true, retryAfterSeconds: 60 })
     expect(answers[99]).toEqual({ status: 429, body: null, unanswered: true, retryAfterSeconds: 60 })
     expect(answers[100]).toEqual({ status: 502, body: null, unanswered: true })
@@ -179,12 +182,15 @@ describe('AirMeta saying it is busy', () => {
   it('a 429 inside a batch reports a minute, and the other answers come back intact', async () => {
     const onBusy = vi.fn()
     const fetch = vi.fn(async () =>
-      Response.json({
-        responses: [
-          { status: 200, body: { id: 1 } },
-          { status: 429, body: { status: 429 } },
-        ],
-      }),
+      Response.json(
+        {
+          responses: [
+            { status: 200, body: { id: 1 } },
+            { status: 429, body: { status: 429 } },
+          ],
+        },
+        { status: 201 },
+      ),
     )
     const cloud = createMetadataCloud('https://metadata.app.test', fetch, Date.now, { onBusy })
     expect(await cloud.batch([...reads])).toEqual([
@@ -196,7 +202,9 @@ describe('AirMeta saying it is busy', () => {
 
   it('reports nothing when AirMeta answered every read', async () => {
     const onBusy = vi.fn()
-    const fetch = vi.fn(async () => Response.json({ responses: [{ status: 200, body: {} }, { status: 404 }] }))
+    const fetch = vi.fn(async () =>
+      Response.json({ responses: [{ status: 200, body: {} }, { status: 404 }] }, { status: 201 }),
+    )
     await createMetadataCloud('https://metadata.app.test', fetch, Date.now, { onBusy }).batch([...reads])
     expect(onBusy).not.toHaveBeenCalled()
   })
@@ -250,13 +258,17 @@ describe('the providers AirMeta is read for', () => {
 })
 
 describe("AirMeta's own services", () => {
-  it('reads /v1/ids through the batch endpoint like a mirrored provider', async () => {
-    const fetch = vi.fn(async () => Response.json({ responses: [{ status: 200, body: { musicbrainz: null } }] }))
+  it('reads /api/lookup/id-mappings through the batch endpoint like a mirrored provider', async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({ responses: [{ status: 200, body: { musicbrainz: null } }] }, { status: 201 }),
+    )
     const cloud = createMetadataCloud('https://metadata.app.test', fetch)
     await expect(cloud.batch([{ provider: 'ids', path: 'deezer/track/3135556' }])).resolves.toEqual([
       { status: 200, body: { musicbrainz: null } },
     ])
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
-    expect(JSON.parse(String(init.body))).toEqual({ requests: [{ path: '/v1/ids/deezer/track/3135556' }] })
+    expect(JSON.parse(String(init.body))).toEqual({
+      requests: [{ path: '/api/lookup/id-mappings/deezer/track/3135556' }],
+    })
   })
 })

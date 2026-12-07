@@ -49,8 +49,8 @@ describe('Admin › Metadata', () => {
   it('lists AirMeta without per-platform sources and refuses the retired web novel add-ons', async () => {
     const cookie = await signIn('admin')
     const outgoing = vi.fn<typeof fetch>(async (url) => {
-      expect(String(url)).toBe(`${cloudEnv.AIRMETA_ORIGIN}/v1/providers`)
-      return Response.json({ providers: ['tmdb', 'qidian', 'jjwxc', 'daosearch'].map((id) => ({ id })) })
+      expect(String(url)).toBe(`${cloudEnv.AIRMETA_ORIGIN}/api/mirrors/providers`)
+      return Response.json({ items: ['tmdb', 'qidian', 'jjwxc', 'daosearch'].map((id) => ({ id })) })
     })
     vi.stubGlobal('fetch', outgoing)
 
@@ -173,9 +173,9 @@ describe('Admin › Metadata', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = new URL(input instanceof Request ? input.url : input.toString())
-        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
-        if (url.pathname.startsWith('/v1/tmdb/genre/')) return Response.json({ genres: [] })
-        if (url.pathname === '/v1/tmdb/movie/693134') {
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [{ id: 'tmdb' }] })
+        if (url.pathname.startsWith('/api/mirrors/tmdb/genre/')) return Response.json({ genres: [] })
+        if (url.pathname === '/api/mirrors/tmdb/movie/693134') {
           const language = url.searchParams.get('language') ?? ''
           languages.push(language)
           return Response.json({
@@ -237,9 +237,9 @@ describe('Admin › Metadata', () => {
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = new URL(input instanceof Request ? input.url : input.toString())
-        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
-        if (url.pathname.startsWith('/v1/tmdb/genre/')) return Response.json({ genres: [] })
-        if (url.pathname === '/v1/tmdb/movie/693134') {
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [{ id: 'tmdb' }] })
+        if (url.pathname.startsWith('/api/mirrors/tmdb/genre/')) return Response.json({ genres: [] })
+        if (url.pathname === '/api/mirrors/tmdb/movie/693134') {
           return Response.json({
             id: 693134,
             title: 'Dune: Part Two',

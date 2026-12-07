@@ -30,7 +30,7 @@ export function createAirMetaTransport(
     origin,
     async fetch(input, init) {
       const url = new URL(input instanceof Request ? input.url : input)
-      if (url.origin !== origin || !url.pathname.startsWith('/v1/')) return send(input, init)
+      if (url.origin !== origin || !url.pathname.startsWith('/api/')) return send(input, init)
       identity ??= registration()
       const instance = await identity
       if (!instance?.instanceId) return send(input, init)
@@ -63,7 +63,7 @@ export function createAirMetaTransport(
         if (!location || ![301, 302, 303, 307, 308].includes(response.status)) return response
         await response.body?.cancel()
         target = new URL(location, target)
-        if (target.origin !== origin || !target.pathname.startsWith('/v1/')) {
+        if (target.origin !== origin || !target.pathname.startsWith('/api/')) {
           const publicHeaders = new Headers(headers)
           publicHeaders.delete('X-Instance-Id')
           publicHeaders.delete('Authorization')

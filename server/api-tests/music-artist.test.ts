@@ -7,8 +7,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 const MBID = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
 const ALBUM_MBID = 'b1392450-e666-3926-a536-22c65f834433'
-const ALBUMS_PATH = `/v1/artists/${MBID}/albums`
-const TOP_TRACKS_PATH = `/v1/artists/${MBID}/top-tracks`
+const ALBUMS_PATH = '/api/music/albums'
+const TOP_TRACKS_PATH = `/api/music/recordings`
 const FALLBACK = `https://coverartarchive.org/release-group/${ALBUM_MBID}/front`
 const ARTIST_KEY = encodeURIComponent(`musicbrainz:artist:${MBID}`)
 const SUMMARY = 'Radiohead are an English rock band formed in Abingdon, Oxfordshire, in 1985.'
@@ -40,10 +40,10 @@ function request(path: string, cookie: string, origin: string, init?: RequestIni
 function airmeta(providers: string[], profile: (url: URL) => Response | undefined) {
   const read = async (input: string | URL): Promise<Response> => {
     const url = new URL(input.toString())
-    if (url.pathname === '/v1/providers') {
-      return Response.json({ providers: providers.map((id) => ({ id, basePath: `/v1/${id}` })) })
+    if (url.pathname === '/api/mirrors/providers') {
+      return Response.json({ items: providers.map((id) => ({ id, basePath: `/api/mirrors/${id}` })) })
     }
-    if (url.pathname === `/v1/artists/${MBID}`) {
+    if (url.pathname === `/api/music/artists/${MBID}`) {
       return (
         profile(url) ??
         Response.json({
@@ -72,7 +72,7 @@ function airmeta(providers: string[], profile: (url: URL) => Response | undefine
     if (url.pathname === TOP_TRACKS_PATH) {
       return profile(url) ?? Response.json({ mbid: MBID, requestedId: MBID, degraded: false, items: [] })
     }
-    if (url.pathname === `/v1/artists/${MBID}/similar`) {
+    if (url.pathname === `/api/music/artists/${MBID}/similar-artists`) {
       return Response.json({
         mbid: MBID,
         requestedId: MBID,
@@ -125,7 +125,7 @@ describe('artist page profile', () => {
     const origin = 'https://airmeta-artist.app.test'
     const cookie = await signIn()
     const fetch = airmeta(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {
-      if (url.pathname === `/v1/artists/${MBID}`) {
+      if (url.pathname === `/api/music/artists/${MBID}`) {
         return Response.json({
           mbid: MBID,
           requestedId: MBID,
@@ -191,7 +191,9 @@ describe('artist page profile', () => {
     })
     const paths = fetch.mock.calls.map(([input]) => new URL(input.toString()).pathname)
     expect(paths.filter((path) => path === ALBUMS_PATH)).toHaveLength(1)
-    expect(paths.some((path) => /release-group|\/v1\/deezer\/|\/v1\/coverartarchive\//.test(path))).toBe(false)
+    expect(
+      paths.some((path) => /release-group|\/api\/mirrors\/deezer\/|\/api\/mirrors\/coverartarchive\//.test(path)),
+    ).toBe(false)
   })
 
   it('reports a composed albums rate limit as metadata-busy', async () => {
@@ -223,7 +225,7 @@ describe('artist page profile', () => {
 
     const unlisted = 'https://airmeta-unlisted.app.test'
     airmeta(['musicbrainz'], (url) => {
-      if (url.pathname === ALBUMS_PATH || url.pathname === `/v1/artists/${MBID}`) return undefined
+      if (url.pathname === ALBUMS_PATH || url.pathname === `/api/music/artists/${MBID}`) return undefined
       throw new Error('a source AirMeta does not list was read')
     })
     const bare = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, unlisted)
@@ -302,7 +304,7 @@ describe('artist page profile', () => {
           ],
         })
       }
-      if (url.pathname === `/v1/artists/${MBID}`) {
+      if (url.pathname === `/api/music/artists/${MBID}`) {
         return Response.json({
           mbid: MBID,
           requestedId: MBID,
@@ -372,9 +374,9 @@ describe('artist page profile', () => {
     expect(page.essentialAlbums).toHaveLength(1)
     const paths = fetch.mock.calls
       .map(([input]) => new URL(input.toString()).pathname)
-      .filter((path) => path !== '/v1/providers')
+      .filter((path) => path !== '/api/mirrors/providers')
     expect(paths.sort()).toEqual(
-      [`/v1/artists/${MBID}`, ALBUMS_PATH, `/v1/artists/${MBID}/similar`, TOP_TRACKS_PATH].sort(),
+      [`/api/music/artists/${MBID}`, ALBUMS_PATH, `/api/music/artists/${MBID}/similar-artists`, TOP_TRACKS_PATH].sort(),
     )
   })
 

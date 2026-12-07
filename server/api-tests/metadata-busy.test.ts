@@ -42,7 +42,7 @@ describe('a busy metadata service', () => {
     const cookie = await signInMember()
     const fetch = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
-      if (url.origin === AIRMETA) return Response.json({ providers: [] })
+      if (url.origin === AIRMETA) return Response.json({ items: [] })
       expect(url.origin).toBe('https://openlibrary.org')
       return new Response(null, { status: 429 })
     })
@@ -61,7 +61,7 @@ describe('a busy metadata service', () => {
       'fetch',
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
-        if (url.origin === AIRMETA) return Response.json({ providers: [] })
+        if (url.origin === AIRMETA) return Response.json({ items: [] })
         expect(url.origin).toBe('https://www.omdbapi.com')
         expect(url.searchParams.get('apikey')).toBe('personal-key')
         return new Response(null, { status: 429 })
@@ -97,9 +97,9 @@ describe('a busy metadata service', () => {
     const cookie = await signInMember()
     const fetch = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
-      if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: provider }] })
-      const chart = provider === 'kworb' ? 'spotify/songs' : `${provider}/tracks`
-      expect(url.pathname).toBe(`/v1/charts/${chart}`)
+      if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [{ id: provider }] })
+      const chart = provider === 'kworb' ? 'spotify-songs' : `${provider}-tracks`
+      expect(url.pathname).toBe(`/api/music/charts/${chart}`)
       return new Response(null, { status: 429, headers: { 'Retry-After': '35' } })
     })
     vi.stubGlobal('fetch', fetch)
@@ -107,7 +107,9 @@ describe('a busy metadata service', () => {
     const response = await request(`/api/charts/${path}`, cookie)
     expect(response.status).toBe(503)
     expect(response.headers.get('Retry-After')).toBe('35')
-    expect(fetch.mock.calls.filter(([input]) => new URL(input).pathname.startsWith('/v1/charts/'))).toHaveLength(1)
+    expect(fetch.mock.calls.filter(([input]) => new URL(input).pathname.startsWith('/api/music/charts/'))).toHaveLength(
+      1,
+    )
   })
 
   it('returns metadata-busy and records the cooldown for an admin chart sample', async () => {
@@ -116,8 +118,8 @@ describe('a busy metadata service', () => {
       'fetch',
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
-        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'musicbrainz' }] })
-        expect(url.pathname).toBe('/v1/charts/deezer/albums')
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [{ id: 'musicbrainz' }] })
+        expect(url.pathname).toBe('/api/music/charts/deezer-albums')
         return new Response(null, { status: 429, headers: { 'Retry-After': '35' } })
       }),
     )
@@ -136,8 +138,8 @@ describe('a busy metadata service', () => {
       'fetch',
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
-        if (url.pathname === '/v1/providers') {
-          return Response.json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        if (url.pathname === '/api/mirrors/providers') {
+          return Response.json({ items: [{ id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' }] })
         }
         if (url.origin === AIRMETA) reads.push(url.pathname)
         return Response.json(
@@ -158,7 +160,7 @@ describe('a busy metadata service', () => {
       detail: 'Metadata is busy right now; try again shortly.',
       retryAfter: 900,
     })
-    expect(reads).toEqual(['/v1/tmdb/movie/603'])
+    expect(reads).toEqual(['/api/mirrors/tmdb/movie/603'])
     const until = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = 'metadata_busy_until'`).first<{
       value: string
     }>()

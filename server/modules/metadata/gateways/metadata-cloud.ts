@@ -64,7 +64,7 @@ export function createMetadataCloud(
 ): MetadataCloud {
   let listingRead: Promise<MetadataProviderId[]> | null = null
   return {
-    baseUrl: (provider) => `${origin}/v1/${provider}`,
+    baseUrl: (provider) => `${origin}/api/mirrors/${provider}`,
     providers(options) {
       listingRead ??= listProviders(origin, fetchImpl, now, cacheListing, options, onBusy).finally(() => {
         listingRead = null
@@ -119,6 +119,10 @@ async function readBatches(
   return answers.flat()
 }
 
+function batchPath(read: MetadataRead): string {
+  return read.provider === 'ids' ? `/api/lookup/id-mappings/${read.path}` : `/api/mirrors/${read.provider}/${read.path}`
+}
+
 class BatchRefused extends Error {
   constructor(
     readonly status: number,
@@ -135,14 +139,14 @@ async function readBatch(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<MetadataReadResult[]> {
-  const response = await fetchImpl(`${origin}/v1/batch`, {
+  const response = await fetchImpl(`${origin}/api/lookup/batch-reads`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ requests: reads.map((read) => ({ path: `/v1/${read.provider}/${read.path}` })) }),
+    body: JSON.stringify({ requests: reads.map((read) => ({ path: batchPath(read) })) }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   })
   const fromAirMeta = !response.url || new URL(response.url).origin === origin
-  if (!response.ok) {
+  if (response.status !== 201) {
     await response.body?.cancel()
     throw new BatchRefused(response.status, fromAirMeta ? metadataBusyError(response)?.retryAfterSeconds : undefined)
   }
@@ -171,7 +175,7 @@ async function listProviders(
   if (cached && cached.expiresAt > now()) return cached.providers
   let providers: MetadataProviderId[] | null = null
   try {
-    const response = await fetchImpl(`${origin}/v1/providers`, {
+    const response = await fetchImpl(`${origin}/api/mirrors/providers`, {
       headers: { Accept: 'application/json' },
       signal: options?.signal,
     })
@@ -199,7 +203,7 @@ async function listProviders(
 }
 
 function parseProviders(payload: unknown): MetadataProviderId[] | null {
-  const items = (payload as { providers?: unknown } | null)?.providers
+  const items = (payload as { items?: unknown } | null)?.items
   if (!Array.isArray(items)) return null
   return items.flatMap((item) => {
     const id = (item as { id?: unknown } | null)?.id

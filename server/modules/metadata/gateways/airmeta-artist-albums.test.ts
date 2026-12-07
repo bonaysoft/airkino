@@ -78,7 +78,7 @@ describe('AirMeta artist albums', () => {
     const result = await createAirMetaArtistAlbums(origin, fetch).read(mbid.toUpperCase())
 
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL(`/v1/artists/${mbid.toUpperCase()}/albums`, origin),
+      new URL(`/api/music/albums?artist=${mbid.toUpperCase()}`, origin),
       expect.any(Object),
     )
     expect(result.photoUrl).toBe('https://cdn.test/radiohead.jpg')

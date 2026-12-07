@@ -38,7 +38,7 @@ function depsWith(overrides: Record<string, unknown> = {}) {
     siteSettings: createMemorySiteSettings(),
     leases: createMemoryLeases(),
     mediaSourcesRepo: { findEnabled: async () => null },
-    metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
+    metadataCloud: { baseUrl: () => 'https://airmeta.test/api/mirrors/tmdb', providers: async () => ['tmdb'] },
     defer: (job: () => Promise<void>) => jobs.push(job),
     itemCards,
     mediaProvider,

@@ -53,10 +53,10 @@ function fixture(options: { works?: BookSearchItem[]; douban?: DoubanBookHit[] |
     douban: options.douban !== null,
     composedBooks: {
       async read(_kind: string, path: string, params: URLSearchParams) {
-        const id = decodeURIComponent(path.split('/')[1])
+        const id = params.get('author') ?? ''
         const page = Number(params.get('page'))
         const pageSize = Number(params.get('pageSize'))
-        const sort = params.get('sort')
+        const sort = params.get('orderBy') === 'firstPublishYear desc' ? 'newest' : 'popular'
         if (id.startsWith('douban:')) {
           const result = await doubanAuthorWorks('https://douban.test', id.slice(7), page, sort)
           return {

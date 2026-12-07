@@ -117,7 +117,7 @@ export function createAirMetaMusicDetail(
   }
   return {
     async album(mbid) {
-      const value = await read(`/v1/albums/${encodeURIComponent(mbid)}`, mbid, album)
+      const value = await read(`/api/music/albums/${encodeURIComponent(mbid)}`, mbid, album)
       const mediaKey = key('release-group', value.releaseGroup)
       const preferred = value.preferredRelease
       const mediaByDisc = new Map<number, MusicMedium>()
@@ -180,7 +180,7 @@ export function createAirMetaMusicDetail(
       }
     },
     async recording(mbid) {
-      const value = await read(`/v1/recordings/${encodeURIComponent(mbid)}`, mbid, recording)
+      const value = await read(`/api/music/recordings/${encodeURIComponent(mbid)}`, mbid, recording)
       const album = value.album
       return {
         mediaKey: key('recording', value.recording),
@@ -201,7 +201,7 @@ export function createAirMetaMusicDetail(
     },
     async artist(mbid, language) {
       const value = await read(
-        `/v1/artists/${encodeURIComponent(mbid)}?lang=${encodeURIComponent(language)}`,
+        `/api/music/artists/${encodeURIComponent(mbid)}?lang=${encodeURIComponent(language)}`,
         mbid,
         artist,
       )
@@ -219,10 +219,10 @@ export function createAirMetaMusicDetail(
       }
     },
     async similar(mbid) {
-      return (await read(`/v1/artists/${encodeURIComponent(mbid)}/similar`, mbid, similar)).items
+      return (await read(`/api/music/artists/${encodeURIComponent(mbid)}/similar-artists`, mbid, similar)).items
     },
     async topTracks(mbid) {
-      const value = await read(`/v1/artists/${encodeURIComponent(mbid)}/top-tracks`, mbid, topTracks)
+      const value = await read(`/api/music/recordings?artist=${encodeURIComponent(mbid)}`, mbid, topTracks)
       return value.items.map((item) => ({
         mediaKey: key('recording', item.recording),
         title: item.title,

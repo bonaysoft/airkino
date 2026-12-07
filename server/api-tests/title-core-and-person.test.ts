@@ -49,19 +49,19 @@ describe('title core and extras split', () => {
         const url = new URL(input.toString())
         if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
         airmetaReads.push(`${url.pathname}${url.search}`)
-        if (url.pathname === '/v1/providers') {
+        if (url.pathname === '/api/mirrors/providers') {
           return Response.json({
-            providers: [
-              { id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' },
-              { id: 'omdb', name: 'OMDb', basePath: '/v1/omdb' },
-              { id: 'fanart', name: 'fanart.tv', basePath: '/v1/fanart' },
+            items: [
+              { id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' },
+              { id: 'omdb', name: 'OMDb', basePath: '/api/mirrors/omdb' },
+              { id: 'fanart', name: 'fanart.tv', basePath: '/api/mirrors/fanart' },
             ],
           })
         }
-        if (url.pathname === '/v1/tmdb/genre/movie/list') {
+        if (url.pathname === '/api/mirrors/tmdb/genre/movie/list') {
           return Response.json({ genres: [{ id: 878, name: 'Science Fiction' }] })
         }
-        if (url.pathname === '/v1/tmdb/movie/693134') {
+        if (url.pathname === '/api/mirrors/tmdb/movie/693134') {
           return Response.json({
             id: 693134,
             title: 'Dune: Part Two',
@@ -82,7 +82,7 @@ describe('title core and extras split', () => {
             images: { logos: [] },
           })
         }
-        if (url.pathname === '/v1/tmdb/movie/438631') {
+        if (url.pathname === '/api/mirrors/tmdb/movie/438631') {
           return Response.json({
             id: 438631,
             title: 'Dune',
@@ -97,7 +97,7 @@ describe('title core and extras split', () => {
             images: { logos: [] },
           })
         }
-        if (url.pathname === '/v1/tmdb/collection/726871') {
+        if (url.pathname === '/api/mirrors/tmdb/collection/726871') {
           return Response.json({
             id: 726871,
             name: 'Dune Collection',
@@ -107,19 +107,19 @@ describe('title core and extras split', () => {
             ],
           })
         }
-        if (url.pathname === '/v1/tmdb/person/137427/movie_credits') {
+        if (url.pathname === '/api/mirrors/tmdb/person/137427/movie_credits') {
           return Response.json({
             crew: [{ id: 329865, title: 'Arrival', release_date: '2016-11-10', job: 'Director', popularity: 50 }],
           })
         }
-        if (url.pathname.startsWith('/v1/omdb')) {
+        if (url.pathname.startsWith('/api/mirrors/omdb')) {
           return Response.json({
             Response: 'True',
             Title: 'Dune: Part Two',
             Ratings: [{ Source: 'Internet Movie Database', Value: '8.5/10' }],
           })
         }
-        if (url.pathname.startsWith('/v1/fanart/movies/693134')) {
+        if (url.pathname.startsWith('/api/mirrors/fanart/movies/693134')) {
           return Response.json({ hdmovielogo: [{ url: 'https://assets.fanart.tv/dune.png', lang: 'en', likes: '5' }] })
         }
         return new Response('unexpected', { status: 404 })
@@ -138,15 +138,15 @@ describe('title core and extras split', () => {
     })
     expect(coreBody).not.toHaveProperty('externalRatings')
     expect(airmetaReads.map((path) => path.split('?')[0])).toEqual([
-      '/v1/providers',
-      '/v1/tmdb/movie/693134',
-      '/v1/tmdb/genre/movie/list',
+      '/api/mirrors/providers',
+      '/api/mirrors/tmdb/movie/693134',
+      '/api/mirrors/tmdb/genre/movie/list',
     ])
 
     airmetaReads.length = 0
     const second = await request('/api/catalog/movies/438631?language=en-US', cookie)
     expect(second.status).toBe(200)
-    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/v1/tmdb/movie/438631'])
+    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/api/mirrors/tmdb/movie/438631'])
 
     airmetaReads.length = 0
     const extras = await request('/api/catalog/movies/693134/extras?language=en-US', cookie)
@@ -165,13 +165,13 @@ describe('title core and extras split', () => {
       logoUrl: 'https://assets.fanart.tv/dune.png',
     })
     const extraPaths = airmetaReads.map((path) => path.split('?')[0])
-    expect(extraPaths).not.toContain('/v1/tmdb/movie/693134')
+    expect(extraPaths).not.toContain('/api/mirrors/tmdb/movie/693134')
     expect(extraPaths).toEqual(
       expect.arrayContaining([
-        '/v1/tmdb/collection/726871',
-        '/v1/tmdb/person/137427/movie_credits',
-        '/v1/omdb/',
-        '/v1/fanart/movies/693134',
+        '/api/mirrors/tmdb/collection/726871',
+        '/api/mirrors/tmdb/person/137427/movie_credits',
+        '/api/mirrors/omdb/',
+        '/api/mirrors/fanart/movies/693134',
       ]),
     )
   })
@@ -191,8 +191,8 @@ describe('title core and extras split', () => {
         const url = new URL(input.toString())
         if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
         airmetaReads.push(`${url.pathname}${url.search}`)
-        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
-        if (url.pathname === '/v1/tmdb/movie/129') {
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [{ id: 'tmdb' }] })
+        if (url.pathname === '/api/mirrors/tmdb/movie/129') {
           return Response.json({
             id: 129,
             title: 'Spirited Away',
@@ -223,7 +223,10 @@ describe('title core and extras split', () => {
       title: '千と千尋の神隠し',
       overview: '日本語のあらすじ',
     })
-    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/v1/providers', '/v1/tmdb/movie/129'])
+    expect(airmetaReads.map((path) => path.split('?')[0])).toEqual([
+      '/api/mirrors/providers',
+      '/api/mirrors/tmdb/movie/129',
+    ])
   })
 
   it('lists series seasons from one AirMeta read without enrichment or add-ons', async () => {
@@ -235,8 +238,8 @@ describe('title core and extras split', () => {
         const url = new URL(input.toString())
         if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
         airmetaReads.push(`${url.pathname}${url.search}`)
-        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
-        if (url.pathname === '/v1/tmdb/tv/95396') {
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [{ id: 'tmdb' }] })
+        if (url.pathname === '/api/mirrors/tmdb/tv/95396') {
           return Response.json({
             id: 95396,
             name: 'Severance',
@@ -266,7 +269,7 @@ describe('title core and extras split', () => {
         },
       ],
     })
-    expect(airmetaReads).toEqual(['/v1/providers', '/v1/tmdb/tv/95396?language=en-US'])
+    expect(airmetaReads).toEqual(['/api/mirrors/providers', '/api/mirrors/tmdb/tv/95396?language=en-US'])
   })
 })
 
@@ -279,11 +282,11 @@ describe('a person page is read once [spec: people/one-read]', () => {
       vi.fn(async (input: string | URL) => {
         const url = new URL(input.toString())
         if (url.origin !== AIRMETA) return new Response('unexpected', { status: 404 })
-        if (url.pathname === '/v1/providers') return Response.json({ providers: [{ id: 'tmdb' }] })
-        if (url.pathname.startsWith('/v1/tmdb/genre/')) {
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [{ id: 'tmdb' }] })
+        if (url.pathname.startsWith('/api/mirrors/tmdb/genre/')) {
           return Response.json({ genres: [{ id: 878, name: 'Science Fiction' }] })
         }
-        if (url.pathname === '/v1/tmdb/person/137427') {
+        if (url.pathname === '/api/mirrors/tmdb/person/137427') {
           personReads.push(`${url.pathname}${url.search}`)
           return Response.json({
             id: 137427,
@@ -324,6 +327,6 @@ describe('a person page is read once [spec: people/one-read]', () => {
         { kind: 'crew', role: 'Director', media: { id: 693134, title: 'Dune: Part Two', genres: ['Science Fiction'] } },
       ],
     })
-    expect(personReads).toEqual(['/v1/tmdb/person/137427?language=en-US&append_to_response=combined_credits'])
+    expect(personReads).toEqual(['/api/mirrors/tmdb/person/137427?language=en-US&append_to_response=combined_credits'])
   })
 })

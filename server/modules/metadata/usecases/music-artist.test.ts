@@ -28,7 +28,10 @@ function fixture(providers: string[], proxy = true) {
           ? { options: { connection: 'proxy' }, credentials: {} }
           : { options: { connection: 'direct' }, credentials: {} },
     },
-    metadataCloud: { providers: async () => providers, baseUrl: (id: string) => `https://airmeta.test/v1/${id}` },
+    metadataCloud: {
+      providers: async () => providers,
+      baseUrl: (id: string) => `https://airmeta.test/api/mirrors/${id}`,
+    },
     metadataSettingsRepo: { listAddons: async () => [] },
     siteSettings: createMemorySiteSettings(),
     userSettings: { get: async () => 'zh-CN' },

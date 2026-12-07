@@ -170,7 +170,7 @@ describe('fanart.tv', () => {
 })
 
 const BANGUMI_DIRECT = { baseUrl: 'https://api.bgm.tv', viaAirMeta: false }
-const BANGUMI_AIRMETA = { baseUrl: 'https://airmeta.test/v1/bangumi', viaAirMeta: true }
+const BANGUMI_AIRMETA = { baseUrl: 'https://airmeta.test/api/mirrors/bangumi', viaAirMeta: true }
 
 describe('Bangumi', () => {
   it('searches anime by name on Bangumi itself with its POST search, and reads a subject, naming the client', async () => {
@@ -232,10 +232,10 @@ describe('Bangumi', () => {
     await expect(metadataAddonsProvider.bangumiSubject(BANGUMI_AIRMETA, 400602)).resolves.toMatchObject({ id: 400602 })
     const [url, init] = fetch.mock.calls[0]
     const search = new URL(String(url))
-    expect(`${search.origin}${search.pathname}`).toBe('https://airmeta.test/v1/bangumi/v0/search/subjects')
+    expect(`${search.origin}${search.pathname}`).toBe('https://airmeta.test/api/mirrors/bangumi/v0/search/subjects')
     expect(Object.fromEntries(search.searchParams)).toEqual({ limit: '1', keyword: '葬送のフリーレン', type: '2' })
     expect(init?.method ?? 'GET').toBe('GET')
     expect(init?.body).toBeUndefined()
-    expect(String(fetch.mock.calls[1][0])).toBe('https://airmeta.test/v1/bangumi/v0/subjects/400602')
+    expect(String(fetch.mock.calls[1][0])).toBe('https://airmeta.test/api/mirrors/bangumi/v0/subjects/400602')
   })
 })
