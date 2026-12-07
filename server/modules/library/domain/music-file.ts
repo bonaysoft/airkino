@@ -149,9 +149,11 @@ function normalize(value: string): string {
 }
 
 const DISC_FOLDER = /^(?:cd|disc|disk)[\s._-]*\d{1,2}$/iu
+const MUSIC_SHELF_FOLDER = /^(?:music|audio|音乐)$/iu
 
 export function readAlbumGuess(path: string, root: string): StorageScanFileGuess {
   const folders = foldersBelow(path, root)
+  if (folders[0] && MUSIC_SHELF_FOLDER.test(folders[0])) folders.shift()
   if (folders.length > 0 && DISC_FOLDER.test(folders.at(-1) ?? '')) folders.pop()
   const album = folders.at(-1)
   const artistFolder = folders.at(-2) ?? null

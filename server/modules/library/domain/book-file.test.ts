@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   compareParts,
+  isAudiobookFile,
+  isEbookFile,
   placeBookFile,
   readBookGuess,
   readIsbn,
@@ -76,12 +78,31 @@ describe('scanned books', () => {
       title: 'Dune',
       creator: 'Frank Herbert',
     })
+    expect(readBookGuess('Airtrove/Audiobooks/Frank Herbert/Dune/03 - Chapter 3.mp3', 'Airtrove')).toMatchObject({
+      title: 'Dune',
+      creator: 'Frank Herbert',
+    })
+    expect(readBookGuess('Airtrove/Audiobooks/Dune/03.m4b', 'Airtrove')).toMatchObject({
+      title: 'Dune',
+      creator: null,
+    })
+    expect(readBookGuess('Airtrove/Books/Dune - Frank Herbert.m4b', 'Airtrove')).toMatchObject({
+      title: 'Dune',
+      creator: 'Frank Herbert',
+    })
   })
 
-  it('shelves ebooks by extension and any audio file as an audiobook part', () => {
+  it('shelves ebooks by extension and audiobooks by m4b or audiobook folder', () => {
     expect(scannedBookFormat('Books/Dune.EPUB')).toBe('ebook')
     expect(scannedBookFormat('Books/Dune/01.mp3')).toBe('audiobook')
     expect(scannedBookFormat('Books/cover.jpg')).toBeNull()
+    expect(isEbookFile('Airtrove/Books/Dune.EPUB')).toBe(true)
+    expect(isEbookFile('Airtrove/Books/Dune.m4b')).toBe(false)
+    expect(isAudiobookFile('Airtrove/Dune.m4b', 'Airtrove')).toBe(true)
+    expect(isAudiobookFile('Airtrove/Audiobooks/Frank Herbert/Dune/01.mp3', 'Airtrove')).toBe(true)
+    expect(isAudiobookFile('Airtrove/有声书/Dune/01.mp3', 'Airtrove')).toBe(true)
+    expect(isAudiobookFile('Airtrove/Music/Radiohead/OK Computer/01.mp3', 'Airtrove')).toBe(false)
+    expect(isAudiobookFile('Airtrove/Audiobooks/Frank Herbert/Dune/cover.jpg', 'Airtrove')).toBe(false)
   })
 
   it('finds a valid ISBN-13, or an ISBN-10 turned into one, and nothing else', () => {

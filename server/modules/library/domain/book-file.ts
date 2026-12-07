@@ -3,7 +3,10 @@ import { readTrackPosition, readTrackTitle } from './music-file'
 import { extensionOf, fileNameOf, foldersBelow, readNamedTitle, splitDashed, stemOf } from './scan-path'
 
 const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'djvu', 'cbz'])
+const AUDIOBOOK_ONLY_EXTENSIONS = new Set(['m4b'])
 const AUDIOBOOK_EXTENSIONS = new Set(['m4b', 'm4a', 'mp3', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav'])
+const BOOK_SHELF_FOLDER = /^(?:books?|ebooks?|audiobooks?|图书|电子书|有声书)$/iu
+const AUDIOBOOK_FOLDER = /^(?:audiobooks?|有声书)$/iu
 
 export interface BookFilePlacement {
   format: BookFormat
@@ -53,6 +56,17 @@ export function compareParts(
   return a.objectKey.localeCompare(b.objectKey, undefined, { numeric: true })
 }
 
+export function isEbookFile(path: string): boolean {
+  return EBOOK_EXTENSIONS.has(extensionOf(fileNameOf(path)))
+}
+
+export function isAudiobookFile(path: string, root: string): boolean {
+  const extension = extensionOf(fileNameOf(path))
+  if (AUDIOBOOK_ONLY_EXTENSIONS.has(extension)) return true
+  if (!AUDIOBOOK_EXTENSIONS.has(extension)) return false
+  return foldersBelow(path, root).some((folder) => AUDIOBOOK_FOLDER.test(folder))
+}
+
 export function scannedBookFormat(path: string): BookFormat | null {
   const extension = extensionOf(fileNameOf(path))
   if (EBOOK_EXTENSIONS.has(extension)) return 'ebook'
@@ -61,8 +75,9 @@ export function scannedBookFormat(path: string): BookFormat | null {
 
 export function readBookGuess(path: string, root: string): StorageScanFileGuess {
   const folders = foldersBelow(path, root)
+  if (folders[0] && BOOK_SHELF_FOLDER.test(folders[0])) folders.shift()
   const audiobook = scannedBookFormat(path) === 'audiobook'
-  const name = audiobook ? (folders.at(-1) ?? '') : stemOf(fileNameOf(path))
+  const name = audiobook ? folders.at(-1) || stemOf(fileNameOf(path)) : stemOf(fileNameOf(path))
   const named = readNamedTitle(name.replace(ISBN_TEXT, ' '))
   const dashed = splitDashed(named.title)
   const outer = audiobook ? folders.at(-2) : undefined

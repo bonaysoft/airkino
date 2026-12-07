@@ -16,7 +16,7 @@ import { createStorageScan, getStorageScan, listStorageScans, runStorageScanJob 
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
-async function storageRecord(): Promise<StorageRecord> {
+async function storageRecord(prefix: string | null = null): Promise<StorageRecord> {
   return {
     id: 'storage-1',
     name: 'Media',
@@ -24,7 +24,7 @@ async function storageRecord(): Promise<StorageRecord> {
     endpoint: 'https://s3.example.test',
     bucket: 'media',
     region: 'auto',
-    prefix: null,
+    prefix,
     capacityBytes: null,
     credentialsEncrypted: await encryptConnectorPayload(SECRET, { accessKeyId: 'AKIA', secretAccessKey: 'SECRET' }),
     options: { forcePathStyle: true },
@@ -62,7 +62,7 @@ function fakeScanFiles() {
 }
 
 const scannedFiles: ScannedFiles = {
-  classify: (_type, path) => (path.endsWith('.nfo') ? 'other' : 'media'),
+  classify: (path) => (path.endsWith('.nfo') ? 'other' : path.endsWith('.srt') ? 'subtitle' : 'movies'),
   read: (_type, path) =>
     path.endsWith('.nfo')
       ? null
@@ -78,8 +78,9 @@ afterEach(() => {
 async function depsWith(
   pages: Array<StoredFilePage | Error>,
   locate: LibraryKind['locate'] = vi.fn(async () => PLACEMENT),
+  prefix: string | null = null,
 ) {
-  const storage = await storageRecord()
+  const storage = await storageRecord(prefix)
   const jobsRepo = createMemoryJobsRepo()
   const jobQueue = createMemoryJobQueue()
   const scanFiles = fakeScanFiles()
@@ -128,16 +129,20 @@ describe('storage scans', () => {
     const { deps, inbox } = await depsWith(
       [
         {
-          files: [file('Movies/Known.mkv'), file('Movies/Old.mkv'), file('Movies/Mystery.mkv'), file('Movies/Bad.mkv')],
+          files: [
+            file('Airtrove/Known.mkv'),
+            file('Airtrove/Old.mkv'),
+            file('Airtrove/Mystery.mkv'),
+            file('Airtrove/Bad.mkv'),
+          ],
           cursor: null,
         },
       ],
       locate,
+      '/Airtrove/',
     )
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
-      path: 'Movies',
-      collectionType: 'movies',
       requestedByUserId: 'admin-1',
     })
     expect(await processStorageScan(deps, scan.id)).toBe(false)
@@ -145,61 +150,76 @@ describe('storage scans', () => {
       ['admin-1', 'admin-2'].map((userId) => [
         userId,
         'storage-scan-finished',
-        { path: 'Movies', scan: { added: 1, updated: 1, unidentified: 2, failed: 1 } },
+        { path: 'Airtrove', scan: { added: 1, updated: 1, unidentified: 2, failed: 1 } },
         '/admin/storages',
       ]),
     )
   })
 
-  it('queues a scan of an enabled storage, with the folder path trimmed', async () => {
+  it('queues a scan of an enabled storage', async () => {
     const { deps, jobQueue } = await depsWith([])
-    const scan = await createStorageScan(
-      deps,
-      { storageId: 'storage-1', path: ' /Movies/ ', collectionType: 'movies', requestedByUserId: 'admin' },
-      5,
-    )
-    expect(scan).toMatchObject({ path: 'Movies', status: 'queued', addedCount: 0, createdAt: 5 })
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 5)
+    expect(scan).toMatchObject({ storageId: 'storage-1', status: 'queued', addedCount: 0, createdAt: 5 })
     expect(jobQueue.sent).toEqual([{ jobId: scan.id }])
     expect(await getStorageScan(deps, scan.id)).toEqual(scan)
     expect((await listStorageScans(deps, { page: 1, pageSize: 20 })).total).toBe(1)
-    await expect(
-      createStorageScan(deps, { storageId: 'missing', path: '', collectionType: 'movies', requestedByUserId: 'admin' }),
-    ).rejects.toBeInstanceOf(ResourceNotFoundError)
+    await expect(createStorageScan(deps, { storageId: 'missing', requestedByUserId: 'admin' })).rejects.toBeInstanceOf(
+      ResourceNotFoundError,
+    )
     await expect(
       createStorageScan({ ...deps, storagesRepo: undefined } as Deps, {
         storageId: 'storage-1',
-        path: '',
-        collectionType: 'movies',
         requestedByUserId: 'admin',
       }),
     ).rejects.toBeInstanceOf(ResourceUnavailableError)
   })
 
-  it('files the videos of each page in the library, counting outcomes, until the listing ends', async () => {
+  it('files the media of each page under the storage root, counting outcomes, until the listing ends', async () => {
     const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
       if (source.from === 'scan' && source.path.includes('Bad')) throw new Error('no match')
       return PLACEMENT
     })
-    const { deps, jobsRepo, jobQueue } = await depsWith(
+    const { deps, jobsRepo, jobQueue, listFiles } = await depsWith(
       [
-        { files: [file('Movies/A.mkv'), file('Movies/a.nfo')], cursor: 'page-2' },
-        { files: [file('Movies/Old.mkv'), file('Movies/Bad.mkv')], cursor: null },
+        {
+          files: [
+            file('Airtrove/Media/A.mkv'),
+            file('Airtrove/Media/A.srt'),
+            file('Airtrove/Media/Bad.srt'),
+            file('Airtrove/Media/a.nfo'),
+          ],
+          cursor: 'page-2',
+        },
+        { files: [file('Airtrove/Media/Old.mkv'), file('Airtrove/Media/Bad.mkv')], cursor: null },
       ],
       locate,
+      '//Airtrove/Media//',
     )
+    vi.mocked(deps.libraryCatalog.fileSubtitle).mockImplementation(async (object) => {
+      if (object.key.includes('Bad.srt')) throw new Error('subtitle failed')
+    })
     let clock = 10
     const now = () => clock++
-    const scan = await createStorageScan(
-      deps,
-      { storageId: 'storage-1', path: 'Movies', collectionType: 'tvshows', requestedByUserId: 'admin' },
-      1,
-    )
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 1)
 
     expect(await processStorageScan(deps, scan.id, now)).toBe(true)
+    expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ prefix: '//Airtrove/Media//' }), {
+      path: 'Airtrove/Media',
+      cursor: null,
+    })
+    expect(deps.libraryCatalog.fileSubtitle).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'Airtrove/Media/A.srt' }),
+    )
     expect(jobsRepo.rows.get(scan.id)).toMatchObject({
       status: 'queued',
       attempts: 0,
-      progress: { cursor: 'page-2', addedCount: 1 },
+      progress: {
+        cursor: 'page-2',
+        addedCount: 1,
+        failedCount: 1,
+        unidentifiedCount: 0,
+        lastError: 'Airtrove/Media/Bad.srt: subtitle failed',
+      },
     })
     expect(jobQueue.sent).toEqual([{ jobId: scan.id }, { jobId: scan.id }])
     expect(await getStorageScan(deps, scan.id)).toMatchObject({ status: 'queued', addedCount: 1 })
@@ -209,30 +229,30 @@ describe('storage scans', () => {
       status: 'completed',
       addedCount: 1,
       updatedCount: 1,
-      failedCount: 1,
+      failedCount: 2,
       unidentifiedCount: 1,
-      lastError: 'Movies/Bad.mkv: no match',
+      lastError: 'Airtrove/Media/Bad.mkv: no match',
     })
     expect((await getStorageScan(deps, scan.id))?.finishedAt).not.toBeNull()
     expect(locate).toHaveBeenCalledWith(deps, {
       from: 'scan',
-      collectionType: 'tvshows',
-      path: 'Movies/A.mkv',
-      root: 'Movies',
+      collectionType: 'movies',
+      path: 'Airtrove/Media/A.mkv',
+      root: 'Airtrove/Media',
       media: null,
       memo: expect.any(Map),
     })
     expect(deps.libraryCatalog.file).toHaveBeenCalledWith(PLACEMENT, {
       storageId: 'storage-1',
-      key: 'Movies/A.mkv',
-      path: 'Movies/A.mkv',
+      key: 'Airtrove/Media/A.mkv',
+      path: 'Airtrove/Media/A.mkv',
       name: 'A.mkv',
       sizeBytes: 10,
     })
     expect(await processStorageScan(deps, scan.id, now)).toBe(false)
   })
 
-  it('keeps each video it could not identify, and does not offer a skipped one again [spec: library/scan-keeps-unidentified]', async () => {
+  it('keeps each file it could not identify, and does not offer a skipped one again [spec: library/scan-keeps-unidentified]', async () => {
     const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
       const path = source.from === 'scan' ? source.path : ''
       if (path.includes('Bad')) throw new Error('TMDB down')
@@ -242,14 +262,13 @@ describe('storage scans', () => {
       files: [file('Movies/Known.mkv'), file('Movies/Mystery.mkv'), file('Movies/Bad.mkv'), file('Movies/x.nfo')],
       cursor: null,
     })
-    const { deps, scanFiles } = await depsWith([page(), page()], locate)
+    const { deps, scanFiles, listFiles } = await depsWith([page(), page()], locate)
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
-      path: 'Movies',
-      collectionType: 'movies',
       requestedByUserId: 'admin',
     })
     expect(await processStorageScan(deps, scan.id)).toBe(false)
+    expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ prefix: null }), { path: '', cursor: null })
 
     expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 1, failedCount: 1, unidentifiedCount: 2 })
     expect([...scanFiles.rows.values()]).toEqual([
@@ -258,6 +277,7 @@ describe('storage scans', () => {
         objectKey: 'Movies/Mystery.mkv',
         path: 'Movies/Mystery.mkv',
         name: 'Mystery.mkv',
+        collectionType: 'movies',
         status: 'unidentified',
         reason: 'no_match',
         error: null,
@@ -270,8 +290,6 @@ describe('storage scans', () => {
     scanFiles.rows.set(mystery.objectKey, { ...mystery, status: 'skipped' })
     const again = await createStorageScan(deps, {
       storageId: 'storage-1',
-      path: 'Movies',
-      collectionType: 'movies',
       requestedByUserId: 'admin',
     })
     await processStorageScan(deps, again.id)
@@ -320,8 +338,6 @@ describe('storage scans', () => {
     })
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
-      path: 'Movies',
-      collectionType: 'movies',
       requestedByUserId: 'admin',
     })
     await processStorageScan({ ...deps, mediaProvider: { search } } as unknown as Deps, scan.id)
@@ -335,8 +351,6 @@ describe('storage scans', () => {
     const { deps, jobsRepo } = await depsWith([new Error('403 from storage')])
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
-      path: '',
-      collectionType: 'movies',
       requestedByUserId: 'admin',
     })
     expect(await processStorageScan(deps, scan.id)).toBe(false)
@@ -348,11 +362,7 @@ describe('storage scans', () => {
 
   it('leaves a scan another delivery holds, and takes it over once that lease expired', async () => {
     const { deps, jobsRepo, listFiles } = await depsWith([{ files: [file('Movies/A.mkv')], cursor: null }])
-    const scan = await createStorageScan(
-      deps,
-      { storageId: 'storage-1', path: '', collectionType: 'movies', requestedByUserId: 'admin' },
-      0,
-    )
+    const scan = await createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 0)
     expect(await jobsRepo.claim(scan.id, 'stopped-worker', 1, 1 + JOB_LEASE_MS)).not.toBeNull()
     expect(await processStorageScan(deps, scan.id, () => JOB_LEASE_MS)).toBe(false)
     expect(listFiles).not.toHaveBeenCalled()
@@ -365,12 +375,7 @@ describe('storage scans', () => {
 
   it('wakes again the scans whose queue message was lost or whose worker went away', async () => {
     const { deps, jobsRepo, jobQueue } = await depsWith([])
-    const create = () =>
-      createStorageScan(
-        deps,
-        { storageId: 'storage-1', path: '', collectionType: 'movies', requestedByUserId: 'admin' },
-        0,
-      )
+    const create = () => createStorageScan(deps, { storageId: 'storage-1', requestedByUserId: 'admin' }, 0)
     const [lost, abandoned, held] = [await create(), await create(), await create()]
     await jobsRepo.claim(abandoned.id, 'stopped-worker', 0, JOB_LEASE_MS)
     await jobsRepo.claim(held.id, 'working', 0, 2 * 60 * 60 * 1000)
@@ -380,17 +385,21 @@ describe('storage scans', () => {
   })
 
   it('files an album folder found by its artist and title, searching once per folder [spec: library/scan-music-and-books]', async () => {
-    const { deps, scanFiles } = await depsWith([
-      {
-        files: [
-          file('Music/Radiohead/OK Computer/01 Airbag.flac'),
-          file('Music/Radiohead/OK Computer/02 Paranoid Android.flac'),
-          file('Music/Radiohead/OK Computer/cover.jpg'),
-          file('Music/Nobody/Unknown Album/01 Song.flac'),
-        ],
-        cursor: null,
-      },
-    ])
+    const { deps, scanFiles } = await depsWith(
+      [
+        {
+          files: [
+            file('Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac'),
+            file('Airtrove/Music/Radiohead/OK Computer/02 Paranoid Android.flac'),
+            file('Airtrove/Music/Radiohead/OK Computer/cover.jpg'),
+            file('Airtrove/Music/Nobody/Unknown Album/01 Song.flac'),
+          ],
+          cursor: null,
+        },
+      ],
+      undefined,
+      'Airtrove',
+    )
     const albums = vi.fn(async (input: { q?: string; artist?: string }) => ({
       results:
         input.q === 'OK Computer'
@@ -432,8 +441,6 @@ describe('storage scans', () => {
     })
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
-      path: 'Music',
-      collectionType: 'music',
       requestedByUserId: 'admin-1',
     })
     await processStorageScan(deps, scan.id)
@@ -451,7 +458,7 @@ describe('storage scans', () => {
     ])
     expect([...scanFiles.rows.values()]).toEqual([
       expect.objectContaining({
-        path: 'Music/Nobody/Unknown Album/01 Song.flac',
+        path: 'Airtrove/Music/Nobody/Unknown Album/01 Song.flac',
         collectionType: 'music',
         guess: { title: 'Unknown Album', creator: 'Nobody', year: null, seasonNumber: null, episodeNumber: null },
         guessed: false,
@@ -472,8 +479,6 @@ describe('storage scans', () => {
     const scanOnce = async () => {
       const scan = await createStorageScan(deps, {
         storageId: 'storage-1',
-        path: 'Movies',
-        collectionType: 'movies',
         requestedByUserId: 'admin-1',
       })
       await processStorageScan(deps, scan.id)
@@ -485,10 +490,27 @@ describe('storage scans', () => {
     expect(scanFiles.rows.size).toBe(0)
   })
 
-  it('files a book by its title and author and keeps one its name does not settle [spec: library/scan-music-and-books]', async () => {
-    const { deps, scanFiles } = await depsWith([
-      { files: [file('Books/Dune - Frank Herbert.epub'), file('Books/Mystery Notes.pdf')], cursor: null },
-    ])
+  it('classifies and files films, series, albums, ebooks and audiobooks in one pass under the storage prefix [spec: library/scan-music-and-books]', async () => {
+    const { deps, scanFiles, listFiles } = await depsWith(
+      [
+        {
+          files: [
+            file('Airtrove/Movies/Inception (2010)/Inception (2010).mkv'),
+            file('Airtrove/Movies/Inception (2010)/Inception (2010).srt'),
+            file('Airtrove/Movies/Inception (2010)/movie.nfo'),
+            file('Airtrove/Series/Severance/Season 1/S01E03.mkv'),
+            file('Airtrove/Series/Severance/Season 1/E04.mkv'),
+            file('Airtrove/Music/Radiohead/OK Computer/01 Airbag.flac'),
+            file('Airtrove/Books/Dune - Frank Herbert.epub'),
+            file('Airtrove/Audiobooks/Frank Herbert/Dune/01 - Chapter 1.mp3'),
+            file('Airtrove/Books/Mystery Notes.pdf'),
+          ],
+          cursor: null,
+        },
+      ],
+      undefined,
+      'Airtrove',
+    )
     const work = {
       work: 'OL893415W',
       title: 'Dune',
@@ -520,26 +542,100 @@ describe('storage scans', () => {
       const items = params.get('q')?.startsWith('Dune') ? [work] : []
       return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
     })
+    const albums = vi.fn(async () => ({
+      results: [
+        {
+          releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+          title: 'OK Computer',
+          artist: 'Radiohead',
+          artists: [{ name: 'Radiohead' }],
+          releaseYear: '1997',
+        },
+      ],
+      page: 1,
+      totalPages: 1,
+      totalResults: 1,
+    }))
+    const mediaProvider = {
+      search: vi.fn(async (_source: unknown, query: string) =>
+        query === 'Inception'
+          ? [
+              {
+                id: 27205,
+                kind: 'movie' as const,
+                title: 'Inception',
+                originalTitle: 'Inception',
+                overview: '',
+                posterUrl: null,
+                backdropUrl: null,
+                releaseYear: '2010',
+                rating: null,
+                genres: [],
+              },
+            ]
+          : query === 'Severance'
+            ? [
+                {
+                  id: 95396,
+                  kind: 'tv' as const,
+                  title: 'Severance',
+                  originalTitle: 'Severance',
+                  overview: '',
+                  posterUrl: null,
+                  backdropUrl: null,
+                  releaseYear: '2022',
+                  rating: null,
+                  genres: [],
+                },
+              ]
+            : [],
+      ),
+      details: vi.fn(async (_source: unknown, kind: string, id: number) => ({
+        kind,
+        id,
+        title: id === 27205 ? 'Inception' : 'Severance',
+        releaseYear: id === 27205 ? '2010' : '2022',
+        rating: null,
+        status: null,
+        ids: {},
+      })),
+      titleFacts: vi.fn(async () => ({ collectionId: null })),
+      season: vi.fn(async () => ({ title: 'Season 1', overview: '', posterUrl: null, airDate: null, episodes: [] })),
+    }
     Object.assign(deps, {
       scannedFiles: realScannedFiles,
       mediaKinds: testMediaKinds,
+      mediaProvider,
+      composedMusicSearch: { albums },
+      musicLibraryRepo: {
+        findAlbum: async (albumKey: string) => ({
+          itemId: 'album',
+          albumKey,
+          title: 'OK Computer',
+          artist: 'Radiohead',
+          artistKey: null,
+          releaseYear: '1997',
+          coverUrl: null,
+          genres: [],
+          tracks: [{ discNumber: 1, trackNumber: 1, title: 'Airbag', recordingKey: null, durationMs: null }],
+        }),
+      },
       composedBooks: { read },
       libraryCatalog: { ...deps.libraryCatalog, knows: vi.fn(async () => false) },
     })
     const scan = await createStorageScan(deps, {
       storageId: 'storage-1',
-      path: 'Books',
-      collectionType: 'books',
       requestedByUserId: 'admin-1',
     })
     await processStorageScan(deps, scan.id)
 
-    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 1, unidentifiedCount: 1, failedCount: 0 })
-    const [placement] = vi.mocked(deps.libraryCatalog.file).mock.calls[0] ?? []
-    expect(placement?.collection).toBe('books')
-    expect(placement?.items[0]?.card?.title).toBe('Dune')
-    expect([...scanFiles.rows.values()].map((row) => [row.path, row.guess.title])).toEqual([
-      ['Books/Mystery Notes.pdf', 'Mystery Notes'],
+    expect(listFiles).toHaveBeenCalledWith(expect.anything(), { path: 'Airtrove', cursor: null })
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 6, unidentifiedCount: 1, failedCount: 0 })
+    const filed = vi.mocked(deps.libraryCatalog.file).mock.calls.map(([placement]) => placement.collection)
+    expect(filed).toEqual(['movies', 'tvshows', 'tvshows', 'music', 'books', 'books'])
+    expect(deps.libraryCatalog.fileSubtitle).toHaveBeenCalledTimes(1)
+    expect([...scanFiles.rows.values()].map((row) => [row.path, row.collectionType, row.guess.title])).toEqual([
+      ['Airtrove/Books/Mystery Notes.pdf', 'books', 'Mystery Notes'],
     ])
   })
 })

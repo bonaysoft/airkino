@@ -1,20 +1,25 @@
 import { classifyFile, parseVideoPath } from '@tftt/airfin-core'
-import { readBookGuess, scannedBookFormat } from '../domain/book-file'
+import { isAudiobookFile, isEbookFile, readBookGuess, scannedBookFormat } from '../domain/book-file'
 import { isAudioFile, readAlbumGuess } from '../domain/music-file'
+import { videoScanPath } from '../domain/scan-path'
 import type { ScannedFiles } from '../ports'
 
 export const scannedFiles: ScannedFiles = {
-  classify(collectionType, path) {
-    if (collectionType === 'music') return isAudioFile(path, null) ? 'media' : 'other'
-    if (collectionType === 'books') return scannedBookFormat(path) ? 'media' : 'other'
+  classify(path, root = '') {
     const kind = classifyFile(path)
-    return kind === 'video' ? 'media' : kind === 'subtitle' ? 'subtitle' : 'other'
+    if (kind === 'subtitle') return 'subtitle'
+    if (kind === 'video') {
+      return parseVideoPath(videoScanPath(path, root), 'tvshows').mediaType === 'episode' ? 'tvshows' : 'movies'
+    }
+    if (isEbookFile(path) || isAudiobookFile(path, root)) return 'books'
+    if (isAudioFile(path, null)) return 'music'
+    return 'other'
   },
   read(collectionType, path, root) {
     if (collectionType === 'music') return isAudioFile(path, null) ? readAlbumGuess(path, root) : null
     if (collectionType === 'books') return scannedBookFormat(path) ? readBookGuess(path, root) : null
     if (classifyFile(path) !== 'video') return null
-    const parsed = parseVideoPath(path, collectionType)
+    const parsed = parseVideoPath(videoScanPath(path, root), collectionType)
     if (parsed.mediaType === 'movie') {
       return { title: parsed.title, creator: null, year: parsed.year ?? null, seasonNumber: null, episodeNumber: null }
     }

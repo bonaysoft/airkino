@@ -173,4 +173,22 @@ describe('readAlbumGuess', () => {
     })
     expect(readAlbumGuess('Music/loose.mp3', 'Music').title).toBe('')
   })
+
+  it('strips a leading music shelf folder when scanning from a storage root', () => {
+    expect(readAlbumGuess('Airtrove/Music/Radiohead/OK Computer (1997)/01 Airbag.flac', 'Airtrove')).toMatchObject({
+      title: 'OK Computer',
+      creator: 'Radiohead',
+      year: 1997,
+    })
+    expect(readAlbumGuess('Airtrove/Music/Radiohead - OK Computer (1997)/01 Airbag.flac', 'Airtrove')).toMatchObject({
+      title: 'OK Computer',
+      creator: 'Radiohead',
+      year: 1997,
+    })
+    expect(readAlbumGuess('Airtrove/Music/OK Computer/01 Airbag.flac', 'Airtrove')).toMatchObject({
+      title: 'OK Computer',
+      creator: null,
+    })
+    expect(readAlbumGuess('Airtrove/Music/loose.mp3', 'Airtrove').title).toBe('')
+  })
 })

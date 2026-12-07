@@ -167,12 +167,28 @@ function tmdb(url: URL): Response {
     })
   }
   if (path === '/search/multi') {
-    const inception = /inception/iu.test(url.searchParams.get('query') ?? '')
-    return Response.json({
-      results: inception
-        ? [{ id: 27205, media_type: 'movie', title: 'Inception', release_date: '2010-07-16', poster_path: '/in.jpg' }]
-        : [],
-    })
+    const query = url.searchParams.get('query') ?? ''
+    if (/inception/iu.test(query)) {
+      return Response.json({
+        results: [
+          { id: 27205, media_type: 'movie', title: 'Inception', release_date: '2010-07-16', poster_path: '/in.jpg' },
+        ],
+      })
+    }
+    if (/game of thrones/iu.test(query)) {
+      return Response.json({
+        results: [
+          {
+            id: 1399,
+            media_type: 'tv',
+            name: 'Game of Thrones',
+            first_air_date: '2011-04-17',
+            poster_path: '/got.jpg',
+          },
+        ],
+      })
+    }
+    return Response.json({ results: [] })
   }
   const routes: Record<string, unknown> = {
     '/movie/550/external_ids': { id: 550, imdb_id: 'tt0137523' },
@@ -650,30 +666,117 @@ describe('built-in Jellyfin server', () => {
     ])
   })
 
-  it('identifies the films a storage already holds when an administrator scans it [spec: library/scan-finds-files]', async () => {
-    stubUpstreams({
-      'Uploads/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
-      'Uploads/Movies/Inception (2010)/movie.nfo': 10,
-      'Elsewhere/Other (2001).mkv': 4_000,
-    })
+  it('identifies films, series, music and books under the storage root when an administrator scans it [spec: library/scan-finds-files]', async () => {
+    const releaseGroup = 'b1392450-e666-3926-a536-22c65f834433'
+    const artist = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
+    const bookWork = {
+      work: 'OL893415W',
+      title: 'Dune',
+      localizedTitle: null,
+      authors: [{ id: null, name: 'Frank Herbert' }],
+      languages: ['eng'],
+      firstPublishYear: 1965,
+      coverUrl: null,
+      isbns13: ['9780441013593'],
+    }
+    stubUpstreams(
+      {
+        'library/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
+        'library/Movies/Inception (2010)/movie.nfo': 10,
+        'library/Series/Game of Thrones/Season 1/S01E01.mkv': 5_000,
+        'library/Music/Radiohead/OK Computer/01 Airbag.flac': 3_000,
+        'library/Books/Dune - Frank Herbert.epub': 2_000,
+        'Elsewhere/Other (2001).mkv': 4_000,
+      },
+      (url) => {
+        if (url.pathname === '/api/mirrors/providers') return Response.json({ items: [] })
+        if (url.pathname === '/api/music/albums') {
+          return Response.json({
+            items:
+              url.searchParams.get('q') === 'OK Computer'
+                ? [
+                    {
+                      releaseGroup,
+                      title: 'OK Computer',
+                      artist: 'Radiohead',
+                      artists: [{ mbid: artist, name: 'Radiohead' }],
+                      firstReleaseDate: '1997-05-21',
+                      primaryType: 'Album',
+                      secondaryTypes: [],
+                      imageUrl: null,
+                      thumbnailUrl: null,
+                      fallbackImageUrl: null,
+                    },
+                  ]
+                : [],
+            pagination: { page: 1, total: 1, totalPages: 1 },
+            degraded: false,
+          })
+        }
+        if (url.pathname === `/api/music/albums/${releaseGroup}`) return Response.json(composedAlbum(releaseGroup))
+        if (url.pathname === '/api/book/works') {
+          const items = (url.searchParams.get('q') ?? '').startsWith('Dune') ? [bookWork] : []
+          return Response.json({ items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } })
+        }
+        if (url.pathname === '/api/book/works/OL893415W') {
+          return Response.json({
+            ...bookWork,
+            requestedId: 'OL893415W',
+            degraded: false,
+            originalTitle: null,
+            description: null,
+            subjects: ['Science fiction'],
+            thumbnailUrl: null,
+            pages: 412,
+            publisher: null,
+            series: null,
+            translators: [],
+            rating: null,
+            editions: [],
+          })
+        }
+        return null
+      },
+    )
     const instance = await configureInstance()
+
+    const rejectedPath = await apiFetch('/api/storage-scans', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({ storageId: instance.storage.id, path: 'Movies' }),
+    })
+    expect(rejectedPath.status).toBe(422)
+    const rejectedKind = await apiFetch('/api/storage-scans', {
+      method: 'POST',
+      cookie: instance.admin.cookie,
+      body: JSON.stringify({ storageId: instance.storage.id, collectionType: 'movies' }),
+    })
+    expect(rejectedKind.status).toBe(422)
 
     const created = await app.fetch(
       new Request('https://app.test/api/storage-scans', {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
-        body: JSON.stringify({ storageId: instance.storage.id, path: '/Uploads/Movies/', collectionType: 'movies' }),
+        body: JSON.stringify({ storageId: instance.storage.id }),
       }),
       { ...testEnv, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } },
     )
     expect(created.status).toBe(201)
     const scan = (await created.json()) as StorageScan
-    expect(scan).toMatchObject({ path: 'Uploads/Movies', status: 'queued' })
+    expect(scan).toMatchObject({ storageId: instance.storage.id, status: 'queued' })
+    expect('path' in scan).toBe(false)
+    expect('collectionType' in scan).toBe(false)
     await runStorageScan(scan.id)
     const finished = (await (
       await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
     ).json()) as StorageScan
-    expect(finished).toMatchObject({ status: 'completed', addedCount: 1, failedCount: 0 })
+    expect(finished).toMatchObject({
+      status: 'completed',
+      addedCount: 4,
+      failedCount: 0,
+      unidentifiedCount: 0,
+      lastError: null,
+    })
 
     const appPassword = await createAppPassword(instance.admin.cookie)
     const client = jellyfinClient('tablet')
@@ -682,11 +785,13 @@ describe('built-in Jellyfin server', () => {
     const inception = movies.find((item) => item.ProviderIds.Tmdb === '27205')
     expect(inception).toMatchObject({ Name: 'Inception' })
     expect(movies.some((item) => item.Name.startsWith('Other'))).toBe(false)
+    const series = await listItems(client, userId as string, 'Series')
+    expect(series.find((item) => item.ProviderIds.Tmdb === '1399')).toMatchObject({ Name: 'Game of Thrones' })
 
     const stream = await play(client, inception?.Id as string)
     expect(stream.status).toBe(302)
     expect(decodeURIComponent(new URL(stream.headers.get('Location') ?? '').pathname)).toBe(
-      '/media/Uploads/Movies/Inception (2010)/Inception (2010).mkv',
+      '/media/library/Movies/Inception (2010)/Inception (2010).mkv',
     )
 
     const member = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
@@ -695,6 +800,18 @@ describe('built-in Jellyfin server', () => {
     }
     expect(films.items).toContainEqual(
       expect.objectContaining({ mediaKey: 'tmdb:movie:27205', media: expect.objectContaining({ title: 'Inception' }) }),
+    )
+    const albums = (await (await apiFetch('/api/music-library/albums', { cookie: member.cookie })).json()) as {
+      items: Array<{ mediaKey: string; title: string }>
+    }
+    expect(albums.items).toContainEqual(
+      expect.objectContaining({ mediaKey: `musicbrainz:release-group:${releaseGroup}`, title: 'OK Computer' }),
+    )
+    const books = (await (await apiFetch('/api/book-library/books', { cookie: member.cookie })).json()) as {
+      items: Array<{ mediaKey: string; title: string }>
+    }
+    expect(books.items).toContainEqual(
+      expect.objectContaining({ mediaKey: 'openlibrary:work:OL893415W', title: 'Dune' }),
     )
     const held = (await (
       await apiFetch('/api/availability?mediaKeys=tmdb:movie:27205', { cookie: member.cookie })
@@ -706,23 +823,23 @@ describe('built-in Jellyfin server', () => {
     })
     expect(web.status).toBe(302)
     expect(decodeURIComponent(new URL(web.headers.get('Location') ?? '').pathname)).toBe(
-      '/media/Uploads/Movies/Inception (2010)/Inception (2010).mkv',
+      '/media/library/Movies/Inception (2010)/Inception (2010).mkv',
     )
   })
 
   it('keeps the files a scan could not identify until they are matched or skipped [spec: library/match-unidentified]', async () => {
     stubUpstreams({
-      'Uploads/Movies/Mystery Home Video.mkv': 7_000,
-      'Uploads/Movies/Mystery Other.mkv': 3_000,
-      'Uploads/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
+      'library/Movies/Mystery Home Video.mkv': 7_000,
+      'library/Movies/Mystery Other.mkv': 3_000,
+      'library/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
     })
     const instance = await configureInstance()
-    const scanFolder = async () => {
+    const scanStorage = async () => {
       const created = await app.fetch(
         new Request('https://app.test/api/storage-scans', {
           method: 'POST',
           headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
-          body: JSON.stringify({ storageId: instance.storage.id, path: 'Uploads/Movies', collectionType: 'movies' }),
+          body: JSON.stringify({ storageId: instance.storage.id }),
         }),
         { ...testEnv, MEDIA_DOWNLOAD_DISPATCH: { send: async () => undefined } },
       )
@@ -739,12 +856,13 @@ describe('built-in Jellyfin server', () => {
         ).json()) as { items: StorageScanFile[] }
       ).items
 
-    expect(await scanFolder()).toMatchObject({ status: 'completed', addedCount: 1, unidentifiedCount: 2 })
+    expect(await scanStorage()).toMatchObject({ status: 'completed', addedCount: 1, unidentifiedCount: 2 })
     const [home, other] = await unidentified()
     expect(home).toMatchObject({
-      path: 'Uploads/Movies/Mystery Home Video.mkv',
+      path: 'library/Movies/Mystery Home Video.mkv',
       name: 'Mystery Home Video.mkv',
       sizeBytes: 7_000,
+      collectionType: 'movies',
       status: 'unidentified',
       reason: 'no_match',
       guess: { title: 'Mystery Home Video', year: null },
@@ -813,7 +931,7 @@ describe('built-in Jellyfin server', () => {
     expect(movies.find((item) => item.ProviderIds.Tmdb === '550')).toMatchObject({ Name: 'Fight Club' })
     expect(movies.some((item) => item.Name === 'Mystery Home Video')).toBe(false)
 
-    expect(await scanFolder()).toMatchObject({ status: 'completed', unidentifiedCount: 0 })
+    expect(await scanStorage()).toMatchObject({ status: 'completed', unidentifiedCount: 0 })
     expect(await unidentified()).toEqual([])
     const after = (await (
       await apiFetch('/api/storage-usage', { cookie: instance.admin.cookie })
@@ -871,6 +989,7 @@ describe('built-in Jellyfin server', () => {
         kind: 'google_drive',
         endpoint: DRIVE,
         bucket: 'folder-root',
+        prefix: 'Movies',
         isDefault: false,
         credentials: {
           clientId: 'id',
@@ -885,7 +1004,7 @@ describe('built-in Jellyfin server', () => {
     const created = await apiFetch('/api/storage-scans', {
       method: 'POST',
       cookie: instance.admin.cookie,
-      body: JSON.stringify({ storageId: drive.id, path: 'Movies', collectionType: 'movies' }),
+      body: JSON.stringify({ storageId: drive.id }),
     })
     const scan = (await created.json()) as StorageScan
     expect(created.headers.get('Location')).toBe(`https://app.test/api/storage-scans/${scan.id}`)

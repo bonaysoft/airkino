@@ -15,8 +15,6 @@ import { type ScannedFile, scanCandidates } from './scan-candidates'
 
 interface StorageScanPayload {
   storageId: string
-  path: string
-  collectionType: StorageScanCollectionType
 }
 
 interface StorageScanProgress {
@@ -50,7 +48,7 @@ function toRecord(job: Job): StorageScanRecord {
   const { cursor: _cursor, ...counts } = scan.progress ?? NOT_STARTED
   return {
     id: scan.id,
-    ...scan.payload,
+    storageId: scan.payload.storageId,
     ...counts,
     status: scan.status === 'succeeded' ? 'completed' : scan.status,
     createdAt: scan.createdAt,
@@ -60,7 +58,7 @@ function toRecord(job: Job): StorageScanRecord {
 
 export async function createStorageScan(
   deps: StorageScanDeps,
-  input: { storageId: string; path: string; collectionType: StorageScanCollectionType; requestedByUserId: string },
+  input: { storageId: string; requestedByUserId: string },
   now = Date.now(),
 ): Promise<StorageScanRecord> {
   if (!(await requireStoragesRepo(deps).getEnabled(input.storageId))) {
@@ -72,8 +70,6 @@ export async function createStorageScan(
       kind: 'storage_scan',
       payload: {
         storageId: input.storageId,
-        path: input.path.trim().replace(/^\/+|\/+$/gu, ''),
-        collectionType: input.collectionType,
       },
       requestedByUserId: input.requestedByUserId,
     },
@@ -92,11 +88,13 @@ export async function runStorageScanJob(
   const { id, payload: scan, progress: saved } = job as StorageScanJob
   const progress = { ...(saved ?? NOT_STARTED) }
 
+  let root: string
   let page: StoredFilePage
   try {
     const { config } = await resolveStorageConfig(deps, credentialsSecret, scan.storageId)
+    root = config.prefix?.replace(/^\/+|\/+$/gu, '') ?? ''
     page = await requireStorageGateway(deps, config.kind).listFiles(config, {
-      path: scan.path,
+      path: root,
       cursor: progress.cursor,
     })
   } catch (error) {
@@ -109,7 +107,8 @@ export async function runStorageScanJob(
     page.files.map((file) => file.key),
   )
   for (const file of page.files) {
-    let unidentified: { reason: 'no_match' | 'failed'; error: string | null } | null = null
+    const kind = deps.scannedFiles.classify(file.key, root)
+    if (kind === 'other') continue
     const object = {
       storageId: scan.storageId,
       key: file.key,
@@ -117,30 +116,39 @@ export async function runStorageScanJob(
       name: file.name,
       sizeBytes: file.sizeBytes,
     }
-    try {
-      const type = deps.scannedFiles.classify(scan.collectionType, file.key)
-      if (type === 'subtitle') await deps.libraryCatalog.fileSubtitle(object)
-      else if (type === 'media') {
-        const scanned = {
-          from: 'scan',
-          collectionType: scan.collectionType,
-          path: file.key,
-          root: scan.path,
-          media: file.media ?? null,
-          memo,
-        } as const
-        if (await fileStoredObject(deps, scanned, object)) {
-          if (filed.has(file.key)) progress.updatedCount += 1
-          else progress.addedCount += 1
-          await deps.unidentifiedFilesRepo.forget(scan.storageId, file.key, now())
-        } else unidentified = { reason: 'no_match', error: null }
+    if (kind === 'subtitle') {
+      try {
+        await deps.libraryCatalog.fileSubtitle(object)
+      } catch (error) {
+        progress.failedCount += 1
+        progress.lastError = `${file.key}: ${errorMessage(error)}`
       }
+      continue
+    }
+    let unidentified: { reason: 'no_match' | 'failed'; error: string | null } | null = null
+    try {
+      const scanned = {
+        from: 'scan',
+        collectionType: kind,
+        path: file.key,
+        root,
+        media: file.media ?? null,
+        memo,
+      } as const
+      if (await fileStoredObject(deps, scanned, object)) {
+        if (filed.has(file.key)) progress.updatedCount += 1
+        else progress.addedCount += 1
+        await deps.unidentifiedFilesRepo.forget(scan.storageId, file.key, now())
+      } else unidentified = { reason: 'no_match', error: null }
     } catch (error) {
       progress.failedCount += 1
       progress.lastError = `${file.key}: ${errorMessage(error)}`
       unidentified = { reason: 'failed', error: errorMessage(error) }
     }
-    if (unidentified && (await recordUnidentifiedFile(deps, memo, id, scan, file, unidentified, now()))) {
+    if (
+      unidentified &&
+      (await recordUnidentifiedFile(deps, memo, id, scan.storageId, kind, root, file, unidentified, now()))
+    ) {
       progress.unidentifiedCount += 1
     }
   }
@@ -151,7 +159,7 @@ export async function runStorageScanJob(
     event: 'storage-scan-finished',
     onceKey: `storage-scan-finished:${id}`,
     payload: {
-      path: scan.path,
+      path: root,
       scan: {
         added: progress.addedCount,
         updated: progress.updatedCount,
@@ -167,23 +175,25 @@ async function recordUnidentifiedFile(
   deps: StorageScanDeps,
   memo: ScanMemo,
   scanId: string,
-  scan: StorageScanPayload,
+  storageId: string,
+  collectionType: StorageScanCollectionType,
+  root: string,
   file: StoredFile,
   unidentified: { reason: 'no_match' | 'failed'; error: string | null },
   now: number,
 ): Promise<boolean> {
-  const guess = deps.scannedFiles.read(scan.collectionType, file.key, scan.path)
+  const guess = deps.scannedFiles.read(collectionType, file.key, root)
   if (!guess) return false
-  const guessed = await hasLikelyMatch(deps, memo, { collectionType: scan.collectionType, path: file.key, guess })
+  const guessed = await hasLikelyMatch(deps, memo, { collectionType, path: file.key, guess })
   return deps.unidentifiedFilesRepo.record({
     id: generateUuidV7(now),
     scanId,
-    storageId: scan.storageId,
+    storageId,
     objectKey: file.key,
     path: file.key,
     name: file.name,
     sizeBytes: file.sizeBytes,
-    collectionType: scan.collectionType,
+    collectionType,
     status: 'unidentified',
     reason: unidentified.reason,
     error: unidentified.error,

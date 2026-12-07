@@ -50,21 +50,29 @@ Feature: Library
 
   @library/scan-finds-files @api
   Scenario: A storage scan files the media already in a storage
-    Given a storage holds films Airtrove did not download
+    Given a storage holds films, series, music and books under its own root that Airtrove did not download
     When an administrator scans that storage
-    Then the films it identifies are in Films › Library and in Jellyfin clients, and play from there
+    Then each kind is recognized from its files and filed in the library, while files outside the storage's root are not touched
+    And the films it identifies are in Films › Library and in Jellyfin clients, and play from there
+
+  @library/scan-one-click @e2e
+  Scenario: Scanning a storage starts in one click and files every media kind under its root
+    Given a storage with a root folder holding a film, a series episode, an album, a book, an unidentified video and a file outside that root
+    When an administrator clicks Scan on the storage card
+    Then the scan starts without asking for a folder or kind and shows its counts and unidentified link on the card
+    And each kind under the storage root enters the library while the file outside it does not
 
   @library/scan-keeps-unidentified @unit
-  Scenario: A scan keeps each video file it could not identify
-    Given a storage folder with videos the catalog knows, a video it does not, and a file that is not a video
-    When an administrator scans the folder
-    Then the scan counts the unidentified video and keeps it with the title its name gives, whether a likely match exists, and what the storage reports about it
+  Scenario: A scan keeps each media file it could not identify
+    Given a storage with media the catalog knows, media it does not, and a non-media file
+    When an administrator scans the storage
+    Then the scan counts the unidentified file and keeps it with its detected kind, the title its name gives, whether a likely match exists, and what the storage reports about it
     And a later scan does not offer it again once it was skipped
 
   @library/scan-music-and-books @unit
   Scenario: A scan identifies albums and books by their folder and file names
-    Given a storage folder of albums laid out as "Artist/Album/track" or "Artist - Album (Year)/track", and of books named "Title - Author", by title alone, or with an ISBN
-    When an administrator scans it as music or as books
+    Given a storage with albums laid out as "Artist/Album/track" or "Artist - Album (Year)/track", and books named "Title - Author", by title alone, or with an ISBN
+    When an administrator scans the storage
     Then an album is filed when the catalog has one of that title by that artist, and each track takes its place on it
     And a book is filed by its ISBN, or by its title with its author, and the audio files of an audiobook folder are one book
     And a file its names do not settle is kept unidentified with the title and artist or author they give

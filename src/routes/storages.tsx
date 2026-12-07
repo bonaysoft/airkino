@@ -1,9 +1,4 @@
-import {
-  STORAGE_SCAN_COLLECTION_TYPES,
-  type StorageScan,
-  type StorageScanCollectionType,
-  type StorageUsage,
-} from '@shared/types/library'
+import type { StorageScan, StorageUsage } from '@shared/types/library'
 import {
   STORAGE_KINDS,
   type StorageCredentialsInput,
@@ -11,7 +6,7 @@ import {
   type StorageSummary,
 } from '@shared/types/storage'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { FolderSearch, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import type { FormEvent, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -40,14 +35,6 @@ import { type CapacityUnit, capacityBytesToInput, parseCapacityInput } from '@/c
 import { authorizeZpan, ZpanAuthorizationCancelled } from '@/components/admin/zpan-authorization'
 import { ConfirmDeleteButton } from '@/components/confirm-delete-button'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -127,7 +114,6 @@ export function StoragesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEtag, setSelectedEtag] = useState<string | null>(null)
   const [checkingId, setCheckingId] = useState<string | null>(null)
-  const [scanning, setScanning] = useState<StorageSummary | null>(null)
   const [editForm, setEditForm] = useState<StorageFormState>(() => createInitialForm('s3'))
   const [editCapacityError, setEditCapacityError] = useState<string | null>(null)
   const [searchParams] = useSearchParams()
@@ -135,6 +121,14 @@ export function StoragesPage() {
   const usage = useStorageUsage()
   const scans = useStorageScans()
   const unidentified = useUnidentifiedCounts()
+  const startScan = useMutation({
+    mutationFn: (storageId: string) => createStorageScan({ storageId }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.storageScans })
+      toast.success(t('storageScanStarted'))
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : t('storageScanFailed')),
+  })
   const scanRunning = scans.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ?? false
 
   const wasRunning = useRef(scanRunning)
@@ -283,7 +277,7 @@ export function StoragesPage() {
           existingCount={items.length}
           onOpenChange={setCreateOpen}
           onCreated={handleCreated}
-          onScanCreated={(storage) => setScanning(storage)}
+          onScanCreated={(storage) => startScan.mutate(storage.id)}
           onEditCreated={(storage) => void openEdit(storage)}
           onCreateError={(error) => {
             if (!gate.explains(error)) return false
@@ -364,15 +358,15 @@ export function StoragesPage() {
                   scan={scans.data?.find((scan) => scan.storageId === item.id)}
                   unidentified={unidentified.data?.[item.id] ?? 0}
                   checking={checkingId === item.id}
+                  starting={startScan.isPending && startScan.variables === item.id}
                   onCheck={() => void handleHealthCheck(item.id)}
                   onEdit={() => void openEdit(item)}
-                  onScan={() => setScanning(item)}
+                  onScan={() => startScan.mutate(item.id)}
                 />
               ))}
             </div>
           )}
         </AdminSection>
-        <StorageScanDialog storage={scanning} onClose={() => setScanning(null)} />
       </AdminMain>
     </>
   )
@@ -384,6 +378,7 @@ function StorageCard({
   scan,
   unidentified,
   checking,
+  starting,
   onCheck,
   onEdit,
   onScan,
@@ -393,13 +388,14 @@ function StorageCard({
   scan: StorageScan | undefined
   unidentified: number
   checking: boolean
+  starting: boolean
   onCheck: () => void
   onEdit: () => void
   onScan: () => void
 }) {
   const { t, i18n } = useTranslation()
   const capacity = storageCapacity(usage)
-  const scanning = scan?.status === 'queued' || scan?.status === 'running'
+  const scanning = starting || scan?.status === 'queued' || scan?.status === 'running'
   return (
     <article aria-label={item.name} className={cn(adminCardClass, !item.isEnabled && 'opacity-70')}>
       <div className="flex flex-wrap items-center gap-3.5">
@@ -517,7 +513,7 @@ function scanLine(
   t: (key: string, options?: Record<string, unknown>) => string,
   language: string,
 ): string {
-  if (scan.status === 'queued' || scan.status === 'running') return t('storageScanRunning', { path: `/${scan.path}` })
+  if (scan.status === 'queued' || scan.status === 'running') return t('storageScanRunning')
   const at = scan.finishedAt ?? scan.createdAt
   const when = isRecentDay(at)
     ? t('storageScannedOn', { day: spokenDay(at, t, language) })
@@ -526,88 +522,6 @@ function scanLine(
   const count = scan.addedCount + scan.updatedCount
   const line = t('storageScanDoneLine', { when, count, number: count.toLocaleString('en-US') })
   return unidentified === 0 && count > 0 ? `${line} · ${t('storageAllIdentified')}` : line
-}
-
-const SCAN_FOLDER_EXAMPLES: Record<StorageScanCollectionType, string> = {
-  movies: 'Movies',
-  tvshows: 'Shows',
-  music: 'Music',
-  books: 'Books',
-}
-
-function StorageScanDialog({ storage, onClose }: { storage: StorageSummary | null; onClose: () => void }) {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const [path, setPath] = useState('')
-  const [collectionType, setCollectionType] = useState<StorageScanCollectionType>('movies')
-
-  useEffect(() => {
-    if (storage) {
-      setPath('')
-      setCollectionType('movies')
-    }
-  }, [storage])
-
-  const start = useMutation({
-    mutationFn: () => createStorageScan({ storageId: storage?.id ?? '', path, collectionType }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.storageScans })
-      toast.success(t('storageScanStarted'))
-      onClose()
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('storageScanFailed')),
-  })
-
-  return (
-    <Dialog open={storage !== null} onOpenChange={(open) => (open ? null : onClose())}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('scanToJellyfin')}</DialogTitle>
-          <DialogDescription>{t('storageScanDescription', { name: storage?.name ?? '' })}</DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            start.mutate()
-          }}
-        >
-          <Field label={t('storageScanPath')}>
-            <Input
-              value={path}
-              onChange={(event) => setPath(event.target.value)}
-              placeholder={SCAN_FOLDER_EXAMPLES[collectionType]}
-            />
-          </Field>
-          <Field label={t('storageScanCollectionType')}>
-            <Select
-              value={collectionType}
-              onValueChange={(value) => setCollectionType(value as StorageScanCollectionType)}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue>{t(`storageScan_${collectionType}`)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {STORAGE_SCAN_COLLECTION_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {t(`storageScan_${type}`)}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <DialogFooter>
-            <Button type="submit" disabled={start.isPending}>
-              {start.isPending ? <LoaderCircle className="animate-spin" /> : <FolderSearch />}
-              {t('startScan')}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
 }
 
 function StorageForm({
