@@ -491,6 +491,7 @@ export class DownloaderHub {
     if (event.type === 'task.abort' || event.type === 'task.cancel') {
       await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
         status: 'canceled',
+        stage: null,
         error: event.reason?.trim() || null,
         downloadBps: 0,
         storageUploadBps: 0,
