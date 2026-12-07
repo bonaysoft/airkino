@@ -14,7 +14,7 @@ Pure-outbound self-hosted download & direct-upload worker for [Airkino](https://
 
 ## Quick Start
 
-A node has its own Ed25519 key, created on first start in `STATE_DIR`, and joins an Airkino instance with a one-time join code ([ADR 0007](../docs/adr/0007-download-nodes-join-instances-and-cloud-licensing.md)). Airkino stores the node's public key, never a secret it issued.
+A node has its own Ed25519 key, created on first start in `STATE_DIR`, and joins an Airkino instance with a one-time join code ([ADR 0007](../docs/adr/0007-download-nodes-dial-out-with-their-own-key.md)). Airkino stores the node's public key, never a secret it issued.
 
 1. In Airkino, go to **System > Downloaders**, click **Add downloader**, and give it a name. Saving it shows the downloader's **join token**, `<instance-url>#<join-code>`, which works once within 24 hours. **New join code** on the downloader issues another and makes unused ones stop working.
 2. Start the node with the join token in `AIRKINO_JOIN`, using [docker-compose.yml](./docker-compose.yml):
@@ -35,7 +35,7 @@ The node keeps its key and attachments in `STATE_DIR`, so that directory must pe
 
 ## Hosted download
 
-A hosted-download service, such as the cloud's, runs its own nodes and steers them over a channel ([ADR 0008](../docs/adr/0008-hosted-download-is-a-cloud-service.md), Contract 3). Such a node is configured with the service endpoint in `CLOUD_URL` and the token the service issued for it in `NODE_TOKEN`:
+A hosted-download service, such as the cloud's, runs its own nodes and steers them over a channel ([ADR 0014](../docs/adr/0014-two-layer-download-scheduling.md)). Such a node is configured with the service endpoint in `CLOUD_URL` and the token the service issued for it in `NODE_TOKEN`:
 
 ```bash
 CLOUD_URL=https://cloud.example/v1/hosted-download NODE_TOKEN=... docker compose up -d

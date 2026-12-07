@@ -1,23 +1,16 @@
-- id: airkino/node-dials-out
-  level: error
-  source: adr:0002
-  message: A download node opens no inbound port; it dials out to the instance and the cloud.
-  scope: {include: ["downloader/**/*.go"], exclude: [$tests]}
-  check: {engine: grep, pattern: "net\\.Listen\\(|ListenAndServe|http\\.Serve\\("}
-
-- id: airkino/storage-credentials-stay-on-instance
-  level: warning
-  source: adr:0002
-  message: Do storage credentials stay encrypted on the instance, with a download node given only task-scoped upload tokens and short-lived presigned URLs?
-  scope: {include: ["server/modules/storage/**/*.ts", "server/modules/acquisition/usecases/download-upload*.ts", "server/modules/acquisition/usecases/agent-dispatch.ts", "server/durable-objects/downloader-hub.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
 - id: airkino/storages-and-downloaders-are-instance-wide
-  level: warning
+  level: error
   source: adr:0003
-  message: Do storages and downloaders stay the instance's, with no owner, changed only by an administrator, one default storage, only a minimal view (id, name, kind, state) for members, and the DownloaderHub applying a node's events to every member's downloads?
-  scope: {include: ["server/modules/storage/http/**/*.ts", "server/modules/storage/usecases/storages.ts", "server/modules/acquisition/http/downloaders.ts", "server/modules/acquisition/usecases/downloaders.ts", "server/durable-objects/downloader-hub.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: Storages and downloaders belong to the instance; their tables carry no owner.
+  scope: {include: ["server/db/schema.ts"]}
+  check:
+    engine: ast-grep
+    rule:
+      all:
+        - pattern: sqliteTable($NAME, $COLUMNS, $$$REST)
+        - has: {stopBy: end, kind: property_identifier, regex: "^(userId|ownerId|createdBy)$"}
+    constraints:
+      NAME: {regex: "^'(storages|downloaders)'$"}
 
 - id: airkino/one-downloader-binary
   level: error
@@ -29,9 +22,9 @@
 - id: airkino/node-engine-is-anacrolix
   level: error
   source: adr:0004
-  message: The node fetches BitTorrent with anacrolix/torrent, which can raise piece priority for the byte range a stream waits for.
+  message: The node fetches BitTorrent with anacrolix/torrent v1, which can raise piece priority for the byte range a stream waits for.
   scope: {include: ["downloader/go.mod"]}
-  check: {engine: grep, pattern: "github\\.com/anacrolix/torrent v", require: true}
+  check: {engine: grep, pattern: "(?m)^\\s*github\\.com/anacrolix/torrent v1\\.", require: true}
 
 - id: airkino/stream-buffer-in-r2
   level: error
@@ -41,92 +34,71 @@
   check: {engine: grep, pattern: "binding = \"STREAM_BUFFER\"", require: true}
 
 - id: airkino/archived-playback-goes-direct
-  level: warning
-  source: adr:0004
-  message: Is an archived file played by a redirect to a short-lived direct link from its storage, with only Google Drive proxied by the Worker and its token kept there, and is a stream's buffer deleted once its task is archived, canceled or failed?
-  scope: {include: ["server/modules/storage/usecases/stored-files.ts", "server/modules/storage/gateways/stored-file-*.ts", "server/modules/library/usecases/playback.ts", "server/modules/library/usecases/play-addresses.ts", "server/modules/acquisition/usecases/download-streams.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/indexers-are-opt-in
   level: error
   source: adr:0004
-  message: No indexer is built in; an administrator adds every indexer.
-  scope: {include: ["server/**/*.ts", "shared/**/*.ts"], exclude: [$tests]}
-  check: {engine: grep, pattern: "builtin[-_]knaben"}
+  message: An archived file plays by a link straight from its storage, and only a storage without links is read through the Worker.
+  scope: {include: ["server/modules/acquisition/usecases/download-streams.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/archived-playback-goes-direct\\]", require: true}
 
 - id: airkino/instance-decides-archive-layout
-  level: warning
-  source: adr:0005
-  message: Does Airkino alone decide which files of a download are archived and the object key of each, from the title, with the node only fetching bytes, reporting every file it fetched, and uploading each to the session Airkino opened for it, and does every storage write a file at its object key?
-  scope: {include: ["server/modules/acquisition/domain/archive-layout.ts", "server/modules/acquisition/usecases/download-uploads.ts", "server/modules/storage/gateways/*.ts", "downloader/internal/**/*.go"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/node-gets-no-layout
   level: error
   source: adr:0005
-  message: A node is told no folder or media metadata; Airkino lays files out.
+  message: Airkino decides which files of a download are archived and the object key of each, from its title.
+  scope: {include: ["server/modules/acquisition/domain/archive-layout.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/instance-decides-archive-layout\\]", require: true}
+
+- id: airkino/node-reports-every-file
+  level: warning
+  source: adr:0005
+  message: Does the node report every file it fetched in the manifest, with no filter or naming of its own, and upload each to the session Airkino named for it?
+  scope: {include: ["downloader/internal/runner/runner.go", "downloader/internal/uploader/uploader.go"]}
+  check: {engine: judge}
+
+- id: airkino/node-dials-out
+  level: error
+  source: adr:0007
+  message: A download node opens no inbound port; it dials out.
   scope: {include: ["downloader/**/*.go"], exclude: [$tests]}
-  check: {engine: grep, pattern: "targetFolder|mediaMeta"}
+  check: {engine: grep, pattern: "net\\.Listen\\(|ListenAndServe|http\\.Serve\\("}
 
 - id: airkino/nodes-prove-their-own-key
   level: warning
   source: adr:0007
-  message: Is a node identified by its own Ed25519 key, joined to a downloader by a one-time join code, and does every request in which a node or the instance proves its key carry a DPoP proof, with the instance storing only public keys and code hashes, never a secret it issued?
-  scope: {include: ["downloader/internal/node/**/*.go", "downloader/internal/sessions/**/*.go", "server/modules/acquisition/usecases/downloaders.ts", "server/modules/acquisition/http/downloaders.ts", "server/durable-objects/downloader-hub.ts"], exclude: [$tests]}
+  message: Does the instance keep, for a node, only its public key and, for a join code, only its hash, never a secret it issued?
+  scope: {include: ["server/modules/acquisition/usecases/downloaders.ts", "server/modules/acquisition/repos/downloader*.ts"]}
   check: {engine: judge}
 
-- id: airkino/hosted-download-is-the-clouds
+- id: airkino/storage-credentials-stay-on-instance
   level: warning
-  source: adr:0008
-  message: Does the cloud's hosted-download service run the official nodes, reached at the endpoint the cloud names, with an instance that registers anonymously holding no license until one is bought or granted, and the cloud metering and enforcing the limits?
-  scope: {include: ["server/modules/platform/gateways/cloud.ts", "server/modules/platform/usecases/license.ts", "server/modules/acquisition/usecases/downloaders.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/cloud-calls-carry-instance-proof
-  level: warning
-  source: adr:0008
-  message: Does every call from the instance to the cloud carry a DPoP proof by the instance key and no Authorization header, with no token exchange or service token?
-  scope: {include: ["server/modules/platform/gateways/cloud.ts"]}
-  check: {engine: judge}
-
-- id: airkino/task-protocol-is-product-neutral
-  level: warning
-  source: adr:0008
-  message: Does the downloader task protocol (join, node session, task frames, manifest, direct uploads) carry nothing specific to Airkino, and does it change only compatibly?
-  scope: {include: ["downloader/internal/protocol/**/*.go", "server/durable-objects/downloader-hub.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/task-data-stays-with-instance
-  level: warning
-  source: adr:0008
-  message: Does a node exchange task frames, manifests and stream pieces only with the instance, and file bytes only with its storage, so the cloud sees only joins, byte counts and abort decisions?
-  scope: {include: ["downloader/internal/cloud/**/*.go"], exclude: [$tests]}
+  source: adr:0007
+  message: Does everything sent to a node carry presigned URLs and task-scoped upload tokens only, never a storage credential?
+  scope: {include: ["server/modules/acquisition/usecases/agent-dispatch.ts", "server/modules/acquisition/usecases/download-uploads.ts", "server/durable-objects/downloader-hub.ts"]}
   check: {engine: judge}
 
 - id: airkino/routing-is-the-instances
-  level: warning
+  level: error
   source: adr:0014
-  message: Does the instance route each download to one of its downloaders in the administrator's order, a live stream only to node downloaders, without ever counting hosted capacity, which only the cloud's queue enforces?
-  scope: {include: ["server/modules/acquisition/usecases/download-routing.ts", "server/modules/acquisition/usecases/downloads.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: The instance routes an automatic download to the first online downloader in the administrator's order.
+  scope: {include: ["server/modules/acquisition/usecases/download-routing.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/routing-is-the-instances\\]", require: true}
 
-- id: airkino/hosted-tasks-are-claimed
-  level: warning
+- id: airkino/downloads-stay-on-their-claiming-node
+  level: error
   source: adr:0014
-  message: Does a hosted node run only tasks the cloud told it to start, claiming each from the instance, which answers with the task or a refusal and records the claiming node, so stream reads, pause and cancel go to that node?
-  scope: {include: ["server/durable-objects/downloader-hub.ts", "server/modules/acquisition/usecases/node-tasks.ts", "downloader/internal/runner/**/*.go", "downloader/internal/cloud/**/*.go"], exclude: [$tests]}
-  check: {engine: judge}
+  message: A hosted node runs a task only by claiming it, and the download's stream reads stay on the node that claimed it.
+  scope: {include: ["server/api-tests/hosted-tasks.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/downloads-stay-on-their-claiming-node\\]", require: true}
 
 - id: airkino/paused-tasks-keep-data
-  level: warning
+  level: error
   source: adr:0014
-  message: Does pausing a task stop its transfer and keep its data on the node, resuming go back through the same path to the same node, and the instance cancel a task paused past its pause limit?
-  scope: {include: ["server/modules/acquisition/usecases/downloads.ts", "server/modules/acquisition/usecases/node-tasks.ts", "downloader/internal/runner/**/*.go"], exclude: [$tests]}
-  check: {engine: judge}
+  message: Pausing keeps a download's data on its node, resuming continues it, and the instance cancels one paused past its pause limit.
+  scope: {include: ["server/modules/acquisition/usecases/downloads.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/paused-tasks-keep-data\\]", require: true}
 
 - id: airkino/streams-reuse-their-download
-  level: warning
+  level: error
   source: adr:0014
-  message: Does a new live stream pause only the same member's earlier streams, never another member's, and does a player retry reuse the download found by its info hash instead of starting another?
-  scope: {include: ["server/modules/acquisition/usecases/download-streams.ts", "server/modules/views/usecases/stremio.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: A player's retry reuses its stream's download, and a new stream pauses only the same member's earlier one.
+  scope: {include: ["server/api-tests/hosted-tasks.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/streams-reuse-their-download\\]", require: true}

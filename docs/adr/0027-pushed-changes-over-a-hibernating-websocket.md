@@ -13,12 +13,10 @@ Server-Sent Events was considered and rejected. A Worker serving an event stream
 
 ## Decision
 
-1. **One connection per signed-in tab.** The browser opens the live WebSocket at `/api/live` once, signed in by its session. The route hands it to the single `LiveHub` Durable Object, which accepts it with the Hibernation API and tags it `members`, plus `admins` for an administrator. The browser sends `ping` every 30 seconds, answered `pong` without waking the object, and reconnects with backoff. [rule: airkino/live-hub-hibernates]
-2. **Events are written where the data is written.** The repositories whose changes open pages follow are wrapped by their module's `live-events.ts`, so a write announces itself to the `LiveHub` after it succeeds. A failed announcement never fails the write. [rule: airkino/live-events-follow-writes]
-3. **Progress carries numbers; everything else says what changed.** A write that moves only a running download's bytes, speeds or stage sends `download.progress` with the new numbers, which the page applies to its cached data in place, so progress costs no API request. Every other write sends `download.changed`, `request.changed`, `storage-scan.changed` or `downloader.changed`, and the page reads the affected lists again through the API, which applies the usual authorization. Changes to scans and downloaders go to administrators only. [rule: airkino/live-events-follow-writes]
-4. **Progress is thinned at the source.** A download's progress goes out at most every five seconds. After a publish finds no browser connected, progress is not sent for 30 seconds, while state changes still are. Each publish is a Durable Object request, not a Workers request. [rule: airkino/live-events-follow-writes]
-5. **Polling stays as the fallback.** Every page keeps its polling rule and applies it only while the live connection is down. When the connection opens or closes, the page reads its data once so it is current and polling stops or resumes. [rule: airkino/pages-poll-only-while-live-is-down]
-6. **Download and request events go to every member.** A title's availability shows downloads whoever started them, so every member needs them. An event carries ids and byte counts, never titles or paths. [rule: airkino/live-events-follow-writes]
+1. **One WebSocket per signed-in tab, accepted with the Hibernation API.** The browser opens `/api/live` once, signed in by its session, and the single `LiveHub` Durable Object accepts it with the Hibernation API and answers its keep-alive without waking. [rule: airkino/live-hub-hibernates]
+2. **A change is announced where its data is written.** A module's repositories announce a write to the `LiveHub` after it succeeds, and a failed announcement never fails the write. [rule: airkino/live-events-follow-writes]
+3. **An event carries ids and numbers, never titles or paths.** Progress carries its new numbers, which the page applies in place; any other change names what changed, and the page reads it again through the API and its authorization. [rule: airkino/live-events-carry-no-titles]
+4. **Polling stays only as the fallback.** A page polls only while the live connection is down, and reads its data once when the connection opens or closes. [rule: airkino/pages-poll-only-while-live-is-down]
 
 ## Consequences
 

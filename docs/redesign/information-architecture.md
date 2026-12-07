@@ -100,8 +100,8 @@ The primary action follows the title's state:
 | G6 | Suspend and resume always answer 409. | usecases/downloads.ts:338-348 | — | Dropped. |
 | G7 | Music download is disabled, and its i18n key is missing. | resource-pages.tsx:652-661, 704 | M–L | Built through requests (D5). |
 | G8 | No user list or role management. | Roles come only from `OIDC_ADMIN_SUBJECTS` | M | Include, on Better Auth (D11): its admin plugin provides user creation, roles and bans. |
-| G24 | **Identity moves from external OIDC to Better Auth** (D11): email and password, passkeys, sessions on D1; admin-created members; email invitations (Pro) need an email sender. The resource API's DPoP Agent tokens and the Jellyfin and Stremio credentials must keep working on the new identity. | ADR 0001; `server/http/identity.ts` | L | Include. Needs a new ADR superseding 0001, and a migration for existing instances. |
-| G10 | Hosted download exists but was not live (no cloud configured); the cloud is built in since ADR 0012. | ADR 0012 | — | Rendered only when the license says it is available. |
+| G24 | **Identity moves from external OIDC to Better Auth** (D11): email and password, passkeys, sessions on D1; admin-created members; email invitations (Pro) need an email sender. The resource API's DPoP Agent tokens and the Jellyfin and Stremio credentials must keep working on the new identity. | ADR 0009; `server/http/identity.ts` | L | Include. Needs a new ADR superseding 0001, and a migration for existing instances. |
+| G10 | Hosted download exists but was not live (no cloud configured); the cloud is built in since ADR 0011. | ADR 0011 | — | Rendered only when the license says it is available. |
 | G12 | Approved requests are fulfilled by hand. | `usecases/requests.ts` | M | Include. Reuse the Stremio addon's release selection rules. |
 | G13 | No approval policy. | pending → approved/rejected only | S–M | Include, with G8. |
 | G14 | No monitoring for waiting requests or airing series. | | M | Include, on the existing cron. |
@@ -124,7 +124,7 @@ The primary action follows the title's state:
 - **D6. Organized by media kind.** Films & Series, Music and Books each have Library · Discover · Saved.
 - **D7. No organizing UI.** The library only ever contains organized media. Unidentifiable imports are skipped and counted.
 - **D8. Airkino is not a player client.** The web player is complete for what a browser can play. Everything else goes to an external player or a playable address.
-- **D11. Identity is Airkino's own, on Better Auth**, replacing the external OIDC provider (ADR 0001): email and password plus passkeys, no self-registration, members added by the admin (Pro: email invitations).
+- **D11. Identity is Airkino's own, on Better Auth**, replacing the external OIDC provider (ADR 0009): email and password plus passkeys, no self-registration, members added by the admin (Pro: email invitations).
 - **D10. Subtitles are fetched automatically**, Chinese first, configured under Metadata → Subtitles.
 - **D9. Manual matching lives in the storage scan result**, for imported files the system could not identify. It is a step of the import, not a library feature.
 
@@ -176,7 +176,7 @@ Two editions. Community is free with scale limits; Pro is a one-time purchase (a
 
 Behaviour at a limit: existing items keep working. Pages carry no PRO marks or upgrade banners; buttons look normal, and only when an action would exceed a limit does a dialog explain that it needs Pro. Membership is never open. One "Add member" dialog takes an email; "add directly" is available in both editions, "send an invite link by email" only in Pro (choosing it in Community explains that it needs Pro). Members never see upgrade prompts; only admin pages do.
 
-Admin → Licence shows, first, the cloud account the instance is connected to, or a button to connect one ([ADR 0011](../adr/0011-instances-belong-to-cloud-accounts.md)); then, on Community, usage against each limit next to what Pro unlocks (bought in the cloud for this instance, with no licence code) and the features both editions share; on Pro, the licence details and usage. Pro is priced at US$99, one-time.
+Admin → Licence shows, first, the cloud account the instance is connected to, or a button to connect one ([ADR 0011](../adr/0011-the-instance-talks-to-the-cloud-with-its-own-key.md)); then, on Community, usage against each limit next to what Pro unlocks (bought in the cloud for this instance, with no licence code) and the features both editions share; on Pro, the licence details and usage. Pro is priced at US$99, one-time.
 
 ## Hosted download (decided, 2026-12-02; revised by ADR 0011)
 

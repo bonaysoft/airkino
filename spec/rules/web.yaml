@@ -3,7 +3,14 @@
   source: adr:0015
   message: Both web players run on Video.js 10.
   scope: {include: ["package.json"]}
-  check: {engine: grep, pattern: "\"@videojs/react\":", require: true}
+  check: {engine: grep, pattern: "\"@videojs/react\": \"\\^?10\\.", require: true}
+
+- id: airkino/web-player-reads-the-store
+  level: warning
+  source: adr:0015
+  message: Does the full-screen player read media state only through usePlayer and act through the store's actions, never on its <video> element?
+  scope: {include: ["src/components/player/web-player.tsx"]}
+  check: {engine: judge}
 
 - id: airkino/player-keyboard-is-airkinos
   level: error
@@ -12,12 +19,12 @@
   scope: {include: ["src/**/*.ts", "src/**/*.tsx"], exclude: [$tests]}
   check: {engine: grep, pattern: "\\bHotkey\\b"}
 
-- id: airkino/web-player-on-videojs-store
-  level: warning
+- id: airkino/download-dialog-uses-videoskin
+  level: error
   source: adr:0015
-  message: Does the full-screen player read media state only from the Video.js store and draw Airkino's own controls, the download dialog use the packaged VideoSkin in Airkino's colours, gestures use Video.js Gesture, labels follow the app's language, and sources stay progressive files?
-  scope: {include: ["src/components/player/**/*.tsx", "src/components/player/**/*.ts", "src/routes/watch.tsx", "src/components/downloads/**/*.tsx"], exclude: [$tests]}
-  check: {engine: judge}
+  message: The download dialog's player is the packaged Video.js VideoSkin.
+  scope: {include: ["src/components/player/video-player.tsx"]}
+  check: {engine: grep, pattern: "<VideoSkin\\b", require: true}
 
 - id: airkino/live-hub-hibernates
   level: error
@@ -27,15 +34,22 @@
   check: {engine: grep, pattern: "setWebSocketAutoResponse", require: true}
 
 - id: airkino/live-events-follow-writes
+  level: error
+  source: adr:0027
+  message: A write announces itself to the LiveHub only after it took effect, and a hub that is down never fails it.
+  scope: {include: ["server/modules/platform/usecases/live-events.test.ts", "server/modules/platform/gateways/live-hub.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/live-events-follow-writes\\]", require: true}
+
+- id: airkino/live-events-carry-no-titles
   level: warning
   source: adr:0027
-  message: Does a module's repository announce a write to the LiveHub after it succeeds, without failing the write, sending numbers only for progress (at most every five seconds, and not while no browser listens) and otherwise what changed, with ids and byte counts but never titles or paths?
-  scope: {include: ["server/modules/*/usecases/live-events.ts", "server/modules/platform/gateways/live-hub.ts", "server/durable-objects/live-hub.ts"], exclude: [$tests]}
+  message: Does every live event carry only ids, kinds and numbers, never a title, a name or a path?
+  scope: {include: ["shared/types/platform.ts"]}
   check: {engine: judge}
 
 - id: airkino/pages-poll-only-while-live-is-down
   level: warning
   source: adr:0027
   message: Does a page poll only while the live connection is down, and read its data once when the connection opens or closes?
-  scope: {include: ["src/lib/live.ts", "src/lib/query-client.ts", "src/routes/**/*.tsx"], exclude: [$tests]}
+  scope: {include: ["src/lib/live.ts", "src/lib/query-client.ts"]}
   check: {engine: judge}

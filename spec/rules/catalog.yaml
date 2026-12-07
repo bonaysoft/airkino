@@ -5,51 +5,51 @@
   scope: {include: ["server/db/schema.ts"]}
   check: {engine: grep, pattern: "uniqueIndex\\('requests_item_open_idx'\\)", require: true}
 
-- id: airkino/requests-are-the-librarys
-  level: warning
+- id: airkino/requests-complete-when-held
+  level: error
   source: adr:0022
-  message: Does a request ask the library to hold one whole work, complete only when it holds it, apply its requester's policy and quota, and mark the work on the requester's own list?
-  scope: {include: ["server/modules/requests/usecases/*.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: A request completes when the library holds the whole work, so a season still airing stays open.
+  scope: {include: ["server/modules/requests/usecases/request-fulfilment.test.ts", "server/modules/requests/usecases/music-fulfilment.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/requests-complete-when-held\\]", require: true}
 
 - id: airkino/follows-are-subscriptions
-  level: warning
+  level: error
   source: adr:0022
-  message: Is every follow, outside list, synced playlist and connected account a member's subscription that marks, tells or requests, recorded in subscription_items and served by the one subscription check?
-  scope: {include: ["server/modules/subscriptions/usecases/*.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: Following lives in subscriptions; a request carries no follow state.
+  scope: {include: ["server/db/schema.ts"]}
+  check:
+    engine: ast-grep
+    rule:
+      all:
+        - pattern: sqliteTable($NAME, $COLUMNS, $$$REST)
+        - has: {stopBy: end, kind: property_identifier, regex: "^follow"}
+    constraints:
+      NAME: {regex: "^'requests'$"}
 
 - id: airkino/subscriptions-request-as-the-member
-  level: warning
-  source: adr:0022
-  message: Does a subscription request each work as its member, under approval and quota, skipping works held or already requested, and withdraw its unstarted requests when it ends?
-  scope: {include: ["server/modules/subscriptions/usecases/subscription-check.ts", "server/modules/subscriptions/usecases/import-lists.ts", "server/modules/subscriptions/usecases/playlist-requests.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/no-web-novels
   level: error
-  source: adr:0023
-  message: Airkino offers no web novels; the library kinds are movie, tv, music and book.
-  scope: {include: ["server/**/*.ts", "shared/**/*.ts", "src/**/*.ts", "src/**/*.tsx"], exclude: [$tests]}
-  check: {engine: grep, pattern: "\\bnovel\\b|[Nn]ovel(s|_|-|[A-Z])|NOVEL"}
+  source: adr:0022
+  message: A subscription requests each work as its member, under approval and quota, and never twice.
+  scope: {include: ["server/modules/subscriptions/usecases/subscription-check.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/subscriptions-request-as-the-member\\]", require: true}
 
 - id: airkino/one-catalog-of-items
-  level: warning
+  level: error
   source: adr:0024
-  message: Is every work the instance knows one jf_media_items row carrying its card and outside ids, is the library the items with files written by one indexing path, is a member's state one jf_user_playback row and a playlist a jf_custom_lists list, and does everything else refer to an item by item_id?
-  scope: {include: ["server/db/schema.ts", "server/modules/library/repos/**/*.ts", "server/modules/shelf/repos/**/*.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: The schema keeps exactly the tables of one catalog beside airfin-core's jf_ tables.
+  scope: {include: ["server/api-tests/schema-drift.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/one-catalog-of-items\\]", require: true}
 
 - id: airkino/one-table-per-mechanism
-  level: warning
+  level: error
   source: adr:0024
-  message: Does each mechanism keep one table, settings in site_settings and user_settings as keys of shared/settings.ts, queued runs in jobs and short claims in leases, rather than a new table per feature?
-  scope: {include: ["server/db/schema.ts", "shared/settings.ts"]}
-  check: {engine: judge}
+  message: Settings are keys of site_settings and user_settings, runs are rows of jobs and claims rows of leases; no table of their own per feature.
+  scope: {include: ["server/db/schema.ts"]}
+  check: {engine: grep, pattern: "^\\s*(?:export const \\w+ = sqliteTable\\()?'(?!(?:site_settings|user_settings|jobs|leases)')[a-z_]*(?:settings|preferences|jobs|leases|locks|tasks|queue)'"}
 
 - id: airkino/media-kinds-are-strategies
   level: warning
   source: adr:0024
-  message: Is each media kind one strategy with a face in the library, acquisition and requests, assembled in composition.ts, and do use cases ask the kind rather than branch on it?
-  scope: {include: ["server/composition.ts", "server/modules/*/usecases/kinds/**/*.ts"], exclude: [$tests]}
+  message: Does composition.ts assemble each media kind from the library's, acquisition's and requests' kind?
+  scope: {include: ["server/composition.ts"]}
   check: {engine: judge}

@@ -50,7 +50,7 @@ Success means a member goes from "I want this" to playing it, in the browser or 
   - A file still downloading is streamed through the Worker from verified pieces buffered in R2 (play while downloading).
   - Playback progress is shared across clients through the Jellyfin server's own store.
 - Storage and connector credentials are encrypted at rest and never sent to download nodes.
-- Hosted download is a cloud service that follows the cloud account the instance is connected to, and instance licensing is synced from the cloud (ADR 0007, 0008, 0011).
+- Hosted download is a cloud service that follows the cloud account the instance is connected to, and instance licensing is synced from the cloud ([ADR 0011](docs/adr/0011-the-instance-talks-to-the-cloud-with-its-own-key.md)).
 - The project is open source under AGPL-3.0.
 
 ## Brand Commitments
@@ -61,7 +61,7 @@ Success means a member goes from "I want this" to playing it, in the browser or 
 ## Evidence on Hand
 
 - Product screenshots of the pre-redesign UI: `docs/screenshots/`.
-- Architecture decisions: `docs/adr/0001`–`0008`.
+- Architecture decisions: `docs/adr/`.
 - The approved redesign prototype: `docs/redesign/prototypes/title.html`.
 - None of the following exist, and future work must not invent them: testimonials, user counts, benchmarks, press, or pricing.
 

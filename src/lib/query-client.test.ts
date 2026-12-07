@@ -1,3 +1,4 @@
+// [rule: airkino/airmeta-busy-stops-everyone]
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from './api/client'

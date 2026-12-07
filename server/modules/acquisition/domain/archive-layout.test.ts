@@ -1,3 +1,4 @@
+// [rule: airkino/instance-decides-archive-layout]
 import { describe, expect, it } from 'vitest'
 import { type DownloadedFile, planArchive } from './archive-layout'
 

@@ -7637,7 +7637,7 @@ function editionPath() {
       operationId: 'getEdition',
       summary: 'Read this instance’s edition and its usage',
       description:
-        'Community or Pro (ADR 0010), the usage against each Community limit, the cloud account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
+        'Community or Pro, the usage against each Community limit, the cloud account, the license details on Pro, and this month’s metered hosted-download traffic against the account’s allowance (ADR 0011). An action past a Community limit, or a Pro feature on Community, answers `403` with the problem type `pro-required` and a `limit` or `feature` member.',
       tags: ['configuration'],
       security: sessionSecurity,
       'x-airkino-local-role': 'admin',

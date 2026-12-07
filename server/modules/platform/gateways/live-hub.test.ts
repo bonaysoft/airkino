@@ -1,3 +1,4 @@
+// [rule: airkino/live-events-follow-writes]
 import { describe, expect, it, vi } from 'vitest'
 import { createLiveHubGateway } from './live-hub'
 

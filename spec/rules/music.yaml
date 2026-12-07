@@ -1,34 +1,27 @@
 - id: airkino/music-is-requested-by-mbid
   level: warning
   source: adr:0016
-  message: Is every music want a request for a MusicBrainz album, song or artist, through the same request flow as films, and can each be requested from search, the artist page and the album page?
-  scope: {include: ["server/modules/requests/usecases/kinds/**/*.ts", "server/modules/requests/usecases/music-fulfilment.ts", "server/modules/views/usecases/music-search.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/music-requests-fill-from-sources
-  level: warning
-  source: adr:0016
-  message: Is an album searched on the indexers first and its missing songs fetched from the music sources, a song fetched from the sources, and a source's result taken only when title, artist, length and version marks match?
-  scope: {include: ["server/modules/requests/usecases/music-fulfilment.ts", "server/modules/acquisition/usecases/song-sources.ts", "server/modules/acquisition/usecases/music-downloads.ts"], exclude: [$tests]}
+  message: Does the music request kind accept only MusicBrainz album, song and artist keys?
+  scope: {include: ["server/modules/requests/usecases/kinds/music.ts"]}
   check: {engine: judge}
 
 - id: airkino/music-is-filed-on-musicbrainz
-  level: warning
+  level: error
   source: adr:0016
-  message: Is a fetched song filed under its MusicBrainz album on its MusicBrainz track, and is an album fetched song by song completed once the library holds every track?
-  scope: {include: ["server/modules/library/usecases/music-files.ts", "server/modules/requests/usecases/music-fulfilment.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: A fetched song is filed under its MusicBrainz album, on its MusicBrainz track.
+  scope: {include: ["server/modules/requests/usecases/kinds/music.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/music-is-filed-on-musicbrainz\\]", require: true}
 
 - id: airkino/audio-comes-from-music-sources
   level: warning
   source: adr:0017
-  message: Does every path that fetches audio go through the instance's music sources, one live source per service that only an administrator signs in and changes, with availability checked once for the instance, and never through a member's own account or a connector's own download path?
-  scope: {include: ["server/modules/acquisition/usecases/music-sources.ts", "server/modules/acquisition/usecases/song-sources.ts", "server/modules/acquisition/usecases/music-downloads.ts", "server/modules/acquisition/usecases/music-platforms.ts"], exclude: [$tests]}
+  message: Does every audio fetch here take its account from the instance's music sources, never from a member's connector?
+  scope: {include: ["server/modules/acquisition/usecases/song-sources.ts", "server/modules/acquisition/usecases/music-downloads.ts"]}
   check: {engine: judge}
 
-- id: airkino/members-link-public-profiles
-  level: warning
-  source: adr:0028
-  message: Does a member link a public music profile, with no credentials kept, and is it synced with the service's music source account when one is on and anonymously otherwise, never marked reauth_required?
-  scope: {include: ["server/modules/subscriptions/usecases/music-profiles.ts", "server/modules/subscriptions/usecases/connectors.ts", "server/modules/subscriptions/usecases/connector-auth.ts", "server/modules/subscriptions/usecases/synced-playlists.ts"], exclude: [$tests]}
-  check: {engine: judge}
+- id: airkino/members-never-sign-in-to-music
+  level: error
+  source: adr:0017
+  message: Members link a public music profile and have no sign-in of their own; only music sources sign in.
+  scope: {include: ["server/modules/*/http/**/*.ts", "src/**/*.ts", "src/**/*.tsx"], exclude: [$tests]}
+  check: {engine: grep, pattern: "connector-login-attempts"}

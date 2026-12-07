@@ -23,7 +23,7 @@ Keep `AIRKINO_SECRET` as a Worker secret (`wrangler secret put`).
 
 ## Migrating an instance from external OIDC
 
-An instance from the external-OIDC era (ADR 0001) keeps every user ID, so every record a user owns, their Jellyfin app passwords, and their Stremio addon link stay theirs. The users only lack a password, which the operator issues once after the migration.
+An instance from the external-OIDC era keeps every user ID, so every record a user owns, their Jellyfin app passwords, and their Stremio addon link stay theirs. The users only lack a password, which the operator issues once after the migration.
 
 1. Export the D1 database and keep the export as the rollback point.
 2. Before deploying, optionally set `AIRKINO_SECRET` as a Worker secret; without it the instance generates one. Set the mail sender in Admin › Instance afterwards if wanted. Remove `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_TOKEN_ENDPOINT_AUTH_METHOD`, `OIDC_ADMIN_SUBJECTS` and `OIDC_LEGACY_BINDINGS_JSON`, which nothing reads any more.

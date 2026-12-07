@@ -1,12 +1,12 @@
 # ADR 0025: Modules call down and publish up
 
-- Status: accepted; replaces decision 10 and the module table of [ADR 0024](0024-one-catalog-and-modules.md), and the assembly sentence of its decision 9
+- Status: accepted
 - Date: 2026-12-06
 - Issue: [#292](https://github.com/bonaysoft/airkino/issues/292)
 
 ## Context
 
-ADR 0024 cut the server into ten modules in one line, each importing only those before it. The cut holds for imports, and three things under it do not hold.
+The server was cut into ten modules in one line, each importing only those before it. The cut holds for imports, and three things under it do not hold.
 
 - **A module asks a later one for answers.** Seven ports are declared by an earlier module and filled by `composition.ts` from a later one. Three of them only report that something happened (`downloadEvents`, `hostedDownloads`, and `unfiledUploads`, which retries what a report failed to do). Four ask a question: `downloadRequests`, `itemKeepers`, `editionUsage` and `downloaderRouting`. A module that needs a later module's answer depends on it, whatever its imports say.
 - **A repo reads or writes a table of a module it may not import.** The library's sweep reads `requests`. Acquisition reads `requests` to find who a download is for. Identity deletes a removed member's rows of `jf_user_playback` and `jf_custom_lists`, and reads the first for the members page.
@@ -23,9 +23,8 @@ The line is the cause of the third and hides the first two. Notifications, metad
 5. **A module tells the modules it does not use by publishing an event.** An event states what happened, in the past tense, with the ids needed to act on it. Its type is declared by the publisher. `composition.ts` lists the subscribers of each event, in order, and that list is the only place a publisher and its subscribers meet. [rule: airkino/events-publish-up]
 6. **An event is delivered in the request that published it.** Subscribers run in the listed order after the publisher's write. A subscriber's failure does not fail the publisher: it is recorded as a row of `jobs` and retried from there, so nothing subscribed is lost, and state across modules is consistent once the subscribers have run, not at the publisher's write. [rule: airkino/events-publish-up]
 7. **A port is filled only from a module its owner uses, or from the runtime** (a queue, a Durable Object, the mailer). A port filled from a module the owner does not use is a hidden dependency and is not allowed. This removes the seven ports of the Context. [rule: airkino/ports-filled-from-used-modules]
-8. **A table is written by one module.** A repo may read a table of a module its own module uses, in a join that would otherwise cost a query per row ([ADR 0020](0020-views-read-what-the-instance-keeps.md)). It never reads a table of a module it does not use. A test checks what every repo reads and writes, through the schema tables it imports, its drizzle inserts, updates and deletes, and its raw SQL, against the owners of the tables and the table below. [rule: airkino/table-ownership]
-9. **One module composes the others: `views`**, which replaces discovery. It uses every module, no module uses it, and it keeps no table. It holds what a screen or a client is shown from several modules: the home page, search, the calendar, a work's pages, Stremio's catalogue and streams, the members page and the edition summary. Its routes read, and a write goes to the module that owns the data. A live event sent to open pages is not composed: the module whose repository changed sends it through platform's LiveHub, which every module uses. [rule: airkino/views-only-read] [rule: airkino/module-boundaries]
-10. **The three faces of a media kind are assembled in `composition.ts`**, as decision 9 of ADR 0024 said, not in the requests module. [rule: airkino/media-kinds-are-strategies]
+8. **A table is written by one module.** A repo may read a table of a module its own module uses, in a join that would otherwise cost a query per row. It never reads a table of a module it does not use. A test checks what every repo reads and writes, through the schema tables it imports, its drizzle inserts, updates and deletes, and its raw SQL, against the owners of the tables and the table below. [rule: airkino/table-ownership]
+9. **One module composes the others: `views`**, which replaces discovery. It uses every module, no module uses it, and it keeps no table. It holds what a screen or a client is shown from several modules: the home page, search, the calendar, a work's pages, Stremio's catalogue and streams, the members page and the edition summary. Its routes read, and a write goes to the module that owns the data. [rule: airkino/views-only-read]
 
 | Module | Is for | Uses | Publishes |
 | --- | --- | --- | --- |
@@ -60,7 +59,7 @@ Each hidden dependency of the Context ends in one of three ways.
 | Members page, live events, media-kind assembly in requests; limit usage in discovery | Views; the module that owns each changed repository, through platform's LiveHub; `composition.ts`; and each module, with the edition summary in views. |
 
 - The public pages now in metadata (books, authors, artists, charts, sign-in backdrops) move to views; metadata keeps the sources and the providers.
-- `shared/types.ts` is split by module, one file each, as ADR 0024 said and the code did not do.
+- `shared/types.ts` is split by module, one file each.
 - A request no longer completes in the same write as its download: it completes when the library's and the requests' subscribers have run, which is the same request unless one of them fails and is retried.
 - Adding a media kind still touches the library, acquisition and requests, one face each.
 - No table is added. `jobs` gains the kind an event's failed subscriber is retried under.

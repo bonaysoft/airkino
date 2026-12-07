@@ -1,41 +1,27 @@
-- id: airkino/pro-is-the-licence-entitlement
-  level: warning
-  source: adr:0010
-  message: Is an instance Pro exactly while its last synced license is active and grants pro, and does it stay Pro while the cloud is unreachable?
-  scope: {include: ["server/modules/platform/usecases/editions.ts", "server/modules/platform/usecases/license.ts", "shared/editions.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/community-limits-live-in-airkino
-  level: warning
-  source: adr:0010
-  message: Do Community's limits live in shared/editions.ts, refuse only adding one more item with 403 pro-required, and leave what exists working?
-  scope: {include: ["shared/editions.ts", "server/modules/platform/usecases/editions.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/instance-joins-account-by-claim
-  level: warning
+- id: airkino/cloud-calls-carry-instance-proof
+  level: error
   source: adr:0011
-  message: Does an administrator connect the instance to a cloud account only by a claim approved on the cloud, which the instance learns of from its next sync rather than by polling the claim?
-  scope: {include: ["server/modules/platform/usecases/license.ts", "server/modules/platform/gateways/cloud.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/hosted-download-follows-the-account
-  level: warning
-  source: adr:0011
-  message: Does hosted download follow the sync's top-level services, not the license, show the account's allowance from the service's limits, meter the instance's own traffic only to show it, and keep a refused attachment as a state on the registration rather than a failed sync?
-  scope: {include: ["server/modules/platform/usecases/license.ts", "server/modules/acquisition/usecases/hosted-usage.ts", "server/modules/acquisition/usecases/downloaders.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: The instance calls the cloud with a DPoP proof by its own key and never sends an Authorization header.
+  scope: {include: ["server/modules/platform/gateways/cloud.ts"]}
+  check: {engine: grep, pattern: "authorization", flags: i}
 
 - id: airkino/cloud-origin-is-built-in
   level: error
-  source: adr:0012
-  message: The cloud's origin is a constant in the cloud gateway; only tests and the e2e stack stand a double in through CLOUD_ORIGIN.
+  source: adr:0011
+  message: The cloud's origin is an HTTPS constant exported by the cloud gateway.
   scope: {include: ["server/modules/platform/gateways/cloud.ts"]}
-  check: {engine: grep, pattern: "export const CLOUD_ORIGIN = 'https://cloud\\.tftt\\.cc'", require: true}
+  check: {engine: grep, pattern: "(?m)^export const CLOUD_ORIGIN = 'https://[^'$]+'$", require: true}
 
-- id: airkino/licensing-is-always-on
-  level: warning
-  source: adr:0012
-  message: Is licensing always on, with no unconfigured state, and do the cloud's dashboard and purchase links derive from its origin?
-  scope: {include: ["server/modules/platform/usecases/license.ts", "server/modules/platform/usecases/editions.ts", "server/modules/platform/http/**/*.ts"], exclude: [$tests]}
-  check: {engine: judge}
+- id: airkino/outside-origins-are-not-configured
+  level: error
+  source: adr:0011
+  message: No deployment sets the cloud's or AirMeta's origin; only tests and the e2e stack stand them in.
+  scope: {include: ["wrangler.toml", "wrangler.json", "wrangler.jsonc", ".dev.vars.example", ".github/workflows/**"]}
+  check: {engine: grep, pattern: "CLOUD_ORIGIN|AIRMETA_ORIGIN"}
+
+- id: airkino/hosted-download-follows-the-sync
+  level: error
+  source: adr:0011
+  message: Hosted download is provisioned from the services the cloud sync lists, and a refused attachment is a state, not a failed sync.
+  scope: {include: ["server/modules/acquisition/usecases/hosted-download-sync.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/hosted-download-follows-the-sync\\]", require: true}

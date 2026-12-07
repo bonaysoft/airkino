@@ -435,6 +435,7 @@ describe('albums no indexer has [spec: music/get/album-from-source]', () => {
     expect(f.searchSongs.mock.calls[0]?.[0]).toBe('Airbag Radiohead')
   })
 
+  // [rule: airkino/requests-complete-when-held]
   it('completes the album once the library holds every song', async () => {
     const f = await fixture({ held: [REC, REC2] })
     const run = f.run(`musicbrainz:release-group:${RG}`, NOW, 1)

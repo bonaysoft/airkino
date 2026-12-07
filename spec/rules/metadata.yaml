@@ -1,56 +1,42 @@
 - id: airkino/airmeta-origin-is-built-in
   level: error
   source: adr:0006
-  message: AirMeta's origin is fixed in the code; only tests stand it in through AIRMETA_ORIGIN.
+  message: AirMeta's origin is an HTTPS constant exported by the AirMeta transport.
   scope: {include: ["server/modules/metadata/gateways/airmeta-transport.ts"]}
-  check: {engine: grep, pattern: "export const AIRMETA_ORIGIN = 'https://airmeta\\.tftt\\.cc'", require: true}
+  check: {engine: grep, pattern: "(?m)^export const AIRMETA_ORIGIN = 'https://[^'$]+'$", require: true}
 
 - id: airkino/providers-read-a-source-target
-  level: warning
+  level: error
   source: adr:0006
-  message: Does a use case resolve one source target (base URL, optional auth, language, en-US by default) per provider, proxy through AirMeta or direct, with adapters that read the target they are given and branch on no mode, and image URLs left on the providers' hosts?
-  scope: {include: ["server/modules/metadata/providers/**/*.ts", "server/modules/metadata/usecases/sources.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: A provider adapter reads the target it is given and never branches on a proxy or direct connection.
+  scope: {include: ["server/modules/metadata/providers/**/*.ts"], exclude: [$tests]}
+  check: {engine: grep, pattern: "\\bconnection\\b|'proxy'|'direct'"}
 
 - id: airkino/airmeta-requests-identify-the-instance
-  level: warning
+  level: error
   source: adr:0006
-  message: Does every request to AirMeta carry the installation ID and a proof by the instance key, stripped before a redirect leaves AirMeta?
-  scope: {include: ["server/modules/metadata/gateways/airmeta-transport.ts"]}
-  check: {engine: judge}
+  message: Requests to AirMeta carry the installation ID and a proof by the instance key, and lose both on a redirect away from AirMeta.
+  scope: {include: ["server/modules/metadata/gateways/airmeta-transport.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/airmeta-requests-identify-the-instance\\]", require: true}
 
 - id: airkino/metadata-source-before-use
   level: error
   source: adr:0006
   message: Every outside metadata source has a row on Admin › Metadata › Sources and is read only through addonSources or enabledAddons.
-  scope: {include: ["server/modules/metadata/**/*.ts", "src/routes/media-sources.tsx"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/metadata/usecases/addon-state.test.ts server/modules/metadata/gateways/metadata-cloud.test.ts"}
+  scope: {include: ["server/modules/metadata/usecases/addon-state.test.ts", "server/modules/metadata/gateways/metadata-cloud.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/metadata-source-before-use\\]", require: true}
 
 - id: airkino/music-addressed-by-mbid
   level: warning
   source: adr:0019
-  message: Does each album, song and artist live at one address keyed by its MusicBrainz id, with music MusicBrainz does not know opening by its source id and replace-navigating to the MBID address once AirMeta matches it?
-  scope: {include: ["src/routes/music*.tsx", "src/lib/routes.ts", "server/modules/views/usecases/music-*.ts"], exclude: [$tests]}
+  message: Does every album, song and artist address take a MusicBrainz id, or a source id whose page replace-navigates to the MusicBrainz address once it is known?
+  scope: {include: ["src/lib/routes.ts"]}
   check: {engine: judge}
 
-- id: airkino/no-click-time-music-matching
-  level: error
-  source: adr:0019
-  message: Charts link straight to item pages; nothing searches MusicBrainz by name when a member clicks.
-  scope: {include: ["src/**/*.ts", "src/**/*.tsx", "server/**/*.ts"], exclude: [$tests]}
-  check: {engine: grep, pattern: "/music/open"}
-
-- id: airkino/airmeta-owns-the-id-crosswalk
+- id: airkino/chart-ids-read-in-one-batch
   level: warning
   source: adr:0019
-  message: Does Airkino take ids across music sources from AirMeta's crosswalk, read in one batch per chart, and do no name matching of its own?
-  scope: {include: ["server/modules/metadata/gateways/airmeta-music-ids.ts", "server/modules/views/usecases/music-charts.ts"], exclude: [$tests]}
-  check: {engine: judge}
-
-- id: airkino/chart-covers-are-exact
-  level: warning
-  source: adr:0019
-  message: Does a chart song take its cover only from its MusicBrainz album, the same song on the country's Apple Music chart, or Deezer's exact artist and title match, and show none rather than a guess?
+  message: Does a chart read the ids of all its entries from AirMeta in one call, with no matching of names of its own?
   scope: {include: ["server/modules/views/usecases/music-charts.ts"]}
   check: {engine: judge}
 
@@ -64,23 +50,30 @@
 - id: airkino/pages-compose-on-the-server
   level: warning
   source: adr:0020
-  message: Does each page render from one to three API calls composed on the server, never requesting details per item of a list, and split only by latency, never by item?
-  scope: {include: ["src/routes/**/*.tsx", "src/lib/api/**/*.ts"], exclude: [$tests]}
+  message: Does any client in src/lib/api request once per element of a list rather than read one composed answer?
+  scope: {include: ["src/lib/api/**/*.ts"], exclude: [$tests]}
   check: {engine: judge}
 
-- id: airkino/airmeta-reads-are-bounded
+- id: airkino/views-read-airmeta-in-one-batch
   level: warning
   source: adr:0020
-  message: Does a view call AirMeta synchronously only for what the instance has never read, in one capped batch, and does background work keep failures with a retry time, run one at a time under a D1 lease, stop at a cap per run, and refresh only what members still read?
-  scope: {include: ["server/modules/metadata/usecases/**/*.ts", "server/modules/library/usecases/item-refresh.ts", "server/modules/library/usecases/metadata-read-lease.ts", "server/modules/views/usecases/**/*.ts"], exclude: [$tests]}
+  message: Does this view read AirMeta only for what the instance has never read, in one capped batch, leaving the rest to background work?
+  scope: {include: ["server/modules/views/usecases/**/*.ts"], exclude: [$tests]}
+  check: {engine: judge}
+
+- id: airkino/refreshers-are-bounded
+  level: warning
+  source: adr:0020
+  message: Does each refresh run hold the metadata read lease, stop at its cap, and keep a failed item with a time to retry it?
+  scope: {include: ["server/modules/library/usecases/item-refresh.ts", "server/modules/library/usecases/metadata-read-lease.ts"]}
   check: {engine: judge}
 
 - id: airkino/airmeta-busy-stops-everyone
-  level: warning
+  level: error
   source: adr:0020
-  message: Does a 429 from AirMeta become 503 metadata-busy with Retry-After and an instance-wide cooldown that background work yields to, with no retry of it by the server or the SPA?
-  scope: {include: ["server/modules/metadata/usecases/cooldown.ts", "server/modules/metadata/gateways/airmeta-transport.ts", "server/kernel/**/*.ts", "src/lib/query-client.ts", "src/lib/api/client.ts"], exclude: [$tests]}
-  check: {engine: judge}
+  message: A 429 from AirMeta becomes 503 metadata-busy with an instance-wide cooldown, and the SPA does not retry an answered request.
+  scope: {include: ["server/api-tests/metadata-busy.test.ts", "src/lib/query-client.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/airmeta-busy-stops-everyone\\]", require: true}
 
 - id: airkino/no-cf-cache-ttl
   level: error
@@ -92,6 +85,13 @@
 - id: airkino/keep-only-what-members-hold
   level: warning
   source: adr:0021
-  message: Does Airkino keep a copy only of what members hold, read public metadata from one composed AirMeta endpoint per need without keeping it or reading per item, and ask AirMeta for a new endpoint rather than add a table or a per-item loop?
-  scope: {include: ["server/db/schema.ts", "server/modules/metadata/**/*.ts", "server/modules/views/usecases/**/*.ts"], exclude: [$tests]}
+  message: Does every table that keeps metadata keep it only for works a member holds or has on a list?
+  scope: {include: ["server/db/schema.ts"]}
+  check: {engine: judge}
+
+- id: airkino/public-metadata-is-read-composed
+  level: warning
+  source: adr:0021
+  message: Does each AirMeta gateway read one composed endpoint per call, never one request per item?
+  scope: {include: ["server/modules/metadata/gateways/airmeta-*.ts"], exclude: [$tests]}
   check: {engine: judge}
