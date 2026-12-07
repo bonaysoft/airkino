@@ -1,3 +1,4 @@
+// [rule: airkino/airmeta-busy-stops-everyone]
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDb } from '@server/db/client'

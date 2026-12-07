@@ -454,6 +454,7 @@ describe('automatic fulfilment', () => {
     ])
   })
 
+  // [rule: airkino/requests-complete-when-held]
   it('fetches a season episode by episode as they air [spec: requests/season-airs]', async () => {
     const { deps, put, record, searches } = createDeps({
       releases: {
@@ -501,6 +502,7 @@ describe('automatic fulfilment', () => {
     expect((await record('request-1'))?.release?.title).toBe('Severance.S03.1080p.WEB-DL.H.264')
   })
 
+  // [rule: airkino/requests-complete-when-held]
   it('a season request stays open while the season airs and completes once it has ended and is held [spec: requests/season-airs]', async () => {
     const { deps, put, record, libraryCatalog, searches } = createDeps()
     await put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))

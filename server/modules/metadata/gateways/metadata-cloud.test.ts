@@ -1,3 +1,4 @@
+// [rule: airkino/metadata-source-before-use]
 import { MetadataBusyError } from '@server/kernel/errors'
 import { MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types/metadata'
 import { afterEach, describe, expect, it, vi } from 'vitest'

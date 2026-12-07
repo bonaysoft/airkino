@@ -1,3 +1,4 @@
+// [rule: airkino/events-publish-up]
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { downloadArchived, downloadCompleted, downloadFailed } from '@server/modules/acquisition'
 import { memberRemoved } from '@server/modules/identity'

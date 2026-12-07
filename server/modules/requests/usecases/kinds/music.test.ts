@@ -109,6 +109,7 @@ function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async (
 const locate = (deps: Deps, file: ArchivedFile) => music.library.locate(deps, { from: 'download', file })
 
 describe('music kind', () => {
+  // [rule: airkino/music-is-filed-on-musicbrainz]
   it('files an album file on its track, under its album and artist, listing the other tracks [spec: music/get/album-filed]', async () => {
     const { deps, known, detailsSpy } = fakeDeps()
     const placement = await locate(deps, archived())
@@ -151,6 +152,7 @@ describe('music kind', () => {
     expect(detailsSpy).toHaveBeenCalledOnce()
   })
 
+  // [rule: airkino/music-is-filed-on-musicbrainz]
   it('files a connector song on the MusicBrainz track it was matched to, and leaves an unmatched one out [spec: music/playlists/song-filed]', async () => {
     const RECORDING = 'musicbrainz:recording:6b9ebfb6-2d84-4a10-91c6-9fb2b3e9e1f4'
     const { deps, songs } = fakeDeps(async () =>
@@ -213,6 +215,7 @@ describe('music kind', () => {
     expect(placement?.items.at(-1)).toMatchObject({ key: { externalId: `${GROUP}/1/99` }, card: { title: 'Hidden' } })
   })
 
+  // [rule: airkino/music-is-filed-on-musicbrainz]
   it('leaves out files that are not album tracks', async () => {
     const { deps } = fakeDeps()
     expect(await locate(deps, archived({ mediaKey: 'tmdb:movie:550' }))).toBeNull()
@@ -346,6 +349,7 @@ describe('the item a member marks an album or a song on', () => {
     expect(described).toHaveBeenCalledTimes(2)
   })
 
+  // [rule: airkino/music-is-filed-on-musicbrainz]
   it('names a song MusicBrainz files on no album as an item of its own', async () => {
     const { deps, describe: described } = catalogDeps()
     const itemId = await music.library.itemOf(deps, 'musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a13', {

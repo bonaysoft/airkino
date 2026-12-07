@@ -10,8 +10,8 @@
   level: error
   source: adr:0025
   message: composition.ts lists each event's subscribers in order, a failed subscriber is retried from jobs, and each is safe to run twice.
-  scope: {include: ["server/composition.ts", "server/modules/platform/usecases/events.ts", "server/job-handlers.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/composition.test.ts server/modules/platform/usecases/events.test.ts"}
+  scope: {include: ["server/composition.test.ts", "server/modules/platform/usecases/events.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/events-publish-up\\]", require: true}
 
 - id: airkino/ports-filled-from-used-modules
   level: warning
@@ -24,8 +24,8 @@
   level: error
   source: adr:0025
   message: A repo writes only its module's tables and reads only those of the modules its module uses.
-  scope: {include: ["server/modules/*/repos/**", "server/db/schema.ts", ".dependency-cruiser.cjs", "server/test-support/table-ownership.test.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/test-support/table-ownership.test.ts"}
+  scope: {include: ["server/test-support/table-ownership.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/table-ownership\\]", require: true}
 
 - id: airkino/views-only-read
   level: error

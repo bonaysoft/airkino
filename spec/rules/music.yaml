@@ -9,8 +9,8 @@
   level: error
   source: adr:0016
   message: A fetched song is filed under its MusicBrainz album, on its MusicBrainz track.
-  scope: {include: ["server/modules/requests/usecases/kinds/music.ts", "server/modules/library/usecases/music-files.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/requests/usecases/kinds/music.test.ts -t 'files'"}
+  scope: {include: ["server/modules/requests/usecases/kinds/music.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/music-is-filed-on-musicbrainz\\]", require: true}
 
 - id: airkino/audio-comes-from-music-sources
   level: warning

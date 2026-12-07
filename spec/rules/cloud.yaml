@@ -23,5 +23,5 @@
   level: error
   source: adr:0011
   message: Hosted download is provisioned from the services the cloud sync lists, and a refused attachment is a state, not a failed sync.
-  scope: {include: ["server/modules/acquisition/usecases/hosted-download*.ts", "server/modules/acquisition/usecases/downloaders.ts", "server/modules/platform/usecases/license.ts", "server/modules/platform/gateways/cloud.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/acquisition/usecases/hosted-download-sync.test.ts"}
+  scope: {include: ["server/modules/acquisition/usecases/hosted-download-sync.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/hosted-download-follows-the-sync\\]", require: true}

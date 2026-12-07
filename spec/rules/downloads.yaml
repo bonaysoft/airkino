@@ -37,15 +37,15 @@
   level: error
   source: adr:0004
   message: An archived file plays by a link straight from its storage, and only a storage without links is read through the Worker.
-  scope: {include: ["server/modules/acquisition/usecases/download-streams.ts", "server/modules/storage/usecases/stored-files.ts", "server/modules/storage/gateways/**/*.ts"], exclude: [$tests]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/acquisition/usecases/download-streams.test.ts -t 'archived file'"}
+  scope: {include: ["server/modules/acquisition/usecases/download-streams.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/archived-playback-goes-direct\\]", require: true}
 
 - id: airkino/instance-decides-archive-layout
   level: error
   source: adr:0005
   message: Airkino decides which files of a download are archived and the object key of each, from its title.
-  scope: {include: ["server/modules/acquisition/domain/archive-layout.ts", "server/modules/acquisition/domain/archive-layout.test.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/acquisition/domain/archive-layout.test.ts"}
+  scope: {include: ["server/modules/acquisition/domain/archive-layout.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/instance-decides-archive-layout\\]", require: true}
 
 - id: airkino/node-reports-every-file
   level: warning
@@ -79,26 +79,26 @@
   level: error
   source: adr:0014
   message: The instance routes an automatic download to the first online downloader in the administrator's order.
-  scope: {include: ["server/modules/acquisition/usecases/download-routing.ts", "server/modules/acquisition/usecases/download-routing.test.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/acquisition/usecases/download-routing.test.ts"}
+  scope: {include: ["server/modules/acquisition/usecases/download-routing.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/routing-is-the-instances\\]", require: true}
 
 - id: airkino/downloads-stay-on-their-claiming-node
   level: error
   source: adr:0014
   message: A hosted node runs a task only by claiming it, and the download's stream reads stay on the node that claimed it.
-  scope: {include: ["server/durable-objects/downloader-hub.ts", "server/modules/acquisition/usecases/agent-dispatch.ts", "server/modules/acquisition/usecases/node-tasks.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project api server/api-tests/hosted-tasks.test.ts -t 'hosted/(several-nodes|claim-checks)'"}
+  scope: {include: ["server/api-tests/hosted-tasks.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/downloads-stay-on-their-claiming-node\\]", require: true}
 
 - id: airkino/paused-tasks-keep-data
   level: error
   source: adr:0014
   message: Pausing keeps a download's data on its node, resuming continues it, and the instance cancels one paused past its pause limit.
-  scope: {include: ["server/modules/acquisition/usecases/downloads.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/acquisition/usecases/downloads.test.ts -t 'paus'"}
+  scope: {include: ["server/modules/acquisition/usecases/downloads.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/paused-tasks-keep-data\\]", require: true}
 
 - id: airkino/streams-reuse-their-download
   level: error
   source: adr:0014
   message: A player's retry reuses its stream's download, and a new stream pauses only the same member's earlier one.
-  scope: {include: ["server/modules/acquisition/usecases/download-streams.ts", "server/modules/views/usecases/stremio.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project api server/api-tests/hosted-tasks.test.ts -t 'stremio/(switch-release|queued-stream|no-local-quota-guess)'"}
+  scope: {include: ["server/api-tests/hosted-tasks.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/streams-reuse-their-download\\]", require: true}

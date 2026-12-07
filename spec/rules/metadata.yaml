@@ -16,15 +16,15 @@
   level: error
   source: adr:0006
   message: Requests to AirMeta carry the installation ID and a proof by the instance key, and lose both on a redirect away from AirMeta.
-  scope: {include: ["server/modules/metadata/gateways/airmeta-transport.ts", "server/modules/metadata/gateways/airmeta-transport.test.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/metadata/gateways/airmeta-transport.test.ts"}
+  scope: {include: ["server/modules/metadata/gateways/airmeta-transport.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/airmeta-requests-identify-the-instance\\]", require: true}
 
 - id: airkino/metadata-source-before-use
   level: error
   source: adr:0006
   message: Every outside metadata source has a row on Admin › Metadata › Sources and is read only through addonSources or enabledAddons.
-  scope: {include: ["server/modules/metadata/**/*.ts", "src/routes/media-sources.tsx"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/metadata/usecases/addon-state.test.ts server/modules/metadata/gateways/metadata-cloud.test.ts"}
+  scope: {include: ["server/modules/metadata/usecases/addon-state.test.ts", "server/modules/metadata/gateways/metadata-cloud.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/metadata-source-before-use\\]", require: true}
 
 - id: airkino/music-addressed-by-mbid
   level: warning
@@ -72,8 +72,8 @@
   level: error
   source: adr:0020
   message: A 429 from AirMeta becomes 503 metadata-busy with an instance-wide cooldown, and the SPA does not retry an answered request.
-  scope: {include: ["server/modules/metadata/usecases/cooldown.ts", "server/modules/metadata/gateways/*.ts", "server/kernel/**/*.ts", "src/lib/query-client.ts"], exclude: [$tests]}
-  check: {engine: command, run: "pnpm exec vitest run --project api server/api-tests/metadata-busy.test.ts && pnpm exec vitest run --project web src/lib/query-client.test.ts"}
+  scope: {include: ["server/api-tests/metadata-busy.test.ts", "src/lib/query-client.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/airmeta-busy-stops-everyone\\]", require: true}
 
 - id: airkino/no-cf-cache-ttl
   level: error

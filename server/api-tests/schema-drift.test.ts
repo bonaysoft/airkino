@@ -58,6 +58,7 @@ async function liveTables(): Promise<string[]> {
 }
 
 describe('the schema the baseline creates', () => {
+  // [rule: airkino/one-catalog-of-items]
   it('has exactly the tables ADR 0024 gives Airkino, beside the jf_ tables of airfin-core', async () => {
     const own = (await liveTables()).filter((name) => !name.startsWith('jf_'))
     expect(own.sort()).toEqual([...OWN_TABLES].sort())

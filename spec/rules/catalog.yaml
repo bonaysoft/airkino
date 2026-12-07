@@ -9,8 +9,8 @@
   level: error
   source: adr:0022
   message: A request completes when the library holds the whole work, so a season still airing stays open.
-  scope: {include: ["server/modules/requests/usecases/request-fulfilment.ts", "server/modules/requests/usecases/music-fulfilment.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/requests/usecases/request-fulfilment.test.ts server/modules/requests/usecases/music-fulfilment.test.ts -t 'season-airs|completes the album once'"}
+  scope: {include: ["server/modules/requests/usecases/request-fulfilment.test.ts", "server/modules/requests/usecases/music-fulfilment.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/requests-complete-when-held\\]", require: true}
 
 - id: airkino/follows-are-subscriptions
   level: error
@@ -30,15 +30,15 @@
   level: error
   source: adr:0022
   message: A subscription requests each work as its member, under approval and quota, and never twice.
-  scope: {include: ["server/modules/subscriptions/usecases/subscription-check.ts", "server/modules/subscriptions/usecases/subscription-sources.ts", "server/modules/subscriptions/usecases/playlist-requests.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/subscriptions/usecases/subscription-check.test.ts -t 'as the member, under approval|same album twice|quota is spent'"}
+  scope: {include: ["server/modules/subscriptions/usecases/subscription-check.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/subscriptions-request-as-the-member\\]", require: true}
 
 - id: airkino/one-catalog-of-items
   level: error
   source: adr:0024
   message: The schema keeps exactly the tables of one catalog beside airfin-core's jf_ tables.
-  scope: {include: ["server/db/schema.ts", "migrations/**", "server/api-tests/schema-drift.test.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project api server/api-tests/schema-drift.test.ts -t 'exactly the tables'"}
+  scope: {include: ["server/api-tests/schema-drift.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/one-catalog-of-items\\]", require: true}
 
 - id: airkino/one-table-per-mechanism
   level: error

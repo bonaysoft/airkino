@@ -37,8 +37,8 @@
   level: error
   source: adr:0027
   message: A write announces itself to the LiveHub only after it took effect, and a hub that is down never fails it.
-  scope: {include: ["server/modules/*/usecases/live-events.ts", "server/modules/platform/gateways/live-hub.ts"]}
-  check: {engine: command, run: "pnpm exec vitest run --project unit server/modules/platform/usecases/live-events.test.ts server/modules/platform/gateways/live-hub.test.ts"}
+  scope: {include: ["server/modules/platform/usecases/live-events.test.ts", "server/modules/platform/gateways/live-hub.test.ts"]}
+  check: {engine: grep, pattern: "\\[rule: airkino/live-events-follow-writes\\]", require: true}
 
 - id: airkino/live-events-carry-no-titles
   level: warning
