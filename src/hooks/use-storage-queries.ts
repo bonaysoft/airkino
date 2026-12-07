@@ -1,5 +1,5 @@
 import type { StorageScanFileMatch } from '@shared/types/library'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getStorageUsage,
   listScanFileCandidates,
@@ -8,6 +8,7 @@ import {
   listStorages,
   listUnidentifiedFiles,
   matchScanFile,
+  nextPage,
   skipScanFile,
 } from '@/lib/api'
 import { isLiveConnected } from '@/lib/live'
@@ -45,9 +46,19 @@ export function useStorageUsage() {
 }
 
 export function useUnidentifiedFiles(storageId?: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.scanFiles.list(storageId),
-    queryFn: () => listUnidentifiedFiles({ storageId }),
+    queryFn: ({ pageParam }) => listUnidentifiedFiles({ storageId, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    refetchOnWindowFocus: true,
+  })
+}
+
+export function useUnidentifiedCounts() {
+  return useQuery({
+    queryKey: queryKeys.scanFiles.counts,
+    queryFn: async () => (await listUnidentifiedFiles({ page: 1, pageSize: 1 })).countsByStorage,
     refetchOnWindowFocus: true,
   })
 }

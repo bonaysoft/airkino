@@ -34,9 +34,11 @@ describe('Settings › Account › Interface language', () => {
   it('keeps the chosen interface language on the account, so another device opens in it too [spec: languages/interface-follows-account]', async () => {
     const [laptop, phone] = await memberOnTwoDevices()
     expect(await sessionLanguage(phone)).toBeNull()
-    expect(await (await request('/api/me/interface-language', { cookie: laptop })).json()).toEqual({ language: null })
+    expect(await (await request('/api/account/interface-language', { cookie: laptop })).json()).toEqual({
+      language: null,
+    })
 
-    const chosen = await request('/api/me/interface-language', {
+    const chosen = await request('/api/account/interface-language', {
       method: 'PUT',
       cookie: laptop,
       body: JSON.stringify({ language: 'zh-CN' }),
@@ -44,11 +46,11 @@ describe('Settings › Account › Interface language', () => {
     expect(chosen.status).toBe(200)
     expect(await chosen.json()).toEqual({ language: 'zh-CN' })
     expect(await sessionLanguage(phone)).toBe('zh-CN')
-    expect(await (await request('/api/me/interface-language', { cookie: phone })).json()).toEqual({
+    expect(await (await request('/api/account/interface-language', { cookie: phone })).json()).toEqual({
       language: 'zh-CN',
     })
 
-    const unsupported = await request('/api/me/interface-language', {
+    const unsupported = await request('/api/account/interface-language', {
       method: 'PUT',
       cookie: laptop,
       body: JSON.stringify({ language: 'fr-FR' }),
@@ -62,7 +64,7 @@ describe('Settings › Account › Interface language', () => {
     })
     expect(await sessionLanguage(phone)).toBe('zh-CN')
 
-    await request('/api/me/interface-language', {
+    await request('/api/account/interface-language', {
       method: 'PUT',
       cookie: phone,
       body: JSON.stringify({ language: null }),
@@ -71,7 +73,7 @@ describe('Settings › Account › Interface language', () => {
   })
 
   it('needs a signed-in member', async () => {
-    const response = await request('/api/me/interface-language', {
+    const response = await request('/api/account/interface-language', {
       method: 'PUT',
       body: JSON.stringify({ language: 'en-US' }),
     })

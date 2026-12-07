@@ -9,6 +9,7 @@ import {
   createPlaylist,
   deletePlaylist,
   getPlaylist,
+  getPlaylistEntry,
   listPlaylists,
   movePlaylistEntry,
   removePlaylistEntry,
@@ -69,7 +70,7 @@ function depsWith(
   titles: Record<string, string[]> = {},
 ) {
   const repo = {
-    listVisible: vi.fn(async () => stored),
+    listVisible: vi.fn(async () => ({ items: stored, total: stored.length })),
     get: vi.fn(async (id: string) => stored.find((playlist) => playlist.id === id) ?? null),
     create: vi.fn(async (input: { ownerUserId: string; name: string; itemIds: string[] }) => {
       const created = { ...OWN, id: 'pl-new', name: input.name, ownerUserId: input.ownerUserId, entries: [] }
@@ -89,9 +90,19 @@ describe('playlists', () => {
   it('lists playlists with their video and music counts and the first four covers', async () => {
     const { deps, repo } = depsWith([{ ...OWN, entries: ENTRIES }])
 
-    const { items } = await listPlaylists(deps, 'user-1')
+    const { items, total } = await listPlaylists(
+      deps,
+      'user-1',
+      { kind: 'all', orderBy: 'updatedAt desc' },
+      { limit: 20, offset: 0 },
+    )
 
-    expect(repo.listVisible).toHaveBeenCalledWith('user-1')
+    expect(repo.listVisible).toHaveBeenCalledWith(
+      'user-1',
+      { kind: 'all', orderBy: 'updatedAt desc' },
+      { limit: 20, offset: 0 },
+    )
+    expect(total).toBe(1)
     expect(items).toEqual([
       {
         id: 'pl-1',
@@ -172,6 +183,8 @@ describe('playlists', () => {
       { kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 2 },
     ])
     expect(repo.append).toHaveBeenCalledWith('pl-1', ['ep2'])
+    await expect(getPlaylistEntry(deps, 'user-1', 'pl-1', 'e2')).resolves.toMatchObject({ entryId: 'e2' })
+    await expect(getPlaylistEntry(deps, 'user-1', 'pl-1', 'missing')).rejects.toBeInstanceOf(ResourceNotFoundError)
 
     await removePlaylistEntry(deps, 'user-1', 'pl-1', 'e2')
     expect(repo.removeEntry).toHaveBeenCalledWith('pl-1', 'e2')

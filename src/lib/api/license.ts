@@ -1,5 +1,5 @@
 import type { EditionSummary } from '@shared/editions'
-import type { InstanceClaim, InstanceLicense } from '@shared/types/platform'
+import type { InstanceClaim, InstanceLicense, LicenseSync } from '@shared/types/platform'
 import { apiRequest } from './client'
 
 export async function getLicense() {
@@ -7,7 +7,8 @@ export async function getLicense() {
 }
 
 export async function syncLicense() {
-  return apiRequest<InstanceLicense>('/api/license/syncs', 'Failed to sync the license.', { method: 'POST' })
+  const sync = await apiRequest<LicenseSync>('/api/license/syncs', 'Failed to sync the license.', { method: 'POST' })
+  return sync.license
 }
 
 export async function getEdition() {

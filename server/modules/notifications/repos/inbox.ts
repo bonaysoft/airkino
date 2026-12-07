@@ -68,14 +68,23 @@ export function createInboxRepo(db: Db): InboxRepo {
         .where(eq(inboxMessages.id, id))
     },
 
-    async list(userId, before, limit) {
+    async list(userId, window) {
       const rows = await db
         .select()
         .from(inboxMessages)
-        .where(and(eq(inboxMessages.userId, userId), live, before ? lt(inboxMessages.id, before) : undefined))
+        .where(and(eq(inboxMessages.userId, userId), live))
         .orderBy(desc(inboxMessages.id))
-        .limit(limit)
+        .limit(window.limit)
+        .offset(window.offset)
       return rows.map(toRecord)
+    },
+
+    async count(userId) {
+      const [row] = await db
+        .select({ value: count() })
+        .from(inboxMessages)
+        .where(and(eq(inboxMessages.userId, userId), live))
+      return row?.value ?? 0
     },
 
     async countUnread(userId) {

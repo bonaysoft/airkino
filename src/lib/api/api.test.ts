@@ -183,15 +183,20 @@ describe('resource api client', () => {
     )
   })
 
-  it('sends a follow with one JSON content type, which the server reads [spec: follows/choice]', async () => {
+  it('sends a follow as JSON and a change to it as a merge patch, which the server reads [spec: follows/choice]', async () => {
     const fetch = stubJsonFetch({})
     await followSubject('musicbrainz:artist:a1', { mode: 'auto', scope: 'all' })
     await changeSubscription('musicbrainz:artist:a1', { mode: 'notify' })
 
-    for (const [path, init] of fetch.mock.calls as Array<[string, RequestInit]>) {
-      expect(path).toBe('/api/subscriptions/musicbrainz%3Aartist%3Aa1')
-      expect(new Headers(init.headers).get('content-type')).toBe('application/json')
-    }
+    const calls = fetch.mock.calls as Array<[string, RequestInit]>
+    expect(calls.map(([path]) => path)).toEqual([
+      '/api/subscriptions/musicbrainz%3Aartist%3Aa1',
+      '/api/subscriptions/musicbrainz%3Aartist%3Aa1',
+    ])
+    expect(calls.map(([, init]) => new Headers(init.headers).get('content-type'))).toEqual([
+      'application/json',
+      'application/merge-patch+json',
+    ])
     expect(fetch.mock.calls.map(([, init]) => [(init as RequestInit).method, (init as RequestInit).body])).toEqual([
       ['PUT', JSON.stringify({ mode: 'auto', scope: 'all' })],
       ['PATCH', JSON.stringify({ mode: 'notify' })],

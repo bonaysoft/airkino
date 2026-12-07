@@ -37,7 +37,11 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
   const repo: UnidentifiedFilesRepo = {
     record: vi.fn(async () => true),
     get: async (id) => rows.get(id) ?? null,
-    list: vi.fn(async ({ status }) => [...rows.values()].filter((file) => file.status === status)),
+    list: vi.fn(async ({ status, limit, offset }) => {
+      const kept = [...rows.values()].filter((file) => file.status === status)
+      return { items: kept.slice(offset, offset + limit), total: kept.length }
+    }),
+    countByStorage: vi.fn(async () => ({})),
     resolve: vi.fn(async (id, patch) => {
       const row = rows.get(id)
       if (row?.status !== 'unidentified') return false
@@ -102,7 +106,9 @@ describe('scan matches', () => {
         result(2, 'Zone of Interest', '2023'),
       ],
     )
-    expect((await listUnidentifiedFiles(deps, {})).map((file) => file.id)).toEqual(['file-1'])
+    const listed = await listUnidentifiedFiles(deps, { page: { page: 1, pageSize: 20 } })
+    expect(listed.items.map((file) => file.id)).toEqual(['file-1'])
+    expect(listed.total).toBe(1)
 
     const candidates = await scanFileCandidates(deps, 'file-1')
     expect(provider.search).toHaveBeenCalledWith(expect.anything(), 'Zone of Interest')

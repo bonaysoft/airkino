@@ -1,19 +1,56 @@
-import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types/library'
+import {
+  type LibraryAlbumDetails,
+  type LibraryAlbumsPage,
+  type LibraryArtist,
+  type LibraryTrack,
+  MUSIC_LIBRARY_ALBUM_ORDER_BY,
+  type MusicLibraryAlbumSort,
+  type Paged,
+} from '@shared/types/library'
 import type { MusicArtistDetails } from '@shared/types/metadata'
-import { ApiError, apiRequest } from './client'
+import { ApiError, apiRequest, query } from './client'
 
-export async function listLibraryAlbums(): Promise<LibraryAlbum[]> {
-  return (await apiRequest<{ items: LibraryAlbum[] }>('/api/music-library/albums', 'Failed to load the music library.'))
-    .items
+export const MUSIC_LIBRARY_PAGE_SIZE = 100
+export const RECORDING_KEYS_PER_PAGE = 100
+
+export function listLibraryAlbums(input: {
+  page: number
+  pageSize?: number
+  genre?: string
+  sort?: MusicLibraryAlbumSort
+}): Promise<LibraryAlbumsPage> {
+  return apiRequest<LibraryAlbumsPage>(
+    `/api/music-library/albums${query({
+      page: input.page,
+      pageSize: input.pageSize ?? 50,
+      genre: input.genre,
+      orderBy: input.sort ? MUSIC_LIBRARY_ALBUM_ORDER_BY[input.sort] : undefined,
+    })}`,
+    'Failed to load the music library.',
+  )
 }
 
-export async function listLibraryArtists(): Promise<LibraryArtist[]> {
-  return (await apiRequest<{ items: LibraryArtist[] }>('/api/music-library/artists', 'Failed to load the artists.'))
-    .items
+export function listLibraryArtists(page: number): Promise<Paged<LibraryArtist>> {
+  return apiRequest<Paged<LibraryArtist>>(
+    `/api/music-library/artists${query({ page, pageSize: 50 })}`,
+    'Failed to load the artists.',
+  )
 }
 
-export async function listLibraryTracks(): Promise<LibraryTrack[]> {
-  return (await apiRequest<{ items: LibraryTrack[] }>('/api/music-library/tracks', 'Failed to load the songs.')).items
+export function listLibraryTracks(input: {
+  page: number
+  genre?: string
+  recordingKeys?: string[]
+}): Promise<Paged<LibraryTrack>> {
+  return apiRequest<Paged<LibraryTrack>>(
+    `/api/music-library/tracks${query({
+      page: input.page,
+      pageSize: MUSIC_LIBRARY_PAGE_SIZE,
+      genre: input.genre,
+      recordingKeys: input.recordingKeys?.join(','),
+    })}`,
+    'Failed to load the songs.',
+  )
 }
 
 export async function getLibraryAlbum(albumKey: string): Promise<LibraryAlbumDetails | null> {
@@ -40,7 +77,7 @@ export function getMusicPageState(mediaKey: string, requestedKey?: string, artis
   if (requestedKey && requestedKey !== mediaKey) query.set('requestedKey', requestedKey)
   if (artistKey) query.set('artistKey', artistKey)
   return apiRequest<import('@shared/types/views').MusicPageState>(
-    `/api/music-library/page-state/${encodeURIComponent(mediaKey)}?${query}`,
+    `/api/music-library/page-states/${encodeURIComponent(mediaKey)}?${query}`,
     'Failed to load music library state.',
   )
 }

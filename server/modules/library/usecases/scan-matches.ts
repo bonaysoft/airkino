@@ -1,17 +1,20 @@
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { type PageQuery, pageWindow } from '@server/kernel/http'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types/library'
 import { rankScanCandidates } from '../domain/scan-match'
 import type { StorageScanFileRecord } from '../ports'
 import { fileStoredObject, type StorageScanDeps } from './files'
 
-export const UNIDENTIFIED_FILES_LIMIT = 200
-
-export function listUnidentifiedFiles(
+export async function listUnidentifiedFiles(
   deps: StorageScanDeps,
-  input: { storageId?: string },
-): Promise<StorageScanFileRecord[]> {
-  return deps.unidentifiedFilesRepo.list({ status: 'unidentified', ...input, limit: UNIDENTIFIED_FILES_LIMIT })
+  input: { storageId?: string; page: PageQuery },
+): Promise<{ items: StorageScanFileRecord[]; total: number; countsByStorage: Record<string, number> }> {
+  const [page, countsByStorage] = await Promise.all([
+    deps.unidentifiedFilesRepo.list({ status: 'unidentified', storageId: input.storageId, ...pageWindow(input.page) }),
+    deps.unidentifiedFilesRepo.countByStorage('unidentified'),
+  ])
+  return { ...page, countsByStorage }
 }
 
 export async function scanFileCandidates(deps: StorageScanDeps, id: string): Promise<StorageScanFileCandidate[]> {

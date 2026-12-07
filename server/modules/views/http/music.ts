@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { pageRepresentation, problem, setPageLinks } from '@server/kernel/http'
+import { boundedCollection, pageRepresentation, problem, setPageLinks } from '@server/kernel/http'
 import {
   getMusicArtistPage,
   MusicProviderError,
@@ -69,7 +69,8 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/artists', zValidator('query', nameQuery), async (c) => {
     try {
       const deps = c.get('deps')
-      return c.json(await musicSearch(deps).artists(c.req.valid('query').q))
+      const { items, ...rest } = await musicSearch(deps).artists(c.req.valid('query').q)
+      return c.json(boundedCollection(items, rest))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -78,7 +79,8 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/songs', zValidator('query', nameQuery), async (c) => {
     try {
       const deps = c.get('deps')
-      return c.json(await musicSearch(deps).songs(c.req.valid('query').q))
+      const { items, ...rest } = await musicSearch(deps).songs(c.req.valid('query').q)
+      return c.json(boundedCollection(items, rest))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -169,7 +171,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
     try {
       const key = c.req.valid('param').mediaKey
       const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), key)
-      return c.json({ items: item.media.map((disc) => discRepresentation(c, key, disc)) })
+      return c.json(boundedCollection(item.media.map((disc) => discRepresentation(c, key, disc))))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }
@@ -192,7 +194,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
       const item = await c.get('deps').musicProvider.details(await resolveMusicTargets(c.get('deps')), mediaKey)
       const disc = item.media.find((value) => value.position === discNumber)
       if (!disc) return problem(c, 404, 'not-found', 'Disc not found')
-      return c.json({ items: disc.tracks.map((track) => trackRepresentation(c, mediaKey, discNumber, track)) })
+      return c.json(boundedCollection(disc.tracks.map((track) => trackRepresentation(c, mediaKey, discNumber, track))))
     } catch (error) {
       return musicProviderErrorResponse(c, error)
     }

@@ -1,6 +1,7 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import type { BookPlace, CardDetails, CatalogEntry, MarkedWorkType, SongRecord } from '@server/modules/library'
 import type { SourceTarget } from '@server/modules/metadata'
-import type { BookAnnotationColor, PlaylistTitle } from '@shared/types/shelf'
+import type { BookAnnotationColor, PlaylistKind, PlaylistOrder, PlaylistTitle } from '@shared/types/shelf'
 
 export interface CollectionsRebuild {
   reconcile(source: SourceTarget | null, options: { onlyWhenChanged: boolean }): Promise<boolean>
@@ -20,7 +21,7 @@ export interface BookAnnotationRecord {
 }
 
 export interface BookAnnotationsRepo {
-  list(userId: string, fileId: string): Promise<BookAnnotationRecord[]>
+  list(userId: string, fileId: string, window: PageWindow): Promise<PageOf<BookAnnotationRecord>>
   get(userId: string, id: string): Promise<BookAnnotationRecord | null>
   create(record: BookAnnotationRecord): Promise<void>
   update(record: BookAnnotationRecord): Promise<void>
@@ -38,7 +39,8 @@ export interface CollectionRecord {
 }
 
 export interface CollectionsRepo {
-  list(): Promise<Array<CollectionRecord & { itemCount: number; firstEntries: CatalogEntry[] }>>
+  list(): Promise<Array<CollectionRecord & { itemCount: number }>>
+  firstEntries(listIds: readonly string[], limit: number): Promise<Map<string, CatalogEntry[]>>
   get(id: string): Promise<(CollectionRecord & { entries: CatalogEntry[] }) | null>
   findByTmdbCollection(tmdbCollectionId: number): Promise<CollectionRecord | null>
 }
@@ -56,8 +58,17 @@ export interface PlaylistEntryRecord {
   item: CatalogEntry
 }
 
+export interface PlaylistFilter {
+  kind: PlaylistKind
+  orderBy: PlaylistOrder
+}
+
 export interface PlaylistsRepo {
-  listVisible(userId: string): Promise<Array<PlaylistRecord & { entries: PlaylistEntryRecord[] }>>
+  listVisible(
+    userId: string,
+    filter: PlaylistFilter,
+    window: PageWindow,
+  ): Promise<{ items: Array<PlaylistRecord & { entries: PlaylistEntryRecord[] }>; total: number }>
   get(id: string): Promise<(PlaylistRecord & { entries: PlaylistEntryRecord[] }) | null>
   create(input: { ownerUserId: string; name: string; itemIds: string[] }): Promise<PlaylistRecord>
   delete(id: string): Promise<void>

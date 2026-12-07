@@ -52,11 +52,11 @@ export async function listFileSubtitles(fileId: string): Promise<ExternalSubtitl
 }
 
 export function getPlayerPreferences(): Promise<PlayerPreferences> {
-  return apiRequest<PlayerPreferences>('/api/me/player-preferences', 'Failed to load your player.')
+  return apiRequest<PlayerPreferences>('/api/account/player-preferences', 'Failed to load your player.')
 }
 
 export function setPlayerPreferences(preferences: PlayerPreferences): Promise<PlayerPreferences> {
-  return apiRequest<PlayerPreferences>('/api/me/player-preferences', 'Failed to save your player.', {
+  return apiRequest<PlayerPreferences>('/api/account/player-preferences', 'Failed to save your player.', {
     method: 'PUT',
     body: JSON.stringify(preferences),
   })

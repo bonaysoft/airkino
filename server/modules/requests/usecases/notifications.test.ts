@@ -182,9 +182,19 @@ function setup(options: Setup = {}) {
   const sent: Array<{ kind: string; channelId: string; title: string; text: string; event: string }> = []
   const enqueued: Array<{ id: string; delay: number | undefined }> = []
   const requests = new Map((options.requests ?? [request()]).map((item) => [item.id, item]))
+  const jobs = new Map<string, unknown>()
   const deps = {
     notificationsRepo: repo,
     secretSealer: sealer,
+    jobsRepo: {
+      async insert(job: { id: string }) {
+        jobs.set(job.id, job)
+        return true
+      },
+      async get(id: string) {
+        return jobs.get(id) ?? null
+      },
+    },
     notifier: {
       async send(
         channel: { kind: string; config: unknown },
@@ -292,7 +302,7 @@ describe('Admin › Notifications', () => {
       config: { topic: 'p' },
       language: 'en',
     })
-    expect(await testNotificationChannel(bare, plain.id)).toEqual({ ok: true, error: null })
+    expect(await testNotificationChannel(bare, plain.id)).toMatchObject({ ok: true, error: null })
   })
 
   it('adds a channel with the administrator events on and keeps the matrix', async () => {
@@ -376,12 +386,12 @@ describe('Admin › Notifications', () => {
       config: { botToken: '1:abc', chatId: '-100' },
       language: 'zh',
     })
-    expect(await testNotificationChannel(deps, channel.id)).toEqual({ ok: true, error: null })
+    expect(await testNotificationChannel(deps, channel.id)).toMatchObject({ ok: true, error: null })
     expect(sent[0]).toMatchObject({ kind: 'telegram', event: 'test', title: 'Airkino 测试通知' })
     expect((await listNotificationChannels(deps))[0]?.lastSentAt).not.toBeNull()
 
     fail = true
-    expect(await testNotificationChannel(deps, channel.id)).toEqual({
+    expect(await testNotificationChannel(deps, channel.id)).toMatchObject({
       ok: false,
       error: 'Telegram answered HTTP 401: Unauthorized',
     })
@@ -437,7 +447,7 @@ describe('Settings › Notifications', () => {
     })
     expect(sameKind.channel?.config).toEqual({ topic: 'alice' })
     expect(sameKind.events).toEqual(['request-completed', 'new-episode'])
-    expect(await testMemberNotifications(deps, 'alice')).toEqual({ ok: true, error: null })
+    expect(await testMemberNotifications(deps, 'alice')).toMatchObject({ ok: true, error: null })
     expect(sent.at(-1)?.event).toBe('test')
 
     const other = await setMemberNotifications(deps, 'alice', {

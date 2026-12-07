@@ -3,6 +3,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { pageOf } from '@/test/pages'
 import { renderApp } from '@/test/render-app'
 
 function summary(overrides: Partial<PlaylistSummary> & Pick<PlaylistSummary, 'id' | 'name'>): PlaylistSummary {
@@ -40,21 +42,32 @@ afterEach(() => sessionStorage.clear())
 describe('Mine → Playlists', () => {
   it('lists playlists, filters them by kind and makes a new one [spec: playlists/list-and-create]', async () => {
     const created: unknown[] = []
+    const asked: string[] = []
+    const stored = [
+      summary({
+        id: 'pl-2',
+        name: 'Commute',
+        videoCount: 1,
+        audioCount: 24,
+        updatedAt: '2026-12-02T00:00:00.000Z',
+      }),
+      summary({
+        id: 'pl-1',
+        name: 'Weekend',
+        videoCount: 6,
+        covers: ['https://img/a.jpg', 'https://img/b.jpg'],
+      }),
+    ]
     server.use(
-      http.get('/api/playlists', () =>
-        HttpResponse.json({
-          items: [
-            summary({ id: 'pl-1', name: 'Weekend', videoCount: 6, covers: ['https://img/a.jpg', 'https://img/b.jpg'] }),
-            summary({
-              id: 'pl-2',
-              name: 'Commute',
-              videoCount: 1,
-              audioCount: 24,
-              updatedAt: '2026-12-02T00:00:00.000Z',
-            }),
-          ],
-        }),
-      ),
+      http.get('/api/playlists', ({ request }) => {
+        const query = new URL(request.url).searchParams
+        const kind = query.get('kind')
+        asked.push(`${kind} ${query.get('orderBy')} ${query.get('page')}`)
+        const items = stored.filter((playlist) =>
+          kind === 'music' ? playlist.audioCount > 0 : kind === 'video' ? playlist.audioCount === 0 : true,
+        )
+        return HttpResponse.json(pageOf(items))
+      }),
       http.post('/api/playlists', async ({ request }) => {
         created.push(await request.json())
         return HttpResponse.json(
@@ -82,7 +95,7 @@ describe('Mine → Playlists', () => {
         .map((card) => card.textContent),
     ).toEqual(['Commute24 songs · 1 films', 'Weekend6 films'])
     expect(screen.getByRole('button', { name: 'All 2' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Music 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Music' }))
     await waitFor(() =>
       expect(
         within(grid)
@@ -90,7 +103,8 @@ describe('Mine → Playlists', () => {
           .map((card) => card.textContent),
       ).toEqual(['Commute24 songs · 1 films']),
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Films & Series 1' }))
+    expect(await screen.findByRole('button', { name: 'Music 1' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Films & Series' }))
     await waitFor(() =>
       expect(
         within(grid)
@@ -99,6 +113,7 @@ describe('Mine → Playlists', () => {
       ).toEqual(['Weekend6 films']),
     )
 
+    expect(asked).toEqual(['all updatedAt desc 1', 'music updatedAt desc 1', 'video updatedAt desc 1'])
     expect(within(grid).queryByRole('button', { name: 'New playlist' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'New playlist' }))
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Kids' } })
@@ -110,8 +125,8 @@ describe('Mine → Playlists', () => {
 
   it('shows the empty message and keeps New playlist in the toolbar when there are no playlists', async () => {
     server.use(
-      http.get('/api/playlists', () => HttpResponse.json({ items: [] })),
-      http.get('/api/library/music/collections', () => HttpResponse.json({ items: [] })),
+      http.get('/api/playlists', () => HttpResponse.json(pageOf([]))),
+      http.get('/api/library/music/collections', () => HttpResponse.json(paged({ items: [] }))),
     )
     renderApp('/playlists', { role: 'user' })
     expect(await screen.findByText(/No playlists yet/)).toBeInTheDocument()
@@ -144,7 +159,7 @@ describe('a playlist', () => {
     HTMLElement.prototype.setPointerCapture = vi.fn()
     server.use(
       http.get('/api/playlists/pl-1', () => HttpResponse.json(playlist)),
-      http.get('/api/playlists', () => HttpResponse.json({ items: [playlist] })),
+      http.get('/api/playlists', () => HttpResponse.json(pageOf([playlist]))),
       http.patch('/api/playlists/pl-1/entries/:entryId', async ({ request, params }) => {
         const body = (await request.json()) as { position: number }
         writes.push({ method: 'PATCH', path: String(params.entryId), body })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canResume, effectivePlayer, externalPlayerUrl, formatClock, isAppleMobile, timeLeft } from './players'
 
-const ADDRESS = 'https://airkino.test/api/play/t-1/Dune Part Two.mkv?x=1&y=2'
+const ADDRESS = 'https://airkino.test/api/play-addresses/t-1/Dune Part Two.mkv?x=1&y=2'
 
 describe('external players', () => {
   it('opens each external player through its documented URL scheme [spec: playback/external-players]', () => {

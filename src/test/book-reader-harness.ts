@@ -1,6 +1,7 @@
 import { HttpResponse, http } from 'msw'
 import { commands } from 'vitest/browser'
 import { worker } from './msw-browser'
+import { pageOf } from './pages'
 import { renderRoutes } from './render-routes'
 
 export const BOOK_KEY = 'openlibrary:work:OL0000001W'
@@ -41,9 +42,9 @@ export function holdBook(file: HeldFile) {
       HttpResponse.arrayBuffer(file.body.slice().buffer, { headers: { 'Content-Type': file.contentType } }),
     ),
     http.get(`${base}/files/${file.id}/annotations`, () =>
-      HttpResponse.json({
-        items: highlights.map((item) => ({ ...item, fileId: file.id, createdAt: STAMP, updatedAt: STAMP })),
-      }),
+      HttpResponse.json(
+        pageOf(highlights.map((item) => ({ ...item, fileId: file.id, createdAt: STAMP, updatedAt: STAMP }))),
+      ),
     ),
     http.post(`${base}/files/${file.id}/annotations`, async ({ request }) => {
       const created = {

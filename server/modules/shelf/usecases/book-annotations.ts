@@ -1,12 +1,19 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { BookAnnotation, BookAnnotationInput, BookAnnotationPatch } from '@shared/types/shelf'
 import type { BookAnnotationRecord } from '../ports'
 import type { ShelfDeps } from './deps'
 
-export async function listBookAnnotations(deps: ShelfDeps, userId: string, fileId: string): Promise<BookAnnotation[]> {
+export async function listBookAnnotations(
+  deps: ShelfDeps,
+  userId: string,
+  fileId: string,
+  window: PageWindow,
+): Promise<PageOf<BookAnnotation>> {
   await ebookFile(deps, fileId)
-  return (await deps.bookAnnotationsRepo.list(userId, fileId)).map(toAnnotation)
+  const page = await deps.bookAnnotationsRepo.list(userId, fileId, window)
+  return { items: page.items.map(toAnnotation), total: page.total }
 }
 
 export async function createBookAnnotation(
@@ -31,6 +38,16 @@ export async function createBookAnnotation(
   }
   await deps.bookAnnotationsRepo.create(record)
   return toAnnotation(record)
+}
+
+export async function getBookAnnotation(
+  deps: ShelfDeps,
+  userId: string,
+  fileId: string,
+  id: string,
+): Promise<BookAnnotation | null> {
+  const record = await deps.bookAnnotationsRepo.get(userId, id)
+  return record && record.fileId === fileId ? toAnnotation(record) : null
 }
 
 export async function updateBookAnnotation(

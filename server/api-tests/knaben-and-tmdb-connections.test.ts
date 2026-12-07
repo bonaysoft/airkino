@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { bookWork } from '@server/test-support/composed-books'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onePage } from './pagination'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
@@ -39,16 +40,18 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
 
     const listed = await request('/api/indexers', { cookie })
     expect(listed.status).toBe(200)
-    expect(await listed.json()).toEqual({ items: [] })
+    expect(await listed.json()).toEqual({ items: [], pagination: onePage(0) })
 
     const untouched = vi.fn(async () => Response.json({ hits: [] }))
     vi.stubGlobal('fetch', untouched)
     const notConfigured = await request('/api/torrents?q=Dune+Part+Two', { cookie })
     expect(notConfigured.status).toBe(503)
-    expect(await notConfigured.json()).toMatchObject({ code: 'INDEXER_NOT_CONFIGURED' })
+    expect(await notConfigured.json()).toMatchObject({
+      type: expect.stringMatching(/\/problems\/indexer-not-configured$/),
+    })
     expect(untouched).not.toHaveBeenCalled()
 
-    expect(await (await request('/api/indexers', { cookie })).json()).toEqual({ items: [] })
+    expect(await (await request('/api/indexers', { cookie })).json()).toEqual({ items: [], pagination: onePage(0) })
 
     const created = await request('/api/indexers', {
       method: 'POST',
@@ -58,6 +61,10 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(created.status).toBe(201)
     const knaben = (await created.json()) as { id: string }
     expect(knaben).toMatchObject({ kind: 'knaben', enabled: true, endpoint: directEndpoint, builtIn: false })
+    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/indexers/${knaben.id}`)
+    const readIndexer = await request(`/api/indexers/${knaben.id}`, { cookie })
+    expect(readIndexer.status).toBe(200)
+    expect(await readIndexer.json()).toMatchObject(knaben)
 
     const knabenFetch = vi.fn(async (input: string | URL) => {
       expect(input.toString()).toBe(directEndpoint)
@@ -232,7 +239,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
 
     const initialConfig = await request('/api/config', { cookie })
     expect(initialConfig.status).toBe(200)
-    expect(initialConfig.headers.get('cache-control')).toBe('private, no-store')
+    expect(initialConfig.headers.get('cache-control')).toBe('private, no-store, no-transform')
     expect(await initialConfig.json()).toEqual({
       tmdb: {
         connection: 'proxy',
@@ -401,6 +408,11 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       body: JSON.stringify({ kind: 'tmdb', connection: 'proxy', credentials: {}, options: {}, enabled: true }),
     })
     expect(created.status).toBe(201)
+    const source = (await created.json()) as { id: string }
+    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/media-sources/${source.id}`)
+    const readSource = await request(`/api/media-sources/${source.id}`, { cookie, env: cloudEnv })
+    expect(readSource.status).toBe(200)
+    expect(await readSource.json()).toMatchObject({ id: source.id, kind: 'tmdb' })
 
     const search = await request('/api/catalog/movies?q=Matrix', { cookie, env: cloudEnv })
     expect(search.status).toBe(200)

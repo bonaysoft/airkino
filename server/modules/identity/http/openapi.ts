@@ -2,7 +2,6 @@ import {
   dateTime,
   errors,
   headers,
-  items,
   nullableDateTime,
   parameters,
   pathParameter,
@@ -12,7 +11,7 @@ import {
 
 export function identityOpenApiPaths() {
   return {
-    account: { '/me/interface-language': interfaceLanguagePath() },
+    account: { '/account/interface-language': interfaceLanguagePath() },
     appPasswords: {
       '/app-passwords': appPasswordCollectionPath(),
       '/app-passwords/{appPasswordId}': appPasswordItemPath(),
@@ -77,7 +76,14 @@ function appPasswordSchemas() {
       required: ['name'],
       properties: { name: { type: 'string', minLength: 1, maxLength: 100 } },
     },
-    AppPasswordCollection: items('#/components/schemas/AppPassword'),
+    AppPasswordCollection: {
+      type: 'object',
+      required: ['items', 'pagination'],
+      properties: {
+        items: { type: 'array', items: { $ref: '#/components/schemas/AppPassword' } },
+        pagination: { $ref: '#/components/schemas/Pagination' },
+      },
+    },
   }
 }
 
@@ -92,7 +98,7 @@ function interfaceLanguagePath() {
       responses: { '200': success('#/components/schemas/InterfaceLanguagePreference'), ...errors },
     },
     put: {
-      operationId: 'setInterfaceLanguage',
+      operationId: 'replaceInterfaceLanguage',
       summary: 'Choose the interface language for your account, on every device',
       tags: ['configuration'],
       security: sessionSecurity,
@@ -113,7 +119,11 @@ function appPasswordCollectionPath() {
       summary: 'List your app passwords for Jellyfin clients',
       tags: ['app-passwords'],
       security: sessionSecurity,
-      parameters,
+      parameters: [
+        ...parameters,
+        { $ref: '#/components/parameters/Page' },
+        { $ref: '#/components/parameters/PageSizeLarge' },
+      ],
       responses: { '200': success('#/components/schemas/AppPasswordCollection'), ...errors },
     },
     post: {
@@ -136,6 +146,14 @@ function appPasswordCollectionPath() {
 
 function appPasswordItemPath() {
   return {
+    get: {
+      operationId: 'getAppPassword',
+      summary: 'Read one of your app passwords, without its secret',
+      tags: ['app-passwords'],
+      security: sessionSecurity,
+      parameters: [...parameters, pathParameter('appPasswordId', { type: 'string', format: 'uuid' })],
+      responses: { '200': success('#/components/schemas/AppPassword'), ...errors },
+    },
     delete: {
       operationId: 'deleteAppPassword',
       summary: 'Revoke an app password and sign out the clients that used it',

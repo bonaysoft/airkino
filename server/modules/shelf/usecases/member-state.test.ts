@@ -98,7 +98,8 @@ describe('library pages', () => {
       firstPublishYear: 1988,
     }
 
-    const states = await listLibraryStates(deps, 'member')
+    const { items: states, total } = await listLibraryStates(deps, 'member', { page: 1, pageSize: 200 })
+    expect(total).toBe(1)
     expect(states).toMatchObject([{ kind: 'book', mediaKey: BOOK, readingCard: card }])
     const state = { ...states[0], tmdbId: null }
     await expect(savedReadingCard(deps, state)).resolves.toEqual(card)

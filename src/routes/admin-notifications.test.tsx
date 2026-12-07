@@ -8,6 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
+import { pageOf } from '@/test/pages'
 import { renderApp } from '@/test/render-app'
 
 const telegram: NotificationChannel = {
@@ -71,7 +72,10 @@ function useNotificationsApi() {
     }),
     http.post('/api/notifications/channels/:id/tests', ({ params }) => {
       calls.push({ test: params.id })
-      return HttpResponse.json({ ok: true, error: null })
+      return HttpResponse.json(
+        { id: crypto.randomUUID(), ok: true, error: null, sentAt: new Date().toISOString() },
+        { status: 201 },
+      )
     }),
     http.get('/api/notifications/channels/:id/webhook-secret', ({ params }) => {
       calls.push({ revealed: params.id })
@@ -183,11 +187,11 @@ describe('Settings › Notifications', () => {
     server.use(
       http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
       http.get('/api/stremio-addon', () => HttpResponse.json({ url: null, manifestUrl: null })),
-      http.get('/api/app-passwords', () => HttpResponse.json({ items: [] })),
+      http.get('/api/app-passwords', () => HttpResponse.json(pageOf([]))),
       http.get('/auth/passkey/list-user-passkeys', () => HttpResponse.json([])),
       http.get('/auth/list-sessions', () => HttpResponse.json([])),
-      http.get('/api/me/notification-channel', () => HttpResponse.json(mine)),
-      http.put('/api/me/notification-channel', async ({ request }) => {
+      http.get('/api/account/notification-channel', () => HttpResponse.json(mine)),
+      http.put('/api/account/notification-channel', async ({ request }) => {
         const body = (await request.json()) as {
           kind: NotificationChannel['kind']
           config: NotificationChannel['config']
@@ -208,8 +212,13 @@ describe('Settings › Notifications', () => {
         }
         return HttpResponse.json(mine)
       }),
-      http.post('/api/me/notification-channel/tests', () => HttpResponse.json({ ok: true, error: null })),
-      http.delete('/api/me/notification-channel', () => {
+      http.post('/api/account/notification-channel/tests', () =>
+        HttpResponse.json(
+          { id: crypto.randomUUID(), ok: true, error: null, sentAt: new Date().toISOString() },
+          { status: 201 },
+        ),
+      ),
+      http.delete('/api/account/notification-channel', () => {
         mine = { ...mine, channel: null }
         return new HttpResponse(null, { status: 204 })
       }),

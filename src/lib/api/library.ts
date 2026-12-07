@@ -1,10 +1,12 @@
-import type {
-  LibraryResourceInput,
-  LibraryResourceStateInput,
-  LibraryTitleKind,
-  LibraryTitleSort,
-  LibraryTitles,
-  RecentLibraryTitles,
+import {
+  LIBRARY_TITLE_ORDER_BY,
+  type LibraryResourceInput,
+  type LibraryResourceStateInput,
+  type LibraryTitleKind,
+  type LibraryTitleSort,
+  type LibraryTitlesPage,
+  type Paged,
+  type RecentLibraryTitles,
 } from '@shared/types/library'
 import type { CalendarEntry, CalendarRange } from '@shared/types/metadata'
 import type {
@@ -51,8 +53,13 @@ export async function listCalendarEntries(input: CalendarRange & { language: str
   return response.items
 }
 
-export async function listLibraryStates() {
-  return apiRequest<{ items: LibraryStateItem[] }>('/api/library/states', 'Failed to load library states.')
+export const LIBRARY_STATES_PAGE_SIZE = 500
+
+export function listLibraryStates(page: number) {
+  return apiRequest<Paged<LibraryStateItem>>(
+    `/api/library/states${query({ page, pageSize: LIBRARY_STATES_PAGE_SIZE })}`,
+    'Failed to load library states.',
+  )
 }
 
 export async function saveLibraryResource(input: LibraryResourceStateInput & { language?: string }) {
@@ -67,7 +74,7 @@ export async function saveLibraryResource(input: LibraryResourceStateInput & { l
 }
 
 export async function removeLibraryResource(input: LibraryResourceInput) {
-  return apiRequest<{ mediaKey: string; kind: LibraryResourceInput['kind'] }>(
+  return apiRequest<void>(
     `/api/library/items/${encodeURIComponent(input.mediaKey)}`,
     'Failed to remove library item.',
     {
@@ -76,9 +83,9 @@ export async function removeLibraryResource(input: LibraryResourceInput) {
   )
 }
 
-export async function listMusicCollections() {
-  return apiRequest<{ items: MusicCollectionSummary[] }>(
-    '/api/library/music/collections',
+export function listMusicCollections(page: number) {
+  return apiRequest<Paged<MusicCollectionSummary>>(
+    `/api/library/music/collections${query({ page, pageSize: 50 })}`,
     'Failed to load music collections.',
   )
 }
@@ -97,7 +104,7 @@ export async function getMusicCollection(id: string) {
 }
 
 export async function removeMusicCollection(id: string) {
-  return apiRequest<{ id: string }>(`/api/library/music/collections/${id}`, 'Failed to remove music collection.', {
+  return apiRequest<void>(`/api/library/music/collections/${id}`, 'Failed to remove music collection.', {
     method: 'DELETE',
   })
 }
@@ -111,7 +118,7 @@ export async function enablePlaylistRequests(id: string) {
 }
 
 export async function disablePlaylistRequests(id: string) {
-  return apiRequest<MusicAutomaticRequestsResult>(
+  return apiRequest<void>(
     `/api/library/music/collections/${id}/automatic-requests`,
     'Failed to turn off automatic requests.',
     { method: 'DELETE' },
@@ -140,9 +147,17 @@ export function getLibraryTitles(input: {
   genre?: string
   sort: LibraryTitleSort
   language: string
-}): Promise<LibraryTitles> {
-  return apiRequest<LibraryTitles>(
-    `/api/library/titles${query({ kind: input.kind, genre: input.genre, sort: input.sort, language: input.language })}`,
+  page: number
+}): Promise<LibraryTitlesPage> {
+  return apiRequest<LibraryTitlesPage>(
+    `/api/library/titles${query({
+      page: input.page,
+      pageSize: 40,
+      kind: input.kind,
+      genre: input.genre,
+      orderBy: LIBRARY_TITLE_ORDER_BY[input.sort],
+      language: input.language,
+    })}`,
     'Failed to load the library.',
   )
 }

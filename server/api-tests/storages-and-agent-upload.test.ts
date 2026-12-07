@@ -690,6 +690,17 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(renewRes.status).toBe(201)
     const renewed = (await renewRes.json()) as { grants: Array<{ partNumber: number; url: string }> }
     expect(renewed.grants).toHaveLength(1)
+    const grantsLocation = new URL(renewRes.headers.get('Location') as string)
+    expect(grantsLocation.pathname + grantsLocation.search).toBe(
+      `/api/downloads/${download.id}/uploads/${uploadSession.id}/part-grants?partNumbers=2`,
+    )
+    const reread = await apiFetch(grantsLocation.pathname + grantsLocation.search, {
+      headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
+    })
+    expect(reread.status).toBe(200)
+    expect(
+      ((await reread.json()) as { grants: Array<{ partNumber: number }> }).grants.map((grant) => grant.partNumber),
+    ).toEqual([2])
 
     const part2Put = await fetch(renewed.grants[0]!.url, { method: 'PUT', body: 'world!' })
     expect(part2Put.status).toBe(200)
@@ -710,6 +721,15 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const completedUpload = (await completeRes.json()) as { status: string; resultEtag: string | null }
     expect(completedUpload.status).toBe('completed')
     expect(completedUpload.resultEtag).toBe('"complete-12"')
+    const completion = await apiFetch(new URL(completeRes.headers.get('Location') as string).pathname, {
+      headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
+    })
+    expect(completion.status).toBe(200)
+    expect(await completion.json()).toEqual(completedUpload)
+    const noCancellation = await apiFetch(`/api/downloads/${download.id}/uploads/${uploadSession.id}/cancellation`, {
+      headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
+    })
+    expect(noCancellation.status).toBe(404)
 
     const finalDlRes = await apiFetch(`/api/downloads/${download.id}`, { cookie })
     expect(finalDlRes.status).toBe(200)
@@ -1792,7 +1812,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       [
         'PATCH',
         `/api/storages/${storage.id}`,
-        { headers: { ...mergePatch, 'If-Match': '"x"' }, body: JSON.stringify({ name: 'Mine' }) },
+        { headers: { ...mergePatch, 'If-Match': '*' }, body: JSON.stringify({ name: 'Mine' }) },
       ],
       ['DELETE', `/api/storages/${storage.id}`],
       ['GET', `/api/storages/${storage.id}/health`],

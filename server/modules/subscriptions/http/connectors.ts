@@ -1,6 +1,14 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { idParamsSchema, problem, requireMergePatch } from '@server/kernel/http'
+import {
+  boundedCollection,
+  idParamsSchema,
+  pageQuery,
+  pageResponse,
+  pageWindow,
+  problem,
+  requireMergePatch,
+} from '@server/kernel/http'
 import { IMPORT_POLICIES, type MusicSourceSignIn } from '@shared/types/subscriptions'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -69,17 +77,25 @@ const connectorSyncJobSchema = z.object({
   connectorId: z.string().trim().min(1),
 })
 
+const connectorPlaylistsPageQuery = pageQuery({ maxPageSize: 100 })
 const playlistSelectionSchema = z.object({
   selectedPlaylistIds: z.array(z.string().uuid()).max(1000),
 })
 export function registerConnectorRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.get('/connectors/providers', (c) => {
-    return c.json({ items: listConnectorProviders(c.get('deps')) })
+    return c.json(boundedCollection(listConnectorProviders(c.get('deps'))))
   })
 
   routes.get('/connectors', async (c) => {
     const items = await listConnectors(c.get('deps'), c.get('user').id)
-    return c.json({ items })
+    return c.json(boundedCollection(items))
+  })
+
+  routes.get('/connectors/:id', zValidator('param', idParamsSchema), async (c) => {
+    const { id } = c.req.valid('param')
+    const item = (await listConnectors(c.get('deps'), c.get('user').id)).find((connector) => connector.id === id)
+    if (!item) return problem(c, 404, 'not-found', 'Connector not found')
+    return c.json(item)
   })
 
   routes.post('/connectors', zValidator('json', connectorCreateSchema), async (c) => {
@@ -89,7 +105,7 @@ export function registerConnectorRoutes(routes: Hono<SubscriptionsEnv>) {
         input.kind === 'douban'
           ? await saveDoubanConnector(c.get('deps'), c.get('user').id, input as z.infer<typeof doubanConnectorSchema>)
           : await linkMusicProfile(c.get('deps'), c.env, c.get('user').id, input)
-      c.header('Location', `/api/connectors/${item.id}`)
+      c.header('Location', new URL(`/api/connectors/${item.id}`, c.req.url).toString())
       return c.json(item, 201)
     } catch (error) {
       return musicProfileProblem(c, error)
@@ -99,7 +115,7 @@ export function registerConnectorRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.get('/music-profiles', zValidator('query', musicProfileQuerySchema), async (c) => {
     const { platform, q } = c.req.valid('query')
     try {
-      return c.json({ items: await findMusicProfiles(c.get('deps'), c.env, platform, q) })
+      return c.json(boundedCollection(await findMusicProfiles(c.get('deps'), c.env, platform, q)))
     } catch (error) {
       return musicProfileProblem(c, error)
     }
@@ -108,7 +124,7 @@ export function registerConnectorRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.post('/trakt-logins', async (c) => {
     try {
       const login = await startTraktLogin(c.get('deps'), c.env, c.get('user').id)
-      c.header('Location', `/api/trakt-logins/${login.id}`)
+      c.header('Location', new URL(`/api/trakt-logins/${login.id}`, c.req.url).toString())
       return c.json(login, 201)
     } catch (error) {
       if (error instanceof TraktNotConfiguredError) return problem(c, 503, 'trakt-not-configured', error.message)
@@ -162,7 +178,7 @@ export function registerConnectorRoutes(routes: Hono<SubscriptionsEnv>) {
     if (!key || key.length > 200) return problem(c, 400, 'idempotency-key-required', 'Idempotency-Key is required')
     try {
       const job = await enqueueConnectorSync(c.get('deps'), c.get('user').id, c.req.valid('json').connectorId, key)
-      c.header('Location', `/api/connector-sync-jobs/${job.id}`)
+      c.header('Location', new URL(`/api/connector-sync-jobs/${job.id}`, c.req.url).toString())
       return c.json(job, 201)
     } catch (error) {
       if (error instanceof ConnectorNotFoundError) return problem(c, 404, 'connector-not-found', 'Connector not found')
@@ -180,10 +196,21 @@ export function registerConnectorRoutes(routes: Hono<SubscriptionsEnv>) {
     return c.json(job)
   })
 
-  routes.get('/connectors/:id/playlists', zValidator('param', idParamsSchema), async (c) => {
-    const items = await listConnectorPlaylists(c.get('deps'), c.get('user').id, c.req.valid('param').id)
-    return c.json({ items })
-  })
+  routes.get(
+    '/connectors/:id/playlists',
+    zValidator('param', idParamsSchema),
+    zValidator('query', connectorPlaylistsPageQuery),
+    async (c) => {
+      const page = c.req.valid('query')
+      const result = await listConnectorPlaylists(
+        c.get('deps'),
+        c.get('user').id,
+        c.req.valid('param').id,
+        pageWindow(page),
+      )
+      return pageResponse(c, page, result.items, result.total)
+    },
+  )
 
   routes.put(
     '/connectors/:id/playlist-selection',
@@ -238,7 +265,7 @@ const challengeResponseSchema = z.object({ input: signInInputSchema }).strict()
 export function registerMusicSourceSignInRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.post('/music-source-sign-ins', zValidator('json', signInSchema), async (c) => {
     const result = await startMusicSourceSignIn(c.get('deps'), c.env, c.get('user').id, c.req.valid('json'))
-    c.header('Location', `/api/music-source-sign-ins/${result.attempt.id}`)
+    c.header('Location', new URL(`/api/music-source-sign-ins/${result.attempt.id}`, c.req.url).toString())
     return c.json(signInRepresentation(c, result), 201)
   })
 

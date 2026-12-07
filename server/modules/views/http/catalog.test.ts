@@ -436,6 +436,7 @@ describe('catalog resources and parent relationships', () => {
           links: { self: 'https://airkino.test/api/catalog/people/7' },
         },
       ],
+      pagination: { page: 1, pageSize: 1, totalItems: 1, totalPages: 1 },
     })
     expect((await request('/api/catalog/people')).status).toBe(422)
   })

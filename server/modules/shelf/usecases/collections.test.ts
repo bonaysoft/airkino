@@ -84,6 +84,8 @@ function depsWith(input: {
     userSettings: createMemoryUserSettings(),
     collectionsRepo: {
       list: async () => input.lists ?? [],
+      firstEntries: async (ids: readonly string[]) =>
+        new Map(ids.map((id) => [id, input.lists?.find((list) => list.id === id)?.firstEntries ?? []])),
       get: async () => input.stored ?? null,
       findByTmdbCollection: async () => input.byTmdb ?? null,
     },
@@ -130,7 +132,7 @@ describe('collections', () => {
       ],
     })
 
-    expect((await listCollections(deps)).items).toEqual([
+    expect((await listCollections(deps, { limit: 20, offset: 0 })).items).toEqual([
       {
         id: 'smart-top-rated',
         name: '高分精选 (≥ 8)',
@@ -152,6 +154,9 @@ describe('collections', () => {
       },
       expect.objectContaining({ id: 'mine', source: 'manual' }),
     ])
+    const second = await listCollections(deps, { limit: 2, offset: 2 })
+    expect(second.total).toBe(4)
+    expect(second.items.map((item) => item.id)).toEqual(['boxset', 'mine'])
   })
 
   it('lists every part of a film series in order with what the library holds [spec: collections/parts-in-order]', async () => {

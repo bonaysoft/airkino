@@ -49,6 +49,15 @@ const partGrantsSchema = z
   })
   .strict()
 
+const partGrantsQuerySchema = z
+  .object({
+    partNumbers: z
+      .string()
+      .regex(/^[1-9][0-9]{0,5}(?:,[1-9][0-9]{0,5}){0,49}$/u)
+      .transform((value) => value.split(',').map(Number)),
+  })
+  .strict()
+
 const completionSchema = z
   .object({
     parts: z
@@ -107,6 +116,31 @@ export function registerDownloadUploadRoutes(routes: Hono<AcquisitionEnv>) {
     }
   })
 
+  routes.get('/downloads/:downloadId/uploads/:uploadId/part-grants', async (c) => {
+    const params = uploadParamsSchema.safeParse(c.req.param())
+    if (!params.success) return problem(c, 422, 'validation-error', 'Invalid path parameters')
+    const query = partGrantsQuerySchema.safeParse(c.req.query())
+    if (!query.success) return problem(c, 422, 'validation-error', 'Request validation failed')
+
+    const auth = await authenticateUploadToken(c)
+    if (auth instanceof Response) return auth
+
+    try {
+      const result = await createDownloadUploadPartGrants(
+        c.get('deps'),
+        credentialsSecret(c),
+        auth,
+        params.data.downloadId,
+        params.data.uploadId,
+        query.data.partNumbers,
+      )
+      c.header('Cache-Control', 'private, no-store')
+      return c.json(result)
+    } catch (error) {
+      return mapUploadError(c, error)
+    }
+  })
+
   routes.post('/downloads/:downloadId/uploads/:uploadId/part-grants', async (c) => {
     const params = uploadParamsSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 422, 'validation-error', 'Invalid path parameters')
@@ -128,12 +162,41 @@ export function registerDownloadUploadRoutes(routes: Hono<AcquisitionEnv>) {
         params.data.uploadId,
         parsed.data.partNumbers,
       )
+      const grants = new URL(
+        `/api/downloads/${encodeURIComponent(params.data.downloadId)}/uploads/${encodeURIComponent(params.data.uploadId)}/part-grants`,
+        c.req.url,
+      )
+      grants.searchParams.set('partNumbers', result.grants.map((grant) => grant.partNumber).join(','))
       c.header('Cache-Control', 'private, no-store')
+      c.header('Location', grants.toString())
       return c.json(result, 201)
     } catch (error) {
       return mapUploadError(c, error)
     }
   })
+
+  for (const [outcome, status] of [
+    ['completion', 'completed'],
+    ['cancellation', 'canceled'],
+  ] as const) {
+    routes.get(`/downloads/:downloadId/uploads/:uploadId/${outcome}`, async (c) => {
+      const params = uploadParamsSchema.safeParse(c.req.param())
+      if (!params.success) return problem(c, 422, 'validation-error', 'Invalid path parameters')
+
+      const auth = await authenticateUploadToken(c)
+      if (auth instanceof Response) return auth
+
+      try {
+        const session = await getDownloadUpload(c.get('deps'), auth, params.data.downloadId, params.data.uploadId)
+        if (session.status !== status) return problem(c, 404, 'not-found', `The upload has no ${outcome}`)
+        c.header('ETag', downloadUploadEtag(session))
+        c.header('Cache-Control', 'no-transform')
+        return c.json(session)
+      } catch (error) {
+        return mapUploadError(c, error)
+      }
+    })
+  }
 
   routes.put('/downloads/:downloadId/uploads/:uploadId/completion', async (c) => {
     const params = uploadParamsSchema.safeParse(c.req.param())

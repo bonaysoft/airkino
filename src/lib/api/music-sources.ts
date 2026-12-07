@@ -24,11 +24,9 @@ export async function deleteMusicSource(id: string) {
 }
 
 export async function checkMusicSourceHealth(id: string) {
-  return apiRequest<MusicSourceHealthCheck>(
-    `/api/music-sources/${id}/health-checks`,
-    'Failed to check the music source.',
-    { method: 'POST' },
-  )
+  return apiRequest<MusicSourceHealthCheck>(`/api/music-sources/${id}/health`, 'Failed to check the music source.', {
+    cache: 'no-store',
+  })
 }
 
 type SignInResource = MusicSourceSignIn['attempt'] & {

@@ -1,8 +1,17 @@
-import type { PlaylistDetails, Playlists, PlaylistTitle } from '@shared/types/shelf'
-import { apiRequest, mergePatch } from './client'
+import type { PlaylistDetails, PlaylistKind, PlaylistOrder, PlaylistSummary, PlaylistTitle } from '@shared/types/shelf'
+import { apiPage, apiRequest, mergePatch, query } from './client'
 
-export function listPlaylists(): Promise<Playlists> {
-  return apiRequest('/api/playlists', 'Failed to load the playlists.')
+export interface PlaylistListFilter {
+  kind: PlaylistKind
+  orderBy: PlaylistOrder
+}
+
+export function listPlaylists(page: number, filter: PlaylistListFilter) {
+  return apiPage<PlaylistSummary>(
+    `/api/playlists${query({ kind: filter.kind, orderBy: filter.orderBy })}`,
+    page,
+    'Failed to load the playlists.',
+  )
 }
 
 export function getPlaylist(id: string): Promise<PlaylistDetails> {

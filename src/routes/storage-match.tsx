@@ -15,6 +15,7 @@ import {
   formatSize,
   spokenDay,
 } from '@/components/admin/admin-ui'
+import { LoadMore } from '@/components/load-more'
 import { Segments } from '@/components/title/films-chrome'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -41,7 +42,8 @@ export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[]
   const [searchParams] = useSearchParams()
   const storageId = searchParams.get('storage') ?? undefined
   const files = useUnidentifiedFiles(storageId)
-  const items = files.data ?? []
+  const items = files.data?.pages.flatMap((page) => page.items) ?? []
+  const total = files.data?.pages[0]?.pagination.totalItems ?? 0
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = items.find((file) => file.id === selectedId) ?? items[0] ?? null
   const storageName = storageId ? (storages.find((storage) => storage.id === storageId)?.name ?? null) : null
@@ -67,7 +69,7 @@ export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[]
               {[
                 storageName ?? t('matchAllStorages'),
                 latest ? t('matchScanDay', { day: spokenDay(latest, t, i18n.language) }) : null,
-                t('matchFileCount', { count: items.length }),
+                t('matchFileCount', { count: total }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -114,6 +116,11 @@ export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[]
                   </button>
                 </li>
               ))}
+              {files.hasNextPage ? (
+                <li className="p-3">
+                  <LoadMore list={files} className="mt-6 mb-10" />
+                </li>
+              ) : null}
             </ul>
             <MatchPanel key={selected.id} file={selected} onResolved={() => selectAfter(selected)} />
           </div>

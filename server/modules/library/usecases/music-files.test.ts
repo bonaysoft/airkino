@@ -8,6 +8,8 @@ import {
   listLibraryArtists,
   listLibraryTracks,
   openLibraryTrack,
+  pageLibraryAlbums,
+  pageLibraryTracks,
 } from './music-files'
 
 afterEach(() => vi.restoreAllMocks())
@@ -120,6 +122,22 @@ function fakeDeps(rows: MusicLibraryTrackRow[] = []) {
         (row) => (!albumKey || row.album.albumKey === albumKey) && (!recordingKey || row.recordingKey === recordingKey),
       )
     },
+    async pageTracks({ genre, recordingKeys, limit, offset }) {
+      const kept = rows.filter(
+        (row) =>
+          (!genre || row.album.genres.includes(genre)) &&
+          (!recordingKeys || (row.recordingKey !== null && recordingKeys.includes(row.recordingKey))),
+      )
+      return { rows: kept.slice(offset, offset + limit), total: kept.length }
+    },
+    async pageAlbums({ genre, sort, limit, offset }) {
+      const kept = rows.filter((row) => !genre || row.album.genres.includes(genre))
+      const ordered = sort === 'title' ? [...kept].sort((a, b) => a.album.title.localeCompare(b.album.title)) : kept
+      const all = [...new Set(ordered.map((row) => row.album.itemId))]
+      const keys = all.slice(offset, offset + limit)
+      return { rows: ordered.filter((row) => keys.includes(row.album.itemId)), total: all.length }
+    },
+    albumGenres: async () => [...new Set(rows.flatMap((row) => row.album.genres))].sort(),
     updateAlbumCover: async () => {},
   }
   return { deps: { musicLibraryRepo: repo } as unknown as Deps }
@@ -171,5 +189,49 @@ describe('music library', () => {
     await expect(openLibraryTrack(deps, 'secret', { trackId: 'missing', method: 'GET' })).rejects.toThrow(
       'Track not found',
     )
+  })
+
+  it('pages albums by genre and sort, returning every genre the library holds', async () => {
+    const kidA = albumRecord({
+      itemId: 'album-3',
+      albumKey: 'musicbrainz:release-group:kid-a',
+      title: 'Kid A',
+      genres: ['rock', 'electronic'],
+    })
+    const rock = albumRecord({ genres: ['rock'] })
+    const { deps } = fakeDeps([
+      trackRow(rock, { id: 'f1' }),
+      trackRow(kidA, { id: 'f2' }),
+      trackRow({ ...demo, genres: ['pop'] }, { id: 'f3' }),
+    ])
+
+    const first = await pageLibraryAlbums(deps, { genre: 'rock', sort: 'title', page: { page: 1, pageSize: 1 } })
+    expect(first.items.map((album) => album.title)).toEqual(['Kid A'])
+    expect(first.total).toBe(2)
+    expect(first.genres).toEqual(['electronic', 'pop', 'rock'])
+
+    const second = await pageLibraryAlbums(deps, { genre: 'rock', sort: 'title', page: { page: 2, pageSize: 1 } })
+    expect(second.items.map((album) => album.title)).toEqual(['OK Computer'])
+  })
+
+  it('pages tracks by genre and recording with stream links', async () => {
+    const rock = albumRecord({ genres: ['rock'] })
+    const { deps } = fakeDeps([
+      trackRow(rock, { id: 'f1', recordingKey: 'rec-1' }),
+      trackRow(rock, { id: 'f2', trackNumber: 2, title: 'Paranoid Android', recordingKey: 'rec-2' }),
+      trackRow({ ...demo, genres: ['pop'] }, { id: 'f3', title: 'x', recordingKey: 'rec-1' }),
+    ])
+
+    const page = await pageLibraryTracks(deps, links, {
+      genre: 'rock',
+      recordingKeys: ['rec-1', 'rec-2'],
+      page: { page: 2, pageSize: 1 },
+    })
+    expect(page).toEqual({
+      items: [expect.objectContaining({ id: 'f2', streamUrl: '/api/music-library/tracks/f2/stream' })],
+      total: 2,
+    })
+    const recorded = await pageLibraryTracks(deps, links, { recordingKeys: ['rec-1'], page: { page: 1, pageSize: 5 } })
+    expect(recorded.items.map((track) => track.id)).toEqual(['f1', 'f3'])
   })
 })

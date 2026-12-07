@@ -2,13 +2,14 @@ import type {
   ImportListFrequency,
   ImportListInput,
   ImportListSummary,
+  ImportListSyncSummary,
   ImportPolicy,
   TraktDeviceLogin,
 } from '@shared/types/subscriptions'
-import { apiRequest, mergePatch } from './client'
+import { apiPage, apiRequest, mergePatch } from './client'
 
-export async function listImportLists() {
-  return apiRequest<{ items: ImportListSummary[] }>('/api/import-lists', 'Failed to load lists.')
+export function listImportLists(page: number) {
+  return apiPage<ImportListSummary>('/api/import-lists', page, 'Failed to load lists.')
 }
 
 export async function addImportList(input: ImportListInput) {
@@ -27,7 +28,9 @@ export async function deleteImportList(id: string) {
 }
 
 export async function syncImportList(id: string) {
-  return apiRequest<ImportListSummary>(`/api/import-lists/${id}/syncs`, 'Failed to sync the list.', { method: 'POST' })
+  return apiRequest<ImportListSyncSummary>(`/api/import-lists/${id}/syncs`, 'Failed to sync the list.', {
+    method: 'POST',
+  })
 }
 
 export async function startTraktLogin() {

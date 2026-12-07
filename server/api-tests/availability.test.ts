@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
-import type { LibraryTitles, PlayAddress } from '@shared/types/library'
+import type { LibraryTitles, LibraryTitlesPage, PlayAddress } from '@shared/types/library'
 import type { SeasonAvailability, TitleAvailability } from '@shared/types/views'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { describeTitle, fileVideo } from './library-fixtures'
@@ -118,6 +118,10 @@ async function configureInstance() {
   })
   expect(storageRes.status).toBe(201)
   const storage = (await storageRes.json()) as { id: string }
+  expect(storageRes.headers.get('Location')).toBe(`https://airkino.test/api/storages/${storage.id}`)
+  const readStorage = await apiFetch(`/api/storages/${storage.id}`, { cookie: admin.cookie })
+  expect(readStorage.status).toBe(200)
+  expect(await readStorage.json()).toMatchObject({ id: storage.id, name: 'Media S3' })
   const downloaderRes = await apiFetch('/api/downloaders', {
     method: 'POST',
     cookie: admin.cookie,
@@ -222,7 +226,7 @@ async function catalogItem(input: {
 async function availability(cookie: string, mediaKeys: string) {
   const res = await apiFetch(`/api/availability?mediaKeys=${encodeURIComponent(mediaKeys)}`, { cookie })
   expect(res.status).toBe(200)
-  expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+  expect(res.headers.get('Cache-Control')).toBe('private, no-store, no-transform')
   return ((await res.json()) as { items: TitleAvailability[] }).items
 }
 
@@ -435,8 +439,8 @@ describe('availability', () => {
 
     const res = await apiFetch('/api/library/titles', { cookie: member.cookie })
     expect(res.status).toBe(200)
-    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
-    const all = (await res.json()) as LibraryTitles
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store, no-transform')
+    const all = (await res.json()) as LibraryTitlesPage
     expect(all.items.map((item) => [item.mediaKey, item.anime, item.media?.title ?? null])).toEqual([
       ['tmdb:tv:1429', true, 'Attack on Titan'],
       ['tmdb:movie:550', false, 'Fight Club'],
@@ -460,7 +464,7 @@ describe('availability', () => {
     ).json()) as LibraryTitles
     expect(anime.items.map((item) => item.mediaKey)).toEqual(['tmdb:tv:1429'])
     const films = (await (
-      await apiFetch('/api/library/titles?kind=movie&sort=title', { cookie: member.cookie })
+      await apiFetch('/api/library/titles?kind=movie&orderBy=title%20asc%2CaddedAt%20desc', { cookie: member.cookie })
     ).json()) as LibraryTitles
     expect(films.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:550', 'tmdb:movie:603'])
     expect(films.genres).toEqual(['Drama'])
@@ -468,6 +472,14 @@ describe('availability', () => {
       await apiFetch('/api/library/titles?genre=Drama', { cookie: member.cookie })
     ).json()) as LibraryTitles
     expect(drama.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:550'])
+    const second = await apiFetch('/api/library/titles?page=2&pageSize=2', { cookie: member.cookie })
+    expect(await second.json()).toEqual({
+      items: [expect.objectContaining({ mediaKey: 'tmdb:movie:603' })],
+      genres: ['Action', 'Animation', 'Drama'],
+      pagination: { page: 2, pageSize: 2, totalItems: 3, totalPages: 2 },
+    })
+    expect(second.headers.get('Link')).toContain('page=1&pageSize=2>; rel="first"')
+    expect((await apiFetch('/api/library/titles?pageSize=101', { cookie: member.cookie })).status).toBe(422)
 
     expect((await apiFetch('/api/library/titles?kind=music', { cookie: member.cookie })).status).toBe(422)
     expect((await apiFetch('/api/library/titles')).status).toBe(401)
@@ -486,7 +498,8 @@ describe('availability', () => {
     expect(created.status).toBe(201)
     expect(created.headers.get('Cache-Control')).toBe('private, no-store')
     const address = (await created.json()) as PlayAddress
-    expect(address.url).toMatch(/^https:\/\/airkino\.test\/api\/play\/[^/]+\/Fight%20Club\.mkv$/)
+    expect(address.url).toMatch(/^https:\/\/airkino\.test\/api\/play-addresses\/[^/]+\/Fight%20Club\.mkv$/)
+    expect(created.headers.get('Location')).toBe(address.url)
     expect(Date.parse(address.expiresAt)).toBeGreaterThan(Date.now())
 
     const played = await apiFetch(address.url, { redirect: 'manual' })
@@ -499,9 +512,9 @@ describe('availability', () => {
     expect(head.status).toBe(302)
 
     const ticket = new URL(address.url).pathname.split('/')[3] ?? ''
-    const tampered = `https://airkino.test/api/play/${ticket.slice(0, -2)}xx/Fight%20Club.mkv`
+    const tampered = `https://airkino.test/api/play-addresses/${ticket.slice(0, -2)}xx/Fight%20Club.mkv`
     expect((await apiFetch(tampered, { redirect: 'manual' })).status).toBe(404)
-    expect((await apiFetch('/api/play/not-a-ticket', { redirect: 'manual' })).status).toBe(404)
+    expect((await apiFetch('/api/play-addresses/not-a-ticket', { redirect: 'manual' })).status).toBe(404)
 
     const unknown = await apiFetch(`/api/media-files/${crypto.randomUUID()}/play-addresses`, {
       method: 'POST',

@@ -1,16 +1,22 @@
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { imageUrl } from '@server/modules/library'
-import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, Playlists, PlaylistTitle } from '@shared/types/shelf'
-import { moveEntry } from '../domain/collections'
+import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, PlaylistTitle } from '@shared/types/shelf'
+import { AUDIO_ITEM_TYPES, moveEntry } from '../domain/collections'
 import { TICKS_PER_SECOND } from '../domain/play-state'
-import type { PlaylistEntryRecord, PlaylistRecord } from '../ports'
+import type { PlaylistEntryRecord, PlaylistFilter, PlaylistRecord } from '../ports'
 import type { ShelfDeps } from './deps'
 
 type StoredPlaylist = PlaylistRecord & { entries: PlaylistEntryRecord[] }
 
-export async function listPlaylists(deps: ShelfDeps, userId: string): Promise<Playlists> {
-  const playlists = await deps.playlistsRepo.listVisible(userId)
-  return { items: playlists.map(summary) }
+export async function listPlaylists(
+  deps: ShelfDeps,
+  userId: string,
+  filter: PlaylistFilter,
+  window: PageWindow,
+): Promise<PageOf<PlaylistSummary>> {
+  const playlists = await deps.playlistsRepo.listVisible(userId, filter, window)
+  return { items: playlists.items.map(summary), total: playlists.total }
 }
 
 export async function getPlaylist(deps: ShelfDeps, userId: string, id: string): Promise<PlaylistDetails> {
@@ -37,10 +43,22 @@ export async function addPlaylistTitles(
   userId: string,
   id: string,
   titles: PlaylistTitle[],
-): Promise<PlaylistDetails> {
-  await visiblePlaylist(deps, userId, id)
+): Promise<{ playlist: PlaylistDetails; added: PlaylistEntry[] }> {
+  const before = new Set((await visiblePlaylist(deps, userId, id)).entries.map((entry) => entry.entryId))
   await deps.playlistsRepo.append(id, await titleItems(deps, titles))
-  return getPlaylist(deps, userId, id)
+  const playlist = await getPlaylist(deps, userId, id)
+  return { playlist, added: playlist.entries.filter((entry) => !before.has(entry.entryId)) }
+}
+
+export async function getPlaylistEntry(
+  deps: ShelfDeps,
+  userId: string,
+  id: string,
+  entryId: string,
+): Promise<PlaylistEntry> {
+  const entry = (await getPlaylist(deps, userId, id)).entries.find((item) => item.entryId === entryId)
+  if (!entry) throw new ResourceNotFoundError('Playlist entry not found.')
+  return entry
 }
 
 export async function removePlaylistEntry(deps: ShelfDeps, userId: string, id: string, entryId: string): Promise<void> {
@@ -107,7 +125,7 @@ function details(playlist: StoredPlaylist): PlaylistDetails {
   }
 }
 
-const AUDIO_TYPES = new Set(['Audio', 'MusicAlbum', 'MusicVideo', 'AudioBook'])
+const AUDIO_TYPES: ReadonlySet<string> = new Set(AUDIO_ITEM_TYPES)
 
 function entry({ entryId, item }: PlaylistEntryRecord): PlaylistEntry {
   const kind = item.type === 'Movie' ? 'movie' : item.type === 'Episode' ? 'episode' : 'other'

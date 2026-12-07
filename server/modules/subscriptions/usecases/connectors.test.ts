@@ -608,7 +608,10 @@ describe('connector playlists', () => {
     await music.subscriptions.update(chosen.id, { checkedAt: 2_000 } as never, 3_000)
     const listedAt = (await music.connectors.get('user-1', music.netease.id))?.lastSyncedAt
 
-    const playlists = await listConnectorPlaylists(music.deps, 'user-1', music.netease.id)
+    const { items: playlists } = await listConnectorPlaylists(music.deps, 'user-1', music.netease.id, {
+      limit: 100,
+      offset: 0,
+    })
     expect(playlists).toEqual([
       expect.objectContaining({
         id: 'id-remote-1',
@@ -628,7 +631,9 @@ describe('connector playlists', () => {
         updatedAt: new Date(3_000).toISOString(),
       }),
     ])
-    await expect(listConnectorPlaylists(music.deps, 'user-2', music.netease.id)).resolves.toEqual([])
+    await expect(
+      listConnectorPlaylists(music.deps, 'user-2', music.netease.id, { limit: 100, offset: 0 }),
+    ).resolves.toEqual({ items: [], total: 0 })
   })
 })
 

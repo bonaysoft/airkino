@@ -78,9 +78,10 @@ export function registerMediaFileRoutes(routes: Hono<LibraryEnv>) {
     const address = await issuePlayAddress(c.get('deps'), playTicketSecret(c), {
       userId: c.get('principal').userId,
       fileId: params.data.fileId,
-      playBase: `${new URL(c.req.url).origin}/api/play`,
+      playBase: `${new URL(c.req.url).origin}/api/play-addresses`,
     })
     c.header('Cache-Control', 'private, no-store')
+    c.header('Location', address.url)
     return c.json(address, 201)
   })
 }
@@ -107,8 +108,8 @@ export function registerPublicPlayRoutes(routes: Hono<LibraryEnv>) {
       return archivedFileError(c, error)
     }
   }
-  routes.get('/play/:ticket', play)
-  routes.get('/play/:ticket/:fileName', play)
+  routes.get('/play-addresses/:ticket', play)
+  routes.get('/play-addresses/:ticket/:fileName', play)
 }
 
 export function playTicketSecret(c: { env: Env }): string {

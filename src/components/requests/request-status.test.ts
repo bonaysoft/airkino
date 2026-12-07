@@ -6,7 +6,7 @@ const t = (key: string, options?: Record<string, unknown>) =>
   key === 'requestQuotaRetryFormat' ? 'MMM D, HH:mm' : `${key}${options ? JSON.stringify(options) : ''}`
 
 function refusal(problem: Record<string, unknown>) {
-  return new ApiError('quota', 429, undefined, {
+  return new ApiError('quota', 429, {
     type: 'https://airkino.test/problems/request-quota-exceeded',
     ...problem,
   })

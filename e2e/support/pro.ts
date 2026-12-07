@@ -9,12 +9,12 @@ export async function ensurePro(page: Page, cloud: HeldPort) {
   const release = cloud.lend(fake.request, fake.upgrade)
   try {
     const registered = await page.request.post('/api/license/syncs')
-    expect(registered.status(), await registered.text()).toBe(200)
-    const { instanceId } = (await registered.json()) as { instanceId: string }
+    expect(registered.status(), await registered.text()).toBe(201)
+    const { instanceId } = ((await registered.json()) as { license: { instanceId: string } }).license
     fake.cloud.grant(instanceId, ['pro'])
     const synced = await page.request.post('/api/license/syncs')
-    expect(synced.status(), await synced.text()).toBe(200)
-    expect(await synced.json()).toMatchObject({ license: { entitlements: ['pro'] } })
+    expect(synced.status(), await synced.text()).toBe(201)
+    expect(await synced.json()).toMatchObject({ license: { license: { entitlements: ['pro'] } } })
   } finally {
     fake.close()
     await release()

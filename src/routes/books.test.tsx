@@ -1,3 +1,4 @@
+import { type BookLibraryFormat, bookLibraryFacets, filterBookLibrary } from '@shared/book-library'
 import type { BookProgress, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types/library'
 import type { BookDetails } from '@shared/types/metadata'
 import type { BookAnnotation } from '@shared/types/shelf'
@@ -6,6 +7,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { pageOf, withPage } from '@/test/pages'
 import { renderApp } from '@/test/render-app'
 
 const KEY = 'openlibrary:work:OL17267881W'
@@ -125,6 +128,11 @@ function file(id: string, overrides: Partial<LibraryBookFile>): LibraryBookFile 
   }
 }
 
+function bookPage(books: LibraryBook[], request: Request) {
+  const format = (new URL(request.url).searchParams.get('format') ?? 'all') as BookLibraryFormat
+  return { ...paged({ items: filterBookLibrary(books, { format, sort: 'added' }) }), ...bookLibraryFacets(books) }
+}
+
 const EPUB = '11111111-1111-4111-8111-111111111111'
 const PART1 = '22222222-2222-4222-8222-222222222222'
 const PART2 = '33333333-3333-4333-8333-333333333333'
@@ -201,7 +209,7 @@ function serveBook(progress: BookProgress[] = [reading, listening], highlights: 
   server.use(
     http.get('/api/catalog/books/:key', () => HttpResponse.json(catalogBook())),
     http.get('/api/catalog/books', () => HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 12 } })),
-    http.get('/api/book-library/books', () => HttpResponse.json({ items: [details().book] })),
+    http.get('/api/book-library/books', ({ request }) => HttpResponse.json(bookPage([details().book], request))),
     http.get('/api/book-library/books/:key', () => HttpResponse.json(details())),
     http.put('/api/book-library/books/:key/progress/:format', async ({ params, request }) => {
       const body = (await request.json()) as Record<string, unknown>
@@ -217,7 +225,7 @@ function serveBook(progress: BookProgress[] = [reading, listening], highlights: 
       HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0 } }),
     ),
     http.get(/\/api\/book-library\/files\/.*\/content/, () => new HttpResponse(new ArrayBuffer(8))),
-    http.get('/api/book-library/files/:fileId/annotations', () => HttpResponse.json({ items: annotations })),
+    http.get('/api/book-library/files/:fileId/annotations', () => HttpResponse.json(pageOf(annotations))),
     http.post('/api/book-library/files/:fileId/annotations', async ({ params, request }) => {
       const body = (await request.json()) as Record<string, unknown>
       annotationCalls.push({ method: 'POST', body })
@@ -334,7 +342,7 @@ describe('books', () => {
       }),
       http.get('/api/book-library/books', ({ request }) => {
         expect(new URL(request.url).searchParams.get('author')).toBe('OL7044246A')
-        return HttpResponse.json({ items: [] })
+        return HttpResponse.json(bookPage([], request))
       }),
     )
     const { router } = renderApp(path, { role: 'user' })
@@ -392,7 +400,7 @@ describe('books', () => {
       ),
       http.get('/api/book-library/books', ({ request }) => {
         heldAsked.push(new URL(request.url).searchParams.get('author'))
-        return HttpResponse.json({ items: [heldBook([])], requests: [], follow: null })
+        return HttpResponse.json({ ...bookPage([heldBook([])], request), requests: [], follow: null })
       }),
       http.post('/api/requests', async ({ request }) => {
         requested.push(await request.json())
@@ -455,7 +463,7 @@ describe('books', () => {
       http.get('/api/catalog/book-authors/:id/works', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24, totalItems: 0 } }),
       ),
-      http.get('/api/book-library/books', () => HttpResponse.json({ items: [], follow })),
+      http.get('/api/book-library/books', ({ request }) => HttpResponse.json({ ...bookPage([], request), follow })),
       http.get('/api/requests', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 30, totalItems: 0 } }),
       ),
@@ -504,12 +512,14 @@ describe('books', () => {
     server.use(
       http.get('/api/subscriptions', ({ request }) => {
         subjects.push(new URL(request.url).searchParams.get('subject'))
-        return HttpResponse.json({
-          items: [
-            authorFollow('openlibrary:author:OL31353A', 'Ursula K. Le Guin', { mode: 'notify', newCount: 2 }),
-            authorFollow('doubanbook:author:4561353', '刘慈欣', { scope: 'all' }),
-          ],
-        })
+        return HttpResponse.json(
+          withPage({
+            items: [
+              authorFollow('openlibrary:author:OL31353A', 'Ursula K. Le Guin', { mode: 'notify', newCount: 2 }),
+              authorFollow('doubanbook:author:4561353', '刘慈欣', { scope: 'all' }),
+            ],
+          }),
+        )
       }),
       http.delete('/api/subscriptions/:key', ({ params }) => {
         unfollowed.push(decodeURIComponent(String(params.key)))
@@ -885,7 +895,7 @@ describe('books', () => {
 
   it('redirects to Discover when the books library is empty [spec: library/empty-opens-discover]', async () => {
     server.use(
-      http.get('/api/book-library/books', () => HttpResponse.json({ items: [] })),
+      http.get('/api/book-library/books', ({ request }) => HttpResponse.json(bookPage([], request))),
       http.get('/api/catalog/books', () => HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 24 } })),
     )
     const { router } = renderApp('/books', { role: 'user' })
@@ -895,30 +905,32 @@ describe('books', () => {
 
 it('renders a saved book from the list response with zero details requests', async () => {
   const book = catalogBook()
-  const drive = vi.fn(() => HttpResponse.json({ items: [] }))
-  const follows = vi.fn(() => HttpResponse.json({ items: [] }))
+  const drive = vi.fn(({ request }: { request: Request }) => HttpResponse.json(bookPage([], request)))
+  const follows = vi.fn(() => HttpResponse.json(pageOf([])))
   const detail = vi.fn(() => HttpResponse.json(book))
   const list = vi.fn(() =>
-    HttpResponse.json({
-      items: [
-        {
-          mediaKey: KEY,
-          id: null,
-          kind: 'book',
-          savedAt: '2026-12-04T00:00:00Z',
-          watchedAt: null,
-          updatedAt: '2026-12-04T00:00:00Z',
-          readingCard: {
+    HttpResponse.json(
+      paged({
+        items: [
+          {
+            mediaKey: KEY,
+            id: null,
             kind: 'book',
-            title: book.title,
-            authors: book.authors,
-            authorRefs: book.authorRefs,
-            coverUrl: book.coverUrl,
-            firstPublishYear: book.firstPublishYear,
+            savedAt: '2026-12-04T00:00:00Z',
+            watchedAt: null,
+            updatedAt: '2026-12-04T00:00:00Z',
+            readingCard: {
+              kind: 'book',
+              title: book.title,
+              authors: book.authors,
+              authorRefs: book.authorRefs,
+              coverUrl: book.coverUrl,
+              firstPublishYear: book.firstPublishYear,
+            },
           },
-        },
-      ],
-    }),
+        ],
+      }),
+    ),
   )
   server.use(
     http.get('/api/library/states', list),

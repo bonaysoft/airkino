@@ -7,7 +7,7 @@ import type {
   NotificationEvent,
   NotificationLanguage,
   NotificationRoutes,
-  NotificationTestResult,
+  NotificationTest,
   NotificationWebhookSecret,
 } from '@shared/types/notifications'
 import { apiRequest, jsonBody, mergePatch, query } from './client'
@@ -34,7 +34,7 @@ export async function deleteNotificationChannel(id: string) {
 }
 
 export async function testNotificationChannel(id: string) {
-  return apiRequest<NotificationTestResult>(`/api/notifications/channels/${id}/tests`, 'Failed to send a test.', {
+  return apiRequest<NotificationTest>(`/api/notifications/channels/${id}/tests`, 'Failed to send a test.', {
     method: 'POST',
   })
 }
@@ -51,22 +51,22 @@ export async function setNotificationRoute(event: NotificationEvent, target: str
 }
 
 export async function getMemberNotifications() {
-  return apiRequest<MemberNotificationSettings>('/api/me/notification-channel', 'Failed to load notifications.')
+  return apiRequest<MemberNotificationSettings>('/api/account/notification-channel', 'Failed to load notifications.')
 }
 
 export async function setMemberNotifications(input: MemberNotificationInput) {
-  return apiRequest<MemberNotificationSettings>('/api/me/notification-channel', 'Failed to save notifications.', {
+  return apiRequest<MemberNotificationSettings>('/api/account/notification-channel', 'Failed to save notifications.', {
     method: 'PUT',
     body: JSON.stringify(input),
   })
 }
 
 export async function deleteMemberNotifications() {
-  return apiRequest<void>('/api/me/notification-channel', 'Failed to unbind the channel.', { method: 'DELETE' })
+  return apiRequest<void>('/api/account/notification-channel', 'Failed to unbind the channel.', { method: 'DELETE' })
 }
 
 export async function testMemberNotifications() {
-  return apiRequest<NotificationTestResult>('/api/me/notification-channel/tests', 'Failed to send a test.', {
+  return apiRequest<NotificationTest>('/api/account/notification-channel/tests', 'Failed to send a test.', {
     method: 'POST',
   })
 }
@@ -80,24 +80,24 @@ export async function getNotificationWebhookSecret(id: string) {
 
 export async function getMemberNotificationWebhookSecret() {
   return apiRequest<NotificationWebhookSecret>(
-    '/api/me/notification-channel/webhook-secret',
+    '/api/account/notification-channel/webhook-secret',
     'Failed to load the signing secret.',
   )
 }
 
-export async function listInboxMessages(input: { before?: string | null; language: NotificationLanguage }) {
+export async function listInboxMessages(input: { page: number; language: NotificationLanguage }) {
   return apiRequest<InboxPage>(
-    `/api/me/inbox/messages${query({ before: input.before ?? undefined, language: input.language })}`,
+    `/api/account/inbox/messages${query({ page: input.page, language: input.language })}`,
     'Failed to load your messages.',
   )
 }
 
 export async function markInboxMessageRead(id: string) {
-  return apiRequest<void>(`/api/me/inbox/messages/${id}`, 'Failed to mark the message read.', {
+  return apiRequest<void>(`/api/account/inbox/messages/${id}`, 'Failed to mark the message read.', {
     ...mergePatch({ read: true }),
   })
 }
 
 export async function markInboxRead() {
-  return apiRequest<void>('/api/me/inbox/reads', 'Failed to mark your messages read.', { method: 'POST' })
+  return apiRequest<void>('/api/account/inbox/read-marker', 'Failed to mark your messages read.', { method: 'PUT' })
 }

@@ -1,4 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
+import { boundedCollection } from '@server/kernel/http'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { PlayTitle } from '../ports'
@@ -41,7 +42,8 @@ export function registerPlaybackRoutes(routes: Hono<ShelfEnv>) {
     const { limit } = c.req.valid('query')
     const items = await listContinueWatching(c.get('deps'), c.get('principal').userId, limit)
     c.header('Cache-Control', 'private, no-store')
-    return c.json(items)
+    const { items: entries, ...rest } = items
+    return c.json(boundedCollection(entries, rest))
   })
   routes.get('/playback/movies/:tmdbId', zValidator('param', titleParamsSchema), (c) =>
     read(c, { kind: 'movie', ...c.req.valid('param') }),

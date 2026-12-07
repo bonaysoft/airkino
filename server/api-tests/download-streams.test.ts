@@ -5,6 +5,7 @@ import { openDownloadStream, startStreamingDownload } from '@server/modules/acqu
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode } from './node-session'
+import { onePage } from './pagination'
 import { sessionCookie, sessionInsert } from './sessions'
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
@@ -241,6 +242,7 @@ describe('streaming a download while it downloads', () => {
           links: { stream: `https://airkino.test/api/downloads/${downloadId}/files/1/stream` },
         },
       ],
+      pagination: onePage(1),
     })
 
     const ranged = await apiFetch(`/api/downloads/${downloadId}/files/1/stream`, {

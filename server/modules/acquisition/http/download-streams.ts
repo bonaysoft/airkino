@@ -1,5 +1,5 @@
 import type { Env } from '@server/env'
-import { isAdministrator, problem, type RequestEnv } from '@server/kernel/http'
+import { boundedCollection, isAdministrator, problem, type RequestEnv } from '@server/kernel/http'
 import { archivedFileError, respondWithArchivedFile } from '@server/modules/storage'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
@@ -53,9 +53,9 @@ export function registerDownloadStreamRoutes(routes: Hono<AcquisitionEnv>) {
       const items = await listStreamableFiles(c.get('deps'), viewer(c), params.data.downloadId)
       const base = `${new URL(c.req.url).origin}/api/downloads/${params.data.downloadId}/files`
       c.header('Cache-Control', 'private, no-store')
-      return c.json({
-        items: items.map((file) => ({ ...file, links: { stream: `${base}/${file.fileIdx}/stream` } })),
-      })
+      return c.json(
+        boundedCollection(items.map((file) => ({ ...file, links: { stream: `${base}/${file.fileIdx}/stream` } }))),
+      )
     } catch (error) {
       return streamError(c, error)
     }

@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { problem, requireMergePatch } from '@server/kernel/http'
+import { boundedCollection, problem, requireMergePatch } from '@server/kernel/http'
 import { MemberSelfChangeError } from '@server/modules/identity'
 import { MAX_WEEKLY_QUOTA } from '@shared/types/views'
 import type { Hono } from 'hono'
@@ -23,7 +23,7 @@ const memberPatchSchema = z
 export function registerMemberRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/members', async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ items: await listMembers(c.get('deps'), Date.now()) })
+    return c.json(boundedCollection(await listMembers(c.get('deps'), Date.now())))
   })
 
   routes.get('/members/:userId', zValidator('param', memberParamsSchema), async (c) => {

@@ -19,6 +19,7 @@ import {
   servedByAirMeta,
 } from '@server/modules/metadata'
 import { notify } from '@server/modules/notifications'
+import { type QueuedBackgroundTask, queueBackgroundTask } from '@server/modules/platform'
 import type { MemberMetadataPreferences, MetadataSample, MetadataSampleProvider } from '@shared/types/library'
 import type {
   MediaExternalRating,
@@ -81,13 +82,9 @@ export async function setMemberMetadataPreferences(
   return preferences
 }
 
-export async function requestMetadataRefresh(
-  deps: LibraryDeps,
-  credentialsSecret: string,
-): Promise<MetadataPreferences> {
-  await updateMetadataPreferences(deps, { refreshRequestedAt: new Date().toISOString() })
-  await refreshLibraryMetadata(deps, credentialsSecret)
-  return getMetadataPreferences(deps)
+export async function requestMetadataRefresh(deps: LibraryDeps, now = Date.now()): Promise<QueuedBackgroundTask> {
+  await updateMetadataPreferences(deps, { refreshRequestedAt: new Date(now).toISOString() })
+  return queueBackgroundTask(deps, 'refresh-library-metadata', now)
 }
 
 export async function refreshLibraryMetadata(

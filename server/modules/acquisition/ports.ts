@@ -225,6 +225,10 @@ export interface DownloadersRepo extends FailureStreaks {
     now: number
   }): Promise<void>
   findJoinCode(codeHash: string, now: number): Promise<{ id: string; downloaderId: string } | null>
+  getJoinCode(
+    downloaderId: string,
+    id: string,
+  ): Promise<{ id: string; expiresAt: number; usedAt: number | null; revokedAt: number | null } | null>
   bindNode(input: {
     joinCodeId: string
     downloaderId: string

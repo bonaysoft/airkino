@@ -67,12 +67,19 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 				},
 			})
 
-		case r.Method == http.MethodPost && r.URL.Path == "/api/downloads/dl-1/uploads/up-1/part-grants":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/downloads/dl-1/uploads/up-1/part-grants":
 			grantRenewCalls.Add(1)
-			var req protocol.PartGrantsRequest
-			_ = json.NewDecoder(r.Body).Decode(&req)
-			grants := make([]protocol.UploadPartGrant, 0, len(req.PartNumbers))
-			for _, pn := range req.PartNumbers {
+			var partNumbers []int
+			for _, value := range strings.Split(r.URL.Query().Get("partNumbers"), ",") {
+				pn, err := strconv.Atoi(value)
+				if err != nil {
+					w.WriteHeader(http.StatusUnprocessableEntity)
+					return
+				}
+				partNumbers = append(partNumbers, pn)
+			}
+			grants := make([]protocol.UploadPartGrant, 0, len(partNumbers))
+			for _, pn := range partNumbers {
 				grants = append(grants, protocol.UploadPartGrant{
 					PartNumber: pn,
 					URL:        fmt.Sprintf("%s/s3/part/%d?v=fresh", srv.URL, pn),
@@ -80,7 +87,6 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 					ExpiresAt:  time.Now().Add(time.Hour).UnixMilli(),
 				})
 			}
-			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(protocol.PartGrantsResponse{UploadID: "up-1", Grants: grants})
 
 		case r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/s3/part/"):

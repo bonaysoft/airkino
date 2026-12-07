@@ -7,12 +7,13 @@ import type {
   ImportPolicy,
   TraktDeviceLogin,
 } from '@shared/types/subscriptions'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, Link2, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { fromNow } from '@/components/admin/admin-ui'
+import { LoadMore } from '@/components/load-more'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -35,6 +36,8 @@ import {
   listConnectorProviders,
   listConnectors,
   listImportLists,
+  nextPage,
+  pagedItems,
   saveDoubanConnector,
   startTraktLogin,
   syncConnector,
@@ -71,7 +74,13 @@ export function ImportSettings() {
     queryKey: queryKeys.connectors.providers,
     queryFn: async () => (await listConnectorProviders()).items,
   })
-  const lists = useQuery({ queryKey: queryKeys.importLists, queryFn: async () => (await listImportLists()).items })
+  const lists = useInfiniteQuery({
+    queryKey: queryKeys.importLists,
+    queryFn: ({ pageParam }) => listImportLists(pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: pagedItems,
+  })
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.connectors.root })
   const find = (kind: string) => connectors.data?.find((item) => item.kind === kind) ?? null
 
@@ -87,9 +96,10 @@ export function ImportSettings() {
         onChanged={refresh}
       />
       <ListLinksRow />
-      {(lists.data ?? []).map((list) => (
+      {(lists.data?.items ?? []).map((list) => (
         <ImportListRow key={list.id} list={list} />
       ))}
+      <LoadMore list={lists} className="mt-3" />
     </SettingsCard>
   )
 }

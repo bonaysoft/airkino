@@ -1,6 +1,13 @@
 import { ResourceNotFoundError } from '@server/kernel/errors'
+import { type PageQuery, pageWindow } from '@server/kernel/http'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
-import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types/library'
+import type {
+  LibraryAlbum,
+  LibraryAlbumDetails,
+  LibraryArtist,
+  LibraryTrack,
+  MusicLibraryAlbumSort,
+} from '@shared/types/library'
 import type { MusicLibraryAlbumRecord, MusicLibraryTrackRow } from '../ports'
 import type { LibraryDeps } from './deps'
 
@@ -10,6 +17,30 @@ export interface MusicLibraryLinks {
 
 export async function listLibraryAlbums(deps: LibraryDeps): Promise<LibraryAlbum[]> {
   return groupAlbums(await deps.musicLibraryRepo.listTracks())
+}
+
+export async function pageLibraryAlbums(
+  deps: LibraryDeps,
+  input: { genre?: string; sort: MusicLibraryAlbumSort; page: PageQuery },
+): Promise<{ items: LibraryAlbum[]; total: number; genres: string[] }> {
+  const [{ rows, total }, genres] = await Promise.all([
+    deps.musicLibraryRepo.pageAlbums({ genre: input.genre, sort: input.sort, ...pageWindow(input.page) }),
+    deps.musicLibraryRepo.albumGenres(),
+  ])
+  return { items: groupAlbums(rows), total, genres }
+}
+
+export async function pageLibraryTracks(
+  deps: LibraryDeps,
+  links: MusicLibraryLinks,
+  input: { genre?: string; recordingKeys?: readonly string[]; page: PageQuery },
+): Promise<{ items: LibraryTrack[]; total: number }> {
+  const { rows, total } = await deps.musicLibraryRepo.pageTracks({
+    genre: input.genre,
+    recordingKeys: input.recordingKeys,
+    ...pageWindow(input.page),
+  })
+  return { items: rows.map((row) => toTrack(row, links)), total }
 }
 
 export async function listLibraryArtists(deps: LibraryDeps): Promise<LibraryArtist[]> {

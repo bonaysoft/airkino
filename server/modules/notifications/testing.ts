@@ -21,11 +21,14 @@ export function memoryInbox(): InboxRepo & { rows: InboxMessageRecord[] } {
       const row = rows.find((item) => item.id === id)
       if (row) row.payload = payload
     },
-    async list(userId, before, limit) {
+    async list(userId, window) {
       return rows
-        .filter((row) => row.userId === userId && (!before || row.id < before))
+        .filter((row) => row.userId === userId)
         .sort((a, b) => (a.id < b.id ? 1 : -1))
-        .slice(0, limit)
+        .slice(window.offset, window.offset + window.limit)
+    },
+    async count(userId) {
+      return rows.filter((row) => row.userId === userId).length
     },
     async countUnread(userId) {
       return rows.filter((row) => row.userId === userId && row.readAt === null).length

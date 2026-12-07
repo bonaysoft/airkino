@@ -1,9 +1,10 @@
-import type { LibraryAlbum, LibraryTrack } from '@shared/types/library'
+import { type LibraryTrack, MUSIC_LIBRARY_ALBUM_SORTS } from '@shared/types/library'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useSearchParams } from 'react-router'
 import { FollowedGrid } from '@/components/follows/followed-grid'
+import { LoadMore } from '@/components/load-more'
 import {
   AlbumCard,
   AlbumGrid,
@@ -25,6 +26,7 @@ import {
   useLibraryAlbums,
   useLibraryArtists,
   useLibraryTracks,
+  useLibraryTracksOf,
   useSavedAlbums,
 } from '@/hooks/use-music-queries'
 import { useSubscriptions } from '@/hooks/use-subscription-queries'
@@ -32,8 +34,6 @@ import { getLibraryAlbum } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 const LIBRARY_VIEWS = ['albums', 'artists', 'songs'] as const
-const LIBRARY_SORTS = ['added', 'title', 'artist'] as const
-type LibrarySort = (typeof LIBRARY_SORTS)[number]
 
 export function usePlayAlbum() {
   const queryClient = useQueryClient()
@@ -51,29 +51,21 @@ export function MusicLibraryPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const view = pick(params.get('view'), LIBRARY_VIEWS, 'albums')
-  const sort = pick(params.get('sort'), LIBRARY_SORTS, 'added')
+  const sort = pick(params.get('sort'), MUSIC_LIBRARY_ALBUM_SORTS, 'added')
   const genre = params.get('genre') ?? ''
-  const albums = useLibraryAlbums()
+  const albums = useLibraryAlbums({ genre: genre || undefined, sort })
   const artists = useLibraryArtists(view === 'artists')
-  const songs = useLibraryTracks(view === 'songs')
+  const songs = useLibraryTracks({ genre: genre || undefined }, view === 'songs')
   const saved = useSavedAlbums()
   const playAlbum = usePlayAlbum()
 
-  const genres = useMemo(
-    () => [...new Set((albums.data ?? []).flatMap((album) => album.genres))].sort((a, b) => a.localeCompare(b)),
-    [albums.data],
-  )
-  const genreAlbums = useMemo(() => {
-    const keys = new Set(
-      (albums.data ?? []).filter((album) => !genre || album.genres.includes(genre)).map((album) => album.mediaKey),
-    )
-    return keys
-  }, [albums.data, genre])
-  const albumItems = sortAlbums(
-    (albums.data ?? []).filter((album) => genreAlbums.has(album.mediaKey)),
-    sort,
-  )
-  const songItems = (songs.data ?? []).filter((track) => genreAlbums.has(track.albumKey))
+  const firstAlbums = albums.data?.pages[0]
+  const genres = firstAlbums?.genres ?? []
+  const albumItems = albums.data?.pages.flatMap((page) => page.items) ?? []
+  const artistItems = artists.data?.pages.flatMap((page) => page.items) ?? []
+  const songItems = songs.data?.pages.flatMap((page) => page.items) ?? []
+  const totalOf = (query: { data?: { pages: Array<{ pagination: { totalItems: number } }> } }) =>
+    query.data?.pages[0]?.pagination.totalItems ?? 0
 
   function update(key: string, value: string, fallback: string) {
     setParams(
@@ -89,11 +81,11 @@ export function MusicLibraryPage() {
 
   const count =
     view === 'albums'
-      ? albums.data && t('musicAlbumCount', { count: albumItems.length })
+      ? albums.data && t('musicAlbumCount', { count: totalOf(albums) })
       : view === 'artists'
-        ? artists.data && t('musicArtistCount', { count: artists.data.length })
-        : songs.data && t('musicSongCount', { count: songItems.length })
-  const empty = albums.data && albums.data.length === 0
+        ? artists.data && t('musicArtistCount', { count: totalOf(artists) })
+        : songs.data && t('musicSongCount', { count: totalOf(songs) })
+  const empty = !genre && firstAlbums && firstAlbums.pagination.totalItems === 0
   if (empty) return <Navigate to={musicTabPaths.discover} replace />
 
   return (
@@ -151,12 +143,13 @@ export function MusicLibraryPage() {
           ))}
         </AlbumGrid>
       ) : null}
+      {view === 'albums' ? <LoadMore list={albums} className="mt-6 mb-10" /> : null}
       {view === 'artists' ? (
         artists.isPending ? (
           <AlbumGridSkeleton />
         ) : (
           <AlbumGrid label={t('musicViewArtists')}>
-            {(artists.data ?? []).map((artist) => (
+            {artistItems.map((artist) => (
               <ArtistCard
                 key={artist.artistKey ?? artist.name}
                 to={artist.artistKey ? artistPath(artist.artistKey) : null}
@@ -168,6 +161,7 @@ export function MusicLibraryPage() {
           </AlbumGrid>
         )
       ) : null}
+      {view === 'artists' ? <LoadMore list={artists} className="mt-6 mb-10" /> : null}
       {view === 'songs' ? (
         songs.isPending ? (
           <TrackListSkeleton />
@@ -175,6 +169,7 @@ export function MusicLibraryPage() {
           <SongList tracks={songItems} label={t('musicViewSongs')} />
         )
       ) : null}
+      {view === 'songs' ? <LoadMore list={songs} className="mt-6 mb-10" /> : null}
     </>
   )
 }
@@ -231,11 +226,14 @@ export function MusicSavedPage() {
   const view = pick(params.get('view'), SAVED_VIEWS, 'albums')
   const saved = useSavedAlbums()
   const favorites = useFavoriteSongs()
-  const library = useLibraryTracks(view === 'songs')
   const playlists = useImportedPlaylists()
   const artists = useSubscriptions('artist', view === 'artists')
   const player = useMusicPlayer()
   const liked = favorites.favorites.data?.tracks ?? []
+  const library = useLibraryTracksOf(
+    liked.map((song) => song.mediaKey),
+    view === 'songs',
+  )
   const albums = saved.albums.data ?? []
   const lists = playlists.data ?? []
 
@@ -253,7 +251,7 @@ export function MusicSavedPage() {
         ? favorites.favorites.data !== undefined && t('musicSongCount', { count: liked.length })
         : view === 'playlists'
           ? playlists.data && t('playlistsCount', { count: lists.length })
-          : artists.data && t('musicArtistCount', { count: artists.data.length })
+          : artists.data && t('musicArtistCount', { count: artists.data.totalItems })
 
   return (
     <>
@@ -379,17 +377,6 @@ export function MusicSavedPage() {
       ) : null}
     </>
   )
-}
-
-function sortAlbums(albums: LibraryAlbum[], sort: LibrarySort): LibraryAlbum[] {
-  if (sort === 'title') return [...albums].sort((a, b) => a.title.localeCompare(b.title))
-  if (sort === 'artist') {
-    return [...albums].sort(
-      (a, b) =>
-        (a.artist ?? '').localeCompare(b.artist ?? '') || (a.releaseYear ?? '').localeCompare(b.releaseYear ?? ''),
-    )
-  }
-  return albums
 }
 
 function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {

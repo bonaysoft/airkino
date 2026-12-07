@@ -68,6 +68,54 @@ export const idParamsSchema = z.object({
   id: z.string().trim().min(1),
 })
 
+export const DEFAULT_PAGE_SIZE = 20
+export const MAX_PAGE_SIZE = 100
+
+export interface PageQuery {
+  page: number
+  pageSize: number
+}
+
+export function pageQuery(options: { pageSize?: number; maxPageSize?: number } = {}) {
+  return z.object({
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(options.maxPageSize ?? MAX_PAGE_SIZE)
+      .default(options.pageSize ?? DEFAULT_PAGE_SIZE),
+  })
+}
+
+export function pageWindow(query: PageQuery) {
+  return { limit: query.pageSize, offset: (query.page - 1) * query.pageSize }
+}
+
+export function pageSlice<T>(items: readonly T[], query: PageQuery): T[] {
+  const { limit, offset } = pageWindow(query)
+  return items.slice(offset, offset + limit)
+}
+
+export function pageResponse<E extends RequestEnv, T, X extends object = object>(
+  c: Context<E>,
+  query: PageQuery,
+  items: T[],
+  totalItems: number,
+  extra?: X,
+) {
+  setPageLinks(c, query, totalItems)
+  return c.json({ ...extra, ...pageRepresentation(items, query.page, query.pageSize, totalItems) })
+}
+
+export function boundedCollection<T, X extends object = object>(items: T[], extra?: X) {
+  return {
+    ...extra,
+    items,
+    pagination: { page: 1, pageSize: items.length, totalItems: items.length, totalPages: items.length ? 1 : 0 },
+  } as X & { items: T[]; pagination: { page: 1; pageSize: number; totalItems: number; totalPages: number } }
+}
+
 export function pageRepresentation<T>(
   items: T[],
   page: number,
@@ -80,7 +128,7 @@ export function pageRepresentation<T>(
 
 export function setPageLinks<E extends RequestEnv>(
   c: Context<E>,
-  page: { page: number; pageSize: number },
+  page: PageQuery,
   totalItems: number,
   query?: Record<string, string>,
 ): void {

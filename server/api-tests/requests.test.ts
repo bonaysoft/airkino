@@ -44,7 +44,7 @@ function api(path: string, session: Session, init: RequestInit = {}, runEnv: typ
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   const userId = crypto.randomUUID()
   const token = crypto.randomUUID()
-  const now = new Date().toISOString()
+  const _now = new Date().toISOString()
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users (id, name, role, disabled, created_at, updated_at)
@@ -280,6 +280,18 @@ describe('requests API', () => {
       ['doubanbook:author:4561353', 'author', 'auto', 'all', 'ebook'],
       ['openlibrary:author:OL31353A', 'author', 'auto', 'new', 'both'],
     ])
+    const second = await api('/api/subscriptions?subject=author&page=2&pageSize=1', alice)
+    expect(second.headers.get('Link')).toContain('page=1&pageSize=1>; rel="prev"')
+    expect(second.headers.get('Link')).not.toContain('rel="next"')
+    expect(await second.json()).toMatchObject({
+      items: [expect.objectContaining({ subject: 'author' })],
+      pagination: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
+    })
+    expect(await (await api('/api/subscriptions/doubanbook:author:4561353', alice)).json()).toMatchObject({
+      subjectKey: 'doubanbook:author:4561353',
+      scope: 'all',
+    })
+    expect((await api('/api/subscriptions/doubanbook:author:4561353', bob)).status).toBe(404)
     expect((await api('/api/subscriptions/openlibrary:author:OL31353A', alice, { method: 'DELETE' })).status).toBe(204)
     expect((await authors()).map((item) => item.subjectKey)).toEqual(['doubanbook:author:4561353'])
     const bobs = (await (await api('/api/subscriptions?subject=author', bob)).json()) as { items: unknown[] }
@@ -328,7 +340,7 @@ describe('requests API', () => {
       download('dl-running', 'running', 'downloading'),
       download('dl-failed', 'failed', 'failed'),
     ])
-    const page = (await (await api(`/api/music-library/page-state/${artist}`, alice)).json()) as {
+    const page = (await (await api(`/api/music-library/page-states/${artist}`, alice)).json()) as {
       follow: { subjectKey: string; mode: string } | null
     }
     expect(page.follow).toMatchObject({ subjectKey: artist, mode: 'auto' })
@@ -364,7 +376,7 @@ describe('requests API', () => {
     const policy = async (session: Session) => {
       const response = await api('/api/request-policy', session)
       expect(response.status).toBe(200)
-      expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store, no-transform')
       return response.json()
     }
     expect(await policy(alice)).toEqual({ autoApprove: false, weeklyQuotas: {} })
@@ -511,7 +523,7 @@ describe('requests API', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
-    const bound = await api('/api/me/notification-channel', alice, {
+    const bound = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
@@ -594,7 +606,7 @@ describe('requests API', () => {
   })
 
   it('tells the requester once of a failed download, however often its failure is delivered', async () => {
-    const bound = await api('/api/me/notification-channel', alice, {
+    const bound = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
@@ -714,6 +726,12 @@ describe('requests API', () => {
       Date.now(),
     )
     expect(await (await api(`/api/requests/${asked.id}`, admin)).json()).toMatchObject({ fulfilmentDetail: null })
+    const searched = await api(`/api/requests/${asked.id}/fulfilment`, alice, { method: 'DELETE' })
+    expect(searched.status).toBe(204)
+    expect(await (await api(`/api/requests/${asked.id}`, alice)).json()).toMatchObject({
+      status: 'approved',
+      fulfilmentMessage: null,
+    })
   })
 
   it('a release an administrator picks starts the download for the requester, who can cancel it [spec: requests/manual-pick, requests/cancel]', async () => {

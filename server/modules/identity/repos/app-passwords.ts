@@ -1,7 +1,7 @@
 import type { createDb } from '@server/db/client'
 import { appPasswordSessions, appPasswords, user } from '@server/db/schema'
 import type { AppPasswordKind } from '@shared/types/identity'
-import { and, asc, desc, eq, isNull } from 'drizzle-orm'
+import { and, asc, count, desc, eq, isNull } from 'drizzle-orm'
 import type { AppPasswordsRepo, AppTokenRecord, MediaServerUser } from '../ports'
 
 type Db = ReturnType<typeof createDb>
@@ -45,12 +45,39 @@ export function createAppPasswordsRepo(db: Db): AppPasswordsRepo {
       await db.insert(appPasswords).values({ ...record, kind: 'jellyfin', secretHash })
     },
 
-    async listForUser(userId) {
-      return db
+    async listForUser(userId, window) {
+      const owned = and(
+        eq(appPasswords.kind, 'jellyfin'),
+        eq(appPasswords.userId, userId),
+        isNull(appPasswords.deletedAt),
+      )
+      const [items, [counted]] = await Promise.all([
+        db
+          .select(passwordColumns)
+          .from(appPasswords)
+          .where(owned)
+          .orderBy(desc(appPasswords.createdAt), asc(appPasswords.id))
+          .limit(window.limit)
+          .offset(window.offset),
+        db.select({ value: count() }).from(appPasswords).where(owned),
+      ])
+      return { items, total: counted?.value ?? 0 }
+    },
+
+    async getForUser(userId, id) {
+      const [row] = await db
         .select(passwordColumns)
         .from(appPasswords)
-        .where(and(eq(appPasswords.kind, 'jellyfin'), eq(appPasswords.userId, userId), isNull(appPasswords.deletedAt)))
-        .orderBy(desc(appPasswords.createdAt), asc(appPasswords.id))
+        .where(
+          and(
+            eq(appPasswords.id, id),
+            eq(appPasswords.kind, 'jellyfin'),
+            eq(appPasswords.userId, userId),
+            isNull(appPasswords.deletedAt),
+          ),
+        )
+        .limit(1)
+      return row ?? null
     },
 
     async delete(userId, id, now) {

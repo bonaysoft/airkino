@@ -1,25 +1,36 @@
 import type { Subscription, SubscriptionInput, SubscriptionSubject } from '@shared/types/subscriptions'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { changeSubscription, followSubject, listSubscriptions, markSubscriptionSeen, unfollowSubject } from '@/lib/api'
+import {
+  changeSubscription,
+  followSubject,
+  getSubscription,
+  listSubscriptions,
+  markSubscriptionSeen,
+  nextPage,
+  pagedItems,
+  unfollowSubject,
+} from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
 export function useSubscriptions(subject: SubscriptionSubject, enabled = true) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: queryKeys.subscriptions(subject),
-    queryFn: () => listSubscriptions(subject),
+    queryFn: ({ pageParam }) => listSubscriptions(subject, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: pagedItems,
     enabled,
   })
 }
 
-export function useSubscriptionOf(
-  subject: SubscriptionSubject,
-  subjectKey: string | null,
-  enabled = true,
-): Subscription | null | undefined {
-  const follows = useSubscriptions(subject, enabled && subjectKey !== null)
-  if (!follows.data) return undefined
-  return follows.data.find((follow) => follow.subjectKey === subjectKey) ?? null
+export function useSubscriptionOf(subjectKey: string | null, enabled = true): Subscription | null | undefined {
+  const follow = useQuery({
+    queryKey: queryKeys.subscription(subjectKey ?? ''),
+    queryFn: () => getSubscription(subjectKey ?? ''),
+    enabled: enabled && subjectKey !== null,
+  })
+  return follow.data
 }
 
 function useSubscriptionMutation<T, R>(mutationFn: (input: T) => Promise<R>) {

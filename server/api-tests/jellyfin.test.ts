@@ -15,6 +15,7 @@ import type { CollectionDetails, Collections, PlaylistDetails, Playlists } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileObject, fileVideo, testLibrary, testShelf } from './library-fixtures'
 import { connectNode } from './node-session'
+import { onePage } from './pagination'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
@@ -103,7 +104,12 @@ async function createAppPassword(cookie: string) {
     body: JSON.stringify({ name: 'Living room TV' }),
   })
   expect(res.status).toBe(201)
-  return (await res.json()) as CreatedAppPassword
+  const created = (await res.json()) as CreatedAppPassword
+  const read = await apiFetch(new URL(res.headers.get('Location') as string).pathname, { cookie })
+  expect(read.status).toBe(200)
+  const { password: _password, ...withoutSecret } = created
+  expect(await read.json()).toEqual(withoutSecret)
+  return created
 }
 
 function stubUpstreams(
@@ -746,6 +752,15 @@ describe('built-in Jellyfin server', () => {
       media: null,
     })
     expect(other).toMatchObject({ name: 'Mystery Other.mkv' })
+    const second = await apiFetch(`/api/storage-scan-files?storageId=${instance.storage.id}&page=2&pageSize=1`, {
+      cookie: instance.admin.cookie,
+    })
+    expect(await second.json()).toMatchObject({
+      items: [{ id: other.id }],
+      pagination: { page: 2, pageSize: 1, totalItems: 2, totalPages: 2 },
+      countsByStorage: { [instance.storage.id]: 2 },
+    })
+    expect(second.headers.get('Link')).toContain('rel="first"')
 
     const usage = (await (
       await apiFetch('/api/storage-usage', { cookie: instance.admin.cookie })
@@ -768,19 +783,19 @@ describe('built-in Jellyfin server', () => {
     ])
 
     const matched = await apiFetch(`/api/storage-scan-files/${home.id}/match`, {
-      method: 'POST',
+      method: 'PUT',
       cookie: instance.admin.cookie,
       body: JSON.stringify({ kind: 'movie', tmdbId: 550 }),
     })
     expect(matched.status).toBe(200)
     expect(await matched.json()).toMatchObject({ status: 'matched', match: { kind: 'movie', tmdbId: 550 } })
     const skipped = await apiFetch(`/api/storage-scan-files/${other.id}/skip`, {
-      method: 'POST',
+      method: 'PUT',
       cookie: instance.admin.cookie,
     })
     expect(skipped.status).toBe(200)
     const again = await apiFetch(`/api/storage-scan-files/${other.id}/skip`, {
-      method: 'POST',
+      method: 'PUT',
       cookie: instance.admin.cookie,
     })
     expect(again.status).toBe(409)
@@ -873,6 +888,10 @@ describe('built-in Jellyfin server', () => {
       body: JSON.stringify({ storageId: drive.id, path: 'Movies', collectionType: 'movies' }),
     })
     const scan = (await created.json()) as StorageScan
+    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/storage-scans/${scan.id}`)
+    const readScan = await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
+    expect(readScan.status).toBe(200)
+    expect(await readScan.json()).toMatchObject({ id: scan.id })
     await runStorageScan(scan.id)
 
     const appPassword = await createAppPassword(instance.admin.cookie)
@@ -1137,7 +1156,7 @@ describe('web playback and Jellyfin clients', () => {
       method: 'DELETE',
       cookie,
     })
-    expect(removed.status).toBe(200)
+    expect(removed.status).toBe(204)
     expect(await userData()).toMatchObject({ Played: false })
     expect(await watchedAt()).toBeNull()
   })
@@ -1214,6 +1233,7 @@ describe('web playback and Jellyfin clients', () => {
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     expect(await (await apiFetch('/api/playback/continue-watching', { cookie: other.cookie })).json()).toEqual({
       items: [],
+      pagination: onePage(0),
     })
     expect((await apiFetch('/api/playback/continue-watching?limit=0', { cookie })).status).toBe(422)
     expect((await apiFetch('/api/playback/continue-watching')).status).toBe(401)
@@ -1481,10 +1501,10 @@ describe('web playback and Jellyfin clients', () => {
     const person = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const read = async (cookie: string) =>
-      (await (await apiFetch('/api/me/player-preferences', { cookie })).json()) as { defaultPlayer: string }
+      (await (await apiFetch('/api/account/player-preferences', { cookie })).json()) as { defaultPlayer: string }
 
     expect(await read(person.cookie)).toEqual({ defaultPlayer: 'web' })
-    const saved = await apiFetch('/api/me/player-preferences', {
+    const saved = await apiFetch('/api/account/player-preferences', {
       method: 'PUT',
       cookie: person.cookie,
       body: JSON.stringify({ defaultPlayer: 'infuse' }),
@@ -1492,7 +1512,7 @@ describe('web playback and Jellyfin clients', () => {
     expect(saved.status).toBe(200)
     expect(await read(person.cookie)).toEqual({ defaultPlayer: 'infuse' })
     expect(await read(other.cookie)).toEqual({ defaultPlayer: 'web' })
-    const invalid = await apiFetch('/api/me/player-preferences', {
+    const invalid = await apiFetch('/api/account/player-preferences', {
       method: 'PUT',
       cookie: person.cookie,
       body: JSON.stringify({ defaultPlayer: 'quicktime' }),
@@ -1546,7 +1566,7 @@ describe('collections and playlists shared with Jellyfin clients', () => {
       ['Interstellar', 'missing'],
       ['Mind Benders 4', 'unreleased'],
     ])
-    const byTmdb = await apiFetch('/api/collections/tmdb/1000', { cookie })
+    const byTmdb = await apiFetch('/api/tmdb-collections/1000', { cookie })
     expect(((await byTmdb.json()) as CollectionDetails).id).toBe(series?.id)
     const topRated = (await (
       await apiFetch('/api/collections/smart-top-rated', { cookie })
@@ -1570,7 +1590,7 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     })
     expect(created.status).toBe(201)
     const weekend = (await created.json()) as PlaylistDetails
-    expect(created.headers.get('Location')).toBe(`/api/playlists/${weekend.id}`)
+    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/playlists/${weekend.id}`)
     expect(weekend.entries.map((entry) => [entry.kind, entry.tmdbId, entry.title])).toEqual([
       ['movie', 550, 'Fight Club'],
     ])
@@ -1591,6 +1611,11 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     })
     expect(added.status).toBe(201)
     const [first, second] = ((await added.json()) as PlaylistDetails).entries
+    const entryPath = new URL(added.headers.get('Location') as string).pathname
+    expect(entryPath).toBe(`/api/playlists/${weekend.id}/entries/${second?.entryId}`)
+    const entry = await apiFetch(entryPath, { cookie })
+    expect(entry.status).toBe(200)
+    expect(await entry.json()).toEqual(second)
     const moved = await apiFetch(`/api/playlists/${weekend.id}/entries/${second?.entryId}`, {
       method: 'PATCH',
       cookie,

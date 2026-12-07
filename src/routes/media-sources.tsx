@@ -707,9 +707,9 @@ function PreferencesTab() {
   })
   const refresh = useMutation({
     mutationFn: refreshMetadataNow,
-    onSuccess: (next) => {
-      queryClient.setQueryData(queryKeys.metadata.preferences, next)
+    onSuccess: async () => {
       toast.success(t('metadataRefreshStarted'))
+      await queryClient.invalidateQueries({ queryKey: queryKeys.metadata.preferences })
     },
     onError: (error) => toast.error(error instanceof Error ? error.message : t('metadataSaveFailed')),
   })

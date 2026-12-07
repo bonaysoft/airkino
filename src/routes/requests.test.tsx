@@ -90,11 +90,11 @@ function serveRequests(initial: RequestSummary[]) {
       store.splice(index, 1)
       return new HttpResponse(null, { status: 204 })
     }),
-    http.post('/api/requests/:id/searches', ({ params }) => {
-      writes.push({ method: 'POST', path: `/api/requests/${params.id}/searches`, body: null })
+    http.delete('/api/requests/:id/fulfilment', ({ params }) => {
+      writes.push({ method: 'DELETE', path: `/api/requests/${params.id}/fulfilment`, body: null })
       const item = store.find((candidate) => candidate.id === params.id)
       if (!item) return new HttpResponse(null, { status: 404 })
-      return HttpResponse.json(present(item), { status: 202 })
+      return new HttpResponse(null, { status: 204 })
     }),
     http.get('/api/requests/:id/releases', () => HttpResponse.json({ items: releases })),
     http.put('/api/requests/:id/fulfilment', async ({ params, request }) => {

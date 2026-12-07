@@ -1,6 +1,6 @@
 import { app } from '@server/app'
 import { describe, expect, it } from 'vitest'
-import { openapiDocument } from './openapi'
+import { BOUNDED_COLLECTIONS, openapiDocument } from './openapi'
 
 const config = { resourceUrl: 'https://airkino.example/api' }
 
@@ -99,11 +99,38 @@ describe('resource OpenAPI contract', () => {
     expect(paths).not.toHaveProperty('/download-tasks')
     expect(paths).not.toHaveProperty('/download-destinations')
     expect(document.components.schemas).not.toHaveProperty('SessionPayload')
-    expect(document.components.responses.Unauthorized.headers).not.toHaveProperty('WWW-Authenticate')
+    expect(document.components.responses.Unauthorized.headers).toHaveProperty('WWW-Authenticate', {
+      $ref: '#/components/headers/Challenge',
+    })
     expect(document.components.responses.Forbidden.headers).not.toHaveProperty('WWW-Authenticate')
     expect(paths['/library/items'].get.responses?.['401']).toEqual({
       $ref: '#/components/responses/Unauthorized',
     })
+  })
+
+  it('pages every collection that can grow, and names what bounds each one that is returned whole', () => {
+    const schemas = document.components.schemas as Record<string, { properties?: Record<string, unknown> }>
+    const unpaged: string[] = []
+    for (const [path, item] of Object.entries(paths)) {
+      const get = item.get
+      if (!get || /\}$/.test(path)) continue
+      const schema = get.responses?.['200']?.content?.['application/json']?.schema
+      const ref = schema?.$ref?.split('/').pop()
+      const body = ref ? schemas[ref] : (schema as { properties?: Record<string, unknown> } | undefined)
+      if (!body?.properties?.items) continue
+      const names = new Set(
+        get.parameters.map((value) => {
+          const candidate = value as { name?: string; $ref?: string }
+          if (candidate.name) return candidate.name
+          const component = candidate.$ref?.split('/').pop() ?? ''
+          return (document.components.parameters as Record<string, { name: string }>)[component]?.name
+        }),
+      )
+      const paged = names.has('page') && names.has('pageSize')
+      if (paged === Boolean(BOUNDED_COLLECTIONS[path])) unpaged.push(path)
+    }
+    expect(unpaged).toEqual([])
+    for (const path of Object.keys(BOUNDED_COLLECTIONS)) expect(paths[path]?.get, path).toBeDefined()
   })
 
   it('documents public response headers and browser query constraints precisely', () => {

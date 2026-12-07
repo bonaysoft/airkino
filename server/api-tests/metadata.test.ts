@@ -4,6 +4,7 @@ import type { CatalogKey } from '@server/modules/library'
 import { resetMetadataCloudListings } from '@server/modules/metadata/gateways/metadata-cloud'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fileVideo, testLibrary } from './library-fixtures'
+import { onePage } from './pagination'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
@@ -103,6 +104,7 @@ describe('Admin › Metadata', () => {
         { id: 'anizip', ...unserved },
         { id: 'doubanbook', ...unserved, switchable: true },
       ],
+      pagination: onePage(8),
     })
 
     const refused = await request('/api/metadata/addons/omdb', {
@@ -151,10 +153,16 @@ describe('Admin › Metadata', () => {
     ).toBe(415)
 
     const refreshed = await request('/api/metadata/refreshes', { method: 'POST', cookie })
-    expect(refreshed.status).toBe(202)
-    expect(await refreshed.json()).toMatchObject({
+    expect(refreshed.status).toBe(201)
+    const run = (await refreshed.json()) as { id: string }
+    expect(run).toMatchObject({ status: 'queued', trigger: 'manual' })
+    const runPath = new URL(refreshed.headers.get('Location') as string).pathname
+    expect(runPath).toBe(`/api/background-tasks/refresh-library-metadata/runs/${run.id}`)
+    const readRun = await request(runPath, { cookie })
+    expect(readRun.status).toBe(200)
+    expect(await readRun.json()).toMatchObject({ id: run.id })
+    expect(await (await request('/api/metadata/preferences', { cookie })).json()).toMatchObject({
       refreshRequestedAt: expect.any(String),
-      lastRefreshedAt: expect.any(String),
     })
   })
 
@@ -205,7 +213,7 @@ describe('Admin › Metadata', () => {
     expect(languages).toContain('zh-CN')
     expect(languages.at(-1)).toBe('en-US')
 
-    const own = await request('/api/me/metadata-preferences', {
+    const own = await request('/api/account/metadata-preferences', {
       method: 'PUT',
       cookie,
       body: JSON.stringify({ language: 'zh-CN' }),
@@ -213,8 +221,12 @@ describe('Admin › Metadata', () => {
     expect(await own.json()).toEqual({ language: 'zh-CN' })
     const mine = await request('/api/catalog/movies/693134?language=en-US', { cookie })
     expect(await mine.json()).toMatchObject({ title: '沙丘2', overview: '中文简介' })
-    await request('/api/me/metadata-preferences', { method: 'PUT', cookie, body: JSON.stringify({ language: null }) })
-    expect(await (await request('/api/me/metadata-preferences', { cookie })).json()).toEqual({ language: null })
+    await request('/api/account/metadata-preferences', {
+      method: 'PUT',
+      cookie,
+      body: JSON.stringify({ language: null }),
+    })
+    expect(await (await request('/api/account/metadata-preferences', { cookie })).json()).toEqual({ language: null })
     const instance = await request('/api/catalog/movies/693134?language=zh-CN', { cookie })
     expect(await instance.json()).toMatchObject({ title: 'Dune: Part Two' })
   })
@@ -423,7 +435,12 @@ describe('Admin › Metadata › Subtitles', () => {
     expect(missing.status).toBe(200)
     await expect(missing.json()).resolves.toMatchObject({ pagination: { page: 1, pageSize: 5 } })
     const again = await request('/api/metadata/subtitles/searches', { method: 'POST', cookie })
-    expect(again.status).toBe(202)
-    await expect(again.json()).resolves.toEqual({ queued: expect.any(Number) })
+    expect(again.status).toBe(201)
+    const run = (await again.json()) as { id: string }
+    const runPath = new URL(again.headers.get('Location') as string).pathname
+    expect(runPath).toBe(`/api/background-tasks/search-subtitles/runs/${run.id}`)
+    const readRun = await request(runPath, { cookie })
+    expect(readRun.status).toBe(200)
+    expect(await readRun.json()).toMatchObject({ id: run.id, trigger: 'manual' })
   })
 })

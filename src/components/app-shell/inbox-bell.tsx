@@ -17,7 +17,7 @@ export function InboxBell({ className }: { className?: string }) {
   const panelId = useId()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const pages = inbox.data?.pages ?? []
-  const messages = pages.flatMap((page) => page.items)
+  const messages = [...new Map(pages.flatMap((page) => page.items).map((message) => [message.id, message])).values()]
   const unread = pages[0]?.unreadCount ?? 0
 
   useEffect(() => {

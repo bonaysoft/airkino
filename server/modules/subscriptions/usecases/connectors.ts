@@ -1,4 +1,5 @@
 import type { Env } from '@server/env'
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError, StaleWriteError } from '@server/kernel/errors'
 import type {
@@ -328,15 +329,20 @@ export async function listConnectorPlaylists(
   deps: Deps,
   userId: string,
   connectorId: string,
-): Promise<MusicCollectionSummary[]> {
+  window: PageWindow,
+): Promise<PageOf<MusicCollectionSummary>> {
   const connector = await deps.connectorsRepo.get(userId, connectorId)
-  if (!connector) return []
+  if (!connector) return { items: [], total: 0 }
   const chosen = new Map(
     (await deps.subscriptionsRepo.listForConnector(connectorId)).flatMap((subscription) =>
       subscription.source === 'playlist' ? [[playlistExternalId(subscription.sourceKey), subscription]] : [],
     ),
   )
-  return connector.playlists.map((playlist) => toPlaylistSummary(connector, playlist, chosen.get(playlist.externalId)))
+  const page = connector.playlists.slice(window.offset, window.offset + window.limit)
+  return {
+    items: page.map((playlist) => toPlaylistSummary(connector, playlist, chosen.get(playlist.externalId))),
+    total: connector.playlists.length,
+  }
 }
 
 function toPlaylistSummary(

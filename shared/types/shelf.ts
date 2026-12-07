@@ -10,6 +10,11 @@ export interface BookProgressInput {
   chapter?: string | null
 }
 
+export const PLAYLIST_KINDS = ['all', 'video', 'music'] as const
+export type PlaylistKind = (typeof PLAYLIST_KINDS)[number]
+export const PLAYLIST_ORDERS = ['updatedAt desc', 'name asc'] as const
+export type PlaylistOrder = (typeof PLAYLIST_ORDERS)[number]
+
 export const BOOK_ANNOTATION_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const
 export type BookAnnotationColor = (typeof BOOK_ANNOTATION_COLORS)[number]
 

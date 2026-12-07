@@ -10,7 +10,12 @@ import { problem, type RouteEnv, requireAdminMiddleware } from '@server/kernel/h
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
 import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { type AppDeps, createDeps } from './composition'
-import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './kernel/protocol'
+import {
+  conditionalRequestMiddleware,
+  logRequestFailure,
+  normalizeProblemMiddleware,
+  requestBoundaryMiddleware,
+} from './kernel/protocol'
 import {
   downloaderRoutes,
   downloadRoutes,
@@ -108,6 +113,16 @@ app.route('/', signInBackdropRoutes)
 app.route('/', authRoutes)
 
 const routes = new Hono<AppEnv>()
+routes.use(
+  '*',
+  conditionalRequestMiddleware((c, request) => {
+    let execution: ExecutionContext | undefined
+    try {
+      execution = c.executionCtx as ExecutionContext
+    } catch {}
+    return Promise.resolve(app.fetch(request, c.env, execution))
+  }),
+)
 routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.url).origin}/api/openapi.json` }))
 routes.get('/health', (c) => c.json({ ok: true, name: 'airkino' }))
 routes.route('/', publicContractRoutes)

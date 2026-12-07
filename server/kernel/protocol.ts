@@ -2,7 +2,7 @@ import { readResourceConfig } from '@server/config'
 import { startTrace } from '@server/observability/trace'
 import type { Context, MiddlewareHandler } from 'hono'
 import type { RequestEnv } from './http'
-import { appendLink } from './http'
+import { appendLink, problem } from './http'
 
 export const requestBoundaryMiddleware: MiddlewareHandler<RequestEnv> = async (c, next) => {
   const requestId = crypto.randomUUID()
@@ -65,8 +65,14 @@ function safeRequestPath(path: string): string {
   return path.replace(/(\/downloads\/)(?:local:|local%3A)[^/]+/i, '$1[redacted]')
 }
 
+const SESSION_CHALLENGE = 'Session realm="airkino"'
+
 export const normalizeProblemMiddleware: MiddlewareHandler<RequestEnv> = async (c, next) => {
   await next()
+  if (c.res.status === 401 && !c.res.headers.has('WWW-Authenticate')) {
+    c.res = new Response(c.res.body, c.res)
+    c.res.headers.set('WWW-Authenticate', SESSION_CHALLENGE)
+  }
   if (c.res.status < 400 || c.res.headers.get('Content-Type')?.includes('application/problem+json')) return
   const contentType = c.res.headers.get('Content-Type') ?? ''
   if (!contentType.includes('application/json')) return
@@ -94,7 +100,7 @@ export const normalizeProblemMiddleware: MiddlewareHandler<RequestEnv> = async (
       status,
       detail,
       instance: `urn:request:${requestId}`,
-      ...(typeof payload.code === 'string' ? { code: payload.code } : {}),
+      ...(typeof payload.code === 'string' && isAccountsProtocol(c.req.path) ? { code: payload.code } : {}),
       ...(validationFailure
         ? {
             errors: validationIssues.length
@@ -105,6 +111,10 @@ export const normalizeProblemMiddleware: MiddlewareHandler<RequestEnv> = async (
     }),
     { status, headers },
   )
+}
+
+function isAccountsProtocol(path: string): boolean {
+  return path.startsWith('/auth/')
 }
 
 function extractValidationIssues(payload: Record<string, unknown>) {
@@ -158,4 +168,47 @@ function problemSlug(status: number) {
       : status === 428
         ? 'precondition-required'
         : `http-${status}`
+}
+
+type CurrentRepresentation = (c: Context<RequestEnv>, request: Request) => Promise<Response>
+
+export function conditionalRequestMiddleware(current: CurrentRepresentation): MiddlewareHandler<RequestEnv> {
+  return async (c, next) => {
+    const ifMatch = c.req.header('If-Match')
+    if (ifMatch && ['PUT', 'PATCH', 'DELETE'].includes(c.req.method)) {
+      const headers = new Headers(c.req.raw.headers)
+      headers.delete('If-Match')
+      headers.delete('Content-Type')
+      headers.delete('Content-Length')
+      const read = await current(c, new Request(c.req.url, { method: 'GET', headers }))
+      const etag = read.status === 200 ? read.headers.get('ETag') : null
+      if (!etag || !matchesEtag(ifMatch, etag)) {
+        return problem(
+          c,
+          412,
+          'precondition-failed',
+          'Precondition failed',
+          etag
+            ? 'If-Match does not match the current ETag.'
+            : 'If-Match was sent, but there is no current representation of this resource to compare it with.',
+        )
+      }
+    }
+    await next()
+    if (c.req.method !== 'GET' || c.res.status !== 200 || c.res.headers.has('ETag')) return
+    if (!c.res.headers.get('Content-Type')?.startsWith('application/json')) return
+    const digest = await crypto.subtle.digest('SHA-256', await c.res.clone().arrayBuffer())
+    const etag = `"${[...new Uint8Array(digest).slice(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}"`
+    c.res = new Response(c.res.body, c.res)
+    c.res.headers.set('ETag', etag)
+    const cacheControl = c.res.headers.get('Cache-Control')
+    if (!cacheControl?.includes('no-transform')) {
+      c.res.headers.set('Cache-Control', cacheControl ? `${cacheControl}, no-transform` : 'no-transform')
+    }
+  }
+}
+
+function matchesEtag(ifMatch: string, etag: string): boolean {
+  const candidates = ifMatch.split(',').map((value) => value.trim())
+  return candidates.includes('*') || (!etag.startsWith('W/') && candidates.includes(etag))
 }

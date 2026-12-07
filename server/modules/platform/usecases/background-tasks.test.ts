@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryJobQueue, createMemoryJobsRepo, createMemorySiteSettings } from '../testing'
 import {
   backgroundTaskHandler,
+  getBackgroundTaskRun,
   listBackgroundTasks,
   type MetadataCooldownGate,
   queueBackgroundTask,
@@ -69,6 +70,33 @@ it('queues known tasks once and records a dispatch failure', async () => {
   expect(await queueBackgroundTask(deps, 'search-subtitles')).toEqual({ kind: 'unavailable' })
   expect((await task('search-subtitles'))?.run).toMatchObject({ status: 'failed', failure: 'dispatch' })
   expect(await queueBackgroundTask(deps, 'search-subtitles')).toMatchObject({ kind: 'accepted' })
+})
+
+it('reads a run only through the task it ran', async () => {
+  const { deps, handlers } = fixture()
+  const now = Date.UTC(2026, 11, 4, 7, 10)
+  const accepted = await queueBackgroundTask(deps, 'check-service-health', now)
+  const runId = accepted.kind === 'accepted' ? accepted.run.id : ''
+  expect(await getBackgroundTaskRun(deps, 'check-service-health', runId)).toEqual({
+    id: runId,
+    status: 'queued',
+    trigger: 'manual',
+    queuedAt: now,
+    startedAt: null,
+    finishedAt: null,
+    failure: null,
+  })
+  await runJob(deps, runId, handlers, () => now + 1)
+  expect(await getBackgroundTaskRun(deps, 'check-service-health', runId)).toMatchObject({
+    status: 'succeeded',
+    finishedAt: now + 1,
+  })
+  expect(await getBackgroundTaskRun(deps, 'search-subtitles', runId)).toBeNull()
+  expect(await getBackgroundTaskRun(deps, 'check-service-health', 'missing')).toBeNull()
+
+  const run = await deps.jobsRepo.get(runId)
+  if (run) await deps.jobsRepo.insert({ ...run, id: 'other-kind', kind: 'license_sync' })
+  expect(await getBackgroundTaskRun(deps, 'check-service-health', 'other-kind')).toBeNull()
 })
 
 it('runs a queued run once, however often its message is delivered', async () => {

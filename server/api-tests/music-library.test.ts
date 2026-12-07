@@ -372,6 +372,37 @@ describe('music library', { timeout: 30_000 }, () => {
     ])
     expect(songs.items[1].recordingKey).toBe('musicbrainz:recording:a3e1b7a9-0c1b-4f3c-9c0e-2d2b9b0f6a11')
 
+    const secondPage = await apiFetch('/api/music-library/tracks?page=2&pageSize=2', { cookie: member.cookie })
+    expect(await secondPage.json()).toMatchObject({
+      items: [{ title: 'Exit Music (For a Film)' }],
+      pagination: { page: 2, pageSize: 2, totalItems: 3, totalPages: 2 },
+    })
+    expect(secondPage.headers.get('Link')).toContain('page=1&pageSize=2>; rel="prev"')
+    expect(secondPage.headers.get('Link')).not.toContain('rel="next"')
+    const liked = await read<{ items: LibraryTrack[] }>(
+      member.cookie,
+      `/api/music-library/tracks?recordingKeys=${encodeURIComponent(songs.items[1].recordingKey ?? '')}`,
+    )
+    expect(liked.items.map((track) => track.title)).toEqual(['Paranoid Android'])
+    const otherGenre = await read<{ items: LibraryTrack[]; pagination: { totalItems: number } }>(
+      member.cookie,
+      '/api/music-library/tracks?genre=jazz',
+    )
+    expect(otherGenre).toMatchObject({ items: [], pagination: { totalItems: 0 } })
+    const rockAlbums = await read<{ items: LibraryAlbum[]; genres: string[]; pagination: { totalItems: number } }>(
+      member.cookie,
+      `/api/music-library/albums?genre=${encodeURIComponent('art rock')}&orderBy=${encodeURIComponent('artist asc,releaseYear asc')}`,
+    )
+    expect(rockAlbums).toMatchObject({
+      items: [{ mediaKey: ALBUM_KEY, trackCount: 3 }],
+      genres: ['alternative rock', 'art rock'],
+      pagination: { totalItems: 1 },
+    })
+    expect(await read(member.cookie, '/api/music-library/albums?genre=jazz&page=2')).toMatchObject({
+      items: [],
+      pagination: { page: 2, totalItems: 0, totalPages: 0 },
+    })
+
     const details = await read<LibraryAlbumDetails>(
       member.cookie,
       `/api/music-library/albums/${encodeURIComponent(ALBUM_KEY)}`,

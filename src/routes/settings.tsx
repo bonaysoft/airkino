@@ -1,5 +1,5 @@
 import type { CreatedAppPassword } from '@shared/types/identity'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Copy, Download, KeyRound, Link2, LoaderCircle, Play, Plus, Tv, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { AdminBar, fromNow } from '@/components/admin/admin-ui'
+import { LoadMore } from '@/components/load-more'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -28,6 +29,8 @@ import {
   deleteAppPassword,
   getStremioAddon,
   listAppPasswords,
+  nextPage,
+  pagedItems,
   resetStremioAddonToken,
 } from '@/lib/api'
 import { desktopContext } from '@/lib/jellyfin-desktop'
@@ -186,7 +189,13 @@ function AppPasswords() {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const queryClient = useQueryClient()
-  const appPasswords = useQuery({ queryKey: queryKeys.appPasswords, queryFn: listAppPasswords })
+  const appPasswords = useInfiniteQuery({
+    queryKey: queryKeys.appPasswords,
+    queryFn: ({ pageParam }) => listAppPasswords(pageParam),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: pagedItems,
+  })
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.appPasswords })
   const revoke = useMutation({
     mutationFn: deleteAppPassword,
@@ -202,7 +211,7 @@ function AppPasswords() {
       <Row icon={<KeyRound />} title={t('settingsAppPasswords')} actions={<NewAppPasswordDialog onCreated={refresh} />}>
         {t('settingsAppPasswordsHint', { name: user.name })}
       </Row>
-      {(appPasswords.data ?? []).map((item) => (
+      {(appPasswords.data?.items ?? []).map((item) => (
         <Row
           key={item.id}
           title={item.name}
@@ -225,7 +234,8 @@ function AppPasswords() {
             : t('appPasswordNeverUsed')}
         </Row>
       ))}
-      {appPasswords.data?.length === 0 ? <Row title={t('noAppPasswords')} /> : null}
+      {appPasswords.data?.items.length === 0 ? <Row title={t('noAppPasswords')} /> : null}
+      <LoadMore list={appPasswords} className="mt-3" />
     </>
   )
 }

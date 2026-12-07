@@ -6,6 +6,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { pageOf } from '@/test/pages'
 import { renderApp } from '@/test/render-app'
 
 function media(id: number, title: string, kind: 'movie' | 'tv' = 'movie', genres: string[] = []): MediaSearchItem {
@@ -61,7 +63,7 @@ describe('Films & Series → Library', () => {
             kind === 'all' ||
             (kind === 'anime' ? item.anime : !item.anime && item.kind === (kind === 'movie' ? 'movie' : 'tv')),
         )
-        return HttpResponse.json({ items, genres: ['Drama'] } satisfies LibraryTitles)
+        return HttpResponse.json(paged({ items, genres: ['Drama'] } satisfies LibraryTitles))
       }),
     )
     const { router } = renderApp('/films', { role: 'user' })
@@ -70,7 +72,7 @@ describe('Films & Series → Library', () => {
     expect(posterTitles(grid)).toEqual(['Dune: Part Two', 'Shōgun', 'Frieren'])
     expect(screen.getByText('3 titles')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Library', current: 'page' })).toHaveAttribute('href', '/films')
-    expect(asked.at(-1)?.searchParams.get('sort')).toBe('added')
+    expect(asked.at(-1)?.searchParams.get('orderBy')).toBe('addedAt desc')
 
     fireEvent.click(screen.getByRole('button', { name: 'Anime' }))
     await waitFor(() => expect(posterTitles(screen.getByRole('region', { name: 'Library' }))).toEqual(['Frieren']))
@@ -91,7 +93,7 @@ describe('Films & Series → Library', () => {
   it('reads titles the catalog has not ingested from TMDB, and redirects to Discover when the library is empty [spec: library/empty-opens-discover]', async () => {
     server.use(
       http.get('/api/library/titles', () =>
-        HttpResponse.json({ items: [libraryTitle(media(550, 'Fight Club'))], genres: [] }),
+        HttpResponse.json(paged({ items: [libraryTitle(media(550, 'Fight Club'))], genres: [] })),
       ),
     )
     const first = renderApp('/films', { role: 'user' })
@@ -99,7 +101,7 @@ describe('Films & Series → Library', () => {
     first.unmount()
 
     server.use(
-      http.get('/api/library/titles', () => HttpResponse.json({ items: [], genres: [] })),
+      http.get('/api/library/titles', () => HttpResponse.json(paged({ items: [], genres: [] }))),
       http.get('/api/charts/:chart/entries', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
       ),
@@ -118,7 +120,7 @@ describe('Films & Series → Library', () => {
   it('puts only the rating and the save mark on a poster [spec: films/poster-marks]', async () => {
     server.use(
       http.get('/api/library/titles', () =>
-        HttpResponse.json({ items: [libraryTitle(media(693134, 'Dune: Part Two'))], genres: [] }),
+        HttpResponse.json(paged({ items: [libraryTitle(media(693134, 'Dune: Part Two'))], genres: [] })),
       ),
     )
     renderApp('/films', { role: 'user' })
@@ -265,13 +267,15 @@ describe('Films & Series → Saved', () => {
     const queries: URLSearchParams[] = []
     server.use(
       http.get('/api/library/states', () =>
-        HttpResponse.json({
-          items: [
-            ...wanted,
-            ...watched,
-            { ...state(4, '2026-10-01T00:00:00Z'), kind: 'book', mediaKey: 'openlibrary:work:OL1W' },
-          ],
-        }),
+        HttpResponse.json(
+          paged({
+            items: [
+              ...wanted,
+              ...watched,
+              { ...state(4, '2026-10-01T00:00:00Z'), kind: 'book', mediaKey: 'openlibrary:work:OL1W' },
+            ],
+          }),
+        ),
       ),
       http.get('/api/library/items', ({ request }) => {
         const query = new URL(request.url).searchParams
@@ -334,7 +338,7 @@ describe('Films & Series → Saved', () => {
     server.use(
       http.get('/api/subscriptions', ({ request }) => {
         expect(new URL(request.url).searchParams.get('subject')).toBe('series')
-        return HttpResponse.json({ items: follows })
+        return HttpResponse.json(pageOf(follows))
       }),
       http.patch('/api/subscriptions/:key', async ({ request, params }) => {
         const key = decodeURIComponent(String(params.key))

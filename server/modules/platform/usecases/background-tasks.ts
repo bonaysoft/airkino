@@ -186,6 +186,18 @@ function toRun(job: BackgroundTaskJob): BackgroundTaskRun {
   }
 }
 
+export async function getBackgroundTaskRun(
+  deps: Pick<JobsDeps, 'jobsRepo'>,
+  taskId: string,
+  runId: string,
+): Promise<BackgroundTaskRun | null> {
+  const job = await deps.jobsRepo.get(runId)
+  if (job?.kind !== 'background_task' || (job as BackgroundTaskJob).payload.taskId !== taskId) return null
+  return toRun(job as BackgroundTaskJob)
+}
+
+export type QueuedBackgroundTask = Awaited<ReturnType<typeof queueBackgroundTask>>
+
 export async function queueBackgroundTask(deps: JobsDeps, taskId: string, now = Date.now()) {
   const task = definitions.get(taskId)
   if (!task) return { kind: 'missing' } as const

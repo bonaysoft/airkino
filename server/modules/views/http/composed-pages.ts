@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { idParamsSchema, problem } from '@server/kernel/http'
+import { boundedCollection, idParamsSchema, pageQuery, pageResponse, pageSlice, problem } from '@server/kernel/http'
 import { bookLibraryLinks, musicLibraryLinks } from '@server/modules/library'
 import { BookProviderError, calendarRangeDays } from '@server/modules/metadata'
 import { requestRepresentation } from '@server/modules/requests'
@@ -11,6 +11,17 @@ import {
   PlaylistRequestsError,
 } from '@server/modules/subscriptions'
 import { bookAuthorKey, isBookMediaKey } from '@shared/book-address'
+import {
+  BOOK_LIBRARY_FORMATS,
+  BOOK_LIBRARY_ORDER_BY,
+  BOOK_LIBRARY_ORDERS,
+  BOOK_LIBRARY_SORTS,
+  BOOK_READING_STATES,
+  type BookLibraryOrderBy,
+  type BookLibrarySort,
+  bookLibraryFacets,
+  filterBookLibrary,
+} from '@shared/book-library'
 import { parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { CALENDAR_MAX_RANGE_DAYS } from '@shared/types/views'
 import type { Hono } from 'hono'
@@ -45,26 +56,36 @@ const playlistRequestsSchema = z.object({}).strict()
 const bookKeyParamsSchema = z.object({
   mediaKey: z.string().trim().refine(isBookMediaKey, 'A book identifier is required'),
 })
-const booksQuerySchema = z
-  .object({
+const booksQuerySchema = pageQuery({ pageSize: 40, maxPageSize: 100 })
+  .extend({
     author: z
       .string()
       .regex(/^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$/)
       .optional(),
+    format: z.enum(BOOK_LIBRARY_FORMATS).default('all'),
+    state: z.enum(BOOK_READING_STATES).optional(),
+    subject: z.string().trim().min(1).max(200).optional(),
+    orderBy: z.enum(BOOK_LIBRARY_ORDERS).default(BOOK_LIBRARY_ORDER_BY.added),
   })
   .strict()
+
+const BOOK_SORT_BY_ORDER = Object.fromEntries(
+  BOOK_LIBRARY_SORTS.map((sort) => [BOOK_LIBRARY_ORDER_BY[sort], sort]),
+) as Record<BookLibraryOrderBy, BookLibrarySort>
+
+const musicCollectionsQuerySchema = pageQuery({ pageSize: 50, maxPageSize: 100 }).strict()
 
 export function registerCalendarRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/library/calendar-entries', zValidator('query', calendarQuerySchema), async (c) => {
     const items = await listCalendarEntries(c.get('deps'), c.get('user').id, c.req.valid('query'))
-    return c.json({ items })
+    return c.json(boundedCollection(items))
   })
 }
 
 export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
   const musicKey = z.string().refine((key) => Boolean(parseMusicBrainzMediaKey(key) || parseMusicBrainzArtistKey(key)))
   routes.get(
-    '/music-library/page-state/:mediaKey',
+    '/music-library/page-states/:mediaKey',
     zValidator('param', z.object({ mediaKey: musicKey })),
     zValidator('query', z.object({ requestedKey: musicKey.optional(), artistKey: musicKey.optional() })),
     async (c) => {
@@ -84,9 +105,10 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
       })
     },
   )
-  routes.get('/library/music/collections', async (c) => {
+  routes.get('/library/music/collections', zValidator('query', musicCollectionsQuerySchema), async (c) => {
+    const page = c.req.valid('query')
     const items = await listMusicCollections(c.get('deps'), c.get('user').id)
-    return c.json({ items })
+    return pageResponse(c, page, pageSlice(items, page), items.length)
   })
 
   routes.get('/library/music/collections/:id', zValidator('param', idParamsSchema), async (c) => {
@@ -112,8 +134,8 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
 
   routes.delete('/library/music/collections/:id/automatic-requests', zValidator('param', idParamsSchema), async (c) => {
     try {
-      const item = await disablePlaylistRequests(c.get('deps'), c.get('user').id, c.req.valid('param').id)
-      return c.json(item)
+      await disablePlaylistRequests(c.get('deps'), c.get('user').id, c.req.valid('param').id)
+      return c.body(null, 204)
     } catch (error) {
       const status = error instanceof PlaylistRequestsError ? error.status : 500
       return c.json({ error: error instanceof Error ? error.message : 'Automatic requests failed.' }, status)
@@ -124,7 +146,7 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
     const { id } = c.req.valid('param')
     const deleted = await removeMusicCollection(c.get('deps'), c.get('user').id, id)
     if (!deleted) return c.json({ error: 'Music collection not found.' }, 404)
-    return c.json({ id })
+    return c.body(null, 204)
   })
 
   routes.get('/library/music/favorites', async (c) => {
@@ -136,8 +158,14 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
 
 export function registerBookPageRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/book-library/books', zValidator('query', booksQuerySchema), async (c) => {
-    const { author } = c.req.valid('query')
-    if (!author) return c.json({ items: await listLibraryBooks(c.get('deps'), c.get('user').id) })
+    const { author, page: pageNumber, pageSize, format, state, subject, orderBy } = c.req.valid('query')
+    const page = { page: pageNumber, pageSize }
+    const filter = { format, state, subject, sort: BOOK_SORT_BY_ORDER[orderBy] }
+    if (!author) {
+      const books = await listLibraryBooks(c.get('deps'), c.get('user').id)
+      const kept = filterBookLibrary(books, filter)
+      return pageResponse(c, page, pageSlice(kept, page), kept.length, bookLibraryFacets(books))
+    }
     try {
       const deps = c.get('deps')
       const userId = c.get('user').id
@@ -147,8 +175,8 @@ export function registerBookPageRoutes(routes: Hono<ViewsEnv>) {
         key ? getSubscription(deps, userId, key) : null,
         listOpenBookRequests(deps),
       ])
-      return c.json({
-        items: heldBooksByAuthor(books, author),
+      const kept = filterBookLibrary(heldBooksByAuthor(books, author), filter)
+      return pageResponse(c, page, pageSlice(kept, page), kept.length, {
         follow,
         requests: requests.map((request) => requestRepresentation(c, request, true)),
       })

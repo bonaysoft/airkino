@@ -684,7 +684,7 @@ describe('list links', () => {
       lastResult: null,
     })
     expect(queued).toEqual([{ userId: 'user-1', subscriptionId: list.id }])
-    await expect(listImportLists(deps, 'user-1')).resolves.toHaveLength(1)
+    expect((await listImportLists(deps, 'user-1', { limit: 100, offset: 0 })).items).toHaveLength(1)
     await expect(
       addImportList(deps, 'user-1', { url: 'letterboxd.com/dave/list/best', frequency: 'weekly', policy: 'save' }),
     ).rejects.toBeInstanceOf(ResourceConflictError)
@@ -726,7 +726,7 @@ describe('list links', () => {
     subscriptions.rows.push(subscriptionRecord({ id: 'artist', userId: 'user-1', source: 'artist', sourceKey: 'a' }))
     await expect(deleteImportList(deps, 'user-1', 'artist')).rejects.toBeInstanceOf(ResourceNotFoundError)
     await deleteImportList(deps, 'user-1', list.id)
-    await expect(listImportLists(deps, 'user-1')).resolves.toEqual([])
+    expect((await listImportLists(deps, 'user-1', { limit: 100, offset: 0 })).items).toEqual([])
   })
 
   it('gives up a change to a list removed meanwhile', async () => {
@@ -799,7 +799,7 @@ describe('list links', () => {
     })
     const job = { payload: { userId: 'user-1', subscriptionId: list.id } } as unknown as Job
     await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({ status: 'succeeded' })
-    const [summary] = await listImportLists(f.deps, 'user-1')
+    const [summary] = (await listImportLists(f.deps, 'user-1', { limit: 100, offset: 0 })).items
     expect(summary).toMatchObject({
       title: 'Top',
       itemCount: 1,
@@ -815,7 +815,9 @@ describe('list links', () => {
       error: 'MDBList is down',
       remaining: 0,
     })
-    expect((await listImportLists(f.deps, 'user-1'))[0]?.lastError).toBe('MDBList is down')
+    expect((await listImportLists(f.deps, 'user-1', { limit: 100, offset: 0 })).items[0]?.lastError).toBe(
+      'MDBList is down',
+    )
     expect(warn).toHaveBeenCalled()
 
     f.fetch.mockRejectedValueOnce(new MetadataBusyError(60))

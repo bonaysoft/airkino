@@ -21,6 +21,7 @@ import {
   listStremioStreams,
   openCachedFile,
   openLiveStream,
+  readStremioToken,
   resetStremioToken,
   StreamQueuedError,
   StremioFileNotFoundError,
@@ -200,8 +201,10 @@ describe('the Stremio addon token', () => {
     expect(await getStremioToken(deps, secret, 'user-1')).toBe(token)
     expect(await authenticateStremioToken(deps, token)).toBe('user-1')
 
-    const reset = await resetStremioToken(deps, secret, 'user-1')
+    const { id, token: reset } = await resetStremioToken(deps, secret, 'user-1')
     expect(reset).not.toBe(token)
+    expect(await readStremioToken(deps, secret, 'user-1', id)).toBe(reset)
+    expect(await readStremioToken(deps, secret, 'user-2', id)).toBeNull()
     expect(await authenticateStremioToken(deps, token)).toBeNull()
     expect(await authenticateStremioToken(deps, reset)).toBe('user-1')
     expect(await authenticateStremioToken(deps, 'short')).toBeNull()

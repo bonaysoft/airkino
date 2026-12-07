@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { problem } from '@server/kernel/http'
+import { pageQuery, pageResponse, pageWindow, problem, requireMergePatch } from '@server/kernel/http'
 import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
 import {
   AUTHOR_FOLLOW_FORMATS,
@@ -13,6 +13,7 @@ import { z } from 'zod'
 import {
   changeSubscription,
   followSubject,
+  getSubscription,
   listSubscriptions,
   markSubscriptionSeen,
   SubscriptionInvalidError,
@@ -21,7 +22,9 @@ import {
 import type { SubscriptionsEnv } from './env'
 
 const params = z.object({ subjectKey: z.string().trim().min(1).max(300) })
-const listQuery = z.object({ subject: z.enum(SUBSCRIPTION_SUBJECTS).optional() }).strict()
+const listQuery = pageQuery({ maxPageSize: 100 })
+  .extend({ subject: z.enum(SUBSCRIPTION_SUBJECTS).optional() })
+  .strict()
 const settings = z
   .object({
     mode: z.enum(SUBSCRIPTION_MODES).optional(),
@@ -33,8 +36,15 @@ const settings = z
 export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.get('/subscriptions', zValidator('query', listQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    const items = await listSubscriptions(c.get('deps'), c.get('user').id, c.req.valid('query').subject)
-    return c.json({ items })
+    const { subject, ...page } = c.req.valid('query')
+    const result = await listSubscriptions(c.get('deps'), c.get('user').id, subject, pageWindow(page))
+    return pageResponse(c, page, result.items, result.total)
+  })
+
+  routes.get('/subscriptions/:subjectKey', zValidator('param', params), async (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    const follow = await getSubscription(c.get('deps'), c.get('user').id, c.req.valid('param').subjectKey)
+    return follow ? c.json(follow) : problem(c, 404, 'not-found', 'Not followed')
   })
 
   routes.put(
@@ -54,6 +64,8 @@ export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
   )
 
   routes.patch('/subscriptions/:subjectKey', zValidator('param', params), zValidator('json', settings), async (c) => {
+    const unsupported = requireMergePatch(c)
+    if (unsupported) return unsupported
     try {
       const { subjectKey } = c.req.valid('param')
       return c.json(await changeSubscription(c.get('deps'), c.get('user').id, subjectKey, c.req.valid('json')))
@@ -71,7 +83,7 @@ export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
     }
   })
 
-  routes.post('/subscriptions/:subjectKey/seen', zValidator('param', params), async (c) => {
+  routes.put('/subscriptions/:subjectKey/seen-marker', zValidator('param', params), async (c) => {
     try {
       await markSubscriptionSeen(c.get('deps'), c.get('user').id, c.req.valid('param').subjectKey)
       return c.body(null, 204)

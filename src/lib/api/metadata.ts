@@ -1,3 +1,4 @@
+import { backgroundTaskRunSchema } from '@shared/background-tasks'
 import type {
   MetadataSample,
   MetadataSampleProvider,
@@ -46,9 +47,9 @@ export async function updateMetadataPreferences(patch: MetadataPreferencesPatch)
 }
 
 export async function refreshMetadataNow() {
-  return apiRequest<MetadataPreferences>('/api/metadata/refreshes', 'Failed to start a metadata refresh.', {
-    method: 'POST',
-  })
+  return backgroundTaskRunSchema.parse(
+    await apiRequest('/api/metadata/refreshes', 'Failed to start a metadata refresh.', { method: 'POST' }),
+  )
 }
 
 export async function getSubtitlePreferences() {
@@ -92,7 +93,7 @@ export async function listMissingSubtitles(page: number, pageSize = 20) {
 }
 
 export async function searchMissingSubtitlesAgain() {
-  return apiRequest<{ queued: number }>('/api/metadata/subtitles/searches', 'Failed to start a subtitle search.', {
-    method: 'POST',
-  })
+  return backgroundTaskRunSchema.parse(
+    await apiRequest('/api/metadata/subtitles/searches', 'Failed to start a subtitle search.', { method: 'POST' }),
+  )
 }

@@ -213,6 +213,16 @@ export interface ImportListSummary {
   updatedAt: string
 }
 
+export interface ImportListSyncSummary {
+  id: string
+  importListId: string
+  status: ConnectorSyncJobStatus
+  error: string | null
+  createdAt: string
+  startedAt: string | null
+  completedAt: string | null
+}
+
 export interface ImportListInput {
   url: string
   frequency: ImportListFrequency

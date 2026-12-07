@@ -483,7 +483,18 @@ describe('Admin › Metadata › Subtitles', () => {
       ),
       http.post('/api/metadata/subtitles/searches', () => {
         searches++
-        return HttpResponse.json({ queued: 96 }, { status: 202 })
+        return HttpResponse.json(
+          {
+            id: '01900000-0000-7000-8000-000000000001',
+            status: 'queued',
+            trigger: 'manual',
+            queuedAt: 1,
+            startedAt: null,
+            finishedAt: null,
+            failure: null,
+          },
+          { status: 201 },
+        )
       }),
     )
     return { patches, searches: () => searches }

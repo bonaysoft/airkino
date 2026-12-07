@@ -62,20 +62,20 @@ describe('app navigation', () => {
     ]
     const reads: string[] = []
     server.use(
-      http.get('/api/me/inbox/messages', () =>
+      http.get('/api/account/inbox/messages', () =>
         HttpResponse.json({
           items: messages,
           unreadCount: messages.filter((message) => !message.read).length,
-          nextCursor: null,
+          pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 },
         }),
       ),
-      http.patch('/api/me/inbox/messages/:id', ({ params }) => {
+      http.patch('/api/account/inbox/messages/:id', ({ params }) => {
         reads.push(String(params.id))
         const message = messages.find((item) => item.id === params.id)
         if (message) message.read = true
         return new HttpResponse(null, { status: 204 })
       }),
-      http.post('/api/me/inbox/reads', () => {
+      http.put('/api/account/inbox/read-marker', () => {
         reads.push('all')
         for (const message of messages) message.read = true
         return new HttpResponse(null, { status: 204 })

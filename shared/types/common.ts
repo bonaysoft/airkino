@@ -13,3 +13,15 @@ export type ConnectionPatch<T> = Omit<Partial<T>, 'credentials' | 'options' | 'd
 export type RequestKind = LibraryKind
 
 export const REQUEST_KINDS: readonly RequestKind[] = ['movie', 'tv', 'music', 'book']
+
+export interface Pagination {
+  page: number
+  pageSize: number
+  totalItems: number
+  totalPages: number
+}
+
+export interface PageOfItems<T> {
+  items: T[]
+  pagination: Pagination
+}

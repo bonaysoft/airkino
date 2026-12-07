@@ -12,6 +12,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
+import { withPage } from '@/test/pages'
 import { noAvailability, renderApp } from '@/test/render-app'
 
 const DUNE = 693134
@@ -87,7 +89,10 @@ describe('title page', () => {
       http.post('/api/media-files/:fileId/play-addresses', ({ params }) => {
         addressed.push(String(params.fileId))
         return HttpResponse.json(
-          { url: `https://airkino.test/api/play/t-${params.fileId}/Dune.mkv`, expiresAt: '2026-12-02T12:00:00Z' },
+          {
+            url: `https://airkino.test/api/play-addresses/t-${params.fileId}/Dune.mkv`,
+            expiresAt: '2026-12-02T12:00:00Z',
+          },
           { status: 201 },
         )
       }),
@@ -97,7 +102,7 @@ describe('title page', () => {
     const external = await screen.findByRole('link', { name: 'Play in IINA' })
     expect(external).toHaveAttribute(
       'href',
-      `iina://open?url=${encodeURIComponent('https://airkino.test/api/play/t-f-4k/Dune.mkv')}`,
+      `iina://open?url=${encodeURIComponent('https://airkino.test/api/play-addresses/t-f-4k/Dune.mkv')}`,
     )
     expect(addressed).toEqual(['f-4k'])
     expect(screen.queryByRole('link', { name: 'Play' })).toBeNull()
@@ -113,8 +118,8 @@ describe('title page', () => {
       versions: [version('f-1080', '1080p', 'webdl', 6_550_000_000, mp4)],
     })
     server.use(
-      http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: saved })),
-      http.put('/api/me/player-preferences', async ({ request }) => {
+      http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: saved })),
+      http.put('/api/account/player-preferences', async ({ request }) => {
         saved = ((await request.json()) as { defaultPlayer: PlayerKind }).defaultPlayer
         writes.push(saved)
         return HttpResponse.json({ defaultPlayer: saved })
@@ -140,7 +145,7 @@ describe('title page', () => {
     await waitFor(() =>
       expect(infuse).toHaveAttribute(
         'href',
-        `infuse://x-callback-url/play?url=${encodeURIComponent('https://airkino.test/api/play/t-f-1080/Dune.mkv')}`,
+        `infuse://x-callback-url/play?url=${encodeURIComponent('https://airkino.test/api/play-addresses/t-f-1080/Dune.mkv')}`,
       ),
     )
     expect(writes).toEqual(['infuse'])
@@ -321,7 +326,7 @@ describe('title page', () => {
     let state: LibraryStateItem | null = null
     const writes: string[] = []
     server.use(
-      http.get('/api/library/states', () => HttpResponse.json({ items: state ? [state] : [] })),
+      http.get('/api/library/states', () => HttpResponse.json(paged({ items: state ? [state] : [] }))),
       http.put('/api/library/items/:key', async ({ request }) => {
         const { status } = (await request.json()) as { status: 'saved' | 'watched' }
         writes.push(status)
@@ -455,19 +460,21 @@ describe('title page', () => {
     const created: unknown[] = []
     server.use(
       http.get('/api/playlists', () =>
-        HttpResponse.json({
-          items: [
-            {
-              id: 'pl-1',
-              name: 'Weekend',
-              videoCount: 2,
-              audioCount: 0,
-              covers: [],
-              createdAt: '2026-12-01T00:00:00.000Z',
-              updatedAt: '2026-12-01T00:00:00.000Z',
-            },
-          ],
-        }),
+        HttpResponse.json(
+          withPage({
+            items: [
+              {
+                id: 'pl-1',
+                name: 'Weekend',
+                videoCount: 2,
+                audioCount: 0,
+                covers: [],
+                createdAt: '2026-12-01T00:00:00.000Z',
+                updatedAt: '2026-12-01T00:00:00.000Z',
+              },
+            ],
+          }),
+        ),
       ),
       http.post('/api/playlists/:id/entries', async ({ request, params }) => {
         added.push({ id: params.id, ...((await request.json()) as object) })
@@ -547,11 +554,14 @@ function serveTitle(
       } satisfies PlaybackState),
     ),
     http.put('/api/playback/movies/:tmdbId', () => HttpResponse.json({ tracked: true, played: false })),
-    http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: options.player ?? 'web' })),
+    http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: options.player ?? 'web' })),
     http.get('/api/media-files/:fileId/subtitles', () => HttpResponse.json({ items: [] })),
     http.post('/api/media-files/:fileId/play-addresses', ({ params }) =>
       HttpResponse.json(
-        { url: `https://airkino.test/api/play/t-${params.fileId}/Dune.mkv`, expiresAt: '2026-12-02T12:00:00Z' },
+        {
+          url: `https://airkino.test/api/play-addresses/t-${params.fileId}/Dune.mkv`,
+          expiresAt: '2026-12-02T12:00:00Z',
+        },
         { status: 201 },
       ),
     ),

@@ -1,8 +1,8 @@
 import type { AppPassword, CreatedAppPassword } from '@shared/types/identity'
-import { apiRequest, jsonBody } from './client'
+import { apiPage, apiRequest, jsonBody } from './client'
 
-export async function listAppPasswords(): Promise<AppPassword[]> {
-  return (await apiRequest<{ items: AppPassword[] }>('/api/app-passwords', 'Failed to load app passwords.')).items
+export function listAppPasswords(page: number) {
+  return apiPage<AppPassword>('/api/app-passwords', page, 'Failed to load app passwords.')
 }
 
 export function createAppPassword(name: string): Promise<CreatedAppPassword> {

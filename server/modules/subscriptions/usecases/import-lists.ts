@@ -1,4 +1,5 @@
 import type { Env } from '@server/env'
+import type { PageOf, PageWindow } from '@server/kernel/domain/page-window'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { notify } from '@server/modules/notifications'
@@ -8,6 +9,7 @@ import type {
   ImportListInput,
   ImportListProvider,
   ImportListSummary,
+  ImportListSyncSummary,
   ImportPolicy,
 } from '@shared/types/subscriptions'
 import { type ImportListRef, isImdbLink, parseImportListUrl } from '../domain/imports'
@@ -29,8 +31,13 @@ export class ImportListUrlError extends Error {
   }
 }
 
-export async function listImportLists(deps: Deps, userId: string): Promise<ImportListSummary[]> {
-  return (await deps.subscriptionsRepo.listForUser(userId, ['list'])).map(toSummary)
+export async function listImportLists(
+  deps: Deps,
+  userId: string,
+  window: PageWindow,
+): Promise<PageOf<ImportListSummary>> {
+  const page = await deps.subscriptionsRepo.pageForUser(userId, ['list'], window)
+  return { items: page.items.map(toSummary), total: page.total }
 }
 
 async function ownList(deps: Deps, userId: string, id: string): Promise<SubscriptionRecord> {
@@ -99,10 +106,44 @@ export async function deleteImportList(deps: Deps, userId: string, id: string): 
   await deps.subscriptionsRepo.remove(id)
 }
 
-export async function requestImportListSync(deps: Deps, userId: string, id: string): Promise<ImportListSummary> {
-  const list = await ownList(deps, userId, id)
-  await queueSubscriptionCheck(deps, userId, id, true)
-  return toSummary(list)
+export async function getImportList(deps: Deps, userId: string, id: string): Promise<ImportListSummary> {
+  return toSummary(await ownList(deps, userId, id))
+}
+
+export async function requestImportListSync(
+  deps: Deps,
+  userId: string,
+  id: string,
+): Promise<{ sync: ImportListSyncSummary; created: boolean }> {
+  await ownList(deps, userId, id)
+  const { job, created } = await queueSubscriptionCheck(deps, userId, id, true)
+  return { sync: toSyncSummary(job), created }
+}
+
+export async function getImportListSync(
+  deps: Deps,
+  userId: string,
+  id: string,
+  syncId: string,
+): Promise<ImportListSyncSummary | null> {
+  await ownList(deps, userId, id)
+  const job = await deps.jobsRepo.get(syncId)
+  if (job?.kind !== 'subscription_check') return null
+  const check = job as Job<SubscriptionCheckPayload>
+  return check.payload.subscriptionId === id && check.payload.userId === userId ? toSyncSummary(check) : null
+}
+
+function toSyncSummary(job: Job<SubscriptionCheckPayload>): ImportListSyncSummary {
+  const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
+  return {
+    id: job.id,
+    importListId: job.payload.subscriptionId,
+    status: job.status === 'succeeded' ? 'completed' : job.status,
+    error: job.error,
+    createdAt: new Date(job.createdAt).toISOString(),
+    startedAt: iso(job.startedAt),
+    completedAt: iso(job.finishedAt),
+  }
 }
 
 export async function syncDueImportLists(deps: Deps, now = Date.now()): Promise<number> {
@@ -122,14 +163,15 @@ async function queueSubscriptionCheck(
   userId: string,
   subscriptionId: string,
   manual = false,
-): Promise<void> {
-  const { job } = await enqueueJob<SubscriptionCheckPayload>(deps, {
+): Promise<{ job: Job<SubscriptionCheckPayload>; created: boolean }> {
+  const queued = await enqueueJob<SubscriptionCheckPayload>(deps, {
     kind: 'subscription_check',
     dedupeKey: subscriptionId,
     payload: manual ? { userId, subscriptionId, manual } : { userId, subscriptionId },
     requestedByUserId: userId,
   })
-  if (job.status === 'queued') await dispatchJob(deps, job)
+  if (queued.job.status === 'queued') await dispatchJob(deps, queued.job)
+  return queued
 }
 
 export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {

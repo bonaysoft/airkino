@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onePage } from './pagination'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 
@@ -76,12 +77,19 @@ describe('library resources', () => {
       items: Array<{ mediaKey: string }>
     }
     expect(states.items.map((item) => item.mediaKey)).toEqual(['tmdb:movie:550'])
+    const paged = await request('/api/library/states?page=2&pageSize=1', { cookie })
+    expect(await paged.json()).toEqual({
+      items: [],
+      pagination: { page: 2, pageSize: 1, totalItems: 1, totalPages: 1 },
+    })
+    expect(paged.headers.get('Link')).toContain('page=1&pageSize=1>; rel="prev"')
+    expect((await request('/api/library/states?pageSize=501', { cookie })).status).toBe(422)
 
     const deleted = await request(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
       method: 'DELETE',
       cookie,
     })
-    expect(deleted.status).toBe(200)
+    expect(deleted.status).toBe(204)
 
     const after = (await (await request('/api/library/states', { cookie })).json()) as { items: unknown[] }
     expect(after.items).toEqual([])
@@ -103,7 +111,7 @@ describe('library resources', () => {
     expect(await first.json()).toMatchObject({
       readingCard: { kind: 'book', title: 'Original saved title', coverUrl: 'https://covers.test/book.jpg' },
     })
-    expect((await request(path, { method: 'DELETE', cookie })).status).toBe(200)
+    expect((await request(path, { method: 'DELETE', cookie })).status).toBe(204)
     const again = await save('Another page title')
     expect(await again.json()).toMatchObject({ readingCard: { title: 'Original saved title' } })
     const states = await request('/api/library/states', { cookie })
@@ -157,7 +165,7 @@ describe('admin-managed connectors', () => {
     expect(created.status).toBe(201)
     const job = (await created.json()) as { id: string; connectorId: string; status: string }
     expect(job).toMatchObject({ connectorId: 'connector-1', status: 'queued' })
-    expect(created.headers.get('location')).toBe(`/api/connector-sync-jobs/${job.id}`)
+    expect(created.headers.get('location')).toBe(`https://airkino.test/api/connector-sync-jobs/${job.id}`)
 
     const fetched = await request(`/api/connector-sync-jobs/${job.id}`, { cookie })
     expect(fetched.status).toBe(200)
@@ -328,9 +336,13 @@ describe('admin-managed connectors', () => {
 
   it('lets only administrators see and change music sources', async () => {
     const cookie = await setupAdmin()
-    expect(await (await request('/api/music-sources', { cookie })).json()).toEqual({ items: [] })
+    expect(await (await request('/api/music-sources', { cookie })).json()).toEqual({
+      items: [],
+      pagination: onePage(0),
+    })
     expect(await (await request('/api/music-source-platforms', { cookie })).json()).toEqual({
       items: [{ platform: 'netease', authModes: ['qr', 'sms'] }],
+      pagination: onePage(1),
     })
     const missing = await request('/api/music-sources/0190a5e0-0000-7000-8000-000000000000', {
       method: 'PATCH',
@@ -352,7 +364,7 @@ describe('admin-managed connectors', () => {
         body: JSON.stringify({ enabled: false }),
       }),
       await request('/api/music-sources/any', { method: 'DELETE', cookie }),
-      await request('/api/music-sources/any/health-checks', { method: 'POST', cookie }),
+      await request('/api/music-sources/any/health', { cookie }),
       await request('/api/music-source-sign-ins', {
         method: 'POST',
         cookie,

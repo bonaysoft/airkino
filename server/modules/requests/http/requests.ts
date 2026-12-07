@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { pageRepresentation, problem, type RequestEnv, setPageLinks } from '@server/kernel/http'
+import { boundedCollection, pageRepresentation, problem, type RequestEnv, setPageLinks } from '@server/kernel/http'
 import { cancelDownload, IndexerNotConfiguredError, IndexerSearchError } from '@server/modules/acquisition'
 import { BookProviderError, MusicProviderError } from '@server/modules/metadata'
 import { judgeRelease, releaseFacts, releaseMagnet } from '@shared/fulfilment-rules'
@@ -170,10 +170,10 @@ export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
     }
   })
 
-  routes.post('/requests/:requestId/searches', zValidator('param', requestParamsSchema), async (c) => {
+  routes.delete('/requests/:requestId/fulfilment', zValidator('param', requestParamsSchema), async (c) => {
     try {
-      const item = await retryFulfilment(c.get('deps'), c.env, actor(c), c.req.valid('param').requestId)
-      return c.json(requestRepresentation(c, item, true), 202)
+      await retryFulfilment(c.get('deps'), c.env, actor(c), c.req.valid('param').requestId)
+      return c.body(null, 204)
     } catch (error) {
       return requestError(c, error)
     }
@@ -185,22 +185,24 @@ export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
       const found = await searchRequestReleases(deps, actor(c), c.req.valid('param').requestId)
       const rules = await getFulfilmentRules(deps)
       c.header('Cache-Control', 'private, no-store')
-      return c.json({
-        items: found.releases.map((release) => {
-          const verdict = judgeRelease(rules, found.target, release)
-          const magnet = releaseMagnet(release)
-          return {
-            id: release.id,
-            title: release.title,
-            magnetUrl: magnet?.uri ?? null,
-            infoHash: magnet?.infoHash ?? null,
-            ...releaseFacts(release),
-            accepted: verdict.accepted,
-            rejection: verdict.reason,
-            browserPlayable: verdict.browserPlayable,
-          }
-        }),
-      })
+      return c.json(
+        boundedCollection(
+          found.releases.map((release) => {
+            const verdict = judgeRelease(rules, found.target, release)
+            const magnet = releaseMagnet(release)
+            return {
+              id: release.id,
+              title: release.title,
+              magnetUrl: magnet?.uri ?? null,
+              infoHash: magnet?.infoHash ?? null,
+              ...releaseFacts(release),
+              accepted: verdict.accepted,
+              rejection: verdict.reason,
+              browserPlayable: verdict.browserPlayable,
+            }
+          }),
+        ),
+      )
     } catch (error) {
       return requestError(c, error)
     }

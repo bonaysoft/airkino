@@ -212,6 +212,10 @@ describe('the Stremio addon', () => {
     const fresh = (await reset.json()) as { manifestUrl: string }
     expect(fresh.manifestUrl).not.toBe(old.manifestUrl)
     expect((await installLink(user.cookie)).manifestUrl).toBe(fresh.manifestUrl)
+    const location = reset.headers.get('Location') as string
+    const created = await request(location, { cookie: user.cookie })
+    expect(created.status).toBe(200)
+    expect(await created.json()).toMatchObject({ manifestUrl: fresh.manifestUrl })
 
     const rejected = await request(old.manifestUrl)
     expect(rejected.status).toBe(401)
@@ -226,6 +230,8 @@ describe('the Stremio addon', () => {
       .first()
     expect(stored).not.toBeNull()
     expect(JSON.stringify(stored)).not.toContain(token)
+    await request('/api/stremio-addon/tokens', { method: 'POST', cookie: user.cookie })
+    expect((await request(location, { cookie: user.cookie })).status).toBe(404)
   })
 
   it('keeps the settings install link working after the instance secret changes [spec: stremio/secret-change]', async () => {

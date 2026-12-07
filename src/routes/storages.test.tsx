@@ -7,6 +7,7 @@ import { type HttpHandler, HttpResponse, http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { editionSummary } from '@/test/edition'
 import { server } from '@/test/msw'
+import { paged } from '@/test/paged'
 import { renderApp } from '@/test/render-app'
 
 const now = Date.now()
@@ -109,7 +110,12 @@ function storageExtras(
     http.get('/api/storage-scan-files', ({ request }) => {
       const storageId = new URL(request.url).searchParams.get('storageId')
       const files = input.files ?? []
-      return HttpResponse.json({ items: storageId ? files.filter((file) => file.storageId === storageId) : files })
+      const countsByStorage: Record<string, number> = {}
+      for (const file of files) countsByStorage[file.storageId] = (countsByStorage[file.storageId] ?? 0) + 1
+      return HttpResponse.json({
+        ...paged({ items: storageId ? files.filter((file) => file.storageId === storageId) : files }),
+        countsByStorage,
+      })
     }),
   ]
 }
@@ -564,22 +570,22 @@ describe('StoragesPage', () => {
       http.get('/api/storage-scans', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
       ),
-      http.get('/api/storage-scan-files', () => HttpResponse.json({ items: files })),
+      http.get('/api/storage-scan-files', () => HttpResponse.json({ ...paged({ items: files }), countsByStorage: {} })),
       http.get('/api/storage-scan-files/:id/candidates', ({ params }) =>
         HttpResponse.json({ items: candidates[String(params.id)] ?? [] }),
       ),
-      http.post('/api/storage-scan-files/:id/match', async ({ params, request }) => {
+      http.put('/api/storage-scan-files/:id/match', async ({ params, request }) => {
         matched.push({ id: params.id, body: await request.json() })
         files = files.filter((file) => file.id !== params.id)
         return HttpResponse.json({ ...scanFile(String(params.id), 'x'), status: 'matched' })
       }),
-      http.post('/api/storage-scan-files/:id/skip', ({ params }) => {
+      http.put('/api/storage-scan-files/:id/skip', ({ params }) => {
         skipped.push(String(params.id))
         files = files.filter((file) => file.id !== params.id)
         return HttpResponse.json({ ...scanFile(String(params.id), 'x'), status: 'skipped' })
       }),
       http.get('/api/catalog/items', () => HttpResponse.json({ items: [media(1, 'Concert Film')] })),
-      http.get('/api/library/titles', () => HttpResponse.json({ items: [], genres: [] })),
+      http.get('/api/library/titles', () => HttpResponse.json(paged({ items: [], genres: [] }))),
     )
 
     renderApp(`/admin/storages?match=1&storage=${drive.id}`)

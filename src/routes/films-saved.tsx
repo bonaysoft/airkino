@@ -90,7 +90,7 @@ export function FilmsSavedPage() {
           options={[
             { value: 'want', label: t('saveMarkWant'), count: want.length },
             { value: 'seen', label: t('saveMarkWatched'), count: seen.length },
-            { value: 'following', label: t('filmsSavedFollowing'), count: follows.data?.length },
+            { value: 'following', label: t('filmsSavedFollowing'), count: follows.data?.totalItems },
           ]}
           onChange={(value) => update('m', value === 'want' ? null : value)}
         />

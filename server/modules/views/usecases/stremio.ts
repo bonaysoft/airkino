@@ -103,10 +103,19 @@ export async function getStremioToken(deps: Deps, secret: string, userId: string
   return token
 }
 
-export async function resetStremioToken(deps: Deps, secret: string, userId: string): Promise<string> {
+export async function resetStremioToken(
+  deps: Deps,
+  secret: string,
+  userId: string,
+): Promise<{ id: string; token: string }> {
   const record = await newTokenRecord(secret, userId)
   await deps.appPasswordsRepo.replaceToken('stremio', record)
-  return deriveStremioToken(secret, record.id)
+  return { id: record.id, token: await deriveStremioToken(secret, record.id) }
+}
+
+export async function readStremioToken(deps: Deps, secret: string, userId: string, id: string): Promise<string | null> {
+  const live = await deps.appPasswordsRepo.getToken('stremio', userId)
+  return live?.id === id ? deriveStremioToken(secret, id) : null
 }
 
 export async function authenticateStremioToken(deps: Deps, token: string): Promise<string | null> {

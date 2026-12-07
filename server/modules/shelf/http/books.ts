@@ -1,6 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
-import { problem, requireMergePatch } from '@server/kernel/http'
+import { pageQuery, pageResponse, pageWindow, problem, requireMergePatch } from '@server/kernel/http'
 import { libraryFileId } from '@server/modules/library'
 import { isBookMediaKey } from '@shared/book-address'
 import { BOOK_FORMATS } from '@shared/types/library'
@@ -10,6 +10,7 @@ import { z } from 'zod'
 import {
   createBookAnnotation,
   deleteBookAnnotation,
+  getBookAnnotation,
   listBookAnnotations,
   updateBookAnnotation,
 } from '../usecases/book-annotations'
@@ -19,6 +20,7 @@ import type { ShelfEnv } from './env'
 const bookKeyParamsSchema = z.object({
   mediaKey: z.string().trim().refine(isBookMediaKey, 'A book identifier is required'),
 })
+const annotationsPageQuery = pageQuery({ pageSize: 100, maxPageSize: 100 })
 const progressParamsSchema = bookKeyParamsSchema.extend({ format: z.enum(BOOK_FORMATS) })
 const progressSchema = z
   .object({
@@ -61,17 +63,27 @@ export function registerBookRoutes(routes: Hono<ShelfEnv>) {
     },
   )
 
-  routes.get('/book-library/files/:fileId/annotations', zValidator('param', fileParamsSchema), async (c) => {
-    c.header('Cache-Control', 'private, no-store')
-    try {
-      return c.json({
-        items: await listBookAnnotations(c.get('deps'), c.get('user').id, c.req.valid('param').fileId),
-      })
-    } catch (error) {
-      if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
-      throw error
-    }
-  })
+  routes.get(
+    '/book-library/files/:fileId/annotations',
+    zValidator('param', fileParamsSchema),
+    zValidator('query', annotationsPageQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store')
+      const page = c.req.valid('query')
+      try {
+        const result = await listBookAnnotations(
+          c.get('deps'),
+          c.get('user').id,
+          c.req.valid('param').fileId,
+          pageWindow(page),
+        )
+        return pageResponse(c, page, result.items, result.total)
+      } catch (error) {
+        if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
+        throw error
+      }
+    },
+  )
 
   routes.post(
     '/book-library/files/:fileId/annotations',
@@ -81,12 +93,27 @@ export function registerBookRoutes(routes: Hono<ShelfEnv>) {
       const { fileId } = c.req.valid('param')
       try {
         const annotation = await createBookAnnotation(c.get('deps'), c.get('user').id, fileId, c.req.valid('json'))
-        c.header('Location', `/api/book-library/files/${fileId}/annotations/${annotation.id}`)
+        c.header(
+          'Location',
+          new URL(`/api/book-library/files/${fileId}/annotations/${annotation.id}`, c.req.url).toString(),
+        )
         return c.json(annotation, 201)
       } catch (error) {
         if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', error.message)
         throw error
       }
+    },
+  )
+
+  routes.get(
+    '/book-library/files/:fileId/annotations/:annotationId',
+    zValidator('param', annotationParamsSchema),
+    async (c) => {
+      const { fileId, annotationId } = c.req.valid('param')
+      c.header('Cache-Control', 'private, no-store')
+      const annotation = await getBookAnnotation(c.get('deps'), c.get('user').id, fileId, annotationId)
+      if (!annotation) return problem(c, 404, 'not-found', 'Annotation not found')
+      return c.json(annotation)
     },
   )
 

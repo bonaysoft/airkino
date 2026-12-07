@@ -28,6 +28,10 @@ function api(path: string, session: Session, init: RequestInit & { contentType?:
   return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
 }
 
+function locationPath(response: Response) {
+  return new URL(response.headers.get('Location') as string).pathname
+}
+
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   const userId = crypto.randomUUID()
   const token = crypto.randomUUID()
@@ -69,11 +73,20 @@ describe('Admin › Notifications', () => {
     })
     expect(created.status).toBe(201)
     const channel = (await created.json()) as NotificationChannel
-    expect(created.headers.get('location')).toBe(`/api/notifications/channels/${channel.id}`)
+    expect(created.headers.get('location')).toBe(`https://airkino.test/api/notifications/channels/${channel.id}`)
+    const read = await api(locationPath(created), admin)
+    expect(read.status).toBe(200)
+    expect(await read.json()).toEqual(channel)
 
     const calls = captureFetch()
     const tested = await api(`/api/notifications/channels/${channel.id}/tests`, admin, { method: 'POST' })
-    expect(await tested.json()).toEqual({ ok: true, error: null })
+    expect(tested.status).toBe(201)
+    const test = (await tested.json()) as { id: string }
+    expect(test).toEqual({ id: expect.any(String), ok: true, error: null, sentAt: expect.any(String) })
+    expect(locationPath(tested)).toBe(`/api/notifications/channels/${channel.id}/tests/${test.id}`)
+    const readTest = await api(locationPath(tested), admin)
+    expect(readTest.status).toBe(200)
+    expect(await readTest.json()).toEqual(test)
     expect(calls).toEqual([
       {
         url: 'https://api.telegram.org/bot1:abc/sendMessage',
@@ -86,7 +99,8 @@ describe('Admin › Notifications', () => {
 
     captureFetch(() => Response.json({ ok: false, description: 'Unauthorized' }, { status: 401 }))
     const refused = await api(`/api/notifications/channels/${channel.id}/tests`, admin, { method: 'POST' })
-    expect(await refused.json()).toEqual({ ok: false, error: 'Telegram answered HTTP 401: Unauthorized' })
+    expect(await refused.json()).toMatchObject({ ok: false, error: 'Telegram answered HTTP 401: Unauthorized' })
+    expect(await (await api(locationPath(refused), admin)).json()).toMatchObject({ ok: false })
 
     const incomplete = await api('/api/notifications/channels', admin, {
       method: 'POST',
@@ -194,7 +208,7 @@ describe('Admin › Notifications', () => {
     expect((await api(`/api/notifications/channels/${bot.id}/webhook-secret`, admin)).status).toBe(404)
     const member = await signIn('Mallory', 'user')
     expect((await api(`/api/notifications/channels/${hook.id}/webhook-secret`, member)).status).toBe(403)
-    expect((await api('/api/me/notification-channel/webhook-secret', member)).status).toBe(404)
+    expect((await api('/api/account/notification-channel/webhook-secret', member)).status).toBe(404)
     for (const id of [hook.id, bot.id]) await api(`/api/notifications/channels/${id}`, admin, { method: 'DELETE' })
   })
 
@@ -202,7 +216,7 @@ describe('Admin › Notifications', () => {
     const member = await signIn('Bob', 'user')
     expect((await api('/api/notifications/channels', member)).status).toBe(403)
     expect((await api('/api/notifications/routes', member)).status).toBe(403)
-    const own = await api('/api/me/notification-channel', member)
+    const own = await api('/api/account/notification-channel', member)
     expect(await own.json()).toEqual({
       channel: null,
       events: [...MEMBER_NOTIFICATION_EVENTS],
@@ -214,7 +228,7 @@ describe('Settings › Notifications', () => {
   it("sends a declined request, with the reason, to the requester's channel [spec: notifications/requester-declined]", async () => {
     const admin = await signIn('Admin', 'admin')
     const alice = await signIn('Alice', 'user')
-    const bound = await api('/api/me/notification-channel', alice, {
+    const bound = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({
         kind: 'ntfy',
@@ -250,20 +264,27 @@ describe('Settings › Notifications', () => {
         body: { topic: 'alice-airkino', title: '请求被拒绝', message: '《Sintel》的请求被拒绝了：画质不够好' },
       },
     ])
-    const after = (await (await api('/api/me/notification-channel', alice)).json()) as MemberNotificationSettings
+    const after = (await (await api('/api/account/notification-channel', alice)).json()) as MemberNotificationSettings
     expect(after.channel?.sentToday).toBe(1)
 
     captureFetch()
-    const tested = await api('/api/me/notification-channel/tests', alice, { method: 'POST' })
-    expect(await tested.json()).toEqual({ ok: true, error: null })
-    const invalid = await api('/api/me/notification-channel', alice, {
+    const tested = await api('/api/account/notification-channel/tests', alice, { method: 'POST' })
+    expect(tested.status).toBe(201)
+    const test = (await tested.json()) as { id: string }
+    expect(test).toMatchObject({ ok: true, error: null })
+    expect(locationPath(tested)).toBe(`/api/account/notification-channel/tests/${test.id}`)
+    const readTest = await api(locationPath(tested), alice)
+    expect(readTest.status).toBe(200)
+    expect(await readTest.json()).toEqual(test)
+    expect((await api(locationPath(tested), admin)).status).toBe(404)
+    const invalid = await api('/api/account/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({ kind: 'email', config: { email: 'nope' }, language: 'zh', events: [] }),
     })
     expect(invalid.status).toBe(400)
-    expect((await api('/api/me/notification-channel', alice, { method: 'DELETE' })).status).toBe(204)
+    expect((await api('/api/account/notification-channel', alice, { method: 'DELETE' })).status).toBe(204)
     expect(
-      ((await (await api('/api/me/notification-channel', alice)).json()) as MemberNotificationSettings).channel,
+      ((await (await api('/api/account/notification-channel', alice)).json()) as MemberNotificationSettings).channel,
     ).toBe(null)
   })
 })

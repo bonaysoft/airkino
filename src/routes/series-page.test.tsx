@@ -13,6 +13,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
+import { pageOf } from '@/test/pages'
 import { noAvailability, renderApp } from '@/test/render-app'
 
 const SEVERANCE = 95396
@@ -236,7 +237,7 @@ describe('series page', () => {
     follows = [seriesFollow(KEY, 'Severance', { mode: 'notify', newCount: 1 })]
     const seen: string[] = []
     server.use(
-      http.post('/api/subscriptions/:key/seen', ({ params }) => {
+      http.put('/api/subscriptions/:key/seen-marker', ({ params }) => {
         seen.push(decodeURIComponent(String(params.key)))
         follows = [{ ...(follows[0] as Subscription), newCount: 0 }]
         return new HttpResponse(null, { status: 204 })
@@ -458,18 +459,22 @@ function serveSeries(
     http.put('/api/playback/series/:tmdbId/seasons/:season/episodes/:episode', () =>
       HttpResponse.json({ tracked: true, played: false }),
     ),
-    http.get('/api/me/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
+    http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
     http.get('/api/media-files/:fileId/subtitles', () => HttpResponse.json({ items: [] })),
     http.post('/api/media-files/:fileId/play-addresses', () =>
       HttpResponse.json(
-        { url: 'https://airkino.test/api/play/t/e.mp4', expiresAt: '2026-12-02T12:00:00Z' },
+        { url: 'https://airkino.test/api/play-addresses/t/e.mp4', expiresAt: '2026-12-02T12:00:00Z' },
         { status: 201 },
       ),
     ),
     http.get('/api/availability', () =>
       HttpResponse.json({ items: [typeof availability === 'function' ? availability() : availability] }),
     ),
-    http.get('/api/subscriptions', () => HttpResponse.json({ items: follows })),
+    http.get('/api/subscriptions', () => HttpResponse.json(pageOf(follows))),
+    http.get('/api/subscriptions/:key', ({ params }) => {
+      const follow = follows.find((item) => item.subjectKey === decodeURIComponent(String(params.key)))
+      return follow ? HttpResponse.json(follow) : HttpResponse.json({ title: 'Not followed' }, { status: 404 })
+    }),
     http.put('/api/subscriptions/:key', async ({ request, params }) => {
       const subjectKey = decodeURIComponent(String(params.key))
       const body = (await request.json()) as Partial<Subscription>

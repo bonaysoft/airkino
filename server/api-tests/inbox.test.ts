@@ -33,7 +33,7 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
 }
 
 async function inbox(session: Session, language = 'en'): Promise<InboxPage> {
-  const response = await api(`/api/me/inbox/messages?language=${language}`, session)
+  const response = await api(`/api/account/inbox/messages?language=${language}`, session)
   expect(response.status).toBe(200)
   return (await response.json()) as InboxPage
 }
@@ -137,7 +137,7 @@ describe('The inbox', () => {
     expect((await inbox(bob)).items).toEqual([])
 
     const read = (session: Session) =>
-      api(`/api/me/inbox/messages/${newest?.id}`, session, {
+      api(`/api/account/inbox/messages/${newest?.id}`, session, {
         method: 'PATCH',
         body: JSON.stringify({ read: true }),
         contentType: 'application/merge-patch+json',
@@ -146,9 +146,9 @@ describe('The inbox', () => {
     expect((await inbox(alice)).unreadCount).toBe(2)
     expect((await read(alice)).status).toBe(204)
     expect((await inbox(alice)).unreadCount).toBe(1)
-    expect((await api('/api/me/inbox/reads', bob, { method: 'POST' })).status).toBe(204)
+    expect((await api('/api/account/inbox/read-marker', bob, { method: 'PUT' })).status).toBe(204)
     expect((await inbox(alice)).unreadCount).toBe(1)
-    expect((await api('/api/me/inbox/reads', alice, { method: 'POST' })).status).toBe(204)
+    expect((await api('/api/account/inbox/read-marker', alice, { method: 'PUT' })).status).toBe(204)
     expect((await inbox(alice)).items.every((message) => message.read)).toBe(true)
   })
 
@@ -161,10 +161,13 @@ describe('The inbox', () => {
     const first = await inbox(alice)
     expect(first.items).toHaveLength(20)
     expect(first.unreadCount).toBe(25)
-    const next = await api(`/api/me/inbox/messages?language=en&before=${first.nextCursor}`, alice)
+    expect(first.pagination).toEqual({ page: 1, pageSize: 20, totalItems: 25, totalPages: 2 })
+    const next = await api('/api/account/inbox/messages?language=en&page=2&pageSize=20', alice)
+    expect(next.headers.get('Link')).toContain('page=1&pageSize=20>; rel="prev"')
+    expect(next.headers.get('Link')).not.toContain('rel="next"')
     const second = (await next.json()) as InboxPage
     expect(second.items.map((message) => message.text.split(' ')[0])).toEqual(['T4', 'T3', 'T2', 'T1', 'T0'])
-    expect(second.nextCursor).toBe(null)
+    expect(second.pagination).toEqual({ page: 2, pageSize: 20, totalItems: 25, totalPages: 2 })
   })
 
   it('keeps 90 days and at most 500 messages', async () => {

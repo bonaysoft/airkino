@@ -41,7 +41,10 @@ async function session(cookie?: string, testEnv?: TestEnv) {
 async function setUpAdmin(testEnv?: TestEnv) {
   const response = await post('/auth/setup', ADMIN, { env: testEnv })
   expect(response.status).toBe(201)
-  return sessionCookieFrom(response)
+  const cookie = sessionCookieFrom(response)
+  expect(response.headers.get('Location')).toBe(`${ORIGIN}/auth/session`)
+  expect(await session(cookie, testEnv)).toMatchObject({ user: { role: 'admin' } })
+  return cookie
 }
 
 function signIn(email: string, password: string, testEnv?: TestEnv) {

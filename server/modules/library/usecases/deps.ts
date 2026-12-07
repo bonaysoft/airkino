@@ -15,7 +15,7 @@ export interface LibraryMediaKinds {
 export type LibraryDeps = Library &
   LibraryKindDeps &
   StorageDeps &
-  Pick<Platform, 'leases' | 'siteSettings'> &
+  Pick<Platform, 'leases' | 'siteSettings' | 'jobsRepo' | 'jobQueue'> &
   Pick<Identity, 'userSettings'> &
   Metadata & {
     storedFileProxy: StoredFileProxy

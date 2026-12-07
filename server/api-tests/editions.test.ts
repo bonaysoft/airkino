@@ -80,12 +80,15 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 5_000): Pro
 
 async function sync(testEnv: Cloudflare.Env, cookie: string) {
   const response = await apiFetch(testEnv, '/api/license/syncs', { method: 'POST', cookie })
-  expect(response.status).toBe(200)
-  return (await response.json()) as {
-    instanceId: string
-    account?: { id: string; name: string }
-    manageUrl: string | null
+  expect(response.status).toBe(201)
+  const created = (await response.json()) as {
+    id: string
+    license: { instanceId: string; account?: { id: string; name: string }; manageUrl: string | null }
   }
+  const read = await apiFetch(testEnv, new URL(response.headers.get('Location') as string).pathname, { cookie })
+  expect(read.status).toBe(200)
+  expect(await read.json()).toEqual(created)
+  return created.license
 }
 
 async function connect(h: Harness, cookie: string) {
@@ -130,12 +133,18 @@ describe('editions (ADR 0011)', () => {
     expect(started.headers.get('cache-control')).toContain('no-store')
     const claim = (await started.json()) as Record<string, string>
     expect(claim).toEqual({
+      id: expect.any(String),
       userCode: expect.stringMatching(/^[A-Z]{4}-[A-Z]{4}$/u),
       verificationUri: `${CLOUD}/claim`,
       verificationUriComplete: `${CLOUD}/claim?code=${encodeURIComponent(claim.userCode as string)}`,
       expiresAt: expect.any(String),
     })
     expect(Date.parse(claim.expiresAt as string) - Date.now()).toBeGreaterThan(14 * 60_000)
+    const location = started.headers.get('Location') as string
+    expect(location).toMatch(new RegExp(`/api/license/claims/${claim.id}$`, 'u'))
+    const read = await apiFetch(h.env, new URL(location).pathname, { cookie })
+    expect(read.status).toBe(200)
+    expect(await read.json()).toEqual(claim)
     expect(h.cloud.instances.size).toBe(1)
     const before = (await (await apiFetch(h.env, '/api/license', { cookie })).json()) as Record<string, unknown>
     expect(before.account).toBeUndefined()

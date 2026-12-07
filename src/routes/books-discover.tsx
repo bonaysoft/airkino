@@ -31,7 +31,7 @@ import {
 import { Rail } from '@/components/title/poster'
 import { ColorTile } from '@/components/ui/color-tile'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useLibraryBooks } from '@/hooks/use-book-queries'
+import { useAllLibraryBooks } from '@/hooks/use-book-queries'
 import { useBookSearch, useDoubanBookChart } from '@/hooks/use-resource-queries'
 import { type DoubanBookChart, getBookDiscover } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
@@ -420,7 +420,7 @@ interface HeldBooks {
 }
 
 function useHeldBooks(): HeldBooks {
-  const library = useLibraryBooks()
+  const library = useAllLibraryBooks()
   return heldBooks(library.data ?? [])
 }
 

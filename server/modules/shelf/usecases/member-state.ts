@@ -1,3 +1,4 @@
+import { type PageQuery, pageWindow } from '@server/kernel/http'
 import {
   type ItemOfOptions,
   imageUrl,
@@ -89,16 +90,20 @@ export async function listLibrary(
   }
 }
 
-export async function listLibraryStates(deps: ShelfDeps, userId: string): Promise<LibraryStateItem[]> {
-  const { rows } = await deps.memberStateRepo.listMarked(
+export async function listLibraryStates(
+  deps: ShelfDeps,
+  userId: string,
+  page: PageQuery,
+): Promise<{ items: LibraryStateItem[]; total: number }> {
+  const { rows, total } = await deps.memberStateRepo.listMarked(
     userId,
     { types: ['Movie', 'Series', 'MusicAlbum', 'Book'], status: 'all' },
-    null,
+    pageWindow(page),
   )
   const hasBooks = rows.some((row) => row.type === 'Book' && row.favoritedAt !== null)
   const heldBooks = hasBooks ? await listLibraryBooks(deps, userId) : []
   const heldByKey = new Map(heldBooks.map((book) => [book.mediaKey, book]))
-  return rows.map((row) => {
+  const items = rows.map((row) => {
     const { tmdbId, ...state } = toState(row)
     const saved = row.type === 'Book' && row.favoritedAt !== null
     return {
@@ -108,6 +113,7 @@ export async function listLibraryStates(deps: ShelfDeps, userId: string): Promis
       heldBook: state.kind === 'book' ? heldByKey.get(state.mediaKey) : undefined,
     }
   })
+  return { items, total }
 }
 
 export function readingCard(book: {

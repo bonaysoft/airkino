@@ -2,7 +2,8 @@ import { rowsPerStatement } from '@server/db/client'
 import { jfCustomListItems, jfCustomLists, jfMediaItems } from '@server/db/schema'
 import type { CatalogEntries } from '@server/modules/library'
 import { generateId } from '@tftt/airfin-core'
-import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, exists, inArray, isNull, not, or } from 'drizzle-orm'
+import { AUDIO_ITEM_TYPES } from '../domain/collections'
 import type { PlaylistEntryRecord, PlaylistRecord, PlaylistsRepo } from '../ports'
 import { type Db, IDS_PER_STATEMENT, iso, itemByTmdbId, liveItem } from './jf'
 
@@ -72,20 +73,46 @@ export function createPlaylistsRepo(db: Db, catalogEntries: CatalogEntries): Pla
   }
 
   return {
-    async listVisible(userId) {
-      const lists = await db
-        .select()
-        .from(jfCustomLists)
-        .where(
-          and(
-            eq(jfCustomLists.kind, 'Playlist'),
-            or(eq(jfCustomLists.ownerUserId, userId), isNull(jfCustomLists.ownerUserId)),
-            liveList,
+    async listVisible(userId, filter, window) {
+      const holdsAudio = exists(
+        db
+          .select({ id: jfCustomListItems.id })
+          .from(jfCustomListItems)
+          .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfCustomListItems.itemId))
+          .where(
+            and(
+              eq(jfCustomListItems.listId, jfCustomLists.id),
+              liveEntry,
+              liveItem,
+              inArray(jfMediaItems.type, [...AUDIO_ITEM_TYPES]),
+            ),
           ),
-        )
-        .orderBy(desc(jfCustomLists.updatedAt))
+      )
+      const visible = and(
+        eq(jfCustomLists.kind, 'Playlist'),
+        or(eq(jfCustomLists.ownerUserId, userId), isNull(jfCustomLists.ownerUserId)),
+        liveList,
+        filter.kind === 'music' ? holdsAudio : filter.kind === 'video' ? not(holdsAudio) : undefined,
+      )
+      const [lists, [counted]] = await Promise.all([
+        db
+          .select()
+          .from(jfCustomLists)
+          .where(visible)
+          .orderBy(
+            ...(filter.orderBy === 'name asc'
+              ? [asc(jfCustomLists.name), asc(jfCustomLists.id)]
+              : [desc(jfCustomLists.updatedAt), asc(jfCustomLists.id)]),
+          )
+          .limit(window.limit)
+          .offset(window.offset),
+        db.select({ value: count() }).from(jfCustomLists).where(visible),
+      ])
       const entries = await entriesOf(lists.map((list) => list.id))
-      return lists.map((list) => ({ ...toRecord(list), entries: entries.get(list.id) ?? [] }))
+      return {
+        items: lists.map((list) => ({ ...toRecord(list), entries: entries.get(list.id) ?? [] })),
+        total: counted?.value ?? 0,
+      }
     },
 
     async get(id) {

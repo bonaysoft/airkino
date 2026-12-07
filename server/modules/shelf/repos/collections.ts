@@ -40,13 +40,12 @@ export function createCollectionsRepo(db: Db, catalogEntries: CatalogEntries): C
             .groupBy(jfCustomListItems.listId)
         ).map((row) => [row.listId, row.value]),
       )
-      return Promise.all(
-        lists.map(async (list) => ({
-          ...toRecord(list),
-          itemCount: counts.get(list.id) ?? 0,
-          firstEntries: await entriesOf(list.id, 4),
-        })),
-      )
+      return lists.map((list) => ({ ...toRecord(list), itemCount: counts.get(list.id) ?? 0 }))
+    },
+
+    async firstEntries(listIds, limit) {
+      const entries = await Promise.all(listIds.map(async (id) => [id, await entriesOf(id, limit)] as const))
+      return new Map(entries)
     },
 
     async get(id) {

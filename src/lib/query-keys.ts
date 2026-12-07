@@ -45,6 +45,7 @@ export const queryKeys = {
   scanFiles: {
     root: ['storage-scan-files'] as const,
     list: (storageId: string | undefined) => ['storage-scan-files', 'list', storageId ?? 'all'] as const,
+    counts: ['storage-scan-files', 'counts'] as const,
     candidates: (fileId: string) => ['storage-scan-files', 'candidates', fileId] as const,
   },
   appPasswords: ['app-passwords'] as const,
@@ -107,6 +108,7 @@ export const queryKeys = {
   },
   inbox: ['inbox'] as const,
   subscriptions: (subject: string) => ['subscriptions', subject] as const,
+  subscription: (subjectKey: string) => ['subscriptions', 'one', subjectKey] as const,
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,
     search: (query: string) => ['books', 'search', query] as const,

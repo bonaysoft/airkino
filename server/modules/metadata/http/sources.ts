@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator'
-import { requireMergePatch } from '@server/kernel/http'
+import { boundedCollection, requireMergePatch } from '@server/kernel/http'
 import { MEDIA_SOURCE_CONNECTIONS, MEDIA_SOURCE_KINDS, METADATA_ADDON_IDS } from '@shared/types/metadata'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -43,7 +43,7 @@ metadataRoutes.get('/config', async (c) => {
 
 metadataRoutes.get('/media-sources', async (c) => {
   const items = await listMediaSources(c.get('deps'))
-  return c.json({ items })
+  return c.json(boundedCollection(items))
 })
 
 metadataRoutes.get('/media-sources/:id', zValidator('param', idParamsSchema), async (c) => {
@@ -55,7 +55,7 @@ metadataRoutes.get('/media-sources/:id', zValidator('param', idParamsSchema), as
 
 metadataRoutes.post('/media-sources', zValidator('json', mediaSourceSchema), async (c) => {
   const item = await createMediaSource(c.get('deps'), c.req.valid('json'))
-  c.header('Location', `/api/media-sources/${item.id}`)
+  c.header('Location', new URL(`/api/media-sources/${item.id}`, c.req.url).toString())
   return c.json(item, 201)
 })
 
@@ -92,7 +92,7 @@ const addonPatch = z
   .object({ enabled: z.boolean().optional(), apiKey: z.string().max(200).optional() })
   .refine((value) => Object.keys(value).length > 0)
 
-metadataRoutes.get('/metadata/addons', async (c) => c.json({ items: await listMetadataAddons(c.get('deps')) }))
+metadataRoutes.get('/metadata/addons', async (c) => c.json(boundedCollection(await listMetadataAddons(c.get('deps')))))
 
 metadataRoutes.patch(
   '/metadata/addons/:id',
