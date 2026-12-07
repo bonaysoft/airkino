@@ -301,4 +301,43 @@ describe('scan matches', () => {
       ['Dune Messiah', false],
     ])
   })
+
+  it('files a book file as the book it was matched to [spec: library/match-folder]', async () => {
+    const { deps, catalog } = fakeDeps([
+      scanFile({ collectionType: 'books', path: 'Books/Dune.epub', objectKey: 'Books/Dune.epub', name: 'Dune.epub' }),
+    ])
+    Object.assign(deps, {
+      composedBooks: {
+        read: async () => ({
+          work: 'OL893415W',
+          title: 'Dune',
+          localizedTitle: null,
+          authors: [{ id: null, name: 'Frank Herbert' }],
+          languages: [],
+          firstPublishYear: 1965,
+          coverUrl: null,
+          isbns13: [],
+          requestedId: 'OL893415W',
+          degraded: false,
+          editions: [],
+          subjects: [],
+          description: null,
+          originalTitle: null,
+          thumbnailUrl: null,
+          pages: null,
+          publisher: null,
+          series: null,
+          translators: [],
+          rating: null,
+        }),
+      },
+    })
+    await matchScanFile(deps, 'file-1', { kind: 'book', mediaKey: 'openlibrary:work:OL893415W' })
+    const [placement] = catalog.file.mock.calls[0] ?? []
+    expect(placement?.collection).toBe('books')
+    expect(placement?.items[0]?.card?.title).toBe('Dune')
+    await expect(
+      matchScanFile(deps, 'file-1', { kind: 'book', mediaKey: 'openlibrary:work:OL893415W' }),
+    ).rejects.toBeInstanceOf(ResourceConflictError)
+  })
 })

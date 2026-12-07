@@ -484,4 +484,62 @@ describe('storage scans', () => {
     await scanOnce()
     expect(scanFiles.rows.size).toBe(0)
   })
+
+  it('files a book by its title and author and keeps one its name does not settle [spec: library/scan-music-and-books]', async () => {
+    const { deps, scanFiles } = await depsWith([
+      { files: [file('Books/Dune - Frank Herbert.epub'), file('Books/Mystery Notes.pdf')], cursor: null },
+    ])
+    const work = {
+      work: 'OL893415W',
+      title: 'Dune',
+      localizedTitle: null,
+      authors: [{ id: null, name: 'Frank Herbert' }],
+      languages: [],
+      firstPublishYear: 1965,
+      coverUrl: null,
+      isbns13: [],
+    }
+    const read = vi.fn(async (kind: string, _path: string, params: URLSearchParams) => {
+      if (kind === 'work') {
+        return {
+          ...work,
+          requestedId: 'OL893415W',
+          degraded: false,
+          editions: [],
+          subjects: [],
+          description: null,
+          originalTitle: null,
+          thumbnailUrl: null,
+          pages: null,
+          publisher: null,
+          series: null,
+          translators: [],
+          rating: null,
+        }
+      }
+      const items = params.get('q')?.startsWith('Dune') ? [work] : []
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, {
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      composedBooks: { read },
+      libraryCatalog: { ...deps.libraryCatalog, knows: vi.fn(async () => false) },
+    })
+    const scan = await createStorageScan(deps, {
+      storageId: 'storage-1',
+      path: 'Books',
+      collectionType: 'books',
+      requestedByUserId: 'admin-1',
+    })
+    await processStorageScan(deps, scan.id)
+
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 1, unidentifiedCount: 1, failedCount: 0 })
+    const [placement] = vi.mocked(deps.libraryCatalog.file).mock.calls[0] ?? []
+    expect(placement?.collection).toBe('books')
+    expect(placement?.items[0]?.card?.title).toBe('Dune')
+    expect([...scanFiles.rows.values()].map((row) => [row.path, row.guess.title])).toEqual([
+      ['Books/Mystery Notes.pdf', 'Mystery Notes'],
+    ])
+  })
 })
