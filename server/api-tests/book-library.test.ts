@@ -53,7 +53,7 @@ function stubUpstreams(bookStatus?: number) {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
     if (url.pathname.endsWith('/api/mirrors/providers')) return new Response('down', { status: 503 })
-    if (url.pathname.startsWith('/api/books/works/')) {
+    if (url.pathname.startsWith('/api/book/works/')) {
       if (bookStatus) return new Response(null, { status: bookStatus, headers: { 'Retry-After': '30' } })
       const id = decodeURIComponent(url.pathname.split('/').at(-1) ?? '')
       if (id === 'isbn:9787309188189') {

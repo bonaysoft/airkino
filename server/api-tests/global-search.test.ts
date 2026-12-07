@@ -78,7 +78,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   for (const [scope, upstream] of [
     ['people', ['/api/mirrors/providers', '/api/mirrors/tmdb/search/person']],
     ['music', ['/api/music/albums']],
-    ['books', ['/api/mirrors/providers', '/api/books/works']],
+    ['books', ['/api/mirrors/providers', '/api/book/works']],
   ] as const) {
     resetMetadataCloudListings()
     expect(await readGroups(await search(scope))).toMatchObject([{ group: scope, items: expect.any(Array) }])
@@ -95,7 +95,7 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   expect(media && 'items' in media && media.items[0]).not.toHaveProperty('held')
   expect(statements.some((sql) => sql.includes('"jf_media_item'))).toBe(false)
   expect(reads.sort()).toEqual([
-    '/api/books/works',
+    '/api/book/works',
     '/api/mirrors/providers',
     '/api/mirrors/tmdb/search/multi',
     '/api/music/albums',
@@ -120,7 +120,7 @@ it('searches every group with shared reference reads and one composed read per m
     '/api/music/artists',
     '/api/music/recordings',
   ])
-  expect(reads).not.toContain('/api/system/batch-reads')
+  expect(reads).not.toContain('/api/lookup/batch-reads')
   expect(reads.filter((path) => path === '/api/mirrors/providers')).toHaveLength(1)
   for (const kind of ['movie', 'tv']) {
     expect(reads.filter((path) => path === `/api/mirrors/tmdb/genre/${kind}/list`)).toHaveLength(1)
@@ -255,7 +255,7 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
               album: { ...album, year: null },
             })),
           })
-        case '/api/books/works':
+        case '/api/book/works':
           return Response.json({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })
         default:
           throw new Error(`Unexpected upstream request ${path}`)

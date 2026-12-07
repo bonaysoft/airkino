@@ -106,7 +106,7 @@ async function startOutsideServices(
     if (url.pathname === `${moviePath}/external_ids`) return json(200, { imdb_id: IMDB_ID })
     if (url.pathname === '/api/mirrors/tmdb/genre/movie/list') return json(200, { genres: [] })
     if (url.pathname === moviePath) return json(200, movie)
-    if (url.pathname === '/api/system/batch-reads' && req.method === 'POST') {
+    if (url.pathname === '/api/lookup/batch-reads' && req.method === 'POST') {
       const { requests } = JSON.parse(Buffer.concat(chunks).toString()) as { requests: Array<{ path: string }> }
       return json(201, {
         responses: requests.map(({ path }) =>

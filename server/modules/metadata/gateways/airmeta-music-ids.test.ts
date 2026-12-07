@@ -3,7 +3,7 @@ import type { MetadataRead } from '../ports'
 import { createAirMetaMusicIds } from './airmeta-music-ids'
 
 describe("AirMeta's music ids", () => {
-  it('reads /api/ids/mappings for each item in one batch, with the hints it has', async () => {
+  it('reads /api/lookup/id-mappings for each item in one batch, with the hints it has', async () => {
     const batch = vi.fn(async (reads: MetadataRead[]) =>
       [
         {

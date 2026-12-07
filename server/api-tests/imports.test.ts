@@ -182,10 +182,10 @@ describe('imports', () => {
           return json({ items: [{ id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' }] })
         }
         if (url.pathname.includes('/genre/')) return json({ genres: [] })
-        if (url.pathname === '/api/system/batch-reads') {
+        if (url.pathname === '/api/lookup/batch-reads') {
           const { requests } = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
           const subjects = requests.map(
-            ({ path }) => /^\/api\/ids\/mappings\/douban\/film\/(\d+)$/.exec(path)?.[1] ?? path,
+            ({ path }) => /^\/api\/lookup\/id-mappings\/douban\/film\/(\d+)$/.exec(path)?.[1] ?? path,
           )
           matches.push(subjects)
           if (busy) return new Response(null, { status: 429, headers: { 'Retry-After': '45' } })
@@ -355,13 +355,13 @@ describe('imports', () => {
           return json({ items: [{ id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' }] })
         }
         if (url.pathname.includes('/genre/')) return json({ genres: [] })
-        if (url.pathname === '/api/system/batch-reads') {
+        if (url.pathname === '/api/lookup/batch-reads') {
           if (!reachable) throw new TypeError('Network connection lost.')
           const { requests } = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
           return json(
             {
               responses: requests.map(({ path }) => {
-                const id = films[/^\/api\/ids\/mappings\/letterboxd\/film\/(.+)$/.exec(path)?.[1] ?? '']
+                const id = films[/^\/api\/lookup\/id-mappings\/letterboxd\/film\/(.+)$/.exec(path)?.[1] ?? '']
                 return id ? { status: 200, body: { tmdb: { kind: 'movie', id } } } : { status: 503, body: null }
               }),
             },

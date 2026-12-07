@@ -109,7 +109,7 @@ describe('AirMeta', () => {
 
     const answers = await cloud.batch(reads)
     expect(fetch).toHaveBeenCalledTimes(2)
-    expect(fetch.mock.calls[0]?.[0]).toBe('https://metadata.app.test/api/system/batch-reads')
+    expect(fetch.mock.calls[0]?.[0]).toBe('https://metadata.app.test/api/lookup/batch-reads')
     expect(bodies[1]).toEqual({
       requests: [{ path: '/api/mirrors/musicbrainz/artist/50' }, { path: '/api/mirrors/musicbrainz/artist/51' }],
     })
@@ -258,7 +258,7 @@ describe('the providers AirMeta is read for', () => {
 })
 
 describe("AirMeta's own services", () => {
-  it('reads /api/ids/mappings through the batch endpoint like a mirrored provider', async () => {
+  it('reads /api/lookup/id-mappings through the batch endpoint like a mirrored provider', async () => {
     const fetch = vi.fn(async () =>
       Response.json({ responses: [{ status: 200, body: { musicbrainz: null } }] }, { status: 201 }),
     )
@@ -267,6 +267,8 @@ describe("AirMeta's own services", () => {
       { status: 200, body: { musicbrainz: null } },
     ])
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit]
-    expect(JSON.parse(String(init.body))).toEqual({ requests: [{ path: '/api/ids/mappings/deezer/track/3135556' }] })
+    expect(JSON.parse(String(init.body))).toEqual({
+      requests: [{ path: '/api/lookup/id-mappings/deezer/track/3135556' }],
+    })
   })
 })

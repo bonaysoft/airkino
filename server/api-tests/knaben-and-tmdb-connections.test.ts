@@ -520,10 +520,10 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
           return Response.json({ items: ['openlibrary'].map((id) => ({ id, basePath: `/api/mirrors/${id}` })) })
         }
         const work = bookWork({ work: 'OL45804W', requestedId: 'OL45804W', title: 'Fantastic Mr Fox', authors: [] })
-        if (url.pathname === '/api/books/works') {
+        if (url.pathname === '/api/book/works') {
           return Response.json({ items: [work], pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 } })
         }
-        if (url.pathname === '/api/books/works/OL45804W') return Response.json(work)
+        if (url.pathname === '/api/book/works/OL45804W') return Response.json(work)
         return new Response('not found', { status: 404 })
       }),
     )
@@ -538,6 +538,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
 
     const reads = upstream.filter((url) => url.pathname !== '/api/mirrors/providers')
     expect(reads.map((url) => url.origin)).toEqual(reads.map(() => 'https://metadata-books.app.test'))
-    expect(reads.map((url) => url.pathname)).toEqual(['/api/books/works', '/api/books/works/OL45804W'])
+    expect(reads.map((url) => url.pathname)).toEqual(['/api/book/works', '/api/book/works/OL45804W'])
   })
 })

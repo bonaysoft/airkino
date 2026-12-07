@@ -943,7 +943,7 @@ describe('TMDB release schedule', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('batches TMDB schedule reads through AirMeta /api/system/batch-reads when using the proxy source', async () => {
+  it('batches TMDB schedule reads through AirMeta /api/lookup/batch-reads when using the proxy source', async () => {
     const batch = vi
       .fn()
       .mockResolvedValueOnce([

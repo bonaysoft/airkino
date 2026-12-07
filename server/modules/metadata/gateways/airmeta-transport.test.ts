@@ -22,7 +22,7 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/i
     .sign(new Uint8Array(32))
   const send = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input))
-    if (url.pathname === '/api/system/batch-reads') return Response.json({ responses: [] }, { status: 201 })
+    if (url.pathname === '/api/lookup/batch-reads') return Response.json({ responses: [] }, { status: 201 })
     if (url.pathname === '/api/mirrors/tvmaze/lookup/shows')
       return Response.redirect(`${origin}/api/mirrors/tvmaze/shows/2`)
     if (url.pathname === '/api/mirrors/tvmaze/shows/2/episodes') return Response.json([])
@@ -101,7 +101,7 @@ it('signs requests and same-origin redirects using the stored key without a lice
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true })
   const privateJwk = (await exportJWK(privateKey)) as JsonWebKey
   const signouts = [
-    new Response(null, { status: 302, headers: { Location: '/api/books/redirected' } }),
+    new Response(null, { status: 302, headers: { Location: '/api/book/redirected' } }),
     Response.redirect('https://upstream.test/book'),
     new Response(null),
     new Response(null),
@@ -109,15 +109,15 @@ it('signs requests and same-origin redirects using the stored key without a lice
   const send = vi.fn<typeof fetch>(async () => signouts.shift() ?? new Response(null))
   const registration = async () => ({ instanceId, license: null, privateJwk })
   const transport = createAirMetaTransport(origin, registration, { signProof, send })
-  await transport.fetch(`${origin}/api/books/works?q=example`)
-  await transport.fetch(`${origin}/api/system/batch-reads`, { method: 'POST' })
+  await transport.fetch(`${origin}/api/book/works?q=example`)
+  await transport.fetch(`${origin}/api/lookup/batch-reads`, { method: 'POST' })
 
   const headers = send.mock.calls.map(([, options]) => new Headers(options?.headers))
   const proofs = []
   for (const [index, path, method] of [
-    [0, '/api/books/works', 'GET'],
-    [1, '/api/books/redirected', 'GET'],
-    [3, '/api/system/batch-reads', 'POST'],
+    [0, '/api/book/works', 'GET'],
+    [1, '/api/book/redirected', 'GET'],
+    [3, '/api/lookup/batch-reads', 'POST'],
   ] as const) {
     const proof = headers[index].get('DPoP') ?? ''
     const { jwk, typ } = decodeProtectedHeader(proof)

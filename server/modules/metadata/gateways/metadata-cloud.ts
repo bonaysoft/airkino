@@ -120,7 +120,7 @@ async function readBatches(
 }
 
 function batchPath(read: MetadataRead): string {
-  return read.provider === 'ids' ? `/api/ids/mappings/${read.path}` : `/api/mirrors/${read.provider}/${read.path}`
+  return read.provider === 'ids' ? `/api/lookup/id-mappings/${read.path}` : `/api/mirrors/${read.provider}/${read.path}`
 }
 
 class BatchRefused extends Error {
@@ -139,7 +139,7 @@ async function readBatch(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<MetadataReadResult[]> {
-  const response = await fetchImpl(`${origin}/api/system/batch-reads`, {
+  const response = await fetchImpl(`${origin}/api/lookup/batch-reads`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ requests: reads.map((read) => ({ path: batchPath(read) })) }),
