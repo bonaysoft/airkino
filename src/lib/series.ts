@@ -4,7 +4,7 @@ import type { EpisodePlayback } from '@shared/types/shelf'
 import type { AvailabilityRequest, MediaVersion, SeasonAvailability, TitleAvailability } from '@shared/types/views'
 import { episodeWatchPath } from '@/lib/episode-play'
 import { canResume } from '@/lib/players'
-import { canPlayInBrowser, chosenVersion } from '@/lib/title-action'
+import { canPlayInBrowser, chosenVersion, type TitleAction, titleAction } from '@/lib/title-action'
 
 const AIRING_STATUSES = new Set(AIRING_SERIES_STATUSES)
 
@@ -62,6 +62,43 @@ export function openSeasonRequest(
         request.seasonNumber === seasonNumber && (request.status === 'pending' || request.status === 'approved'),
     ) ?? null
   )
+}
+
+export function selectedSeason(
+  seasons: readonly MediaSeasonSummary[],
+  asked: string | null,
+  availability: TitleAvailability | undefined,
+): MediaSeasonSummary | null {
+  const ordered = orderedSeasons(seasons)
+  if (ordered.length === 0) return null
+  const askedNumber = asked !== null ? Number(asked) : Number.NaN
+  const fallback = firstHeldSeason(availability) ?? ordered[0]?.seasonNumber ?? 1
+  return (
+    ordered.find((season) => Number.isInteger(askedNumber) && season.seasonNumber === askedNumber) ??
+    ordered.find((season) => season.seasonNumber === fallback) ??
+    ordered[0] ??
+    null
+  )
+}
+
+export function seriesSeasonAction(
+  availability: TitleAvailability | undefined,
+  seasonNumber: number | null,
+  seasonAvailability?: SeasonAvailability,
+): Extract<TitleAction, { kind: 'arriving' | 'awaitingApproval' | 'awaitingRelease' | 'get' }> {
+  if (!availability) return { kind: 'get' }
+  if (seasonNumber === null) {
+    const action = titleAction(availability)
+    if (action.kind === 'playNow' || action.kind === 'arriving') return { kind: 'arriving', progress: action.progress }
+    if (action.kind === 'awaitingApproval' || action.kind === 'awaitingRelease') return action
+    return { kind: 'get' }
+  }
+  if (seasonAvailability?.state === 'downloading') {
+    return { kind: 'arriving', progress: seasonAvailability.downloads[0]?.progress ?? null }
+  }
+  const request = openSeasonRequest(availability, seasonNumber)
+  if (request) return request.status === 'approved' ? { kind: 'awaitingRelease' } : { kind: 'awaitingApproval' }
+  return { kind: 'get' }
 }
 
 export type EpisodeStatus =

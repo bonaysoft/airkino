@@ -55,10 +55,12 @@ import {
   openSeasonRequest,
   orderedSeasons,
   seasonSummary,
+  selectedSeason,
+  seriesSeasonAction,
   seriesStart,
   watchEpisodePath,
 } from '@/lib/series'
-import { canPlayInBrowser, percent, titleAction } from '@/lib/title-action'
+import { canPlayInBrowser, percent } from '@/lib/title-action'
 import { cn } from '@/lib/utils'
 import {
   ActionSibling,
@@ -107,6 +109,10 @@ export function SeriesTitlePage() {
     )
   }
 
+  const currentSeason = media
+    ? selectedSeason(media.seasons, searchParams.get('s'), availability.data ?? undefined)
+    : null
+
   return (
     <div className="pb-16">
       {media ? (
@@ -116,6 +122,7 @@ export function SeriesTitlePage() {
             availability={availability.data ?? undefined}
             availabilityLoading={availability.isLoading}
             logoPending={extras.isPending}
+            selectedSeasonNumber={currentSeason?.seasonNumber ?? null}
           />
           {details.isPlaceholderData ? (
             <SeasonsSkeleton />
@@ -138,11 +145,13 @@ function SeriesStage({
   availability,
   availabilityLoading,
   logoPending,
+  selectedSeasonNumber,
 }: {
   media: MediaDetails
   availability: TitleAvailability | undefined
   availabilityLoading: boolean
   logoPending: boolean
+  selectedSeasonNumber: number | null
 }) {
   const { t } = useTranslation()
   const { requestItem } = useRequestComposer()
@@ -200,6 +209,7 @@ function SeriesStage({
             media={media}
             availability={availability}
             loading={availabilityLoading}
+            selectedSeasonNumber={selectedSeasonNumber}
             onGet={getSeasons}
           />
           <SaveMarkMenu
@@ -249,11 +259,13 @@ function SeriesPrimaryAction({
   media,
   availability,
   loading,
+  selectedSeasonNumber,
   onGet,
 }: {
   media: MediaDetails
   availability: TitleAvailability | undefined
   loading: boolean
+  selectedSeasonNumber: number | null
   onGet: () => void
 }) {
   const { t } = useTranslation()
@@ -263,12 +275,17 @@ function SeriesPrimaryAction({
   const upNext = playback.data?.upNext ?? null
   const season = useSeasonAvailability(media.id, heldSeason)
   const upNextSeason = useSeasonAvailability(media.id, held && upNext ? upNext.seasonNumber : null)
+  const selectedAvailability = useSeasonAvailability(
+    media.id,
+    !held && availability?.state === 'downloading' ? selectedSeasonNumber : null,
+  )
 
   if (
     loading ||
     (held && playback.isLoading) ||
     (heldSeason !== null && season.isLoading) ||
-    (held && upNext && upNextSeason.isLoading)
+    (held && upNext && upNextSeason.isLoading) ||
+    (!held && availability?.state === 'downloading' && selectedSeasonNumber !== null && selectedAvailability.isLoading)
   ) {
     return <Skeleton className="h-[52px] w-48 rounded-xl max-sm:flex-1" />
   }
@@ -295,9 +312,8 @@ function SeriesPrimaryAction({
     )
   }
 
-  const action = titleAction(availability)
+  const action = seriesSeasonAction(availability, selectedSeasonNumber, selectedAvailability.data ?? undefined)
   switch (action.kind) {
-    case 'playNow':
     case 'arriving': {
       const share = percent(action.progress)
       return (
@@ -340,12 +356,7 @@ function Seasons({ media, availability }: { media: MediaDetails; availability: T
   const seasons = orderedSeasons(media.seasons)
   if (seasons.length === 0) return null
 
-  const asked = Number(searchParams.get('s'))
-  const fallback = firstHeldSeason(availability) ?? seasons[0]?.seasonNumber ?? 1
-  const current =
-    seasons.find((season) => searchParams.get('s') !== null && season.seasonNumber === asked) ??
-    seasons.find((season) => season.seasonNumber === fallback) ??
-    (seasons[0] as MediaSeasonSummary)
+  const current = selectedSeason(media.seasons, searchParams.get('s'), availability) as MediaSeasonSummary
 
   const choose = (seasonNumber: number) =>
     setSearchParams(

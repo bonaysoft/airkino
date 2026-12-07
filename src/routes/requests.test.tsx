@@ -208,7 +208,7 @@ describe('requests', () => {
     expect(searchScopes).toEqual(['pick'])
     expect(within(dialog).queryByRole('button', { name: /^People|^Artists/ })).toBeNull()
     fireEvent.click(movie)
-    expect(await screen.findByText('You have already requested this. It is waiting to be handled.')).toBeInTheDocument()
+    expect(await screen.findByText('This has already been requested. It is waiting to be handled.')).toBeInTheDocument()
     expect(api.writes).toHaveLength(2)
   })
 

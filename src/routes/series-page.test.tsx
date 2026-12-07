@@ -545,6 +545,42 @@ describe('series page', () => {
       'https://assets.fanart.tv/severance.png',
     )
   })
+
+  it('shows each season’s own request status at the top without claiming another member’s request [spec: requests/shared-status]', async () => {
+    serveSeries(
+      series({
+        seasons: [
+          seasonSummary(1, '2022-02-18', 9),
+          seasonSummary(2, '2025-01-17', 10),
+          seasonSummary(3, '2026-01-17', 8),
+        ],
+      }),
+      {
+        ...noAvailability(KEY),
+        state: 'requested',
+        requests: [{ id: 'r-1', status: 'pending', seasonNumber: 1, rejectionReason: null }],
+      },
+    )
+    serveSeason(
+      1,
+      [episode(1)],
+      seasonAvailability(1, {
+        state: 'requested',
+        otherEpisodes: 'requested',
+        request: { id: 'r-1', status: 'pending', seasonNumber: 1, rejectionReason: null },
+      }),
+    )
+    serveSeason(3, [episode(1)], seasonAvailability(3, {}))
+
+    const { router } = renderApp(`/series/${SEVERANCE}?s=3`, { role: 'user' })
+    expect(await screen.findByRole('button', { name: 'Request' })).toBeInTheDocument()
+    expect(screen.queryByText('Waiting for approval')).toBeNull()
+
+    await act(() => router.navigate(`/series/${SEVERANCE}?s=1`))
+    const waiting = await screen.findAllByText('Waiting for approval')
+    const topWaiting = waiting.find((element) => element.hasAttribute('title'))
+    expect(topWaiting).toHaveAttribute('title', 'This request is waiting for an administrator')
+  })
 })
 
 function quotaProblem() {

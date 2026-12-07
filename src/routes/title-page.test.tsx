@@ -278,7 +278,9 @@ describe('title page', () => {
         requests: [{ id: 'r-1', status, seasonNumber: null, rejectionReason: null }],
       })
       const view = renderApp(`/movies/${DUNE}`, { role: 'user' })
-      expect(await screen.findByText(label)).toBeInTheDocument()
+      const badge = await screen.findByText(label)
+      expect(badge).toBeInTheDocument()
+      if (status === 'pending') expect(badge).toHaveAttribute('title', 'This request is waiting for an administrator')
       expect(screen.queryByRole('link', { name: 'Play' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Request' })).toBeNull()
       view.unmount()
