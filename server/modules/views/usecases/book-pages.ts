@@ -18,31 +18,32 @@ export function searchBooks(
   return readBookPage(deps, 'works', page, Math.min(pageSize, 40), language ? { q, lang: language } : { q }, options)
 }
 
-export function readDoubanBookChart(deps: Deps, input: { list: DoubanBookList; page: number; pageSize: number }) {
+export function readDoubanBookChart(
+  deps: Deps,
+  input: { list: DoubanBookList; page: number; pageSize: number; language?: string },
+) {
   return readBookPage(
     deps,
     input.list === 'top250' ? 'charts/douban-top250' : 'charts/douban-new',
     input.page,
     Math.min(input.pageSize, 40),
+    input.language ? { lang: input.language } : {},
   )
 }
 
-export function discoverBooks(deps: Deps, input: BookDiscoveryInput) {
-  const { mode, subject, author, page, pageSize, period } = input
+export function discoverBooks(deps: Deps, input: BookDiscoveryInput & { language?: string }) {
+  const { mode, subject, author, page, pageSize, period, language } = input
   const path = mode === 'trending' ? 'charts/trending' : 'works'
-  return readBookPage(
-    deps,
-    path,
-    page,
-    Math.min(pageSize, 40),
+  const filter: Record<string, string> =
     mode === 'trending'
       ? { period }
       : mode === 'subject'
         ? { subject: subject ?? '' }
         : author
           ? { authorName: author }
-          : {},
-  )
+          : {}
+  if (mode !== 'author' && language) filter.lang = language
+  return readBookPage(deps, path, page, Math.min(pageSize, 40), filter)
 }
 
 export async function getBookEdition(deps: Deps, isbn: string, language?: string) {

@@ -97,9 +97,11 @@ export function catalogQueryParameters(operationId: string): object[] | undefine
       q,
       query('subject', { type: 'string', minLength: 1 }),
       query('author', { type: 'string', minLength: 1, maxLength: 300 }),
+      { ...language, description: 'Language for preparing book details on a subject list.' },
       page,
       pageSize,
     ]
+  if (operationId === 'getBookDiscover') return [language]
   if (operationId === 'listBookEditionsByIsbn')
     return [query('isbn', { type: 'string', pattern: '^(?:[0-9]{9}[0-9Xx]|[0-9]{13})$' }, true), language]
   if (operationId === 'listAlbums')

@@ -1,5 +1,6 @@
 import {
   type ListenBrainzChartProvider,
+  type MusicChartPaging,
   type MusicChartQuery,
   type MusicCountryChartQuery,
   MusicProviderError,
@@ -38,7 +39,7 @@ export function readMusicChart(deps: ChartDeps, query: MusicChartQuery): ChartPa
   return read('deezer', () => deps.musicCharts?.chart(query))
 }
 
-export function readNewMusicReleases(deps: ChartDeps, query: { page: number; pageSize: number }): ChartPage {
+export function readNewMusicReleases(deps: ChartDeps, query: MusicChartPaging): ChartPage {
   return read('deezer', () => deps.musicCharts?.newReleases(query))
 }
 

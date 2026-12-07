@@ -5,6 +5,12 @@ Feature: Books
   downloaded as its file. An audiobook plays in the persistent mini player. A book is asked for
   whole: it is got in each format a release is found in, under the book rules of the fulfilment rules.
 
+  @books/discovery-detail-language @unit
+  Scenario: Book discovery prepares book pages in the member's interface language
+    Given a member who uses the Chinese or English interface
+    When they browse book charts or subjects and open a book
+    Then the lists prepare book pages in the same language as the book page
+
   @books/open-another-book @web
   Scenario: Opening another book from a book's page shows that book at once
     Given a member on a book's page

@@ -26,10 +26,12 @@ export function useBookSearch(
   discovery: Omit<BookDiscoveryInput, 'page'>,
   options?: { enabled?: boolean },
 ) {
+  const { i18n } = useTranslation()
+  const language = getTmdbLanguage(i18n.language)
   return useInfiniteQuery({
-    queryKey: query ? queryKeys.books.search(query) : queryKeys.books.discover(discovery),
+    queryKey: query ? queryKeys.books.search(query) : [...queryKeys.books.discover(discovery), language],
     queryFn: async ({ pageParam }) =>
-      query ? searchBooks({ query, page: pageParam }) : discoverBooks({ ...discovery, page: pageParam }),
+      query ? searchBooks({ query, page: pageParam }) : discoverBooks({ ...discovery, page: pageParam }, language),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
     enabled: options?.enabled !== false,
@@ -37,9 +39,11 @@ export function useBookSearch(
 }
 
 export function useDoubanBookChart(chart: DoubanBookChart, pageSize: number, options?: { enabled?: boolean }) {
+  const { i18n } = useTranslation()
+  const language = getTmdbLanguage(i18n.language)
   return useInfiniteQuery({
-    queryKey: queryKeys.books.douban(chart, pageSize),
-    queryFn: async ({ pageParam }) => readDoubanBookChart(chart, { page: pageParam, pageSize }),
+    queryKey: [...queryKeys.books.douban(chart, pageSize), language],
+    queryFn: async ({ pageParam }) => readDoubanBookChart(chart, { page: pageParam, pageSize, language }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) => (lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined),
     enabled: options?.enabled !== false,

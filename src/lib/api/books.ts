@@ -11,11 +11,12 @@ export async function searchBooks(input: { query: string; page: number; pageSize
   )
 }
 
-export async function discoverBooks(input: BookDiscoveryInput) {
+export async function discoverBooks(input: BookDiscoveryInput, language?: string) {
   if (input.mode === 'trending') {
     const periods = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
     return readChartEntries<BookSearchItem>('books-trending', {
       period: periods[input.period],
+      language,
       page: input.page,
       pageSize: input.pageSize,
     })
@@ -24,6 +25,7 @@ export async function discoverBooks(input: BookDiscoveryInput) {
     `/api/catalog/books${query({
       subject: input.mode === 'author' ? undefined : input.subject,
       author: input.mode === 'author' ? input.author : undefined,
+      language: input.mode === 'subject' ? language : undefined,
       page: input.page,
       pageSize: input.pageSize,
     })}`,
@@ -33,7 +35,10 @@ export async function discoverBooks(input: BookDiscoveryInput) {
 
 export type DoubanBookChart = 'top250' | 'new'
 
-export async function readDoubanBookChart(chart: DoubanBookChart, input: { page: number; pageSize: number }) {
+export async function readDoubanBookChart(
+  chart: DoubanBookChart,
+  input: { page: number; pageSize: number; language?: string },
+) {
   return readChartEntries<BookSearchItem>(`books-douban-${chart}`, input)
 }
 
@@ -62,6 +67,6 @@ export async function listBookAuthorWorks(
   )
 }
 
-export function getBookDiscover() {
-  return apiRequest<BookDiscover>('/api/catalog/books/discover', 'Failed to load books.')
+export function getBookDiscover(language?: string) {
+  return apiRequest<BookDiscover>(`/api/catalog/books/discover${query({ language })}`, 'Failed to load books.')
 }

@@ -19,6 +19,7 @@ export {
   type MediaDetailsCoreFacts,
   type Metadata,
   type MetadataReadOptions,
+  type MusicChartPaging,
   type MusicChartQuery,
   type MusicCountryChartQuery,
   MusicProviderError,
@@ -55,4 +56,10 @@ export { getMusicArtistPage } from './usecases/music-artist'
 export { readMusicAlbum, readMusicRecording } from './usecases/music-details'
 export { musicSearch } from './usecases/music-search'
 export { askOnce } from './usecases/musicbrainz-busy'
-export { getAppRuntimeConfig, type ReaderLanguage, resolveMusicTargets, resolveSourceTarget } from './usecases/sources'
+export {
+  getAppRuntimeConfig,
+  type ReaderLanguage,
+  resolveMusicLanguage,
+  resolveMusicTargets,
+  resolveSourceTarget,
+} from './usecases/sources'

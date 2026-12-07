@@ -43,6 +43,12 @@ Feature: Discovering music
     And Discover names the chart it shows
     And Discover's opening rails include the songs most played in the country of the browser's language
 
+  @music/discover/chart-detail-language @unit
+  Scenario: Music charts prepare artist pages in the member's display language
+    Given a member who reads metadata in Chinese or English
+    When they browse a music chart and open an artist
+    Then the chart prepares artist pages in the same language as the artist page
+
   @music/discover/chart-entries-link-directly @web
   Scenario: A chart entry opens its own page at once
     Given a chart lists songs, albums and artists

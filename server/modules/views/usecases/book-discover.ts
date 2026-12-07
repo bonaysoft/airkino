@@ -4,8 +4,8 @@ import { BOOK_DISCOVER_SUBJECTS, type BookDiscover } from '@shared/types/views'
 import { discoverBooks, readDoubanBookChart } from './book-pages'
 import type { Deps } from './deps'
 
-export async function getBookDiscover(deps: Deps, userId: string): Promise<BookDiscover> {
-  const paging = { page: 1, pageSize: 24 }
+export async function getBookDiscover(deps: Deps, userId: string, language?: string): Promise<BookDiscover> {
+  const paging = { page: 1, pageSize: 24, language }
   const lists = {
     trending: discoverBooks(deps, { ...paging, mode: 'trending', period: 'weekly' }),
     'douban-new': readDoubanBookChart(deps, { ...paging, list: 'latest' }),

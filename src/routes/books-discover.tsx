@@ -33,6 +33,7 @@ import { ColorTile } from '@/components/ui/color-tile'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAllLibraryBooks } from '@/hooks/use-book-queries'
 import { useBookSearch, useDoubanBookChart } from '@/hooks/use-resource-queries'
+import { getTmdbLanguage } from '@/i18n'
 import { type DoubanBookChart, getBookDiscover } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 import { libraryLine } from '@/routes/books'
@@ -194,10 +195,14 @@ function shelvesFor(chinese: boolean, t: (key: string) => string): { charts: She
 }
 
 function DiscoverRails() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = getTmdbLanguage(i18n.language)
   const chinese = readsChinese(navigator.languages ?? [navigator.language])
   const { charts, subjects } = shelvesFor(chinese, t)
-  const discover = useQuery({ queryKey: queryKeys.books.drive.discover, queryFn: getBookDiscover })
+  const discover = useQuery({
+    queryKey: [...queryKeys.books.drive.discover, language],
+    queryFn: () => getBookDiscover(language),
+  })
   const library = discover.data?.library ?? []
   const held = heldBooks(library)
   const shelfRail = (shelf: Shelf) => (

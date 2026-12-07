@@ -15,23 +15,26 @@ const paging = z.object({
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().min(1).max(60).default(20),
 })
+const languageQuery = z.string().trim().min(2).max(35).optional()
 const bookQuery = paging
   .extend({
     q: z.string().trim().min(1).max(200).optional(),
     subject: z.string().trim().min(1).max(200).optional(),
     author: z.string().trim().min(1).max(200).optional(),
+    language: languageQuery,
   })
   .strict()
   .refine(
     (value) => [value.q, value.subject, value.author].filter(Boolean).length === 1,
     'Provide exactly one of q, subject or author',
   )
+  .refine((value) => !value.language || Boolean(value.subject), 'Language is supported for subject lists')
 export const mediaKeyParamsSchema = z.object({ mediaKey: z.string().trim().min(1) })
 const workParams = z.object({ mediaKey: z.string().regex(/^openlibrary:work:OL[0-9]+W$/) })
 const bookParams = z.object({
   mediaKey: z.string().regex(/^(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)$/),
 })
-const readerQuery = z.object({ language: z.string().trim().min(2).max(35).optional() }).strict()
+const readerQuery = z.object({ language: languageQuery }).strict()
 const editionParams = z.object({ mediaKey: z.string().regex(/^openlibrary:edition:OL[0-9]+M$/) })
 export const authorParams = z.object({ id: z.string().regex(/^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$/) })
 
@@ -48,6 +51,7 @@ export function registerBookRoutes(routes: Hono<ViewsEnv>) {
             period: 'daily',
             page: input.page,
             pageSize: input.pageSize,
+            language: input.language,
           })
       return c.json(catalogPage(c, result, result.pageSize))
     } catch (error) {
@@ -55,9 +59,9 @@ export function registerBookRoutes(routes: Hono<ViewsEnv>) {
     }
   })
 
-  routes.get('/books/discover', async (c) => {
+  routes.get('/books/discover', zValidator('query', readerQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store')
-    return c.json(await getBookDiscover(c.get('deps'), c.get('principal').userId))
+    return c.json(await getBookDiscover(c.get('deps'), c.get('principal').userId, c.req.valid('query').language))
   })
 
   routes.get('/books/:mediaKey', zValidator('param', bookParams), zValidator('query', readerQuery), async (c) => {
