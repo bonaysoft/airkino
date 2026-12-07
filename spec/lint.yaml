@@ -17,6 +17,8 @@ pyramid:
 # changed lines and in the weekly full run on main.
 mutation: {reports: ["reports/mutation/*.json"]}
 waivers:
+  - rule: cf-workers/preview-database
+    reason: Airkino has no preview environment, so no preview D1 (AGENTS.md, Exceptions)
   - rule: frontend/layout
     reason: the owner deferred moving src/ to the src/app, routes, features and shared layout
   - rule: cf-workers/stream-large-bodies
