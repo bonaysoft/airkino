@@ -201,3 +201,40 @@ describe('pausing a download', () => {
     expect(await screen.findByRole('button', { name: 'Pause downloading Sintel' })).toBeInTheDocument()
   })
 })
+
+describe('the download list', () => {
+  it('names each download by the title it came with in the list, reading no title details', async () => {
+    const reads: string[] = []
+    const media = {
+      id: 741001,
+      kind: 'movie',
+      title: 'List Film',
+      originalTitle: 'List Film',
+      overview: '',
+      posterUrl: null,
+      backdropUrl: null,
+      releaseYear: '2026',
+      rating: null,
+      genres: [],
+    }
+    server.use(
+      http.get('/api/downloads', ({ request }) => {
+        const query = new URL(request.url).searchParams
+        if (query.get('include') === 'media') reads.push('downloads with media')
+        const items = [download('Release name', { status: 'completed', media, resourceKey: 'tmdb:movie:741001' })]
+        return HttpResponse.json({
+          items,
+          pagination: { page: 1, pageSize: 20, totalItems: items.length, totalPages: 1 },
+        })
+      }),
+      http.get('/api/catalog/:resource/:id', ({ request }) => {
+        reads.push(new URL(request.url).pathname)
+        return HttpResponse.json(null, { status: 500 })
+      }),
+    )
+    renderApp('/downloads')
+
+    expect(await screen.findByText('List Film')).toBeInTheDocument()
+    expect(reads).toEqual(['downloads with media'])
+  })
+})

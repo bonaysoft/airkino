@@ -1,8 +1,25 @@
-import { expect, type Page, test } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { E2E_ADMIN } from './support/auth'
+import { expect, test } from './support/test'
 
-// This file sorts first, so it meets the instance fresh: no account exists until it creates one.
+test.use({ freshInstance: true })
+
 const MEMBER = { name: 'Mama', email: 'mama@e2e.test', password: 'mama-own-password' }
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
+})
+
+async function signInAsAdmin(page: Page, origin: string) {
+  const session = await (await page.request.get('/auth/session')).json()
+  const response = session.setupRequired
+    ? await page.request.post('/auth/setup', { data: E2E_ADMIN, headers: { origin } })
+    : await page.request.post('/auth/sign-in/email', {
+        data: { email: E2E_ADMIN.email, password: E2E_ADMIN.password },
+        headers: { origin },
+      })
+  expect(response.ok(), await response.text()).toBe(true)
+}
 
 async function signOut(page: Page, name: string) {
   await page.getByRole('button', { name }).first().click()
@@ -16,11 +33,7 @@ async function signInWithPassword(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
-test('a fresh instance creates its administrator, who signs in with a passkey and adds a member [spec: auth/first-run-setup, auth/session-persists, auth/sign-in-passkey, auth/sign-out, auth/login-redirect, auth/add-member, auth/sign-in-password]', async ({
-  page,
-  context,
-}) => {
-  await page.addInitScript(() => window.localStorage.setItem('airkino.language', 'en-US'))
+async function addAuthenticator(page: Page, context: BrowserContext) {
   const authenticator = await context.newCDPSession(page)
   await authenticator.send('WebAuthn.enable')
   await authenticator.send('WebAuthn.addVirtualAuthenticator', {
@@ -33,8 +46,12 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
       automaticPresenceSimulation: true,
     },
   })
+}
 
-  // First run: the instance opens on creating the administrator, then lands on the admin overview.
+test('a fresh instance opens on creating its administrator, whose session outlives a reload [spec: auth/first-run-setup, auth/session-persists]', async ({
+  page,
+  context,
+}) => {
   await page.goto('/library')
   await expect(page.getByRole('heading', { name: 'Create the administrator account' })).toBeVisible()
   await page.getByLabel('Name').fill(E2E_ADMIN.name)
@@ -42,19 +59,23 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
   await page.getByLabel('Password', { exact: true }).fill(E2E_ADMIN.password)
   await page.getByRole('button', { name: 'Create and continue' }).click()
   await expect(page).toHaveURL((url) => url.pathname === '/admin')
-  await expect(
-    page.getByRole('figure', { name: 'System architecture' }).getByRole('link', { name: /Users/ }),
-  ).toBeVisible()
+  const architecture = page.getByRole('figure', { name: 'System architecture' }).getByRole('link', { name: /Users/ })
+  await expect(architecture).toBeVisible()
   const sessionCookie = (await context.cookies()).find((cookie) => cookie.name === '__Secure-airkino.session_token')
   expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' })
 
   await page.reload()
   await expect(page).toHaveURL((url) => url.pathname === '/admin')
-  await expect(
-    page.getByRole('figure', { name: 'System architecture' }).getByRole('link', { name: /Users/ }),
-  ).toBeVisible()
+  await expect(architecture).toBeVisible()
+})
 
-  // Settings › Account: add a passkey.
+test('an administrator adds a passkey, signs out, is sent to sign in, and signs in with it [spec: auth/sign-in-passkey, auth/sign-out, auth/login-redirect]', async ({
+  page,
+  context,
+  stack,
+}) => {
+  await addAuthenticator(page, context)
+  await signInAsAdmin(page, stack.origin)
   await page.goto('/settings')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByText('Passkey added')).toBeVisible()
@@ -66,11 +87,15 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
 
   await signInWithPassword(page, E2E_ADMIN.email, 'not-the-password')
   await expect(page.getByText('The email or password is incorrect.')).toBeVisible()
-
   await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
   await expect(page).toHaveURL((url) => url.pathname === '/films/saved')
+})
 
-  // The administrator adds a member with an initial password.
+test('an administrator adds a member, who replaces the initial password at first sign-in and signs in with their own [spec: auth/add-member, auth/sign-in-password]', async ({
+  page,
+  stack,
+}) => {
+  await signInAsAdmin(page, stack.origin)
   await page.goto('/admin/users')
   await page.getByRole('button', { name: 'Add member' }).click()
   const dialog = page.getByRole('dialog')
@@ -82,18 +107,15 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
   await expect(dialog.getByText(/\/login$/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText(/Waiting for first sign-in/)).toBeVisible()
-  // Their details hold the approval policy, quotas and role.
   await page
     .getByRole('region', { name: 'Users' })
     .getByRole('button', { name: new RegExp(MEMBER.name) })
     .click()
   const details = page.getByRole('complementary', { name: MEMBER.name })
-  // A new member's requests are approved automatically until the administrator says otherwise.
   await expect(details.getByRole('switch', { name: 'Auto-approve' })).toHaveAttribute('aria-checked', 'true')
   await expect(details.getByText('Weekly quota')).toBeVisible()
   await expect(details.getByRole('button', { name: 'Administrator' })).toBeVisible()
 
-  // The member's first sign-in requires a password of their own, not the initial one.
   await signOut(page, E2E_ADMIN.name)
   await signInWithPassword(page, MEMBER.email, initialPassword)
   await expect(page.getByRole('heading', { name: 'Choose a password of your own' })).toBeVisible()
@@ -105,7 +127,6 @@ test('a fresh instance creates its administrator, who signs in with a passkey an
   await expect(page.getByRole('heading', { name: 'Choose a password of your own' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0)
 
-  // And signs in with it from then on.
   await signOut(page, MEMBER.name)
   await signInWithPassword(page, MEMBER.email, MEMBER.password)
   await expect(page).not.toHaveURL(/\/login/)

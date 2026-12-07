@@ -60,3 +60,11 @@ Feature: Global search
     Then a dialog opens at once and shows the search's progress, then its results, in place
     And closing the dialog ends the search, and nothing tells them of it later
     And the top bar has no search tasks button
+
+  @search/release-download-choices @web
+  Scenario: A release is downloaded locally or sent to a download node from one menu
+    Given a release found by a search, and a download node
+    When the member opens the release's Download menu
+    Then it offers to download it locally and to send it to the node
+    And downloading it locally hands the browser the torrent file or the magnet link, and sends nothing to a node
+    And sending it to the node starts a download there

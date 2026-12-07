@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
-import { signIn } from './support/auth'
+import type { Page } from '@playwright/test'
+import { expect, test } from './support/test'
 
 // DESIGN.md token values the checks read back from computed styles.
 const LIGHT_GROUND = 'rgb(255, 255, 255)'
@@ -12,7 +12,7 @@ const background = (page: Page) => page.evaluate(() => getComputedStyle(document
 test('the chosen appearance is applied before the app runs, and follows the device by default [spec: settings/appearance-first-paint]', async ({
   page,
 }) => {
-  await signIn(page)
+  await page.goto('/')
 
   // Following the system: a light device gets the light page.
   await page.emulateMedia({ colorScheme: 'light' })
@@ -52,7 +52,7 @@ test('artwork regions keep their dark scrim and light text in the light appearan
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' })
-  await signIn(page)
+  await page.goto('/')
   await stubTitle(page)
 
   await page.goto(`/movies/${TITLE_ID}`)

@@ -1,19 +1,19 @@
 Feature: Download monitoring
   A user can monitor active download tasks without leaving the Downloads page.
 
-  @downloads/live-task-monitoring @e2e
+  @downloads/live-task-monitoring @web
   Scenario: Pushed progress updates a running download card
     Given the Downloads page shows a running task and its live connection is open
     When the server pushes the task's new downloaded bytes and download speed
     Then the card shows them without a request to the API, a navigation or a manual refresh
 
-  @downloads/live-change-reconciles @e2e
+  @downloads/live-change-reconciles @web
   Scenario: A pushed change reconciles the task collection
     Given the Downloads page is connected to the live connection
     When the server pushes that a task changed, such as reaching a terminal state
     Then the page reads the task list again once and shows the new state
 
-  @downloads/live-no-polling @e2e
+  @downloads/live-no-polling @web
   Scenario: Nothing polls while the live connection is open
     Given the Downloads page shows a running task and its live connection is open
     When no change is pushed
