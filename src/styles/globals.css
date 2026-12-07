@@ -267,70 +267,70 @@ a:focus-visible {
 
 /* Media rails (`ScrollRow`) bleed to the window's edges, so they show no bar at all; arrows
    in the gutter page them instead. */
-.airkino-rail {
+.rail-scroller {
   scrollbar-width: none;
 }
 
-.airkino-rail::-webkit-scrollbar {
+.rail-scroller::-webkit-scrollbar {
   display: none;
 }
 
 /* Scroll areas whose bar stays hidden until the pointer or focus is inside: horizontal rows
-   (`airkino-x-scroll`) and the navigation rail and drawer (`airkino-y-scroll`). */
-.airkino-x-scroll,
-.airkino-y-scroll {
+   (`x-scroller`) and the navigation rail and drawer (`y-scroller`). */
+.x-scroller,
+.y-scroller {
   scrollbar-color: transparent transparent;
   scrollbar-width: thin;
 }
 
-.airkino-y-scroll {
+.y-scroller {
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 
-.airkino-x-scroll:hover,
-.airkino-x-scroll:focus-within,
-.airkino-x-scroll:active,
-.airkino-y-scroll:hover,
-.airkino-y-scroll:focus-within,
-.airkino-y-scroll:active {
+.x-scroller:hover,
+.x-scroller:focus-within,
+.x-scroller:active,
+.y-scroller:hover,
+.y-scroller:focus-within,
+.y-scroller:active {
   scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
 }
 
-.airkino-x-scroll::-webkit-scrollbar {
+.x-scroller::-webkit-scrollbar {
   height: 8px;
 }
 
-.airkino-y-scroll::-webkit-scrollbar {
+.y-scroller::-webkit-scrollbar {
   width: 8px;
 }
 
-.airkino-x-scroll::-webkit-scrollbar-track,
-.airkino-y-scroll::-webkit-scrollbar-track {
+.x-scroller::-webkit-scrollbar-track,
+.y-scroller::-webkit-scrollbar-track {
   border-radius: 999px;
   background: transparent;
 }
 
-.airkino-x-scroll::-webkit-scrollbar-thumb,
-.airkino-y-scroll::-webkit-scrollbar-thumb {
+.x-scroller::-webkit-scrollbar-thumb,
+.y-scroller::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
   background: transparent;
   background-clip: content-box;
 }
 
-.airkino-x-scroll:hover::-webkit-scrollbar-thumb,
-.airkino-x-scroll:focus-within::-webkit-scrollbar-thumb,
-.airkino-x-scroll:active::-webkit-scrollbar-thumb,
-.airkino-y-scroll:hover::-webkit-scrollbar-thumb,
-.airkino-y-scroll:focus-within::-webkit-scrollbar-thumb,
-.airkino-y-scroll:active::-webkit-scrollbar-thumb {
+.x-scroller:hover::-webkit-scrollbar-thumb,
+.x-scroller:focus-within::-webkit-scrollbar-thumb,
+.x-scroller:active::-webkit-scrollbar-thumb,
+.y-scroller:hover::-webkit-scrollbar-thumb,
+.y-scroller:focus-within::-webkit-scrollbar-thumb,
+.y-scroller:active::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--ink) 20%, transparent);
   background-clip: content-box;
 }
 
-.airkino-x-scroll::-webkit-scrollbar-thumb:hover,
-.airkino-y-scroll::-webkit-scrollbar-thumb:hover {
+.x-scroller::-webkit-scrollbar-thumb:hover,
+.y-scroller::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--ink) 32%, transparent);
   background-clip: content-box;
 }

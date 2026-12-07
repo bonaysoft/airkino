@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/poll"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/poll"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
 )
 
 const fakePieceLength = 4
@@ -211,7 +211,7 @@ func TestRunnerKeepsAWantThatArrivesBeforeTheMetadata(t *testing.T) {
 	}
 }
 
-func TestStreamerStopsWhenAirkinoTakesNoMorePieces(t *testing.T) {
+func TestStreamerStopsWhenTheInstanceTakesNoMorePieces(t *testing.T) {
 	server := newPieceServer(t)
 	server.status = http.StatusConflict
 	stream := newFakeStreamEngine(0)
@@ -227,7 +227,7 @@ func TestStreamerStopsWhenAirkinoTakesNoMorePieces(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the streamer went on after Airkino refused a piece")
+		t.Fatal("the streamer went on after Airtrove refused a piece")
 	}
 	if got := server.received(); len(got) != 1 {
 		t.Fatalf("uploads = %v", got)
@@ -235,11 +235,11 @@ func TestStreamerStopsWhenAirkinoTakesNoMorePieces(t *testing.T) {
 }
 
 func TestStreamPieceURL(t *testing.T) {
-	got, err := protocol.StreamPieceURL("https://airkino.test/api/downloads/d-1/uploads/", 7)
-	if err != nil || got != "https://airkino.test/api/downloads/d-1/stream-pieces/7" {
+	got, err := protocol.StreamPieceURL("https://app.test/api/downloads/d-1/uploads/", 7)
+	if err != nil || got != "https://app.test/api/downloads/d-1/stream-pieces/7" {
 		t.Fatalf("got %q, %v", got, err)
 	}
-	if _, err := protocol.StreamPieceURL("https://airkino.test/api/elsewhere", 0); err == nil {
+	if _, err := protocol.StreamPieceURL("https://app.test/api/elsewhere", 0); err == nil {
 		t.Fatal("an upload base URL without /uploads was accepted")
 	}
 }

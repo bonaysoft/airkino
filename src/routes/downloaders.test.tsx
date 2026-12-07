@@ -77,7 +77,7 @@ const hosted = downloader({
 const joinCode: DownloaderJoinCode = {
   id: '01900000-0000-7000-8000-0000000000aa',
   joinCode: 'akj_new_join_code_value',
-  instanceUrl: 'https://airkino.example.com',
+  instanceUrl: 'https://airtrove.example.com',
   expiresAt: '2026-12-01T00:00:00.000Z',
 }
 
@@ -374,9 +374,9 @@ describe('Admin › Downloads › Nodes', () => {
 
     fireEvent.click(await screen.findByRole('link', { name: 'Add node' }))
     const panel = await screen.findByRole('region', { name: 'Add node' })
-    const token = 'https://airkino.example.com#akj_new_join_code_value'
+    const token = 'https://airtrove.example.com#akj_new_join_code_value'
     expect(
-      await within(panel).findByText(/AIRKINO_JOIN='https:\/\/airkino\.example\.com#akj_new_join_code_value'/),
+      await within(panel).findByText(/JOIN_TOKENS='https:\/\/airtrove\.example\.com#akj_new_join_code_value'/),
     ).toBeInTheDocument()
     expect(body).toMatchObject({ kind: 'airkino_agent', enabled: true })
     expect(router.state.location.search).toBe('?join=1')
@@ -389,7 +389,7 @@ describe('Admin › Downloads › Nodes', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Synology' }))
     expect(within(panel).getByText(/Container Manager/)).toBeInTheDocument()
     fireEvent.click(within(panel).getByRole('button', { name: 'Run directly' }))
-    expect(within(panel).getByText(/\.\/airkino-downloader$/)).toBeInTheDocument()
+    expect(within(panel).getByText(/\.\/downloader$/)).toBeInTheDocument()
     expect(within(panel).getByText('Waiting for the node to connect…')).toBeInTheDocument()
 
     items = [nas, { ...created, node: { ...nas.node!, nodeName: 'garage-pc' } }]
@@ -415,7 +415,7 @@ describe('Admin › Downloads › Nodes', () => {
     renderApp('/admin/downloaders?join=1')
 
     const panel = await screen.findByRole('region', { name: 'Add node' })
-    await within(panel).findByText(/AIRKINO_JOIN/)
+    await within(panel).findByText(/JOIN_TOKENS/)
     fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(deleted).toBe(true))
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Add node' })).not.toBeInTheDocument())
@@ -438,11 +438,11 @@ describe('Admin › Downloads › Nodes', () => {
         return HttpResponse.json(joinCode, { status: 201 })
       }),
     )
-    window.sessionStorage.setItem('airkino.pendingNode', pending.id)
+    window.sessionStorage.setItem('pendingNode', pending.id)
     renderApp('/admin/downloaders?join=1')
 
     const panel = await screen.findByRole('region', { name: 'Add node' })
-    await within(panel).findByText(/AIRKINO_JOIN/)
+    await within(panel).findByText(/JOIN_TOKENS/)
     expect(issuedFor).toBe(pending.id)
     expect(creates).toBe(0)
     expect(screen.getAllByRole('article')).toHaveLength(1)
@@ -504,7 +504,7 @@ describe('Admin › Downloads › Tasks', () => {
         const details: AdminDownloadTaskDetails = {
           ...base,
           storage: { id: 'drive', name: 'Google Drive' },
-          destination: 'Airkino/电影/奥本海默 (2023)/',
+          destination: 'Airtrove/电影/奥本海默 (2023)/',
           pieces: base === running ? { count: 1460, length: 4 * MB } : null,
           files:
             base === running
@@ -539,7 +539,7 @@ describe('Admin › Downloads › Tasks', () => {
     expect(within(detail).getByText('1460 × 4 MB')).toBeInTheDocument()
     expect(within(detail).getByText('Knaben')).toBeInTheDocument()
     expect(within(detail).getByText(/↓ 12.1 MB\/s · ↑ 1.2 MB\/s/)).toBeInTheDocument()
-    expect(within(detail).getByText('Google Drive / Airkino/电影/奥本海默 (2023)/')).toBeInTheDocument()
+    expect(within(detail).getByText('Google Drive / Airtrove/电影/奥本海默 (2023)/')).toBeInTheDocument()
     expect(within(detail).getByText('Oppenheimer.2023.1080p.WEB-DL.chs.srt')).toBeInTheDocument()
     expect(within(detail).getByText(/Requested by saltbo/)).toBeInTheDocument()
     expect(within(detail).getByRole('link', { name: 'Watch while it downloads' })).toHaveAttribute(

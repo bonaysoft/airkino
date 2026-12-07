@@ -1,25 +1,25 @@
-- id: airkino/players-on-videojs
+- id: app/players-on-videojs
   level: error
   source: adr:0015
   message: Both web players run on Video.js 10.
   scope: {include: ["package.json"]}
   check: {engine: grep, pattern: "\"@videojs/react\": \"\\^?10\\.", require: true}
 
-- id: airkino/live-hub-hibernates
+- id: app/live-hub-hibernates
   level: error
   source: adr:0027
   message: The LiveHub accepts each tab's WebSocket with the Hibernation API and answers ping without waking.
   scope: {include: ["server/durable-objects/live-hub.ts"]}
   check: {engine: grep, pattern: "setWebSocketAutoResponse", require: true}
 
-- id: airkino/live-events-follow-writes
+- id: app/live-events-follow-writes
   level: error
   source: adr:0027
   message: A module announces a change only through platform's publishLive, which never fails the write it follows.
   scope: {include: ["server/**/*.ts"], exclude: [$tests, "server/modules/platform/usecases/live-events.ts"]}
   check: {engine: grep, pattern: "\\b(live|liveEvents|liveHub)\\.publish\\("}
 
-- id: airkino/live-events-carry-no-titles
+- id: app/live-events-carry-no-titles
   level: error
   source: adr:0027
   message: A live event carries ids, kinds and numbers, never a title, a name or a path.

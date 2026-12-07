@@ -18,7 +18,7 @@ export interface Rig {
 
 export const test = base.extend<{ rig: Rig }>({
   rig: async ({ page: _page }, use, testInfo) => {
-    const workDir = mkdtempSync(join(tmpdir(), 'airkino-node-e2e-'))
+    const workDir = mkdtempSync(join(tmpdir(), 'node-e2e-'))
     const nodeLog: string[] = []
     const closes: Array<() => unknown> = []
     try {
@@ -100,7 +100,7 @@ export async function prepareNodeDownloads(
 }
 
 export async function downloadTorrent(api: APIRequestContext, downloaderId: string): Promise<string> {
-  const search = await api.get('/api/torrents?q=airkino')
+  const search = await api.get('/api/torrents?q=sample')
   expect(search.status()).toBe(200)
   const [candidate] = (await search.json()).items as Array<{ id: string }>
   const detail = await api.get(`/api/torrents/${encodeURIComponent(candidate?.id ?? '')}`)
@@ -120,10 +120,10 @@ export async function seed(rig: Rig, video: Video, pieceLength: number, bytesPer
 }
 
 export function startAgent(workDir: string, joinToken: string, log: string[]): ChildProcess {
-  const child = spawn(goBuild(workDir, './cmd/airkino-downloader'), [], {
+  const child = spawn(goBuild(workDir, './cmd/downloader'), [], {
     env: {
       ...process.env,
-      AIRKINO_JOIN: joinToken,
+      JOIN_TOKENS: joinToken,
       STATE_DIR: join(workDir, 'state'),
       DOWNLOAD_DIR: join(workDir, 'downloads'),
       LOG_LEVEL: 'info',

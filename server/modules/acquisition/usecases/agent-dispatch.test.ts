@@ -17,7 +17,7 @@ import type { Deps } from './deps'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  PUBLIC_APP_ORIGIN: 'https://app.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   downloadResourceRefSecret: SECRET,
   connectorCredentialsSecret: SECRET,
@@ -312,7 +312,7 @@ describe('claims of hosted tasks', () => {
     expect(await claimHostedTask(t.deps, env, claim())).toMatchObject({
       type: 'task.assign',
       downloadId: 'd1',
-      uploadToken: expect.stringMatching(/^airkino_upl_/u),
+      uploadToken: expect.stringMatching(/^upl_/u),
     })
     expect(t.rows.get('d1')).toMatchObject({ status: 'resuming', suspensionCreatedAt: null })
   })

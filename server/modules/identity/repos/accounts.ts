@@ -98,7 +98,7 @@ export function createAccounts(
 function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userSettings: UserSettings) {
   const lockouts = createLockouts(db)
   return betterAuth({
-    appName: 'Airkino',
+    appName: 'Airtrove',
     baseURL: config.appOrigin,
     basePath: '/auth',
     secret: config.authSecret,
@@ -145,7 +145,7 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
     },
     rateLimit: { enabled: false },
     advanced: {
-      cookiePrefix: 'airkino',
+      cookiePrefix: 'app',
       useSecureCookies: true,
       database: { generateId: () => generateUuidV7() },
     },
@@ -177,7 +177,7 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
       admin({ schema: { user: { fields: { banned: 'disabled' } } } }),
       passkeyPlugin({
         rpID: new URL(config.appOrigin).hostname,
-        rpName: 'Airkino',
+        rpName: 'Airtrove',
         origin: config.appOrigin,
       }),
     ],
@@ -240,13 +240,13 @@ function createLockouts(db: Db) {
 
 function resetPasswordMail(url: string) {
   return {
-    subject: '重置你的 Airkino 密码 / Reset your Airkino password',
+    subject: '重置你的 Airtrove 密码 / Reset your Airtrove password',
     text: [
-      '有人请求重置你在 Airkino 的密码。打开下面的链接设置新密码，链接 30 分钟内有效：',
+      '有人请求重置你在 Airtrove 的密码。打开下面的链接设置新密码，链接 30 分钟内有效：',
       url,
       '如果不是你本人操作，忽略这封邮件即可。',
       '',
-      'Someone asked to reset your Airkino password. Open the link below to choose a new one. It works for 30 minutes:',
+      'Someone asked to reset your Airtrove password. Open the link below to choose a new one. It works for 30 minutes:',
       url,
       'If this was not you, ignore this email.',
     ].join('\n'),

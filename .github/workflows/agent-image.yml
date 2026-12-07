@@ -35,7 +35,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/bonaysoft/airkino-agent
+          images: ghcr.io/bonaysoft/airtrove-agent
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-
@@ -58,6 +58,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
             ${{ steps.meta.outputs.labels }}
-            org.opencontainers.image.source=https://github.com/bonaysoft/airkino
+            org.opencontainers.image.source=https://github.com/bonaysoft/airtrove
           cache-from: type=gha
           cache-to: type=gha,mode=max

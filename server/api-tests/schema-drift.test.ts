@@ -58,13 +58,13 @@ async function liveTables(): Promise<string[]> {
 }
 
 describe('the schema the baseline creates', () => {
-  // [rule: airkino/one-catalog-of-items]
-  it('has exactly the tables ADR 0024 gives Airkino, beside the jf_ tables of airfin-core', async () => {
+  // [rule: app/one-catalog-of-items]
+  it('has exactly the tables ADR 0024 gives Airtrove, beside the jf_ tables of airfin-core', async () => {
     const own = (await liveTables()).filter((name) => !name.startsWith('jf_'))
     expect(own.sort()).toEqual([...OWN_TABLES].sort())
   })
 
-  it('gives every table Airkino designs created_at, updated_at and deleted_at', async () => {
+  it('gives every table Airtrove designs created_at, updated_at and deleted_at', async () => {
     for (const name of OWN_TABLES.filter((table) => !LIBRARY_TABLES.has(table))) {
       const info = await env.DB.prepare(`PRAGMA table_info(${name})`).all<{ name: string; type: string }>()
       const columns = new Map(info.results.map((row) => [row.name, row.type]))

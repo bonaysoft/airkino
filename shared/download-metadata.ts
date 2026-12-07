@@ -1,35 +1,35 @@
 import type { MusicDownloadQuality } from './types/acquisition'
 import type { MediaKind } from './types/common'
 
-const airkinoCategoryPrefix = 'airkino:'
+const categoryPrefix = 'airkino:'
 const legacyCategoryPrefix = 'zme:'
 export const DEFAULT_MUSIC_DOWNLOAD_QUALITY: MusicDownloadQuality = 'hires'
 
-export function toAirkinoDownloadCategory(kind: MediaKind) {
-  return `${airkinoCategoryPrefix}${kind === 'tv' ? 'series' : kind}`
+export function toDownloadCategory(kind: MediaKind) {
+  return `${categoryPrefix}${kind === 'tv' ? 'series' : kind}`
 }
 
-export function normalizeAirkinoDownloadCategory(category: string | undefined) {
-  if (category === 'movie' || category === 'tv') return toAirkinoDownloadCategory(category)
+export function normalizeDownloadCategory(category: string | undefined) {
+  if (category === 'movie' || category === 'tv') return toDownloadCategory(category)
   return withCurrentPrefix(category)
 }
 
 function withCurrentPrefix<T extends string | null | undefined>(category: T): T | string {
   if (!category?.startsWith(legacyCategoryPrefix)) return category
-  return `${airkinoCategoryPrefix}${category.slice(legacyCategoryPrefix.length)}`
+  return `${categoryPrefix}${category.slice(legacyCategoryPrefix.length)}`
 }
 
-export function parseAirkinoDownloadCategory(category: string | null | undefined): MediaKind | null {
+export function parseDownloadCategory(category: string | null | undefined): MediaKind | null {
   const normalized = withCurrentPrefix(category)
-  if (!normalized?.startsWith(airkinoCategoryPrefix)) return null
-  const kind = normalized.slice(airkinoCategoryPrefix.length)
+  if (!normalized?.startsWith(categoryPrefix)) return null
+  const kind = normalized.slice(categoryPrefix.length)
   if (kind === 'series') return 'tv'
   return kind === 'movie' || kind === 'tv' ? kind : null
 }
 
-export type AirkinoDownloadResourceType = 'movie' | 'tv' | 'music' | 'ebook' | 'audiobook'
+export type DownloadResourceType = 'movie' | 'tv' | 'music' | 'ebook' | 'audiobook'
 
-const airkinoDownloadResourceDirectories: Record<AirkinoDownloadResourceType, string> = {
+const downloadResourceDirectories: Record<DownloadResourceType, string> = {
   movie: 'Movies',
   tv: 'Series',
   music: 'Music',
@@ -37,13 +37,11 @@ const airkinoDownloadResourceDirectories: Record<AirkinoDownloadResourceType, st
   audiobook: 'Audiobooks',
 }
 
-export function parseAirkinoDownloadResourceType(
-  category: string | null | undefined,
-): AirkinoDownloadResourceType | null {
-  const normalized = normalizeAirkinoDownloadCategory(category ?? undefined)
-  if (!normalized?.startsWith(airkinoCategoryPrefix)) return null
+export function parseDownloadResourceType(category: string | null | undefined): DownloadResourceType | null {
+  const normalized = normalizeDownloadCategory(category ?? undefined)
+  if (!normalized?.startsWith(categoryPrefix)) return null
 
-  const value = normalized.slice(airkinoCategoryPrefix.length)
+  const value = normalized.slice(categoryPrefix.length)
   if (value === 'series') return 'tv'
   if (value === 'movie' || value === 'tv' || value === 'music' || value === 'ebook' || value === 'audiobook') {
     return value
@@ -53,9 +51,9 @@ export function parseAirkinoDownloadResourceType(
   return null
 }
 
-export function getAirkinoDownloadResourceDirectory(category: string | null | undefined): string | null {
-  const resourceType = parseAirkinoDownloadResourceType(category)
-  return resourceType ? airkinoDownloadResourceDirectories[resourceType] : null
+export function getDownloadResourceDirectory(category: string | null | undefined): string | null {
+  const resourceType = parseDownloadResourceType(category)
+  return resourceType ? downloadResourceDirectories[resourceType] : null
 }
 
 export function isValidDownloadSubdirectory(value: string): boolean {

@@ -22,7 +22,7 @@ export function MobileHeader() {
           aria-label={t('openNavigation')}
         >
           <BrandMark />
-          Airkino
+          Airtrove
           <Menu className="size-4 text-muted-foreground" />
         </Button>
       </div>
@@ -36,7 +36,7 @@ export function MobileHeader() {
             <SheetDescription className="sr-only">{t('mainNavigation')}</SheetDescription>
           </SheetHeader>
 
-          <nav className="airkino-y-scroll flex min-h-0 flex-1 flex-col overflow-y-auto pb-3 pl-3 pr-1">
+          <nav className="y-scroller flex min-h-0 flex-1 flex-col overflow-y-auto pb-3 pl-3 pr-1">
             <AppNavigationMenu onNavigate={close} />
           </nav>
 

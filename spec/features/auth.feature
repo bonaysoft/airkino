@@ -1,5 +1,5 @@
 Feature: Authentication & access
-  People sign in to Airkino's own accounts with an email and password or a passkey.
+  People sign in to Airtrove's own accounts with an email and password or a passkey.
   There is no self-registration: the first visitor of a fresh instance creates the
   administrator, and the administrator adds everyone else.
 
@@ -75,12 +75,12 @@ Feature: Authentication & access
     Given a signed-in administrator
     When they add a member with an initial password
     And the member signs in with it
-    Then the member must choose a new password, different from the initial one, before using Airkino
+    Then the member must choose a new password, different from the initial one, before using Airtrove
 
   @auth/member-blocked-until-password-changed @api
   Scenario: A member with an initial password can do nothing else until they choose their own
     Given a member whose password the administrator chose
-    When they try to use Airkino before choosing their own password
+    When they try to use Airtrove before choosing their own password
     Then they are refused
 
   @auth/account-security @web
@@ -104,13 +104,13 @@ Feature: Authentication & access
   @auth/api-requires-session @api
   Scenario: Nothing but sign-in is served without a session
     Given a visitor without a session
-    When they ask Airkino for anything that needs an account
+    When they ask Airtrove for anything that needs an account
     Then they are refused as not signed in
 
   @auth/agent-tokens-refused @unit
-  Scenario: Only an account's session opens Airkino
+  Scenario: Only an account's session opens Airtrove
     Given a caller that brings an access token from another service and no session
-    When it asks Airkino for anything that needs an account
+    When it asks Airtrove for anything that needs an account
     Then it is refused as not signed in, without being invited to bring a token
 
   @auth/admin-only @api

@@ -2,24 +2,24 @@ import { describe, expect, it } from 'vitest'
 import {
   buildMusicDownloadFilename,
   buildMusicDownloadSubdirectory,
-  getAirkinoDownloadResourceDirectory,
+  getDownloadResourceDirectory,
   isValidDownloadSubdirectory,
-  normalizeAirkinoDownloadCategory,
-  parseAirkinoDownloadCategory,
-  parseAirkinoDownloadResourceType,
+  normalizeDownloadCategory,
+  parseDownloadCategory,
+  parseDownloadResourceType,
   sanitizeDownloadPathComponent,
 } from './download-metadata'
 
 describe('download metadata', () => {
   it('reads categories written under the former zme: prefix as the current airkino: ones', () => {
-    expect(normalizeAirkinoDownloadCategory('zme:movie')).toBe('airkino:movie')
-    expect(normalizeAirkinoDownloadCategory('airkino:music')).toBe('airkino:music')
-    expect(parseAirkinoDownloadCategory('zme:series')).toBe('tv')
-    expect(parseAirkinoDownloadCategory('airkino:series')).toBe('tv')
-    expect(parseAirkinoDownloadCategory('movie')).toBeNull()
-    expect(parseAirkinoDownloadResourceType('zme:book:ebook')).toBe('ebook')
-    expect(getAirkinoDownloadResourceDirectory('zme:music')).toBe('Music')
-    expect(getAirkinoDownloadResourceDirectory('airkino:music')).toBe('Music')
+    expect(normalizeDownloadCategory('zme:movie')).toBe('airkino:movie')
+    expect(normalizeDownloadCategory('airkino:music')).toBe('airkino:music')
+    expect(parseDownloadCategory('zme:series')).toBe('tv')
+    expect(parseDownloadCategory('airkino:series')).toBe('tv')
+    expect(parseDownloadCategory('movie')).toBeNull()
+    expect(parseDownloadResourceType('zme:book:ebook')).toBe('ebook')
+    expect(getDownloadResourceDirectory('zme:music')).toBe('Music')
+    expect(getDownloadResourceDirectory('airkino:music')).toBe('Music')
   })
 
   it('builds an artist and album hierarchy for music downloads', () => {

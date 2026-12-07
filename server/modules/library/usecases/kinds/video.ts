@@ -1,7 +1,7 @@
 import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode } from '@server/kernel/domain/media-file'
 import type { MediaSchedule } from '@server/modules/metadata'
 import { addonSources, noteMetadataBusy, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
-import { parseAirkinoDownloadResourceType } from '@shared/download-metadata'
+import { parseDownloadResourceType } from '@shared/download-metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import { AIRING_SERIES_STATUSES } from '@shared/types/library'
 import type { MediaDetails, MediaSeasonDetails } from '@shared/types/metadata'
@@ -24,7 +24,7 @@ export const videoLibraryKind: LibraryKind = {
   id: 'video',
 
   owns({ mediaKey, category }) {
-    const type = parseAirkinoDownloadResourceType(category)
+    const type = parseDownloadResourceType(category)
     return parseTmdbMediaKey(mediaKey) !== null && (type === 'movie' || type === 'tv' || type === null)
   },
 

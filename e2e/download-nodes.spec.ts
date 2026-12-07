@@ -14,7 +14,7 @@ import {
   type Video,
 } from './support/stream-fixtures'
 
-const VIDEO_NAME = 'airkino-node-e2e.webm'
+const VIDEO_NAME = 'node-e2e.webm'
 const PIECE_LENGTH = 256 * 1024
 
 test.describe.configure({ mode: 'parallel', timeout: 3 * 60_000 })
@@ -63,8 +63,8 @@ async function handle(
       JSON.stringify({
         hits: [
           {
-            id: 'airkino-node-e2e',
-            title: 'Airkino Node E2E (2026) 240p',
+            id: 'node-e2e',
+            title: 'Airtrove Node E2E (2026) 240p',
             hash: seeder.infoHash,
             magnetUrl: `magnet:?xt=urn:btih:${seeder.infoHash}&dn=${encodeURIComponent(VIDEO_NAME)}&x.pe=${seeder.peer}`,
             bytes: video.size,
@@ -115,10 +115,10 @@ test('the join command an administrator copies joins a node, which shows online 
   await page.getByRole('link', { name: 'Add node' }).click()
   const panel = page.getByRole('region', { name: 'Add node' })
   const command = panel.locator('code')
-  await expect(command).toContainText(/AIRKINO_JOIN='http:\/\/localhost:\d+#akj_[A-Za-z0-9_-]{43}'/u)
-  const joinToken = /AIRKINO_JOIN='([^']+)'/u.exec((await command.textContent()) ?? '')?.[1] ?? ''
+  await expect(command).toContainText(/JOIN_TOKENS='http:\/\/localhost:\d+#akj_[A-Za-z0-9_-]{43}'/u)
+  const joinToken = /JOIN_TOKENS='([^']+)'/u.exec((await command.textContent()) ?? '')?.[1] ?? ''
   await panel.getByRole('button', { name: 'Run directly' }).click()
-  await expect(command).toHaveText(`AIRKINO_JOIN='${joinToken}' ./airkino-downloader`)
+  await expect(command).toHaveText(`JOIN_TOKENS='${joinToken}' ./downloader`)
   await panel.getByRole('button', { name: 'Docker', exact: true }).click()
   await expect(panel.getByText('Waiting for the node to connect…')).toBeVisible()
 

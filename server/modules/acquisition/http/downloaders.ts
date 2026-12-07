@@ -120,11 +120,11 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AcquisitionEn
 
     const stub = c.env.DOWNLOADER_HUB.get(c.env.DOWNLOADER_HUB.idFromName(session.downloaderId))
     const headers = new Headers(c.req.raw.headers)
-    headers.set('X-Airkino-Downloader-Id', session.downloaderId)
-    headers.delete('X-Airkino-Node-Key')
-    headers.delete('X-Airkino-Node-Id')
-    headers.set('X-Airkino-Node-Key', session.keyThumbprint)
-    headers.set('X-Airkino-Node-Id', session.nodeId)
+    headers.set('X-Downloader-Id', session.downloaderId)
+    headers.delete('X-Node-Key')
+    headers.delete('X-Node-Id')
+    headers.set('X-Node-Key', session.keyThumbprint)
+    headers.set('X-Node-Id', session.nodeId)
     return stub.fetch(new Request('https://downloader-hub.internal/session', { method: 'GET', headers }))
   })
 }

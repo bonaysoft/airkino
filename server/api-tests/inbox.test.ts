@@ -16,7 +16,7 @@ function api(path: string, session: Session, init: RequestInit & { contentType?:
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body) headers.set('content-type', init.contentType ?? 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv)
 }
 
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
@@ -86,7 +86,7 @@ describe('The inbox', () => {
       expect.objectContaining({
         event: 'request-approved',
         title: 'Request approved',
-        text: 'Your request for Big Buck Bunny was approved; Airkino is getting it now.',
+        text: 'Your request for Big Buck Bunny was approved; Airtrove is getting it now.',
         link: '/requests',
       }),
     ])

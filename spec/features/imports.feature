@@ -1,5 +1,5 @@
 Feature: Imports
-  Members bring what they want to watch from other services into Airkino (Settings › Imports).
+  Members bring what they want to watch from other services into Airtrove (Settings › Imports).
   Each source either only saves new titles or also requests them.
 
   @imports/douban-match-once @unit

@@ -3,8 +3,8 @@ import { app } from '@server/app'
 import { afterEach, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const AIRMETA = 'https://music-charts.airkino.test'
-const COVER = 'https://covers.airkino.test/radiohead.svg'
+const AIRMETA = 'https://music-charts.app.test'
+const COVER = 'https://covers.app.test/radiohead.svg'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -14,7 +14,7 @@ async function signInMember(): Promise<string> {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
-       VALUES ('charts-member', 'Member', 'charts-member@airkino.test', 'user', 0, ?, ?)`,
+       VALUES ('charts-member', 'Member', 'charts-member@app.test', 'user', 0, ?, ?)`,
     ).bind(now, now),
     sessionInsert(env.DB, 'charts-member', token),
   ])
@@ -22,7 +22,7 @@ async function signInMember(): Promise<string> {
 }
 
 function request(path: string, cookie: string) {
-  return app.fetch(new Request(`https://airkino.test${path}`, { headers: { Cookie: cookie } }), {
+  return app.fetch(new Request(`https://app.test${path}`, { headers: { Cookie: cookie } }), {
     ...env,
     AIRMETA_ORIGIN: AIRMETA,
     AIRMETA_LISTING_CACHE: 'off',

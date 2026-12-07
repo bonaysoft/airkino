@@ -1,18 +1,18 @@
-- id: airkino/cloud-calls-carry-instance-proof
+- id: app/cloud-calls-carry-instance-proof
   level: error
   source: adr:0011
   message: The instance calls the cloud with a DPoP proof by its own key and never sends an Authorization header.
   scope: {include: ["server/modules/platform/gateways/cloud.ts"]}
   check: {engine: grep, pattern: "authorization", flags: i}
 
-- id: airkino/cloud-origin-is-built-in
+- id: app/cloud-origin-is-built-in
   level: error
   source: adr:0011
   message: The cloud's origin is an HTTPS constant exported by the cloud gateway.
   scope: {include: ["server/modules/platform/gateways/cloud.ts"]}
   check: {engine: grep, pattern: "(?m)^export const CLOUD_ORIGIN = 'https://[^'$]+'$", require: true}
 
-- id: airkino/outside-origins-are-not-configured
+- id: app/outside-origins-are-not-configured
   level: error
   source: adr:0011
   message: No deployment sets the cloud's or AirMeta's origin; only tests and the e2e stack stand them in.

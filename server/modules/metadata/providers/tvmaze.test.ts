@@ -3,7 +3,7 @@ import { tvmazeAirTimes } from './tvmaze'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const BASE = 'https://airmeta.airkino.test/v1/tvmaze'
+const BASE = 'https://airmeta.app.test/v1/tvmaze'
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response) {
   const fetch = vi.fn(async (input: string | URL, init?: RequestInit) => handler(input.toString(), init))

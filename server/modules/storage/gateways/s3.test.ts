@@ -7,7 +7,7 @@ const baseConfig: StorageConfig = {
   endpoint: 'https://s3.example.test',
   bucket: 'media-bucket',
   region: 'us-east-1',
-  prefix: 'airkino',
+  prefix: 'media',
   credentials: {
     accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
     secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
@@ -56,7 +56,7 @@ describe('S3 SigV4 storage gateway', () => {
     const gateway = createS3StorageGateway(fetchMock, () => new Date('2026-11-30T00:00:00.000Z'))
 
     const created = await gateway.createMultipartUpload(baseConfig, {
-      objectKey: 'airkino/dl-1/movie.mkv',
+      objectKey: 'media/dl-1/movie.mkv',
       fileName: 'movie.mkv',
       totalBytes: 1024,
       partSizeBytes: 512,
@@ -65,7 +65,7 @@ describe('S3 SigV4 storage gateway', () => {
     expect(created.providerUploadId).toBe('upload-123')
 
     const grant = await gateway.presignUploadPart(baseConfig, {
-      objectKey: 'airkino/dl-1/movie.mkv',
+      objectKey: 'media/dl-1/movie.mkv',
       providerUploadId: 'upload-123',
       partNumber: 1,
       partSizeBytes: 512,
@@ -76,14 +76,14 @@ describe('S3 SigV4 storage gateway', () => {
     expect(grant.partNumber).toBe(1)
     expect(grant.expiresAt).toBe(Date.parse('2026-11-30T00:10:00.000Z'))
     const parsedUrl = new URL(grant.url)
-    expect(parsedUrl.pathname).toBe('/media-bucket/airkino/dl-1/movie.mkv')
+    expect(parsedUrl.pathname).toBe('/media-bucket/media/dl-1/movie.mkv')
     expect(parsedUrl.searchParams.get('partNumber')).toBe('1')
     expect(parsedUrl.searchParams.get('uploadId')).toBe('upload-123')
     expect(parsedUrl.searchParams.get('X-Amz-Algorithm')).toBe('AWS4-HMAC-SHA256')
     expect(parsedUrl.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/)
 
     const completed = await gateway.completeMultipartUpload(baseConfig, {
-      objectKey: 'airkino/dl-1/movie.mkv',
+      objectKey: 'media/dl-1/movie.mkv',
       providerUploadId: 'upload-123',
       parts: [
         { partNumber: 2, etag: 'etag-2' },
@@ -98,7 +98,7 @@ describe('S3 SigV4 storage gateway', () => {
 
     await expect(
       gateway.abortMultipartUpload(baseConfig, {
-        objectKey: 'airkino/dl-1/movie.mkv',
+        objectKey: 'media/dl-1/movie.mkv',
         providerUploadId: 'upload-123',
       }),
     ).resolves.toBeUndefined()
@@ -116,7 +116,7 @@ describe('S3 SigV4 storage gateway', () => {
     }
     await gateway.probe(withSession)
     const grant = await gateway.presignUploadPart(withSession, {
-      objectKey: 'airkino/dl-1/movie.mkv',
+      objectKey: 'media/dl-1/movie.mkv',
       providerUploadId: 'upload-123',
       partNumber: 1,
       partSizeBytes: 512,
@@ -131,7 +131,7 @@ describe('S3 SigV4 storage gateway', () => {
   it('sorts presigned query parameters by ASCII code point order for AWS SigV4 compatibility', async () => {
     const gateway = createS3StorageGateway(vi.fn<typeof fetch>(), () => new Date('2026-11-30T00:00:00.000Z'))
     const grant = await gateway.presignUploadPart(baseConfig, {
-      objectKey: 'airkino/dl-1/movie.mkv',
+      objectKey: 'media/dl-1/movie.mkv',
       providerUploadId: 'upload-123',
       partNumber: 1,
       partSizeBytes: 512,
@@ -151,7 +151,7 @@ describe('S3 SigV4 storage gateway', () => {
     ].join('&')
     const canonicalRequest = [
       'PUT',
-      '/media-bucket/airkino/dl-1/movie.mkv',
+      '/media-bucket/media/dl-1/movie.mkv',
       canonicalQuery,
       'host:s3.example.test\n',
       'host',
@@ -176,11 +176,11 @@ describe('S3 SigV4 storage gateway', () => {
     const gateway = createS3StorageGateway(vi.fn<typeof fetch>(), () => new Date('2026-11-30T00:00:00.000Z'))
     const link = new URL(
       (await gateway.createDownloadLink?.(baseConfig, {
-        objectKey: 'airkino/dl-1/Sintel (2010).mp4',
+        objectKey: 'media/dl-1/Sintel (2010).mp4',
         expiresInSeconds: 99_999,
       })) ?? '',
     )
-    expect(decodeURIComponent(link.pathname)).toMatch(/\/airkino\/dl-1\/Sintel \(2010\)\.mp4$/)
+    expect(decodeURIComponent(link.pathname)).toMatch(/\/media\/dl-1\/Sintel \(2010\)\.mp4$/)
     expect(link.searchParams.get('X-Amz-Expires')).toBe('3600')
     expect(link.searchParams.get('X-Amz-SignedHeaders')).toBe('host')
     expect(link.searchParams.get('X-Amz-Signature')).toMatch(/^[0-9a-f]{64}$/)

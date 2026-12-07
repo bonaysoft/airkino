@@ -32,7 +32,7 @@ export interface DiscographyEntry {
 
 type DiscographyView = 'shelf' | 'list'
 
-const VIEW_STORAGE_KEY = 'airkino.discography.view'
+const VIEW_STORAGE_KEY = 'discography.view'
 
 function readView(): DiscographyView {
   try {

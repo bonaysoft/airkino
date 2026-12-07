@@ -1,8 +1,8 @@
 import type { DownloaderJoinCode } from '@shared/types/acquisition'
 
-export const NODE_IMAGE = 'ghcr.io/bonaysoft/airkino-agent:latest'
-const CONTAINER = 'airkino-downloader'
-const VOLUME = 'airkino-downloader-data'
+export const NODE_IMAGE = 'ghcr.io/bonaysoft/airtrove-agent:latest'
+const CONTAINER = 'downloader'
+const VOLUME = 'downloader-data'
 
 export const NODE_INSTALL_METHODS = ['docker', 'compose', 'synology', 'binary'] as const
 export type NodeInstallMethod = (typeof NODE_INSTALL_METHODS)[number]
@@ -28,14 +28,14 @@ export function buildNodeInstallCommand(method: NodeInstallMethod, joinToken: st
         `    container_name: ${CONTAINER}`,
         '    restart: unless-stopped',
         '    environment:',
-        `      AIRKINO_JOIN: ${shellQuote(joinToken)}`,
+        `      JOIN_TOKENS: ${shellQuote(joinToken)}`,
         '    volumes:',
         `      - ${VOLUME}:/data`,
         'volumes:',
         `  ${VOLUME}:`,
       ].join('\n')
     case 'binary':
-      return `AIRKINO_JOIN=${shellQuote(joinToken)} ./airkino-downloader`
+      return `JOIN_TOKENS=${shellQuote(joinToken)} ./downloader`
   }
 }
 
@@ -44,7 +44,7 @@ export function buildNodeDockerRunCommand(joinToken: string): string {
     'docker run -d \\',
     `  --name ${CONTAINER} \\`,
     '  --restart unless-stopped \\',
-    `  -e AIRKINO_JOIN=${shellQuote(joinToken)} \\`,
+    `  -e JOIN_TOKENS=${shellQuote(joinToken)} \\`,
     `  -v ${VOLUME}:/data \\`,
     `  ${NODE_IMAGE}`,
   ].join('\n')

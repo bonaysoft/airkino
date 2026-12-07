@@ -22,7 +22,7 @@ export class InvalidLocalDownloadTicketError extends Error {
 export async function issueLocalDownloadTicket(secret: string, source: LocalDownloadTicket, now = new Date()) {
   const expiresAt = new Date(Math.floor(now.getTime() / 1000) * 1000 + 5 * 60_000)
   const id = await new EncryptJWT({ ...source })
-    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'airkino-local-download+jwt' })
+    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'local-download+jwt' })
     .setIssuedAt(Math.floor(now.getTime() / 1000))
     .setExpirationTime(Math.floor(expiresAt.getTime() / 1000))
     .encrypt(await encryptionKey(secret))
@@ -38,7 +38,7 @@ export async function readLocalDownloadTicket(secret: string, id: string) {
     if (!isLocalDownloadId(id)) throw new InvalidLocalDownloadTicketError()
     const { payload, protectedHeader } = await jwtDecrypt(id.slice('local:'.length), await encryptionKey(secret))
     if (
-      protectedHeader.typ !== 'airkino-local-download+jwt' ||
+      protectedHeader.typ !== 'local-download+jwt' ||
       typeof payload.userId !== 'string' ||
       typeof payload.resourceRef !== 'string' ||
       !['http', 'magnet', 'torrent_url'].includes(String(payload.sourceType)) ||

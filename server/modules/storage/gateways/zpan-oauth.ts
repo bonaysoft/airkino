@@ -48,7 +48,7 @@ export function createZpanOAuth(
       typeof tokenEndpoint !== 'string' ||
       typeof registrationEndpoint !== 'string'
     ) {
-      throw new ZpanOAuthError(`${origin} publishes ZPan OAuth metadata Airkino cannot use.`)
+      throw new ZpanOAuthError(`${origin} publishes ZPan OAuth metadata Airtrove cannot use.`)
     }
     return { authorizationEndpoint, tokenEndpoint, registrationEndpoint }
   }
@@ -94,7 +94,7 @@ export function createZpanOAuth(
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
-          client_name: 'Airkino',
+          client_name: 'Airtrove',
           application_type: 'web',
           redirect_uris: [redirectUri],
           grant_types: ['authorization_code', 'refresh_token'],
@@ -106,12 +106,12 @@ export function createZpanOAuth(
       const body = (await response.json().catch(() => null)) as Record<string, unknown> | null
       if (!response.ok) {
         const detail = typeof body?.error_description === 'string' ? `: ${body.error_description}` : '.'
-        throw new ZpanOAuthError(`ZPan refused to register Airkino (HTTP ${response.status})${detail}`)
+        throw new ZpanOAuthError(`ZPan refused to register Airtrove (HTTP ${response.status})${detail}`)
       }
       const clientId = body?.client_id
       const clientSecret = body?.client_secret
       if (typeof clientId !== 'string' || !clientId || typeof clientSecret !== 'string' || !clientSecret) {
-        throw new ZpanOAuthError('ZPan registered Airkino without a client ID and a client secret.')
+        throw new ZpanOAuthError('ZPan registered Airtrove without a client ID and a client secret.')
       }
       return { clientId, clientSecret }
     },

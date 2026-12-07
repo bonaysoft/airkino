@@ -22,7 +22,7 @@ function api(path: string, session: Session, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set('cookie', session.cookie)
   if (init.body) headers.set('content-type', 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv)
 }
 
 async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {

@@ -1,6 +1,6 @@
 <div align="center">
 
-# Airkino
+# Airtrove
 
 **Your private cinema in the cloud — no NAS, just a large cloud drive. Discover movies, series and anime, and watch them from your own storage, even while they download.**
 
@@ -14,14 +14,14 @@
 
 </div>
 
-## What is Airkino?
+## What is Airtrove?
 
-Airkino (*air* + *kino*, a cinema in the cloud) is a self-hosted private cinema for you and your circle. Where the traditional stack assumes a NAS or an always-on server with local disks, Airkino only needs a large cloud drive: it unifies **discovery**, **release search**, and **acquisition**, and plays straight from your storage. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents through an indexer an administrator configures, and dispatch downloads to a pure-outbound **Airkino downloader** (`downloader/`), self-hosted or hosted, that uploads directly to your storage.
+Airtrove (*air* + *kino*, a cinema in the cloud) is a self-hosted private cinema for you and your circle. Where the traditional stack assumes a NAS or an always-on server with local disks, Airtrove only needs a large cloud drive: it unifies **discovery**, **release search**, and **acquisition**, and plays straight from your storage. Browse titles from TMDB (movies, series, anime), Open Library (books), and ListenBrainz (music), search torrents through an indexer an administrator configures, and dispatch downloads to a pure-outbound **Airtrove downloader** (`downloader/`), self-hosted or hosted, that uploads directly to your storage.
 
 The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [Workers](https://workers.cloudflare.com) serves the React SPA, stores state in [D1](https://developers.cloudflare.com/d1/), and coordinates live download agents through a [Durable Object](https://developers.cloudflare.com/durable-objects/) (`DownloaderHub`). Archived media plays straight from your storage; only a file still downloading passes through the Worker, from verified pieces buffered in [R2](https://developers.cloudflare.com/r2/) while someone watches it ([ADR 0004](docs/adr/0004-one-downloader-and-an-r2-stream-buffer.md)).
 
 - **Opt-in torrent search**. Under Admin › Indexing, an administrator adds Knaben, YTS, TorrentsCSV, SubsPlease, Prowlarr, or Torznab. The form prefills public source addresses and offers Jackett's aggregate address for Torznab.
-- **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airkino lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-airkino-decides-storage-layout.md)).
+- **Pure-outbound self-hosted download node**: [`downloader/`](downloader/README.md) runs a Go worker with built-in BitTorrent (anacrolix/torrent) and HTTP engines over outbound WebSocket with zero inbound ports and streams parts directly to **S3 / MinIO / R2**, **ZPan**, **Google Drive**, or **OneDrive** using short-lived presigned grants. Airtrove lays the archive out as an Emby/Plex/Jellyfin library ([ADR 0005](docs/adr/0005-the-instance-decides-storage-layout.md)).
 - **Play while downloading**: a running torrent download plays in the browser and can be seeked anywhere; the agent fetches the pieces the player waits for first. Once archived, playback redirects to a short-lived link from the storage.
 - **Built-in Stremio addon**: each user installs their own addon link from Settings. A film or episode in the media index plays straight from the storage; one that is not is searched on the enabled indexers and streamed while it downloads, then archived and indexed like any download. A user can have two such streams downloading at once (Admin › Instance changes it), and resetting the link revokes the old one.
 - **Private and admin-managed**: people sign in with an email and password or a passkey, and only the administrator adds accounts (no self-registration); storage and connector credentials are encrypted at rest and never sent to download nodes.
@@ -38,13 +38,13 @@ The control plane runs on Cloudflare's edge: a [Hono](https://hono.dev) API on [
 
 - **Node.js ≥ 24** and **pnpm 10**
 - A **TMDB API key** if you connect directly to TMDB. The [AirMeta](https://airmeta.tftt.cc) proxy works without one.
-- **Docker** to run the self-hosted [`downloader/`](downloader/README.md) agent, the Airkino downloader
+- **Docker** to run the self-hosted [`downloader/`](downloader/README.md) agent, the Airtrove downloader
 
-### 1. Run Airkino locally
+### 1. Run Airtrove locally
 
 ```bash
-git clone https://github.com/bonaysoft/airkino.git
-cd airkino
+git clone https://github.com/bonaysoft/airtrove.git
+cd airtrove
 pnpm install
 ```
 
@@ -61,7 +61,7 @@ pnpm db:migrate:local
 pnpm dev          # → http://localhost:7171
 ```
 
-Airkino serves its public Scalar API reference at [http://localhost:7171/api/docs](http://localhost:7171/api/docs), backed by `/api/openapi.json`.
+Airtrove serves its public Scalar API reference at [http://localhost:7171/api/docs](http://localhost:7171/api/docs), backed by `/api/openapi.json`.
 
 ### 2. Configure sources, storage, and downloader
 
@@ -74,18 +74,18 @@ The first visit creates the administrator account. Add family and friends later 
 
 ```bash
 docker run -d \
-  --name airkino-downloader \
+  --name downloader \
   --restart unless-stopped \
-  -e AIRKINO_JOIN='https://<your-airkino-host>#<join-code>' \
-  -v airkino-downloader-data:/data \
-  ghcr.io/bonaysoft/airkino-agent:latest
+  -e JOIN_TOKENS='https://<your-instance-host>#<join-code>' \
+  -v downloader-data:/data \
+  ghcr.io/bonaysoft/airtrove-agent:latest
 ```
 
 All container options and a Compose file are documented in [downloader/README.md](downloader/README.md).
 
 ### 3. Verify the full self-hosted stack locally
 
-With Docker running, you can exercise the complete container pipeline (local Knaben test source → Airkino `DownloaderHub` DO → real `downloader/` container → direct multipart upload to MinIO → completion and SHA-256 verification):
+With Docker running, you can exercise the complete container pipeline (local Knaben test source → Airtrove `DownloaderHub` DO → real `downloader/` container → direct multipart upload to MinIO → completion and SHA-256 verification):
 
 ```bash
 node scripts/e2e-self-hosted-stack.mjs
@@ -100,7 +100,7 @@ pnpm deploy   # applies pending D1 migrations, then deploys the Worker
 No secret is required. To keep the instance secret out of D1, set one as a Worker secret before the first deploy; the session, credential and download-reference secrets are derived from it:
 
 ```bash
-wrangler secret put AIRKINO_SECRET   # at least 32 random characters
+wrangler secret put INSTANCE_SECRET   # at least 32 random characters
 ```
 
 Password-reset and notification mail goes out through [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (the `EMAIL` binding in `wrangler.toml`): onboard the sending domain, then set the sender address in Admin › Instance.
@@ -108,10 +108,10 @@ Password-reset and notification mail goes out through [Cloudflare Email Service]
 An instance from before the instance secret sealed its credentials with `CONNECTOR_CREDENTIALS_SECRET`. After deploying, seal them again with the derived secret, once, then delete the old Worker secrets (`BETTER_AUTH_SECRET`, `CONNECTOR_CREDENTIALS_SECRET`, `DOWNLOAD_RESOURCE_REF_SECRET`, `RESEND_API_KEY`, `MAIL_FROM`, `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET`); everyone signs in again:
 
 ```bash
-# The Worker has no AIRKINO_SECRET and keeps its secret in D1:
+# The Worker has no INSTANCE_SECRET and keeps its secret in D1:
 OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote --stored-secret
-# The Worker has AIRKINO_SECRET set:
-OLD_CONNECTOR_CREDENTIALS_SECRET=... AIRKINO_SECRET=... pnpm secrets:rekey --remote
+# The Worker has INSTANCE_SECRET set:
+OLD_CONNECTOR_CREDENTIALS_SECRET=... INSTANCE_SECRET=... pnpm secrets:rekey --remote
 ```
 
 Account settings, password-reset mail, and upgrading an instance from external OIDC are documented in [Accounts](docs/accounts.md).
@@ -138,7 +138,7 @@ The development workflow, layered architecture boundaries, gates, testing tiers,
 
 ## Disclaimer
 
-Airkino is intended for **self-hosted, personal or household use only**. It does not store downloaded media, and you are solely responsible for how you use it and for complying with the laws and service terms in your jurisdiction.
+Airtrove is intended for **self-hosted, personal or household use only**. It does not store downloaded media, and you are solely responsible for how you use it and for complying with the laws and service terms in your jurisdiction.
 
 **Running this project for commercial purposes is entirely at your own risk; you assume all resulting legal liability.** The software is provided "as is", without warranty of any kind, as set out in the license below.
 

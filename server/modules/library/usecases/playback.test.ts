@@ -47,7 +47,7 @@ describe('stored subtitles', () => {
     ).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 
-  it('lists the subtitles Airkino fetched, before and after the media server catalogues the file [spec: subtitles/fetched-for-new-films]', async () => {
+  it('lists the subtitles Airtrove fetched, before and after the media server catalogues the file [spec: subtitles/fetched-for-new-films]', async () => {
     const fetched = {
       id: 'fetched-1',
       mediaFileId: 'file-1',

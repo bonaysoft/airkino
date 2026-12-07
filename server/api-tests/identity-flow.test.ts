@@ -3,8 +3,8 @@ import { app } from '@server/app'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_COOKIE } from './sessions'
 
-const ORIGIN = 'https://airkino.test'
-const ADMIN = { name: 'Saltbo', email: 'admin@airkino.test', password: 'orbit-lamp-77' }
+const ORIGIN = 'https://app.test'
+const ADMIN = { name: 'Saltbo', email: 'admin@app.test', password: 'orbit-lamp-77' }
 type TestEnv = typeof env
 
 afterEach(() => {
@@ -69,7 +69,7 @@ describe('first run', () => {
 
     const again = await post('/auth/setup', {
       name: 'Intruder',
-      email: 'intruder@airkino.test',
+      email: 'intruder@app.test',
       password: 'password-1',
     })
 
@@ -83,7 +83,7 @@ describe('first run', () => {
 
     const signUp = await post('/auth/sign-up/email', {
       name: 'Visitor',
-      email: 'visitor@airkino.test',
+      email: 'visitor@app.test',
       password: 'password-1234',
     })
 
@@ -111,7 +111,7 @@ describe('password sign-in', () => {
   it('gives the same error for an unknown email and a wrong password [spec: auth/sign-in-error-is-generic]', async () => {
     await setUpAdmin()
 
-    const unknown = await signIn('nobody@airkino.test', ADMIN.password)
+    const unknown = await signIn('nobody@app.test', ADMIN.password)
     const wrong = await signIn(ADMIN.email, 'not-the-password')
 
     expect(unknown.status).toBe(401)
@@ -168,12 +168,12 @@ describe('password reset', () => {
     ...env,
     EMAIL: {
       async send(message: { from: { email: string }; to: string; text: string }) {
-        expect(message.from.email).toBe('no-reply@airkino.test')
+        expect(message.from.email).toBe('no-reply@app.test')
         sent.push({ to: message.to, text: message.text })
         return { messageId: 'message-1' }
       },
     } as unknown as SendEmail,
-    settings: { ...env.settings, mailFrom: 'no-reply@airkino.test' },
+    settings: { ...env.settings, mailFrom: 'no-reply@app.test' },
   }
 
   function captureMail() {
@@ -233,7 +233,7 @@ describe('password reset', () => {
     await setUpAdmin(mailEnv)
     const asked = await post(
       '/auth/request-password-reset',
-      { email: 'nobody@airkino.test', redirectTo: '/reset-password' },
+      { email: 'nobody@app.test', redirectTo: '/reset-password' },
       { env: mailEnv },
     )
     expect(asked.status).toBe(200)
@@ -253,7 +253,7 @@ describe('members', () => {
   async function addMember(adminCookie: string) {
     const created = await post(
       '/auth/admin/create-user',
-      { name: 'Mama', email: 'Mama@Airkino.test', password: 'initial-pass-1', role: 'user' },
+      { name: 'Mama', email: 'Mama@App.test', password: 'initial-pass-1', role: 'user' },
       { cookie: adminCookie },
     )
     expect(created.status).toBe(200)
@@ -263,7 +263,7 @@ describe('members', () => {
     const adminCookie = await setUpAdmin()
     await addMember(adminCookie)
 
-    const memberCookie = sessionCookieFrom(await signIn('mama@airkino.test', 'initial-pass-1'))
+    const memberCookie = sessionCookieFrom(await signIn('mama@app.test', 'initial-pass-1'))
     expect(await session(memberCookie)).toMatchObject({ user: { role: 'user', mustChangePassword: true } })
     const blocked = await request('/api/library/states', { cookie: memberCookie })
     expect(blocked.status).toBe(403)
@@ -277,7 +277,7 @@ describe('members', () => {
 
     expect(await session(memberCookie)).toMatchObject({ user: { mustChangePassword: false } })
     expect((await request('/api/library/states', { cookie: memberCookie })).status).toBe(200)
-    expect((await signIn('mama@airkino.test', 'only-mine-42')).status).toBe(200)
+    expect((await signIn('mama@app.test', 'only-mine-42')).status).toBe(200)
     expect((await post('/auth/password/choose', { password: 'another-one-9' }, { cookie: memberCookie })).status).toBe(
       409,
     )
@@ -287,7 +287,7 @@ describe('members', () => {
     const adminCookie = await setUpAdmin()
     await addMember(adminCookie)
     const memberId = (
-      (await env.DB.prepare("SELECT id FROM users WHERE email = 'mama@airkino.test'").first()) as { id: string }
+      (await env.DB.prepare("SELECT id FROM users WHERE email = 'mama@app.test'").first()) as { id: string }
     ).id
     await env.DB.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').bind(memberId).run()
 
@@ -298,17 +298,17 @@ describe('members', () => {
     )
     expect(reset.status).toBe(200)
 
-    const memberCookie = sessionCookieFrom(await signIn('mama@airkino.test', 'reset-by-admin'))
+    const memberCookie = sessionCookieFrom(await signIn('mama@app.test', 'reset-by-admin'))
     expect(await session(memberCookie)).toMatchObject({ user: { mustChangePassword: true } })
   })
 
   it('cannot be added by a member', async () => {
     const adminCookie = await setUpAdmin()
     await addMember(adminCookie)
-    const memberCookie = sessionCookieFrom(await signIn('mama@airkino.test', 'initial-pass-1'))
+    const memberCookie = sessionCookieFrom(await signIn('mama@app.test', 'initial-pass-1'))
     const denied = await post(
       '/auth/admin/create-user',
-      { name: 'Friend', email: 'friend@airkino.test', password: 'friend-pass-1', role: 'admin' },
+      { name: 'Friend', email: 'friend@app.test', password: 'friend-pass-1', role: 'admin' },
       { cookie: memberCookie },
     )
     expect(denied.status).toBe(403)

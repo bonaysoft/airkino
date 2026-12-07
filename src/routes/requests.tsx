@@ -68,7 +68,7 @@ export function RequestsPage() {
     <>
       <AdminBar title={t('navMediaRequests')} />
       <FilterBar>
-        <div className="airkino-x-scroll max-w-full overflow-x-auto [&_button]:whitespace-nowrap">
+        <div className="x-scroller max-w-full overflow-x-auto [&_button]:whitespace-nowrap">
           <Segments
             label={t('requestsTabs')}
             value={tab}

@@ -163,7 +163,7 @@ describe('Settings › Account › Appearance', () => {
 
     fireEvent.click(within(appearance).getByRole('radio', { name: 'Light' }))
     expect(document.documentElement.dataset.theme).toBe('light')
-    expect(window.localStorage.getItem('airkino.theme')).toBe('light')
+    expect(window.localStorage.getItem('theme')).toBe('light')
     first.unmount()
 
     renderApp('/settings', { role: 'user' })
@@ -171,7 +171,7 @@ describe('Settings › Account › Appearance', () => {
     expect(within(again).getByRole('radio', { name: 'Light' })).toBeChecked()
     fireEvent.click(within(again).getByRole('radio', { name: 'Dark' }))
     expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(window.localStorage.getItem('airkino.theme')).toBe('dark')
+    expect(window.localStorage.getItem('theme')).toBe('dark')
   })
 })
 
@@ -280,8 +280,8 @@ describe('Settings › Players', () => {
 
 function stremioLink(token: string) {
   return {
-    manifestUrl: `https://airkino.test/stremio/${token}/manifest.json`,
-    installUrl: `stremio://airkino.test/stremio/${token}/manifest.json`,
+    manifestUrl: `https://app.test/stremio/${token}/manifest.json`,
+    installUrl: `stremio://app.test/stremio/${token}/manifest.json`,
   }
 }
 
@@ -370,7 +370,7 @@ describe('Settings › Imports', () => {
           {
             id: 'login-1',
             status: 'pending',
-            userCode: 'AIRKINO1',
+            userCode: 'DEVICE01',
             verificationUrl: 'https://trakt.tv/activate',
             interval: 1,
             expiresAt: now,
@@ -384,7 +384,7 @@ describe('Settings › Imports', () => {
         return HttpResponse.json({
           id: 'login-1',
           status: traktChecks > 1 ? 'connected' : 'pending',
-          userCode: 'AIRKINO1',
+          userCode: 'DEVICE01',
           verificationUrl: 'https://trakt.tv/activate',
           interval: 1,
           expiresAt: now,
@@ -425,7 +425,7 @@ describe('Settings › Imports', () => {
       ?.parentElement as HTMLElement
     fireEvent.click(within(traktRow).getByRole('button', { name: 'Connect' }))
     const dialog = await screen.findByRole('dialog', { name: 'Connect Trakt' })
-    expect(await within(dialog).findByText('AIRKINO1')).toBeInTheDocument()
+    expect(await within(dialog).findByText('DEVICE01')).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'Open Trakt' })).toHaveAttribute(
       'href',
       'https://trakt.tv/activate',
@@ -438,7 +438,7 @@ describe('Settings › Imports', () => {
     fireEvent.change(within(add).getByLabelText('List link'), {
       target: { value: 'https://www.imdb.com/list/ls055592025/' },
     })
-    expect(within(add).getByRole('status')).toHaveTextContent('Airkino does not read IMDb directly')
+    expect(within(add).getByRole('status')).toHaveTextContent('Airtrove does not read IMDb directly')
     expect(within(add).getByRole('button', { name: 'Add list' })).toBeDisabled()
     fireEvent.submit(within(add).getByLabelText('List link').closest('form') as HTMLFormElement)
     expect(added).toEqual([])
@@ -584,7 +584,7 @@ describe('Settings › Imports', () => {
       http.get('/api/import-lists', () => HttpResponse.json(pageOf([]))),
       http.post('/api/import-lists', () =>
         HttpResponse.json(
-          { type: 'https://airkino.test/problems/pro-required', status: 403, limit: 'listLinks', max: 1 },
+          { type: 'https://app.test/problems/pro-required', status: 403, limit: 'listLinks', max: 1 },
           { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
         ),
       ),
@@ -668,13 +668,13 @@ describe('Settings › Account › Language', () => {
     const chinese = await screen.findByRole('group', { name: '界面语言' })
     expect(within(chinese).getByRole('radio', { name: '中文' })).toBeChecked()
     expect(document.documentElement.lang).toBe('zh-CN')
-    expect(window.localStorage.getItem('airkino.language')).toBe('zh-CN')
+    expect(window.localStorage.getItem('language')).toBe('zh-CN')
 
     fireEvent.click(within(chinese).getByRole('radio', { name: '跟随浏览器' }))
     await waitFor(() => expect(interfacePuts).toEqual([{ language: 'zh-CN' }, { language: null }]))
     const english = await screen.findByRole('group', { name: 'Interface language' })
     expect(within(english).getByRole('radio', { name: 'Browser' })).toBeChecked()
-    expect(window.localStorage.getItem('airkino.language')).toBeNull()
+    expect(window.localStorage.getItem('language')).toBeNull()
   })
 
   it('opens in the account’s language on a device that never chose one', async () => {
@@ -683,11 +683,11 @@ describe('Settings › Account › Language', () => {
 
     const group = await screen.findByRole('group', { name: '界面语言' })
     expect(within(group).getByRole('radio', { name: '中文' })).toBeChecked()
-    expect(window.localStorage.getItem('airkino.language')).toBe('zh-CN')
+    expect(window.localStorage.getItem('language')).toBe('zh-CN')
   })
 
   it('keeps the language picked before signing in as the account’s choice', async () => {
-    window.localStorage.setItem('airkino.language', 'zh-CN')
+    window.localStorage.setItem('language', 'zh-CN')
     const { interfacePuts } = serveLanguage()
     renderApp('/settings', { session: member(null) })
 

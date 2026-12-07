@@ -2,7 +2,7 @@
 
 ## COVERAGE-001: legacy server packages below 90%
 
-- Owner: Airkino maintainers
+- Owner: Airtrove maintainers
 - Recorded: 2026-08-04
 - Current report: `pnpm test --project unit --coverage` passes 316 tests and reports 59.80% statements overall; `server` is 70.07%, `server/usecases` is 72.93%, and `shared` is 65.12%.
 - Task-owned logic: the task gate runs the complete Unit profile, then derives changed production modules from the exact release-base Git diff and untracked-file inventory. It discovered 22 Unit-owned files, including every changed usecase plus the generated ZPan client surface, required every file to cover at least 90% of its changed executable lines, and covered 687/718 lines in aggregate (95.68%). Current-task repository concurrency is proved in real D1, and browser behavior is measured separately; neither is used to inflate the unit denominator.

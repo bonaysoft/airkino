@@ -20,8 +20,8 @@ export class LiveHub {
       }
       const pair = new WebSocketPair()
       const [client, server] = Object.values(pair)
-      const admin = request.headers.get('X-Airkino-Live-Audience') === ADMINS
-      const member = request.headers.get('X-Airkino-Live-Member')
+      const admin = request.headers.get('X-Live-Audience') === ADMINS
+      const member = request.headers.get('X-Live-Member')
       const tags = [MEMBERS, ...(admin ? [ADMINS] : []), ...(member ? [memberTag(member)] : [])]
       this.ctx.acceptWebSocket(server, tags)
       return new Response(null, { status: 101, webSocket: client })

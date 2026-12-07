@@ -26,7 +26,7 @@ export class ProRequiredError extends Error {
     super(
       requirement.kind === 'limit'
         ? `Community allows ${COMMUNITY_LIMITS[requirement.limit]} of ${requirement.limit}; Pro allows more.`
-        : `${requirement.feature} needs Airkino Pro.`,
+        : `${requirement.feature} needs Airtrove Pro.`,
     )
     this.name = 'ProRequiredError'
   }

@@ -2,14 +2,14 @@ import { readEpisode } from '@server/kernel/domain/media-file'
 import { isVideoFile } from '@server/kernel/domain/stream-file'
 import { releaseSeasons } from '@shared/release-season'
 
-export const STREMIO_ADDON_ID = 'cc.tftt.airkino'
+export const STREMIO_ADDON_ID = 'cc.tftt.airtrove'
 
 export function stremioManifest(version: string) {
   return {
     id: STREMIO_ADDON_ID,
     version,
-    name: 'Airkino',
-    description: 'Play films and series from your Airkino library, or stream a release while it downloads.',
+    name: 'Airtrove',
+    description: 'Play films and series from your Airtrove library, or stream a release while it downloads.',
     resources: ['stream'],
     types: ['movie', 'series'],
     idPrefixes: ['tt'],

@@ -1,6 +1,6 @@
-# Contributing to Airkino
+# Contributing to Airtrove
 
-Thanks for your interest in improving Airkino. This guide covers everything you need to
+Thanks for your interest in improving Airtrove. This guide covers everything you need to
 develop, test, and submit changes. For a high-level "what and why", see the
 [README](README.md).
 
@@ -14,8 +14,8 @@ develop, test, and submit changes. For a high-level "what and why", see the
 ## Setup
 
 ```bash
-git clone https://github.com/bonaysoft/airkino.git
-cd airkino
+git clone https://github.com/bonaysoft/airtrove.git
+cd airtrove
 pnpm install          # also runs `cf-typegen` to generate env types
 ```
 

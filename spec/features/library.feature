@@ -50,7 +50,7 @@ Feature: Library
 
   @library/scan-finds-files @api
   Scenario: A storage scan files the media already in a storage
-    Given a storage holds films Airkino did not download
+    Given a storage holds films Airtrove did not download
     When an administrator scans that storage
     Then the films it identifies are in Films › Library and in Jellyfin clients, and play from there
 

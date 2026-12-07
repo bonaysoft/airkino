@@ -32,7 +32,7 @@ describe('virtual works nothing needs', () => {
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, 'user', 0, ?, ?)`,
     )
-      .bind(userId, userId, `${userId}@airkino.test`, now, now)
+      .bind(userId, userId, `${userId}@app.test`, now, now)
       .run()
     const unneeded = await virtualFilm(7001)
     const requested = await virtualFilm(7002)
@@ -110,7 +110,7 @@ describe('virtual works nothing needs', () => {
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, 'user', 0, ?, ?)`,
     )
-      .bind(userId, userId, `${userId}@airkino.test`, now, now)
+      .bind(userId, userId, `${userId}@app.test`, now, now)
       .run()
     const deps = createDeps(env)
     const subscribe = (source: 'series' | 'list', sourceKey: string, itemId: string | null = null) =>

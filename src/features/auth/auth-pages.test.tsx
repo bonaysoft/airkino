@@ -241,7 +241,7 @@ describe('language before signing in', () => {
     expect(within(languages).getByRole('radio', { name: 'English' })).toBeChecked()
     fireEvent.click(within(languages).getByRole('radio', { name: '中文' }))
     expect(await screen.findByRole('heading', { name: '登录' })).toBeInTheDocument()
-    expect(window.localStorage.getItem('airkino.language')).toBe('zh-CN')
+    expect(window.localStorage.getItem('language')).toBe('zh-CN')
     expect(document.documentElement.lang).toBe('zh-CN')
 
     fireEvent.click(within(screen.getByRole('group', { name: '语言' })).getByRole('radio', { name: 'English' }))

@@ -12,7 +12,7 @@ import {
 } from './download-routing'
 
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  PUBLIC_APP_ORIGIN: 'https://app.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
   downloadResourceRefSecret: '0123456789abcdef0123456789abcdef',
   settings: { downloaderOrder: [] },

@@ -124,7 +124,7 @@ routes.use(
   }),
 )
 routes.get('/', (c) => c.json({ resource: c.req.url, openapi: `${new URL(c.req.url).origin}/api/openapi.json` }))
-routes.get('/health', (c) => c.json({ ok: true, name: 'airkino' }))
+routes.get('/health', (c) => c.json({ ok: true, name: 'airtrove' }))
 routes.route('/', publicContractRoutes)
 routes.use('*', withDependencies)
 routes.route('/', publicMusicDownloadRoutes)
@@ -232,7 +232,7 @@ app.onError(async (error, c) => {
       c,
       403,
       PRO_REQUIRED_PROBLEM,
-      'Airkino Pro is required',
+      'Airtrove Pro is required',
       error.message,
       requirement.kind === 'limit'
         ? { limit: requirement.limit, max: COMMUNITY_LIMITS[requirement.limit] }

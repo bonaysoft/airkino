@@ -86,7 +86,7 @@ function EditionCard({ summary }: { summary: EditionSummary }) {
               id="site-edition-title"
               className="truncate font-bold text-[20px] text-ink leading-tight tracking-[-0.02em]"
             >
-              Airkino
+              Airtrove
             </h2>
             {isPro ? (
               <ProCrest />

@@ -270,13 +270,13 @@ describe('TMDB request boundaries', () => {
       }),
     )
 
-    await tmdbMediaProvider.probe({ baseUrl: 'https://cloud.airkino.test/v1/tmdb', language: 'en-US' })
+    await tmdbMediaProvider.probe({ baseUrl: 'https://cloud.app.test/v1/tmdb', language: 'en-US' })
     const [managedUrl, managedInit] = fetch.mock.calls[1] as unknown as [string, RequestInit]
-    expect(managedUrl).toBe('https://cloud.airkino.test/v1/tmdb/configuration')
+    expect(managedUrl).toBe('https://cloud.app.test/v1/tmdb/configuration')
     expect((managedInit.headers as Record<string, string>).Authorization).toBeUndefined()
   })
 
-  it('routes proxy connection metadata requests to the configured airkino-cloud base URL without Authorization header', async () => {
+  it('routes proxy connection metadata requests to the configured cloud base URL without Authorization header', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = input.toString()
       return Response.json(url.includes('/genre/') ? { genres: [] } : { results: [] })
@@ -284,11 +284,11 @@ describe('TMDB request boundaries', () => {
     vi.stubGlobal('fetch', fetch)
 
     await expect(
-      tmdbMediaProvider.search({ baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' }, 'Dune'),
+      tmdbMediaProvider.search({ baseUrl: 'https://cloud.app.test/tmdb/3', language: 'en-US' }, 'Dune'),
     ).resolves.toEqual([])
     expect(fetch).toHaveBeenCalledTimes(3)
     for (const [url, init] of fetch.mock.calls as unknown as Array<[URL, RequestInit]>) {
-      expect(url.toString().startsWith('https://cloud.airkino.test/tmdb/3/')).toBe(true)
+      expect(url.toString().startsWith('https://cloud.app.test/tmdb/3/')).toBe(true)
       expect((init.headers as Record<string, string>).Authorization).toBeUndefined()
     }
   })
@@ -662,7 +662,7 @@ describe('TMDB request boundaries', () => {
     })
     vi.stubGlobal('fetch', fetch)
 
-    const managed = { baseUrl: 'https://cloud.airkino.test/tmdb/3', language: 'en-US' }
+    const managed = { baseUrl: 'https://cloud.app.test/tmdb/3', language: 'en-US' }
     await expect(
       tmdbMediaProvider.searchPage(managed, { query: 'Answer', page: 1, kind: 'movie' }),
     ).resolves.toMatchObject({
@@ -1166,7 +1166,7 @@ it('treats a direct TMDB origin rate limit as an upstream error', async () => {
 })
 
 it('recognizes a rate limit from the configured AirMeta origin on each TMDB read', async () => {
-  const origin = 'https://metadata.airkino.test'
+  const origin = 'https://metadata.app.test'
   const source = { baseUrl: `${origin}/v1/tmdb`, language: 'en-US' }
   const range = { from: '2026-12-01', to: '2026-12-31' }
   const provider = createTmdbMediaProvider(undefined, origin)

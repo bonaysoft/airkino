@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test'
 import { makeSignature } from 'better-auth/crypto'
 
 export const TEST_AUTH_SECRET = env.authSecret
-export const SESSION_COOKIE = '__Secure-airkino.session_token'
+export const SESSION_COOKIE = '__Secure-app.session_token'
 
 export function sessionInsert(db: D1Database, userId: string, token: string): D1PreparedStatement {
   const now = Date.now()

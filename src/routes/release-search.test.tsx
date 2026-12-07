@@ -64,7 +64,7 @@ describe('the release search page', () => {
     await chooseFromDownloadMenu('Download locally')
     await waitFor(() => expect(opened.at(-1)).toBe('magnet:?xt=urn:btih:local'))
 
-    await chooseFromDownloadMenu('Airkino Agent · Home agent')
+    await chooseFromDownloadMenu('Airtrove Agent · Home agent')
     await waitFor(() => expect(submitted).toHaveLength(3))
     expect(submitted).toEqual([
       { resourceRef: RESOURCE_REF },

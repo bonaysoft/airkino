@@ -11,9 +11,9 @@ import { addTmdbSource } from './tmdb-source'
 
 beforeEach(seedProLicense)
 
-const ORIGIN = 'https://airkino.test'
-const ADMIN = { name: 'Saltbo', email: 'admin@airkino.test', password: 'orbit-lamp-77' }
-const MEMBER = { name: 'Mama', email: 'mama@airkino.test', password: 'mama-own-pass-1' }
+const ORIGIN = 'https://app.test'
+const ADMIN = { name: 'Saltbo', email: 'admin@app.test', password: 'orbit-lamp-77' }
+const MEMBER = { name: 'Mama', email: 'mama@app.test', password: 'mama-own-pass-1' }
 const DAY = 24 * 60 * 60 * 1000
 const STREMIO_TOKEN = 'memberStremioToken_0123456789abcdefghijklmn'
 const jellyfinEnv = env

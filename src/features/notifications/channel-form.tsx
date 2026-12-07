@@ -54,7 +54,7 @@ export const CHANNEL_KINDS: Record<NotificationChannelKind, KindMeta> = {
     name: 'ntfy',
     icon: <Bell />,
     fields: [
-      { key: 'topic', placeholder: 'airkino' },
+      { key: 'topic', placeholder: 'airtrove' },
       { key: 'serverUrl', optional: true, placeholder: 'https://ntfy.sh' },
       { key: 'token', optional: true, secret: true },
     ],
@@ -64,7 +64,7 @@ export const CHANNEL_KINDS: Record<NotificationChannelKind, KindMeta> = {
     icon: <MessagesSquare />,
     fields: [{ key: 'url', secret: true, placeholder: 'https://discord.com/api/webhooks/…' }],
   },
-  webhook: { name: 'Webhook', icon: <Link2 />, fields: [{ key: 'url', placeholder: 'https://hooks.example/airkino' }] },
+  webhook: { name: 'Webhook', icon: <Link2 />, fields: [{ key: 'url', placeholder: 'https://hooks.example/app' }] },
 }
 
 export function useKindName() {
@@ -229,7 +229,7 @@ export function WebhookSecret({ hint, reveal }: { hint: string; reveal: () => Pr
       <p className="text-ink-3 leading-relaxed">{t('notifyWebhookVerify')}</p>
       <pre className="overflow-x-auto rounded-lg bg-glass p-2.5 font-mono text-[11px] text-ink-2 leading-relaxed">
         {
-          'expected = "sha256=" + hex(HMAC_SHA256(secret, X-Airkino-Timestamp + "." + rawBody))\nvalid = constantTimeEqual(expected, X-Airkino-Signature)\n      && abs(now - X-Airkino-Timestamp) < 300'
+          'expected = "sha256=" + hex(HMAC_SHA256(secret, X-Webhook-Timestamp + "." + rawBody))\nvalid = constantTimeEqual(expected, X-Webhook-Signature)\n      && abs(now - X-Webhook-Timestamp) < 300'
         }
       </pre>
     </div>

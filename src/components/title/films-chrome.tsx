@@ -51,7 +51,7 @@ export function KindHeader({
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:px-8">
       <div className="flex h-full min-w-0 items-center gap-7">
         <h1 className="font-bold text-[22px] text-ink tracking-[-0.01em] max-md:hidden">{title}</h1>
-        <nav aria-label={title} className="airkino-x-scroll flex h-full min-w-0 items-stretch gap-1 overflow-x-auto">
+        <nav aria-label={title} className="x-scroller flex h-full min-w-0 items-stretch gap-1 overflow-x-auto">
           {tabs.map((tab) => (
             <Link
               key={tab.to}

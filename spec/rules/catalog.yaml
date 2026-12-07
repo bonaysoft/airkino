@@ -1,18 +1,18 @@
-- id: airkino/one-catalog-of-items
+- id: app/one-catalog-of-items
   level: error
   source: adr:0024
   message: The schema keeps exactly the tables of one catalog beside airfin-core's jf_ tables.
   scope: {include: ["server/api-tests/schema-drift.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/one-catalog-of-items\\]", require: true}
+  check: {engine: grep, pattern: "\\[rule: app/one-catalog-of-items\\]", require: true}
 
-- id: airkino/one-table-per-mechanism
+- id: app/one-table-per-mechanism
   level: error
   source: adr:0024
   message: Settings are keys of site_settings and user_settings, runs are rows of jobs and claims rows of leases; no table of their own per feature.
   scope: {include: ["server/db/schema.ts"]}
   check: {engine: grep, pattern: "^\\s*(?:export const \\w+ = sqliteTable\\()?'(?!(?:site_settings|user_settings|jobs|leases)')[a-z_]*(?:settings|preferences|jobs|leases|locks|tasks|queue)'"}
 
-- id: airkino/media-kinds-are-strategies
+- id: app/media-kinds-are-strategies
   level: warning
   source: adr:0024
   message: Does composition.ts assemble each media kind from the library's, acquisition's and requests' kind?

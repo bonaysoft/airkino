@@ -1,5 +1,5 @@
 ---
-name: Airkino
+name: Airtrove
 description: A private media library in the cloud — artwork-led, dark by default with a neutral light appearance, and one projector-white light for the action that plays or gets a title.
 colors:
   ground: "#0c0b0a"
@@ -109,7 +109,7 @@ components:
     height: "38px"
 ---
 
-# Design System: Airkino
+# Design System: Airtrove
 
 > Status: **adopted for the redesign** (2026-12-01). Replaces the incumbent violet/lavender system. The reference implementation is [docs/redesign/prototypes/title.html](docs/redesign/prototypes/title.html). The brand colour and the ground are **provisional**: they live in two tokens (`brand`, `ground`) so they can change later without touching components.
 
@@ -117,7 +117,7 @@ components:
 
 **Creative North Star: "Artwork in a Dark Room"**
 
-Airkino is a media library people mostly use in the evening, so the interface is by default a dark room in which the artwork is the only light. A light appearance serves daytime use with the same character (see [Colors](#colors)). The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.
+Airtrove is a media library people mostly use in the evening, so the interface is by default a dark room in which the artwork is the only light. A light appearance serves daytime use with the same character (see [Colors](#colors)). The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airtrove is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.
 
 Artwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent "glass" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.
 
@@ -231,7 +231,7 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 - **Version chips** below the row, only when the film is playable: source · quality · size, audio, subtitles.
 
 ### Players
-- **Full-screen player:** Airkino's own controls over the video, in the dark values of the Artwork Stays Dark Rule.
+- **Full-screen player:** Airtrove's own controls over the video, in the dark values of the Artwork Stays Dark Rule.
 - **Download preview:** the packaged Video.js skin, coloured with the brand tokens, not the browser's native controls, which differ in every browser.
 
 ### Poster
@@ -243,7 +243,7 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 No other buttons on a poster: playing and getting happen on the title page.
 
 ### Brand mark
-A chest whose lid is lifted by a gap of air, with a gem at the opening: a trove kept in the air. The chest is `ink` and the gem is `brand-gem`, gold (`#e8c27a` on dark, `#a8731a` on light). Inside the interface the mark stands on its own, with no tile, as in `airtrove-mark-on-dark.svg` / `airtrove-mark-on-light.svg`; outside it (favicon, home-screen icon, README, store art) it sits on a `ground` tile, as in `airtrove-icon.svg`. The gem is the one colour in the chrome that is not a state: it is the product's identity, so the rule that colour in the chrome means state does not apply to the mark. The sources, the icon and the wordmark (Hanken Grotesk 640, outlined) are in [docs/brand/](docs/brand/); the wordmark carries the name the product is moving to ([#155](https://github.com/bonaysoft/airkino/issues/155)).
+A chest whose lid is lifted by a gap of air, with a gem at the opening: a trove kept in the air. The chest is `ink` and the gem is `brand-gem`, gold (`#e8c27a` on dark, `#a8731a` on light). Inside the interface the mark stands on its own, with no tile, as in `airtrove-mark-on-dark.svg` / `airtrove-mark-on-light.svg`; outside it (favicon, home-screen icon, README, store art) it sits on a `ground` tile, as in `airtrove-icon.svg`. The gem is the one colour in the chrome that is not a state: it is the product's identity, so the rule that colour in the chrome means state does not apply to the mark. The sources, the icon and the wordmark (Hanken Grotesk 640, outlined) are in [docs/brand/](docs/brand/); the wordmark carries the name the product is moving to ([#155](https://github.com/bonaysoft/airtrove/issues/155)).
 
 ### Navigation rail
 Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 Music, 书 Books (each page has Library · Discover · Saved tabs). Then **我的 / Mine** (日历 Calendar, 我的请求 My requests), then the admin-only **管理 / Admin** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.

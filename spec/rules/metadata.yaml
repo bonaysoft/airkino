@@ -1,46 +1,46 @@
-- id: airkino/airmeta-origin-is-built-in
+- id: app/airmeta-origin-is-built-in
   level: error
   source: adr:0006
   message: AirMeta's origin is an HTTPS constant exported by the AirMeta transport.
   scope: {include: ["server/modules/metadata/gateways/airmeta-transport.ts"]}
   check: {engine: grep, pattern: "(?m)^export const AIRMETA_ORIGIN = 'https://[^'$]+'$", require: true}
 
-- id: airkino/providers-read-a-source-target
+- id: app/providers-read-a-source-target
   level: error
   source: adr:0006
   message: A provider adapter reads the target it is given and never branches on a proxy or direct connection.
   scope: {include: ["server/modules/metadata/providers/**/*.ts"], exclude: [$tests]}
   check: {engine: grep, pattern: "\\bconnection\\b|'proxy'|'direct'"}
 
-- id: airkino/airmeta-requests-identify-the-instance
+- id: app/airmeta-requests-identify-the-instance
   level: error
   source: adr:0006
   message: The AirMeta transport sends the installation ID and a DPoP proof by the instance key.
   scope: {include: ["server/modules/metadata/gateways/airmeta-transport.ts"]}
-  check: {engine: grep, pattern: "\\.set\\('X-Airkino-Instance-Id'", require: true}
+  check: {engine: grep, pattern: "\\.set\\('X-Instance-Id'", require: true}
 
-- id: airkino/pages-compose-on-the-server
+- id: app/pages-compose-on-the-server
   level: warning
   source: adr:0020
   message: Does any client or hook request once per element of a list of works, rather than read one composed answer?
   scope: {include: ["src/lib/api/**/*.ts", "src/hooks/**/*.ts"], exclude: [$tests]}
   check: {engine: judge}
 
-- id: airkino/views-read-airmeta-in-one-batch
+- id: app/views-read-airmeta-in-one-batch
   level: warning
   source: adr:0020
   message: Does this view read AirMeta only for what the instance has never read, in one capped batch, leaving the rest to background work?
   scope: {include: ["server/modules/views/usecases/**/*.ts"], exclude: [$tests]}
   check: {engine: judge}
 
-- id: airkino/refreshers-are-bounded
+- id: app/refreshers-are-bounded
   level: error
   source: adr:0020
   message: A background refresh runs only while it holds the metadata read lease.
   scope: {include: ["server/modules/library/usecases/item-refresh.ts"]}
   check: {engine: grep, pattern: "await claimMetadataRead\\(", require: true}
 
-- id: airkino/public-metadata-is-read-composed
+- id: app/public-metadata-is-read-composed
   level: error
   source: adr:0021
   message: An AirMeta gateway reads one composed answer per call and awaits nothing per item.

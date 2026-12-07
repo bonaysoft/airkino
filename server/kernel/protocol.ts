@@ -65,7 +65,7 @@ function safeRequestPath(path: string): string {
   return path.replace(/(\/downloads\/)(?:local:|local%3A)[^/]+/i, '$1[redacted]')
 }
 
-const SESSION_CHALLENGE = 'Session realm="airkino"'
+const SESSION_CHALLENGE = 'Session realm="api"'
 
 export const normalizeProblemMiddleware: MiddlewareHandler<RequestEnv> = async (c, next) => {
   await next()

@@ -5,7 +5,7 @@ import {
   buildMusicDownloadFilename,
   buildMusicDownloadSubdirectory,
   DEFAULT_MUSIC_DOWNLOAD_QUALITY,
-  getAirkinoDownloadResourceDirectory,
+  getDownloadResourceDirectory,
 } from '@shared/download-metadata'
 import { isDownloadFinished } from '@shared/downloads'
 import type { MusicDownloadQuality } from '@shared/types/acquisition'
@@ -136,9 +136,7 @@ export async function startSourceSongDownload(
         title: buildMusicDownloadFilename(track, resource.extension),
         category: 'airkino:music',
         targetSubdirectory,
-        targetFolder: [getAirkinoDownloadResourceDirectory('airkino:music'), targetSubdirectory]
-          .filter(Boolean)
-          .join('/'),
+        targetFolder: [getDownloadResourceDirectory('airkino:music'), targetSubdirectory].filter(Boolean).join('/'),
         tags: [],
       },
       isAutoRouted: true,

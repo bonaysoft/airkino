@@ -34,7 +34,7 @@ export async function setDownloaderOrder(deps: Deps, order: readonly string[], n
 
 export class NoDownloaderOnlineError extends Error {
   constructor() {
-    super('No Airkino downloader is online.')
+    super('No Airtrove downloader is online.')
     this.name = 'NoDownloaderOnlineError'
   }
 }

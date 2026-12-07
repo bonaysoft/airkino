@@ -170,7 +170,7 @@ export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Pr
   const runtime = await resolveRuntime(
     { siteSettingsRepo: createSiteSettingsRepo(createDb(env)) },
     {
-      instanceSecret: env.AIRKINO_SECRET?.trim() || undefined,
+      instanceSecret: env.INSTANCE_SECRET?.trim() || undefined,
       siteOrigin: env.PUBLIC_APP_ORIGIN?.trim() || undefined,
     },
     requestOrigin,
@@ -312,7 +312,7 @@ export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
     storage: createJellyfinStorageRegistry(deps, storageCredentialsSecret(env)),
     cache,
     tmdb: await jellyfinTmdbClient(deps, cache, metadata.fetch),
-    server: { id: await jellyfinServerId(env), name: 'Airkino', language: 'zh-CN' },
+    server: { id: await jellyfinServerId(env), name: 'Airtrove', language: 'zh-CN' },
   }
 }
 

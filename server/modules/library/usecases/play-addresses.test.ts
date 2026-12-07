@@ -23,7 +23,7 @@ describe('play addresses', () => {
     const address = await issuePlayAddress(deps([file]), SECRET, {
       userId: 'member',
       fileId: 'file-1',
-      playBase: 'https://airkino.test/api/play',
+      playBase: 'https://app.test/api/play',
       nowMs,
     })
     expect(address.expiresAt).toBe('2026-12-02T06:00:00.000Z')

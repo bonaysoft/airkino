@@ -122,8 +122,8 @@ function file(id: string, overrides: Partial<LibraryBookFile>): LibraryBookFile 
     title: 'The Three-Body Problem',
     fileName: 'The Three-Body Problem.epub',
     sizeBytes: 2_200_000,
-    contentUrl: `https://airkino.test/api/book-library/files/${id}/content`,
-    downloadUrl: `https://airkino.test/api/book-library/files/${id}/content?download=1`,
+    contentUrl: `https://app.test/api/book-library/files/${id}/content`,
+    downloadUrl: `https://app.test/api/book-library/files/${id}/content?download=1`,
     ...overrides,
   }
 }
@@ -274,7 +274,7 @@ beforeEach(() => {
   foliate.addAnnotation.mockClear()
   foliate.deleteAnnotation.mockClear()
   foliate.deselect.mockClear()
-  window.localStorage.removeItem('airkino.reader')
+  window.localStorage.removeItem('reader')
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
     played.push(this.src)
     this.dispatchEvent(new Event('play'))
@@ -738,7 +738,7 @@ describe('books', () => {
       fireEvent.click(within(bar).getByRole('button', { name: 'Pause reading aloud' }))
       expect(cancel).toHaveBeenCalled()
       fireEvent.click(within(bar).getByRole('button', { name: 'Speed 1×' }))
-      expect(JSON.parse(window.localStorage.getItem('airkino.reader') ?? '{}')).toMatchObject({ speechRate: 1.25 })
+      expect(JSON.parse(window.localStorage.getItem('reader') ?? '{}')).toMatchObject({ speechRate: 1.25 })
       fireEvent.click(await within(bar).findByRole('button', { name: 'Resume reading aloud' }))
       await waitFor(() => expect(spoken.at(-1)).toEqual({ text: 'Wall-facer.', rate: 1.25 }))
 

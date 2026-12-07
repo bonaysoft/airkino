@@ -419,7 +419,7 @@ describe('automatic fulfilment', () => {
     })
     await offline.put(requestRecord())
     vi.mocked(startStreamingDownload).mockRejectedValueOnce(
-      new DownloadStreamError('agent-offline', 'No Airkino downloader is online.'),
+      new DownloadStreamError('agent-offline', 'No Airtrove downloader is online.'),
     )
     expect(await fulfilRequest(offline.deps, env, 'request-1')).toEqual({ kind: 'failed', message: 'no-downloader' })
     expect(await offline.record('request-1')).toMatchObject({

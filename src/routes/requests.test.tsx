@@ -54,7 +54,7 @@ function serveRequests(initial: RequestSummary[]) {
       )
       if (open) {
         return HttpResponse.json(
-          { type: 'https://airkino.test/problems/request-already-open', title: 'Open', status: 409 },
+          { type: 'https://app.test/problems/request-already-open', title: 'Open', status: 409 },
           { status: 409, headers: { 'content-type': 'application/problem+json' } },
         )
       }
@@ -288,7 +288,7 @@ describe('requests', () => {
       http.post('/api/requests', () =>
         HttpResponse.json(
           {
-            type: 'https://airkino.test/problems/request-quota-exceeded',
+            type: 'https://app.test/problems/request-quota-exceeded',
             status: 429,
             kind: 'tv',
             limit: 0,

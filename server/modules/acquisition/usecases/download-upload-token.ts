@@ -20,7 +20,7 @@ export class UploadTokenScopeMismatchError extends Error {
   }
 }
 
-const TOKEN_PREFIX = 'airkino_upl_'
+const TOKEN_PREFIX = 'upl_'
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
 
 export async function issueDownloadUploadToken(

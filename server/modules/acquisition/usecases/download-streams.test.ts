@@ -327,14 +327,14 @@ describe('storing a piece', () => {
 
 describe('starting a stream', () => {
   const env = {
-    PUBLIC_APP_ORIGIN: 'https://airkino.test',
+    PUBLIC_APP_ORIGIN: 'https://app.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     downloadResourceRefSecret: secret,
     settings: { downloaderOrder: [], pauseLimitMinutes: 30 } as unknown as Env['settings'],
   } as Env
   const actor = { userId: 'user-1', isAdmin: false }
 
-  it('needs a connected Airkino downloader and a BitTorrent v1 torrent', async () => {
+  it('needs a connected Airtrove downloader and a BitTorrent v1 torrent', async () => {
     const f = fixture()
     const deps = { ...f.deps, downloadsRepo: { findByIdempotency: async () => null } } as unknown as Deps
     await expect(startStreamingDownload(deps, env, actor, 'key', { infoHash: 'abc', fileIdx: 0 })).rejects.toThrow(
@@ -557,7 +557,7 @@ describe('streaming bytes', () => {
 
 describe('starting a stream on a connected downloader', () => {
   const env = {
-    PUBLIC_APP_ORIGIN: 'https://airkino.test',
+    PUBLIC_APP_ORIGIN: 'https://app.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     downloadResourceRefSecret: secret,
     settings: { downloaderOrder: [], pauseLimitMinutes: 30 } as unknown as Env['settings'],
@@ -601,7 +601,7 @@ describe('starting a stream on a connected downloader', () => {
     return { deps, assignTask }
   }
 
-  it('dispatches a magnet to the first online Airkino downloader with its file to stream', async () => {
+  it('dispatches a magnet to the first online Airtrove downloader with its file to stream', async () => {
     const { deps, assignTask } = startFixture()
     const magnet = 'magnet:?xt=urn:btih:08ADA5A7A6183AAE1E09D831DF6748D566095A10&dn=Sintel'
     const started = await startStreamingDownload(deps, env, actor, 'k', { magnet, fileIdx: 1 })

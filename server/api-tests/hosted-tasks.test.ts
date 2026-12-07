@@ -9,7 +9,7 @@ import { createFakeCloud, type FakeCloud, type FakeNodeFrame } from '../../scrip
 import { type NodeKey, nodeKey, nodeProof } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const ORIGIN = 'https://airkino.test'
+const ORIGIN = 'https://app.test'
 const CLOUD = (env as { CLOUD_ORIGIN?: string }).CLOUD_ORIGIN as string
 const ACCOUNT = { id: 'acc_tasks', name: 'Tasks household' }
 const LIMIT = 1
@@ -34,7 +34,7 @@ async function signIn(role: 'admin' | 'user' = 'admin') {
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Tasks', ?, ?, 0, ?, ?)`,
-    ).bind(userId, `${userId}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, `${userId}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }

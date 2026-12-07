@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-02T03:33:53.625818+00:00",
-  "title": "Design System: Airkino",
+  "title": "Design System: Airtrove",
   "extensions": {
     "colorMeta": {
       "ground": {
@@ -124,7 +124,7 @@
   ],
   "narrative": {
     "northStar": "Artwork in a Dark Room",
-    "overview": "Airkino is a media library people mostly use in the evening, so the interface is a dark room in which the artwork is the only light. The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airkino is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.\n\nArtwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent \"glass\" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.",
+    "overview": "Airtrove is a media library people mostly use in the evening, so the interface is a dark room in which the artwork is the only light. The visual benchmark for browsing is Infuse: artwork-led pages, one obvious action, and a library that appears without being managed. Airtrove is not a player client (PRODUCT.md), so its pages add what a player does not have: every title carries a library state (in your library, arriving, requested, waiting), and that state decides the action, which may be the web player, an external player, or Get it.\n\nArtwork carries the colour. Backdrops fill the stage, titles are TMDB logo art rather than set type, posters and portraits are the texture of every page. The chrome is warm near-black, warm off-white ink, and translucent \"glass\" controls that sit on the artwork without competing with it. The single light in the room is projector white: the play action. Colour inside the interface means state, never decoration.",
     "keyCharacteristics": [
       "Dark by use scene: evenings, living room, lights low.",
       "The film's artwork is the only large colour field on any page.",

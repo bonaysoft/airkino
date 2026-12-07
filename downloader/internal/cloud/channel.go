@@ -15,10 +15,10 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/bonaysoft/airkino/downloader/internal/node"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
-	"github.com/bonaysoft/airkino/downloader/internal/runner"
-	"github.com/bonaysoft/airkino/downloader/internal/sessions"
+	"github.com/bonaysoft/airtrove/downloader/internal/node"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/runner"
+	"github.com/bonaysoft/airtrove/downloader/internal/sessions"
 )
 
 const (

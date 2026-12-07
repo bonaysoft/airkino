@@ -47,7 +47,7 @@ if (!/compatibility_flags\s*=\s*\[[^\]]*"global_fetch_strictly_public"/s.test(wo
 }
 
 const e2eStack = readFileSync(join(root, 'e2e/support/stack.ts'), 'utf8')
-for (const variable of ['PUBLIC_APP_ORIGIN', 'AIRKINO_SECRET']) {
+for (const variable of ['PUBLIC_APP_ORIGIN', 'INSTANCE_SECRET']) {
   if (!new RegExp(`\\b${variable}:`).test(e2eStack)) fail(`The hermetic E2E stack must override ${variable}.`)
 }
 const ciWorkflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')

@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
 )
 
 const (

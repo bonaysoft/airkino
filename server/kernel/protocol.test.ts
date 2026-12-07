@@ -12,7 +12,7 @@ import {
 } from './protocol'
 
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  PUBLIC_APP_ORIGIN: 'https://app.test',
 } as unknown as Env
 
 function protocolApp() {
@@ -193,7 +193,7 @@ describe('HTTP protocol helpers', () => {
     app.get('/api/coded', (c) => c.json({ code: 'SOMETHING', error: 'Refused' }, 409))
     app.get('/auth/coded', (c) => c.json({ code: 'BANNED_USER', message: 'Banned' }, 403))
 
-    expect((await app.request('/api/locked', {}, env)).headers.get('WWW-Authenticate')).toBe('Session realm="airkino"')
+    expect((await app.request('/api/locked', {}, env)).headers.get('WWW-Authenticate')).toBe('Session realm="api"')
     expect((await app.request('/api/node', {}, env)).headers.get('WWW-Authenticate')).toBe('DPoP algs="EdDSA"')
     expect(await (await app.request('/api/coded', {}, env)).json()).not.toHaveProperty('code')
     expect(await (await app.request('/auth/coded', {}, env)).json()).toMatchObject({ code: 'BANNED_USER' })
@@ -271,7 +271,7 @@ describe('HTTP protocol helpers', () => {
     expect((await patch(etag ?? '')).status).toBe(200)
     const stale = await patch(etag ?? '')
     expect(stale.status).toBe(412)
-    expect(await stale.json()).toMatchObject({ type: 'https://airkino.test/problems/precondition-failed' })
+    expect(await stale.json()).toMatchObject({ type: 'https://app.test/problems/precondition-failed' })
     expect((await patch('*')).status).toBe(200)
     expect((await patch()).status).toBe(200)
     expect(writes).toEqual([`after ${etag}`, 'after *', 'after none'])

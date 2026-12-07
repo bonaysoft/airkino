@@ -9,10 +9,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const MINIO_IMAGE = process.env.E2E_MINIO_IMAGE ?? 'cgr.dev/chainguard/minio:latest'
-const DOWNLOADER_IMAGE = process.env.E2E_DOWNLOADER_IMAGE ?? 'airkino-agent:e2e-local'
-const MINIO_ACCESS_KEY = 'airkino-e2e-minio'
-const MINIO_SECRET_KEY = 'airkino-e2e-minio-secret-key'
-const MINIO_BUCKET = 'airkino-media'
+const DOWNLOADER_IMAGE = process.env.E2E_DOWNLOADER_IMAGE ?? 'downloader:e2e-local'
+const MINIO_ACCESS_KEY = 'e2e-minio'
+const MINIO_SECRET_KEY = 'e2e-minio-secret-key'
+const MINIO_BUCKET = 'media-bucket'
 const MINIO_REGION = 'us-east-1'
 const STORAGE_PREFIX = 'e2e-library'
 const PART_SIZE_BYTES = 5 * 1024 * 1024
@@ -20,9 +20,9 @@ const PAYLOAD_BYTES = 6 * 1024 * 1024 + 131_072
 const RAW_FILE_NAME = 'Big.Buck.Bunny.2008.1080p.WEB-DL.mkv'
 
 const runId = `${process.pid}-${Date.now()}`
-const minioContainer = `airkino-e2e-minio-${runId}`
-const downloaderContainer = `airkino-e2e-downloader-${runId}`
-const persistPath = mkdtempSync(join(tmpdir(), 'airkino-self-hosted-e2e-'))
+const minioContainer = `e2e-minio-${runId}`
+const downloaderContainer = `e2e-downloader-${runId}`
+const persistPath = mkdtempSync(join(tmpdir(), 'self-hosted-e2e-'))
 
 const children = []
 let sourceServer = null
@@ -35,7 +35,7 @@ async function main() {
   const minioPort = await availablePort()
   const sourcePort = await availablePort()
 
-  const appOrigin = `http://airkino.localtest.me:${appPort}`
+  const appOrigin = `http://app.localtest.me:${appPort}`
   const minioEndpoint = `http://minio.localtest.me:${minioPort}`
   const sourceBaseUrl = `http://source.localtest.me:${sourcePort}`
 
@@ -143,18 +143,18 @@ async function main() {
 
   const e2eVars = {
     PUBLIC_APP_ORIGIN: appOrigin,
-    AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
+    INSTANCE_SECRET: 'e2e-instance-secret-at-least-32-characters',
   }
   log('Applying local D1 migrations to isolated persist dir...')
-  runSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'airkino', '--local', '--persist-to', persistPath], {
+  runSync('pnpm', ['exec', 'wrangler', 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', persistPath], {
     ...process.env,
     CI: 'true',
   })
 
-  log(`Starting Airkino Worker on ${appOrigin}...`)
-  const airkinoLogs = []
+  log(`Starting Airtrove Worker on ${appOrigin}...`)
+  const appLogs = []
   const varArgs = Object.entries(e2eVars).flatMap(([k, v]) => ['--var', `${k}:${v}`])
-  const airkinoChild = spawnBackground(
+  const appChild = spawnBackground(
     'pnpm',
     [
       'exec',
@@ -176,16 +176,16 @@ async function main() {
       ...process.env,
       CI: 'true',
     },
-    airkinoLogs,
+    appLogs,
   )
-  children.push(airkinoChild)
+  children.push(appChild)
   try {
-    await waitForHttp(`${appOrigin}/api/health`, 60_000, 'Airkino server')
+    await waitForHttp(`${appOrigin}/api/health`, 60_000, 'Airtrove server')
   } catch (err) {
-    if (airkinoLogs.length) console.error(`\n--- Airkino logs ---\n${airkinoLogs.join('')}`)
+    if (appLogs.length) console.error(`\n--- Airtrove logs ---\n${appLogs.join('')}`)
     throw err
   }
-  log('Airkino server is healthy.')
+  log('Airtrove server is healthy.')
 
   const cookieHeader = await setUpAdministrator(appOrigin)
   log('Created and signed in as the e2e administrator.')
@@ -222,7 +222,7 @@ async function main() {
   log(`Created and verified S3 storage (${storageId}, online).`)
 
   const createDownloaderRes = await apiJson(appOrigin, cookieHeader, 'POST', '/api/downloaders', {
-    description: 'Docker E2E Airkino Agent',
+    description: 'Docker E2E Airtrove Agent',
     kind: 'airkino_agent',
     credentials: {},
     options: {},
@@ -244,11 +244,11 @@ async function main() {
     '--rm',
     '--name',
     downloaderContainer,
-    '--add-host=airkino.localtest.me:host-gateway',
+    '--add-host=app.localtest.me:host-gateway',
     '--add-host=minio.localtest.me:host-gateway',
     '--add-host=source.localtest.me:host-gateway',
     '-e',
-    `AIRKINO_JOIN=${instanceUrl}#${joinCode}`,
+    `JOIN_TOKENS=${instanceUrl}#${joinCode}`,
     '-e',
     `PART_SIZE_BYTES=${PART_SIZE_BYTES}`,
     '-e',

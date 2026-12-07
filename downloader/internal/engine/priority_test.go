@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
-	"github.com/bonaysoft/airkino/downloader/internal/poll"
+	"github.com/bonaysoft/airtrove/downloader/internal/poll"
 )
 
 func TestPieceSpanMapsFileBytesToPieces(t *testing.T) {

@@ -36,7 +36,7 @@ export function createAirMetaTransport(
       if (!instance?.instanceId) return send(input, init)
 
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
-      headers.set('X-Airkino-Instance-Id', instance.instanceId)
+      headers.set('X-Instance-Id', instance.instanceId)
       const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
       const key = origin === AIRMETA_ORIGIN ? instance.privateJwk : undefined
       const withProof = async (target: URL) => {
@@ -65,7 +65,7 @@ export function createAirMetaTransport(
         target = new URL(location, target)
         if (target.origin !== origin || !target.pathname.startsWith('/v1/')) {
           const publicHeaders = new Headers(headers)
-          publicHeaders.delete('X-Airkino-Instance-Id')
+          publicHeaders.delete('X-Instance-Id')
           publicHeaders.delete('Authorization')
           publicHeaders.delete('DPoP')
           return send(target, { ...init, method, headers: publicHeaders, redirect: 'follow' })

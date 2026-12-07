@@ -38,11 +38,11 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/i
   await transport.fetch(`${origin}/v1/redirect`)
   const headers = send.mock.calls.map(([, init]) => new Headers(init?.headers))
   for (const index of [0, 1, 2, 4]) {
-    expect(headers[index].get('X-Airkino-Instance-Id')).toBe(instanceId)
+    expect(headers[index].get('X-Instance-Id')).toBe(instanceId)
     expect(headers[index].get('Authorization')).toBe(`Bearer ${credential}`)
   }
   for (const index of [3, 5]) {
-    expect(headers[index].get('X-Airkino-Instance-Id')).toBeNull()
+    expect(headers[index].get('X-Instance-Id')).toBeNull()
     expect(headers[index].get('Authorization')).toBeNull()
   }
   expect(registration).toHaveBeenCalledTimes(1)
@@ -50,7 +50,7 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/i
   const expired = createAirMetaTransport(origin, registration, { signProof, send, now: () => 2_000_000 })
   await expired.fetch(`${origin}/v1/providers`)
   const expiredHeaders = new Headers(send.mock.lastCall?.[1]?.headers)
-  expect(expiredHeaders.get('X-Airkino-Instance-Id')).toBe(instanceId)
+  expect(expiredHeaders.get('X-Instance-Id')).toBe(instanceId)
   expect(expiredHeaders.get('Authorization')).toBeNull()
 
   const fresh = createAirMetaTransport(origin, async () => null, { signProof, send })
@@ -80,7 +80,7 @@ it('keeps the instance ID on AirMeta redirects and drops malformed credentials',
     ])
     for (const [, init] of send.mock.calls) {
       const headers = new Headers(init?.headers)
-      expect(headers.get('X-Airkino-Instance-Id')).toBe(instanceId)
+      expect(headers.get('X-Instance-Id')).toBe(instanceId)
       expect(headers.get('Authorization')).toBeNull()
     }
   } finally {
@@ -128,11 +128,11 @@ it('signs requests and same-origin redirects using the stored key without a lice
     })
     proofs.push(decodeJwt(proof).jti)
     expect(headers[index].get('Authorization')).toBeNull()
-    expect(headers[index].get('X-Airkino-Instance-Id')).toBe(instanceId)
+    expect(headers[index].get('X-Instance-Id')).toBe(instanceId)
   }
   expect(new Set(proofs).size).toBe(3)
   expect(headers[2].get('DPoP')).toBeNull()
-  expect(headers[2].get('X-Airkino-Instance-Id')).toBeNull()
+  expect(headers[2].get('X-Instance-Id')).toBeNull()
 
   const certificate = await new SignJWT({ exp: Math.floor(Date.now() / 1000) + 60 })
     .setProtectedHeader({ alg: 'HS256' })
@@ -151,5 +151,5 @@ it('signs requests and same-origin redirects using the stored key without a lice
   await unreadable.fetch(`${origin}/v1/providers`)
   const fallback = new Headers(send.mock.lastCall?.[1]?.headers)
   expect(fallback.get('DPoP')).toBeNull()
-  expect(fallback.get('X-Airkino-Instance-Id')).toBe(instanceId)
+  expect(fallback.get('X-Instance-Id')).toBe(instanceId)
 })

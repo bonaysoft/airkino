@@ -18,7 +18,7 @@ const sampleStorages: StorageSummary[] = [
     name: 'Primary S3',
     kind: 's3',
     endpoint: 'https://s3.example.test',
-    bucket: 'airkino-media',
+    bucket: 'media-bucket',
     region: 'us-east-1',
     prefix: 'downloads',
     capacityBytes: null,
@@ -77,7 +77,7 @@ const sampleStorages: StorageSummary[] = [
     endpoint: 'https://graph.microsoft.com',
     bucket: 'me/drive',
     region: 'auto',
-    prefix: 'airkino',
+    prefix: 'media',
     capacityBytes: null,
     forcePathStyle: true,
     isDefault: false,
@@ -204,7 +204,7 @@ describe('StoragesPage', () => {
       ),
       http.post('/api/storages', () => {
         return HttpResponse.json(
-          { type: 'https://airkino.test/problems/pro-required', status: 403, limit: 'storages', max: 1 },
+          { type: 'https://app.test/problems/pro-required', status: 403, limit: 'storages', max: 1 },
           { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
         )
       }),
@@ -214,7 +214,7 @@ describe('StoragesPage', () => {
     fireEvent.click(add!)
     fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/u }))
     fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
-    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('airtrove-media'), { target: { value: 'media-bucket' } })
     fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
@@ -255,7 +255,7 @@ describe('StoragesPage', () => {
     fireEvent.click(add!)
     fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/u }))
     fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
-    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('airtrove-media'), { target: { value: 'media-bucket' } })
     fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
@@ -329,7 +329,7 @@ describe('StoragesPage', () => {
     expect(within(zpan).getByText('/movies')).toBeInTheDocument()
     expect(within(zpan).getByText('Connection not checked')).toBeInTheDocument()
     expect(within(screen.getByRole('article', { name: 'Archive GDrive' })).getByText('/')).toBeInTheDocument()
-    expect(within(screen.getByRole('article', { name: 'Media OneDrive' })).getByText('/airkino')).toBeInTheDocument()
+    expect(within(screen.getByRole('article', { name: 'Media OneDrive' })).getByText('/media')).toBeInTheDocument()
 
     fireEvent.click(within(zpan).getByRole('button', { name: 'More for Personal ZPan' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Check connection' }))
@@ -366,14 +366,14 @@ describe('StoragesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /re-authorize|重新授权/i }))
     expect(open).toHaveBeenCalledWith(
       `/api/storages/zpan/authorize?${new URLSearchParams({ endpoint: target.endpoint ?? '' })}`,
-      'airkino-zpan-authorization',
+      'zpan-authorization',
       expect.any(String),
     )
 
     const post = (source: unknown) => {
       const event = new MessageEvent('message', {
         origin: window.location.origin,
-        data: { type: 'airkino:zpan-authorization', endpoint: target.endpoint, authorization: 'sealed-grant' },
+        data: { type: 'zpan-authorization', endpoint: target.endpoint, authorization: 'sealed-grant' },
       })
       Object.defineProperty(event, 'source', { value: source })
       window.dispatchEvent(event)
@@ -648,9 +648,9 @@ describe('StoragesPage', () => {
       name: 'Cloudflare R2',
       kind: 's3',
       endpoint: 'https://acc123.r2.cloudflarestorage.com',
-      bucket: 'airkino-media',
+      bucket: 'media-bucket',
       region: 'auto',
-      prefix: 'Airkino',
+      prefix: 'Airtrove',
       capacityBytes: null,
       forcePathStyle: true,
       isDefault: true,
@@ -689,7 +689,7 @@ describe('StoragesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/ }))
 
     fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
-    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('airtrove-media'), { target: { value: 'media-bucket' } })
     fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
@@ -704,9 +704,9 @@ describe('StoragesPage', () => {
         name: 'Cloudflare R2',
         kind: 's3',
         endpoint: 'https://acc123.r2.cloudflarestorage.com',
-        bucket: 'airkino-media',
+        bucket: 'media-bucket',
         region: 'auto',
-        prefix: 'Airkino',
+        prefix: 'Airtrove',
         forcePathStyle: true,
         isDefault: true,
         credentials: { accessKeyId: 'r2-key', secretAccessKey: 'r2-secret' },
@@ -848,7 +848,7 @@ describe('StoragesPage', () => {
     fireEvent.click(add!)
     fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/ }))
     fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
-    fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
+    fireEvent.change(screen.getByPlaceholderText('airtrove-media'), { target: { value: 'media-bucket' } })
     fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))

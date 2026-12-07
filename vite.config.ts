@@ -28,7 +28,7 @@ export default defineConfig(({ command }) => {
       emptyOutDir: true,
     },
     environments: {
-      airkino: {
+      airtrove: {
         resolve: {
           conditions: ['browser', 'workerd', 'worker', 'module', 'development|production'],
           mainFields: ['browser', 'module', 'jsnext:main', 'jsnext'],

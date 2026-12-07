@@ -20,7 +20,7 @@ import {
 import { completeZpanAuthorization, startZpanAuthorization, ZpanAuthorizationError } from './zpan-authorization'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
-const REDIRECT_URI = 'https://airkino.test/api/storages/zpan/callback'
+const REDIRECT_URI = 'https://app.test/api/storages/zpan/callback'
 
 function fakeZpanOAuth(): ZpanOAuth {
   let authorizations = 0
@@ -175,13 +175,13 @@ describe('storages usecases', () => {
       endpoint: 'https://s3.example.test/',
       bucket: 'media',
       region: 'us-east-1',
-      prefix: '/airkino/',
+      prefix: '/media/',
       isDefault: true,
       credentials: { accessKeyId: 'AKIA_TEST', secretAccessKey: 'SECRET_TEST' },
     })
 
     expect(created.endpoint).toBe('https://s3.example.test')
-    expect(created.prefix).toBe('airkino')
+    expect(created.prefix).toBe('media')
     expect(created.credentialsConfigured).toBe(true)
     expect(JSON.stringify(created)).not.toContain('AKIA_TEST')
     expect(JSON.stringify(created)).not.toContain('SECRET_TEST')

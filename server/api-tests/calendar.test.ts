@@ -20,7 +20,7 @@ afterEach(() => {
 function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), env)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), env)
 }
 
 async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
@@ -31,7 +31,7 @@ async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(id, id, `${id}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(id, id, `${id}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, id, token),
   ])
   return await sessionCookie(token)

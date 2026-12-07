@@ -3,7 +3,7 @@ import { app } from '@server/app'
 import { describe, expect, it } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const ORIGIN = 'https://airkino.test'
+const ORIGIN = 'https://app.test'
 
 type Session = { userId: string; cookie: string }
 

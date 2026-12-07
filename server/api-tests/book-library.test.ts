@@ -28,7 +28,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers, redirect: 'manual' }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers, redirect: 'manual' }), testEnv)
 }
 
 async function signIn(label: string, role: 'admin' | 'user') {
@@ -40,7 +40,7 @@ async function signIn(label: string, role: 'admin' | 'user') {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, label, `${label}-${userId}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, label, `${label}-${userId}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -226,7 +226,7 @@ describe('book library', { timeout: 30_000 }, () => {
     const response = await apiFetch(`/api/catalog/books/${encodeURIComponent(BOOK_KEY)}`, { cookie: reader.cookie })
     expect(response.status).toBe(503)
     expect(response.headers.get('Retry-After')).toBe('30')
-    expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
+    expect(await response.json()).toMatchObject({ type: 'https://app.test/problems/metadata-busy' })
   })
 
   it('holds a book as an ebook and an audiobook, each with its own progress', async () => {
@@ -326,7 +326,7 @@ describe('book library', { timeout: 30_000 }, () => {
     expect(inBrowser.headers.get('content-type')).toBe('application/epub+zip')
     expect(inBrowser.headers.get('content-range')).toBe('bytes 0-3/6')
     expect(await inBrowser.text()).toBe('EPUB')
-    expect(epub.downloadUrl).toBe(`https://airkino.test/api/book-library/files/${epub.id}/content?download=1`)
+    expect(epub.downloadUrl).toBe(`https://app.test/api/book-library/files/${epub.id}/content?download=1`)
 
     expect((await apiFetch('/api/book-library/books')).status).toBe(401)
     const missing = await apiFetch(`/api/book-library/books/${encodeURIComponent('openlibrary:work:OL1W')}`, {
@@ -363,7 +363,7 @@ describe('book library', { timeout: 30_000 }, () => {
     })
     expect(created.status).toBe(201)
     const highlight = (await created.json()) as BookAnnotation
-    expect(created.headers.get('location')).toBe(`https://airkino.test${annotations}/${highlight.id}`)
+    expect(created.headers.get('location')).toBe(`https://app.test${annotations}/${highlight.id}`)
     const readHighlight = await apiFetch(`${annotations}/${highlight.id}`, { cookie: reader.cookie })
     expect(readHighlight.status).toBe(200)
     expect(await readHighlight.json()).toEqual(highlight)

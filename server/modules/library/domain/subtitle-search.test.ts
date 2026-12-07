@@ -199,7 +199,7 @@ describe('downloaded files', () => {
     expect(decodeSubtitleBytes(new Uint8Array([0xc4, 0xe3, 0xba, 0xc3]))).toBe('你好')
   })
 
-  it('names the formats Airkino serves', () => {
+  it('names the formats Airtrove serves', () => {
     expect(subtitleFormatOf('Dune.chs.ASS')).toBe('ass')
     expect(subtitleFormatOf('https://x.test/a.srt?_=1')).toBe('srt')
     expect(subtitleFormatOf('Dune.sup')).toBeNull()

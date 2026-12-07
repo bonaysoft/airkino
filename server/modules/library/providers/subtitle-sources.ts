@@ -8,7 +8,7 @@ import { type SubtitleCandidate, type SubtitleProvider, type SubtitleQuery, Subt
 
 const ASSRT_BASE = 'https://api.assrt.net/v1'
 const OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1'
-const USER_AGENT = 'Airkino v1.0'
+const USER_AGENT = 'Airtrove v1.0'
 const TIMEOUT_MS = 15_000
 const MAX_SUBTITLE_FILE_BYTES = 32 * 1024 * 1024
 
@@ -164,7 +164,7 @@ const assrtProvider: SubtitleProvider = {
       detail.filelist?.length ? detail.filelist : [{ url: detail.url, f: detail.filename }],
       candidate,
     )
-    if (!file) throw new ResourceUpstreamError('This assrt.net subtitle has no SubRip or ASS file Airkino can use.')
+    if (!file) throw new ResourceUpstreamError('This assrt.net subtitle has no SubRip or ASS file Airtrove can use.')
     return { fileName: file.name, bytes: await readBytes('assrt.net', file.url) }
   },
 }

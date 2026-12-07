@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bonaysoft/airkino/downloader/internal/engine"
-	"github.com/bonaysoft/airkino/downloader/internal/protocol"
-	"github.com/bonaysoft/airkino/downloader/internal/uploader"
+	"github.com/bonaysoft/airtrove/downloader/internal/engine"
+	"github.com/bonaysoft/airtrove/downloader/internal/protocol"
+	"github.com/bonaysoft/airtrove/downloader/internal/uploader"
 )
 
 type Sender interface {
@@ -597,7 +597,7 @@ func (r *Runner) archive(ctx context.Context, assign protocol.TaskAssign, upload
 	for _, entry := range entries {
 		path, ok := local[entry.SourcePath]
 		if !ok {
-			return fmt.Errorf("airkino archives %q, which the task did not download", entry.SourcePath)
+			return fmt.Errorf("the instance archives %q, which the task did not download", entry.SourcePath)
 		}
 		r.logger.Info("uploading file",
 			"downloadId", assign.DownloadID,

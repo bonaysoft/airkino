@@ -309,11 +309,11 @@ describe('Admin › Notifications', () => {
     const { deps } = setup()
     const channel = await createNotificationChannel(deps, {
       kind: 'telegram',
-      label: ' Airkino 管理群 ',
+      label: ' Airtrove 管理群 ',
       config: { botToken: '1:abc', chatId: '-100' },
       language: 'zh',
     })
-    expect(channel).toMatchObject({ label: 'Airkino 管理群', sentToday: 0, lastSentAt: null, lastError: null })
+    expect(channel).toMatchObject({ label: 'Airtrove 管理群', sentToday: 0, lastSentAt: null, lastError: null })
     const routes = await getNotificationRoutes(deps)
     const targets = Object.fromEntries(routes.routes.map((route) => [route.event, route.targets]))
     expect(targets).toEqual({
@@ -387,7 +387,7 @@ describe('Admin › Notifications', () => {
       language: 'zh',
     })
     expect(await testNotificationChannel(deps, channel.id)).toMatchObject({ ok: true, error: null })
-    expect(sent[0]).toMatchObject({ kind: 'telegram', event: 'test', title: 'Airkino 测试通知' })
+    expect(sent[0]).toMatchObject({ kind: 'telegram', event: 'test', title: 'Airtrove 测试通知' })
     expect((await listNotificationChannels(deps))[0]?.lastSentAt).not.toBeNull()
 
     fail = true

@@ -1,13 +1,13 @@
 export type ZpanAuthorizationResult = { endpoint: string; authorization: string }
 
 interface ZpanAuthorizationMessage {
-  type: 'airkino:zpan-authorization'
+  type: 'zpan-authorization'
   endpoint?: string
   authorization?: string
   error?: string
 }
 
-const ZPAN_AUTHORIZATION_CHANNEL = 'airkino-zpan-authorization'
+const ZPAN_AUTHORIZATION_CHANNEL = 'zpan-authorization'
 
 export class ZpanAuthorizationCancelled extends Error {
   constructor() {
@@ -18,7 +18,7 @@ export class ZpanAuthorizationCancelled extends Error {
 
 export function authorizeZpan(endpoint: string): Promise<ZpanAuthorizationResult> {
   const url = `/api/storages/zpan/authorize?${new URLSearchParams({ endpoint }).toString()}`
-  const popup = window.open(url, 'airkino-zpan-authorization', 'popup,width=520,height=720')
+  const popup = window.open(url, 'zpan-authorization', 'popup,width=520,height=720')
   if (!popup) return Promise.reject(new Error('The browser blocked the ZPan authorization window.'))
 
   return new Promise((resolve, reject) => {
@@ -43,7 +43,7 @@ export function authorizeZpan(endpoint: string): Promise<ZpanAuthorizationResult
 
     function settle(data: unknown) {
       const message = data as ZpanAuthorizationMessage | null
-      if (settled || message?.type !== 'airkino:zpan-authorization') return
+      if (settled || message?.type !== 'zpan-authorization') return
       settled = true
       cleanup()
       if (message.authorization && message.endpoint) {

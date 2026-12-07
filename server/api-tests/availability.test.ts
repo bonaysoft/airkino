@@ -41,7 +41,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (typeof init?.body === 'string' && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  const url = path.startsWith('https://') ? path : `https://airkino.test${path}`
+  const url = path.startsWith('https://') ? path : `https://app.test${path}`
   return app.fetch(new Request(url, { ...init, headers }), testEnv, {
     waitUntil: () => undefined,
     passThroughOnException: () => undefined,
@@ -58,7 +58,7 @@ async function signIn(label: string, role: 'admin' | 'user') {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, label, `${label}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, label, `${label}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, cookie: await sessionCookie(token) }
@@ -118,7 +118,7 @@ async function configureInstance() {
   })
   expect(storageRes.status).toBe(201)
   const storage = (await storageRes.json()) as { id: string }
-  expect(storageRes.headers.get('Location')).toBe(`https://airkino.test/api/storages/${storage.id}`)
+  expect(storageRes.headers.get('Location')).toBe(`https://app.test/api/storages/${storage.id}`)
   const readStorage = await apiFetch(`/api/storages/${storage.id}`, { cookie: admin.cookie })
   expect(readStorage.status).toBe(200)
   expect(await readStorage.json()).toMatchObject({ id: storage.id, name: 'Media S3' })
@@ -256,7 +256,7 @@ describe('availability', () => {
       ['tmdb:movie:550', 'available'],
       ['tmdb:movie:13', 'none'],
     ])
-    const stream = `https://airkino.test/api/media-files/${film.id}/stream`
+    const stream = `https://app.test/api/media-files/${film.id}/stream`
     expect(items[0]?.versions).toEqual([
       {
         id: film.id,
@@ -303,7 +303,7 @@ describe('availability', () => {
       state: 'downloading',
       requests: [{ id: requestId, status: 'approved', seasonNumber: null }],
       downloads: [
-        { id: downloadId, playable: true, links: { files: `https://airkino.test/api/downloads/${downloadId}/files` } },
+        { id: downloadId, playable: true, links: { files: `https://app.test/api/downloads/${downloadId}/files` } },
       ],
     })
     const files = await apiFetch(mine?.downloads[0]?.links?.files ?? '', { cookie: requester.cookie })
@@ -498,7 +498,7 @@ describe('availability', () => {
     expect(created.status).toBe(201)
     expect(created.headers.get('Cache-Control')).toBe('private, no-store')
     const address = (await created.json()) as PlayAddress
-    expect(address.url).toMatch(/^https:\/\/airkino\.test\/api\/play-addresses\/[^/]+\/Fight%20Club\.mkv$/)
+    expect(address.url).toMatch(/^https:\/\/app\.test\/api\/play-addresses\/[^/]+\/Fight%20Club\.mkv$/)
     expect(created.headers.get('Location')).toBe(address.url)
     expect(Date.parse(address.expiresAt)).toBeGreaterThan(Date.now())
 
@@ -512,7 +512,7 @@ describe('availability', () => {
     expect(head.status).toBe(302)
 
     const ticket = new URL(address.url).pathname.split('/')[3] ?? ''
-    const tampered = `https://airkino.test/api/play-addresses/${ticket.slice(0, -2)}xx/Fight%20Club.mkv`
+    const tampered = `https://app.test/api/play-addresses/${ticket.slice(0, -2)}xx/Fight%20Club.mkv`
     expect((await apiFetch(tampered, { redirect: 'manual' })).status).toBe(404)
     expect((await apiFetch('/api/play-addresses/not-a-ticket', { redirect: 'manual' })).status).toBe(404)
 

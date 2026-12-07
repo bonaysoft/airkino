@@ -1,11 +1,11 @@
-name = "airkino"
+name = "airtrove"
 main = "./server/worker.ts"
 compatibility_date = "2026-06-03"
 compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"]
 
 [vars]
 # Optional: unset, the site origin is the one saved in Admin -> Instance (or the first request's).
-PUBLIC_APP_ORIGIN = "https://airkino.tftt.cc"
+PUBLIC_APP_ORIGIN = "https://airtrove.tftt.cc"
 
 # Cloudflare Email Service: password-reset and notification mail, sent from the address set in
 # Admin -> Instance once the sending domain is onboarded.
@@ -19,8 +19,8 @@ run_worker_first = ["/api", "/api/*", "/auth/*", "/stremio/*", "/jellyfin", "/je
 
 [[d1_databases]]
 binding = "DB"
-database_name = "airkino"
-database_id = "221ab573-6376-4dbb-aa01-cc137be9c153"
+database_name = "airtrove"
+database_id = "486e09a9-2eb5-4e51-97d9-e9b2db47874e"
 migrations_dir = "migrations"
 
 [observability]
@@ -63,4 +63,4 @@ new_sqlite_classes = ["LiveHub"]
 # removes orphans.
 [[r2_buckets]]
 binding = "STREAM_BUFFER"
-bucket_name = "airkino-stream-buffer"
+bucket_name = "airtrove-stream-buffer"

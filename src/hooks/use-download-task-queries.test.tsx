@@ -59,7 +59,7 @@ describe('useDownloadTasks with the live connection', () => {
 
     const { result } = renderHook(() => useDownloadTasks('all'), { wrapper })
     await waitFor(() => expect(result.current.data?.pages[0].items[0].status).toBe('running'))
-    const disconnect = connectLive(client, 'ws://airkino.test/api/live')
+    const disconnect = connectLive(client, 'ws://app.test/api/live')
 
     await act(async () => sockets[0].open())
     await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(2))

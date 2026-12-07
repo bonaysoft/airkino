@@ -22,7 +22,7 @@ if (users.length === 0) {
 }
 
 const { statements, issued } = await initialPasswords(users)
-const directory = mkdtempSync(join(tmpdir(), 'airkino-passwords-'))
+const directory = mkdtempSync(join(tmpdir(), 'passwords-'))
 try {
   const file = join(directory, 'initial-passwords.sql')
   writeFileSync(file, statements.join('\n'), { mode: 0o600 })
@@ -34,7 +34,7 @@ console.log('Initial passwords (shown once; each user must replace theirs at fir
 for (const user of issued) console.log(`${user.email}\t${user.password}\t${user.name}`)
 
 function wrangler<T>(args: string[]): T[] {
-  const output = execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'airkino', ...location, '--json', ...args], {
+  const output = execFileSync('pnpm', ['exec', 'wrangler', 'd1', 'execute', 'DB', ...location, '--json', ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   })

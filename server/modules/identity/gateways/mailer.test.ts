@@ -4,14 +4,14 @@ import { createCloudflareMailer } from './mailer'
 describe('Cloudflare mailer', () => {
   it('sends the message through the Email Service binding from the configured address', async () => {
     const send = vi.fn(async () => ({ messageId: 'message-1' }))
-    await createCloudflareMailer({ send } as unknown as SendEmail, 'no-reply@airkino.test').send({
+    await createCloudflareMailer({ send } as unknown as SendEmail, 'no-reply@app.test').send({
       to: 'mama@example.test',
       subject: 'Reset',
       text: 'Open the link',
     })
 
     expect(send).toHaveBeenCalledWith({
-      from: { email: 'no-reply@airkino.test', name: 'Airkino' },
+      from: { email: 'no-reply@app.test', name: 'Airtrove' },
       to: 'mama@example.test',
       subject: 'Reset',
       text: 'Open the link',

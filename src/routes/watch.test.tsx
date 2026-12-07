@@ -161,7 +161,7 @@ afterEach(() => {
   vi.useRealTimers()
   media.duration = 6000
   subtitleCues.clear()
-  window.localStorage.removeItem('airkino.player')
+  window.localStorage.removeItem('player')
 })
 
 describe('web player', () => {
@@ -347,7 +347,7 @@ describe('web player', () => {
     expect(video).not.toHaveAttribute('src')
     await waitFor(() =>
       expect(mpv.load).toHaveBeenCalledWith(
-        'https://airkino.test/api/play-addresses/t/Dune.mkv',
+        'https://app.test/api/play-addresses/t/Dune.mkv',
         { startMilliseconds: 0, autoplay: true },
         expect.objectContaining({ type: 'video' }),
         1,
@@ -905,7 +905,7 @@ function serveFilm(options: {
     http.get('/api/account/player-preferences', () => HttpResponse.json({ defaultPlayer: 'web' })),
     http.post('/api/media-files/:fileId/play-addresses', () =>
       HttpResponse.json(
-        { url: 'https://airkino.test/api/play-addresses/t/Dune.mkv', expiresAt: '2026-12-02T12:00:00Z' },
+        { url: 'https://app.test/api/play-addresses/t/Dune.mkv', expiresAt: '2026-12-02T12:00:00Z' },
         { status: 201 },
       ),
     ),

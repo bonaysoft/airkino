@@ -8,30 +8,30 @@ web
 
 ## Users
 
-A self-hoster runs their own Airkino instance and shares it with a small circle of family and friends.
+A self-hoster runs their own Airtrove instance and shares it with a small circle of family and friends.
 
 - **Members** discover films, series, anime, music and books, ask for what they want, and watch or listen to it, on the web or in any player that speaks the Jellyfin protocol.
 - **The administrator** (the self-hoster, the first account created on the instance) also connects storages, download nodes, indexers and metadata sources, and approves requests.
 
-Accounts are Airkino's own (Better Auth): email and password, with passkeys. There is no self-registration: the administrator adds each member, and Pro can also send an invitation by email.
+Accounts are Airtrove's own (Better Auth): email and password, with passkeys. There is no self-registration: the administrator adds each member, and Pro can also send an invitation by email.
 
 ## Product Purpose
 
-Airkino is **a private media library in the cloud that needs no NAS: a large cloud drive is enough.** It does three things end to end:
+Airtrove is **a private media library in the cloud that needs no NAS: a large cloud drive is enough.** It does three things end to end:
 
 1. **Gets media.** A member asks for a title; the request is fulfilled automatically: a release is picked, downloaded by a pure-outbound download node, and written straight into the cloud drive.
 2. **Organizes it, invisibly.** Everything enters the library already organized: identified by the title it was requested as, laid out in a media-server-friendly structure. Several versions of a title (4K, 1080p, ...) are kept and presented as versions; identical copies in different storages are one version with several locations, chosen by the system. Organizing is the core logic of the system, not a feature the user operates.
 3. **Serves it to players.** The library is published through the Jellyfin protocol (the built-in `airfin-core` server), so Infuse, Jellyfin clients, Swiftfin, TV boxes and any other Jellyfin-compatible player can browse and play it. A per-user Stremio addon does the same for Stremio.
 
-Airkino **is not a player client** and never will be. The web app is where people discover, get, browse and manage their library, and it plays what a browser can play, with a complete playback experience. Anything a browser cannot play is handed to an external player (such as IINA) or offered as a playable address. There is no half-capable web player for it.
+Airtrove **is not a player client** and never will be. The web app is where people discover, get, browse and manage their library, and it plays what a browser can play, with a complete playback experience. Anything a browser cannot play is handed to an external player (such as IINA) or offered as a playable address. There is no half-capable web player for it.
 
 Success means a member goes from "I want this" to playing it, in the browser or in their own player, without ever thinking about files.
 
 ## Positioning
 
-- **No NAS.** The traditional stack (the *arr suite, a download client, Plex/Jellyfin/Emby) assumes a home NAS or an always-on server with local disks. Airkino's library lives in S3/R2/MinIO, ZPan, Google Drive or OneDrive. The download node is pure-outbound, needs no inbound ports, and can be the hosted download service, so the user runs no hardware of their own.
+- **No NAS.** The traditional stack (the *arr suite, a download client, Plex/Jellyfin/Emby) assumes a home NAS or an always-on server with local disks. Airtrove's library lives in S3/R2/MinIO, ZPan, Google Drive or OneDrive. The download node is pure-outbound, needs no inbound ports, and can be the hosted download service, so the user runs no hardware of their own.
 - **One system instead of a stack.** Overseerr/Jellyseerr (requests), Sonarr/Radarr/Lidarr (acquisition and organization) and Jellyfin/Plex (serving) are one product here, so nothing has to be wired together and nothing has to be tidied up by hand.
-- **Every Jellyfin player is an Airkino player.** Airkino does not compete with players; it is the server behind them.
+- **Every Jellyfin player is an Airtrove player.** Airtrove does not compete with players; it is the server behind them.
 
 ## Operating Context
 
@@ -55,7 +55,7 @@ Success means a member goes from "I want this" to playing it, in the browser or 
 
 ## Brand Commitments
 
-- The name is **Airkino**. *Air* is the cloud. *Kino* is where the name comes from: film was the first thing the product did. The product is a media library, not a cinema, and its copy does not use cinema metaphors.
+- The name is **Airtrove**. *Air* is the cloud. *Kino* is where the name comes from: film was the first thing the product did. The product is a media library, not a cinema, and its copy does not use cinema metaphors.
 - The voice is plain and calm: the library is "yours", things are "in your library" or "arriving", and the system's machinery (torrents, indexers, file layout) stays out of member-facing words.
 
 ## Evidence on Hand

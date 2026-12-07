@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeCloud, type FakeCloud, FREE_HOSTED_LIMITS } from '../../scripts/fake-cloud/cloud'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const ORIGIN = 'https://airkino.test'
+const ORIGIN = 'https://app.test'
 const CLOUD = 'https://cloud.test'
 const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
 const SECRET = env.connectorCredentialsSecret
@@ -57,7 +57,7 @@ async function createAdmin(): Promise<{ cookie: string; userId: string }> {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
-    ).bind(userId, `${userId}@airkino.test`, Date.now(), Date.now()),
+    ).bind(userId, `${userId}@app.test`, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, sessionToken),
   ])
   return { cookie: await sessionCookie(sessionToken), userId }

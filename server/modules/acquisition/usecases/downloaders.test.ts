@@ -78,7 +78,7 @@ const torrentUrlInput: CreateDownloadInput = {
 
 const httpInput: CreateDownloadInput = {
   downloaderId: 'dl-1',
-  uri: 'https://airkino.test/api/music/tracks/track-1/content?key=temporary',
+  uri: 'https://app.test/api/music/tracks/track-1/content?key=temporary',
   sourceType: 'http',
 }
 
@@ -330,7 +330,7 @@ describe('download node joins', () => {
     jti,
     iat: NOW / 1000,
   })
-  const request = { method: 'POST', url: 'https://airkino.test/api/downloaders/joins', proof: 'proof' }
+  const request = { method: 'POST', url: 'https://app.test/api/downloaders/joins', proof: 'proof' }
 
   function fakeDeps(initial: Partial<DownloaderRecord> = {}) {
     let record: DownloaderRecord = { ...downloader, ...initial }
@@ -392,22 +392,22 @@ describe('download node joins', () => {
 
   it('issues a 24-hour code, keeping only its hash, for an existing downloader', async () => {
     const fake = fakeDeps()
-    const issued = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://airkino.test', NOW)
+    const issued = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://app.test', NOW)
     expect(issued.joinCode).toMatch(/^akj_[A-Za-z0-9_-]{43}$/u)
-    expect(issued).toMatchObject({ instanceUrl: 'https://airkino.test', expiresAt: '2026-12-02T00:00:00.000Z' })
+    expect(issued).toMatchObject({ instanceUrl: 'https://app.test', expiresAt: '2026-12-02T00:00:00.000Z' })
     expect(fake.issueJoinCode).toHaveBeenCalledWith(
       expect.objectContaining({ downloaderId: 'dl-1', codeHash: await hashSecret(issued.joinCode), now: NOW }),
     )
-    await expect(issueDownloaderJoinCode(fake.deps, 'missing', 'https://airkino.test')).rejects.toThrow(
+    await expect(issueDownloaderJoinCode(fake.deps, 'missing', 'https://app.test')).rejects.toThrow(
       'Downloader not found.',
     )
   })
 
   it('joins another node to the hosted downloader beside the ones it has [spec: downloads/hosted/stays-on-its-node]', async () => {
     const fake = fakeDeps({ kind: 'airkino_cloud' })
-    const first = await issueJoinCode(fake.deps, 'dl-1', 'https://airkino.test', 3_600_000, NOW)
+    const first = await issueJoinCode(fake.deps, 'dl-1', 'https://app.test', 3_600_000, NOW)
     await joinDownloader(fake.deps, input(first.joinCode), request, NOW)
-    const second = await issueJoinCode(fake.deps, 'dl-1', 'https://airkino.test', 3_600_000, NOW)
+    const second = await issueJoinCode(fake.deps, 'dl-1', 'https://app.test', 3_600_000, NOW)
     fake.setProof(proofFor('key-b', 'thumb-b'))
     await joinDownloader(fake.deps, input(second.joinCode, 'key-b'), request, NOW)
     expect(fake.record().nodes.map((node) => node.keyThumbprint)).toEqual(['thumb-a', 'thumb-b'])
@@ -416,12 +416,12 @@ describe('download node joins', () => {
 
   it("binds the proving key, and a later join replaces it and closes the old key's sessions", async () => {
     const fake = fakeDeps()
-    const first = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://airkino.test', NOW)
+    const first = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://app.test', NOW)
     await expect(joinDownloader(fake.deps, input(first.joinCode), request, NOW)).resolves.toEqual({
       downloaderId: 'dl-1',
-      sessionUrl: 'wss://airkino.test/api/downloaders/dl-1/session',
+      sessionUrl: 'wss://app.test/api/downloaders/dl-1/session',
       nodeKeyThumbprint: 'thumb-a',
-      links: { node: 'https://airkino.test/api/downloaders/dl-1/nodes/thumb-a' },
+      links: { node: 'https://app.test/api/downloaders/dl-1/nodes/thumb-a' },
     })
     expect(fake.record().node).toEqual({
       id: expect.any(String),
@@ -434,10 +434,7 @@ describe('download node joins', () => {
       lastSeenAt: null,
     })
     expect([...fake.leases.rows]).toEqual([
-      [
-        'dpop-proof:airkino-node:thumb-a:jti-key-a',
-        { owner: 'thumb-a', expiresAt: Date.parse('2026-12-01T00:05:00.000Z') },
-      ],
+      ['dpop-proof:node:thumb-a:jti-key-a', { owner: 'thumb-a', expiresAt: Date.parse('2026-12-01T00:05:00.000Z') }],
     ])
     expect(fake.closeSessions).not.toHaveBeenCalled()
 
@@ -470,7 +467,7 @@ describe('download node joins', () => {
 
   it('refuses a key other than the proof, a replayed proof, an unknown code, a disabled or missing downloader and a lost race', async () => {
     const fake = fakeDeps()
-    const code = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://airkino.test', NOW)
+    const code = await issueDownloaderJoinCode(fake.deps, 'dl-1', 'https://app.test', NOW)
     await expect(joinDownloader(fake.deps, input(code.joinCode, 'key-x'), request, NOW)).rejects.toBeInstanceOf(
       InvalidNodeProofError,
     )
@@ -512,7 +509,7 @@ describe('download node joins', () => {
       lastSeenAt: null,
     }
     const fake = fakeDeps({ node, nodes: [node] })
-    const session = { method: 'GET', url: 'https://airkino.test/api/downloaders/dl-1/session', proof: 'p' }
+    const session = { method: 'GET', url: 'https://app.test/api/downloaders/dl-1/session', proof: 'p' }
     await expect(authenticateNodeSession(fake.deps, 'dl-1', session, NOW)).resolves.toEqual({
       downloaderId: 'dl-1',
       keyThumbprint: 'thumb-a',
@@ -584,7 +581,7 @@ it('refuses to change, delete or issue join codes for the hosted downloader', as
 
   await expect(updateDownloader(deps, hosted.id, { enabled: false })).rejects.toBeInstanceOf(ManagedDownloaderError)
   await expect(deleteDownloader(deps, hosted.id)).rejects.toThrow('managed by the license')
-  await expect(issueDownloaderJoinCode(deps, hosted.id, 'https://airkino.test')).rejects.toBeInstanceOf(
+  await expect(issueDownloaderJoinCode(deps, hosted.id, 'https://app.test')).rejects.toBeInstanceOf(
     ManagedDownloaderError,
   )
   expect(update).not.toHaveBeenCalled()

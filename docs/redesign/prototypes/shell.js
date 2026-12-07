@@ -111,7 +111,7 @@ function shell(active,{solid=false,back=false,lead=''}={}){
   const a=k=>k===active?' aria-current="page"':'';
   document.body.insertAdjacentHTML('afterbegin',`
 <nav class="rail" aria-label="主导航">
-  <div class="brand"><svg viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)"/><path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)"/></svg>Airkino</div>
+  <div class="brand"><svg viewBox="0 0 28 28"><rect x="1" y="1" width="26" height="26" rx="7" fill="var(--brand)"/><path d="M8 9.5 20 14 8 18.5z" fill="var(--brand-ink)"/></svg>Airtrove</div>
   <div class="nav">
     <a href="home.html"${a('home')}>${ico('home')}<span>首页</span></a>
     <a href="library.html"${a('video')}>${ico('film')}<span>影视</span></a>

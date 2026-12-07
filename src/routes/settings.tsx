@@ -57,7 +57,7 @@ export function SettingsPage() {
       <main className="grid w-full min-w-0 max-w-[1180px] gap-8 px-4 pt-5 pb-14 sm:px-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12 lg:px-[56px]">
         <nav
           aria-label={t('settings')}
-          className="airkino-x-scroll -mx-4 flex gap-0.5 overflow-x-auto px-4 lg:sticky lg:top-[84px] lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:px-0"
+          className="x-scroller -mx-4 flex gap-0.5 overflow-x-auto px-4 lg:sticky lg:top-[84px] lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:px-0"
         >
           {SECTIONS.map(({ id, labelKey, icon: Icon }) => (
             <a

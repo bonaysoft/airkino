@@ -59,7 +59,7 @@ export async function issueTorrentResourceRef(
     tags: releaseTags(mediaKey, item),
   }
   const token = await new EncryptJWT({ ...claims })
-    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'airkino-torrent-ref+jwt' })
+    .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'torrent-ref+jwt' })
     .setIssuedAt(Math.floor(now.getTime() / 1000))
     .setExpirationTime(Math.floor(expiresAt.getTime() / 1000))
     .encrypt(await encryptionKey(secret))
@@ -82,7 +82,7 @@ export async function resolveTorrentResourceRef(
       resourceRef.slice(torrentRefPrefix.length),
       await encryptionKey(secret),
     )
-    if (protectedHeader.typ !== 'airkino-torrent-ref+jwt' || payload.kind !== 'torrent' || payload.userId !== userId) {
+    if (protectedHeader.typ !== 'torrent-ref+jwt' || payload.kind !== 'torrent' || payload.userId !== userId) {
       throw new InvalidDownloadResourceRefError()
     }
     if (

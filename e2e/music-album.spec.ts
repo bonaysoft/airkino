@@ -66,7 +66,7 @@ async function startOutsideServices(
       return json(200, {
         hits: [
           {
-            id: 'airkino-music-e2e',
+            id: 'music-e2e',
             title: 'Radiohead - OK Computer (1997) [FLAC 16bit-44.1kHz]',
             hash: seeder.infoHash,
             magnetUrl: `magnet:?xt=urn:btih:${seeder.infoHash}&dn=${encodeURIComponent(TRACK_FILE)}&x.pe=${seeder.peer}`,

@@ -25,7 +25,7 @@ async function adminCookie(authSecret: string): Promise<string> {
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
-    ).bind(userId, `${userId}@airkino.test`, Date.now(), Date.now()),
+    ).bind(userId, `${userId}@app.test`, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return sessionCookie(token, authSecret)
@@ -47,59 +47,59 @@ async function derivedAuthSecret(testEnv: RawEnv, origin: string): Promise<strin
 describe('Admin › Instance', () => {
   it('takes the first administrator’s origin until an administrator changes it [spec: instance/site-origin-changed]', async () => {
     const testEnv = rawEnv({})
-    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://stray.airkino.test'))
+    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://stray.app.test'))
     const background = await import('@server/composition').then((m) => m.resolveRuntimeEnv(testEnv))
     expect(background.PUBLIC_APP_ORIGIN).toBeUndefined()
 
-    const first = await call(testEnv, 'https://first.airkino.test', '/api/instance-settings', cookie)
-    expect(await first.json()).toMatchObject({ site: { origin: 'https://first.airkino.test', source: 'setting' } })
-    const read = await call(testEnv, 'https://other.airkino.test', '/api/instance-settings', cookie)
+    const first = await call(testEnv, 'https://first.app.test', '/api/instance-settings', cookie)
+    expect(await first.json()).toMatchObject({ site: { origin: 'https://first.app.test', source: 'setting' } })
+    const read = await call(testEnv, 'https://other.app.test', '/api/instance-settings', cookie)
     expect(read.status).toBe(200)
-    expect(await read.json()).toMatchObject({ site: { origin: 'https://first.airkino.test', source: 'setting' } })
+    expect(await read.json()).toMatchObject({ site: { origin: 'https://first.app.test', source: 'setting' } })
 
-    const invalid = await call(testEnv, 'https://first.airkino.test', '/api/instance-settings', cookie, {
+    const invalid = await call(testEnv, 'https://first.app.test', '/api/instance-settings', cookie, {
       method: 'PATCH',
-      body: JSON.stringify({ siteOrigin: 'http://media.airkino.test/app' }),
+      body: JSON.stringify({ siteOrigin: 'http://media.app.test/app' }),
     })
     expect(invalid.status).toBe(422)
 
-    const saved = await call(testEnv, 'https://first.airkino.test', '/api/instance-settings', cookie, {
+    const saved = await call(testEnv, 'https://first.app.test', '/api/instance-settings', cookie, {
       method: 'PATCH',
-      body: JSON.stringify({ siteOrigin: 'https://media.airkino.test/' }),
+      body: JSON.stringify({ siteOrigin: 'https://media.app.test/' }),
     })
     expect(saved.status).toBe(200)
-    expect(await saved.json()).toMatchObject({ site: { origin: 'https://media.airkino.test', source: 'setting' } })
+    expect(await saved.json()).toMatchObject({ site: { origin: 'https://media.app.test', source: 'setting' } })
 
     const contract = await worker.fetch(
-      new Request('https://first.airkino.test/api/openapi.json'),
+      new Request('https://first.app.test/api/openapi.json'),
       testEnv,
       executionContext,
     )
-    expect(await contract.json()).toMatchObject({ servers: [{ url: 'https://media.airkino.test/api' }] })
+    expect(await contract.json()).toMatchObject({ servers: [{ url: 'https://media.app.test/api' }] })
   })
 
   it('shows PUBLIC_APP_ORIGIN and refuses to change it [spec: instance/site-origin-fixed-by-deployment]', async () => {
-    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test' })
-    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://airkino.test'))
+    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://app.test' })
+    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://app.test'))
 
-    const read = await call(testEnv, 'https://airkino.test', '/api/instance-settings', cookie)
-    expect(await read.json()).toMatchObject({ site: { origin: 'https://airkino.test', source: 'environment' } })
+    const read = await call(testEnv, 'https://app.test', '/api/instance-settings', cookie)
+    expect(await read.json()).toMatchObject({ site: { origin: 'https://app.test', source: 'environment' } })
 
-    const change = await call(testEnv, 'https://airkino.test', '/api/instance-settings', cookie, {
+    const change = await call(testEnv, 'https://app.test', '/api/instance-settings', cookie, {
       method: 'PATCH',
-      body: JSON.stringify({ siteOrigin: 'https://media.airkino.test' }),
+      body: JSON.stringify({ siteOrigin: 'https://media.app.test' }),
     })
     expect(change.status).toBe(409)
   })
 
   it('applies the mail sender, Trakt app, music tagging and Stremio limit to the next request [spec: instance/settings-apply-at-once]', async () => {
-    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test' })
-    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://airkino.test'))
+    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://app.test' })
+    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://app.test'))
 
-    const saved = await call(testEnv, 'https://airkino.test', '/api/instance-settings', cookie, {
+    const saved = await call(testEnv, 'https://app.test', '/api/instance-settings', cookie, {
       method: 'PATCH',
       body: JSON.stringify({
-        mailFrom: 'no-reply@airkino.test',
+        mailFrom: 'no-reply@app.test',
         trakt: { clientId: 'trakt-client', clientSecret: 'trakt-secret' },
         musicAutoTagging: true,
         stremioLiveStreamLimit: 3,
@@ -108,7 +108,7 @@ describe('Admin › Instance', () => {
     expect(saved.status).toBe(200)
     const body = await saved.json()
     expect(body).toMatchObject({
-      mail: { available: true, from: 'no-reply@airkino.test' },
+      mail: { available: true, from: 'no-reply@app.test' },
       trakt: { clientId: 'trakt-client', configured: true },
       musicAutoTagging: true,
       stremioLiveStreamLimit: 3,
@@ -121,7 +121,7 @@ describe('Admin › Instance', () => {
     expect(stored?.value_encrypted).toMatch(/^v1\./u)
     expect(stored?.value_encrypted).not.toContain('trakt-secret')
 
-    const plain = await call(testEnv, 'https://airkino.test', '/api/instance-settings', cookie, {
+    const plain = await call(testEnv, 'https://app.test', '/api/instance-settings', cookie, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ musicAutoTagging: false }),
@@ -130,9 +130,9 @@ describe('Admin › Instance', () => {
   })
 
   it('lets an administrator order the downloaders and set the pause limit', async () => {
-    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test' })
-    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://airkino.test'))
-    const api = (path: string, init: RequestInit = {}) => call(testEnv, 'https://airkino.test', path, cookie, init)
+    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://app.test' })
+    const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://app.test'))
+    const api = (path: string, init: RequestInit = {}) => call(testEnv, 'https://app.test', path, cookie, init)
     const create = async (description: string) => {
       const response = await api('/api/downloaders', {
         method: 'POST',
@@ -174,14 +174,14 @@ describe('Admin › Instance', () => {
     expect(tooLong.status).toBe(422)
   })
 
-  it('keeps the generated instance secret in D1 when AIRKINO_SECRET is unset', async () => {
-    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://airkino.test', AIRKINO_SECRET: '' })
-    const authSecret = await derivedAuthSecret(testEnv, 'https://airkino.test')
+  it('keeps the generated instance secret in D1 when INSTANCE_SECRET is unset', async () => {
+    const testEnv = rawEnv({ PUBLIC_APP_ORIGIN: 'https://app.test', INSTANCE_SECRET: '' })
+    const authSecret = await derivedAuthSecret(testEnv, 'https://app.test')
     expect(authSecret).not.toBe(TEST_AUTH_SECRET)
     const row = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = 'instance_secret'`).first<{
       value: string
     }>()
     expect(JSON.parse(row?.value ?? 'null')).toMatch(/^[0-9a-f]{64}$/)
-    expect(await derivedAuthSecret(testEnv, 'https://airkino.test')).toBe(authSecret)
+    expect(await derivedAuthSecret(testEnv, 'https://app.test')).toBe(authSecret)
   })
 })

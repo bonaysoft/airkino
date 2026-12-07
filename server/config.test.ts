@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readConfig } from './config'
 
 const validEnv = {
-  PUBLIC_APP_ORIGIN: 'https://airkino.example',
+  PUBLIC_APP_ORIGIN: 'https://airtrove.example',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
 } as unknown as Env
 
@@ -12,7 +12,7 @@ describe('readConfig', () => {
     const config = readConfig(validEnv)
 
     expect(config.authSecret).toBe(validEnv.authSecret)
-    expect(config.resourceUrl).toBe('https://airkino.example/api')
+    expect(config.resourceUrl).toBe('https://airtrove.example/api')
   })
 
   it('says where to set the site origin while none is known', () => {
@@ -28,22 +28,22 @@ describe('readConfig', () => {
 
   it('reads CLOUD_ORIGIN, the test stand-in for the cloud, and has none by default', () => {
     expect(readConfig(validEnv as Env).cloudOrigin).toBeUndefined()
-    expect(readConfig({ ...validEnv, CLOUD_ORIGIN: 'https://cloud.airkino.app/' } as Env).cloudOrigin).toBe(
-      'https://cloud.airkino.app',
+    expect(readConfig({ ...validEnv, CLOUD_ORIGIN: 'https://cloud.app.test/' } as Env).cloudOrigin).toBe(
+      'https://cloud.app.test',
     )
-    expect(() => readConfig({ ...validEnv, CLOUD_ORIGIN: 'https://cloud.airkino.app/v1' } as Env)).toThrow(
+    expect(() => readConfig({ ...validEnv, CLOUD_ORIGIN: 'https://cloud.app.test/v1' } as Env)).toThrow(
       'CLOUD_ORIGIN must be an origin without a path, query, or fragment.',
     )
   })
 
   it('reads AIRMETA_ORIGIN, the test stand-in for AirMeta, and rejects anything but an origin', () => {
-    const config = readConfig({ ...validEnv, AIRMETA_ORIGIN: 'https://metadata.airkino.app/' } as Env)
-    expect(config.metadataOrigin).toBe('https://metadata.airkino.app')
+    const config = readConfig({ ...validEnv, AIRMETA_ORIGIN: 'https://metadata.app.test/' } as Env)
+    expect(config.metadataOrigin).toBe('https://metadata.app.test')
 
-    expect(() => readConfig({ ...validEnv, AIRMETA_ORIGIN: 'https://metadata.airkino.app/v1/tmdb' } as Env)).toThrow(
+    expect(() => readConfig({ ...validEnv, AIRMETA_ORIGIN: 'https://metadata.app.test/v1/tmdb' } as Env)).toThrow(
       'AIRMETA_ORIGIN must be an origin without a path, query, or fragment.',
     )
-    expect(() => readConfig({ ...validEnv, AIRMETA_ORIGIN: 'http://metadata.airkino.app' } as Env)).toThrow(
+    expect(() => readConfig({ ...validEnv, AIRMETA_ORIGIN: 'http://metadata.app.test' } as Env)).toThrow(
       'AIRMETA_ORIGIN must use HTTPS except in an explicit local environment.',
     )
   })

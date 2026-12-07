@@ -28,7 +28,7 @@ function createEnv() {
   const assetsFetch = vi.fn(async () => new Response('frontend asset'))
   const env = {
     ASSETS: { fetch: assetsFetch },
-    PUBLIC_APP_ORIGIN: 'https://airkino.test',
+    PUBLIC_APP_ORIGIN: 'https://app.test',
     authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
     connectorCredentialsSecret: 'unit-test-connector-credentials-secret-0123456789',
     downloadResourceRefSecret: 'unit-test-download-resource-ref-secret-0123456789',
@@ -42,11 +42,7 @@ describe('worker fetch routing', () => {
   it('leaves the old protected resource metadata URL to the static assets', async () => {
     const { assetsFetch, env } = createEnv()
 
-    await worker.fetch(
-      new Request('https://airkino.test/.well-known/oauth-protected-resource/api'),
-      env,
-      executionContext,
-    )
+    await worker.fetch(new Request('https://app.test/.well-known/oauth-protected-resource/api'), env, executionContext)
 
     expect(assetsFetch).toHaveBeenCalledOnce()
   })
@@ -54,11 +50,7 @@ describe('worker fetch routing', () => {
   it('routes the Stremio addon through the application', async () => {
     const { assetsFetch, env } = createEnv()
 
-    const response = await worker.fetch(
-      new Request('https://airkino.test/stremio/x/manifest.json'),
-      env,
-      executionContext,
-    )
+    const response = await worker.fetch(new Request('https://app.test/stremio/x/manifest.json'), env, executionContext)
 
     expect(response.status).toBe(401)
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*')
@@ -67,7 +59,7 @@ describe('worker fetch routing', () => {
 
   it('routes frontend paths through the asset binding', async () => {
     const { assetsFetch, env } = createEnv()
-    const request = new Request('https://airkino.test/library')
+    const request = new Request('https://app.test/library')
 
     const response = await worker.fetch(request, env, executionContext)
 

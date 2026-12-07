@@ -4,7 +4,7 @@ import { InvalidNodeProofError } from '../ports'
 import { createNodeProofVerifier } from './node-proof'
 
 const NOW = Date.parse('2026-12-01T00:00:00.000Z')
-const URL_HTTPS = 'https://airkino.test/api/downloaders/dl-1/session'
+const URL_HTTPS = 'https://app.test/api/downloaders/dl-1/session'
 
 async function key() {
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true })
@@ -29,7 +29,7 @@ const request = { method: 'GET', url: URL_HTTPS }
 describe('createNodeProofVerifier', () => {
   it('accepts a proof by the embedded Ed25519 key for the request, with a wss htu written as https', async () => {
     const signer = await key()
-    for (const htu of [URL_HTTPS, 'wss://airkino.test/api/downloaders/dl-1/session', `${URL_HTTPS}?x=1#y`]) {
+    for (const htu of [URL_HTTPS, 'wss://app.test/api/downloaders/dl-1/session', `${URL_HTTPS}?x=1#y`]) {
       const proof = await sign(signer, { htm: 'GET', htu, jti: 'jti-1', iat: iat - 30 })
       expect(await verifier.verify(proof, request)).toEqual({
         publicKey: { kty: 'OKP', crv: 'Ed25519', x: signer.jwk.x },
@@ -57,7 +57,7 @@ describe('createNodeProofVerifier', () => {
       await sign(signer, { ...good, iat: iat - 61 }),
       await sign(signer, { ...good, iat: iat + 61 }),
       await sign(signer, { ...good, htm: 'POST' }),
-      await sign(signer, { ...good, htu: 'https://airkino.test/api/downloaders/dl-2/session' }),
+      await sign(signer, { ...good, htu: 'https://app.test/api/downloaders/dl-2/session' }),
       await sign(signer, { ...good, htu: 'not a url' }),
     ]
     for (const proof of refused) {

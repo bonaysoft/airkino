@@ -6,7 +6,7 @@ import type { IdentityEnv, IdentityRouteDeps } from './env'
 import { requireAuthMiddleware } from './middleware'
 
 const env = {
-  PUBLIC_APP_ORIGIN: 'https://airkino.test',
+  PUBLIC_APP_ORIGIN: 'https://app.test',
   authSecret: 'unit-test-better-auth-secret-0123456789abcdef',
 } as unknown as Env
 
@@ -37,7 +37,7 @@ describe('session authentication middleware', () => {
     })
     app.use('*', requireAuthMiddleware)
     app.get('/api/catalog/items', (c) => c.json(c.get('principal')))
-    return (path: string, init?: RequestInit) => app.fetch(new Request(`https://airkino.test${path}`, init), env)
+    return (path: string, init?: RequestInit) => app.fetch(new Request(`https://app.test${path}`, init), env)
   }
 
   it('refuses a request without a session, and offers no token challenge', async () => {

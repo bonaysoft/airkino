@@ -416,7 +416,7 @@ describe('series page', () => {
 
 function quotaProblem() {
   return {
-    type: 'https://airkino.test/problems/request-quota-exceeded',
+    type: 'https://app.test/problems/request-quota-exceeded',
     title: 'Weekly quota used',
     status: 429,
     detail: 'You have used your 1 tv request for this week.',
@@ -463,7 +463,7 @@ function serveSeries(
     http.get('/api/media-files/:fileId/subtitles', () => HttpResponse.json({ items: [] })),
     http.post('/api/media-files/:fileId/play-addresses', () =>
       HttpResponse.json(
-        { url: 'https://airkino.test/api/play-addresses/t/e.mp4', expiresAt: '2026-12-02T12:00:00Z' },
+        { url: 'https://app.test/api/play-addresses/t/e.mp4', expiresAt: '2026-12-02T12:00:00Z' },
         { status: 201 },
       ),
     ),

@@ -8,7 +8,7 @@ export function generateInstanceSecret(): string {
 
 export function validateInstanceSecret(secret: string): void {
   if (secret.length < MIN_INSTANCE_SECRET_LENGTH) {
-    throw new Error(`AIRKINO_SECRET must be at least ${MIN_INSTANCE_SECRET_LENGTH} characters.`)
+    throw new Error(`INSTANCE_SECRET must be at least ${MIN_INSTANCE_SECRET_LENGTH} characters.`)
   }
 }
 

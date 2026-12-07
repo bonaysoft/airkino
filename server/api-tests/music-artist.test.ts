@@ -21,7 +21,7 @@ async function signIn(): Promise<string> {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
-    ).bind('admin-user', 'admin@airkino.test', Date.now(), Date.now()),
+    ).bind('admin-user', 'admin@app.test', Date.now(), Date.now()),
     sessionInsert(env.DB, 'admin-user', token),
   ])
   return await sessionCookie(token)
@@ -31,7 +31,7 @@ function request(path: string, cookie: string, origin: string, init?: RequestIni
   const headers = new Headers(init?.headers)
   headers.set('cookie', cookie)
   if (init?.body) headers.set('content-type', 'application/json')
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), {
     ...env,
     AIRMETA_ORIGIN: origin,
   })
@@ -122,7 +122,7 @@ async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
 
 describe('artist page profile', () => {
   it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artists/profile] [spec: music/artists/profile]", async () => {
-    const origin = 'https://airmeta-artist.airkino.test'
+    const origin = 'https://airmeta-artist.app.test'
     const cookie = await signIn()
     const fetch = airmeta(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {
       if (url.pathname === `/v1/artists/${MBID}`) {
@@ -196,7 +196,7 @@ describe('artist page profile', () => {
 
   it('reports a composed albums rate limit as metadata-busy', async () => {
     const cookie = await signIn()
-    const origin = 'https://airmeta-artist-busy.airkino.test'
+    const origin = 'https://airmeta-artist-busy.app.test'
     airmeta(['musicbrainz'], (url) =>
       url.pathname === ALBUMS_PATH ? new Response(null, { status: 429, headers: { 'Retry-After': '30' } }) : undefined,
     )
@@ -204,12 +204,12 @@ describe('artist page profile', () => {
 
     const response = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, origin)
     expect(response.status).toBe(503)
-    expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
+    expect(await response.json()).toMatchObject({ type: 'https://app.test/problems/metadata-busy' })
   })
 
   it('opens the artist page without a photo or biography when the sources do not know the artist or AirMeta does not list them [spec: music/artists/profile-partial]', async () => {
     const cookie = await signIn()
-    const knownNowhere = 'https://airmeta-unknown.airkino.test'
+    const knownNowhere = 'https://airmeta-unknown.app.test'
     airmeta(['musicbrainz', 'deezer', 'wikidata', 'wikipedia'], () => undefined)
     await useMusicBrainzThroughAirMeta(cookie, knownNowhere)
     const unknown = await request(`/api/catalog/artists/${ARTIST_KEY}`, cookie, knownNowhere)
@@ -221,7 +221,7 @@ describe('artist page profile', () => {
       albums: [{ coverArt: { frontUrl: null, frontThumbnailUrl: null }, fallbackImageUrl: FALLBACK }],
     })
 
-    const unlisted = 'https://airmeta-unlisted.airkino.test'
+    const unlisted = 'https://airmeta-unlisted.app.test'
     airmeta(['musicbrainz'], (url) => {
       if (url.pathname === ALBUMS_PATH || url.pathname === `/v1/artists/${MBID}`) return undefined
       throw new Error('a source AirMeta does not list was read')
@@ -233,7 +233,7 @@ describe('artist page profile', () => {
 
   it('loads the whole discography with each kind, listen count and cover, the top songs and the members, one read each', async () => {
     const cookie = await signIn()
-    const origin = 'https://airmeta-artist-whole.airkino.test'
+    const origin = 'https://airmeta-artist-whole.app.test'
     const release = (id: string, title: string, kind: Record<string, unknown>) => ({
       releaseGroup: id,
       title,
@@ -380,7 +380,7 @@ describe('artist page profile', () => {
 
   it('leaves the top songs out without an error when AirMeta cannot rank them', async () => {
     const cookie = await signIn()
-    const origin = 'https://airmeta-artist-unranked.airkino.test'
+    const origin = 'https://airmeta-artist-unranked.app.test'
     airmeta(['musicbrainz'], (url) => {
       if (url.pathname === TOP_TRACKS_PATH) {
         return Response.json({ mbid: MBID, requestedId: MBID, degraded: true, items: [] })
@@ -391,7 +391,7 @@ describe('artist page profile', () => {
     expect(degraded.status).toBe(200)
     expect(await degraded.json()).toMatchObject({ name: 'Radiohead', topTracks: [] })
 
-    const failing = 'https://airmeta-artist-unranked-down.airkino.test'
+    const failing = 'https://airmeta-artist-unranked-down.app.test'
     airmeta(['musicbrainz'], (url) =>
       url.pathname === TOP_TRACKS_PATH ? new Response('down', { status: 502 }) : undefined,
     )

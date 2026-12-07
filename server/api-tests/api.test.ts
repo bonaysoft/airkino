@@ -11,7 +11,7 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), {
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), {
     ...env,
     downloadResourceRefSecret: env.downloadResourceRefSecret || 'api-test-download-resource-ref-secret',
   })
@@ -25,7 +25,7 @@ async function setupAdmin(): Promise<string> {
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Admin', ?, 'admin', 0, ?, ?)`,
-    ).bind('admin-user', 'admin@airkino.test', Date.now(), Date.now()),
+    ).bind('admin-user', 'admin@app.test', Date.now(), Date.now()),
     sessionInsert(env.DB, 'admin-user', token),
   ])
   return await sessionCookie(token)
@@ -165,7 +165,7 @@ describe('admin-managed connectors', () => {
     expect(created.status).toBe(201)
     const job = (await created.json()) as { id: string; connectorId: string; status: string }
     expect(job).toMatchObject({ connectorId: 'connector-1', status: 'queued' })
-    expect(created.headers.get('location')).toBe(`https://airkino.test/api/connector-sync-jobs/${job.id}`)
+    expect(created.headers.get('location')).toBe(`https://app.test/api/connector-sync-jobs/${job.id}`)
 
     const fetched = await request(`/api/connector-sync-jobs/${job.id}`, { cookie })
     expect(fetched.status).toBe(200)
@@ -273,7 +273,7 @@ describe('admin-managed connectors', () => {
     expect((await request(`/api/media-sources/${item.id}`, { cookie })).status).toBe(404)
   })
 
-  it('lets an administrator add only the Airkino downloader and issues it a join code', async () => {
+  it('lets an administrator add only the Airtrove downloader and issues it a join code', async () => {
     const cookie = await setupAdmin()
     for (const kind of ['qbittorrent', 'transmission', 'aria2', 'zpan', 'airkino_cloud']) {
       const refused = await request('/api/downloaders', {
@@ -303,7 +303,7 @@ describe('admin-managed connectors', () => {
     expect(issued.status).toBe(201)
     expect(await issued.json()).toMatchObject({
       joinCode: expect.stringMatching(/^akj_/u),
-      instanceUrl: 'https://airkino.test',
+      instanceUrl: 'https://app.test',
     })
 
     const list = (await (await request('/api/downloaders', { cookie })).json()) as { items: Array<{ kind: string }> }

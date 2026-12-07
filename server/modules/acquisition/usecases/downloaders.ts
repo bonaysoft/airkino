@@ -209,7 +209,7 @@ export async function recordNodePresence(
 
 const JOIN_CODE_PREFIX = 'akj_'
 const JOIN_CODE_TTL_MS = 24 * 60 * 60 * 1000
-const NODE_PROOF_ISSUER = 'airkino-node'
+const NODE_PROOF_ISSUER = 'node'
 const NODE_PROOF_REPLAY_SECONDS = 300
 
 export class InvalidJoinCodeError extends Error {}

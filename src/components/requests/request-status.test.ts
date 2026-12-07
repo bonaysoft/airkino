@@ -7,7 +7,7 @@ const t = (key: string, options?: Record<string, unknown>) =>
 
 function refusal(problem: Record<string, unknown>) {
   return new ApiError('quota', 429, {
-    type: 'https://airkino.test/problems/request-quota-exceeded',
+    type: 'https://app.test/problems/request-quota-exceeded',
     ...problem,
   })
 }

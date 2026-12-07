@@ -11,7 +11,7 @@ async function seedUnsealedRows() {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
-       VALUES ('admin-user', 'Admin', 'admin@airkino.test', 'admin', 0, ?, ?)`,
+       VALUES ('admin-user', 'Admin', 'admin@app.test', 'admin', 0, ?, ?)`,
     ).bind(now, now),
     sessionInsert(env.DB, 'admin-user', token),
     env.DB.prepare(
@@ -41,7 +41,7 @@ async function storedCredentials() {
 describe('credentials the migration left unsealed', () => {
   it('are sealed by the first request that reads them, tombstones included', async () => {
     const cookie = await seedUnsealedRows()
-    const response = await app.fetch(new Request('https://airkino.test/api/indexers', { headers: { cookie } }), env)
+    const response = await app.fetch(new Request('https://app.test/api/indexers', { headers: { cookie } }), env)
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ items: [{ id: 'indexer-plain' }] })
 

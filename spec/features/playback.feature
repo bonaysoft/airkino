@@ -14,7 +14,7 @@ Feature: Playing
 
   @playback/jellyfin-desktop-mpv @web
   Scenario: In Jellyfin Desktop the web player plays every format through its own player
-    Given Airkino opened in Jellyfin Desktop, and a film whose version a browser cannot play, with a stored subtitle
+    Given Airtrove opened in Jellyfin Desktop, and a film whose version a browser cannot play, with a stored subtitle
     When a member plays it
     Then Jellyfin Desktop plays the file under the page, behind the same controls, with no external player needed
     And the title page offers Play for every version, and names Jellyfin Desktop where it would name the browser

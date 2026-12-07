@@ -1,8 +1,8 @@
-type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'AIRKINO_SECRET' | 'EMAIL'
+type OptionalVars = 'PUBLIC_APP_ORIGIN' | 'INSTANCE_SECRET' | 'EMAIL'
 
 export type RawEnv = Omit<Cloudflare.Env, OptionalVars> & {
   PUBLIC_APP_ORIGIN?: string
-  AIRKINO_SECRET?: string
+  INSTANCE_SECRET?: string
   AIRMETA_ORIGIN?: string
   AIRMETA_LISTING_CACHE?: string
   CLOUD_ORIGIN?: string

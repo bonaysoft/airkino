@@ -686,7 +686,7 @@ function StorageForm({
             <Input
               value={form.bucket}
               onChange={(event) => onChange({ ...form, bucket: event.target.value })}
-              placeholder="airkino-media"
+              placeholder="airtrove-media"
               required
             />
           </Field>

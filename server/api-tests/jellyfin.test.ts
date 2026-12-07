@@ -24,7 +24,7 @@ beforeEach(seedProLicense)
 const CREDENTIALS_SECRET = env.connectorCredentialsSecret
 const RESOURCE_REF_SECRET = env.downloadResourceRefSecret
 const MOCK_S3_ORIGIN = 'https://s3.jellyfin.test'
-const SERVER = 'https://airkino.test/jellyfin'
+const SERVER = 'https://app.test/jellyfin'
 const TICKS_PER_MINUTE = 60 * 10_000_000
 
 const testEnv = {
@@ -49,7 +49,7 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), testEnv)
 }
 
 function jellyfinClient(deviceId: string) {
@@ -91,7 +91,7 @@ async function signIn(label: string, role: 'admin' | 'user', userId: string = cr
       `INSERT INTO users
         (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, ?, ?, ?, 0, ?, ?)`,
-    ).bind(userId, label, `${label}@airkino.test`, role, Date.now(), Date.now()),
+    ).bind(userId, label, `${label}@app.test`, role, Date.now(), Date.now()),
     sessionInsert(env.DB, userId, token),
   ])
   return { userId, name: label, cookie: await sessionCookie(token) }
@@ -659,7 +659,7 @@ describe('built-in Jellyfin server', () => {
     const instance = await configureInstance()
 
     const created = await app.fetch(
-      new Request('https://airkino.test/api/storage-scans', {
+      new Request('https://app.test/api/storage-scans', {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
         body: JSON.stringify({ storageId: instance.storage.id, path: '/Uploads/Movies/', collectionType: 'movies' }),
@@ -719,7 +719,7 @@ describe('built-in Jellyfin server', () => {
     const instance = await configureInstance()
     const scanFolder = async () => {
       const created = await app.fetch(
-        new Request('https://airkino.test/api/storage-scans', {
+        new Request('https://app.test/api/storage-scans', {
           method: 'POST',
           headers: { 'content-type': 'application/json', cookie: instance.admin.cookie },
           body: JSON.stringify({ storageId: instance.storage.id, path: 'Uploads/Movies', collectionType: 'movies' }),
@@ -888,7 +888,7 @@ describe('built-in Jellyfin server', () => {
       body: JSON.stringify({ storageId: drive.id, path: 'Movies', collectionType: 'movies' }),
     })
     const scan = (await created.json()) as StorageScan
-    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/storage-scans/${scan.id}`)
+    expect(created.headers.get('Location')).toBe(`https://app.test/api/storage-scans/${scan.id}`)
     const readScan = await apiFetch(`/api/storage-scans/${scan.id}`, { cookie: instance.admin.cookie })
     expect(readScan.status).toBe(200)
     expect(await readScan.json()).toMatchObject({ id: scan.id })
@@ -1056,11 +1056,11 @@ describe('built-in Jellyfin server', () => {
   })
 
   it('leaves the SPA and /api to their own handlers', async () => {
-    const health = await worker.fetch(new Request('https://airkino.test/api/health'), testEnv, createExecutionContext())
-    expect(await health.json()).toEqual({ ok: true, name: 'airkino' })
+    const health = await worker.fetch(new Request('https://app.test/api/health'), testEnv, createExecutionContext())
+    expect(await health.json()).toEqual({ ok: true, name: 'airtrove' })
     const info = await jellyfinClient('probe').request('/System/Info/Public')
     expect(info.status).toBe(200)
-    expect(await info.json()).toMatchObject({ ServerName: 'Airkino', LocalAddress: SERVER })
+    expect(await info.json()).toMatchObject({ ServerName: 'Airtrove', LocalAddress: SERVER })
   })
 })
 
@@ -1301,7 +1301,7 @@ describe('web playback and Jellyfin clients', () => {
     expect(missing.status).toBe(422)
   })
 
-  it('makes Saved in Airkino Favourite in a Jellyfin client, and back [spec: jellyfin/saved-is-favourite]', async () => {
+  it('makes Saved in Airtrove Favourite in a Jellyfin client, and back [spec: jellyfin/saved-is-favourite]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     const { cookie } = instance.admin
@@ -1590,7 +1590,7 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     })
     expect(created.status).toBe(201)
     const weekend = (await created.json()) as PlaylistDetails
-    expect(created.headers.get('Location')).toBe(`https://airkino.test/api/playlists/${weekend.id}`)
+    expect(created.headers.get('Location')).toBe(`https://app.test/api/playlists/${weekend.id}`)
     expect(weekend.entries.map((entry) => [entry.kind, entry.tmdbId, entry.title])).toEqual([
       ['movie', 550, 'Fight Club'],
     ])

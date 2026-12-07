@@ -9,7 +9,7 @@ const NOW = Date.parse('2026-08-18T00:30:00.000Z')
 
 beforeEach(async () => {
   await env.DB.prepare('INSERT INTO users (id, name, email, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(USER_ID, 'Release Search Tester', 'searches@airkino.test', 'user', Date.now(), Date.now())
+    .bind(USER_ID, 'Release Search Tester', 'searches@app.test', 'user', Date.now(), Date.now())
     .run()
 })
 

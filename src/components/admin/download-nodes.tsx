@@ -658,7 +658,7 @@ function JoinPanel({
   )
 }
 
-const PENDING_NODE_KEY = 'airkino.pendingNode'
+const PENDING_NODE_KEY = 'pendingNode'
 
 function writePending(id: string | null) {
   try {

@@ -148,12 +148,12 @@ describe('getNodeTask', () => {
   it('reads a running download’s pieces and files from its node, and its storage and folder', async () => {
     const d = deps()
     d.downloadsRepo.findOwnedById = vi.fn(async () =>
-      record({ storageId: 'drive', spec: { title: 'Oppenheimer', targetFolder: 'Airkino/电影' } as never }),
+      record({ storageId: 'drive', spec: { title: 'Oppenheimer', targetFolder: 'Airtrove/电影' } as never }),
     )
     const task = await getNodeTask(d, requestsOf(d), 'dl-run')
     expect(task).toMatchObject({
       storage: { id: 'drive', name: 'Google Drive' },
-      destination: 'Airkino/电影',
+      destination: 'Airtrove/电影',
       pieces: { count: 25, length: 4 },
       files: [{ path: 'Oppenheimer.mkv', sizeBytes: 100 }],
     })
@@ -162,10 +162,10 @@ describe('getNodeTask', () => {
   it('lists a completed download’s stored files in order', async () => {
     const d = deps()
     d.downloadsRepo.findOwnedById = vi.fn(async () =>
-      record({ id: 'dl-done', status: 'completed', resultTargetFolder: 'Airkino/电影/可怜的东西' }),
+      record({ id: 'dl-done', status: 'completed', resultTargetFolder: 'Airtrove/电影/可怜的东西' }),
     )
     const task = await getNodeTask(d, requestsOf(d), 'dl-done')
-    expect(task).toMatchObject({ storage: null, destination: 'Airkino/电影/可怜的东西', pieces: null })
+    expect(task).toMatchObject({ storage: null, destination: 'Airtrove/电影/可怜的东西', pieces: null })
     expect(task?.files.map((file) => file.path)).toEqual(['a.mkv', 'z.txt', 'b.srt'])
   })
 
@@ -242,7 +242,7 @@ describe('getNodeTask', () => {
     const stremio = deps({
       requestsRepo: { listByDownloads: vi.fn(async () => []) },
       mediaSourcesRepo: { findEnabled: async () => null },
-      metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
+      metadataCloud: { baseUrl: () => 'https://tmdb.app.test', providers: async () => ['tmdb'] },
       mediaProvider: { summary },
       itemCards: memoryItemCards([
         {

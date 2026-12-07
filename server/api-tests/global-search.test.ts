@@ -6,7 +6,7 @@ import { SEARCH_GROUPS, SEARCH_STREAM_TYPE, searchLineSchema } from '@shared/glo
 import { afterEach, expect, it, vi } from 'vitest'
 import { sessionCookie, sessionInsert } from './sessions'
 
-const AIRMETA = 'https://search.airkino.test'
+const AIRMETA = 'https://search.app.test'
 
 afterEach(() => {
   resetMetadataCloudListings()
@@ -34,12 +34,12 @@ async function search(scope: string, options: { signal?: AbortSignal; statements
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Member', ?, 'user', 0, ?, ?)`,
-    ).bind(id, `${id}@airkino.test`, now, now),
+    ).bind(id, `${id}@app.test`, now, now),
     sessionInsert(env.DB, id, token),
   ])
   const cookie = await sessionCookie(token)
   return app.fetch(
-    new Request(`https://airkino.test/api/search?q=dune&scope=${scope}&language=en-US`, {
+    new Request(`https://app.test/api/search?q=dune&scope=${scope}&language=en-US`, {
       headers: { cookie },
       signal: options.signal,
     }),

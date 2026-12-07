@@ -7,7 +7,7 @@ export const requireAuthMiddleware: MiddlewareHandler<IdentityEnv> = async (c, n
   const session = await c.get('deps').accounts.getSession(c.req.raw.headers)
   if (!session) return problem(c, 401, 'authentication-required', 'Authentication required')
   if (session.user.mustChangePassword) {
-    return problem(c, 403, 'password-change-required', 'Choose your own password before using Airkino')
+    return problem(c, 403, 'password-change-required', 'Choose your own password before using Airtrove')
   }
   c.set('principal', { userId: session.user.id, role: session.user.role })
   c.set('user', session.user)

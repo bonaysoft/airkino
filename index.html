@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Airkino</title>
+    <title>Airtrove</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -12,7 +12,7 @@
       ;(() => {
         let theme = 'dark'
         try {
-          const stored = localStorage.getItem('airkino.theme')
+          const stored = localStorage.getItem('theme')
           if (stored === 'light' || stored === 'dark') theme = stored
           else if (matchMedia('(prefers-color-scheme: light)').matches) theme = 'light'
         } catch {}

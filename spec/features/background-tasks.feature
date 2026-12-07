@@ -1,5 +1,5 @@
 Feature: Background tasks
-  Airkino keeps its library, metadata and subscriptions up to date on a schedule.
+  Airtrove keeps its library, metadata and subscriptions up to date on a schedule.
   Administrators follow these tasks on Admin › Background tasks and run them by hand.
 
   @background-tasks/run-by-hand @e2e

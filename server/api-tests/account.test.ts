@@ -7,7 +7,7 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   const headers = new Headers(init?.headers)
   if (init?.body && !headers.has('content-type')) headers.set('content-type', 'application/json')
   if (init?.cookie) headers.set('cookie', init.cookie)
-  return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), env)
+  return app.fetch(new Request(`https://app.test${path}`, { ...init, headers }), env)
 }
 
 async function memberOnTwoDevices(): Promise<[string, string]> {
@@ -18,7 +18,7 @@ async function memberOnTwoDevices(): Promise<[string, string]> {
     env.DB.prepare(
       `INSERT INTO users (id, name, email, role, disabled, created_at, updated_at)
        VALUES (?, 'Member', ?, 'user', 0, ?, ?)`,
-    ).bind(id, `${id}@airkino.test`, now, now),
+    ).bind(id, `${id}@app.test`, now, now),
     sessionInsert(env.DB, id, laptop),
     sessionInsert(env.DB, id, phone),
   ])
@@ -59,7 +59,7 @@ describe('Settings › Account › Interface language', () => {
     await request('/auth/update-user', {
       method: 'POST',
       cookie: laptop,
-      headers: { origin: 'https://airkino.test' },
+      headers: { origin: 'https://app.test' },
       body: JSON.stringify({ interfaceLanguage: 'en-US' }),
     })
     expect(await sessionLanguage(phone)).toBe('zh-CN')

@@ -311,7 +311,7 @@ function fixture() {
   app.route('/api/catalog', catalog)
   registerChartRoutes(app)
   const request = (path: string) =>
-    app.fetch(new Request(`https://airkino.test${path}`), { PUBLIC_APP_ORIGIN: 'https://airkino.test' } as Env)
+    app.fetch(new Request(`https://app.test${path}`), { PUBLIC_APP_ORIGIN: 'https://app.test' } as Env)
   return { deps, request }
 }
 
@@ -342,7 +342,7 @@ describe('catalog resources and parent relationships', () => {
       expect.objectContaining({ kind: 'movie', year: 2020, sortBy: 'vote_average.desc' }),
     ])
     expect(await response.json()).toMatchObject({
-      items: [{ mediaKey: 'tmdb:movie:550', links: { self: 'https://airkino.test/api/catalog/movies/550' } }],
+      items: [{ mediaKey: 'tmdb:movie:550', links: { self: 'https://app.test/api/catalog/movies/550' } }],
       pagination: { totalItems: 1 },
     })
     expect((await request('/api/catalog/movies?q=Film&year=2020')).status).toBe(422)
@@ -359,7 +359,7 @@ describe('catalog resources and parent relationships', () => {
       { query: 'Film', page: 3, kind: undefined },
     ])
     expect(await response.json()).toMatchObject({
-      items: [{ links: { self: 'https://airkino.test/api/catalog/movies/550' } }],
+      items: [{ links: { self: 'https://app.test/api/catalog/movies/550' } }],
       pagination: { page: 1, pageSize: 20 },
     })
   })
@@ -368,12 +368,12 @@ describe('catalog resources and parent relationships', () => {
     const { request } = fixture()
     const seasons = await request('/api/catalog/series/55/seasons')
     expect(await seasons.json()).toMatchObject({
-      items: [{ seasonNumber: 0, links: { self: 'https://airkino.test/api/catalog/series/55/seasons/0' } }],
+      items: [{ seasonNumber: 0, links: { self: 'https://app.test/api/catalog/series/55/seasons/0' } }],
     })
     const episode = await request('/api/catalog/series/55/seasons/0/episodes/1')
     expect(await episode.json()).toMatchObject({
       title: 'Special episode',
-      links: { season: 'https://airkino.test/api/catalog/series/55/seasons/0' },
+      links: { season: 'https://app.test/api/catalog/series/55/seasons/0' },
     })
     expect((await request('/api/catalog/series/55/seasons/0/episodes/2')).status).toBe(404)
   })
@@ -384,7 +384,7 @@ describe('catalog resources and parent relationships', () => {
     expect(profile).toMatchObject({
       id: 7,
       name: 'Person',
-      links: { credits: 'https://airkino.test/api/catalog/people/7/credits' },
+      links: { credits: 'https://app.test/api/catalog/people/7/credits' },
     })
     expect(profile).not.toHaveProperty('credits')
 
@@ -434,7 +434,7 @@ describe('catalog resources and parent relationships', () => {
           knownForDepartment: 'Directing',
           portraitUrl: null,
           knownFor: ['Film'],
-          links: { self: 'https://airkino.test/api/catalog/people/7' },
+          links: { self: 'https://app.test/api/catalog/people/7' },
         },
       ],
       pagination: { page: 1, pageSize: 1, totalItems: 1, totalPages: 1 },
@@ -462,8 +462,8 @@ describe('catalog resources and parent relationships', () => {
       items: [
         {
           links: {
-            self: `https://airkino.test/api/catalog/book-editions/${encodeURIComponent(bookEditionKey)}`,
-            book: `https://airkino.test/api/catalog/books/${encodeURIComponent(bookKey)}`,
+            self: `https://app.test/api/catalog/book-editions/${encodeURIComponent(bookEditionKey)}`,
+            book: `https://app.test/api/catalog/books/${encodeURIComponent(bookKey)}`,
           },
         },
       ],
@@ -507,8 +507,8 @@ describe('catalog resources and parent relationships', () => {
       aliases: [],
       preferredEdition: null,
       links: {
-        self: `https://airkino.test/api/catalog/albums/${encodeURIComponent(albumKey)}`,
-        preferredEdition: `https://airkino.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}`,
+        self: `https://app.test/api/catalog/albums/${encodeURIComponent(albumKey)}`,
+        preferredEdition: `https://app.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}`,
       },
     })
     expect(deps.musicProvider.details).not.toHaveBeenCalled()
@@ -521,7 +521,7 @@ describe('catalog resources and parent relationships', () => {
     expect(resource).toMatchObject({
       mediaKey: recordingKey,
       albumEditions: [
-        { links: { self: `https://airkino.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}` } },
+        { links: { self: `https://app.test/api/catalog/album-editions/${encodeURIComponent(editionKey)}` } },
       ],
     })
   })
@@ -532,7 +532,7 @@ describe('catalog resources and parent relationships', () => {
     expect(resource.album).toMatchObject({
       mediaKey: albumKey,
       title: 'Album',
-      links: { self: `https://airkino.test/api/catalog/albums/${encodeURIComponent(albumKey)}` },
+      links: { self: `https://app.test/api/catalog/albums/${encodeURIComponent(albumKey)}` },
     })
   })
 
@@ -546,7 +546,7 @@ describe('catalog resources and parent relationships', () => {
       id: '3135556',
       musicbrainz: { recording: recordingKey.split(':')[2] },
       sourceUrl: 'https://www.deezer.com/track/3135556',
-      links: { self: 'https://airkino.test/api/catalog/music-source-items/deezer/track/3135556' },
+      links: { self: 'https://app.test/api/catalog/music-source-items/deezer/track/3135556' },
     })
     expect(deps.musicIds.match).toHaveBeenCalledWith([{ source: 'deezer', type: 'track', id: '3135556' }])
 

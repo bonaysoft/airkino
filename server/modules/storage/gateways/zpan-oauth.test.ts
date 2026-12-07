@@ -30,14 +30,12 @@ function zpan(token: (form: URLSearchParams, request: Request) => Response) {
 describe('ZPan OAuth client', () => {
   it('registers as a standard confidential client, without JWKS, DPoP, or token exchange', async () => {
     const { oauth, requests } = zpan(() => new Response(null, { status: 500 }))
-    await expect(oauth.register(`${ORIGIN}/`, 'https://airkino.test/api/storages/zpan/callback')).resolves.toEqual(
-      CLIENT,
-    )
+    await expect(oauth.register(`${ORIGIN}/`, 'https://app.test/api/storages/zpan/callback')).resolves.toEqual(CLIENT)
     const registration = requests.find((request) => request.url.endsWith('/oauth2/register'))
     expect(await registration?.json()).toEqual({
-      client_name: 'Airkino',
+      client_name: 'Airtrove',
       application_type: 'web',
-      redirect_uris: ['https://airkino.test/api/storages/zpan/callback'],
+      redirect_uris: ['https://app.test/api/storages/zpan/callback'],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
       token_endpoint_auth_method: 'client_secret_basic',
@@ -50,7 +48,7 @@ describe('ZPan OAuth client', () => {
     const url = new URL(
       await oauth.authorizationUrl(ORIGIN, {
         client: CLIENT,
-        redirectUri: 'https://airkino.test/cb',
+        redirectUri: 'https://app.test/cb',
         state: 'state-1',
         codeChallenge: 'challenge-1',
       }),
@@ -59,7 +57,7 @@ describe('ZPan OAuth client', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({
       response_type: 'code',
       client_id: 'client 1',
-      redirect_uri: 'https://airkino.test/cb',
+      redirect_uri: 'https://app.test/cb',
       scope: ZPAN_OAUTH_SCOPE,
       state: 'state-1',
       code_challenge: 'challenge-1',
@@ -75,7 +73,7 @@ describe('ZPan OAuth client', () => {
         expect(Object.fromEntries(form)).toEqual({
           grant_type: 'authorization_code',
           code: 'code-1',
-          redirect_uri: 'https://airkino.test/cb',
+          redirect_uri: 'https://app.test/cb',
           code_verifier: 'verifier-1',
         })
         return Response.json({ access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 900 })
@@ -87,7 +85,7 @@ describe('ZPan OAuth client', () => {
       oauth.redeemCode(ORIGIN, {
         client: CLIENT,
         code: 'code-1',
-        redirectUri: 'https://airkino.test/cb',
+        redirectUri: 'https://app.test/cb',
         codeVerifier: 'verifier-1',
       }),
     ).resolves.toEqual({ accessToken: 'access-1', refreshToken: 'refresh-1', expiresAt: 1_900_000 })
@@ -113,20 +111,20 @@ describe('ZPan OAuth client', () => {
   it('refuses a ZPan that publishes no OAuth metadata, and tries discovery again next time', async () => {
     const fetchMock = vi.fn(async () => new Response('not found', { status: 404 }))
     const oauth = createZpanOAuth(fetchMock as typeof fetch)
-    await expect(oauth.register(ORIGIN, 'https://airkino.test/cb')).rejects.toThrow('does not publish ZPan OAuth')
-    await expect(oauth.register(ORIGIN, 'https://airkino.test/cb')).rejects.toThrow(ZpanOAuthError)
+    await expect(oauth.register(ORIGIN, 'https://app.test/cb')).rejects.toThrow('does not publish ZPan OAuth')
+    await expect(oauth.register(ORIGIN, 'https://app.test/cb')).rejects.toThrow(ZpanOAuthError)
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('explains a ZPan it cannot reach, cannot trust, or that answers without what Airkino needs', async () => {
+  it('explains a ZPan it cannot reach, cannot trust, or that answers without what Airtrove needs', async () => {
     const unreachable = createZpanOAuth((async () => {
       throw new TypeError('fetch failed')
     }) as typeof fetch)
-    await expect(unreachable.register(ORIGIN, 'https://airkino.test/cb')).rejects.toThrow('could not be reached')
+    await expect(unreachable.register(ORIGIN, 'https://app.test/cb')).rejects.toThrow('could not be reached')
 
     const impostor = createZpanOAuth((async () =>
       Response.json({ ...METADATA, issuer: 'https://elsewhere.test/api/auth' })) as typeof fetch)
-    await expect(impostor.register(ORIGIN, 'https://airkino.test/cb')).rejects.toThrow('cannot use')
+    await expect(impostor.register(ORIGIN, 'https://app.test/cb')).rejects.toThrow('cannot use')
 
     const answers = (register: Response, token: Response) =>
       createZpanOAuth((async (input: RequestInfo | URL) => {
@@ -141,12 +139,12 @@ describe('ZPan OAuth client', () => {
           { status: 400 },
         ),
         new Response(),
-      ).register(ORIGIN, 'http://airkino.lan/cb'),
-    ).rejects.toThrow('ZPan refused to register Airkino (HTTP 400): redirect_uri must use HTTPS')
+      ).register(ORIGIN, 'http://app.lan/cb'),
+    ).rejects.toThrow('ZPan refused to register Airtrove (HTTP 400): redirect_uri must use HTTPS')
     await expect(
       answers(Response.json({ client_id: 'public-client' }, { status: 201 }), new Response()).register(
         ORIGIN,
-        'https://airkino.test/cb',
+        'https://app.test/cb',
       ),
     ).rejects.toThrow('without a client ID and a client secret')
     await expect(

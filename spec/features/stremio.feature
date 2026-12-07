@@ -1,10 +1,10 @@
 Feature: Stremio addon
-  Airkino serves a Stremio addon for each member, so films and series play from Stremio:
+  Airtrove serves a Stremio addon for each member, so films and series play from Stremio:
   from the drive when it holds them, or while they download when it does not.
 
   @stremio/install @api
   Scenario: A member installs their addon in Stremio
-    Given an Airkino member
+    Given an Airtrove member
     When they open their Stremio install link from Settings › Players
     Then Stremio installs the addon and gets streams for films and series
 

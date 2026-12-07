@@ -121,7 +121,7 @@ describe('ZPan listing and links', () => {
     endpoint: 'https://zpan.example.test',
     bucket: 'default',
     region: 'auto',
-    prefix: '/airkino/',
+    prefix: '/media/',
     credentials: { clientId: 'client-1', clientSecret: 'client-secret-1', refreshToken: 'refresh-1' },
     options: { forcePathStyle: true },
     session: { accessToken: async () => 'zpan-access-token', invalidate: () => undefined },
@@ -143,7 +143,7 @@ describe('ZPan listing and links', () => {
     if (name) {
       return Response.json({
         items:
-          name === 'A.mkv' && (parent === 'airkino' || parent === 'airkino/Movies')
+          name === 'A.mkv' && (parent === 'media' || parent === 'media/Movies')
             ? [entry('obj-a', 'A.mkv', 0, 5)]
             : name === 'NoLink.mkv'
               ? [entry('obj-nolink', 'NoLink.mkv', 0, 1)]
@@ -178,12 +178,12 @@ describe('ZPan listing and links', () => {
   it('locates an upload at its object key and links it by path', async () => {
     const { fetchMock, calls } = fakeFetch(objects)
     const gateway = createZpanStorageGateway(fetchMock)
-    expect(await gateway.locateUpload(config, 'airkino/Movies/A.mkv')).toBe('airkino/Movies/A.mkv')
-    expect(calls[0].url.searchParams.get('parent')).toBe('airkino/Movies')
+    expect(await gateway.locateUpload(config, 'media/Movies/A.mkv')).toBe('media/Movies/A.mkv')
+    expect(calls[0].url.searchParams.get('parent')).toBe('media/Movies')
     expect(calls[0].url.searchParams.get('name')).toBe('A.mkv')
-    expect(await gateway.locateUpload(config, 'airkino/Movies/missing.mkv')).toBeNull()
+    expect(await gateway.locateUpload(config, 'media/Movies/missing.mkv')).toBeNull()
 
-    expect(await gateway.createDownloadLink?.(config, { objectKey: 'airkino/A.mkv', expiresInSeconds: 60 })).toBe(
+    expect(await gateway.createDownloadLink?.(config, { objectKey: 'media/A.mkv', expiresInSeconds: 60 })).toBe(
       'https://cdn.zpan.test/a',
     )
     await expect(

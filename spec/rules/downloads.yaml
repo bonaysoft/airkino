@@ -1,60 +1,60 @@
-- id: airkino/one-downloader-binary
+- id: app/one-downloader-binary
   level: error
   source: adr:0004
-  message: Every downloader is an Airkino node; no external downloader kind returns.
+  message: Every downloader is an Airtrove node; no external downloader kind returns.
   scope: {include: ["server/**/*.ts", "shared/**/*.ts", "src/**/*.ts", "src/**/*.tsx", "downloader/**/*.go"], exclude: [$tests]}
   check: {engine: grep, pattern: "qbittorrent|\\btransmission\\b|aria2", flags: i}
 
-- id: airkino/node-engine-is-anacrolix
+- id: app/node-engine-is-anacrolix
   level: error
   source: adr:0004
   message: The node fetches BitTorrent with anacrolix/torrent v1, which can raise piece priority for the byte range a stream waits for.
   scope: {include: ["downloader/go.mod"]}
   check: {engine: grep, pattern: "(?m)^\\s*github\\.com/anacrolix/torrent v1\\.", require: true}
 
-- id: airkino/stream-buffer-in-r2
+- id: app/stream-buffer-in-r2
   level: error
   source: adr:0004
   message: The Worker binds one R2 bucket, STREAM_BUFFER, that answers stream Range requests while a file downloads.
   scope: {include: ["wrangler.toml"]}
   check: {engine: grep, pattern: "binding = \"STREAM_BUFFER\"", require: true}
 
-- id: airkino/node-dials-out
+- id: app/node-dials-out
   level: error
   source: adr:0007
   message: A download node opens no inbound port; it dials out.
   scope: {include: ["downloader/**/*.go"], exclude: [$tests]}
   check: {engine: grep, pattern: "net\\.Listen\\(|ListenAndServe|http\\.Serve\\("}
 
-- id: airkino/archived-playback-goes-direct
+- id: app/archived-playback-goes-direct
   level: error
   source: adr:0004
   message: Opening a stored file answers a redirect to the storage's own link, or a request the Worker proxies for a storage without one.
   scope: {include: ["server/modules/storage/ports.ts"]}
   check: {engine: grep, pattern: "export type StoredFileAccess = \\{ kind: 'redirect'; location: string \\} \\| \\{ kind: 'proxy'; request: StoredFileRequest \\}", require: true}
 
-- id: airkino/node-applies-no-layout
+- id: app/node-applies-no-layout
   level: error
   source: adr:0005
-  message: The node picks and names no files by their extension; Airkino lays out the archive.
+  message: The node picks and names no files by their extension; Airtrove lays out the archive.
   scope: {include: ["downloader/internal/runner/**/*.go", "downloader/internal/uploader/**/*.go"], exclude: [$tests]}
   check: {engine: grep, pattern: "\\b(filepath|path)\\.Ext\\(|strings\\.HasSuffix\\("}
 
-- id: airkino/nodes-prove-their-own-key
+- id: app/nodes-prove-their-own-key
   level: error
   source: adr:0007
   message: A node joins and connects only by proving its own key; no bearer agent token is issued, stored or accepted.
   scope: {include: ["server/modules/acquisition/http/downloaders.ts", "server/modules/acquisition/usecases/downloaders.ts", "server/modules/acquisition/repos/downloaders.ts", "downloader/internal/node/**/*.go", "downloader/cmd/**/*.go"], exclude: [$tests]}
   check: {engine: grep, pattern: "Bearer|agentToken|tokenHash|AGENT_TOKEN"}
 
-- id: airkino/storage-credentials-stay-on-instance
+- id: app/storage-credentials-stay-on-instance
   level: error
   source: adr:0007
   message: The node knows no storage credential; it uploads through presigned URLs under a task-scoped token.
   scope: {include: ["downloader/**/*.go"], exclude: [$tests]}
   check: {engine: grep, pattern: "(?i)secretAccessKey|accessKeyId|refreshToken|clientSecret"}
 
-- id: airkino/routing-is-the-instances
+- id: app/routing-is-the-instances
   level: error
   source: adr:0014
   message: A downloader row keeps no count of hosted capacity; the cloud decides when a hosted task starts.
@@ -68,7 +68,7 @@
     constraints:
       NAME: {regex: "^'(downloaders|downloader_nodes)'$"}
 
-- id: airkino/downloads-stay-on-their-claiming-node
+- id: app/downloads-stay-on-their-claiming-node
   level: error
   source: adr:0014
   message: A download records the node that claimed it, so its stream reads, pause and cancel go to that node.
