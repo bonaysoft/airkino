@@ -49,9 +49,10 @@ import {
   resolveSourceTarget,
 } from './modules/metadata'
 import { createMetadata, createMetadataTransport } from './modules/metadata/wiring'
-import type { NotificationDeliveryMessage } from './modules/notifications'
+import { type NotificationDeliveryMessage, notify } from './modules/notifications'
 import { createNotifications } from './modules/notifications/wiring'
 import {
+  backgroundTaskFailed,
   createEvents,
   type EventSubscribers,
   type Events,
@@ -114,6 +115,13 @@ export type AppDeps = ViewsDeps & PlatformRouteDeps & { events: Events }
 export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string): EventSubscribers {
   return [
     on(licenseSynced, 'acquisition.follow-license', (synced) => followLicense(deps, synced)),
+    on(backgroundTaskFailed, 'notifications.tell-background-task-failed', (failed) =>
+      notify(deps, {
+        event: 'background-task-failed',
+        onceKey: `background-task-failed:${failed.runId}`,
+        payload: { task: failed.taskId, steps: [...failed.steps] },
+      }),
+    ),
     on(
       downloadArchived,
       'library.file-downloaded-file',

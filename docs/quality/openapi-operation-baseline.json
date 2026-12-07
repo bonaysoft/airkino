@@ -18583,15 +18583,20 @@
               "type": "string",
               "enum": [
                 "request-pending",
+                "request-approved",
                 "request-completed",
                 "request-rejected",
                 "new-episode",
                 "new-book",
                 "new-works",
+                "list-sync-finished",
+                "connector-expired",
                 "fulfilment-failed",
                 "download-failed",
                 "health",
-                "scan-unidentified"
+                "storage-scan-finished",
+                "metadata-refresh-finished",
+                "background-task-failed"
               ]
             }
           },
@@ -38379,15 +38384,20 @@
                   "type": "string",
                   "enum": [
                     "request-pending",
+                    "request-approved",
                     "request-completed",
                     "request-rejected",
                     "new-episode",
                     "new-book",
                     "new-works",
+                    "list-sync-finished",
+                    "connector-expired",
                     "fulfilment-failed",
                     "download-failed",
                     "health",
-                    "scan-unidentified"
+                    "storage-scan-finished",
+                    "metadata-refresh-finished",
+                    "background-task-failed"
                   ]
                 },
                 "targets": {
@@ -38437,11 +38447,14 @@
             "items": {
               "type": "string",
               "enum": [
+                "request-approved",
                 "request-completed",
                 "request-rejected",
                 "new-episode",
                 "new-book",
                 "new-works",
+                "list-sync-finished",
+                "connector-expired",
                 "download-failed"
               ]
             }
@@ -38485,11 +38498,14 @@
             "items": {
               "type": "string",
               "enum": [
+                "request-approved",
                 "request-completed",
                 "request-rejected",
                 "new-episode",
                 "new-book",
                 "new-works",
+                "list-sync-finished",
+                "connector-expired",
                 "download-failed"
               ]
             }
@@ -38548,15 +38564,20 @@
             "type": "string",
             "enum": [
               "request-pending",
+              "request-approved",
               "request-completed",
               "request-rejected",
               "new-episode",
               "new-book",
               "new-works",
+              "list-sync-finished",
+              "connector-expired",
               "fulfilment-failed",
               "download-failed",
               "health",
-              "scan-unidentified"
+              "storage-scan-finished",
+              "metadata-refresh-finished",
+              "background-task-failed"
             ]
           },
           "title": {

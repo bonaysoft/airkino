@@ -2,6 +2,7 @@ import type { Env } from '@server/env'
 import { MetadataBusyError, ResourceConflictError, StaleWriteError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { metadataCooldownGate, whileMetadataIdle } from '@server/modules/metadata'
+import { inboxDeps } from '@server/modules/notifications/testing'
 import { createMemorySiteSettings, enqueueJob, type JobHandlers, recoverJobs, runJob } from '@server/modules/platform'
 import { encryptConnectorCredentials } from '@server/modules/platform/domain/connector-credentials'
 import { createMemoryJobQueue, createMemoryJobsRepo, createMemoryLeases } from '@server/modules/platform/testing'
@@ -321,6 +322,20 @@ describe('syncConnector', () => {
 
     await expect(syncConnector(f.deps, env, 'user-1', trakt.id)).rejects.toBeInstanceOf(ConnectorSyncQueueError)
     expect(await f.connectors.get('user-1', trakt.id)).toMatchObject({ status: 'reauth_required' })
+  })
+
+  it('tells the member once that Trakt needs signing in again [spec: notifications/connector-expired]', async () => {
+    const trakt = connectorRecord({ id: 'connector-3', userId: 'user-1', kind: 'trakt', displayName: 'fan' })
+    const inbox = inboxDeps()
+    const f = fixture([trakt], inbox)
+    vi.mocked(checkSubscription).mockRejectedValue(new Error('Trakt session expired.'))
+
+    await expect(syncConnector(f.deps, env, 'user-1', trakt.id)).rejects.toBeInstanceOf(ConnectorSyncQueueError)
+    await expect(syncConnector(f.deps, env, 'user-1', trakt.id)).rejects.toBeInstanceOf(ConnectorSyncQueueError)
+
+    expect(inbox.inboxRepo.rows).toEqual([
+      expect.objectContaining({ userId: 'user-1', event: 'connector-expired', payload: { title: 'Trakt · fan' } }),
+    ])
   })
 
   it('lets AirMeta saying it is busy through, without marking the connector failed', async () => {
@@ -821,6 +836,23 @@ describe('enqueueConnectorSync', () => {
 })
 
 describe('connector sync job lifecycle', () => {
+  it('tells the member how the sync they asked for went [spec: notifications/sync-finished]', async () => {
+    const inbox = inboxDeps()
+    const f = fixture([DOUBAN], { ...memoryJobs(), ...inbox })
+    const job = await enqueueConnectorSync(f.deps, 'user-1', 'connector-1', 'request-1')
+    await runSync(f.deps, job.id)
+
+    vi.mocked(checkSubscription).mockResolvedValue(null)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const failed = await enqueueConnectorSync(f.deps, 'user-1', 'connector-1', 'request-2')
+    await runSync(f.deps, failed.id)
+
+    expect(inbox.inboxRepo.rows.map((row) => [row.userId, row.event, row.payload])).toEqual([
+      ['user-1', 'list-sync-finished', { title: 'Douban · profile-1', sync: { added: 2, requested: 0 } }],
+      ['user-1', 'list-sync-finished', { title: 'Douban · profile-1', reason: 'Connector synchronization failed.' }],
+    ])
+  })
+
   it('persists completion and makes the owned job readable', async () => {
     const f = fixture([DOUBAN], memoryJobs())
     const job = await enqueueConnectorSync(f.deps, 'user-1', 'connector-1', 'request-1')

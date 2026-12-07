@@ -45,7 +45,7 @@ function useNotificationsApi() {
       { event: 'fulfilment-failed', targets: ['ch-tg'] },
       { event: 'download-failed', targets: ['ch-tg'] },
       { event: 'health', targets: ['ch-tg', 'ch-hook'] },
-      { event: 'scan-unidentified', targets: ['ch-hook'] },
+      { event: 'storage-scan-finished', targets: ['ch-hook'] },
     ],
   }
   const calls: unknown[] = []

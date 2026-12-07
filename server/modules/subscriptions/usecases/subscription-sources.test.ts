@@ -8,6 +8,7 @@ import {
 import { type LibraryKind, type MemoryLibraryCatalog, movieKey, seriesKey } from '@server/modules/library'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import type { TmdbTitleRef } from '@server/modules/metadata'
+import { memoryInbox } from '@server/modules/notifications/testing'
 import type { Job } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { createMemoryJobsRepo } from '@server/modules/platform/testing'
@@ -163,6 +164,7 @@ function setup(
     subscriptions,
     connectors,
     queued,
+    jobsRepo,
     match,
     fetch,
     douban,
@@ -741,6 +743,39 @@ describe('list links', () => {
     }
     await expect(syncDueImportLists(deps, NOW)).resolves.toBe(1)
     expect(queued.map((item) => item.subscriptionId)).toEqual(['never'])
+  })
+
+  it('tells the member how a sync they asked for went, and keeps quiet about scheduled ones [spec: notifications/sync-finished]', async () => {
+    const f = setup({ title: 'Top', entries: [{ type: 'tmdb', kind: 'movie', tmdbId: 1 }] })
+    const inbox = memoryInbox()
+    Object.assign(f.deps, { inboxRepo: inbox })
+    const list = await addImportList(f.deps, 'user-1', {
+      url: 'https://mdblist.com/lists/a/b',
+      frequency: 'daily',
+      policy: 'request',
+    })
+    // The check adding the list queued has run.
+    for (const job of f.jobsRepo.rows.values()) job.status = 'succeeded'
+    await requestImportListSync(f.deps, 'user-1', list.id)
+    expect(f.queued.at(-1)).toEqual({ userId: 'user-1', subscriptionId: list.id, manual: true })
+
+    const asked = {
+      id: 'job-1',
+      payload: { userId: 'user-1', subscriptionId: list.id, manual: true },
+    } as unknown as Job
+    await runImportListSyncJob(f.deps, env, asked)
+    const scheduled = { id: 'job-2', payload: { userId: 'user-1', subscriptionId: list.id } } as unknown as Job
+    await runImportListSyncJob(f.deps, env, scheduled)
+    expect(inbox.rows).toHaveLength(1)
+
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    f.fetch.mockRejectedValueOnce(new Error('MDBList is down'))
+    await runImportListSyncJob(f.deps, env, { ...asked, id: 'job-3' } as Job)
+
+    expect(inbox.rows.map((row) => [row.userId, row.event, row.payload])).toEqual([
+      ['user-1', 'list-sync-finished', { title: 'Top', sync: { added: 1, requested: 1 } }],
+      ['user-1', 'list-sync-finished', { title: 'Top', reason: 'MDBList is down' }],
+    ])
   })
 
   it('syncs a list in its job, recording a failure on the list and waiting out AirMeta', async () => {

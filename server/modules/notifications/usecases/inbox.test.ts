@@ -1,43 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { InboxMessageRecord, InboxRepo } from '../ports'
+import { describe, expect, it } from 'vitest'
+import { memoryInbox } from '../testing'
 import { type InboxDeps, listInbox, purgeInbox, tellInbox } from './inbox'
-
-function memoryInbox(): InboxRepo & { rows: InboxMessageRecord[] } {
-  const rows: InboxMessageRecord[] = []
-  return {
-    rows,
-    async add(record) {
-      if (rows.some((row) => row.id === record.id)) return false
-      rows.push({ ...record })
-      return true
-    },
-    async findUnreadGroup(userId, groupKey, since) {
-      return (
-        rows.find(
-          (row) => row.userId === userId && row.groupKey === groupKey && row.readAt === null && row.createdAt >= since,
-        ) ?? null
-      )
-    },
-    async updatePayload(id, payload) {
-      const row = rows.find((item) => item.id === id)
-      if (row) row.payload = payload
-    },
-    async list(userId, before, limit) {
-      return rows
-        .filter((row) => row.userId === userId && (!before || row.id < before))
-        .sort((a, b) => (a.id < b.id ? 1 : -1))
-        .slice(0, limit)
-    },
-    async countUnread(userId) {
-      return rows.filter((row) => row.userId === userId && row.readAt === null).length
-    },
-    async markRead() {
-      return true
-    },
-    async markAllRead() {},
-    purge: vi.fn(async () => {}),
-  }
-}
 
 const members = [
   { id: 'admin-1', role: 'admin' as const },

@@ -119,3 +119,41 @@ Feature: Notifications
     Given a member with messages older than 90 days, and more than 500 newer ones
     When the maintenance run purges the inbox
     Then the old ones and those beyond the newest 500 are gone, and the rest stay
+
+  @notifications/request-approved @api
+  Scenario: A member is told their request was approved
+    Given a member with a pending request
+    When an administrator approves it
+    Then the member's inbox gets "Request approved" for that title, opening My requests
+
+  @notifications/sync-finished @usecase
+  Scenario: A member is told how a sync they asked for went
+    Given a member with an import list and a connected account
+    When a sync they started finishes: "Sync now", or the first sync after connecting or choosing playlists
+    Then their inbox gets one message with how many works it added and requested, or why it failed
+    And a scheduled sync tells them nothing
+
+  @notifications/connector-expired @usecase
+  Scenario: A member is told once that a connected account needs signing in again
+    Given a member with a Trakt account whose sign-in expired
+    When its syncs keep failing for that reason
+    Then the member is told once to connect it again, and not at each later sync
+
+  @notifications/scan-finished @usecase
+  Scenario: The administrators are told what a storage scan found
+    Given a scan of a storage
+    When it finishes
+    Then each administrator's inbox gets one message with how many files it added, updated, left unidentified and failed to read
+
+  @notifications/metadata-refresh-finished @usecase
+  Scenario: The administrators are told when the metadata refresh they asked for is done
+    Given an administrator who asked for every work's metadata to be read again
+    When the refresh has read every work
+    Then each administrator's inbox gets one message that every work was read again
+
+  @notifications/background-task-failed @usecase
+  Scenario: The administrators are told when a background task they ran by hand fails
+    Given a background task an administrator runs by hand from Admin › Background tasks
+    When one of its steps fails
+    Then each administrator's inbox gets a message naming the task and the steps that failed
+    And a scheduled run that fails tells nobody, because Admin › Background tasks and the health alert already show it

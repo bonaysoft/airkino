@@ -24,7 +24,7 @@ import {
   updateNotificationChannel,
 } from '@server/modules/notifications/usecases/notifications'
 import { proSiteSettings } from '@server/test-support/site-settings'
-import type { MemberNotificationEvent } from '@shared/types/notifications'
+import { MEMBER_NOTIFICATION_EVENTS, type MemberNotificationEvent } from '@shared/types/notifications'
 import { describe, expect, it, vi } from 'vitest'
 import type { RequestRecord } from '../ports'
 import type { Deps } from './deps'
@@ -34,7 +34,6 @@ import {
   notifyRequest,
   notifyRequestCompleted,
   notifyRequestEpisode,
-  notifyScanUnidentified,
 } from './notifications'
 
 /** The run of failed checks a node's, storage's or indexer's row keeps. */
@@ -312,15 +311,20 @@ describe('Admin › Notifications', () => {
     const targets = Object.fromEntries(routes.routes.map((route) => [route.event, route.targets]))
     expect(targets).toEqual({
       'request-pending': [channel.id],
+      'request-approved': ['requester'],
       'request-completed': ['requester'],
       'request-rejected': ['requester'],
       'new-episode': ['requester'],
       'new-book': ['requester'],
       'new-works': ['requester'],
+      'list-sync-finished': [],
+      'connector-expired': ['requester'],
       'fulfilment-failed': [channel.id],
       'download-failed': [channel.id],
       health: [channel.id],
-      'scan-unidentified': [channel.id],
+      'storage-scan-finished': [channel.id],
+      'metadata-refresh-finished': [],
+      'background-task-failed': [],
     })
 
     const renamed = await updateNotificationChannel(deps, channel.id, { label: '管理群', config: { chatId: '-200' } })
@@ -421,7 +425,7 @@ describe('Settings › Notifications', () => {
     const { deps, sent } = setup()
     expect(await getMemberNotifications(deps, 'alice')).toEqual({
       channel: null,
-      events: ['request-completed', 'request-rejected', 'new-episode', 'new-book', 'new-works', 'download-failed'],
+      events: [...MEMBER_NOTIFICATION_EVENTS],
     })
     await expect(testMemberNotifications(deps, 'alice')).rejects.toBeInstanceOf(ResourceNotFoundError)
 
@@ -583,9 +587,7 @@ describe('sending notifications', () => {
       config: { url: 'https://discord.test/x' },
       language: 'en',
     })
-    await notifyScanUnidentified(deps, 0, '/films')
-    expect(repo.deliveries.size).toBe(0)
-    await notifyScanUnidentified(deps, 2, '/films')
+    await notify(deps, { event: 'health', payload: { subject: { kind: 'node', name: 'NAS' } } })
     const [delivery] = [...repo.deliveries.values()]
     const id = delivery?.id as string
     const start = delivery?.deliverAfter as number

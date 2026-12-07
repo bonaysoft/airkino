@@ -75,6 +75,26 @@ describe('The inbox', () => {
     }
   })
 
+  it('tells a member their request was approved [spec: notifications/request-approved]', async () => {
+    const admin = await signIn('Admin', 'admin')
+    const alice = await signIn('Alice', 'user')
+    const requestId = crypto.randomUUID()
+    const itemId = await requestedItemId('tmdb:movie:45746', 'Big Buck Bunny')
+    await insertRequest({ id: requestId, userId: alice.userId, itemId, status: 'pending', at: 1 }).run()
+
+    expect((await api(`/api/requests/${requestId}/approval`, admin, { method: 'PUT' })).status).toBe(200)
+
+    expect((await inbox(alice)).items).toEqual([
+      expect.objectContaining({
+        event: 'request-approved',
+        title: 'Request approved',
+        text: 'Your request for Big Buck Bunny was approved; Airkino is getting it now.',
+        link: '/requests',
+      }),
+    ])
+    expect((await inbox(admin)).items).toEqual([])
+  })
+
   it('lets a member read and mark only their own messages', async () => {
     const alice = await signIn('Alice', 'user')
     const bob = await signIn('Bob', 'user')

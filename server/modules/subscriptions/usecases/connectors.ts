@@ -16,6 +16,7 @@ import {
 import { hashSecret } from '@server/modules/identity'
 import type { SongInput } from '@server/modules/library'
 import { noteMetadataBusy } from '@server/modules/metadata'
+import { type NotificationPayload, notify } from '@server/modules/notifications'
 import {
   ConnectorCredentialsUnreadableError,
   dispatchJob,
@@ -216,9 +217,16 @@ export async function syncConnector(
     // Trakt signs in; Douban and music services read a public profile.
     if (
       connector.kind === 'trakt' &&
+      connector.status !== 'reauth_required' &&
       (error instanceof ConnectorCredentialsUnreadableError || /expired|session|login/i.test(providerMessage))
     ) {
       await deps.connectorsRepo.updateState(userId, connector.id, { status: 'reauth_required' })
+      // Told once: the next syncs find it already waiting to be connected again.
+      await notify(deps, {
+        event: 'connector-expired',
+        requesterId: userId,
+        payload: { title: connectorName(connector) },
+      })
     }
     throw new ConnectorSyncQueueError()
   }
@@ -281,10 +289,27 @@ export async function getConnectorSyncJob(
 /** Syncs a connected account for its job. AirMeta saying it is busy is thrown, for the caller to wait it out. */
 export async function runConnectorSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
   const { userId, connectorId } = (job as ConnectorSyncJob).payload
+  const connector = await deps.connectorsRepo.get(userId, connectorId)
+  const tell = (payload: NotificationPayload) =>
+    notify(deps, {
+      event: 'list-sync-finished',
+      requesterId: userId,
+      onceKey: `list-sync-finished:${job.id}`,
+      payload: { title: connector ? connectorName(connector) : undefined, ...payload },
+    })
   try {
-    return { status: 'succeeded', result: await syncConnector(deps, env, userId, connectorId, 'manual') }
+    const result = await syncConnector(deps, env, userId, connectorId, 'manual')
+    await tell({
+      sync:
+        result.capability === 'library.import'
+          ? { added: result.imported, requested: result.requested ?? 0 }
+          : { added: result.tracks, requested: 0 },
+    })
+    return { status: 'succeeded', result }
   } catch (error) {
     if (error instanceof MetadataBusyError) throw error
+    const failed = await deps.connectorsRepo.get(userId, connectorId)
+    await tell({ reason: failed?.lastError ?? 'Connector synchronization failed.' })
     console.warn(
       JSON.stringify({
         event: 'connector.sync.failed',
@@ -669,4 +694,10 @@ function normalizeDoubanProfileId(value: string): string {
   const trimmed = value.trim()
   const match = trimmed.match(/douban\.com\/people\/([^/?#]+)/)
   return decodeURIComponent(match?.[1] ?? trimmed)
+}
+
+/** How a connected account is named in a message: its service and the account's own name. */
+function connectorName(connector: Pick<ConnectorRecord, 'kind' | 'displayName'>): string {
+  const service = connector.kind.charAt(0).toUpperCase() + connector.kind.slice(1)
+  return connector.displayName ? `${service} · ${connector.displayName}` : service
 }

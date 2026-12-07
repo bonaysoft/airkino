@@ -1,3 +1,4 @@
+import { NOTIFICATION_EVENTS } from '@shared/types/notifications'
 import { describe, expect, it } from 'vitest'
 import {
   isMemberEvent,
@@ -39,19 +40,7 @@ describe('notification messages', () => {
   const season = { title: '三体', seasonNumber: 1 }
 
   it('writes every event in Chinese and English', () => {
-    const events = [
-      'test',
-      'request-pending',
-      'request-completed',
-      'request-rejected',
-      'new-episode',
-      'new-book',
-      'new-works',
-      'fulfilment-failed',
-      'download-failed',
-      'health',
-      'scan-unidentified',
-    ] as const
+    const events = ['test', ...NOTIFICATION_EVENTS] as const
     for (const event of events) {
       for (const language of ['zh', 'en'] as const) {
         const message = renderNotification(event, film, language)
@@ -129,10 +118,29 @@ describe('notification messages', () => {
     expect(renderNotification('health', { subject: { kind: 'node', name: 'NAS' } }, 'en').title).toBe('Node offline')
     expect(renderNotification('health', { subject: { kind: 'node', name: 'NAS' } }, 'zh').text).toContain('「NAS」')
     expect(renderNotification('health', { subject: { kind: 'storage', name: 'D' } }, 'en').text).toContain('90%')
-    expect(renderNotification('scan-unidentified', { count: 4, path: '/films' }, 'en').text).toContain(
-      'of /films found 4 file(s)',
+    const scan = { path: '/films', scan: { added: 3, updated: 1, unidentified: 4, failed: 0 } }
+    expect(renderNotification('storage-scan-finished', scan, 'en').text).toBe(
+      "The scan of /films added 3, updated 1 and failed 0 file(s). 4 could not be identified; match them in the scan's results.",
     )
-    expect(renderNotification('scan-unidentified', { count: 4, path: '/films' }, 'zh').text).toContain('有 4 个文件')
+    expect(renderNotification('storage-scan-finished', scan, 'zh').text).toBe(
+      '扫描 /films 新增 3 个、更新 1 个、失败 0 个，4 个没认出来，去扫描结果里手动匹配。',
+    )
+    expect(renderNotification('request-approved', film, 'en').text).toBe(
+      'Your request for Dune was approved; Airkino is getting it now.',
+    )
+    expect(
+      renderNotification('list-sync-finished', { title: 'Letterboxd watchlist', reason: 'Not found' }, 'en'),
+    ).toEqual({
+      title: 'Sync failed',
+      text: 'Letterboxd watchlist failed to sync: Not found',
+    })
+    expect(
+      renderNotification('list-sync-finished', { title: 'Trakt · alice', sync: { added: 2, requested: 1 } }, 'zh').text,
+    ).toBe('「Trakt · alice」同步完成，新增 2 部，请求 1 部。')
+    expect(renderNotification('connector-expired', { title: 'Trakt · alice' }, 'zh').title).toBe('账号需要重新连接')
+    expect(
+      renderNotification('background-task-failed', { task: 'match-music', steps: ['match-music'] }, 'en').text,
+    ).toBe('The background task "match-music" you ran by hand failed (match-music).')
   })
 })
 

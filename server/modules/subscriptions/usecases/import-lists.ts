@@ -6,6 +6,7 @@
 import type { Env } from '@server/env'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
+import { notify } from '@server/modules/notifications'
 import { assertWithinLimit, dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
 import type {
   ImportListFrequency,
@@ -112,7 +113,7 @@ export async function deleteImportList(deps: Deps, userId: string, id: string): 
 /** Queues a sync of the list now; returns the list as it stands. */
 export async function requestImportListSync(deps: Deps, userId: string, id: string): Promise<ImportListSummary> {
   const list = await ownList(deps, userId, id)
-  await queueSubscriptionCheck(deps, userId, id)
+  await queueSubscriptionCheck(deps, userId, id, true)
   return toSummary(list)
 }
 
@@ -130,14 +131,21 @@ export async function syncDueImportLists(deps: Deps, now = Date.now()): Promise<
 export interface SubscriptionCheckPayload {
   userId: string
   subscriptionId: string
+  /** The member asked for it, so they are told how it went. */
+  manual?: boolean
 }
 
 /** Queues a check of the subscription, or wakes the one already waiting for it. */
-async function queueSubscriptionCheck(deps: Deps, userId: string, subscriptionId: string): Promise<void> {
+async function queueSubscriptionCheck(
+  deps: Deps,
+  userId: string,
+  subscriptionId: string,
+  manual = false,
+): Promise<void> {
   const { job } = await enqueueJob<SubscriptionCheckPayload>(deps, {
     kind: 'subscription_check',
     dedupeKey: subscriptionId,
-    payload: { userId, subscriptionId },
+    payload: manual ? { userId, subscriptionId, manual } : { userId, subscriptionId },
     requestedByUserId: userId,
   })
   if (job.status === 'queued') await dispatchJob(deps, job)
@@ -145,8 +153,22 @@ async function queueSubscriptionCheck(deps: Deps, userId: string, subscriptionId
 
 /** Runs a list's or account's check job; films AirMeta is still matching come in at a later check. */
 export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
-  const { userId, subscriptionId } = (job as Job<SubscriptionCheckPayload>).payload
+  const { userId, subscriptionId, manual } = (job as Job<SubscriptionCheckPayload>).payload
   const error = await syncImportList(deps, env, userId, subscriptionId)
+  if (manual) {
+    const list = await deps.subscriptionsRepo.get(subscriptionId)
+    await notify(deps, {
+      event: 'list-sync-finished',
+      requesterId: userId,
+      onceKey: `list-sync-finished:${job.id}`,
+      payload: {
+        title: list?.title ?? list?.sourceKey,
+        ...(error === null
+          ? { sync: { added: list?.lastResult?.added ?? 0, requested: list?.lastResult?.requested ?? 0 } }
+          : { reason: error }),
+      },
+    })
+  }
   return error === null ? { status: 'succeeded' } : { status: 'failed', error }
 }
 

@@ -19,10 +19,11 @@ const idle: MetadataCooldownGate = { until: async () => null, note: async () => 
 function fixture(cooldown: MetadataCooldownGate = idle) {
   const deps = { jobsRepo: createMemoryJobsRepo(), jobQueue: createMemoryJobQueue() }
   const execute = vi.fn(async (_step: string, _mode: string, _trace: unknown): Promise<unknown> => undefined)
-  const handlers = { background_task: backgroundTaskHandler(execute, cooldown) } as JobHandlers
+  const events = { publish: vi.fn(async (_event: unknown) => undefined) }
+  const handlers = { background_task: backgroundTaskHandler(execute, cooldown, undefined, events) } as JobHandlers
   const task = async (id: string, now?: number) => (await listBackgroundTasks(deps, now)).find((item) => item.id === id)
   const steps = () => execute.mock.calls.map(([step]) => step)
-  return { deps, execute, handlers, task, steps }
+  return { deps, execute, handlers, task, steps, events }
 }
 
 it('lists both schedules for a shared task with its latest runs', async () => {
@@ -111,6 +112,25 @@ it('continues sibling steps and later tasks after a scheduled failure', async ()
     failure: 'execution',
   })
   expect((await task('match-music'))?.run).toMatchObject({ status: 'succeeded', failure: null })
+})
+
+it('tells the administrators when a run one of them started fails, and not when a scheduled one does [spec: notifications/background-task-failed]', async () => {
+  const { deps, execute, handlers, events } = fixture()
+  execute.mockRejectedValueOnce(new TypeError('upstream failed'))
+  await runCronTasks(deps, handlers, 'frequent')
+  expect(events.publish).not.toHaveBeenCalled()
+
+  execute.mockRejectedValueOnce(new TypeError('upstream failed'))
+  const accepted = await queueBackgroundTask(deps, 'check-service-health')
+  if (accepted.kind !== 'accepted') throw new Error('The run was not accepted.')
+  await runJob(deps, accepted.run.id, handlers)
+  expect(events.publish.mock.calls).toEqual([
+    [
+      expect.objectContaining({
+        payload: { taskId: 'check-service-health', runId: accepted.run.id, steps: ['probe-indexers'] },
+      }),
+    ],
+  ])
 })
 
 it('runs one repair job for the library, including unfinished scans', async () => {

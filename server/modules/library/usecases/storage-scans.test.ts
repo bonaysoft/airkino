@@ -1,5 +1,6 @@
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { inboxDeps } from '@server/modules/notifications/testing'
 import { createMemorySiteSettings, type JobHandlers, recoverJobs, runJob } from '@server/modules/platform'
 import { encryptConnectorPayload } from '@server/modules/platform/domain/connector-credentials'
 import { createMemoryJobQueue, createMemoryJobsRepo } from '@server/modules/platform/testing'
@@ -89,7 +90,13 @@ async function depsWith(
     if (!page || page instanceof Error) throw page ?? new Error('no page')
     return page
   })
+  const inbox = inboxDeps([
+    { id: 'admin-1', role: 'admin' },
+    { id: 'admin-2', role: 'admin' },
+    { id: 'member', role: 'user' },
+  ])
   const deps = {
+    ...inbox,
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
     storagesRepo: { getEnabled: async (id: string) => (id === storage.id ? storage : null) },
@@ -108,12 +115,44 @@ async function depsWith(
     unidentifiedFilesRepo: scanFiles.repo,
     mediaKinds: { ...testMediaKinds, library: [{ ...testMediaKinds.video.library, locate }] },
   } as unknown as Deps
-  return { deps, jobsRepo, jobQueue, scanFiles, listFiles }
+  return { deps, jobsRepo, jobQueue, scanFiles, listFiles, inbox: inbox.inboxRepo }
 }
 
 const file = (key: string) => ({ key, name: key.split('/').pop() as string, sizeBytes: 10 })
 
 describe('storage scans', () => {
+  it('tells each administrator what a finished scan found [spec: notifications/scan-finished]', async () => {
+    const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
+      const path = source.from === 'scan' ? source.path : ''
+      if (path.includes('Bad')) throw new Error('TMDB down')
+      return path.includes('Mystery') ? null : PLACEMENT
+    })
+    const { deps, inbox } = await depsWith(
+      [
+        {
+          files: [file('Movies/Known.mkv'), file('Movies/Old.mkv'), file('Movies/Mystery.mkv'), file('Movies/Bad.mkv')],
+          cursor: null,
+        },
+      ],
+      locate,
+    )
+    const scan = await createStorageScan(deps, {
+      storageId: 'storage-1',
+      path: 'Movies',
+      collectionType: 'movies',
+      requestedByUserId: 'admin-1',
+    })
+    expect(await processStorageScan(deps, scan.id)).toBe(false)
+    expect(inbox.rows.map((row) => [row.userId, row.event, row.payload, row.link])).toEqual(
+      ['admin-1', 'admin-2'].map((userId) => [
+        userId,
+        'storage-scan-finished',
+        { path: 'Movies', scan: { added: 1, updated: 1, unidentified: 2, failed: 1 } },
+        '/admin/storages',
+      ]),
+    )
+  })
+
   it('queues a scan of an enabled storage, with the folder path trimmed', async () => {
     const { deps, jobQueue } = await depsWith([])
     const scan = await createStorageScan(

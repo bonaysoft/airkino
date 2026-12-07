@@ -7,28 +7,37 @@ export type NotificationChannelKind = (typeof NOTIFICATION_CHANNEL_KINDS)[number
 /** What can be notified, in the order of the admin matrix. */
 export const NOTIFICATION_EVENTS = [
   'request-pending',
+  'request-approved',
   'request-completed',
   'request-rejected',
   'new-episode',
   'new-book',
   'new-works',
+  'list-sync-finished',
+  'connector-expired',
   'fulfilment-failed',
   'download-failed',
   'health',
-  'scan-unidentified',
+  'storage-scan-finished',
+  'metadata-refresh-finished',
+  'background-task-failed',
 ] as const
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number]
 
 /**
  * The events that can go to the member they concern, on the channel they bound: the one who made
- * the request, or the member following the author, artist or series.
+ * the request, the member following the author, artist or series, or the one whose list or
+ * connected account it is.
  */
 export const MEMBER_NOTIFICATION_EVENTS = [
+  'request-approved',
   'request-completed',
   'request-rejected',
   'new-episode',
   'new-book',
   'new-works',
+  'list-sync-finished',
+  'connector-expired',
   'download-failed',
 ] as const satisfies readonly NotificationEvent[]
 export type MemberNotificationEvent = (typeof MEMBER_NOTIFICATION_EVENTS)[number]
