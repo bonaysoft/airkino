@@ -367,10 +367,10 @@ jobs:
       - id: scope
         name: Changed lines the unit project tests
         run: |
-          ranges=$(uvx --from "git+https://github.com/saltbo/bstack@${b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT}#subdirectory=lint" bstack-lint --mutate --base "$COVERAGE_DIFF_BASE")
+          ranges=$(uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --mutate --base "$COVERAGE_DIFF_BASE")
           echo "lines=$(MUTATE_LINES="$ranges" node stryker.config.mjs)" >> "$GITHUB_OUTPUT"
         env:
-          b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
 
       - if: steps.scope.outputs.lines != ''
         uses: pnpm/action-setup@v4
@@ -488,9 +488,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
 
       - name: Cases within their layer's time, and no surviving mutant on a changed line
-        run: uvx --from "git+https://github.com/saltbo/bstack@${b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE" --rule testing/case-within-its-time --rule testing/mutant-survives
+        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE" --rule testing/case-within-its-time --rule testing/mutant-survives
         env:
-          b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
 
   # Time from the first job's start to the last job's end, so runner queueing
   # before the run does not count, but a job waiting on another does. A rerun
