@@ -88,6 +88,12 @@ Feature: Download tasks
     When an administrator opens Admin › Downloads › Tasks
     Then the download shows the title's name, poster and season as a requested one does, and its episode can be watched while it downloads
 
+  @downloads/tasks/terminal-stays-terminal @api
+  Scenario: A finished download stays finished when an old update arrives
+    Given a download that has already ended
+    When the node sends an earlier progress update
+    Then the download keeps its final status and progress
+
   @downloads/tasks/retry-failed @web
   Scenario: A failed download shows why and can run again
     Given a download that failed while it was being stored

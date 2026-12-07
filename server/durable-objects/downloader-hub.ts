@@ -18,6 +18,7 @@ import {
   rerouteQueuedDownloads,
   STREAM_READAHEAD_BYTES,
 } from '@server/modules/acquisition'
+import { isDownloadFinished } from '@shared/downloads'
 import { closeUnlessClosed } from './sockets'
 
 interface AgentSocketAttachment {
@@ -403,7 +404,7 @@ export class DownloaderHub {
     if (!current) return
     if (current.downloaderNodeId && current.downloaderNodeId !== attachment.nodeId) return
     const { userId } = current
-    if (current.status === 'completed' || current.status === 'canceled') return
+    if (isDownloadFinished(current.status)) return
 
     if (event.type === 'task.metadata') {
       const layout = streamLayout(event)
@@ -484,7 +485,7 @@ export class DownloaderHub {
       })
       this.releaseStream(current.id)
       await deps.streamBuffer.deleteDownload(current.id)
-      if (failed && current.status !== 'failed') await deps.events.publish(downloadFailedOf(failed))
+      if (failed) await deps.events.publish(downloadFailedOf(failed))
       return
     }
 
