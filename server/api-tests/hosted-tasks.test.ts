@@ -381,6 +381,26 @@ describe('hosted tasks in the cloud queue', () => {
     second.ws.close(1000, 'done')
   })
 
+  it('keeps a failed download terminal when late progress arrives [spec: downloads/tasks/terminal-stays-terminal]', async () => {
+    const instance = await hostedInstance()
+    const own = await ownNode(instance)
+    const session = await own.open()
+    const download = await createDownload(instance, own.id)
+    const marker = await createDownload(instance, own.id)
+    session.ws.send(JSON.stringify({ type: 'task.failed', downloadId: download.id, error: 'Disk full' }))
+    await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('failed')
+
+    session.ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 8 }))
+    session.ws.send(JSON.stringify({ type: 'task.progress', downloadId: marker.id, downloadedBytes: 1 }))
+    await expect.poll(async () => (await readDownload(instance, marker.id)).status).toBe('running')
+    expect(await readDownload(instance, download.id)).toMatchObject({
+      status: 'failed',
+      progress: { downloadedBytes: 0, downloadBps: 0 },
+      error: 'Disk full',
+    })
+    session.ws.close(1000, 'done')
+  })
+
   it('submits a download to the cloud again when the node running it goes away [spec: downloads/hosted/waits-again-without-node]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
