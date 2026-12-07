@@ -1,7 +1,6 @@
 import type { LibraryTrack, MusicLibraryAlbumSort } from '@shared/types/library'
 import type { MusicAlbumDetails, MusicIdSource, MusicIdType } from '@shared/types/metadata'
 import type { MusicFavoriteTrackInput, MusicReleaseKind } from '@shared/types/shelf'
-import type { MusicPageState } from '@shared/types/views'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -20,8 +19,6 @@ import {
   listSavedWorks,
   nextPage,
   RECORDING_KEYS_PER_PAGE,
-  removeLibraryResource,
-  saveLibraryResource,
   setFavoriteSong,
 } from '@/lib/api'
 import { pollUnlessLive } from '@/lib/live'
@@ -119,39 +116,9 @@ export function useImportedPlaylists() {
   })
 }
 
-export function useSavedAlbums(state?: MusicPageState | null) {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const albums = useQuery({
-    queryKey: queryKeys.music.library('album'),
-    queryFn: () => listSavedWorks('music'),
-    enabled: state === undefined,
-  })
-  const has = (mediaKey: string) =>
-    (state === undefined ? albums.data?.map((album) => album.mediaKey) : state?.savedAlbumKeys)?.includes(mediaKey) ??
-    false
-  const mutation = useMutation({
-    mutationFn: async (mediaKey: string) => {
-      const saved = has(mediaKey)
-      if (saved) await removeLibraryResource({ mediaKey, kind: 'music' })
-      else await saveLibraryResource({ mediaKey, kind: 'music', status: 'saved' })
-      return saved
-    },
-    onSuccess: async (wasSaved) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.music.library('album') }),
-        queryClient.invalidateQueries({ queryKey: ['music', 'drive', 'page'] }),
-      ])
-      toast.success(wasSaved ? t('musicAlbumUnliked') : t('musicAlbumLiked'))
-    },
-    onError: (error) => toast.error(error instanceof Error ? error.message : t('albumSaveFailed')),
-  })
-  return {
-    albums,
-    has,
-    pendingKey: mutation.isPending ? mutation.variables : null,
-    toggle: (mediaKey: string) => mutation.mutate(mediaKey),
-  }
+export function useSavedAlbums() {
+  const albums = useQuery({ queryKey: queryKeys.music.library('album'), queryFn: () => listSavedWorks('music') })
+  return { albums }
 }
 
 export function useFavoriteSongs(favoriteKeys?: string[], enabled = true) {

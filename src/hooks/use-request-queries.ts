@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next'
 import { getTmdbLanguage } from '@/i18n'
 import {
   approveRequest,
-  cancelRequest,
   createRequest,
   fulfilRequest,
   getOwnRequestPolicy,
@@ -12,7 +11,6 @@ import {
   listRequests,
   rejectRequest,
   searchRequestNow,
-  withdrawRequest,
 } from '@/lib/api'
 import { isLiveConnected } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
@@ -174,14 +172,6 @@ export function useRequestPolicy(enabled = true) {
     enabled,
     staleTime: 60_000,
   })
-}
-
-export function useWithdrawRequest() {
-  return useRequestMutation((id: string) => withdrawRequest(id))
-}
-
-export function useCancelRequest() {
-  return useRequestMutation((id: string) => cancelRequest(id))
 }
 
 export function useSearchRequestNow() {

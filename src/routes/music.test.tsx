@@ -183,6 +183,7 @@ const artistReleases = [
     fallbackImageUrl: 'https://coverartarchive.org/release-group/the-bends/front-250',
   }),
   release('c1000000-0000-4000-8000-000000000001', 'Creep', '1992', { primaryType: 'Single' }),
+  release('c1000000-0000-4000-8000-000000000005', 'My Iron Lung', '1994', { primaryType: 'EP' }),
   release('c1000000-0000-4000-8000-000000000002', 'I Might Be Wrong', '2001', { secondaryTypes: ['Live'] }),
   release('c1000000-0000-4000-8000-000000000003', 'Radiohead: The Best Of', '2008', {
     secondaryTypes: ['Compilation'],
@@ -373,7 +374,7 @@ describe('Music', () => {
 
     await act(() => router.navigate(`/music/albums/${BLUE}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'The Bends' })).toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Request' }))[0])
     await waitFor(() => expect(asked).toEqual([{ mediaKey: blueKey }]))
     expect(screen.queryByRole('button', { name: 'Shuffle' })).toBeNull()
   })
@@ -392,6 +393,29 @@ describe('Music', () => {
     expect(await screen.findByText('Planet Telex')).toBeInTheDocument()
     expect(albumReads).toHaveBeenCalledOnce()
     expect(editionReads).not.toHaveBeenCalled()
+  })
+
+  it('opens an album from its card at once, showing what the card knew while the album loads [spec: music/discover/open-at-once]', async () => {
+    serveLibrary()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('/api/catalog/albums/:key', async () => {
+        await held
+        return HttpResponse.json(catalogAlbum(BLUE, 'The Bends', [['Planet Telex', null]]))
+      }),
+    )
+    renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
+    const albums = await screen.findByRole('region', { name: 'Albums' })
+    fireEvent.click(within(albums).getAllByRole('link', { name: 'The Bends' })[0])
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'The Bends' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument()
+    release()
+    expect(await screen.findByText('Planet Telex')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull()
   })
 
   it('keeps the mini player and its song across pages [spec: music/library/mini-player]', async () => {
@@ -505,19 +529,17 @@ describe('Music', () => {
     fireEvent.click(within(top).getByRole('button', { name: 'Show more' }))
     expect(within(top).getAllByRole('listitem')).toHaveLength(7)
 
-    const essential = screen.getByRole('region', { name: 'Essential albums' })
-    expect(
-      within(essential)
-        .getAllByText(/^(OK Computer|Kid A)$/)
-        .map((title) => title.textContent),
-    ).toEqual(['OK Computer', 'Kid A'])
-
     const discography = await screen.findByRole('region', { name: 'Discography' })
     const sections = within(discography)
       .getAllByRole('region')
       .map((section) => section.getAttribute('aria-label'))
     expect(sections).toEqual(['Albums', 'Singles & EPs', 'Compilations', 'Live', 'Appears on'])
     const albums = within(discography).getByRole('region', { name: 'Albums' })
+    expect(
+      within(albums)
+        .getAllByText(/^(OK Computer|Kid A|The Bends)$/)
+        .map((title) => title.textContent),
+    ).toEqual(['OK Computer', 'Kid A', 'The Bends'])
     expect(within(albums).getAllByRole('link', { name: 'OK Computer' }).length).toBeGreaterThan(0)
     expect(within(albums).getAllByRole('link', { name: 'The Bends' }).length).toBeGreaterThan(0)
     expect(within(albums).queryByRole('link', { name: 'Creep' })).toBeNull()
@@ -551,6 +573,20 @@ describe('Music', () => {
       'href',
       '/music/artists/11111111-1111-4111-8111-111111111111',
     )
+  })
+
+  it('offers only its albums to request at once from an artist page [spec: music/artists/request]', async () => {
+    serveLibrary()
+    renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Request' }))[0])
+    const albums = within(await screen.findByRole('dialog')).getByRole('group', { name: 'Albums' })
+    expect(within(albums).getByText('The Bends')).toBeInTheDocument()
+    expect(within(albums).getByText('OK Computer')).toBeInTheDocument()
+    expect(within(albums).queryByText('My Iron Lung')).toBeNull()
+    expect(within(albums).queryByText('Creep')).toBeNull()
+    expect(within(albums).queryByText('I Might Be Wrong')).toBeNull()
   })
 
   it('links a band and its members, with how many listen to it, and a musician to their bands [spec: music/artists/members]', async () => {
@@ -1458,7 +1494,8 @@ describe('Music addresses', () => {
     requested.length = 0
     fireEvent.click(within(grid).getByRole('link', { name: 'Paranoid Android' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${PARANOID}`))
-    expect(await screen.findByRole('heading', { name: 'Paranoid Android' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull())
+    expect(screen.getByRole('heading', { name: 'Paranoid Android' })).toBeInTheDocument()
     server.events.removeListener('request:start', record)
     const searches = requested.filter(
       (url) =>
@@ -1520,7 +1557,7 @@ describe('Music addresses', () => {
 
     await act(() => router.navigate(`/music/songs/${LUCKY}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'Lucky' })).toBeInTheDocument()
-    fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Request' }))[0])
     await waitFor(() => expect(asked).toEqual([{ mediaKey: luckyKey }]))
 
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })

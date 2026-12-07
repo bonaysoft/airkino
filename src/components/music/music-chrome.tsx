@@ -3,7 +3,9 @@ import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { KindHeader } from '@/components/title/films-chrome'
+import { CardSaveMark } from '@/components/title/save-mark'
 import { Skeleton } from '@/components/ui/skeleton'
+import type { MusicPreview } from '@/lib/media-preview'
 import { cn } from '@/lib/utils'
 import { formatClock } from './music-format'
 
@@ -95,15 +97,17 @@ function AlbumCoverImage({ url, fallbackUrl, className }: AlbumCoverProps) {
   )
 }
 
+export type AlbumHolding = 'held' | 'requested' | null
+
 export function AlbumCard({
   to,
   title,
   subtitle,
   coverUrl,
   fallbackCoverUrl,
-  liked,
-  onLike,
+  saveKey,
   onPlay,
+  holding,
   className,
 }: {
   to: string
@@ -111,51 +115,81 @@ export function AlbumCard({
   subtitle: string | null
   coverUrl: string | null
   fallbackCoverUrl?: string | null
-  liked?: boolean
-  onLike?: () => void
+  saveKey?: string | null
   onPlay?: () => void
+  holding?: AlbumHolding
   className?: string
 }) {
   const { t } = useTranslation()
+  const preview = {
+    music: { title, subtitle, coverUrl: coverUrl ?? fallbackCoverUrl ?? null } satisfies MusicPreview,
+  }
   return (
-    <div className={cn('group/album min-w-0', className)}>
-      <div className="relative transition-transform duration-[400ms] ease-out-quint group-hover/album:-translate-y-1">
-        <Link
-          to={to}
-          aria-label={title}
-          className="block aspect-square overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          <AlbumCover url={coverUrl} fallbackUrl={fallbackCoverUrl} className="size-full" />
-        </Link>
-        {onLike ? (
-          <button
-            type="button"
-            aria-label={liked ? t('musicUnlikeAlbum') : t('musicLikeAlbum')}
-            aria-pressed={Boolean(liked)}
-            onClick={onLike}
-            className={cn(
-              'absolute top-1.5 right-1.5 grid size-8 place-items-center text-ink opacity-0 drop-shadow-[0_1px_4px_var(--shadow)] transition-opacity focus-visible:opacity-100 group-hover/album:opacity-100',
-              liked && 'opacity-100',
-            )}
-          >
-            <Heart className={cn('size-5', liked && 'fill-current')} />
-          </button>
+    <div className={cn('group/card group/record min-w-0', className)}>
+      <div className={cn('relative', holding && 'pr-[16%]')}>
+        {holding ? (
+          <Vinyl
+            coverUrl={coverUrl ?? fallbackCoverUrl ?? null}
+            faint={holding === 'requested'}
+            className="absolute top-[3%] right-0 w-[84%]"
+          />
         ) : null}
-        {onPlay ? (
-          <button
-            type="button"
-            aria-label={t('musicPlayAlbum', { title })}
-            onClick={onPlay}
-            className="absolute right-2.5 bottom-2.5 grid size-10 translate-y-1.5 place-items-center rounded-full bg-brand text-brand-ink opacity-0 transition-all duration-200 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover/album:translate-y-0 group-hover/album:opacity-100 max-sm:hidden"
+        <div className="relative transition-transform duration-[400ms] ease-out-quint group-hover/record:-translate-y-1">
+          <Link
+            to={to}
+            state={preview}
+            aria-label={title}
+            className="block aspect-square overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] focus-visible:outline-2 focus-visible:outline-brand"
           >
-            <Play className="ml-0.5 size-4 fill-current" />
-          </button>
-        ) : null}
+            <AlbumCover url={coverUrl} fallbackUrl={fallbackCoverUrl} className="size-full" />
+          </Link>
+          {saveKey ? <CardSaveMark item={{ mediaKey: saveKey, kind: 'music' }} /> : null}
+          {onPlay ? (
+            <button
+              type="button"
+              aria-label={t('musicPlayAlbum', { title })}
+              onClick={onPlay}
+              className="absolute right-2.5 bottom-2.5 grid size-10 translate-y-1.5 place-items-center rounded-full bg-brand text-brand-ink opacity-0 transition-all duration-200 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover/record:translate-y-0 group-hover/record:opacity-100 max-sm:hidden"
+            >
+              <Play className="ml-0.5 size-4 fill-current" />
+            </button>
+          ) : null}
+        </div>
       </div>
-      <Link to={to} tabIndex={-1} className="block">
+      <Link to={to} state={preview} tabIndex={-1} className={cn('block', holding && 'pr-[16%]')}>
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{title}</b>
         {subtitle ? <span className="mt-0.5 block truncate text-[13px] text-ink-3">{subtitle}</span> : null}
       </Link>
+    </div>
+  )
+}
+
+export function Vinyl({ coverUrl, faint, className }: { coverUrl: string | null; faint: boolean; className?: string }) {
+  return (
+    <div
+      data-theme="dark"
+      data-record={faint ? 'requested' : 'held'}
+      aria-hidden="true"
+      className={cn(
+        'aspect-square rounded-full transition-transform duration-[700ms] ease-out-quint group-hover/record:translate-x-[34%] group-hover/record:rotate-[160deg]',
+        faint && 'opacity-40',
+        className,
+      )}
+    >
+      <div
+        className="relative size-full rounded-full shadow-[0_10px_24px_color-mix(in_srgb,var(--shadow)_55%,transparent)]"
+        style={{
+          background: [
+            'conic-gradient(from 30deg, transparent 0deg, color-mix(in srgb, var(--ink) 9%, transparent) 25deg, transparent 60deg, transparent 180deg, color-mix(in srgb, var(--ink) 7%, transparent) 210deg, transparent 245deg)',
+            'repeating-radial-gradient(circle at center, var(--shade) 0px, var(--shade) 1.5px, color-mix(in srgb, var(--ink) 7%, var(--shade)) 2px, var(--shade) 2.6px)',
+          ].join(', '),
+        }}
+      >
+        <span className="absolute inset-[33%] overflow-hidden rounded-full bg-ground-raise ring-2 ring-shade">
+          {coverUrl ? <img src={coverUrl} alt="" className="size-full object-cover" /> : null}
+        </span>
+        <span className="absolute inset-[48.5%] rounded-full bg-shade" />
+      </div>
     </div>
   )
 }
@@ -328,7 +362,11 @@ export function ArtistCard({
     </>
   )
   return to ? (
-    <Link to={to} className={cn('group/artist block min-w-0', className)}>
+    <Link
+      to={to}
+      state={{ music: { title: name, subtitle: null, coverUrl, round: true } satisfies MusicPreview }}
+      className={cn('group/artist block min-w-0', className)}
+    >
       {body}
     </Link>
   ) : (

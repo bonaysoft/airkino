@@ -83,13 +83,6 @@ function serveRequests(initial: RequestSummary[]) {
       item.rejectionReason = body.reason ?? null
       return HttpResponse.json(present(item))
     }),
-    http.put('/api/requests/:id/cancellation', ({ params }) => {
-      writes.push({ method: 'PUT', path: `/api/requests/${params.id}/cancellation`, body: null })
-      const index = store.findIndex((candidate) => candidate.id === params.id)
-      if (index < 0) return new HttpResponse(null, { status: 404 })
-      store.splice(index, 1)
-      return new HttpResponse(null, { status: 204 })
-    }),
     http.delete('/api/requests/:id/fulfilment', ({ params }) => {
       writes.push({ method: 'DELETE', path: `/api/requests/${params.id}/fulfilment`, body: null })
       const item = store.find((candidate) => candidate.id === params.id)
@@ -203,10 +196,10 @@ describe('requests', () => {
     expect(await screen.findByText('Requested Dune: Part Two')).toBeInTheDocument()
     expect(api.writes).toEqual([{ method: 'POST', path: '/api/requests', body: { mediaKey: 'tmdb:movie:693134' } }])
 
-    await router.navigate('/requests?view=list')
-    const list = await screen.findByRole('list', { name: 'On the way' })
+    await router.navigate('/requests')
+    const list = await screen.findByRole('region', { name: 'On the way' })
     const row = within(list).getByRole('listitem', { name: 'Dune: Part Two' })
-    expect(within(row).getByText('Waiting for approval')).toBeInTheDocument()
+    expect(within(row).getByText('Awaiting approval')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'New request' }))
     const dialog = await screen.findByRole('dialog', { name: 'Search' })
@@ -222,16 +215,15 @@ describe('requests', () => {
   it('a regular user sees only their own requests without approval actions; administrators see every request [spec: requests/visibility]', async () => {
     const api = serveRequests([fromUser, fromOther])
     api.as('user')
-    const view = renderApp('/requests?view=list', { role: 'user' })
-    const list = await screen.findByRole('list', { name: 'On the way' })
+    const view = renderApp('/requests', { role: 'user' })
+    const list = await screen.findByRole('region', { name: 'On the way' })
     expect(
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.getAttribute('aria-label')),
     ).toEqual(['Dune: Prophecy'])
-    expect(within(list).getByText('Season 2')).toBeInTheDocument()
+    expect(within(list).getByText(/Season 2/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
-    expect(within(list).getByRole('button', { name: 'Withdraw Dune: Prophecy' })).toBeInTheDocument()
     view.unmount()
 
     api.as('admin')
@@ -278,33 +270,13 @@ describe('requests', () => {
     view.unmount()
 
     api.as('user')
-    renderApp('/requests?tab=rejected&view=list', { role: 'user' })
-    const requesterList = await screen.findByRole('list', { name: 'Not approved' })
+    renderApp('/requests?tab=rejected', { role: 'user' })
+    const requesterList = await screen.findByRole('region', { name: 'Not approved' })
     const rejected = within(requesterList).getByRole('listitem', { name: 'The Gilded Age' })
     expect(within(rejected).getByText('Administrator: No good release yet')).toBeInTheDocument()
-    expect(within(rejected).getByRole('button', { name: 'Request again' })).toBeInTheDocument()
-
-    server.use(
-      http.post('/api/requests', () =>
-        HttpResponse.json(
-          {
-            type: 'https://app.test/problems/request-quota-exceeded',
-            status: 429,
-            kind: 'tv',
-            limit: 0,
-            retryAt: null,
-          },
-          { status: 429 },
-        ),
-      ),
-    )
-    fireEvent.click(within(rejected).getByRole('button', { name: 'Request again' }))
-    expect(await within(rejected).findByRole('alert')).toHaveTextContent(
-      'Your administrator allows you no season requests.',
-    )
   })
 
-  it('groups my requests by where they stand, with progress, Play now and Cancel while downloading [spec: requests/my-requests]', async () => {
+  it('groups my requests by where they stand, with progress and Play now while downloading [spec: requests/my-requests]', async () => {
     const api = serveRequests([
       requestFixture({
         id: 'request-downloading',
@@ -325,46 +297,34 @@ describe('requests', () => {
       requestFixture({ id: 'request-no', title: 'Big Film', status: 'rejected', rejectionReason: 'Too large' }),
     ])
     api.as('user')
-    const { router } = renderApp('/requests', { role: 'user' })
+    renderApp('/requests', { role: 'user' })
 
-    const grid = await screen.findByRole('list', { name: 'On the way' })
-    const downloading = within(grid).getByRole('link', { name: 'Avengers' })
-    expect(downloading).toHaveTextContent('Arriving · 64%')
+    const grid = await screen.findByRole('region', { name: 'On the way' })
+    expect(within(grid).getByRole('region', { name: 'Films & Series' })).toBeInTheDocument()
+    const downloading = within(grid).getByRole('listitem', { name: 'Avengers' })
+    expect(downloading).toHaveTextContent('Arriving 64%')
     expect(within(downloading).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '64')
-    expect(within(grid).getByRole('link', { name: 'Iron Man' })).toHaveTextContent('Waiting for a release')
-    expect(within(within(grid).getByRole('link', { name: 'Iron Man' })).queryByRole('progressbar')).toBeNull()
+    expect(within(downloading).getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/watch/movie/299534')
+    const waiting = within(grid).getByRole('listitem', { name: 'Iron Man' })
+    expect(waiting).toHaveTextContent('Waiting')
+    expect(within(waiting).queryByRole('progressbar')).toBeNull()
     const tabs = screen.getByRole('group', { name: 'Request groups' })
     const header = screen.getByRole('heading', { level: 1, name: 'Requests' }).closest('header')
     expect(header).toBeInTheDocument()
     expect(header).not.toContainElement(tabs)
     await waitFor(() => expect(within(tabs).getByRole('button', { name: /On the way/ })).toHaveTextContent('2'))
 
-    fireEvent.click(screen.getByRole('button', { name: 'List' }))
-    await waitFor(() => expect(router.state.location.search).toBe('?view=list'))
-    const list = await screen.findByRole('list', { name: 'On the way' })
-    const row = within(list).getByRole('listitem', { name: 'Avengers' })
-    expect(within(row).getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/watch/movie/299534')
-    fireEvent.click(within(row).getByRole('button', { name: 'Cancel Avengers' }))
-    const confirm = await screen.findByRole('dialog', { name: 'Cancel Avengers?' })
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Stop and withdraw' }))
-    await waitFor(() =>
-      expect(api.writes).toContainEqual({
-        method: 'PUT',
-        path: '/api/requests/request-downloading/cancellation',
-        body: null,
-      }),
-    )
-    await waitFor(() => expect(within(list).queryByRole('listitem', { name: 'Avengers' })).toBeNull())
-    expect(
-      within(within(list).getByRole('listitem', { name: 'Iron Man' })).getByRole('button', { name: 'Retry now' }),
-    ).toBeInTheDocument()
+    expect(waiting).toHaveTextContent('No release passes the rules')
+    expect(downloading).toHaveTextContent('640 B / 1000 B')
+    expect(screen.queryByRole('button', { name: 'List' })).toBeNull()
+    expect(within(grid).queryAllByRole('button')).toEqual([])
 
     fireEvent.click(within(tabs).getByRole('button', { name: /Recently added/ }))
-    const added = await screen.findByRole('list', { name: 'Recently added' })
+    const added = await screen.findByRole('region', { name: 'Recently added' })
     expect(within(added).getByRole('listitem', { name: 'Arrival' })).toHaveTextContent('Added today')
     expect(within(tabs).queryByRole('button', { name: /Following/ })).toBeNull()
     fireEvent.click(within(tabs).getByRole('button', { name: /Not approved/ }))
-    expect(await screen.findByRole('list', { name: 'Not approved' })).toHaveTextContent('Administrator: Too large')
+    expect(await screen.findByRole('region', { name: 'Not approved' })).toHaveTextContent('Administrator: Too large')
   })
 
   it('an administrator picks a release by hand for a request that could not be fetched', async () => {

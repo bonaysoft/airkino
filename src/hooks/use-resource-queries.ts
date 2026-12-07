@@ -1,7 +1,7 @@
 import { parseMediaKey } from '@shared/media-key'
-import type { MusicAlbumDetails } from '@shared/types/metadata'
+import type { BookDetails, MusicAlbumDetails } from '@shared/types/metadata'
 import type { BookDiscoveryInput } from '@shared/types/views'
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getTmdbLanguage } from '@/i18n'
@@ -47,7 +47,7 @@ export function useDoubanBookChart(chart: DoubanBookChart, pageSize: number, opt
   })
 }
 
-export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }) {
+export function useBookDetails(mediaKey: string, options?: { enabled?: boolean; preview?: BookDetails }) {
   const { i18n } = useTranslation()
   const language = getTmdbLanguage(i18n.language)
   const client = useQueryClient()
@@ -59,7 +59,9 @@ export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }
       return book
     },
     enabled: mediaKey.length > 0 && options?.enabled !== false,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === mediaKey ? previous : options?.preview,
+    structuralSharing: false,
   })
 }
 
@@ -75,7 +77,7 @@ export function useBookAuthor(id: string) {
       return author
     },
     enabled: id.length > 0,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === id ? previous : undefined),
   })
 }
 

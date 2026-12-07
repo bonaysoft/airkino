@@ -2,6 +2,13 @@ Feature: Discovering music
   Music → Discover shows the charts, by genre and by country, and search finds albums, artists and
   songs. Every album, song and artist has one page, addressed by its MusicBrainz id.
 
+  @music/discover/open-at-once @web
+  Scenario: An album, song or artist opens at once from its card
+    Given a member looking at a card for an album or an artist
+    When they open it
+    Then its page shows the card's cover, title and subtitle at once and marks the rest as loading
+    And once it has loaded, the page shows the whole album or artist
+
   @music/discover/rails-and-grid @web
   Scenario: Discover shows charts as rails, and becomes a grid once a genre is chosen
     Given a member on the Music Discover tab

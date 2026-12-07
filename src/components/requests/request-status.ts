@@ -44,7 +44,7 @@ export function dateLocale(language: string): string {
   return language.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en'
 }
 
-function shortDay(value: string, language: string, t: Translate): string {
+export function shortDay(value: string, language: string, t: Translate): string {
   const day = dayjs(value).locale(dateLocale(language))
   if (day.isSame(dayjs(), 'day')) return t('requestToday')
   return day.format(t('requestDayFormat'))

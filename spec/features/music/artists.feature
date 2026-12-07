@@ -6,7 +6,7 @@ Feature: Artists
   Scenario: An artist page shows their whole discography, by kind
     Given an artist whose official releases include studio albums, singles and EPs, compilations, live albums, soundtracks or remixes, and releases led by another artist
     When a member opens the artist page
-    Then it shows who the artist is, their most listened songs, their essential albums, and then Albums, Singles & EPs, Compilations, Live, Soundtracks, remixes and more, and Appears on, each leaving out a kind they have none of
+    Then it shows who the artist is, their most listened songs, and then Albums, with their essential albums first, Singles & EPs, Compilations, Live, Soundtracks, remixes and more, and Appears on, each leaving out a kind they have none of
     And each release is listed once, with how many of its tracks the library holds
     And the list can be narrowed to the releases held or missing, and opening a release's row shows its tracks
 
@@ -41,8 +41,17 @@ Feature: Artists
   Scenario: Essential albums are the artist's most listened studio albums
     Given the artist's own studio albums, some with listen counts
     When the artist page is shown
-    Then Essential albums lists up to six of them, most listened first, and leaves out albums without a count
+    Then up to six of them, most listened first, lead the discography's Albums, and the rest follow newest first
+    And there is no separate row of essential albums, so no album is shown twice
+    And albums without a count are never essential
     And compilations, live albums and releases led by another artist are never essential
+
+  @music/artists/request @web
+  Scenario: Request on an artist page offers the artist's albums
+    Given an artist with studio albums, EPs, singles and other releases, some albums missing from the library
+    When a member chooses Request at the top of the artist page
+    Then the dialog lists only the artist's albums, with the missing ones chosen
+    And EPs, singles and other releases are requested from their own cards in the discography
 
   @music/artists/members @web
   Scenario: An artist page links a band and its members

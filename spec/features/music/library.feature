@@ -17,6 +17,13 @@ Feature: Music library
     Then it offers Play and Shuffle and shows each held track's quality
     And the track the drive does not hold cannot play
 
+  @music/library/album-records @web
+  Scenario: An album's record shows whether the library holds it
+    Given album covers on Home, Discover, Library, Saved, an album page's other albums and an artist's discography
+    When a member looks at them
+    Then an album the library holds shows its record behind the cover, and one asked for shows it faint
+    And an album neither held nor asked for shows only its cover, and hovering a card slides its record out
+
   @music/library/mini-player @web
   Scenario: The mini player stays while the member moves around the app
     Given a member who plays an album from its page

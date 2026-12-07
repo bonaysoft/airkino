@@ -31,6 +31,11 @@ export function chartItemPath(item: Pick<MusicChartItem, 'resourceType' | 'pageK
   return `/music/${section}/${parts ? `${parts.provider}-${encodeURIComponent(parts.id)}` : encodeURIComponent(item.pageKey)}`
 }
 
+export function albumSaveKey(pageKey: string): string | null {
+  const parts = parseMediaKey(pageKey)
+  return parts?.provider === 'musicbrainz' && parts.resourceType === 'release-group' ? pageKey : null
+}
+
 export function formatClock(seconds: number): string {
   const whole = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`

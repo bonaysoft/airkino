@@ -3,19 +3,30 @@ Feature: Series
   they left off.
 
   @series/seasons @web
-  Scenario: Season tabs sum up what the library holds
+  Scenario: The season picker sums up what the library holds
     Given a series with a season fully in the library, a season partly in it and a season not aired yet
     When a member opens its page
-    Then each season's tab says how many episodes it has and how many are in the library, or that it has not aired
+    Then each season in the picker says how many episodes it has and how many are in the library, or that it has not aired
     And the chosen season is kept in the address, so opening that address shows the same season
+    And choosing a season keeps the page where it was scrolled
+
+  @series/missing-episodes @web
+  Scenario: A season partly in the library says what it is missing
+    Given a season of an ended series with some of its aired episodes in the library
+    When a member opens the season
+    Then the season's heading says how many of its episodes are in the library out of all of them, and its entry in the season picker how many aired episodes are missing
+    And each missing episode says it is not in the library
+    And the heading offers Request beside the season's name, which gets the missing episodes, unless the season is already asked for
 
   @series/episode-states @web
   Scenario: Each episode offers what its state allows
     Given a season whose episodes are in the library, downloading, asked for, or not aired yet
     When a member opens the season
-    Then an episode in the library shows its quality and opens the web player
-    And an episode the member may watch while it downloads offers Play now with the download's progress
+    Then an episode the member can play is played by choosing it, and one they cannot play is not a link
+    And a playable episode carries a play button on its picture, and any other state is a labelled badge on it, with nothing greyed out
+    And an episode the member may watch while it downloads carries both, with the download's progress
     And an approved episode still waiting shows Queued, and an episode not aired yet shows when it airs
+    And a watched episode carries a check on its picture, and a started one its progress and the time left
 
   @series/up-next @unit
   Scenario: A series goes on where the member left off

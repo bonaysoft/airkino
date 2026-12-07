@@ -1,9 +1,10 @@
-import { Bookmark, BookmarkCheck, BookOpen, CircleCheckBig } from 'lucide-react'
+import { BookOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { authorPath } from '@/components/books/book-format'
 import { KindHeader } from '@/components/title/films-chrome'
-import { type MediaStatus, useLibrary } from '@/contexts/library'
+import { CardSaveMark } from '@/components/title/save-mark'
+import type { BookPreview } from '@/lib/media-preview'
 import { cn } from '@/lib/utils'
 
 export type BooksTab = 'library' | 'discover' | 'saved'
@@ -71,15 +72,16 @@ export function BookPoster({
   subTone?: 'ready' | 'in-flight'
 }) {
   const { t } = useTranslation()
-  const library = useLibrary()
   const input = { mediaKey, kind: 'book' as const, readingPreview: { title, coverUrl } }
-  const status = library.getResourceStatus(input)
-  const next: MediaStatus = status === 'none' ? 'saved' : 'none'
   const linked = author && authorId ? { name: author, id: authorId } : null
   return (
-    <div className="group/poster relative min-w-0">
-      <Link to={to} className="block focus-visible:outline-none">
-        <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand">
+    <div className="group/card group/poster relative min-w-0">
+      <Link
+        to={to}
+        state={{ book: { mediaKey, title, author: author ?? null, coverUrl } satisfies BookPreview }}
+        className="block focus-visible:outline-none"
+      >
+        <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-has-[a:focus-visible]/poster:outline-2 group-has-[a:focus-visible]/poster:outline-brand">
           <BookCover url={coverUrl} className="size-full" />
         </div>
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{title}</b>
@@ -123,30 +125,7 @@ export function BookPoster({
           ) : null}
         </>
       ) : null}
-      <button
-        type="button"
-        data-theme="dark"
-        aria-label={status === 'none' ? t('bookSave') : t('bookUnsave')}
-        aria-pressed={status !== 'none'}
-        onClick={() => void library.setResourceStatus(input, next)}
-        className={cn(
-          'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shadow)_70%,transparent)] transition-opacity focus-visible:opacity-100',
-          status === 'none' && 'opacity-0 group-hover/poster:opacity-100',
-        )}
-      >
-        <BookMarkIcon status={status} />
-      </button>
+      <CardSaveMark item={input} />
     </div>
-  )
-}
-
-export function BookMarkIcon({ status, className }: { status: MediaStatus; className?: string }) {
-  const Icon = status === 'watched' ? CircleCheckBig : status === 'saved' ? BookmarkCheck : Bookmark
-  return (
-    <Icon
-      className={cn('size-5', status !== 'none' && 'fill-ink/25', className)}
-      strokeWidth={1.8}
-      aria-hidden="true"
-    />
   )
 }

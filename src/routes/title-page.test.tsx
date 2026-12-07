@@ -382,7 +382,7 @@ describe('title page', () => {
     renderApp(`/movies/${DUNE}`, { role: 'user' })
 
     const heading = await screen.findByRole('heading', { level: 1 })
-    expect(within(heading).getByRole('img', { name: 'Dune: Part Two' })).toHaveAttribute(
+    expect(await within(heading).findByRole('img', { name: 'Dune: Part Two' })).toHaveAttribute(
       'src',
       'https://image.tmdb.org/t/p/w500/logo.png',
     )

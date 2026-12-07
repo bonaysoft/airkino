@@ -1,10 +1,9 @@
 import type { MediaSearchItem } from '@shared/types/metadata'
 import { Star } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { ScrollRow } from '@/components/scroll-row'
-import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
+import { CardSaveMark, mediaResource } from '@/components/title/save-mark'
 import { cn } from '@/lib/utils'
 
 export function titlePath(item: Pick<MediaSearchItem, 'kind' | 'id'>): string {
@@ -12,13 +11,12 @@ export function titlePath(item: Pick<MediaSearchItem, 'kind' | 'id'>): string {
 }
 
 export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: string; className?: string }) {
-  const { t } = useTranslation()
   return (
-    <div className={cn('group/poster relative w-[168px] flex-none snap-start', className)}>
+    <div className={cn('group/card group/poster relative w-[168px] flex-none snap-start', className)}>
       <Link to={titlePath(item)} state={{ media: item }} className="block focus-visible:outline-none">
         <div
           data-theme="dark"
-          className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-focus-within/poster:outline-2 group-focus-within/poster:outline-brand"
+          className="relative aspect-[2/3] overflow-hidden rounded-[10px] bg-ground-raise shadow-[0_12px_28px_color-mix(in_srgb,var(--shadow)_45%,transparent)] transition-transform duration-300 ease-out-quint group-hover/poster:-translate-y-1 group-has-[a:focus-visible]/poster:outline-2 group-has-[a:focus-visible]/poster:outline-brand"
         >
           {item.posterUrl ? (
             <img src={item.posterUrl} alt="" loading="lazy" className="size-full object-cover" />
@@ -33,23 +31,7 @@ export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: 
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{item.title}</b>
         <span className="mt-0.5 block truncate text-[13px] text-ink-3 tabular-nums">{sub ?? item.releaseYear}</span>
       </Link>
-      <SaveMarkMenu
-        media={item}
-        align="end"
-        trigger={(status) => (
-          <button
-            type="button"
-            data-theme="dark"
-            aria-label={saveMarkLabel(status, t)}
-            className={cn(
-              'absolute top-1.5 right-1.5 grid size-9 place-items-center text-ink drop-shadow-[0_1px_4px_color-mix(in_srgb,var(--shadow)_70%,transparent)] transition-opacity focus-visible:opacity-100',
-              status === 'none' && 'opacity-0 group-hover/poster:opacity-100',
-            )}
-          >
-            <SaveMarkIcon status={status} className={cn('size-5', status !== 'none' && 'fill-ink/25')} />
-          </button>
-        )}
-      />
+      <CardSaveMark item={mediaResource(item)} />
     </div>
   )
 }

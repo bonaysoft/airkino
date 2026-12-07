@@ -4,7 +4,7 @@ import type { MusicIdSource, MusicIdType } from '@shared/types/metadata'
 import type { MusicSourceItem } from '@shared/types/views'
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useParams } from 'react-router'
+import { Navigate, useLocation, useParams } from 'react-router'
 import { albumPath, artistPath, songPath } from '@/components/music/music-format'
 import { EmptyList } from '@/components/title/films-chrome'
 import { useMusicSourceItem } from '@/hooks/use-music-queries'
@@ -75,8 +75,9 @@ function matchedPath(kind: MusicPageKind, item: MusicSourceItem): string | null 
 function MusicSourcePage({ kind, source, id }: { kind: MusicPageKind; source: MusicIdSource; id: string }) {
   const { t } = useTranslation()
   const item = useMusicSourceItem(source, SOURCE_TYPES[kind], id)
+  const { state } = useLocation()
   const target = item.data ? matchedPath(kind, item.data) : null
-  if (target) return <Navigate to={target} replace />
+  if (target) return <Navigate to={target} replace state={state} />
   if (item.isPending) return <AlbumSkeleton />
   if (item.error instanceof ApiError && item.error.status === 404) return <MusicNotFound />
   if (!item.data) {
