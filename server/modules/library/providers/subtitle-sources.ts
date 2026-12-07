@@ -1,3 +1,4 @@
+import { readBoundedBody } from '@server/kernel/bounded-body'
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials } from '@server/modules/metadata'
 import type { SubtitleLanguage } from '@shared/types/library'
@@ -9,6 +10,7 @@ const ASSRT_BASE = 'https://api.assrt.net/v1'
 const OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1'
 const USER_AGENT = 'Airkino v1.0'
 const TIMEOUT_MS = 15_000
+const MAX_SUBTITLE_FILE_BYTES = 32 * 1024 * 1024
 
 async function call(source: string, url: string, init: RequestInit = {}): Promise<Response> {
   try {
@@ -21,7 +23,7 @@ async function call(source: string, url: string, init: RequestInit = {}): Promis
 async function readBytes(source: string, url: string): Promise<Uint8Array> {
   const response = await call(source, url, { headers: { 'User-Agent': USER_AGENT } })
   if (!response.ok) throw new ResourceUpstreamError(`${source} would not hand over the file (HTTP ${response.status}).`)
-  return new Uint8Array(await response.arrayBuffer())
+  return readBoundedBody(response, MAX_SUBTITLE_FILE_BYTES)
 }
 
 export function episodeTagOf(season: number | null, episode: number | null): string | null {

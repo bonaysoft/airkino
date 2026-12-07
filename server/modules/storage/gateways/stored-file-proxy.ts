@@ -15,6 +15,7 @@ export function createStoredFileProxy(
         const value = upstream.headers.get(name)
         if (value) responseHeaders.set(name, value)
       }
+      if (responseHeaders.has('etag')) responseHeaders.set('cache-control', 'no-transform')
       return new Response(input.method === 'HEAD' ? null : upstream.body, {
         status: upstream.status,
         headers: responseHeaders,

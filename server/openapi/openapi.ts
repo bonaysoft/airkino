@@ -444,7 +444,11 @@ export function openapiDocument(config: { resourceUrl: string }) {
         Location: { schema: { type: 'string', format: 'uri' } },
         Link: { schema: { type: 'string' } },
         ETag: { schema: { type: 'string' } },
-        CacheControl: { schema: { type: 'string' } },
+        CacheControl: {
+          description: 'no-transform beside an ETag, so Cloudflare compression keeps the ETag strong for If-Match.',
+          schema: { type: 'string' },
+          example: 'no-transform',
+        },
         WwwAuthenticate: {
           description: 'DPoP challenge naming the proof algorithm a download node must sign with.',
           schema: { type: 'string', pattern: '^DPoP(?: |$)' },

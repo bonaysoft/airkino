@@ -1,3 +1,4 @@
+import { readBoundedBody } from '@server/kernel/bounded-body'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceConflictError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
@@ -48,6 +49,7 @@ const TRANSLATIONS_PER_RUN = 1
 const LINK_BATCH = 50
 const MISSING_SAMPLE = 8
 const SAME_RELEASE = 80
+const MAX_STORED_SUBTITLE_BYTES = 16 * 1024 * 1024
 
 export const DEFAULT_SUBTITLE_PREFERENCES: SubtitlePreferences = {
   primaryLanguage: 'zh-Hans',
@@ -457,7 +459,10 @@ async function readStoredCues(
       { method: 'GET' },
     )
     if (!response.ok) return null
-    return parseCues(decodeSubtitleBytes(new Uint8Array(await response.arrayBuffer())), subtitle.codec.toLowerCase())
+    return parseCues(
+      decodeSubtitleBytes(await readBoundedBody(response, MAX_STORED_SUBTITLE_BYTES)),
+      subtitle.codec.toLowerCase(),
+    )
   } catch {
     return null
   }

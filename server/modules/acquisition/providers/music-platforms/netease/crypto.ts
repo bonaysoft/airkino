@@ -55,7 +55,7 @@ export async function encryptXeapi(data: Record<string, string>, publicKey: Xeap
   }
 }
 
-export function decryptXeapiResponse(value: ArrayBuffer): string {
+export function decryptXeapiResponse(value: Uint8Array): string {
   const decrypted = aesEcbDecrypt(EAPI_KEY, Buffer.from(value))
   const payload = decrypted[0] === 0x1f && decrypted[1] === 0x8b ? gunzipSync(decrypted) : decrypted
   return payload.toString()
