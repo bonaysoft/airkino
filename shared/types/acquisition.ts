@@ -264,7 +264,6 @@ export interface DownloaderSummary extends DownloaderChoice {
   healthMessage: string | null
   healthCheckedAt: string | null
   node: DownloaderNode | null
-  usesLegacyToken: boolean
   attachment?: HostedAttachment
   activity?: DownloaderActivity
   createdAt: string
@@ -317,9 +316,7 @@ interface DownloaderJoinNode {
   platform?: string
 }
 
-export type DownloaderJoinInput =
-  | (DownloaderJoinNode & { joinCode: string })
-  | (DownloaderJoinNode & { downloaderId: string; agentToken: string })
+export type DownloaderJoinInput = DownloaderJoinNode & { joinCode: string }
 
 export interface DownloaderJoinResult {
   downloaderId: string

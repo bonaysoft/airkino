@@ -52,7 +52,7 @@ Feature: Discovering music
   @music/discover/one-address @web
   Scenario: An album, a song or an artist opens at one address, wherever it was opened from
     Given an album, a song and an artist MusicBrainz knows
-    When a member opens each from Music, search, a playlist or the player, or by an address in an older form
+    When a member opens each from Music, search, a playlist or the player
     Then each opens at its one address, by its MusicBrainz id
     And a song page shows the song, its artists and the album it is filed under, and plays it from the library or offers Request
 

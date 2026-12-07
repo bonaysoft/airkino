@@ -152,7 +152,7 @@ export function openapiDocument(config: { resourceUrl: string }) {
       {
         name: 'subscriptions',
         description:
-          "The caller's follows of artists, authors and series (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading.",
+          "The caller's follows of artists, authors and series. A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading.",
       },
       {
         name: 'app-passwords',
@@ -396,12 +396,6 @@ export function openapiDocument(config: { resourceUrl: string }) {
           in: 'cookie',
           name: '__Secure-airkino.session_token',
           description: 'Account session established by signing in to Airkino.',
-        },
-        agentBearer: {
-          type: 'http',
-          scheme: 'bearer',
-          description:
-            'Deprecated: the opaque agent token of an airkino_agent downloader set up before node keys. It opens a session only while the downloader has no node key, and is exchanged for one at POST /downloaders/joins. New tokens are no longer issued.',
         },
         nodeDpop: {
           type: 'apiKey',
@@ -4421,10 +4415,6 @@ function schemas() {
           oneOf: [{ $ref: '#/components/schemas/DownloaderNode' }, { type: 'null' }],
           description: 'The node whose key is bound to this downloader, or null before a node joins.',
         },
-        usesLegacyToken: {
-          type: 'boolean',
-          description: 'The downloader still accepts a legacy agent token and has no node key.',
-        },
         attachment: {
           $ref: '#/components/schemas/HostedAttachment',
           description: 'For the hosted downloader: its attachment at the cloud’s hosted-download service.',
@@ -4704,26 +4694,11 @@ function schemas() {
       },
     },
     DownloaderJoinInput: {
-      description:
-        'A node joins with a join code, or, to migrate an agent set up before node keys, with its downloader id and legacy agent token.',
-      oneOf: [
-        {
-          type: 'object',
-          additionalProperties: false,
-          required: ['joinCode', 'nodePublicKey'],
-          properties: { joinCode: { type: 'string', minLength: 1 }, ...joiningNodeProperties },
-        },
-        {
-          type: 'object',
-          additionalProperties: false,
-          required: ['downloaderId', 'agentToken', 'nodePublicKey'],
-          properties: {
-            downloaderId: { type: 'string', format: 'uuid' },
-            agentToken: { type: 'string', minLength: 1 },
-            ...joiningNodeProperties,
-          },
-        },
-      ],
+      description: 'A node joins with a join code.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['joinCode', 'nodePublicKey'],
+      properties: { joinCode: { type: 'string', minLength: 1 }, ...joiningNodeProperties },
     },
     DownloaderJoin: {
       type: 'object',
@@ -8127,9 +8102,9 @@ function downloaderJoinsPath() {
   return {
     post: {
       operationId: 'createDownloaderJoin',
-      summary: 'Join a download node to the downloader of a join code or a legacy agent token',
+      summary: 'Join a download node to the downloader of a join code',
       description:
-        'Binds the proving node key to the downloader and consumes the code. A downloader has one node key: joining again replaces it and closes the old key’s sessions. A legacy agent token of a downloader with no node key is exchanged once: the key is bound and the token stops working everywhere.',
+        'Binds the proving node key to the downloader and consumes the code. A downloader has one node key: joining again replaces it and closes the old key’s sessions.',
       tags: ['configuration'],
       security: [{ nodeDpop: [] }],
       parameters: traceParameters,
@@ -8143,7 +8118,7 @@ function downloaderJoinsPath() {
           description: 'Node joined',
           headers: { ...headers(), Location: { $ref: '#/components/headers/Location' } },
         },
-        '401': problemResponse('invalid-node-proof, invalid-join-code or invalid-agent-token', 'node'),
+        '401': problemResponse('invalid-node-proof or invalid-join-code', 'node'),
         '403': problemResponse('downloader-disabled'),
         '409': problemResponse('downloader-changed'),
         '422': { $ref: '#/components/responses/ValidationError' },
@@ -8158,10 +8133,9 @@ function downloaderSessionPath() {
     get: {
       operationId: 'getDownloaderSession',
       summary: 'Connect a download node WebSocket session to DownloaderHub',
-      description:
-        'A DPoP proof by the key bound to the enabled downloader opens the session. Deprecated for one release: an agent released before node keys still connects with its bearer agent token while the downloader has no node key.',
+      description: 'A DPoP proof by the key bound to the enabled downloader opens the session.',
       tags: ['configuration'],
-      security: [{ nodeDpop: [] }, { agentBearer: [] }],
+      security: [{ nodeDpop: [] }],
       parameters: [...parameters, pathParameter('downloaderId', { type: 'string', format: 'uuid' })],
       responses: {
         '101': { description: 'WebSocket session upgraded', headers: headers() },

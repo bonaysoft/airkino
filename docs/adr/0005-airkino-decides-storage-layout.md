@@ -11,7 +11,7 @@ What a file is, which title it belongs to, and where the library keeps it are de
 
 ## Decision
 
-1. **Airkino decides which files of a download are archived and the object key of each**, from the download's title. The node only fetches bytes, reports every file it fetched with its path and size, applying no filter of its own, and sends each file to the upload session Airkino opened for it. Every storage writes a file at its object key. [rule: airkino/instance-decides-archive-layout]
+1. **Airkino decides which files of a download are archived and the object key of each**, from the download's title. The node only fetches bytes, reports every file it fetched with its path and size, applying no filter of its own, and sends each file to the upload session Airkino opened for it. Every storage writes a file at its object key. [rule: airkino/node-applies-no-layout]
 
 ## Consequences
 

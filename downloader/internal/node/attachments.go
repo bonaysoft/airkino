@@ -17,7 +17,6 @@ const attachmentsFile = "attachments.json"
 const (
 	SourceManual = "manual"
 	SourceCloud  = "cloud"
-	SourceLegacy = "legacy"
 )
 
 type Attachment struct {

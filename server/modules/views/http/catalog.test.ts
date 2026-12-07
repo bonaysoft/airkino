@@ -291,6 +291,7 @@ function fixture() {
       batch: async () => [],
     },
     metadataSettingsRepo: { listAddons: async () => [] },
+    musicLibraryRepo: { heldAlbumKeys: async () => [] },
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
   }

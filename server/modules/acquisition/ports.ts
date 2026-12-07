@@ -236,12 +236,6 @@ export interface DownloadersRepo extends FailureStreaks {
     replace: boolean
     now: number
   }): Promise<DownloaderRecord | null>
-  exchangeAgentToken(input: {
-    downloaderId: string
-    expectedUpdatedAt: string
-    credentials: Record<string, string>
-    node: DownloaderNodeRecord
-  }): Promise<DownloaderRecord | null>
   getHosted(): Promise<DownloaderRecord | null>
   ensureHosted(input: { description: string; now: string }): Promise<DownloaderRecord>
   provisionHosted(id: string, attachment: HostedAttachment | null, now: string): Promise<DownloaderRecord | null>

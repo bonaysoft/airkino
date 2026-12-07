@@ -6,13 +6,6 @@
   scope: {include: ["server/**", "shared/**", "src/**", ".dependency-cruiser.cjs", "tsconfig.depcruise.json", "package.json", "pnpm-lock.yaml"]}
   check: {engine: command, run: "pnpm exec depcruise server/ shared/ src/ --config .dependency-cruiser.cjs"}
 
-- id: airkino/events-publish-up
-  level: error
-  source: adr:0025
-  message: composition.ts lists each event's subscribers in order, a failed subscriber is retried from jobs, and each is safe to run twice.
-  scope: {include: ["server/composition.test.ts", "server/modules/platform/usecases/events.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/events-publish-up\\]", require: true}
-
 - id: airkino/ports-filled-from-used-modules
   level: warning
   source: adr:0025
@@ -47,3 +40,10 @@
   message: docs/openapi.json breaks Redocly's recommended-strict ruleset.
   scope: {include: ["docs/openapi.json"]}
   check: {engine: command, run: "pnpm exec redocly lint docs/openapi.json --extends recommended-strict"}
+
+- id: airkino/events-publish-up
+  level: error
+  source: adr:0025
+  message: composition.ts holds the one list of each event's subscribers.
+  scope: {include: ["server/composition.ts"]}
+  check: {engine: grep, pattern: "(?m)^export function eventSubscribers\\(", require: true}

@@ -27,8 +27,6 @@ import { MusicCollectionDetailPage } from '@/routes/library-music'
 import { MediaSourcesPage } from '@/routes/media-sources'
 import { MusicLibraryPage, MusicSavedPage } from '@/routes/music'
 import {
-  LegacyMusicAlbumAddress,
-  LegacyMusicReleasesAddress,
   MusicAlbumAddress,
   MusicAlbumReleasesAddress,
   MusicArtistAddress,
@@ -146,15 +144,6 @@ export const appRoutes: RouteObject[] = [
             path: 'music/editions/:id',
             handle: pageHeaderRoute,
             element: <MusicEditionAddress />,
-          },
-          {
-            path: 'music/:key',
-            handle: pageHeaderRoute,
-            element: <LegacyMusicAlbumAddress />,
-          },
-          {
-            path: 'music/:key/releases',
-            element: <LegacyMusicReleasesAddress />,
           },
           {
             path: 'books',

@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { refileUnfiledUploads } from '@server/modules/acquisition'
+import { heldAlbumKeys } from '@server/modules/library'
 import { matchMusicTracks } from '@server/modules/subscriptions/usecases/music-matching'
 import { getFavoriteSongs as readLikedSongs } from '@server/modules/views/usecases/composed-pages'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types/library'
@@ -427,6 +428,11 @@ describe('music library', { timeout: 30_000 }, () => {
     expect(missing.status).toBe(404)
     const anonymous = await apiFetch('/api/music-library/albums')
     expect(anonymous.status).toBe(401)
+
+    const otherAlbum = `musicbrainz:release-group:${ARTIST}`
+    expect([...(await heldAlbumKeys(createDeps(testEnv), [ALBUM_KEY, otherAlbum, `deezer:album:1`]))]).toEqual([
+      ALBUM_KEY,
+    ])
     instance.ws.close(1000, 'done')
   })
 

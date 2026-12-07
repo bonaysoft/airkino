@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { type NodeKey, nodeKey, nodeProof as proof, seedLegacyAgentToken } from './node-session'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { type NodeKey, nodeKey, nodeProof as proof } from './node-session'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
@@ -161,7 +161,6 @@ describe('download nodes', () => {
     >
     expect(view).toMatchObject({
       node: { keyThumbprint: key.thumbprint, nodeName: 'nas', agentVersion: '0.3.0', joinedAt: expect.any(String) },
-      usesLegacyToken: false,
     })
 
     const session = await openSession(downloaderId, await proof(key, 'GET', sessionUrl(downloaderId)))
@@ -293,75 +292,6 @@ describe('download nodes', () => {
     await waitFor(async () =>
       (await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })).status === 404 ? true : null,
     )
-  })
-
-  it('keeps a legacy agent connecting until its update exchanges the token for its own key once', async () => {
-    const cookie = await createAdmin()
-    const downloaderId = await createDownloader(cookie)
-    const agentToken = await seedLegacyAgentToken(env.DB, downloaderId, env.connectorCredentialsSecret)
-    const view = async () =>
-      (await (await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })).json()) as {
-        node: { keyThumbprint: string; nodeName: string | null } | null
-        usesLegacyToken: boolean
-        configuredCredentials: string[]
-      }
-    const bearerSession = () =>
-      apiFetch(`/api/downloaders/${downloaderId}/session`, {
-        headers: { Upgrade: 'websocket', Authorization: `Bearer ${agentToken}` },
-      })
-
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    const legacy = await bearerSession()
-    expect(legacy.status).toBe(101)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Deprecated: downloader ${downloaderId}`))
-    warn.mockRestore()
-    const legacyWs = legacy.webSocket as WebSocket
-    legacyWs.accept()
-    const welcome = nextMessage(legacyWs)
-    legacyWs.send(JSON.stringify({ type: 'worker.hello', agentVersion: '0.2.0' }))
-    expect(JSON.parse(await welcome)).toMatchObject({ type: 'hub.welcome', downloaderId })
-    expect(await view()).toMatchObject({ node: null, usesLegacyToken: true })
-    legacyWs.close(1000, 'updating')
-
-    const key = await nodeKey()
-    const exchange = async (token: string, exchangingKey: NodeKey = key) =>
-      apiFetch('/api/downloaders/joins', {
-        method: 'POST',
-        headers: { DPoP: await proof(exchangingKey, 'POST', `${ORIGIN}/api/downloaders/joins`) },
-        body: JSON.stringify({
-          downloaderId,
-          agentToken: token,
-          nodePublicKey: exchangingKey.publicJwk,
-          nodeName: 'nas',
-          agentVersion: '0.3.0',
-        }),
-      })
-    const wrong = await exchange('airkino_agt_wrong')
-    expect(wrong.status).toBe(401)
-    expect(await wrong.json()).toMatchObject({ type: expect.stringMatching(/\/problems\/invalid-agent-token$/u) })
-    const exchanged = await exchange(agentToken)
-    expect(exchanged.status).toBe(201)
-    expect(await exchanged.json()).toEqual({
-      downloaderId,
-      sessionUrl: `wss://airkino.test/api/downloaders/${downloaderId}/session`,
-      nodeKeyThumbprint: key.thumbprint,
-      links: { node: `${ORIGIN}/api/downloaders/${downloaderId}/nodes/${key.thumbprint}` },
-    })
-
-    const keyed = await openSession(downloaderId, await proof(key, 'GET', sessionUrl(downloaderId)))
-    expect(keyed.status).toBe(101)
-    ;(keyed.webSocket as WebSocket).accept()
-    const refused = await bearerSession()
-    expect(refused.status).toBe(401)
-    expect(await refused.json()).toMatchObject({ type: expect.stringMatching(/\/problems\/invalid-token$/u) })
-    const again = await exchange(agentToken, await nodeKey())
-    expect(again.status).toBe(401)
-    expect(await view()).toMatchObject({
-      node: { keyThumbprint: key.thumbprint, nodeName: 'nas' },
-      usesLegacyToken: false,
-      configuredCredentials: [],
-    })
-    ;(keyed.webSocket as WebSocket).close(1000, 'bye')
   })
 
   it('offers no way to issue an agent token, only join codes', async () => {

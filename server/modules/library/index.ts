@@ -77,6 +77,7 @@ export { enrichMediaExtras, refreshLibraryMetadata } from './usecases/metadata'
 export { claimMetadataRead } from './usecases/metadata-read-lease'
 export {
   getLibraryAlbum,
+  heldAlbumKeys,
   listArtistLibrary,
   listLibraryAlbums,
   listLibraryTracks,

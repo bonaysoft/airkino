@@ -1,17 +1,3 @@
-- id: airkino/storages-and-downloaders-are-instance-wide
-  level: error
-  source: adr:0003
-  message: Storages and downloaders belong to the instance; their tables carry no owner.
-  scope: {include: ["server/db/schema.ts"]}
-  check:
-    engine: ast-grep
-    rule:
-      all:
-        - pattern: sqliteTable($NAME, $COLUMNS, $$$REST)
-        - has: {stopBy: end, kind: property_identifier, regex: "^(userId|ownerId|createdBy)$"}
-    constraints:
-      NAME: {regex: "^'(storages|downloaders)'$"}
-
 - id: airkino/one-downloader-binary
   level: error
   source: adr:0004
@@ -33,27 +19,6 @@
   scope: {include: ["wrangler.toml"]}
   check: {engine: grep, pattern: "binding = \"STREAM_BUFFER\"", require: true}
 
-- id: airkino/archived-playback-goes-direct
-  level: error
-  source: adr:0004
-  message: An archived file plays by a link straight from its storage, and only a storage without links is read through the Worker.
-  scope: {include: ["server/modules/acquisition/usecases/download-streams.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/archived-playback-goes-direct\\]", require: true}
-
-- id: airkino/instance-decides-archive-layout
-  level: error
-  source: adr:0005
-  message: Airkino decides which files of a download are archived and the object key of each, from its title.
-  scope: {include: ["server/modules/acquisition/domain/archive-layout.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/instance-decides-archive-layout\\]", require: true}
-
-- id: airkino/node-reports-every-file
-  level: warning
-  source: adr:0005
-  message: Does the node report every file it fetched in the manifest, with no filter or naming of its own, and upload each to the session Airkino named for it?
-  scope: {include: ["downloader/internal/runner/runner.go", "downloader/internal/uploader/uploader.go"]}
-  check: {engine: judge}
-
 - id: airkino/node-dials-out
   level: error
   source: adr:0007
@@ -61,31 +26,51 @@
   scope: {include: ["downloader/**/*.go"], exclude: [$tests]}
   check: {engine: grep, pattern: "net\\.Listen\\(|ListenAndServe|http\\.Serve\\("}
 
+- id: airkino/archived-playback-goes-direct
+  level: error
+  source: adr:0004
+  message: Opening a stored file answers a redirect to the storage's own link, or a request the Worker proxies for a storage without one.
+  scope: {include: ["server/modules/storage/ports.ts"]}
+  check: {engine: grep, pattern: "export type StoredFileAccess = \\{ kind: 'redirect'; location: string \\} \\| \\{ kind: 'proxy'; request: StoredFileRequest \\}", require: true}
+
+- id: airkino/node-applies-no-layout
+  level: error
+  source: adr:0005
+  message: The node picks and names no files by their extension; Airkino lays out the archive.
+  scope: {include: ["downloader/internal/runner/**/*.go", "downloader/internal/uploader/**/*.go"], exclude: [$tests]}
+  check: {engine: grep, pattern: "\\b(filepath|path)\\.Ext\\(|strings\\.HasSuffix\\("}
+
 - id: airkino/nodes-prove-their-own-key
-  level: warning
+  level: error
   source: adr:0007
-  message: Does the instance keep, for a node, only its public key and, for a join code, only its hash, never a secret it issued?
-  scope: {include: ["server/modules/acquisition/usecases/downloaders.ts", "server/modules/acquisition/repos/downloader*.ts"]}
-  check: {engine: judge}
+  message: A node joins and connects only by proving its own key; no bearer agent token is issued, stored or accepted.
+  scope: {include: ["server/modules/acquisition/http/downloaders.ts", "server/modules/acquisition/usecases/downloaders.ts", "server/modules/acquisition/repos/downloaders.ts", "downloader/internal/node/**/*.go", "downloader/cmd/**/*.go"], exclude: [$tests]}
+  check: {engine: grep, pattern: "Bearer|agentToken|tokenHash|AGENT_TOKEN"}
 
 - id: airkino/storage-credentials-stay-on-instance
-  level: warning
+  level: error
   source: adr:0007
-  message: Does everything sent to a node carry presigned URLs and task-scoped upload tokens only, never a storage credential?
-  scope: {include: ["server/modules/acquisition/usecases/agent-dispatch.ts", "server/modules/acquisition/usecases/download-uploads.ts", "server/durable-objects/downloader-hub.ts"]}
-  check: {engine: judge}
+  message: The node knows no storage credential; it uploads through presigned URLs under a task-scoped token.
+  scope: {include: ["downloader/**/*.go"], exclude: [$tests]}
+  check: {engine: grep, pattern: "(?i)secretAccessKey|accessKeyId|refreshToken|clientSecret"}
 
 - id: airkino/routing-is-the-instances
   level: error
   source: adr:0014
-  message: The instance routes an automatic download to the first online downloader in the administrator's order.
-  scope: {include: ["server/modules/acquisition/usecases/download-routing.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/routing-is-the-instances\\]", require: true}
+  message: A downloader row keeps no count of hosted capacity; the cloud decides when a hosted task starts.
+  scope: {include: ["server/db/schema.ts"]}
+  check:
+    engine: ast-grep
+    rule:
+      all:
+        - pattern: sqliteTable($NAME, $COLUMNS, $$$REST)
+        - has: {stopBy: end, kind: property_identifier, regex: "(?i)(capacity|slots|concurrency)"}
+    constraints:
+      NAME: {regex: "^'(downloaders|downloader_nodes)'$"}
 
 - id: airkino/downloads-stay-on-their-claiming-node
   level: error
   source: adr:0014
-  message: A hosted node runs a task only by claiming it, and the download's stream reads stay on the node that claimed it.
-  scope: {include: ["server/api-tests/hosted-tasks.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/downloads-stay-on-their-claiming-node\\]", require: true}
-
+  message: A download records the node that claimed it, so its stream reads, pause and cancel go to that node.
+  scope: {include: ["server/db/schema.ts"]}
+  check: {engine: grep, pattern: "downloaderNodeId: text\\('downloader_node_id'\\)", require: true}

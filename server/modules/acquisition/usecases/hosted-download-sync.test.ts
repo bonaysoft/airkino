@@ -1,4 +1,3 @@
-// [rule: airkino/hosted-download-follows-the-sync]
 import {
   CloudRefusedError,
   createEvents,

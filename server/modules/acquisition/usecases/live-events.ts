@@ -104,7 +104,6 @@ export function withLiveDownloaders(repo: DownloadersRepo, live: LiveEventsGatew
       'setHealth',
       'recordNodePresence',
       'bindNode',
-      'exchangeAgentToken',
       'provisionHosted',
       'revokeHosted',
     ] as const,

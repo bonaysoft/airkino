@@ -1,4 +1,3 @@
-import { StaleWriteError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
 import { createMemoryLeases } from '@server/modules/platform/testing'
 import type { CreateDownloadInput } from '@shared/types/acquisition'
@@ -14,7 +13,6 @@ import {
 } from '../ports'
 import type { Deps } from './deps'
 import {
-  authenticateDownloaderSession,
   authenticateNodeSession,
   checkDownloaderHealth,
   DownloaderDisabledError,
@@ -23,7 +21,6 @@ import {
   getDownloaderChoice,
   getDownloaderJoinCode,
   getDownloaderNode,
-  InvalidAgentTokenError,
   InvalidJoinCodeError,
   issueDownloaderJoinCode,
   issueJoinCode,
@@ -267,13 +264,9 @@ describe('submitDownload', () => {
   })
 })
 
-describe('legacy agent token sessions and hub health', () => {
-  it('authenticates a legacy agent token only while the downloader has no node key, and probes hub health', async () => {
-    const token = 'airkino_agt_legacy'
-    let record: DownloaderRecord = {
-      ...downloader,
-      config: { ...downloader.config, credentials: { tokenHash: await hashSecret(token) } },
-    }
+describe('hub health', () => {
+  it('probes hub health', async () => {
+    let record: DownloaderRecord = downloader
     const getStatus = vi
       .fn()
       .mockResolvedValueOnce({
@@ -307,29 +300,6 @@ describe('legacy agent token sessions and hub health', () => {
       },
       downloaderHub: { getStatus },
     } as never as Deps
-
-    await expect(authenticateDownloaderSession(deps, record.id, token)).resolves.toEqual({ downloaderId: record.id })
-    await expect(authenticateDownloaderSession(deps, record.id, 'wrong-token')).resolves.toBeNull()
-    await expect(authenticateDownloaderSession(deps, record.id, '   ')).resolves.toBeNull()
-    await expect(authenticateDownloaderSession(deps, 'missing', token)).resolves.toBeNull()
-    record = { ...record, enabled: false }
-    await expect(authenticateDownloaderSession(deps, record.id, token)).resolves.toBeNull()
-    record = {
-      ...record,
-      enabled: true,
-      node: {
-        id: 'node-a',
-        publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
-        keyThumbprint: 'thumb-a',
-        nodeName: null,
-        agentVersion: null,
-        platform: null,
-        joinedAt: '2026-12-01T00:00:00.000Z',
-        lastSeenAt: null,
-      },
-    }
-    record = { ...record, nodes: record.node ? [record.node] : [] }
-    await expect(authenticateDownloaderSession(deps, record.id, token)).resolves.toBeNull()
 
     expect(await checkDownloaderHealth(deps, record.id)).toMatchObject({
       status: 'online',
@@ -388,22 +358,6 @@ describe('download node joins', () => {
             ? []
             : record.nodes.filter((node) => node.keyThumbprint !== input.node.keyThumbprint)
           record = { ...record, node: input.node, nodes: [...kept, input.node] }
-          return record
-        },
-        exchangeAgentToken: async (input: {
-          downloaderId: string
-          expectedUpdatedAt: string
-          credentials: Record<string, string>
-          node: DownloaderNodeRecord
-        }) => {
-          if (!bindSucceeds || input.expectedUpdatedAt !== record.updatedAt || record.node) return null
-          record = {
-            ...record,
-            config: { ...record.config, credentials: input.credentials },
-            node: input.node,
-            nodes: [input.node],
-            updatedAt: '2026-12-01T00:00:01.000Z',
-          }
           return record
         },
       },
@@ -546,81 +500,6 @@ describe('download node joins', () => {
     expect(fake.record().node).toBeNull()
   })
 
-  it('exchanges a legacy agent token for the proving key once, retiring the token [spec: downloads/nodes/legacy-agent-moves-to-key]', async () => {
-    const token = 'airkino_agt_legacy'
-    const tokenHash = await hashSecret(token)
-    const fake = fakeDeps({
-      config: {
-        endpoint: '',
-        credentials: {
-          tokenHash,
-          tokenPrefix: 'airkino_agt_legacy',
-          tokenIssuedAt: '2026-11-01T00:00:00.000Z',
-          keep: 'v',
-        },
-        options: {},
-      },
-    })
-    const exchange = (agentToken: string, downloaderId = 'dl-1', x = 'key-a') => ({
-      downloaderId,
-      agentToken,
-      nodePublicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x },
-      nodeName: 'nas',
-    })
-
-    await expect(joinDownloader(fake.deps, exchange(token, 'missing'), request, NOW)).rejects.toBeInstanceOf(
-      InvalidAgentTokenError,
-    )
-    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-wrong'))
-    await expect(joinDownloader(fake.deps, exchange('airkino_agt_wrong'), request, NOW)).rejects.toBeInstanceOf(
-      InvalidAgentTokenError,
-    )
-    fake.setRecord({ enabled: false })
-    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-disabled'))
-    await expect(joinDownloader(fake.deps, exchange(token), request, NOW)).rejects.toBeInstanceOf(
-      DownloaderDisabledError,
-    )
-    fake.setRecord({ enabled: true })
-
-    fake.setProof(proofFor('key-a', 'thumb-a', 'jti-exchange'))
-    await expect(joinDownloader(fake.deps, exchange(token), request, NOW)).resolves.toEqual({
-      downloaderId: 'dl-1',
-      sessionUrl: 'wss://airkino.test/api/downloaders/dl-1/session',
-      nodeKeyThumbprint: 'thumb-a',
-      links: { node: 'https://airkino.test/api/downloaders/dl-1/nodes/thumb-a' },
-    })
-    expect(fake.record().node).toMatchObject({ keyThumbprint: 'thumb-a', nodeName: 'nas' })
-    expect(fake.record().config.credentials).toEqual({ keep: 'v' })
-    expect(fake.closeSessions).not.toHaveBeenCalled()
-
-    fake.setRecord({ config: { ...fake.record().config, credentials: { tokenHash } } })
-    fake.setProof(proofFor('key-b', 'thumb-b'))
-    await expect(joinDownloader(fake.deps, exchange(token, 'dl-1', 'key-b'), request, NOW)).rejects.toBeInstanceOf(
-      InvalidAgentTokenError,
-    )
-    expect(fake.record().node).toMatchObject({ keyThumbprint: 'thumb-a' })
-  })
-
-  it('refuses an exchange that lost a race with another write', async () => {
-    const fake = fakeDeps({
-      config: { endpoint: '', credentials: { tokenHash: await hashSecret('airkino_agt_raced') }, options: {} },
-    })
-    fake.failBind()
-    await expect(
-      joinDownloader(
-        fake.deps,
-        {
-          downloaderId: 'dl-1',
-          agentToken: 'airkino_agt_raced',
-          nodePublicKey: { kty: 'OKP', crv: 'Ed25519', x: 'key-a' },
-        },
-        request,
-        NOW,
-      ),
-    ).rejects.toBeInstanceOf(StaleWriteError)
-    expect(fake.record().node).toBeNull()
-  })
-
   it('opens a session only for the bound key of an enabled downloader', async () => {
     const node: DownloaderNodeRecord = {
       id: 'node-a',
@@ -667,10 +546,7 @@ describe('download node joins', () => {
         get: async () => downloader,
         update: async () => disabled,
         delete: async () => true,
-        list: async () => [
-          disabled,
-          { ...downloader, config: { ...downloader.config, credentials: { tokenHash: 'h' } } },
-        ],
+        list: async () => [disabled, downloader],
       },
       downloadsRepo: { activityByDownloader: async () => [] },
       downloaderGateways: { airkino_agent: { supportedSourceTypes: ['magnet'] } },
@@ -681,7 +557,7 @@ describe('download node joins', () => {
     expect(closeSessions).toHaveBeenCalledWith('dl-1')
     await deleteDownloader(deps, 'dl-1')
     expect(closeSessions).toHaveBeenCalledTimes(2)
-    const [withNode, legacy] = await listDownloaders(deps)
+    const [withNode, withoutNode] = await listDownloaders(deps)
     expect(withNode).toMatchObject({
       node: {
         keyThumbprint: 'thumb-a',
@@ -691,10 +567,9 @@ describe('download node joins', () => {
         joinedAt: '2026-12-01T00:00:00.000Z',
         lastSeenAt: null,
       },
-      usesLegacyToken: false,
     })
     expect(withNode?.node).not.toHaveProperty('publicKey')
-    expect(legacy).toMatchObject({ node: null, usesLegacyToken: true })
+    expect(withoutNode).toMatchObject({ node: null })
   })
 })
 

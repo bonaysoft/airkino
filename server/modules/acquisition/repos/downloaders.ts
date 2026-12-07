@@ -10,7 +10,7 @@ import {
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { SecretSealer } from '@server/modules/platform'
 import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types/acquisition'
-import { and, asc, eq, exists, gt, inArray, isNull, lt, notExists, or } from 'drizzle-orm'
+import { and, asc, eq, exists, gt, inArray, isNull, lt, or } from 'drizzle-orm'
 import type { ConnectorHealthPatch, DownloaderNodeRecord, DownloaderRecord, DownloadersRepo } from '../ports'
 import { createCredentialSealing } from './credential-sealing'
 
@@ -307,24 +307,6 @@ export function createDownloadersRepo(db: Db, sealer: SecretSealer): Downloaders
           .set({ updatedAt: Date.parse(node.joinedAt) })
           .where(eq(downloaders.id, downloaderId)),
       ])
-      return byId(downloaderId)
-    },
-
-    async exchangeAgentToken({ downloaderId, expectedUpdatedAt, credentials, node }) {
-      const rows = await db
-        .update(downloaders)
-        .set({ credentialsEncrypted: await sealCredentials(credentials), updatedAt: nextUpdatedAt(expectedUpdatedAt) })
-        .where(
-          and(
-            eq(downloaders.id, downloaderId),
-            eq(downloaders.updatedAt, Date.parse(expectedUpdatedAt)),
-            live(),
-            notExists(liveNodesOf(db, downloaderId)),
-          ),
-        )
-        .returning({ id: downloaders.id })
-      if (rows.length === 0) return null
-      await db.insert(downloaderNodes).values(nodeRow(downloaderId, node, Date.parse(node.joinedAt)))
       return byId(downloaderId)
     },
 

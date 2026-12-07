@@ -223,6 +223,7 @@ export interface MusicLibraryRepo {
     offset: number
   }): Promise<{ rows: MusicLibraryTrackRow[]; total: number }>
   albumGenres(): Promise<string[]>
+  heldAlbumKeys(albumKeys: readonly string[]): Promise<string[]>
   updateAlbumCover(itemId: string, coverUrl: string | null): Promise<void>
 }
 

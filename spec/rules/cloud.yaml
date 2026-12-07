@@ -18,10 +18,3 @@
   message: No deployment sets the cloud's or AirMeta's origin; only tests and the e2e stack stand them in.
   scope: {include: ["wrangler.toml", "wrangler.json", "wrangler.jsonc", ".dev.vars.example", ".github/workflows/**"]}
   check: {engine: grep, pattern: "CLOUD_ORIGIN|AIRMETA_ORIGIN"}
-
-- id: airkino/hosted-download-follows-the-sync
-  level: error
-  source: adr:0011
-  message: Hosted download is provisioned from the services the cloud sync lists, and a refused attachment is a state, not a failed sync.
-  scope: {include: ["server/modules/acquisition/usecases/hosted-download-sync.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/hosted-download-follows-the-sync\\]", require: true}

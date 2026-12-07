@@ -460,30 +460,6 @@ func TestRemovedAttachmentStopsItsSession(t *testing.T) {
 	waitFor(t, "the session is closed", func() bool { _, open := h.counts(); return open == 0 && len(manager.Running()) == 0 })
 }
 
-func TestLegacyAttachmentConnectsWithTheNodeKey(t *testing.T) {
-	n := newNode(t)
-	h := newFakeHub(t, "legacy", "dl-l", n.key)
-	var bearer sync.Map
-	next := h.srv.Config.Handler
-	h.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer airkino_agt") {
-			bearer.Store(auth, true)
-		}
-		next.ServeHTTP(w, r)
-	})
-	attachment := h.attachment()
-	attachment.Source = node.SourceLegacy
-	if err := n.attachments.Save(attachment); err != nil {
-		t.Fatal(err)
-	}
-	n.run(t)
-	waitClosed(t, "the legacy attachment's download is archived", h.completed)
-	bearer.Range(func(k, _ any) bool {
-		t.Errorf("a request carried an agent token: %v", k)
-		return true
-	})
-}
-
 func TestAttachmentKeyIsAPlainDirectoryName(t *testing.T) {
 	for _, tc := range []struct{ instance, id, want string }{
 		{"https://airkino.example", "0190-ab", "airkino.example_0190-ab"},

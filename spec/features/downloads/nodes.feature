@@ -41,14 +41,6 @@ Feature: Download nodes
     When the administrator renames it, and then removes it
     Then the new name is saved, and removing asks them to confirm first
 
-  @downloads/nodes/legacy-agent-moves-to-key @unit
-  Scenario: A node set up before join codes moves to a key of its own when updated
-    Given a node that connects with the token it was set up with before join codes existed
-    When the instance is upgraded
-    Then the node still connects and the administrator sees it needs an update
-    When the node is updated
-    Then it trades its token for a key of its own once, the token stops working, and the node no longer needs an update
-
   @downloads/nodes/many-instances @unit
   Scenario: One node serves two instances at once
     Given one node joined to two Airkino instances

@@ -1,9 +1,4 @@
-import {
-  buildMusicBrainzMediaKey,
-  isMusicBrainzId,
-  parseMusicBrainzArtistKey,
-  parseMusicBrainzMediaKey,
-} from '@shared/media-key'
+import { buildMusicBrainzMediaKey, isMusicBrainzId } from '@shared/media-key'
 import { parseMusicSourceRef } from '@shared/music-source'
 import type { MusicIdSource, MusicIdType } from '@shared/types/metadata'
 import type { MusicSourceItem } from '@shared/types/views'
@@ -47,7 +42,6 @@ export function MusicSongAddress() {
 export function MusicArtistAddress() {
   const { id = '' } = useParams()
   if (isMusicBrainzId(id)) return <MusicArtistPage key={id} artistKey={`musicbrainz:artist:${id}`} />
-  if (parseMusicBrainzArtistKey(id)) return <Navigate to={artistPath(id)} replace />
   return <MusicSourceAddress kind="artists" value={id} />
 }
 
@@ -55,20 +49,6 @@ export function MusicEditionAddress() {
   const { id = '' } = useParams()
   if (!isMusicBrainzId(id)) return <MusicNotFound />
   return <EditionRedirect mediaKey={buildMusicBrainzMediaKey('release', id)} />
-}
-
-export function LegacyMusicAlbumAddress() {
-  const { key = '' } = useParams()
-  const parts = parseMusicBrainzMediaKey(key)
-  if (parts?.resourceType === 'release-group') return <Navigate to={albumPath(key)} replace />
-  if (parts?.resourceType === 'release') return <EditionRedirect mediaKey={key} />
-  return <MusicNotFound />
-}
-
-export function LegacyMusicReleasesAddress() {
-  const { key = '' } = useParams()
-  if (parseMusicBrainzMediaKey(key)?.resourceType !== 'release-group') return <MusicNotFound />
-  return <Navigate to={`${albumPath(key)}/releases`} replace />
 }
 
 function EditionRedirect({ mediaKey }: { mediaKey: string }) {

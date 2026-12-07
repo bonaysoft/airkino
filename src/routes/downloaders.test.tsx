@@ -30,7 +30,6 @@ function downloader(overrides: Partial<DownloaderSummary>): DownloaderSummary {
     healthMessage: null,
     healthCheckedAt: null,
     node: null,
-    usesLegacyToken: false,
     activity: { activeCount: 0, unfinishedCount: 0, downloadBps: 0, weekBytes: 0 },
     createdAt: '2026-11-30T00:00:00.000Z',
     updatedAt: '2026-11-30T00:00:00.000Z',
@@ -310,13 +309,12 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(card).getByText(/docker compose pull && docker compose up -d/)).toBeInTheDocument()
   })
 
-  it('names no handoff when no other node is online, and marks a legacy-token agent for update', async () => {
-    serveNodes([{ ...office, usesLegacyToken: true }], [])
+  it('names no handoff when no other node is online', async () => {
+    serveNodes([office], [])
     renderApp('/admin/downloaders')
 
     const card = await screen.findByRole('article', { name: '办公室的旧电脑' })
     expect(within(card).getByText(/No other node is online/)).toBeInTheDocument()
-    expect(within(card).getByText(/old agent token/)).toBeInTheDocument()
     expect(screen.getByText(/Rather not run a machine/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Connect cloud account' })).toHaveAttribute('href', '/admin/site')
   })

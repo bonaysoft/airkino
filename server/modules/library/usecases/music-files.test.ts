@@ -138,6 +138,8 @@ function fakeDeps(rows: MusicLibraryTrackRow[] = []) {
       return { rows: ordered.filter((row) => keys.includes(row.album.itemId)), total: all.length }
     },
     albumGenres: async () => [...new Set(rows.flatMap((row) => row.album.genres))].sort(),
+    heldAlbumKeys: async (keys) =>
+      [...new Set(rows.map((row) => row.album.albumKey))].filter((key) => keys.includes(key)),
     updateAlbumCover: async () => {},
   }
   return { deps: { musicLibraryRepo: repo } as unknown as Deps }

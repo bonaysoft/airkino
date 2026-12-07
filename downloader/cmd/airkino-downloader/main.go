@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
@@ -88,7 +87,6 @@ type nodeConfig struct {
 	PingInterval      time.Duration
 	Seed              engine.SeedPolicy
 	Join              string
-	Legacy            *node.LegacyAgent
 	Cloud             *cloud.Config
 
 	tuneSessions func(*sessions.Config)
@@ -110,9 +108,6 @@ func parseNodeConfig(args []string, getenv func(string) string) (nodeConfig, err
 	if cfg.Seed, err = parseSeedPolicy(args, getenv); err != nil {
 		return cfg, err
 	}
-	if cfg.Legacy, err = node.ParseLegacyAgent(getenv("UPSTREAM_URL"), getenv("AGENT_TOKEN"), getenv("DOWNLOADER_ID")); err != nil {
-		return cfg, err
-	}
 	cloudCfg, ok, err := cloud.ParseConfig(getenv("CLOUD_URL"), getenv("NODE_TOKEN"))
 	if err != nil {
 		return cfg, err
@@ -131,9 +126,6 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 	attachments := node.OpenAttachments(cfg.StateDir)
 
 	joinFromEnv(ctx, key, attachments, cfg.Join, logger)
-	if err := migrateLegacyAgent(ctx, key, attachments, cfg.Legacy, logger); err != nil {
-		return fmt.Errorf("move the agent token to this node's key: %w", err)
-	}
 
 	router, torrentEngine, err := newEngines(cfg.DownloadDir, cfg.Seed, cfg.ProgressInterval, cfg.tuneTorrent, logger)
 	if err != nil {
@@ -221,32 +213,6 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 }
 
 const defaultStateDir = "/data/state"
-
-func migrateLegacyAgent(ctx context.Context, key *node.Key, attachments *node.Attachments, legacy *node.LegacyAgent, logger *slog.Logger) error {
-	if legacy == nil {
-		return nil
-	}
-	if _, ok, err := attachments.ForInstance(legacy.InstanceURL); err != nil {
-		return err
-	} else if ok {
-		logger.Info("already moved to this node's key; AGENT_TOKEN is no longer used and can be removed", "instance", legacy.InstanceURL)
-		return nil
-	}
-	attachment, err := node.ExchangeAgentToken(ctx, nil, key, *legacy, nodeInfo(), time.Now())
-	var refused *node.JoinError
-	if errors.As(err, &refused) && refused.Status == http.StatusUnauthorized {
-		return fmt.Errorf("%w; if this node already exchanged the token, its state was lost: keep STATE_DIR on a mounted volume and join with a join code", err)
-	}
-	if err != nil {
-		return err
-	}
-	if err := attachments.Save(attachment); err != nil {
-		return err
-	}
-	logger.Info("moved the agent token to this node's key; AGENT_TOKEN is no longer used and can be removed",
-		"instance", attachment.InstanceURL, "downloaderId", attachment.DownloaderID, "node", key.Thumbprint())
-	return nil
-}
 
 func joinFromEnv(ctx context.Context, key *node.Key, attachments *node.Attachments, raw string, logger *slog.Logger) {
 	for _, token := range strings.Split(raw, ",") {

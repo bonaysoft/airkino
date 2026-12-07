@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 )
 
@@ -231,41 +230,6 @@ func DecodeEnvelope(raw []byte) (string, error) {
 		return "", errors.New("missing message type")
 	}
 	return env.Type, nil
-}
-
-func ResolveSessionURL(upstreamURL, downloaderID string) (string, error) {
-	raw := strings.TrimSpace(upstreamURL)
-	if raw == "" {
-		return "", errors.New("UPSTREAM_URL is required")
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "", fmt.Errorf("invalid UPSTREAM_URL: %w", err)
-	}
-	if u.Host == "" {
-		return "", fmt.Errorf("UPSTREAM_URL must include a host: %q", raw)
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "https", "wss":
-		u.Scheme = "wss"
-	case "http", "ws":
-		u.Scheme = "ws"
-	default:
-		return "", fmt.Errorf("unsupported UPSTREAM_URL scheme %q", u.Scheme)
-	}
-
-	trimmedPath := strings.TrimRight(u.Path, "/")
-	if strings.HasSuffix(trimmedPath, "/session") && strings.Contains(trimmedPath, "/api/downloaders/") {
-		u.Path = trimmedPath
-		return u.String(), nil
-	}
-
-	id := strings.TrimSpace(downloaderID)
-	if id == "" {
-		return "", errors.New("DOWNLOADER_ID is required when UPSTREAM_URL is not a full /api/downloaders/{id}/session URL")
-	}
-	u.Path = trimmedPath + "/api/downloaders/" + url.PathEscape(id) + "/session"
-	return u.String(), nil
 }
 
 func StreamPieceURL(uploadBaseURL string, piece int) (string, error) {
