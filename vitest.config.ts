@@ -30,6 +30,16 @@ const alias = {
   '@shared': path.resolve(__dirname, './shared'),
 }
 
+export const unitProject = {
+  test: {
+    name: 'unit',
+    environment: 'node' as const,
+    include: ['server/**/*.test.ts', 'shared/**/*.test.ts'],
+    exclude: ['server/api-tests/**'],
+  },
+  resolve: { alias },
+}
+
 export default defineConfig({
   test: {
     reporters: ['default', 'junit'],
@@ -41,15 +51,7 @@ export default defineConfig({
       thresholds: { statements: 55 },
     },
     projects: [
-      {
-        test: {
-          name: 'unit',
-          environment: 'node',
-          include: ['server/**/*.test.ts', 'shared/**/*.test.ts'],
-          exclude: ['server/api-tests/**'],
-        },
-        resolve: { alias },
-      },
+      unitProject,
       {
         plugins: [react()],
         test: {
