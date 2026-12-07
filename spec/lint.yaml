@@ -14,6 +14,8 @@ pyramid:
   reports: ["reports/vitest-junit*.xml", "reports/e2e-junit.xml"]
   seconds: {unit: 0.5, api: 2, web: 2, e2e: 40}
 waivers:
+  - rule: frontend/layout
+    reason: the owner deferred moving src/ to the src/app, routes, features and shared layout
   - rule: openapi/problem-no-code
     paths: ["docs/openapi.json"]
     reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
