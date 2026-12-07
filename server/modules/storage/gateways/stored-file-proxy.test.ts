@@ -32,4 +32,20 @@ describe('stored file proxy', () => {
     expect(response.headers.get('content-length')).toBe('10')
     expect(new Headers((fetchMock.mock.calls[0] as unknown[])[1] as RequestInit['headers']).has('Range')).toBe(false)
   })
+
+  it('keeps the storage ETag strong by forbidding transforms only when it forwards one', async () => {
+    const proxy = createStoredFileProxy(
+      (async () =>
+        new Response('x', { headers: { ETag: '"v1"', 'Cache-Control': 'public' } })) as unknown as typeof fetch,
+    )
+    const tagged = await proxy.fetch({ url: 'https://drive.example.test/f', headers: {} }, { method: 'GET' })
+    expect(tagged.headers.get('etag')).toBe('"v1"')
+    expect(tagged.headers.get('cache-control')).toBe('no-transform')
+
+    const untagged = await createStoredFileProxy((async () => new Response('x')) as unknown as typeof fetch).fetch(
+      { url: 'https://drive.example.test/f', headers: {} },
+      { method: 'GET' },
+    )
+    expect(untagged.headers.has('cache-control')).toBe(false)
+  })
 })

@@ -24992,9 +24992,11 @@
         }
       },
       "CacheControl": {
+        "description": "no-transform beside an ETag, so Cloudflare compression keeps the ETag strong for If-Match.",
         "schema": {
           "type": "string"
-        }
+        },
+        "example": "no-transform"
       },
       "WwwAuthenticate": {
         "description": "DPoP challenge naming the proof algorithm a download node must sign with.",
