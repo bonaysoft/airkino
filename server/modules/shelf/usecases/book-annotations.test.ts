@@ -5,6 +5,7 @@ import type { BookAnnotationRecord, BookAnnotationsRepo } from '../ports'
 import {
   createBookAnnotation,
   deleteBookAnnotation,
+  getBookAnnotation,
   listBookAnnotations,
   updateBookAnnotation,
 } from './book-annotations'
@@ -116,5 +117,14 @@ describe('book annotations', () => {
     await expect(deleteBookAnnotation(deps, 'u2', EPUB, id)).rejects.toBeInstanceOf(ResourceNotFoundError)
     await expect(deleteBookAnnotation(deps, 'u1', PART, id)).rejects.toBeInstanceOf(ResourceNotFoundError)
     expect((await listBookAnnotations(deps, 'u1', EPUB, WHOLE)).items).toHaveLength(1)
+  })
+
+  it("reads one of the member's annotations only through the file it marks", async () => {
+    const { deps } = setup()
+    const created = await createBookAnnotation(deps, 'u1', EPUB, { ...passage, note: 'mark' }, NOW)
+    expect(await getBookAnnotation(deps, 'u1', EPUB, created.id)).toEqual(created)
+    expect(await getBookAnnotation(deps, 'u1', 'file-other', created.id)).toBeNull()
+    expect(await getBookAnnotation(deps, 'u2', EPUB, created.id)).toBeNull()
+    expect(await getBookAnnotation(deps, 'u1', EPUB, 'missing')).toBeNull()
   })
 })

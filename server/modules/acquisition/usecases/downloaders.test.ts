@@ -21,6 +21,8 @@ import {
   deleteDownloader,
   getDownloader,
   getDownloaderChoice,
+  getDownloaderJoinCode,
+  getDownloaderNode,
   InvalidAgentTokenError,
   InvalidJoinCodeError,
   issueDownloaderJoinCode,
@@ -729,4 +731,75 @@ it("records a node's session opening and closing, trimming what it reports", asy
     ['dl-1', { online: true, at: '2026-12-01T00:00:00.000Z', agentVersion: '0.9.2', platform: 'linux/amd64' }],
     ['dl-1', { online: false, at: '2026-12-02T00:00:00.000Z', agentVersion: null, platform: null }],
   ])
+})
+
+it('reads a join code of a downloader with its use and revocation times, or nothing for another', async () => {
+  const codes = [
+    {
+      downloaderId: 'dl-1',
+      id: 'code-1',
+      expiresAt: Date.UTC(2026, 11, 2),
+      usedAt: Date.UTC(2026, 11, 1, 6),
+      revokedAt: null,
+    },
+    {
+      downloaderId: 'dl-1',
+      id: 'code-2',
+      expiresAt: Date.UTC(2026, 11, 3),
+      usedAt: null,
+      revokedAt: Date.UTC(2026, 11, 1, 7),
+    },
+  ]
+  const deps = {
+    downloadersRepo: {
+      getJoinCode: async (downloaderId: string, id: string) => {
+        const code = codes.find((item) => item.downloaderId === downloaderId && item.id === id)
+        return code ? { id: code.id, expiresAt: code.expiresAt, usedAt: code.usedAt, revokedAt: code.revokedAt } : null
+      },
+    },
+  } as never as Deps
+
+  await expect(getDownloaderJoinCode(deps, 'dl-1', 'code-1')).resolves.toEqual({
+    id: 'code-1',
+    downloaderId: 'dl-1',
+    expiresAt: '2026-12-02T00:00:00.000Z',
+    usedAt: '2026-12-01T06:00:00.000Z',
+    revokedAt: null,
+  })
+  await expect(getDownloaderJoinCode(deps, 'dl-1', 'code-2')).resolves.toEqual({
+    id: 'code-2',
+    downloaderId: 'dl-1',
+    expiresAt: '2026-12-03T00:00:00.000Z',
+    usedAt: null,
+    revokedAt: '2026-12-01T07:00:00.000Z',
+  })
+  await expect(getDownloaderJoinCode(deps, 'dl-2', 'code-1')).resolves.toBeNull()
+})
+
+it('reads one node of a downloader by its key thumbprint', async () => {
+  const node = (keyThumbprint: string, nodeName: string): DownloaderNodeRecord => ({
+    id: `node-${keyThumbprint}`,
+    publicKey: { kty: 'OKP', crv: 'Ed25519', x: keyThumbprint },
+    keyThumbprint,
+    nodeName,
+    agentVersion: '0.3.0',
+    platform: 'linux',
+    joinedAt: '2026-12-01T00:00:00.000Z',
+    lastSeenAt: '2026-12-01T01:00:00.000Z',
+  })
+  const record = { ...downloader, nodes: [node('thumb-a', 'nas'), node('thumb-b', 'pi')] }
+  const deps = {
+    downloadersRepo: { get: async (id: string) => (id === record.id ? record : null) },
+  } as never as Deps
+
+  await expect(getDownloaderNode(deps, 'dl-1', 'thumb-b')).resolves.toEqual({
+    keyThumbprint: 'thumb-b',
+    nodeName: 'pi',
+    agentVersion: '0.3.0',
+    platform: 'linux',
+    joinedAt: '2026-12-01T00:00:00.000Z',
+    lastSeenAt: '2026-12-01T01:00:00.000Z',
+  })
+  await expect(getDownloaderNode(deps, 'dl-1', 'thumb-c')).resolves.toBeNull()
+  await expect(getDownloaderNode(deps, 'missing', 'thumb-a')).resolves.toBeNull()
 })
