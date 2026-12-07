@@ -1,0 +1,36 @@
+diff --git a/wrangler-dist/ProxyWorker.js b/wrangler-dist/ProxyWorker.js
+index 2c4432afa6d77a759c1acbb9effa86fd967c0f51..09b758d2c72fc3d71e1be56d48c4f4b5065eb9b1 100644
+--- a/wrangler-dist/ProxyWorker.js
++++ b/wrangler-dist/ProxyWorker.js
+@@ -114,7 +114,7 @@ var ProxyWorker = class {
+           headers.set(key, value);
+         }
+       }
+-      void fetch(userWorkerUrl, new Request(request, { headers })).then(async (res) => {
++      void forwardToUserWorker(request, userWorkerUrl, headers, () => this.proxyData === proxyData).then(async (res) => {
+         res = new Response(res.body, res);
+         rewriteUrlRelatedHeaders(res.headers, innerUrl, outerUrl);
+         await checkForPreviewTokenError(res, this.env, proxyData);
+@@ -157,6 +157,22 @@ var ProxyWorker = class {
+     }
+   }
+ };
++var REPLAYABLE_BODY_LIMIT = 1024 * 1024;
++var REPLAY_WINDOW_MS = 2e3;
++async function forwardToUserWorker(request, url, headers, sameUserWorker) {
++  const declaredLength = request.headers.get("Content-Length");
++  if (request.body === null || declaredLength === null || Number(declaredLength) > REPLAYABLE_BODY_LIMIT) {
++    return fetch(url, new Request(request, { headers }));
++  }
++  const body = await request.arrayBuffer();
++  const sentAt = Date.now();
++  try {
++    return await fetch(url, new Request(request, { headers, body }));
++  } catch (error) {
++    if (Date.now() - sentAt > REPLAY_WINDOW_MS || !sameUserWorker()) throw error;
++    return fetch(url, new Request(request, { headers, body }));
++  }
++}
+ function isRequestFromProxyController(req, env) {
+   return req.headers.get("Authorization") === env.PROXY_CONTROLLER_AUTH_SECRET;
+ }

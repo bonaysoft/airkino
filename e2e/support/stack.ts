@@ -158,18 +158,21 @@ async function terminate(child: ChildProcess) {
   clearTimeout(timer)
 }
 
-function availablePort(): Promise<number> {
-  return new Promise((done, fail) => {
+const PORTS_BELOW_EPHEMERAL_RANGES = { from: 20_000, to: 32_000 }
+
+async function availablePort(): Promise<number> {
+  const { from, to } = PORTS_BELOW_EPHEMERAL_RANGES
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const port = from + Math.floor(Math.random() * (to - from))
+    if (await canBind(port)) return port
+  }
+  throw new Error('Could not allocate an E2E port.')
+}
+
+function canBind(port: number): Promise<boolean> {
+  return new Promise((done) => {
     const server = createServer()
-    server.once('error', fail)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      if (!address || typeof address === 'string') {
-        server.close()
-        fail(new Error('Could not allocate an E2E port.'))
-        return
-      }
-      server.close((error) => (error ? fail(error) : done(address.port)))
-    })
+    server.once('error', () => done(false))
+    server.listen(port, '127.0.0.1', () => server.close(() => done(true)))
   })
 }
