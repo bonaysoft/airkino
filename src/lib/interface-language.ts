@@ -4,7 +4,7 @@ import { setInterfaceLanguage } from '@/lib/api/account'
 
 export type InterfaceLanguageChoice = InterfaceLanguage | 'browser'
 
-export function applyAccountLanguage(chosen: InterfaceLanguage | null): InterfaceLanguage | null {
+export function applyAccountLanguage(chosen: InterfaceLanguage | null, persist = true): InterfaceLanguage | null {
   if (chosen) {
     storeLanguage(chosen)
     void i18n.changeLanguage(chosen)
@@ -12,7 +12,7 @@ export function applyAccountLanguage(chosen: InterfaceLanguage | null): Interfac
   }
   const stored = storedLanguage()
   if (stored) {
-    void setInterfaceLanguage({ language: stored }).catch(() => undefined)
+    if (persist) void setInterfaceLanguage({ language: stored }).catch(() => undefined)
     void i18n.changeLanguage(stored)
     return stored
   }
