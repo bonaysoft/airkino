@@ -359,6 +359,55 @@ describe('books', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/authors/OL7044246A'))
   })
 
+  it('opens another book on its card at once and never shows the book before it [spec: books/open-another-book]', async () => {
+    serveBook()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('/api/catalog/book-authors/:id/works', () =>
+        HttpResponse.json({
+          items: [
+            {
+              mediaKey: 'openlibrary:work:OL2W',
+              title: 'Ball Lightning',
+              authors: ['Liu Cixin'],
+              languages: ['eng'],
+              firstPublishYear: 2004,
+              coverUrl: 'https://covers.test/ball.jpg',
+              isbnCandidates: [],
+              editionKeys: [],
+              aliases: [],
+            },
+          ],
+          pagination: { page: 1, pageSize: 12, totalItems: 1 },
+        }),
+      ),
+      http.get('/api/catalog/books/:key', async ({ params }) => {
+        if (params.key === KEY) return HttpResponse.json(catalogBook())
+        await held
+        return HttpResponse.json({
+          ...catalogBook('openlibrary:work:OL2W'),
+          title: 'Ball Lightning',
+          description: 'A storm that remembers.',
+        })
+      }),
+    )
+    renderApp(path, { role: 'user' })
+    const more = await screen.findByRole('region', { name: 'More by Liu Cixin' })
+    fireEvent.click(await within(more).findByRole('link', { name: /Ball Lightning/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ball Lightning' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading…' })).toBeInTheDocument()
+    expect(screen.queryByText('An alien civilisation answers.')).toBeNull()
+    expect(screen.queryByRole('heading', { level: 1, name: 'The Three-Body Problem' })).toBeNull()
+
+    release()
+    expect(await screen.findByText('A storm that remembers.')).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Loading…' })).toBeNull()
+  })
+
   it("shows an author's photo, biography and works, narrows them to the held or missing ones, and requests the missing ones", async () => {
     const work = (id: string, title: string) => ({
       mediaKey: `openlibrary:work:${id}`,

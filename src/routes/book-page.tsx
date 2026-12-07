@@ -14,19 +14,19 @@ import {
   Play,
   Search,
 } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { authorPath, bookPath, formatSize, readerPath } from '@/components/books/book-format'
-import { BookCover, BookMarkIcon, BookPoster } from '@/components/books/books-chrome'
+import { BookCover, BookPoster } from '@/components/books/books-chrome'
 import { ReleaseSearchRunDialog } from '@/components/release-search-run-dialog'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList } from '@/components/title/films-chrome'
+import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useLibrary } from '@/contexts/library'
 import { useMusicPlayer } from '@/contexts/music-player'
 import {
   audiobookChapters,
@@ -37,6 +37,7 @@ import {
 } from '@/hooks/use-book-queries'
 import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-queries'
 import { useBookAuthorWorks, useBookDetails } from '@/hooks/use-resource-queries'
+import { routeBookPreview } from '@/lib/media-preview'
 import { getBookReleaseSearchContext } from '@/lib/release-search-context'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
@@ -47,10 +48,12 @@ export function BookPage() {
   const { t } = useTranslation()
   const { key: address = '' } = useParams()
   const key = bookKeyFromAddress(address) ?? ''
-  const details = useBookDetails(key)
+  const { search, state: routeState } = useLocation()
+  const preview = useMemo(() => routeBookPreview(routeState, key), [routeState, key])
+  const details = useBookDetails(key, { preview })
   const book = key ? (details.data ?? null) : null
+  const previewing = details.isPlaceholderData && details.data === preview
   const navigate = useNavigate()
-  const { search } = useLocation()
   const canonical = book && !details.isPlaceholderData && book.mediaKey !== key ? book.mediaKey : null
   useEffect(() => {
     if (canonical) navigate(`${bookPath(canonical)}${search}`, { replace: true })
@@ -133,23 +136,38 @@ export function BookPage() {
           </div>
           {meta ? <div className="mt-2.5 text-[14px] text-ink-2 tabular-nums">{meta}</div> : null}
           {book.rating ? <BookRatingLine rating={book.rating} /> : null}
-          {book.description ? (
-            <TextExcerpt text={book.description} title={book.title} label={t('textExcerptLabel')} className="mt-4" />
-          ) : null}
-          <BookActions
-            book={book}
-            held={held}
-            ebook={ebook}
-            audiobook={audiobook}
-            request={request}
-            reading={Boolean(reading)}
-            listened={Boolean(listened)}
-          />
-          <HeldFormats ebook={ebook} audiobook={audiobook} reading={reading} listened={listened} />
+          {previewing ? (
+            <div role="status" aria-label={t('loading')}>
+              <Skeleton className="mt-4 h-4 w-full max-w-[560px] bg-glass" />
+              <Skeleton className="mt-2 h-4 w-4/5 max-w-[460px] bg-glass" />
+              <Skeleton className="mt-6 h-[52px] w-56 rounded-xl bg-glass" />
+            </div>
+          ) : (
+            <>
+              {book.description ? (
+                <TextExcerpt
+                  text={book.description}
+                  title={book.title}
+                  label={t('textExcerptLabel')}
+                  className="mt-4"
+                />
+              ) : null}
+              <BookActions
+                book={book}
+                held={held}
+                ebook={ebook}
+                audiobook={audiobook}
+                request={request}
+                reading={Boolean(reading)}
+                listened={Boolean(listened)}
+              />
+              <HeldFormats ebook={ebook} audiobook={audiobook} reading={reading} listened={listened} />
+            </>
+          )}
         </div>
       </div>
       {held && audiobook.length > 0 ? <ChapterList details={held} /> : null}
-      {lead?.id ? <MoreByAuthor author={lead.name} authorId={lead.id} current={book.mediaKey} /> : null}
+      {lead?.id && !previewing ? <MoreByAuthor author={lead.name} authorId={lead.id} current={book.mediaKey} /> : null}
     </div>
   )
 }
@@ -263,12 +281,10 @@ function BookActions({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [searching, setSearching] = useState<'ebook' | 'audiobook' | null>(null)
-  const library = useLibrary()
   const player = useMusicPlayer()
   const { requestItem, pending, refusalFor } = useRequestComposer()
   const inner = useAudiobookFileChapters(held?.files ?? [])
   const playAudiobook = usePlayAudiobook(held, inner.data ?? [])
-  const status = library.getResourceStatus({ mediaKey: book.mediaKey, kind: 'book' })
   const listening = player.book?.session.bookKey === book.mediaKey
 
   function copy(url: string) {
@@ -375,19 +391,18 @@ function BookActions({
         {read}
         {listen}
         {get}
-        <ActionSibling
-          label={status === 'none' ? t('bookSave') : t('bookUnsave')}
-          pressed={status !== 'none'}
-          aria-pressed={status !== 'none'}
-          onClick={() =>
-            void library.setResourceStatus(
-              { mediaKey: book.mediaKey, kind: 'book', readingPreview: { title: book.title, coverUrl: book.coverUrl } },
-              status === 'none' ? 'saved' : 'none',
-            )
-          }
-        >
-          <BookMarkIcon status={status} className="size-[22px]" />
-        </ActionSibling>
+        <SaveMarkMenu
+          item={{
+            mediaKey: book.mediaKey,
+            kind: 'book',
+            readingPreview: { title: book.title, coverUrl: book.coverUrl },
+          }}
+          trigger={(mark) => (
+            <ActionSibling label={saveMarkLabel(mark, t, 'book')} pressed={mark !== 'none'}>
+              <SaveMarkIcon status={mark} className="size-[22px]" />
+            </ActionSibling>
+          )}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -414,22 +429,6 @@ function BookActions({
             }
           />
           <DropdownMenuContent align="end" sideOffset={8} className="w-64 rounded-xl p-1.5">
-            <DropdownMenuItem
-              className={menuItemClassName}
-              onClick={() =>
-                void library.setResourceStatus(
-                  {
-                    mediaKey: book.mediaKey,
-                    kind: 'book',
-                    readingPreview: { title: book.title, coverUrl: book.coverUrl },
-                  },
-                  status === 'watched' ? 'saved' : 'watched',
-                )
-              }
-            >
-              <BookMarkIcon status="watched" className="size-4" />
-              {status === 'watched' ? t('bookMarkUnfinished') : t('bookMarkFinished')}
-            </DropdownMenuItem>
             {held ? (
               <DropdownMenuItem
                 className={menuItemClassName}

@@ -19,7 +19,7 @@ import {
   MusicHeader,
   musicTabPaths,
 } from '@/components/music/music-chrome'
-import { chartItemPath } from '@/components/music/music-format'
+import { albumSaveKey, chartItemPath } from '@/components/music/music-format'
 import { ClearFilters, EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
 import { Button } from '@/components/ui/button'
@@ -423,7 +423,9 @@ function ChartCard({
       title={item.title}
       subtitle={caption || null}
       coverUrl={item.thumbnailUrl}
+      saveKey={albumSaveKey(item.pageKey)}
       onPlay={item.held ? () => void play(item.pageKey) : undefined}
+      holding={item.held ? 'held' : null}
       className={className}
     />
   )

@@ -17,9 +17,9 @@ import {
   Video,
 } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { TopbarActions } from '@/components/app-shell/topbar-actions'
 import { AddToPlaylistDialog } from '@/components/collections/playlist-dialogs'
@@ -29,7 +29,7 @@ import { TextExcerpt } from '@/components/text-excerpt'
 import { ExternalRatings } from '@/components/title/external-ratings'
 import { PlaySplit } from '@/components/title/play-split'
 import { Poster, Rail } from '@/components/title/poster'
-import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
+import { mediaResource, SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import { getPrimaryTrailer, VideoPlayerDialog } from '@/components/title/trailer-dialog'
 import {
   DropdownMenu,
@@ -49,6 +49,7 @@ import { useMediaDetails, useMediaExtras } from '@/hooks/use-media-queries'
 import { usePlayback } from '@/hooks/use-playback-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { desktopContext } from '@/lib/jellyfin-desktop'
+import { routeMediaPreview } from '@/lib/media-preview'
 import { techLabel } from '@/lib/playability'
 import { getMediaReleaseSearchContext } from '@/lib/release-search-context'
 import {
@@ -97,7 +98,9 @@ export function MovieTitlePage() {
   const tmdbId = Number(id)
   const valid = Number.isInteger(tmdbId) && tmdbId > 0
   const language = getTmdbLanguage(i18n.language)
-  const details = useMediaDetails('movie', tmdbId, language)
+  const { state } = useLocation()
+  const preview = useMemo(() => routeMediaPreview(state, 'movie', tmdbId), [state, tmdbId])
+  const details = useMediaDetails('movie', tmdbId, language, 'US', preview)
   const readyForExtras = Boolean(details.data && details.data.id === tmdbId && !details.isPlaceholderData)
   const extras = useMediaExtras('movie', tmdbId, language, { enabled: readyForExtras })
   const availability = useTitleAvailability(valid ? buildTmdbMediaKey('movie', tmdbId) : null)
@@ -119,11 +122,12 @@ export function MovieTitlePage() {
           media={media}
           availability={availability.data ?? undefined}
           availabilityLoading={availability.isLoading}
+          logoPending={extras.isPending}
         />
       ) : (
         <StageSkeleton />
       )}
-      {media ? <TitleRows media={media} /> : null}
+      {media && !details.isPlaceholderData ? <TitleRows media={media} /> : null}
     </div>
   )
 }
@@ -153,10 +157,12 @@ function TitleStage({
   media,
   availability,
   availabilityLoading,
+  logoPending,
 }: {
   media: MediaDetails
   availability: TitleAvailability | undefined
   availabilityLoading: boolean
+  logoPending: boolean
 }) {
   const { t } = useTranslation()
   const { refusalFor } = useRequestComposer()
@@ -187,17 +193,11 @@ function TitleStage({
       <TopBar />
       <div className="w-full max-w-[620px]">
         <h1 className="mb-[18px] sm:mb-[26px]">
-          {media.logoUrl ? (
-            <img
-              src={media.logoUrl}
-              alt={media.title}
-              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shadow)_50%,transparent)] sm:max-h-[170px] sm:w-[min(440px,80%)]"
-            />
-          ) : (
-            <span className="block font-bold text-[44px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[64px]">
-              {media.title}
-            </span>
-          )}
+          <StageTitle
+            media={media}
+            logoPending={logoPending}
+            logoClassName="max-h-[120px] w-[72%] sm:max-h-[170px] sm:w-[min(440px,80%)]"
+          />
         </h1>
 
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 font-medium text-[15px] text-ink-2 tabular-nums">
@@ -217,7 +217,7 @@ function TitleStage({
         <div className="mt-[26px] flex items-start gap-2 sm:items-center sm:gap-3">
           <PrimaryAction media={media} action={action} loading={availabilityLoading} playback={playback.data} />
           <SaveMarkMenu
-            media={media}
+            item={mediaResource(media)}
             trigger={(status) => (
               <ActionSibling label={saveMarkLabel(status, t)} pressed={status !== 'none'}>
                 <SaveMarkIcon status={status} className="size-[22px]" />
@@ -251,6 +251,58 @@ function TitleStage({
       </div>
       {trailerOpen && trailer ? <VideoPlayerDialog video={trailer} onClose={() => setTrailerOpen(false)} /> : null}
     </section>
+  )
+}
+
+const LOGO_PATIENCE_MS = 2500
+
+export function StageTitle({
+  media,
+  logoPending,
+  logoClassName,
+}: {
+  media: Pick<MediaDetails, 'title' | 'logoUrl'>
+  logoPending: boolean
+  logoClassName: string
+}) {
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [impatient, setImpatient] = useState(false)
+  useEffect(() => {
+    if (!logoPending) return
+    const timer = setTimeout(() => setImpatient(true), LOGO_PATIENCE_MS)
+    return () => clearTimeout(timer)
+  }, [logoPending])
+
+  const waiting = logoPending && !impatient
+  const logo = !waiting && media.logoUrl && failed !== media.logoUrl ? media.logoUrl : null
+  if (logo) {
+    return (
+      <img
+        key={logo}
+        src={logo}
+        alt={media.title}
+        onLoad={() => setLoaded(logo)}
+        onError={() => setFailed(logo)}
+        className={cn(
+          'block object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shadow)_50%,transparent)] transition-opacity duration-300',
+          loaded === logo ? 'opacity-100' : 'opacity-0',
+          logoClassName,
+        )}
+      />
+    )
+  }
+  if (waiting) {
+    return (
+      <span className="block h-[72px] sm:h-[104px]">
+        <span className="sr-only">{media.title}</span>
+      </span>
+    )
+  }
+  return (
+    <span className="block font-bold text-[44px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[64px]">
+      {media.title}
+    </span>
   )
 }
 

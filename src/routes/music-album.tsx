@@ -1,13 +1,14 @@
-import { artistReleaseKind, isStudioAlbumOrEp } from '@shared/music-releases'
+import { artistReleaseKind } from '@shared/music-releases'
 import type { LibraryTrack } from '@shared/types/library'
 import type { MusicAlbumDetails, MusicArtistDetails, MusicArtistLink } from '@shared/types/metadata'
 import type { RequestSummary } from '@shared/types/requests'
 import type { MusicPageState } from '@shared/types/views'
-import { Clock3, Download, Ellipsis, ExternalLink, Heart, Play, Search, Shuffle, UserRound } from 'lucide-react'
+import { Clock3, Download, Ellipsis, ExternalLink, Play, Search, Shuffle, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { FollowControl } from '@/components/follows/follow-control'
 import { AlbumReleaseDialog } from '@/components/music/album-release-dialog'
 import { ArtistDiscography, type DiscographyEntry } from '@/components/music/artist-discography'
@@ -26,9 +27,11 @@ import { RequestRefusal, useRequestComposer } from '@/components/requests/reques
 import { ScrollRow } from '@/components/scroll-row'
 import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList } from '@/components/title/films-chrome'
+import { SaveMarkIcon, saveMarkLabel } from '@/components/title/save-mark'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
+import { useLibrary } from '@/contexts/library'
 import { useMusicPlayer } from '@/contexts/music-player'
 import {
   albumKeyOf,
@@ -36,11 +39,11 @@ import {
   useFavoriteSongs,
   useMusicArtist,
   useMusicPageState,
-  useSavedAlbums,
 } from '@/hooks/use-music-queries'
 import { isRequestDownloadActive, requestProgress } from '@/hooks/use-request-queries'
 import { type AlbumTracksState, useMusicAlbumPage } from '@/hooks/use-resource-queries'
 import { useMarkFollowSeen } from '@/hooks/use-subscription-queries'
+import { routeMusicPreview } from '@/lib/media-preview'
 import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 import { usePlayAlbum } from './music'
@@ -119,14 +122,7 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
             )}
           </div>
           <div className="mt-1.5 text-[14px] text-ink-2 tabular-nums">{meta}</div>
-          <AlbumActions
-            album={album}
-            albumKey={albumKey}
-            tracks={tracks}
-            request={request}
-            artistKey={artistKey}
-            state={state}
-          />
+          <AlbumActions album={album} albumKey={albumKey} tracks={tracks} request={request} artistKey={artistKey} />
         </div>
       </div>
       <AlbumTracks
@@ -143,6 +139,7 @@ export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
           artist={album.artist ?? ''}
           albums={album.relatedAlbums ?? []}
           heldAlbums={state?.artistAlbums ?? []}
+          requests={state?.albumRequests ?? []}
         />
       ) : null}
     </div>
@@ -155,21 +152,21 @@ function AlbumActions({
   tracks,
   request,
   artistKey,
-  state,
 }: {
   album: MusicAlbumDetails
   albumKey: string
   tracks: LibraryTrack[]
   request: RequestSummary | null
   artistKey: string | null
-  state: MusicPageState | null
 }) {
   const { t } = useTranslation()
   const player = useMusicPlayer()
-  const saved = useSavedAlbums(state)
+  const library = useLibrary()
   const { requestItem, pending, refusalFor } = useRequestComposer()
-  const liked = saved.has(album.mediaKey) || saved.has(albumKey)
-  const likeKey = saved.has(albumKey) ? albumKey : album.mediaKey
+  const albumMark = { mediaKey: album.mediaKey, kind: 'music' as const }
+  const editionMark = { mediaKey: albumKey, kind: 'music' as const }
+  const markedEdition = library.getResourceStatus(editionMark) !== 'none'
+  const mark = markedEdition ? 'saved' : library.getResourceStatus(albumMark)
   const navigate = useNavigate()
   const { isAdmin } = useAuth()
 
@@ -212,13 +209,18 @@ function AlbumActions({
           </button>
         ) : null}
         <ActionSibling
-          label={liked ? t('musicUnlikeAlbum') : t('musicLikeAlbum')}
-          pressed={liked}
-          aria-pressed={liked}
-          disabled={saved.pendingKey !== null}
-          onClick={() => saved.toggle(likeKey)}
+          label={saveMarkLabel(mark, t, 'music')}
+          pressed={mark !== 'none'}
+          aria-pressed={mark !== 'none'}
+          onClick={() =>
+            void library
+              .setResourceStatus(markedEdition ? editionMark : albumMark, mark === 'none' ? 'saved' : 'none')
+              .catch((error: unknown) =>
+                toast.error(error instanceof Error ? error.message : t('mediaStatusToggleFailed')),
+              )
+          }
         >
-          <Heart className={cn('size-[22px]', liked && 'fill-current')} strokeWidth={1.8} aria-hidden="true" />
+          <SaveMarkIcon status={mark} className="size-[22px]" />
         </ActionSibling>
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -453,14 +455,17 @@ function MoreByArtist({
   artist,
   albums,
   heldAlbums,
+  requests,
 }: {
   artistKey: string
   artist: string
   albums: NonNullable<MusicAlbumDetails['relatedAlbums']>
   heldAlbums: MusicPageState['artistAlbums']
+  requests: MusicPageState['albumRequests']
 }) {
   const { t } = useTranslation()
   const held = new Set(heldAlbums.map((album) => album.mediaKey))
+  const requested = new Set(requests.map((request) => request.mediaKey))
   const others = [...albums].sort((a, b) => Number(held.has(b.mediaKey)) - Number(held.has(a.mediaKey))).slice(0, 12)
   if (others.length === 0) return null
   return (
@@ -483,6 +488,8 @@ function MoreByArtist({
                 .join(' · ')}
               coverUrl={album.coverArt.frontThumbnailUrl}
               fallbackCoverUrl={album.fallbackImageUrl}
+              saveKey={album.mediaKey}
+              holding={held.has(album.mediaKey) ? 'held' : requested.has(album.mediaKey) ? 'requested' : null}
               className="w-[150px] flex-none snap-start sm:w-[180px]"
             />
           ))}
@@ -498,11 +505,16 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const artist = details.data ?? null
   const state = useMusicPageState(artist?.mediaKey ?? null, key).data ?? null
   useMarkFollowSeen(state?.follow)
-  const saved = useSavedAlbums(state)
   const playAlbum = usePlayAlbum()
   const mine = state?.artistAlbums ?? []
-  const entries = discographyEntries(artist?.albums ?? [], mine, state?.albumRequests ?? [], t)
-  const albumEntries = entries.filter((entry) => entry.studio)
+  const entries = discographyEntries(
+    artist?.albums ?? [],
+    artist?.essentialAlbums ?? [],
+    mine,
+    state?.albumRequests ?? [],
+    t,
+  )
+  const albumEntries = entries.filter((entry) => entry.kind === 'album')
   const { requestItem } = useRequestComposer()
   const [requesting, setRequesting] = useState(false)
   const [choosing, setChoosing] = useState<DiscographyEntry | null>(null)
@@ -600,11 +612,8 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
         </div>
       </div>
       <ArtistTopSongs songs={artist.topTracks ?? []} held={state?.tracks ?? []} />
-      <EssentialAlbums albums={artist.essentialAlbums ?? []} held={mine} />
       <ArtistDiscography
         entries={entries}
-        liked={(mediaKey) => saved.has(mediaKey)}
-        onLike={(mediaKey) => saved.toggle(mediaKey)}
         onPlay={(mediaKey) => void playAlbum(mediaKey)}
         onRequest={(entry) => requestItem({ mediaKey: entry.mediaKey, kind: 'music', title: entry.title })}
         tracks={state?.tracks ?? []}
@@ -644,6 +653,7 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
 
 function discographyEntries(
   albums: MusicArtistDetails['albums'],
+  essentials: NonNullable<MusicArtistDetails['essentialAlbums']>,
   held: MusicPageState['artistAlbums'],
   requests: MusicPageState['albumRequests'],
   t: (key: string) => string,
@@ -658,7 +668,6 @@ function discographyEntries(
       year: album.releaseYear,
       kind: artistReleaseKind(album),
       label: releaseLabel(album, t),
-      studio: isStudioAlbumOrEp(album),
       coverUrl: holding.get(album.mediaKey)?.coverUrl ?? album.coverArt.frontThumbnailUrl,
       fallbackCoverUrl: album.fallbackImageUrl ?? null,
       held: holding.has(album.mediaKey),
@@ -674,7 +683,6 @@ function discographyEntries(
         year: album.releaseYear,
         kind: 'album' as const,
         label: null,
-        studio: true,
         coverUrl: album.coverUrl,
         fallbackCoverUrl: null,
         held: true,
@@ -683,7 +691,9 @@ function discographyEntries(
         request: null,
       })),
   ]
-  return entries.sort((a, b) => (b.year ?? '').localeCompare(a.year ?? ''))
+  const rank = new Map(essentials.map((album, index) => [album.mediaKey, index]))
+  const rankOf = (entry: DiscographyEntry) => rank.get(entry.mediaKey) ?? rank.size
+  return entries.sort((a, b) => rankOf(a) - rankOf(b) || (b.year ?? '').localeCompare(a.year ?? ''))
 }
 
 function releaseLabel(album: MusicArtistDetails['albums'][number], t: (key: string) => string): string | null {
@@ -707,40 +717,6 @@ function ArtistLinks({ label, artists }: { label: string; artists: MusicArtistLi
         </span>
       ))}
     </p>
-  )
-}
-
-function EssentialAlbums({
-  albums,
-  held,
-}: {
-  albums: NonNullable<MusicArtistDetails['essentialAlbums']>
-  held: MusicPageState['artistAlbums']
-}) {
-  const { t } = useTranslation()
-  if (albums.length === 0) return null
-  const holding = new Set(held.map((album) => album.mediaKey))
-  return (
-    <section aria-label={t('musicEssentialAlbums')} className="pb-10">
-      <h2 className="px-4 pt-2 pb-4 font-bold text-[20px] text-ink sm:px-[56px]">{t('musicEssentialAlbums')}</h2>
-      <div className="px-4 sm:px-[56px]">
-        <ScrollRow className="gap-[18px] pb-2">
-          {albums.map((album) => (
-            <AlbumCard
-              key={album.mediaKey}
-              to={albumPath(album.mediaKey)}
-              title={album.title}
-              subtitle={[album.releaseYear, holding.has(album.mediaKey) ? t('musicInLibrary') : null]
-                .filter(Boolean)
-                .join(' · ')}
-              coverUrl={album.coverArt.frontThumbnailUrl}
-              fallbackCoverUrl={album.fallbackImageUrl}
-              className="w-[150px] flex-none snap-start sm:w-[180px]"
-            />
-          ))}
-        </ScrollRow>
-      </div>
-    </section>
   )
 }
 
@@ -784,14 +760,39 @@ function ArtistRow({ title, children }: { title: string; children: ReactNode }) 
 }
 
 export function AlbumSkeleton() {
+  const { t } = useTranslation()
+  const preview = routeMusicPreview(useLocation().state)
   return (
-    <div className="px-4 pt-20 sm:px-[56px] sm:pt-[100px]">
-      <div className="flex items-end gap-10">
-        <Skeleton className="size-[220px] rounded-xl bg-glass lg:size-[280px]" />
-        <div className="flex-1 space-y-3 max-sm:hidden">
-          <Skeleton className="h-4 w-16 bg-glass" />
-          <Skeleton className="h-12 w-2/3 bg-glass" />
-          <Skeleton className="h-5 w-40 bg-glass" />
+    <div className="relative">
+      <TopBar />
+      <div className="grid grid-cols-1 items-end gap-6 px-4 pt-20 pb-6 sm:grid-cols-[220px_1fr] sm:gap-10 sm:px-[56px] sm:pt-[100px] lg:grid-cols-[280px_1fr]">
+        {preview ? (
+          <AlbumCover
+            url={preview.coverUrl}
+            className={cn(
+              'mx-auto size-[220px] shadow-[0_24px_60px_color-mix(in_srgb,var(--shadow)_55%,transparent)] sm:mx-0 lg:size-[280px]',
+              preview.round ? 'rounded-full' : 'rounded-xl',
+            )}
+          />
+        ) : (
+          <Skeleton className="mx-auto size-[220px] rounded-xl bg-glass sm:mx-0 lg:size-[280px]" />
+        )}
+        <div className="min-w-0 space-y-3" role="status" aria-label={t('loading')}>
+          {preview ? (
+            <>
+              <h1 className="font-bold text-[34px] text-ink leading-none tracking-[-0.02em] sm:text-[52px]">
+                {preview.title}
+              </h1>
+              {preview.subtitle ? <div className="font-semibold text-[17px] text-ink">{preview.subtitle}</div> : null}
+            </>
+          ) : (
+            <>
+              <Skeleton className="h-4 w-16 bg-glass" />
+              <Skeleton className="h-12 w-2/3 bg-glass" />
+              <Skeleton className="h-5 w-40 bg-glass" />
+            </>
+          )}
+          <Skeleton className="mt-6 h-[52px] w-56 rounded-xl bg-glass" />
         </div>
       </div>
     </div>

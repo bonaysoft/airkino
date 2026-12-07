@@ -12,7 +12,7 @@ import { TopbarActions } from '@/components/app-shell/topbar-actions'
 import { bookPath } from '@/components/books/book-format'
 import { BookPoster } from '@/components/books/books-chrome'
 import { AlbumCard } from '@/components/music/music-chrome'
-import { chartItemPath } from '@/components/music/music-format'
+import { albumSaveKey, chartItemPath } from '@/components/music/music-format'
 import { PlayRequestLink } from '@/components/requests/request-actions'
 import { isAlert, requestHref, requestLine, requestScope } from '@/components/requests/request-status'
 import { ScrollRow } from '@/components/scroll-row'
@@ -143,6 +143,8 @@ export function HomePage() {
                 title={album.title}
                 subtitle={album.artist}
                 coverUrl={album.thumbnailUrl}
+                saveKey={albumSaveKey(album.pageKey)}
+                holding={album.held ? 'held' : null}
               />
             </li>
           ))}

@@ -22,7 +22,7 @@ Airtrove's own interaction rules. Every page follows them. The visual system is 
 
 ## Cards and lists
 
-- A poster carries exactly two marks: the rating badge flush in the bottom-right corner and the save mark (want / watched / remove) top-right, which shows on hover until set. Nothing else goes on a poster. Portrait posters never show progress; progress lives on landscape cards and title pages.
+- Every work's card (poster, book cover, album cover) carries the same save mark top-right, opening the same choices for its kind; see DESIGN.md. A poster carries exactly two marks: the rating badge flush in the bottom-right corner and the save mark (want / watched / remove) top-right, which shows on hover until set. Nothing else goes on a poster. Portrait posters never show progress; progress lives on landscape cards and title pages.
 - Lists that can be long offer filters in a bar above them and keep filters, tabs and the selected item in the URL.
 
 ## Actions and feedback

@@ -56,7 +56,6 @@ export function MusicLibraryPage() {
   const albums = useLibraryAlbums({ genre: genre || undefined, sort })
   const artists = useLibraryArtists(view === 'artists')
   const songs = useLibraryTracks({ genre: genre || undefined }, view === 'songs')
-  const saved = useSavedAlbums()
   const playAlbum = usePlayAlbum()
 
   const firstAlbums = albums.data?.pages[0]
@@ -136,9 +135,9 @@ export function MusicLibraryPage() {
               title={album.title}
               subtitle={[album.artist, album.releaseYear].filter(Boolean).join(' · ')}
               coverUrl={album.coverUrl}
-              liked={saved.has(album.mediaKey)}
-              onLike={() => saved.toggle(album.mediaKey)}
+              saveKey={album.mediaKey}
               onPlay={() => void playAlbum(album.mediaKey)}
+              holding="held"
             />
           ))}
         </AlbumGrid>
@@ -294,8 +293,8 @@ export function MusicSavedPage() {
                     .join(' · ') || null
                 }
                 coverUrl={'creators' in album ? album.coverUrl : album.posterUrl}
-                liked
-                onLike={() => saved.toggle(album.mediaKey)}
+                saveKey={album.mediaKey}
+                holding={album.held ? 'held' : null}
               />
             ))}
           </AlbumGrid>

@@ -242,6 +242,9 @@ Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10p
 
 No other buttons on a poster: playing and getting happen on the title page.
 
+### The save mark on every work's card
+A film's or series' poster, a book's cover and an album's cover carry the same save mark (`CardSaveMark`), in the same place and with the same icons: an empty bookmark unsaved, a filled bookmark for want (or saved, for music), a filled check for done. It keeps the Artwork Stays Dark Rule, so it reads as a light icon on any artwork in either appearance. A film or series opens Want to watch / Watched / Remove, a book Want to read / Read / Remove, and an album is saved or not with one click, since music has only Saved. A work's page uses the same icons for the same mark. Songs keep the heart for liked songs, which is a different list.
+
 ### Brand mark
 A chest whose lid is lifted by a gap of air, with a gem at the opening: a trove kept in the air. The chest is `ink` and the gem is `brand-gem`, gold (`#e8c27a` on dark, `#a8731a` on light). Inside the interface the mark stands on its own, with no tile, as in `airtrove-mark-on-dark.svg` / `airtrove-mark-on-light.svg`; outside it (favicon, home-screen icon, README, store art) it sits on a `ground` tile, as in `airtrove-icon.svg`. The gem is the one colour in the chrome that is not a state: it is the product's identity, so the rule that colour in the chrome means state does not apply to the mark. The sources, the icon and the wordmark (Hanken Grotesk 640, outlined) are in [docs/brand/](docs/brand/); the wordmark carries the name the product is moving to ([#155](https://github.com/bonaysoft/airtrove/issues/155)).
 

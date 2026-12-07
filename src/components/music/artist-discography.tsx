@@ -2,17 +2,19 @@ import { ARTIST_RELEASE_KINDS, type ArtistReleaseKind } from '@shared/music-rele
 import type { LibraryTrack } from '@shared/types/library'
 import type { MusicAlbumDetails } from '@shared/types/metadata'
 import type { RequestSummary } from '@shared/types/requests'
-import { Check, ChevronRight, Disc3, Heart, LayoutGrid, List, Play, Search } from 'lucide-react'
+import { Check, ChevronRight, Disc3, LayoutGrid, List, Play, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { HoldingFilter, type HoldingFilterValue } from '@/components/holding-filter'
 import { requestLine } from '@/components/requests/request-status'
 import { ScrollRow } from '@/components/scroll-row'
+import { CardSaveMark } from '@/components/title/save-mark'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMusicAlbumPage } from '@/hooks/use-resource-queries'
+import type { MusicPreview } from '@/lib/media-preview'
 import { cn } from '@/lib/utils'
-import { AlbumCover } from './music-chrome'
+import { AlbumCover, Vinyl } from './music-chrome'
 import { albumPath, formatClock } from './music-format'
 
 export interface DiscographyEntry {
@@ -21,7 +23,6 @@ export interface DiscographyEntry {
   year: string | null
   kind: ArtistReleaseKind
   label: string | null
-  studio: boolean
   coverUrl: string | null
   fallbackCoverUrl: string | null
   held: boolean
@@ -50,8 +51,6 @@ function saveView(view: DiscographyView) {
 
 export function ArtistDiscography({
   entries,
-  liked,
-  onLike,
   onPlay,
   onRequest,
   tracks,
@@ -60,8 +59,6 @@ export function ArtistDiscography({
   entries: DiscographyEntry[]
   tracks: LibraryTrack[]
   onChooseRelease?: (entry: DiscographyEntry) => void
-  liked: (mediaKey: string) => boolean
-  onLike: (mediaKey: string) => void
   onPlay: (mediaKey: string) => void
   onRequest: (entry: DiscographyEntry) => void
 }) {
@@ -115,8 +112,6 @@ export function ArtistDiscography({
                   <RecordCard
                     key={entry.mediaKey}
                     entry={entry}
-                    liked={liked(entry.mediaKey)}
-                    onLike={() => onLike(entry.mediaKey)}
                     onPlay={() => onPlay(entry.mediaKey)}
                     onRequest={() => onRequest(entry)}
                     className={section.kind === 'album' ? undefined : 'w-[150px] flex-none snap-start sm:w-[190px]'}
@@ -200,15 +195,11 @@ function entryLine(
 
 function RecordCard({
   entry,
-  liked,
-  onLike,
   onPlay,
   onRequest,
   className,
 }: {
   entry: DiscographyEntry
-  liked: boolean
-  onLike: () => void
   onPlay: () => void
   onRequest: () => void
   className?: string
@@ -216,8 +207,15 @@ function RecordCard({
   const { t, i18n } = useTranslation()
   const line = entryLine(entry, t, i18n.language)
   const to = albumPath(entry.mediaKey)
+  const preview = {
+    music: {
+      title: entry.title,
+      subtitle: null,
+      coverUrl: entry.coverUrl ?? entry.fallbackCoverUrl,
+    } satisfies MusicPreview,
+  }
   return (
-    <div className={cn('group/record min-w-0', className)}>
+    <div className={cn('group/card group/record min-w-0', className)}>
       <div className="relative pr-[16%]">
         {entry.held || entry.request ? (
           <Vinyl
@@ -229,24 +227,14 @@ function RecordCard({
         <div className="relative transition-transform duration-[400ms] ease-out-quint group-hover/record:-translate-y-1">
           <Link
             to={to}
+            state={preview}
             aria-label={entry.title}
             className="block aspect-square overflow-hidden rounded-[6px] bg-ground-raise shadow-[0_14px_30px_color-mix(in_srgb,var(--shadow)_50%,transparent)] focus-visible:outline-2 focus-visible:outline-brand"
           >
             <AlbumCover url={entry.coverUrl} fallbackUrl={entry.fallbackCoverUrl} className="size-full" />
             <span className="pointer-events-none absolute inset-0 rounded-[6px] ring-1 ring-ink/10 ring-inset" />
           </Link>
-          <button
-            type="button"
-            aria-label={liked ? t('musicUnlikeAlbum') : t('musicLikeAlbum')}
-            aria-pressed={liked}
-            onClick={onLike}
-            className={cn(
-              'absolute top-1.5 right-1.5 grid size-8 place-items-center text-ink opacity-0 drop-shadow-[0_1px_4px_var(--shadow)] transition-opacity focus-visible:opacity-100 group-hover/record:opacity-100',
-              liked && 'opacity-100',
-            )}
-          >
-            <Heart className={cn('size-5', liked && 'fill-current')} />
-          </button>
+          <CardSaveMark item={{ mediaKey: entry.mediaKey, kind: 'music' }} />
           {entry.held ? (
             <button
               type="button"
@@ -267,7 +255,7 @@ function RecordCard({
           ) : null}
         </div>
       </div>
-      <Link to={to} tabIndex={-1} className="block pr-[16%]">
+      <Link to={to} state={preview} tabIndex={-1} className="block pr-[16%]">
         <b className="mt-3 block truncate font-semibold text-[14px] text-ink">{entry.title}</b>
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-ink-3">
           {line.state ? (
@@ -279,35 +267,6 @@ function RecordCard({
           {line.text ? <span className="truncate tabular-nums">{line.text}</span> : null}
         </span>
       </Link>
-    </div>
-  )
-}
-
-function Vinyl({ coverUrl, faint, className }: { coverUrl: string | null; faint: boolean; className?: string }) {
-  return (
-    <div
-      data-theme="dark"
-      aria-hidden="true"
-      className={cn(
-        'aspect-square rounded-full transition-transform duration-[700ms] ease-out-quint group-hover/record:translate-x-[34%] group-hover/record:rotate-[160deg]',
-        faint && 'opacity-40',
-        className,
-      )}
-    >
-      <div
-        className="relative size-full rounded-full shadow-[0_10px_24px_color-mix(in_srgb,var(--shadow)_55%,transparent)]"
-        style={{
-          background: [
-            'conic-gradient(from 30deg, transparent 0deg, color-mix(in srgb, var(--ink) 9%, transparent) 25deg, transparent 60deg, transparent 180deg, color-mix(in srgb, var(--ink) 7%, transparent) 210deg, transparent 245deg)',
-            'repeating-radial-gradient(circle at center, var(--shade) 0px, var(--shade) 1.5px, color-mix(in srgb, var(--ink) 7%, var(--shade)) 2px, var(--shade) 2.6px)',
-          ].join(', '),
-        }}
-      >
-        <span className="absolute inset-[33%] overflow-hidden rounded-full bg-ground-raise ring-2 ring-shade">
-          {coverUrl ? <img src={coverUrl} alt="" className="size-full object-cover" /> : null}
-        </span>
-        <span className="absolute inset-[48.5%] rounded-full bg-shade" />
-      </div>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { fireEvent, render } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { AlbumCover } from './music-chrome'
+import { AlbumCard, AlbumCover, type AlbumHolding } from './music-chrome'
 
 describe('album cover', () => {
   const thumbnail = 'https://cdn.test/thumbnail.jpg'
@@ -19,5 +20,20 @@ describe('album cover', () => {
     fireEvent.error(alternative)
     expect(container.querySelector('img')).toBeNull()
     expect(container.querySelector('svg')).toBeInTheDocument()
+  })
+})
+
+describe('album card [spec: music/library/album-records]', () => {
+  it.each<[AlbumHolding, string | null]>([
+    ['held', 'held'],
+    ['requested', 'requested'],
+    [null, null],
+  ])('shows the record of an album that is %s', (holding, record) => {
+    const { container } = render(
+      <MemoryRouter>
+        <AlbumCard to="/music/albums/x" title="OK Computer" subtitle={null} coverUrl={null} holding={holding} />
+      </MemoryRouter>,
+    )
+    expect(container.querySelector('[data-record]')?.getAttribute('data-record') ?? null).toBe(record)
   })
 })

@@ -5,6 +5,13 @@ Feature: Books
   downloaded as its file. An audiobook plays in the persistent mini player. A book is asked for
   whole: it is got in each format a release is found in, under the book rules of the fulfilment rules.
 
+  @books/open-another-book @web
+  Scenario: Opening another book from a book's page shows that book at once
+    Given a member on a book's page
+    When they open another book from its card, such as one of the author's other works
+    Then the page shows the new book's cover, title and author at once, and marks the rest as loading
+    And it never shows the book they left while the new one loads
+
   @books/library @web
   Scenario: Books → Library lists the books the drive holds, by format
     Given ebooks and audiobooks in the library

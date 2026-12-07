@@ -1,24 +1,47 @@
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaDetails, MediaEpisode, MediaSeasonSummary } from '@shared/types/metadata'
 import type { SeasonAvailability, TitleAvailability } from '@shared/types/views'
-import { CircleCheck, Clock3, Download, Play, Star, Video } from 'lucide-react'
-import { useState } from 'react'
+import {
+  CalendarClock,
+  Check,
+  ChevronDown,
+  CircleDashed,
+  Clock3,
+  Download,
+  Hourglass,
+  type LucideIcon,
+  Play,
+  Plus,
+  Star,
+  Video,
+} from 'lucide-react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import { FollowControl } from '@/components/follows/follow-control'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
+import { ScrollRow } from '@/components/scroll-row'
 import { TextExcerpt } from '@/components/text-excerpt'
 import { ExternalRatings } from '@/components/title/external-ratings'
 import { PlaySplit } from '@/components/title/play-split'
-import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
+import { Poster, Rail } from '@/components/title/poster'
+import { mediaResource, SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import { getPrimaryTrailer, VideoPlayerDialog } from '@/components/title/trailer-dialog'
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSeasonAvailability, useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails, useMediaExtras, useSeasonDetails } from '@/hooks/use-media-queries'
 import { useSeriesPlayback } from '@/hooks/use-playback-queries'
 import { useMarkFollowSeen, useSubscriptionOf } from '@/hooks/use-subscription-queries'
 import { getTmdbLanguage } from '@/i18n'
+import { routeMediaPreview } from '@/lib/media-preview'
 import { timeLeft } from '@/lib/players'
 import {
   type EpisodeStatus,
@@ -27,6 +50,7 @@ import {
   firstHeldSeason,
   hasAired,
   isAiring,
+  latestAiredSeason,
   localToday,
   openSeasonRequest,
   orderedSeasons,
@@ -34,7 +58,7 @@ import {
   seriesStart,
   watchEpisodePath,
 } from '@/lib/series'
-import { canPlayInBrowser, percent, resolutionLabel, titleAction } from '@/lib/title-action'
+import { canPlayInBrowser, percent, titleAction } from '@/lib/title-action'
 import { cn } from '@/lib/utils'
 import {
   ActionSibling,
@@ -47,6 +71,7 @@ import {
   QualityBadge,
   quietClassName,
   StageSkeleton,
+  StageTitle,
   stageImage,
   TopBar,
 } from '@/routes/title-page'
@@ -57,11 +82,21 @@ export function SeriesTitlePage() {
   const tmdbId = Number(id)
   const valid = Number.isInteger(tmdbId) && tmdbId > 0
   const language = getTmdbLanguage(i18n.language)
-  const details = useMediaDetails('tv', tmdbId, language)
+  const { state } = useLocation()
+  const [searchParams] = useSearchParams()
+  const preview = useMemo(() => routeMediaPreview(state, 'tv', tmdbId), [state, tmdbId])
+  const details = useMediaDetails('tv', tmdbId, language, 'US', preview)
   const readyForExtras = Boolean(details.data && details.data.id === tmdbId && !details.isPlaceholderData)
   const extras = useMediaExtras('tv', tmdbId, language, { enabled: readyForExtras })
   const availability = useTitleAvailability(valid ? buildTmdbMediaKey('tv', tmdbId) : null)
   const media = details.data ? mergeMediaExtras(details.data, readyForExtras ? extras.data : undefined) : null
+  const askedSeason = Number(searchParams.get('s') ?? Number.NaN)
+  const likelySeason = Number.isInteger(askedSeason)
+    ? askedSeason
+    : availability.data
+      ? (firstHeldSeason(availability.data) ?? 1)
+      : -1
+  useSeasonDetails(valid ? tmdbId : 0, likelySeason, language)
 
   if (!valid || (!media && !details.isLoading)) {
     return (
@@ -80,8 +115,16 @@ export function SeriesTitlePage() {
             media={media}
             availability={availability.data ?? undefined}
             availabilityLoading={availability.isLoading}
+            logoPending={extras.isPending}
           />
-          <Seasons media={media} availability={availability.data ?? undefined} />
+          {details.isPlaceholderData ? (
+            <SeasonsSkeleton />
+          ) : (
+            <>
+              <Seasons media={media} availability={availability.data ?? undefined} />
+              <SeriesRows media={media} />
+            </>
+          )}
         </>
       ) : (
         <StageSkeleton />
@@ -94,10 +137,12 @@ function SeriesStage({
   media,
   availability,
   availabilityLoading,
+  logoPending,
 }: {
   media: MediaDetails
   availability: TitleAvailability | undefined
   availabilityLoading: boolean
+  logoPending: boolean
 }) {
   const { t } = useTranslation()
   const { requestItem } = useRequestComposer()
@@ -129,17 +174,11 @@ function SeriesStage({
       <TopBar />
       <div className="w-full max-w-[640px]">
         <h1 className="mb-[18px] sm:mb-6">
-          {media.logoUrl ? (
-            <img
-              src={media.logoUrl}
-              alt={media.title}
-              className="block max-h-[120px] w-[72%] object-contain object-bottom-left drop-shadow-[0_4px_24px_color-mix(in_srgb,var(--shadow)_50%,transparent)] sm:max-h-[150px] sm:w-[min(420px,80%)]"
-            />
-          ) : (
-            <span className="block font-bold text-[44px] text-ink leading-[1.05] tracking-[-0.02em] sm:text-[64px]">
-              {media.title}
-            </span>
-          )}
+          <StageTitle
+            media={media}
+            logoPending={logoPending}
+            logoClassName="max-h-[120px] w-[72%] sm:max-h-[150px] sm:w-[min(420px,80%)]"
+          />
         </h1>
 
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 font-medium text-[15px] text-ink-2 tabular-nums">
@@ -164,7 +203,7 @@ function SeriesStage({
             onGet={getSeasons}
           />
           <SaveMarkMenu
-            media={media}
+            item={mediaResource(media)}
             trigger={(status) => (
               <ActionSibling label={saveMarkLabel(status, t)} pressed={status !== 'none'}>
                 <SaveMarkIcon status={status} className="size-[22px]" />
@@ -315,43 +354,77 @@ function Seasons({ media, availability }: { media: MediaDetails; availability: T
         next.set('s', String(seasonNumber))
         return next
       },
-      { replace: true },
+      { replace: true, state: { keepScroll: true } },
+    )
+
+  const airing = isAiring(media)
+  const latest = latestAiredSeason(seasons, today)
+  const summaryOf = (season: MediaSeasonSummary) => {
+    const summary = seasonSummary(season, availability, today)
+    const label = seasonSummaryLabel(summary, t)
+    const finished = !airing || season.seasonNumber === 0 || (latest !== null && season.seasonNumber < latest)
+    if (summary.kind !== 'some' || !finished || summary.total <= summary.held) return label
+    return `${label} · ${t('seriesSeasonMissing', { count: summary.total - summary.held })}`
+  }
+  const picker =
+    seasons.length > 1 ? (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={t('seriesSeasonPicker', { season: seasonName(current, t) })}
+              className="-ml-2 inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1 font-bold text-[20px] text-ink tracking-[-0.01em] transition-colors hover:bg-glass-hover data-popup-open:bg-glass-hover"
+            />
+          }
+        >
+          {seasonName(current, t)}
+          <ChevronDown className="size-5 text-ink-2" strokeWidth={2} aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" sideOffset={6} className="max-h-[60vh] min-w-[240px] rounded-xl p-1.5">
+          <DropdownMenuRadioGroup value={String(current.seasonNumber)} onValueChange={(value) => choose(Number(value))}>
+            {seasons.map((season) => (
+              <DropdownMenuRadioItem
+                key={season.seasonNumber}
+                value={String(season.seasonNumber)}
+                className="rounded-lg px-2.5 py-2"
+              >
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-semibold text-[14px] text-ink">{seasonName(season, t)}</span>
+                  <span className="text-[12px] text-ink-3 tabular-nums">{summaryOf(season)}</span>
+                </span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ) : (
+      <h2 className="font-bold text-[20px] text-ink tracking-[-0.01em]">{seasonName(current, t)}</h2>
     )
 
   return (
-    <section className="px-4 sm:px-[56px]" aria-label={t('seriesSeasons')}>
-      <div className="flex gap-2 overflow-x-auto border-line border-b" role="tablist">
-        {seasons.map((season) => {
-          const selected = season.seasonNumber === current.seasonNumber
-          return (
-            <button
-              key={season.seasonNumber}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => choose(season.seasonNumber)}
-              className={cn(
-                '-mb-px mr-[22px] shrink-0 border-b-2 border-transparent px-1 pt-3 pb-3.5 text-left',
-                selected && 'border-ink',
-              )}
-            >
-              <b className={cn('block font-bold text-[16px] text-ink-3', selected && 'text-ink')}>
-                {seasonName(season, t)}
-              </b>
-              <span className="mt-[3px] block whitespace-nowrap text-[12px] text-ink-3 tabular-nums">
-                {seasonSummaryLabel(seasonSummary(season, availability, today), t)}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+    <section className="px-4 pt-8 sm:px-[56px] sm:pt-10" aria-label={t('seriesSeasons')}>
       <SeasonEpisodes
         key={current.seasonNumber}
         media={media}
         season={current}
         availability={availability}
         today={today}
+        picker={picker}
       />
+    </section>
+  )
+}
+
+function SeasonsSkeleton() {
+  return (
+    <section className="px-4 pt-8 sm:px-[56px] sm:pt-10" aria-busy="true">
+      <Skeleton className="mb-4 h-8 w-32 rounded-[10px] bg-glass" />
+      <div className="flex gap-5 overflow-hidden pb-4">
+        {['a', 'b', 'c', 'd', 'e'].map((key) => (
+          <Skeleton key={key} className="aspect-video w-[260px] flex-none rounded-[8px] bg-glass sm:w-[300px]" />
+        ))}
+      </div>
     </section>
   )
 }
@@ -382,13 +455,24 @@ function SeasonEpisodes({
   season,
   availability,
   today,
+  picker,
 }: {
   media: MediaDetails
   season: MediaSeasonSummary
   availability: TitleAvailability | undefined
   today: string
+  picker: ReactNode
 }) {
   const { i18n, t } = useTranslation()
+  const header = (action?: ReactNode, aside?: ReactNode) => (
+    <div className="mb-4 flex items-center justify-between gap-4">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        {picker}
+        {action}
+      </div>
+      {aside}
+    </div>
+  )
   const details = useSeasonDetails(media.id, season.seasonNumber, getTmdbLanguage(i18n.language))
   const seasonAvailability = useSeasonAvailability(media.id, season.seasonNumber)
   const playback = useSeriesPlayback(media.id)
@@ -397,185 +481,357 @@ function SeasonEpisodes({
 
   if (!hasAired(season.airDate, today) && !seasonAvailability.data?.episodes.length) {
     return (
-      <div className="py-12 text-[15px] text-ink-2 leading-[1.7]">
-        <b className="mb-1.5 block text-[18px] text-ink">
-          {t('seriesSeasonNotAiredTitle', { season: seasonName(season, t) })}
-        </b>
-        {follow ? t('seriesNotAiredFollowing') : t('seriesNotAiredFollowHint')}
-        {follow === null && isAiring(media) ? (
-          <div className="mt-4">
-            <FollowControl subject="series" subjectKey={mediaKey} name={media.title} follow={follow} look="pill" />
-          </div>
-        ) : null}
-      </div>
+      <>
+        {header()}
+        <div className="pt-2 pb-6 text-[15px] text-ink-2 leading-[1.7]">
+          <b className="mb-1.5 block text-[18px] text-ink">
+            {t('seriesSeasonNotAiredTitle', { season: seasonName(season, t) })}
+          </b>
+          {follow ? t('seriesNotAiredFollowing') : t('seriesNotAiredFollowHint')}
+          {follow === null && isAiring(media) ? (
+            <div className="mt-4">
+              <FollowControl subject="series" subjectKey={mediaKey} name={media.title} follow={follow} look="pill" />
+            </div>
+          ) : null}
+        </div>
+      </>
     )
   }
 
   if (details.isLoading) {
     return (
-      <div className="grid gap-4 py-4">
-        {['a', 'b', 'c'].map((key) => (
-          <Skeleton key={key} className="h-[120px] w-full bg-glass" />
-        ))}
-      </div>
+      <>
+        {header()}
+        <div className="flex gap-5 overflow-hidden pb-4">
+          {['a', 'b', 'c', 'd', 'e'].map((key) => (
+            <Skeleton key={key} className="aspect-video w-[260px] flex-none rounded-[8px] bg-glass sm:w-[300px]" />
+          ))}
+        </div>
+      </>
     )
   }
 
   const episodes = details.data?.episodes ?? []
+  const statuses = episodes.map((episode) =>
+    episodeStatus(
+      episode,
+      seasonAvailability.data ?? undefined,
+      today,
+      episodePlayback(playback.data?.episodes, season.seasonNumber, episode.episodeNumber),
+    ),
+  )
+  const currentIndex = currentEpisodeIndex(statuses)
+  const partlyHeld = statuses.some(isHeld)
+  const missing = partlyHeld ? statuses.filter(isMissing).length : 0
+  const held = statuses.filter(isHeld).length
   return (
     <>
-      <SeasonBar
-        media={media}
-        season={season}
-        availability={availability}
-        seasonAvailability={seasonAvailability.data ?? undefined}
-      />
-      <ol className="flex flex-col" aria-label={seasonName(season, t)}>
-        {episodes.map((episode) => (
-          <EpisodeRow
+      {header(
+        <SeasonAction
+          media={media}
+          season={season}
+          availability={availability}
+          seasonAvailability={seasonAvailability.data ?? undefined}
+          missing={missing}
+        />,
+        episodes.length ? (
+          <span className="shrink-0 text-[14px] text-ink-3 tabular-nums">
+            {t('seriesSeasonHeldOf', { held, total: episodes.length })}
+          </span>
+        ) : null,
+      )}
+      <ScrollRow as="ul" label={seasonName(season, t)} className="gap-5">
+        {episodes.map((episode, index) => (
+          <EpisodeCard
             key={episode.episodeNumber}
             seriesId={media.id}
             seasonNumber={season.seasonNumber}
             episode={episode}
-            status={episodeStatus(
-              episode,
-              seasonAvailability.data ?? undefined,
-              today,
-              episodePlayback(playback.data?.episodes, season.seasonNumber, episode.episodeNumber),
-            )}
+            status={statuses[index] as EpisodeStatus}
+            current={index === currentIndex}
+            markMissing={partlyHeld}
           />
         ))}
-      </ol>
+      </ScrollRow>
       {episodes.length === 0 ? <p className="py-12 text-[15px] text-ink-2">{t('seasonNotFound')}</p> : null}
     </>
   )
 }
 
-function SeasonBar({
+function SeasonAction({
   media,
   season,
   availability,
   seasonAvailability,
+  missing,
 }: {
   media: MediaDetails
   season: MediaSeasonSummary
   availability: TitleAvailability | undefined
   seasonAvailability: SeasonAvailability | undefined
+  missing: number
 }) {
   const { t } = useTranslation()
   const { requestItem, refusalFor, pending } = useRequestComposer()
-  if (!availability || !seasonAvailability || seasonAvailability.state !== 'none') return null
+  if (!availability || !seasonAvailability) return null
   if (openSeasonRequest(availability, season.seasonNumber)) return null
+  if (seasonAvailability.state !== 'none' && missing === 0) return null
+  const mediaKey = buildTmdbMediaKey('tv', media.id)
   return (
-    <div className="flex flex-wrap items-center gap-3 pt-4 pb-1">
-      <span className="text-[14px] text-ink-2">{t('seriesSeasonNotInLibrary')}</span>
+    <div className="flex flex-col items-start gap-2">
       <button
         type="button"
+        aria-label={t('seriesGetSeason', { season: seasonName(season, t) })}
         disabled={pending}
         onClick={() =>
-          requestItem(
-            {
-              mediaKey: buildTmdbMediaKey('tv', media.id),
-              kind: 'tv',
-              title: media.title,
-              seasonNumber: season.seasonNumber,
-            },
-            { inline: true },
-          )
+          requestItem({ mediaKey, kind: 'tv', title: media.title, seasonNumber: season.seasonNumber }, { inline: true })
         }
-        className="inline-flex h-[38px] items-center gap-2 rounded-[10px] bg-brand px-4 font-semibold text-[14px] text-brand-ink disabled:opacity-60"
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-glass px-3 font-semibold text-[13px] text-ink-2 transition-colors hover:bg-glass-hover hover:text-ink disabled:opacity-60"
       >
-        <Download className="size-4" strokeWidth={2} aria-hidden="true" />
-        {t('seriesGetSeason', { season: seasonName(season, t) })}
+        <Plus className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
+        {t('titleGet')}
       </button>
-      <RequestRefusal
-        message={refusalFor({ mediaKey: buildTmdbMediaKey('tv', media.id), seasonNumber: season.seasonNumber })}
-        className="w-full"
-      />
+      <RequestRefusal message={refusalFor({ mediaKey, seasonNumber: season.seasonNumber })} />
     </div>
   )
 }
 
-const quietStatuses = new Set<EpisodeStatus['kind']>(['queued', 'awaitingApproval', 'notAired'])
+function isHeld(status: EpisodeStatus): boolean {
+  return (
+    status.kind === 'play' ||
+    status.kind === 'playExternal' ||
+    status.kind === 'resume' ||
+    (status.kind === 'watched' && status.version !== null)
+  )
+}
 
-function EpisodeRow({
+function isMissing(status: EpisodeStatus): boolean {
+  return status.kind === 'none' || (status.kind === 'watched' && status.version === null)
+}
+
+function currentEpisodeIndex(statuses: EpisodeStatus[]): number {
+  const resume = statuses.findIndex((status) => status.kind === 'resume')
+  if (resume >= 0) return resume
+  const lastWatched = statuses.map((status) => status.kind).lastIndexOf('watched')
+  return lastWatched >= 0 && lastWatched + 1 < statuses.length ? lastWatched + 1 : -1
+}
+
+type Translate = (key: string, options?: Record<string, unknown>) => string
+
+function episodeBadge(
+  status: EpisodeStatus,
+  markMissing: boolean,
+  t: Translate,
+): { icon: LucideIcon; text: string; active: boolean } | null {
+  switch (status.kind) {
+    case 'playNow': {
+      const share = percent(status.progress)
+      const text = t('seriesEpisodePlayWhileDownloading')
+      return { icon: Download, text: share ? `${text} · ${share}` : text, active: true }
+    }
+    case 'downloading': {
+      const share = percent(status.progress)
+      const text = t('seriesEpisodeDownloading')
+      return { icon: Download, text: share ? `${text} · ${share}` : text, active: true }
+    }
+    case 'queued':
+      return { icon: Clock3, text: t('seriesEpisodeQueued'), active: false }
+    case 'awaitingApproval':
+      return { icon: Hourglass, text: t('titleAwaitingApproval'), active: false }
+    case 'notAired':
+      return {
+        icon: CalendarClock,
+        text: status.airDate ? t('seriesAirsOn', { date: status.airDate }) : t('seriesNotAired'),
+        active: false,
+      }
+    case 'none':
+      return markMissing ? { icon: CircleDashed, text: t('seriesEpisodeMissing'), active: false } : null
+    default:
+      return null
+  }
+}
+
+function timeLeftLabel(status: EpisodeStatus, t: Translate): string | null {
+  if (status.kind !== 'resume' || !status.durationSeconds) return null
+  const left = timeLeft(status.positionSeconds, status.durationSeconds)
+  if (!left) return null
+  return t('seriesEpisodeLeft', { left: left.hours ? t('timeHoursMinutes', left) : t('seriesMinutesShort', left) })
+}
+
+function stillProgress(status: EpisodeStatus): { share: number; tone: 'watch' | 'download' } | null {
+  if (status.kind === 'resume' && status.durationSeconds) {
+    return { share: Math.min(1, status.positionSeconds / status.durationSeconds), tone: 'watch' }
+  }
+  if ((status.kind === 'downloading' || status.kind === 'playNow') && status.progress !== null) {
+    return { share: status.progress, tone: 'download' }
+  }
+  return null
+}
+
+function EpisodeCard({
   seriesId,
   seasonNumber,
   episode,
   status,
+  current,
+  markMissing,
 }: {
   seriesId: number
   seasonNumber: number
   episode: MediaEpisode
   status: EpisodeStatus
+  current: boolean
+  markMissing: boolean
 }) {
   const { t } = useTranslation()
+  const ref = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    const item = ref.current
+    const row = item?.parentElement
+    if (!current || !item || !row) return
+    if (item.offsetLeft + item.offsetWidth <= row.scrollLeft + row.clientWidth) return
+    row.scrollLeft = item.offsetLeft - Number.parseFloat(getComputedStyle(row).paddingLeft)
+  }, [current])
   const href = episodeHref(seriesId, seasonNumber, episode.episodeNumber, status)
-  const dim = quietStatuses.has(status.kind)
+  const name = t('seriesEpisodeLabel', { episode: episode.episodeNumber, title: episode.title })
+  const badge = episodeBadge(status, markMissing, t)
+  const left = timeLeftLabel(status, t)
+  const progress = stillProgress(status)
+  const watched = status.kind === 'watched'
+  const length = status.kind === 'notAired' ? null : episode.runtime ? formatRuntime(episode.runtime, t) : null
+  const BadgeIcon = badge?.icon
+
   const still = (
-    <>
+    <div data-theme="dark" className="relative aspect-video overflow-hidden rounded-[8px] bg-ground-raise">
       {episode.stillUrl ? (
         <img
           src={episode.stillUrl}
           alt=""
           loading="lazy"
-          className={cn('size-full object-cover', dim && 'opacity-45 grayscale-[.6]')}
+          className="size-full object-cover transition-transform duration-300 group-hover/episode:scale-[1.03]"
         />
+      ) : (
+        <span
+          className="grid size-full place-items-center font-bold text-[40px] text-ink-3 tabular-nums"
+          aria-hidden="true"
+        >
+          {episode.episodeNumber}
+        </span>
+      )}
+      {badge && BadgeIcon ? (
+        <span
+          className={cn(
+            'absolute top-2 left-2 inline-flex max-w-[calc(100%-16px)] items-center gap-1.5 rounded-md bg-shade/70 px-2 py-1 font-semibold text-[12px] backdrop-blur-sm tabular-nums',
+            badge.active ? 'text-in-flight' : 'text-ink',
+          )}
+        >
+          <BadgeIcon className="size-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+          <span className="truncate">{badge.text}</span>
+        </span>
       ) : null}
-      {status.kind === 'resume' && status.durationSeconds ? (
-        <span className="absolute inset-x-0 bottom-0 h-[3px] bg-ink/20" aria-hidden="true">
-          <i
-            className="block h-full bg-ink"
-            style={{ width: `${Math.min(100, Math.round((status.positionSeconds / status.durationSeconds) * 100))}%` }}
+      {watched ? (
+        <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-shade/70 text-ink backdrop-blur-sm">
+          <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />
+          <span className="sr-only">{t('seriesEpisodeWatched')}</span>
+        </span>
+      ) : null}
+      {href || progress ? (
+        <>
+          <span
+            className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(0deg,color-mix(in_srgb,var(--shade)_70%,transparent),transparent)]"
+            aria-hidden="true"
           />
-        </span>
+          <span className="absolute inset-x-3 bottom-3 flex items-center gap-2.5" aria-hidden="true">
+            {href ? (
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-ground shadow-[0_2px_10px_color-mix(in_srgb,var(--shade)_40%,transparent)] transition-transform group-hover/episode:scale-110">
+                <Play className="ml-0.5 size-4 fill-current" />
+              </span>
+            ) : null}
+            {progress ? (
+              <span className="h-1 flex-1 overflow-hidden rounded-full bg-ink/30">
+                <i
+                  className={cn('block h-full rounded-full', progress.tone === 'watch' ? 'bg-ink' : 'bg-in-flight')}
+                  style={{ width: `${Math.max(4, Math.round(progress.share * 100))}%` }}
+                />
+              </span>
+            ) : null}
+          </span>
+        </>
       ) : null}
-      {href ? (
-        <span className="absolute inset-0 grid place-items-center bg-shade/35 opacity-0 transition-opacity group-hover/episode:opacity-100">
-          <Play className="size-[34px] fill-current text-ink" aria-hidden="true" />
-        </span>
+    </div>
+  )
+
+  const text = (
+    <>
+      <p className="mt-3 truncate text-[12px] text-ink-3 tabular-nums">
+        {[t('seriesEpisodeNumber', { number: episode.episodeNumber }), length].filter(Boolean).join(' · ')}
+        {left ? (
+          <>
+            {' · '}
+            <span className="font-semibold text-ink-2">{left}</span>
+          </>
+        ) : null}
+      </p>
+      <h3 className="mt-0.5 truncate font-semibold text-[15px] text-ink">{episode.title}</h3>
+      {episode.overview ? (
+        <p className="mt-1 line-clamp-2 text-[13px] text-ink-2 leading-[1.55]">{episode.overview}</p>
       ) : null}
     </>
   )
-  const name = t('seriesEpisodeLabel', { episode: episode.episodeNumber, title: episode.title })
 
   return (
-    <li
-      aria-label={name}
-      className="group/episode grid grid-cols-[120px_1fr] items-center gap-x-4 gap-y-3 border-line border-b py-4 sm:grid-cols-[256px_1fr_180px] sm:gap-6"
-    >
+    <li ref={ref} aria-label={name} className="w-[260px] flex-none snap-start sm:w-[300px]">
       {href ? (
         <Link
           to={href}
           aria-label={t('seriesPlayEpisodeLabel', { title: name })}
-          data-theme="dark"
-          className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise"
+          className="group/episode block rounded-[10px] focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-4"
         >
           {still}
+          {text}
         </Link>
       ) : (
-        <div data-theme="dark" className="relative aspect-video overflow-hidden rounded-[10px] bg-ground-raise">
+        <div>
           {still}
+          {text}
         </div>
       )}
-      <div className="min-w-0">
-        <h3 className="font-bold text-[15px] text-ink sm:text-[16px]">
-          <span className="mr-2 font-semibold text-ink-3">
-            {t('seriesEpisodeNumber', { number: episode.episodeNumber })}
-          </span>
-          {episode.title}
-        </h3>
-        <div className="mt-1 text-[13px] text-ink-3 tabular-nums">
-          {[episode.runtime ? formatRuntime(episode.runtime, t) : null, episode.airDate].filter(Boolean).join(' · ')}
-        </div>
-        {episode.overview ? (
-          <p className="mt-2 line-clamp-2 max-w-[70ch] text-[14px] text-ink-2 leading-[1.6]">{episode.overview}</p>
-        ) : null}
-      </div>
-      <div className="col-span-2 flex flex-col items-start gap-2 text-[13px] text-ink-3 sm:col-span-1 sm:items-end sm:justify-self-end">
-        <EpisodeStatusView status={status} href={href} />
-      </div>
     </li>
+  )
+}
+
+function SeriesRows({ media }: { media: MediaDetails }) {
+  const { t } = useTranslation()
+  const related = media.recommendations.length ? media.recommendations : media.similar
+  return (
+    <>
+      {media.cast.length ? (
+        <Rail title={t('cast')}>
+          {media.cast.map((person) => (
+            <Link
+              key={`${person.id}-${person.role}`}
+              to={`/people/${person.id}`}
+              className="group/person w-[132px] flex-none snap-start"
+            >
+              <div className="h-[176px] w-[132px] overflow-hidden rounded-[10px] bg-ground-raise">
+                {person.portraitUrl ? (
+                  <img src={person.portraitUrl} alt="" loading="lazy" className="size-full object-cover" />
+                ) : null}
+              </div>
+              <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{person.name}</b>
+              <span className="mt-0.5 block truncate text-[13px] text-ink-3">{person.role}</span>
+            </Link>
+          ))}
+        </Rail>
+      ) : null}
+      {related.length ? (
+        <Rail title={t('recommendations')}>
+          {related.map((item) => (
+            <Poster key={item.id} item={item} />
+          ))}
+        </Rail>
+      ) : null}
+    </>
   )
 }
 
@@ -592,95 +848,4 @@ function episodeHref(seriesId: number, seasonNumber: number, episodeNumber: numb
     default:
       return null
   }
-}
-
-function EpisodeStatusView({ status, href }: { status: EpisodeStatus; href: string | null }) {
-  const { t } = useTranslation()
-  switch (status.kind) {
-    case 'watched':
-      return (
-        <span className="inline-flex items-center gap-1.5 text-ink-2">
-          <CircleCheck className="size-4" strokeWidth={1.8} aria-hidden="true" />
-          {t('seriesEpisodeWatched')}
-        </span>
-      )
-    case 'resume': {
-      const left = status.durationSeconds ? timeLeft(status.positionSeconds, status.durationSeconds) : null
-      const label = left
-        ? t('seriesEpisodeResumeLeft', {
-            left: left.hours ? t('timeHoursMinutes', left) : t('seriesMinutesShort', left),
-          })
-        : t('seriesEpisodeResume')
-      return (
-        <Link
-          to={href ?? '#'}
-          className="inline-flex h-[34px] items-center gap-[7px] whitespace-nowrap rounded-[9px] bg-brand px-3.5 font-bold text-[13px] text-brand-ink tabular-nums"
-        >
-          <Play className="size-3.5 fill-current" aria-hidden="true" />
-          {label}
-        </Link>
-      )
-    }
-    case 'play':
-    case 'playExternal': {
-      const quality = resolutionLabel(status.version.quality, status.version.tech) ?? t('titleUnknownQuality')
-      return (
-        <span className="flex flex-wrap items-center gap-2 sm:justify-end">
-          <span className="rounded-[5px] border border-ink/20 px-[7px] py-0.5 font-semibold text-[12px] text-ink-2">
-            {quality}
-          </span>
-          {status.versionCount > 1 ? (
-            <span className="rounded-[5px] border border-ink/20 px-[7px] py-0.5 font-semibold text-[12px] text-ink-2">
-              {t('titleVersionCount', { count: status.versionCount })}
-            </span>
-          ) : null}
-          {status.kind === 'playExternal' ? <span>{t('titleVersionExternal')}</span> : null}
-        </span>
-      )
-    }
-    case 'playNow': {
-      const share = percent(status.progress)
-      return (
-        <>
-          <Link
-            to={href ?? '#'}
-            title={t('titlePlayNowHint')}
-            className="inline-flex h-[34px] items-center gap-[7px] whitespace-nowrap rounded-[9px] bg-brand px-3.5 font-bold text-[13px] text-brand-ink tabular-nums"
-          >
-            <Play className="size-3.5 fill-current" aria-hidden="true" />
-            {share ? `${t('titlePlayNow')} · ${share}` : t('titlePlayNow')}
-          </Link>
-          <ProgressBar progress={status.progress} />
-        </>
-      )
-    }
-    case 'downloading': {
-      const share = percent(status.progress)
-      return (
-        <>
-          <span className="tabular-nums" title={t('titleArrivingHint')}>
-            {share ? `${t('titleArriving')} · ${share}` : t('titleArriving')}
-          </span>
-          <ProgressBar progress={status.progress} />
-        </>
-      )
-    }
-    case 'queued':
-      return <span>{t('seriesEpisodeQueued')}</span>
-    case 'awaitingApproval':
-      return <span>{t('titleAwaitingApproval')}</span>
-    case 'notAired':
-      return <span>{status.airDate ? t('seriesAirsOn', { date: status.airDate }) : t('seriesNotAired')}</span>
-    default:
-      return null
-  }
-}
-
-function ProgressBar({ progress }: { progress: number | null }) {
-  if (progress === null) return null
-  return (
-    <span className="block h-[3px] w-[120px] rounded-sm bg-ink/15" aria-hidden="true">
-      <i className="block h-full rounded-sm bg-in-flight" style={{ width: `${Math.round(progress * 100)}%` }} />
-    </span>
-  )
 }

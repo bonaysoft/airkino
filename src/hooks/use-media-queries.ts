@@ -1,6 +1,6 @@
 import type { MediaKind } from '@shared/types/common'
 import type { LibraryTitleKind, LibraryTitleSort } from '@shared/types/library'
-import type { MediaDiscoverInput } from '@shared/types/metadata'
+import type { MediaDetails, MediaDiscoverInput } from '@shared/types/metadata'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   discoverMedia,
@@ -61,12 +61,19 @@ export function useMediaSearch(query: string, language: string, options?: { enab
   })
 }
 
-export function useMediaDetails(kind: MediaKind, id: number, language: string, watchRegion = 'US') {
+export function useMediaDetails(
+  kind: MediaKind,
+  id: number,
+  language: string,
+  watchRegion = 'US',
+  preview?: MediaDetails,
+) {
   return useQuery({
     queryKey: queryKeys.media.details(kind, id, language, watchRegion),
     queryFn: async () => await getMediaDetails(kind, id, language, watchRegion),
     enabled: Number.isInteger(id) && id > 0,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === kind && previousQuery.queryKey[3] === id ? previous : preview,
   })
 }
 

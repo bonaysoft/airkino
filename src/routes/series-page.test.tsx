@@ -22,7 +22,7 @@ const KEY = `tmdb:tv:${SEVERANCE}`
 describe('series page', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('sums each season up in its tab and keeps the chosen season in the address [spec: series/seasons]', async () => {
+  it('sums each season up in the season picker and keeps the chosen season in the address [spec: series/seasons]', async () => {
     serveSeries(series(), {
       ...noAvailability(KEY),
       state: 'available',
@@ -35,16 +35,19 @@ describe('series page', () => {
     serveSeason(2, [episode(1)], seasonAvailability(2, {}))
     const { router } = renderApp(`/series/${SEVERANCE}`, { role: 'user' })
 
-    const tabs = await screen.findAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose a season, now Season 1' }))
+    const seasons = await screen.findAllByRole('menuitemradio')
+    expect(seasons.map((season) => season.textContent)).toEqual([
       'Season 19 episodes · all in your library',
-      'Season 210 episodes · 6 in your library',
+      'Season 210 episodes · 6 in your library · 4 missing',
       'Season 3Not aired yet',
     ])
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(seasons[0]).toHaveAttribute('aria-checked', 'true')
 
-    fireEvent.click(tabs[2] as HTMLElement)
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    fireEvent.click(seasons[2] as HTMLElement)
     await waitFor(() => expect(router.state.location.search).toBe('?s=3'))
+    expect(scrollTo).not.toHaveBeenCalled()
     expect(await screen.findByText('Season 3 has not aired yet')).toBeInTheDocument()
     expect(
       screen.getByText('Follow the series to hear of its new seasons, or to have them requested.'),
@@ -52,7 +55,7 @@ describe('series page', () => {
 
     await act(() => router.navigate(`/series/${SEVERANCE}/seasons/2`))
     await waitFor(() => expect(router.state.location.search).toBe('?s=2'))
-    expect(await screen.findByRole('tab', { name: /Season 2/, selected: true })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Choose a season, now Season 2' })).toBeInTheDocument()
   })
 
   it('shows each episode’s state and plays episodes while they download [spec: series/episode-states]', async () => {
@@ -100,19 +103,20 @@ describe('series page', () => {
     const first = renderApp(`/series/${SEVERANCE}?s=2`, { role: 'user' })
 
     const row1 = await screen.findByRole('listitem', { name: 'Episode 1: Chapter 1' })
-    expect(within(row1).getByText('1080p')).toBeInTheDocument()
+    expect(within(row1).queryByText('1080p')).toBeNull()
     expect(within(row1).getByRole('link', { name: 'Play Episode 1: Chapter 1' })).toHaveAttribute(
       'href',
       `/watch/tv/${SEVERANCE}/2/1?file=f-1`,
     )
     const row2 = screen.getByRole('listitem', { name: 'Episode 2: Chapter 2' })
-    const playNow = within(row2).getByRole('link', { name: 'Play now · 40%' })
-    expect(
-      within(screen.getByRole('listitem', { name: 'Episode 3: Chapter 3' })).getByText('Queued'),
-    ).toBeInTheDocument()
-    expect(
-      within(screen.getByRole('listitem', { name: 'Episode 4: Chapter 4' })).getByText('Airs 2099-01-01'),
-    ).toBeInTheDocument()
+    expect(within(row2).getByText('Play while downloading · 40%')).toBeInTheDocument()
+    const playNow = within(row2).getByRole('link', { name: 'Play Episode 2: Chapter 2' })
+    const row3 = screen.getByRole('listitem', { name: 'Episode 3: Chapter 3' })
+    expect(within(row3).getByText('Queued')).toBeInTheDocument()
+    expect(within(row3).queryByRole('link')).toBeNull()
+    const row4 = screen.getByRole('listitem', { name: 'Episode 4: Chapter 4' })
+    expect(within(row4).getByText('Airs 2099-01-01')).toBeInTheDocument()
+    expect(within(row4).queryByRole('link')).toBeNull()
     expect(screen.getByRole('link', { name: 'Play · S2 E1' })).toHaveAttribute(
       'href',
       `/watch/tv/${SEVERANCE}/2/1?file=f-1`,
@@ -168,23 +172,152 @@ describe('series page', () => {
 
     const row1 = await screen.findByRole('listitem', { name: 'Episode 1: Chapter 1' })
     expect(within(row1).getByText('Watched')).toBeInTheDocument()
-    expect(within(row1).queryByText('1080p')).toBeNull()
     expect(within(row1).getByRole('link', { name: 'Play Episode 1: Chapter 1' })).toHaveAttribute(
       'href',
       `/watch/tv/${SEVERANCE}/1/1?file=f-1`,
     )
     const row3 = screen.getByRole('listitem', { name: 'Episode 3: Chapter 3' })
-    expect(within(row3).getByRole('link', { name: 'Resume · 23 min left' })).toHaveAttribute(
+    expect(within(row3).getByText('23 min left')).toBeInTheDocument()
+    expect(within(row3).getByRole('link', { name: 'Play Episode 3: Chapter 3' })).toHaveAttribute(
       'href',
       `/watch/tv/${SEVERANCE}/1/3?file=f-3`,
     )
     expect(
-      within(screen.getByRole('listitem', { name: 'Episode 4: Chapter 4' })).getByText('1080p'),
-    ).toBeInTheDocument()
+      within(screen.getByRole('listitem', { name: 'Episode 4: Chapter 4' })).getByRole('link', {
+        name: 'Play Episode 4: Chapter 4',
+      }),
+    ).toHaveAttribute('href', `/watch/tv/${SEVERANCE}/1/4?file=f-4`)
     expect(await screen.findByRole('link', { name: 'Resume · S1 E3' })).toHaveAttribute(
       'href',
       `/watch/tv/${SEVERANCE}/1/3?file=f-3`,
     )
+  })
+
+  it('counts the aired episodes a partly held season is missing and marks them [spec: series/missing-episodes]', async () => {
+    browserPlaysMp4()
+    const held = (episodeNumber: number) => ({
+      episodeNumber,
+      state: 'available' as const,
+      versions: [version(`f-${episodeNumber}`, 1, episodeNumber)],
+      download: null,
+    })
+    serveSeries(
+      series({ status: 'Ended', seasons: [seasonSummary(1, '2022-02-18', 4), seasonSummary(2, '2025-01-17', 10)] }),
+      { ...noAvailability(KEY), state: 'available', seasons: [{ seasonNumber: 1, episodeCount: 2 }] },
+    )
+    serveSeason(
+      1,
+      [episode(1), episode(2), episode(3), episode(4)],
+      seasonAvailability(1, { state: 'available', episodes: [held(1), held(2)] }),
+    )
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+
+    expect(await screen.findByText('2/4 in your library')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Request Season 1' })).toHaveTextContent('Request')
+    expect(
+      within(screen.getByRole('listitem', { name: 'Episode 3: Chapter 3' })).getByText('Not in your library'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('listitem', { name: 'Episode 1: Chapter 1' })).queryByText('Not in your library'),
+    ).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a season, now Season 1' }))
+    const [first] = await screen.findAllByRole('menuitemradio')
+    expect(first).toHaveTextContent('4 episodes · 2 in your library · 2 missing')
+  })
+
+  it('never shows the series it came from while the next one loads', async () => {
+    serveSeries(series(), noAvailability(KEY))
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    let release: () => void = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('/api/catalog/series/1396', async () => {
+        await pending
+        return HttpResponse.json({ ...series(), id: 1396, title: 'Breaking Bad', originalTitle: 'Breaking Bad' })
+      }),
+    )
+    const { router } = renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Severance' })).toBeInTheDocument()
+
+    await act(() => router.navigate('/series/1396'))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Severance' })).toBeNull())
+    expect(screen.queryByText('Mark leads a team of office workers.')).toBeNull()
+
+    release()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Breaking Bad' })).toBeInTheDocument()
+  })
+
+  it('opens on what the poster already knows and asks for the season at once', async () => {
+    serveSeries(series(), noAvailability(KEY))
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    let release: () => void = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const asked: string[] = []
+    server.use(
+      http.get(`/api/catalog/series/${SEVERANCE}`, async () => {
+        await pending
+        return HttpResponse.json(series())
+      }),
+      http.get(`/api/catalog/series/${SEVERANCE}/seasons/1`, ({ request }) => {
+        asked.push(new URL(request.url).pathname)
+        return HttpResponse.json({ ...seasonSummary(1, '2022-02-18', 1), seriesId: SEVERANCE, episodes: [episode(1)] })
+      }),
+    )
+    const { router } = renderApp('/requests', { role: 'user' })
+    const { seasons: _seasons, ...item } = series()
+    await act(() => router.navigate(`/series/${SEVERANCE}`, { state: { media: item } }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Severance' })).toBeInTheDocument()
+    await waitFor(() => expect(asked).toEqual([`/api/catalog/series/${SEVERANCE}/seasons/1`]))
+
+    release()
+    expect(await screen.findByRole('listitem', { name: 'Episode 1: Chapter 1' })).toBeInTheDocument()
+  })
+
+  it('holds the title until the logo art is known, so the plain title never flashes first', async () => {
+    let release: () => void = () => {}
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    serveSeries(series(), noAvailability(KEY), undefined, async () => {
+      await pending
+      return { collection: null, directorFilms: [], externalRatings: [], logoUrl: 'https://assets.test/logo.png' }
+    })
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Severance' })
+    await screen.findByRole('listitem', { name: 'Episode 1: Chapter 1' })
+    expect(within(heading).getByText('Severance')).toHaveClass('sr-only')
+
+    release()
+    expect(await within(heading).findByRole('img', { name: 'Severance' })).toHaveAttribute(
+      'src',
+      'https://assets.test/logo.png',
+    )
+  })
+
+  it('shows the cast and recommended series below the episodes', async () => {
+    const recommended = { ...series(), id: 1396, title: 'Breaking Bad', originalTitle: 'Breaking Bad' }
+    serveSeries(
+      series({
+        cast: [{ id: 7, name: 'Adam Scott', role: 'Mark Scout', portraitUrl: null }],
+        recommendations: [recommended],
+      }),
+      noAvailability(KEY),
+    )
+    serveSeason(1, [episode(1)], seasonAvailability(1, {}))
+    renderApp(`/series/${SEVERANCE}`, { role: 'user' })
+
+    const cast = await screen.findByRole('region', { name: 'Cast' })
+    expect(within(cast).getByRole('link', { name: /Adam Scott/ })).toHaveAttribute('href', '/people/7')
+    const related = screen.getByRole('region', { name: 'Recommendations' })
+    expect(within(related).getByRole('link', { name: /Breaking Bad/ })).toHaveAttribute('href', '/series/1396')
   })
 
   it('follows an airing series to be told of new seasons or to request them, and offers no Follow once it has ended [spec: follows/choice]', async () => {

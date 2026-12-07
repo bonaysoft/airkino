@@ -83,9 +83,12 @@ Feature: Requests
   @requests/my-requests @web
   Scenario: My requests groups requests by where they stand
     Given a member with requests on the way, recently added and not approved
-    When they open My requests in the poster view and the list view
-    Then each tab lists its requests with one status line
-    And a downloading request shows its progress, Play now and Cancel
+    When they open My requests
+    Then each tab's requests are shelved by kind, films and series, music, then books, each in its own artwork's shape
+    And each card names its state in a badge on the artwork, then what it is: its kind, season, year and whether it is followed
+    And one line under it says what the badge leaves out: when it tries again or why it waits, why it failed, how much has arrived, when it was added or refused, or else when it was asked for
+    And a request that can be watched has the round play button of every card, and a downloading one shows its progress
+    And the card has no other buttons: retrying, withdrawing and cancelling are not done from here
     And a request waiting for a release says so
 
   @requests/cancel @api

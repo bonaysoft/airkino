@@ -76,6 +76,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [stateByKey],
   )
 
+  const invalidateKind = useCallback(
+    (kind: LibraryResourceInput['kind']) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.library.root })
+      if (kind !== 'music') return
+      void queryClient.invalidateQueries({ queryKey: queryKeys.music.library('album') })
+      void queryClient.invalidateQueries({ queryKey: ['music', 'drive', 'page'] })
+    },
+    [queryClient],
+  )
+
   const saveResource = useMutation({
     mutationFn: (item: Parameters<typeof saveLibraryResource>[0]) =>
       saveLibraryResource({ ...item, language: getTmdbLanguage(i18n.language) }),
@@ -84,8 +94,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         toLibraryState(payload),
         ...current.filter((libraryItem) => libraryItem.mediaKey !== item.mediaKey),
       ])
-      void queryClient.invalidateQueries({ queryKey: queryKeys.library.root })
-      toast.success(item.status === 'watched' ? t('watchedAdded') : t('savedAdded'))
+      invalidateKind(item.kind)
+      toast.success(
+        item.kind === 'music' ? t('musicAlbumLiked') : item.status === 'watched' ? t('watchedAdded') : t('savedAdded'),
+      )
     },
   })
 
@@ -95,8 +107,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       queryClient.setQueryData<LibraryStateItem[]>(queryKeys.library.states, (current = []) =>
         current.filter((libraryItem) => libraryItem.mediaKey !== item.mediaKey),
       )
-      void queryClient.invalidateQueries({ queryKey: queryKeys.library.root })
-      toast.success(t('savedRemoved'))
+      invalidateKind(item.kind)
+      toast.success(item.kind === 'music' ? t('musicAlbumUnliked') : t('savedRemoved'))
     },
   })
 

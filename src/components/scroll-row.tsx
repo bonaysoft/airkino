@@ -51,7 +51,7 @@ export function ScrollRow({
         aria-label={label}
         onScroll={measure}
         className={cn(
-          'rail-scroller -mx-4 flex snap-x scroll-px-4 overflow-x-auto overscroll-x-contain px-4 pb-4 sm:-mx-[56px] sm:scroll-px-[56px] sm:px-[56px]',
+          'rail-scroller -mx-4 -mt-2 flex snap-x scroll-px-4 overflow-x-auto overscroll-x-contain px-4 pt-2 pb-4 sm:-mx-[56px] sm:scroll-px-[56px] sm:px-[56px]',
           className,
         )}
       >
