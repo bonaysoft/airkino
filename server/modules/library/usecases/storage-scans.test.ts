@@ -10,6 +10,7 @@ import type { Deps } from '@server/modules/views/usecases/deps'
 import { testMediaKinds } from '@server/test-support/media-kinds'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ScannedFiles, StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
+import { scannedFiles as realScannedFiles } from '../repos/scanned-files'
 import type { LibraryKind } from './kinds/kind'
 import { createStorageScan, getStorageScan, listStorageScans, runStorageScanJob } from './storage-scans'
 
@@ -46,23 +47,26 @@ async function processStorageScan(deps: Deps, scanId: string, now: () => number 
 
 function fakeScanFiles() {
   const rows = new Map<string, StorageScanFileRecord>()
-  const repo: Pick<UnidentifiedFilesRepo, 'record'> = {
+  const repo: Pick<UnidentifiedFilesRepo, 'record' | 'forget'> = {
     async record(record) {
       const existing = rows.get(record.objectKey)
       if (existing && existing.status !== 'unidentified') return false
       rows.set(record.objectKey, { ...record, id: existing?.id ?? record.id })
       return true
     },
+    async forget(_storageId, objectKey) {
+      if (rows.get(objectKey)?.status === 'unidentified') rows.delete(objectKey)
+    },
   }
   return { repo, rows }
 }
 
 const scannedFiles: ScannedFiles = {
-  classify: (path) => (path.endsWith('.nfo') ? 'other' : 'video'),
+  classify: (_type, path) => (path.endsWith('.nfo') ? 'other' : 'media'),
   read: (_type, path) =>
     path.endsWith('.nfo')
       ? null
-      : { title: path.split('/').pop() ?? '', year: null, seasonNumber: null, episodeNumber: null },
+      : { title: path.split('/').pop() ?? '', creator: null, year: null, seasonNumber: null, episodeNumber: null },
 }
 
 const PLACEMENT = { collection: 'movies' as const, items: [] }
@@ -214,7 +218,9 @@ describe('storage scans', () => {
       from: 'scan',
       collectionType: 'tvshows',
       path: 'Movies/A.mkv',
+      root: 'Movies',
       media: null,
+      memo: expect.any(Map),
     })
     expect(deps.libraryCatalog.file).toHaveBeenCalledWith(PLACEMENT, {
       storageId: 'storage-1',
@@ -255,7 +261,7 @@ describe('storage scans', () => {
         status: 'unidentified',
         reason: 'no_match',
         error: null,
-        guess: { title: 'Mystery.mkv', year: null, seasonNumber: null, episodeNumber: null },
+        guess: { title: 'Mystery.mkv', creator: null, year: null, seasonNumber: null, episodeNumber: null },
       }),
       expect.objectContaining({ objectKey: 'Movies/Bad.mkv', reason: 'failed', error: 'TMDB down' }),
     ])
@@ -371,5 +377,169 @@ describe('storage scans', () => {
     jobQueue.sent.length = 0
     expect(await recoverJobs(deps, 'storage_scan', 60 * 60 * 1000)).toBe(2)
     expect(jobQueue.sent.map((message) => message.jobId).sort()).toEqual([lost.id, abandoned.id].sort())
+  })
+
+  it('files an album folder found by its artist and title, searching once per folder [spec: library/scan-music-and-books]', async () => {
+    const { deps, scanFiles } = await depsWith([
+      {
+        files: [
+          file('Music/Radiohead/OK Computer/01 Airbag.flac'),
+          file('Music/Radiohead/OK Computer/02 Paranoid Android.flac'),
+          file('Music/Radiohead/OK Computer/cover.jpg'),
+          file('Music/Nobody/Unknown Album/01 Song.flac'),
+        ],
+        cursor: null,
+      },
+    ])
+    const albums = vi.fn(async (input: { q?: string; artist?: string }) => ({
+      results:
+        input.q === 'OK Computer'
+          ? [
+              {
+                releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+                title: 'OK Computer',
+                artist: 'Radiohead',
+                artists: [{ name: 'Radiohead' }],
+                releaseYear: '1997',
+              },
+            ]
+          : [],
+      page: 1,
+      totalPages: 1,
+      totalResults: 0,
+    }))
+    const tracks = [
+      { discNumber: 1, trackNumber: 1, title: 'Airbag', recordingKey: null, durationMs: null },
+      { discNumber: 1, trackNumber: 2, title: 'Paranoid Android', recordingKey: null, durationMs: null },
+    ]
+    Object.assign(deps, {
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      composedMusicSearch: { albums },
+      musicLibraryRepo: {
+        findAlbum: async (albumKey: string) => ({
+          itemId: 'album',
+          albumKey,
+          title: 'OK Computer',
+          artist: 'Radiohead',
+          artistKey: null,
+          releaseYear: '1997',
+          coverUrl: null,
+          genres: [],
+          tracks,
+        }),
+      },
+    })
+    const scan = await createStorageScan(deps, {
+      storageId: 'storage-1',
+      path: 'Music',
+      collectionType: 'music',
+      requestedByUserId: 'admin-1',
+    })
+    await processStorageScan(deps, scan.id)
+
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 2, unidentifiedCount: 1, failedCount: 0 })
+    const filed = vi.mocked(deps.libraryCatalog.file).mock.calls.map(([placement]) => placement)
+    expect(filed.map((placement) => [placement.collection, placement.items.at(-1)?.card?.title])).toEqual([
+      ['music', 'Airbag'],
+      ['music', 'Paranoid Android'],
+    ])
+    expect(albums.mock.calls.map(([input]) => [input.q, input.artist])).toEqual([
+      ['OK Computer', 'Radiohead'],
+      ['Unknown Album', 'Nobody'],
+      ['Unknown Album', undefined],
+    ])
+    expect([...scanFiles.rows.values()]).toEqual([
+      expect.objectContaining({
+        path: 'Music/Nobody/Unknown Album/01 Song.flac',
+        collectionType: 'music',
+        guess: { title: 'Unknown Album', creator: 'Nobody', year: null, seasonNumber: null, episodeNumber: null },
+        guessed: false,
+      }),
+    ])
+  })
+
+  it('stops offering a file once a later scan files it [spec: library/scan-keeps-unidentified]', async () => {
+    let known = false
+    const locate = vi.fn<LibraryKind['locate']>(async () => (known ? PLACEMENT : null))
+    const { deps, scanFiles } = await depsWith(
+      [
+        { files: [file('Movies/Late.mkv')], cursor: null },
+        { files: [file('Movies/Late.mkv')], cursor: null },
+      ],
+      locate,
+    )
+    const scanOnce = async () => {
+      const scan = await createStorageScan(deps, {
+        storageId: 'storage-1',
+        path: 'Movies',
+        collectionType: 'movies',
+        requestedByUserId: 'admin-1',
+      })
+      await processStorageScan(deps, scan.id)
+    }
+    await scanOnce()
+    expect([...scanFiles.rows.keys()]).toEqual(['Movies/Late.mkv'])
+    known = true
+    await scanOnce()
+    expect(scanFiles.rows.size).toBe(0)
+  })
+
+  it('files a book by its title and author and keeps one its name does not settle [spec: library/scan-music-and-books]', async () => {
+    const { deps, scanFiles } = await depsWith([
+      { files: [file('Books/Dune - Frank Herbert.epub'), file('Books/Mystery Notes.pdf')], cursor: null },
+    ])
+    const work = {
+      work: 'OL893415W',
+      title: 'Dune',
+      localizedTitle: null,
+      authors: [{ id: null, name: 'Frank Herbert' }],
+      languages: [],
+      firstPublishYear: 1965,
+      coverUrl: null,
+      isbns13: [],
+    }
+    const read = vi.fn(async (kind: string, _path: string, params: URLSearchParams) => {
+      if (kind === 'work') {
+        return {
+          ...work,
+          requestedId: 'OL893415W',
+          degraded: false,
+          editions: [],
+          subjects: [],
+          description: null,
+          originalTitle: null,
+          thumbnailUrl: null,
+          pages: null,
+          publisher: null,
+          series: null,
+          translators: [],
+          rating: null,
+        }
+      }
+      const items = params.get('q')?.startsWith('Dune') ? [work] : []
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    Object.assign(deps, {
+      scannedFiles: realScannedFiles,
+      mediaKinds: testMediaKinds,
+      composedBooks: { read },
+      libraryCatalog: { ...deps.libraryCatalog, knows: vi.fn(async () => false) },
+    })
+    const scan = await createStorageScan(deps, {
+      storageId: 'storage-1',
+      path: 'Books',
+      collectionType: 'books',
+      requestedByUserId: 'admin-1',
+    })
+    await processStorageScan(deps, scan.id)
+
+    expect(await getStorageScan(deps, scan.id)).toMatchObject({ addedCount: 1, unidentifiedCount: 1, failedCount: 0 })
+    const [placement] = vi.mocked(deps.libraryCatalog.file).mock.calls[0] ?? []
+    expect(placement?.collection).toBe('books')
+    expect(placement?.items[0]?.card?.title).toBe('Dune')
+    expect([...scanFiles.rows.values()].map((row) => [row.path, row.guess.title])).toEqual([
+      ['Books/Mystery Notes.pdf', 'Mystery Notes'],
+    ])
   })
 })

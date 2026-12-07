@@ -3,6 +3,7 @@ import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { testMediaKinds } from '@server/test-support/media-kinds'
+import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { MediaSearchItem } from '@shared/types/metadata'
 import { describe, expect, it, vi } from 'vitest'
 import { episodeKey, movieKey, PROVIDERS, seriesKey } from '../domain/item-keys'
@@ -22,7 +23,7 @@ function scanFile(overrides: Partial<StorageScanFileRecord> = {}): StorageScanFi
     status: 'unidentified',
     reason: 'no_match',
     error: null,
-    guess: { title: 'Zone of Interest', year: 2023, seasonNumber: null, episodeNumber: null },
+    guess: { title: 'Zone of Interest', creator: null, year: 2023, seasonNumber: null, episodeNumber: null },
     guessed: false,
     media: null,
     match: null,
@@ -42,6 +43,15 @@ function fakeDeps(files: StorageScanFileRecord[], search: MediaSearchItem[] = []
       return { items: kept.slice(offset, offset + limit), total: kept.length }
     }),
     countByStorage: vi.fn(async () => ({})),
+    forget: vi.fn(async () => {}),
+    inFolder: async ({ storageId, collectionType, folder }) =>
+      [...rows.values()].filter(
+        (file) =>
+          file.storageId === storageId &&
+          file.collectionType === collectionType &&
+          file.status === 'unidentified' &&
+          file.path.slice(0, file.path.lastIndexOf('/')) === folder,
+      ),
     resolve: vi.fn(async (id, patch) => {
       const row = rows.get(id)
       if (row?.status !== 'unidentified') return false
@@ -113,12 +123,14 @@ describe('scan matches', () => {
     const candidates = await scanFileCandidates(deps, 'file-1')
     expect(provider.search).toHaveBeenCalledWith(expect.anything(), 'Zone of Interest')
     expect(candidates[0]).toMatchObject({ media: { id: 2 }, reason: 'title_and_year', best: true })
-    expect(candidates.map((candidate) => candidate.media.id)).toEqual([2, 1, 467244])
+    expect(candidates.map((candidate) => (candidate.kind === 'video' ? candidate.media.id : null))).toEqual([
+      2, 1, 467244,
+    ])
   })
 
   it('does not search for a file whose name gave no title', async () => {
     const { deps, provider } = fakeDeps([
-      scanFile({ guess: { title: ' ', year: null, seasonNumber: null, episodeNumber: null } }),
+      scanFile({ guess: { title: ' ', creator: null, year: null, seasonNumber: null, episodeNumber: null } }),
     ])
     expect(await scanFileCandidates(deps, 'file-1')).toEqual([])
     expect(provider.search).not.toHaveBeenCalled()
@@ -178,5 +190,154 @@ describe('scan matches', () => {
     await expect(matchScanFile(deps, 'file-1', { kind: 'movie', tmdbId: 1 })).rejects.toBeInstanceOf(
       ResourceConflictError,
     )
+  })
+
+  it('matches the other unidentified tracks of an album folder with the one matched [spec: library/match-folder]', async () => {
+    const albumKey = buildMusicBrainzMediaKey('release-group', 'b1392450-e666-3926-a536-22c65f834433')
+    const track = (id: string, path: string) =>
+      scanFile({ id, path, objectKey: path, name: path.split('/').pop() ?? path, collectionType: 'music' })
+    const { deps, rows, catalog } = fakeDeps([
+      track('file-1', 'Music/Radiohead/OK Computer/01 Airbag.flac'),
+      track('file-2', 'Music/Radiohead/OK Computer/02 Paranoid Android.flac'),
+      track('file-3', 'Music/Radiohead/Kid A/01 Everything.flac'),
+    ])
+    const tracks = [
+      { discNumber: 1, trackNumber: 1, title: 'Airbag', recordingKey: null, durationMs: null },
+      { discNumber: 1, trackNumber: 2, title: 'Paranoid Android', recordingKey: null, durationMs: null },
+    ]
+    Object.assign(deps, {
+      musicLibraryRepo: {
+        findAlbum: async () => ({
+          itemId: 'album',
+          albumKey,
+          title: 'OK Computer',
+          artist: 'Radiohead',
+          artistKey: null,
+          releaseYear: '1997',
+          coverUrl: null,
+          genres: [],
+          tracks,
+        }),
+      },
+    })
+
+    await matchScanFile(deps, 'file-1', { kind: 'album', mediaKey: albumKey })
+
+    expect(catalog.file.mock.calls.map(([placement]) => placement.items.at(-1)?.card?.title)).toEqual([
+      'Airbag',
+      'Paranoid Android',
+    ])
+    expect([...rows.values()].map((file) => [file.id, file.status])).toEqual([
+      ['file-1', 'matched'],
+      ['file-2', 'matched'],
+      ['file-3', 'unidentified'],
+    ])
+  })
+
+  it('refuses a match the file cannot be filed as', async () => {
+    const { deps } = fakeDeps([
+      scanFile({ collectionType: 'music', path: 'Music/A/01.flac', objectKey: 'Music/A/01.flac' }),
+    ])
+    await expect(matchScanFile(deps, 'file-1', { kind: 'album', mediaKey: 'tmdb:movie:1' })).rejects.toBeInstanceOf(
+      ResourceConflictError,
+    )
+  })
+
+  it('guesses a book by the ISBN in its name, and otherwise by its title with its author [spec: library/scan-music-and-books]', async () => {
+    const work = (id: string, title: string, author: string) => ({
+      work: id,
+      title,
+      localizedTitle: null,
+      authors: [{ id: null, name: author }],
+      languages: [],
+      firstPublishYear: 1965,
+      coverUrl: null,
+      isbns13: [],
+    })
+    const read = vi.fn(async (kind: string, path: string, params: URLSearchParams) => {
+      if (kind === 'work')
+        return {
+          ...work('OL893415W', 'Dune', 'Frank Herbert'),
+          requestedId: path,
+          degraded: false,
+          editions: [],
+          subjects: [],
+          description: null,
+          originalTitle: null,
+          thumbnailUrl: null,
+          pages: null,
+          publisher: null,
+          series: null,
+          translators: [],
+          rating: null,
+        }
+      const items =
+        params.get('q') === 'Dune Frank Herbert'
+          ? [work('OL1W', 'Dune Messiah', 'Frank Herbert'), work('OL893415W', 'Dune', 'Frank Herbert')]
+          : []
+      return { items, pagination: { page: 1, pageSize: 10, total: items.length, totalPages: 1 } }
+    })
+    const book = (id: string, path: string, guess: [string, string | null]) =>
+      scanFile({
+        id,
+        path,
+        objectKey: path,
+        collectionType: 'books',
+        guess: { title: guess[0], creator: guess[1], year: null, seasonNumber: null, episodeNumber: null },
+      })
+    const { deps } = fakeDeps([
+      book('isbn', 'Books/Dune 9780441013593.epub', ['Dune', null]),
+      book('named', 'Books/Dune - Frank Herbert.epub', ['Dune', 'Frank Herbert']),
+    ])
+    Object.assign(deps, { composedBooks: { read } })
+
+    const byIsbn = await scanFileCandidates(deps, 'isbn')
+    expect(byIsbn).toEqual([expect.objectContaining({ kind: 'book', reason: 'isbn', best: true })])
+    expect(read.mock.calls[0]?.slice(0, 2)).toEqual(['work', 'works/isbn%3A9780441013593'])
+
+    const byName = await scanFileCandidates(deps, 'named')
+    expect(byName.map((candidate) => [candidate.kind === 'book' && candidate.book.title, candidate.best])).toEqual([
+      ['Dune', true],
+      ['Dune Messiah', false],
+    ])
+  })
+
+  it('files a book file as the book it was matched to [spec: library/match-folder]', async () => {
+    const { deps, catalog } = fakeDeps([
+      scanFile({ collectionType: 'books', path: 'Books/Dune.epub', objectKey: 'Books/Dune.epub', name: 'Dune.epub' }),
+    ])
+    Object.assign(deps, {
+      composedBooks: {
+        read: async () => ({
+          work: 'OL893415W',
+          title: 'Dune',
+          localizedTitle: null,
+          authors: [{ id: null, name: 'Frank Herbert' }],
+          languages: [],
+          firstPublishYear: 1965,
+          coverUrl: null,
+          isbns13: [],
+          requestedId: 'OL893415W',
+          degraded: false,
+          editions: [],
+          subjects: [],
+          description: null,
+          originalTitle: null,
+          thumbnailUrl: null,
+          pages: null,
+          publisher: null,
+          series: null,
+          translators: [],
+          rating: null,
+        }),
+      },
+    })
+    await matchScanFile(deps, 'file-1', { kind: 'book', mediaKey: 'openlibrary:work:OL893415W' })
+    const [placement] = catalog.file.mock.calls[0] ?? []
+    expect(placement?.collection).toBe('books')
+    expect(placement?.items[0]?.card?.title).toBe('Dune')
+    await expect(
+      matchScanFile(deps, 'file-1', { kind: 'book', mediaKey: 'openlibrary:work:OL893415W' }),
+    ).rejects.toBeInstanceOf(ResourceConflictError)
   })
 })

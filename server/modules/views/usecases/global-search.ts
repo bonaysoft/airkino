@@ -1,6 +1,6 @@
 import type { Viewer } from '@server/modules/acquisition'
 import type { MetadataReadOptions } from '@server/modules/metadata'
-import { resolveSourceTarget } from '@server/modules/metadata'
+import { musicSearch, resolveSourceTarget } from '@server/modules/metadata'
 import {
   SEARCH_PAGE_SIZE,
   SEARCH_PREVIEW_LIMIT,
@@ -13,7 +13,6 @@ import { buildTmdbMediaKey } from '@shared/media-key'
 import { type AvailabilityLinks, getTitleAvailability } from './availability'
 import { searchBooks } from './book-pages'
 import type { Deps } from './deps'
-import { musicSearch } from './music-search'
 
 export function startGlobalSearch(
   deps: Deps,

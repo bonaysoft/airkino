@@ -47,6 +47,7 @@ export const queryKeys = {
     list: (storageId: string | undefined) => ['storage-scan-files', 'list', storageId ?? 'all'] as const,
     counts: ['storage-scan-files', 'counts'] as const,
     candidates: (fileId: string) => ['storage-scan-files', 'candidates', fileId] as const,
+    search: (kind: 'album' | 'book', query: string) => ['storage-scan-files', 'search', kind, query] as const,
   },
   appPasswords: ['app-passwords'] as const,
   members: {

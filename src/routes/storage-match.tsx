@@ -1,5 +1,11 @@
-import type { StorageScanFile, StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types/library'
-import type { MediaSearchItem } from '@shared/types/metadata'
+import { buildMusicBrainzMediaKey } from '@shared/media-key'
+import type {
+  StorageScanCandidateReason,
+  StorageScanFile,
+  StorageScanFileCandidate,
+  StorageScanFileMatch,
+} from '@shared/types/library'
+import type { BookSearchItem, MediaSearchItem, MusicAlbumSearchItem } from '@shared/types/metadata'
 import type { StorageScanFileMedia, StorageSummary } from '@shared/types/storage'
 import { LoaderCircle } from 'lucide-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
@@ -23,6 +29,7 @@ import { useMediaSearch } from '@/hooks/use-media-queries'
 import {
   useMatchScanFile,
   useScanFileCandidates,
+  useScanMatchSearch,
   useSkipScanFile,
   useUnidentifiedFiles,
 } from '@/hooks/use-storage-queries'
@@ -131,9 +138,19 @@ export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[]
 }
 
 function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: () => void }) {
+  if (file.collectionType === 'music') return <CatalogMatchPanel kind="album" file={file} onResolved={onResolved} />
+  if (file.collectionType === 'books') return <CatalogMatchPanel kind="book" file={file} onResolved={onResolved} />
+  return <VideoMatchPanel file={file} onResolved={onResolved} />
+}
+
+function VideoMatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: () => void }) {
   const { t, i18n } = useTranslation()
   const candidates = useScanFileCandidates(file.id)
-  const best = candidates.data?.find((candidate) => candidate.best)
+  const videoCandidates = useMemo(
+    () => (candidates.data ?? []).flatMap((candidate) => (candidate.kind === 'video' ? [candidate] : [])),
+    [candidates.data],
+  )
+  const best = videoCandidates.find((candidate) => candidate.best)
   const [kind, setKind] = useState<MatchKind>(file.collectionType === 'tvshows' ? 'tv' : 'movie')
   const [query, setQuery] = useState<string | null>(null)
   const [searched, setSearched] = useState<string | null>(null)
@@ -154,13 +171,13 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
   const choices: Choice[] = useMemo(() => {
     const all: Choice[] =
       searched === null
-        ? (candidates.data ?? []).map((candidate) => ({
+        ? videoCandidates.map((candidate) => ({
             media: candidate.media,
             reason: candidateReason(candidate, file, t),
           }))
         : (search.data ?? []).map((media) => ({ media, reason: null }))
     return all.filter((choice) => choice.media.kind === kind)
-  }, [candidates.data, search.data, searched, kind, file, t])
+  }, [videoCandidates, search.data, searched, kind, file, t])
   const loading = searched === null ? candidates.isLoading : search.isLoading
 
   const seasonNumber = Number(season)
@@ -320,7 +337,218 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
   )
 }
 
-function candidateReason(candidate: StorageScanFileCandidate, file: StorageScanFile, t: Translate): string {
+const AUDIOBOOK_PART = /\.(?:m4b|m4a|mp3|aac|ogg|oga|opus|flac|wav)$/iu
+
+interface CatalogChoice {
+  mediaKey: string
+  title: string
+  byline: string
+  year: string | null
+  imageUrl: string | null
+  reason: string | null
+}
+
+function albumChoice(album: MusicAlbumSearchItem, reason: string | null): CatalogChoice {
+  return {
+    mediaKey: buildMusicBrainzMediaKey('release-group', album.releaseGroupMbid),
+    title: album.title,
+    byline: album.artist ?? '',
+    year: album.releaseYear,
+    imageUrl: album.coverArt.frontThumbnailUrl ?? album.coverArt.frontUrl,
+    reason,
+  }
+}
+
+function bookChoice(book: BookSearchItem, reason: string | null): CatalogChoice {
+  return {
+    mediaKey: book.mediaKey,
+    title: book.title,
+    byline: book.authors.join(', '),
+    year: book.firstPublishYear === null ? null : String(book.firstPublishYear),
+    imageUrl: book.coverUrl,
+    reason,
+  }
+}
+
+function CatalogMatchPanel({
+  kind,
+  file,
+  onResolved,
+}: {
+  kind: 'album' | 'book'
+  file: StorageScanFile
+  onResolved: () => void
+}) {
+  const { t } = useTranslation()
+  const candidates = useScanFileCandidates(file.id)
+  const [query, setQuery] = useState<string | null>(null)
+  const [searched, setSearched] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<CatalogChoice | null>(null)
+  const search = useScanMatchSearch(kind, searched)
+  const match = useMatchScanFile()
+  const skip = useSkipScanFile()
+
+  const guesses: CatalogChoice[] = useMemo(
+    () =>
+      (candidates.data ?? []).flatMap((candidate) => {
+        const reason = catalogReason(candidate.reason, kind, t)
+        if (candidate.kind === 'album') return [albumChoice(candidate.album, reason)]
+        if (candidate.kind === 'book') return [bookChoice(candidate.book, reason)]
+        return []
+      }),
+    [candidates.data, kind, t],
+  )
+  const best = candidates.data?.find((candidate) => candidate.best) ? guesses[0] : undefined
+  useEffect(() => {
+    if (best) setChosen((current) => current ?? best)
+  }, [best])
+
+  const choices: CatalogChoice[] =
+    searched === null
+      ? guesses
+      : (search.data ?? []).map((item) =>
+          kind === 'album' ? albumChoice(item as MusicAlbumSearchItem, null) : bookChoice(item as BookSearchItem, null),
+        )
+  const loading = searched === null ? candidates.isLoading : search.isLoading
+  const guessText = [file.guess.title, file.guess.creator].filter(Boolean).join(' ')
+  const searchValue = query ?? guessText
+  const busy = match.isPending || skip.isPending
+  const square = kind === 'album'
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const value = searchValue.trim()
+    setSearched(value ? value : null)
+  }
+
+  function resolve(action: 'match' | 'skip') {
+    const done = {
+      onSuccess: () => {
+        toast.success(action === 'match' ? t(`matchDone_${kind}`, { title: chosen?.title ?? '' }) : t('matchSkipped'))
+        onResolved()
+      },
+      onError: (error: Error) => toast.error(error.message || t('matchFailed')),
+    }
+    if (action === 'skip') skip.mutate(file.id, done)
+    else if (chosen) match.mutate({ fileId: file.id, match: { kind, mediaKey: chosen.mediaKey } }, done)
+  }
+
+  return (
+    <section aria-label={file.name} className="flex min-w-0 flex-col gap-[18px] px-4 py-5 sm:px-7 sm:py-6">
+      <div className="rounded-xl bg-ground/60 px-4 py-3.5 text-[13px] text-ink-2 leading-[1.8]">
+        <code className="break-all font-medium font-mono text-ink">{`/${file.path.replace(/^\/+/u, '')}`}</code>
+        <br />
+        <span className="tabular-nums">{formatSize(file.sizeBytes)}</span>
+      </div>
+      <form onSubmit={submitSearch} className="flex flex-wrap items-center gap-2">
+        <input
+          value={searchValue}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t(`matchSearchPlaceholder_${kind}`)}
+          aria-label={t(`matchSearchPlaceholder_${kind}`)}
+          enterKeyHint="search"
+          className="h-9 min-w-[200px] flex-1 rounded-[9px] border border-line bg-ground/50 px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink/35"
+        />
+      </form>
+      {kind === 'album' || AUDIOBOOK_PART.test(file.name) ? (
+        <p className="text-[13px] text-ink-3">{t(`matchFolderHint_${kind === 'album' ? 'album' : 'audiobook'}`)}</p>
+      ) : null}
+      {searched !== null && search.error ? (
+        <p role="alert" className="py-10 text-center text-danger text-[14px]">
+          {search.error instanceof Error && search.error.message ? search.error.message : t('matchSearchFailed')}
+        </p>
+      ) : loading ? (
+        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((index) => (
+            <Skeleton key={index} className={cn('rounded-xl', square ? 'aspect-square' : 'aspect-[2/3]')} />
+          ))}
+        </div>
+      ) : choices.length === 0 ? (
+        <p className="py-10 text-center text-[14px] text-ink-3">
+          {searched === null ? t(`matchNoGuesses_${kind}`) : t('matchNoResults')}
+        </p>
+      ) : (
+        <div>
+          <h3 className="mb-2.5 text-[13px] text-ink-3">
+            {searched === null ? t('matchGuesses') : t('matchSearchResults', { query: searched })}
+          </h3>
+          <ul className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
+            {choices.map((choice) => {
+              const on = chosen?.mediaKey === choice.mediaKey
+              return (
+                <li key={choice.mediaKey}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setChosen(choice)}
+                    className={cn(
+                      'block w-full rounded-xl border border-line p-2.5 text-left hover:border-ink/30',
+                      on && 'border-brand bg-brand/6 hover:border-brand',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'block overflow-hidden rounded-[7px] bg-glass',
+                        square ? 'aspect-square' : 'aspect-[2/3]',
+                      )}
+                    >
+                      {choice.imageUrl ? (
+                        <img
+                          src={choice.imageUrl}
+                          alt=""
+                          className="size-full object-cover"
+                          onError={(event) => {
+                            event.currentTarget.hidden = true
+                          }}
+                        />
+                      ) : null}
+                    </span>
+                    <b className="mt-2 block truncate font-semibold text-[14px] text-ink">{choice.title}</b>
+                    <small className="mt-0.5 block truncate text-[12px] text-ink-3">
+                      {[choice.byline, choice.year].filter(Boolean).join(' · ')}
+                    </small>
+                    {choice.reason ? (
+                      <span className="mt-1.5 block text-[12px] text-ready">{choice.reason}</span>
+                    ) : null}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+      <div className="mt-auto flex flex-wrap gap-2.5 border-line border-t pt-2">
+        <button type="button" className={adminButtonClass} disabled={busy} onClick={() => resolve('skip')}>
+          {skip.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+          {t('matchSkip')}
+        </button>
+        <span className="flex-1" />
+        <button
+          type="button"
+          className={adminButtonLightClass}
+          disabled={!chosen || busy}
+          onClick={() => resolve('match')}
+        >
+          {match.isPending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+          {t('matchSubmit')}
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function catalogReason(reason: StorageScanCandidateReason, kind: 'album' | 'book', t: Translate): string {
+  if (reason === 'isbn') return t('matchReason_isbn')
+  if (reason === 'title_and_creator') return t(`matchReason_title_and_creator_${kind}`)
+  if (reason === 'title_and_year' || reason === 'title') return t(`matchReason_${reason}_${kind}`)
+  return t('matchReason_search')
+}
+
+function candidateReason(
+  candidate: Extract<StorageScanFileCandidate, { kind: 'video' }>,
+  file: StorageScanFile,
+  t: Translate,
+): string {
   const kind = candidate.media.kind === 'tv' ? 'tv' : 'movie'
   const folder = parentFolder(file.path)
   if (

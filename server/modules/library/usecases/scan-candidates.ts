@@ -1,0 +1,85 @@
+import {
+  BookProviderError,
+  getBook,
+  isbnKey,
+  musicSearch,
+  readBookPage,
+  resolveSourceTarget,
+} from '@server/modules/metadata'
+import type { StorageScanCollectionType, StorageScanFileCandidate, StorageScanFileGuess } from '@shared/types/library'
+import { readIsbn, scannedBookFormat } from '../domain/book-file'
+import { rankAlbumCandidates, rankBookCandidates, rankScanCandidates } from '../domain/scan-match'
+import { folderOf } from '../domain/scan-path'
+import type { LibraryKindDeps, ScanMemo } from './kinds/kind'
+
+const SEARCH_SIZE = 10
+
+export interface ScannedFile {
+  collectionType: StorageScanCollectionType
+  path: string
+  guess: StorageScanFileGuess
+}
+
+export function scanCandidates(
+  deps: LibraryKindDeps,
+  file: ScannedFile,
+  memo?: ScanMemo,
+): Promise<StorageScanFileCandidate[]> {
+  if (!memo) return searchCandidates(deps, file)
+  const key = `${file.collectionType}:${sharesFolder(file) ? `${folderOf(file.path)}/` : file.path}`
+  let found = memo.get(key)
+  if (!found) {
+    found = searchCandidates(deps, file)
+    memo.set(key, found)
+    found.catch(() => memo.delete(key))
+  }
+  return found
+}
+
+export function sharesFolder(file: Pick<ScannedFile, 'collectionType' | 'path'>): boolean {
+  return (
+    file.collectionType === 'music' || (file.collectionType === 'books' && scannedBookFormat(file.path) === 'audiobook')
+  )
+}
+
+async function searchCandidates(deps: LibraryKindDeps, file: ScannedFile): Promise<StorageScanFileCandidate[]> {
+  const { guess } = file
+  if (file.collectionType === 'music') return albumCandidates(deps, guess)
+  if (file.collectionType === 'books') return bookCandidates(deps, file.path, guess)
+  if (!guess.title.trim()) return []
+  const results = await deps.mediaProvider.search(await resolveSourceTarget(deps, 'tmdb'), guess.title)
+  return rankScanCandidates(guess, file.collectionType, results)
+}
+
+async function albumCandidates(deps: LibraryKindDeps, guess: StorageScanFileGuess) {
+  if (!guess.title.trim()) return []
+  const search = musicSearch(deps)
+  const query = { q: guess.title, page: 1, pageSize: SEARCH_SIZE }
+  let { results } = await search.albums(guess.creator ? { ...query, artist: guess.creator } : query)
+  if (results.length === 0 && guess.creator) results = (await search.albums(query)).results
+  return rankAlbumCandidates(guess, results)
+}
+
+async function bookCandidates(
+  deps: LibraryKindDeps,
+  path: string,
+  guess: StorageScanFileGuess,
+): Promise<StorageScanFileCandidate[]> {
+  const isbn = readIsbn(path)
+  if (isbn) {
+    const book = await getBook(deps, isbnKey(isbn)).catch((error: unknown) => {
+      if (error instanceof BookProviderError && error.status === 404) return null
+      throw error
+    })
+    if (book && !book.degraded) {
+      const { mediaKey, title, authors, languages, firstPublishYear, coverUrl, isbnCandidates, aliases } = book
+      const found = { mediaKey, title, authors, languages, firstPublishYear, coverUrl, isbnCandidates, aliases }
+      return [{ kind: 'book', book: { ...found, editionKeys: [] }, reason: 'isbn', best: true }]
+    }
+  }
+  if (!guess.title.trim()) return []
+  const search = (q: string) => readBookPage(deps, 'search', 1, SEARCH_SIZE, { q })
+  let { results } = await search([guess.title, guess.creator].filter(Boolean).join(' '))
+  if (results.length === 0 && guess.creator) results = (await search(guess.title)).results
+  return rankBookCandidates(guess, results)
+}

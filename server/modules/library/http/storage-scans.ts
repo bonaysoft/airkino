@@ -37,7 +37,10 @@ const fileListQuerySchema = pageQuery({ pageSize: 50, maxPageSize: 100 })
   .extend({ storageId: z.string().trim().min(1).max(200).optional() })
   .strict()
 const tmdbId = z.number().int().positive()
+const mediaKey = z.string().trim().min(1).max(300)
 const matchSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('album'), mediaKey }).strict(),
+  z.object({ kind: z.literal('book'), mediaKey }).strict(),
   z.object({ kind: z.literal('movie'), tmdbId }).strict(),
   z
     .object({

@@ -4,6 +4,7 @@ import {
   audioFormat,
   isAudioFile,
   placeAudioFile,
+  readAlbumGuess,
   readAudioResolution,
   readTrackPosition,
   readTrackTitle,
@@ -134,5 +135,42 @@ describe('readAudioResolution', () => {
     })
     expect(readAudioResolution('flac', 'Album 2016-48 Tour')).toEqual({ bitDepth: null, sampleRateHz: null })
     expect(readAudioResolution('mp3', 'Album [24-96]')).toEqual({ bitDepth: null, sampleRateHz: null })
+  })
+})
+
+describe('readAlbumGuess', () => {
+  it('reads the album from its folder and the artist from the folder above it [spec: library/scan-music-and-books]', () => {
+    expect(readAlbumGuess('Music/Radiohead/OK Computer (1997) [FLAC 24-96]/01 Airbag.flac', 'Music')).toEqual({
+      title: 'OK Computer',
+      creator: 'Radiohead',
+      year: 1997,
+      seasonNumber: null,
+      episodeNumber: null,
+    })
+    expect(readAlbumGuess('Music/Radiohead/OK Computer/CD2/01 Lucky.flac', 'Music')).toMatchObject({
+      title: 'OK Computer',
+      creator: 'Radiohead',
+    })
+    expect(readAlbumGuess('Music/Radiohead/1997 - OK Computer/01.flac', 'Music')).toMatchObject({
+      title: 'OK Computer',
+      year: 1997,
+    })
+  })
+
+  it('splits "Artist - Album" and does not take the scanned folder as an artist', () => {
+    expect(readAlbumGuess('Music/Radiohead - OK Computer (1997)/01 Airbag.flac', 'Music')).toMatchObject({
+      title: 'OK Computer',
+      creator: 'Radiohead',
+      year: 1997,
+    })
+    expect(readAlbumGuess('Music/OK Computer/01 Airbag.flac', 'Music')).toMatchObject({
+      title: 'OK Computer',
+      creator: null,
+    })
+    expect(readAlbumGuess('Radiohead/Kid A - Deluxe/01.flac', '')).toMatchObject({
+      title: 'Kid A - Deluxe',
+      creator: 'Radiohead',
+    })
+    expect(readAlbumGuess('Music/loose.mp3', 'Music').title).toBe('')
   })
 })

@@ -528,6 +528,13 @@ function scanLine(
   return unidentified === 0 && count > 0 ? `${line} · ${t('storageAllIdentified')}` : line
 }
 
+const SCAN_FOLDER_EXAMPLES: Record<StorageScanCollectionType, string> = {
+  movies: 'Movies',
+  tvshows: 'Shows',
+  music: 'Music',
+  books: 'Books',
+}
+
 function StorageScanDialog({ storage, onClose }: { storage: StorageSummary | null; onClose: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -566,7 +573,11 @@ function StorageScanDialog({ storage, onClose }: { storage: StorageSummary | nul
           }}
         >
           <Field label={t('storageScanPath')}>
-            <Input value={path} onChange={(event) => setPath(event.target.value)} placeholder="Movies" />
+            <Input
+              value={path}
+              onChange={(event) => setPath(event.target.value)}
+              placeholder={SCAN_FOLDER_EXAMPLES[collectionType]}
+            />
           </Field>
           <Field label={t('storageScanCollectionType')}>
             <Select

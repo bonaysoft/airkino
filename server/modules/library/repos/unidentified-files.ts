@@ -1,7 +1,8 @@
 import { storages, storageUnidentifiedFiles } from '@server/db/schema'
 import type { StorageScanFileMatch } from '@shared/types/library'
 import type { StorageScanFileMedia } from '@shared/types/storage'
-import { and, asc, count, eq, isNull } from 'drizzle-orm'
+import { and, asc, count, eq, isNull, sql } from 'drizzle-orm'
+import { folderOf } from '../domain/scan-path'
 import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
 import type { Db } from './jf'
 
@@ -43,6 +44,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
             reason: record.reason,
             error: record.error,
             guessTitle: record.guess.title,
+            guessCreator: record.guess.creator,
             guessYear: record.guess.year,
             guessSeason: record.guess.seasonNumber,
             guessEpisode: record.guess.episodeNumber,
@@ -84,6 +86,25 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
       return { items: rows.map((row) => toRecord(row.file)), total }
     },
 
+    async inFolder(input) {
+      const rows = await db
+        .select()
+        .from(storageUnidentifiedFiles)
+        .where(
+          and(
+            eq(storageUnidentifiedFiles.storageId, input.storageId),
+            eq(storageUnidentifiedFiles.collectionType, input.collectionType),
+            eq(storageUnidentifiedFiles.status, 'unidentified'),
+            input.folder
+              ? sql`substr(${storageUnidentifiedFiles.path}, 1, ${input.folder.length + 1}) = ${`${input.folder}/`}`
+              : undefined,
+            live,
+          ),
+        )
+        .orderBy(asc(storageUnidentifiedFiles.path))
+      return rows.map(toRecord).filter((record) => folderOf(record.path) === input.folder)
+    },
+
     async countByStorage(status) {
       const rows = await db
         .select({ storageId: storageUnidentifiedFiles.storageId, total: count() })
@@ -94,15 +115,26 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
       return Object.fromEntries(rows.map((row) => [row.storageId, row.total]))
     },
 
+    async forget(storageId, objectKey, now) {
+      await db
+        .update(storageUnidentifiedFiles)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(storageUnidentifiedFiles.storageId, storageId),
+            eq(storageUnidentifiedFiles.objectKey, objectKey),
+            eq(storageUnidentifiedFiles.status, 'unidentified'),
+            live,
+          ),
+        )
+    },
+
     async resolve(id, patch) {
       const rows = await db
         .update(storageUnidentifiedFiles)
         .set({
           status: patch.status,
-          matchKind: patch.match?.kind ?? null,
-          matchTmdbId: patch.match?.tmdbId ?? null,
-          matchSeason: patch.match?.kind === 'tv' ? patch.match.seasonNumber : null,
-          matchEpisode: patch.match?.kind === 'tv' ? patch.match.episodeNumber : null,
+          ...matchColumns(patch.match),
           updatedAt: patch.updatedAt,
         })
         .where(and(eq(storageUnidentifiedFiles.id, id), eq(storageUnidentifiedFiles.status, 'unidentified'), live))
@@ -126,15 +158,13 @@ function toRow(record: StorageScanFileRecord): typeof storageUnidentifiedFiles.$
     reason: record.reason,
     error: record.error,
     guessTitle: record.guess.title,
+    guessCreator: record.guess.creator,
     guessYear: record.guess.year,
     guessSeason: record.guess.seasonNumber,
     guessEpisode: record.guess.episodeNumber,
     isGuessed: record.guessed,
     mediaJson: record.media ? JSON.stringify(record.media) : null,
-    matchKind: record.match?.kind ?? null,
-    matchTmdbId: record.match?.tmdbId ?? null,
-    matchSeason: record.match?.kind === 'tv' ? record.match.seasonNumber : null,
-    matchEpisode: record.match?.kind === 'tv' ? record.match.episodeNumber : null,
+    ...matchColumns(record.match),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }
@@ -155,6 +185,7 @@ function toRecord(row: typeof storageUnidentifiedFiles.$inferSelect): StorageSca
     error: row.error,
     guess: {
       title: row.guessTitle,
+      creator: row.guessCreator,
       year: row.guessYear,
       seasonNumber: row.guessSeason,
       episodeNumber: row.guessEpisode,
@@ -167,7 +198,20 @@ function toRecord(row: typeof storageUnidentifiedFiles.$inferSelect): StorageSca
   }
 }
 
+function matchColumns(match: StorageScanFileMatch | null) {
+  return {
+    matchKind: match?.kind ?? null,
+    matchTmdbId: match?.kind === 'movie' || match?.kind === 'tv' ? match.tmdbId : null,
+    matchKey: match?.kind === 'album' || match?.kind === 'book' ? match.mediaKey : null,
+    matchSeason: match?.kind === 'tv' ? match.seasonNumber : null,
+    matchEpisode: match?.kind === 'tv' ? match.episodeNumber : null,
+  }
+}
+
 function toMatch(row: typeof storageUnidentifiedFiles.$inferSelect): StorageScanFileMatch | null {
+  if (row.matchKind === 'album' || row.matchKind === 'book') {
+    return row.matchKey === null ? null : { kind: row.matchKind, mediaKey: row.matchKey }
+  }
   if (row.matchKind === null || row.matchTmdbId === null) return null
   if (row.matchKind === 'movie') return { kind: 'movie', tmdbId: row.matchTmdbId }
   return {

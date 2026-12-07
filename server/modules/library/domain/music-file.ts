@@ -1,3 +1,6 @@
+import type { StorageScanFileGuess } from '@shared/types/library'
+import { extensionOf, foldersBelow, readNamedTitle, splitDashed, stemOf } from './scan-path'
+
 const AUDIO_EXTENSIONS = new Set(['flac', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'alac', 'ape', 'wv', 'dsf'])
 
 export interface AlbumTrack {
@@ -64,7 +67,7 @@ export function audioFormat(fileName: string): string {
 
 export function readTrackPosition(path: string): { discNumber: number | null; trackNumber: number } | null {
   const segments = path.replaceAll('\\', '/').split('/')
-  const name = stem(segments.at(-1) ?? '')
+  const name = stemOf(segments.at(-1) ?? '')
   const folderDisc = segments
     .slice(0, -1)
     .reverse()
@@ -81,7 +84,7 @@ export function readTrackPosition(path: string): { discNumber: number | null; tr
 }
 
 export function readTrackTitle(fileName: string): string {
-  const name = stem(fileName.replaceAll('\\', '/').split('/').at(-1) ?? '')
+  const name = stemOf(fileName.replaceAll('\\', '/').split('/').at(-1) ?? '')
     .replace(/_/g, ' ')
     .trim()
   const numbered = name.match(/^(?:track[\s.-]*)?(?:\d{1,2}[-.])?\d{1,3}(?:\s*[-.)]\s*|\s+)(.+)$/i)
@@ -145,12 +148,27 @@ function normalize(value: string): string {
     .replace(/[\p{P}\p{S}\s]+/gu, '')
 }
 
-function stem(name: string): string {
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(0, dot) : name
+const DISC_FOLDER = /^(?:cd|disc|disk)[\s._-]*\d{1,2}$/iu
+
+export function readAlbumGuess(path: string, root: string): StorageScanFileGuess {
+  const folders = foldersBelow(path, root)
+  if (folders.length > 0 && DISC_FOLDER.test(folders.at(-1) ?? '')) folders.pop()
+  const album = folders.at(-1)
+  const artistFolder = folders.at(-2) ?? null
+  const none = { creator: null, year: null, seasonNumber: null, episodeNumber: null }
+  if (!album) return { ...none, title: '' }
+  const named = readNamedTitle(album)
+  const dashed = splitDashed(named.title)
+  const artist = artistFolder ? readNamedTitle(artistFolder).title : null
+  const split = dashed && (!artist || sameName(dashed[0], artist))
+  return {
+    ...none,
+    title: split ? dashed[1] : named.title,
+    creator: split ? dashed[0] : artist || null,
+    year: named.year,
+  }
 }
 
-function extensionOf(name: string): string {
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+function sameName(a: string, b: string): boolean {
+  return normalize(a) === normalize(b)
 }

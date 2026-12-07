@@ -5848,8 +5848,21 @@ function schemas() {
     },
     StorageScanCollection: collection('#/components/schemas/StorageScan'),
     StorageScanFileMatch: {
-      description: 'The TMDB film, or the episode of a TMDB series, a file is.',
+      description:
+        'The TMDB film, the episode of a TMDB series, the MusicBrainz album (release group) or the book a file is.',
       oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'mediaKey'],
+          properties: { kind: { const: 'album' }, mediaKey: { type: 'string', minLength: 1, maxLength: 300 } },
+        },
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['kind', 'mediaKey'],
+          properties: { kind: { const: 'book' }, mediaKey: { type: 'string', minLength: 1, maxLength: 300 } },
+        },
         {
           type: 'object',
           additionalProperties: false,
@@ -5912,10 +5925,12 @@ function schemas() {
         guess: {
           type: 'object',
           additionalProperties: false,
-          description: 'What the file path says: the title the scan searched TMDB for.',
-          required: ['title', 'year', 'seasonNumber', 'episodeNumber'],
+          description:
+            'What the file path says: the film, series, album or book title the scan searched for, and the album artist or book author when the path names one.',
+          required: ['title', 'creator', 'year', 'seasonNumber', 'episodeNumber'],
           properties: {
             title: { type: 'string' },
+            creator: { type: ['string', 'null'] },
             year: { type: ['integer', 'null'] },
             seasonNumber: { type: ['integer', 'null'] },
             episodeNumber: { type: ['integer', 'null'] },
@@ -5955,19 +5970,12 @@ function schemas() {
       ['countsByStorage'],
     ),
     StorageScanFileCandidate: {
-      type: 'object',
-      additionalProperties: false,
-      description: 'A TMDB title the system guesses a file is, best first.',
-      required: ['media', 'reason', 'best'],
-      properties: {
-        media: { $ref: '#/components/schemas/ScreenTitleSummary' },
-        reason: {
-          type: 'string',
-          enum: [...STORAGE_SCAN_CANDIDATE_REASONS],
-          description: 'Its title and year match the file name, one of them does, or TMDB only returned it.',
-        },
-        best: { type: 'boolean', description: 'The most likely candidate.' },
-      },
+      description: 'A film or series, album, or book the system guesses a file is, best first.',
+      oneOf: [
+        scanCandidate('video', 'media', '#/components/schemas/ScreenTitleSummary'),
+        scanCandidate('album', 'album', '#/components/schemas/AlbumSummary'),
+        scanCandidate('book', 'book', '#/components/schemas/BookSummary'),
+      ],
     },
     StorageScanFileCandidates: items('#/components/schemas/StorageScanFileCandidate'),
     AdminDownloadTask: {
@@ -8441,5 +8449,24 @@ function playlistSummaryProperties() {
     covers: { type: 'array', maxItems: 4, items: { type: 'string', format: 'uri' } },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
+  }
+}
+
+function scanCandidate(kind: string, field: string, ref: string) {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['kind', field, 'reason', 'best'],
+    properties: {
+      kind: { const: kind },
+      [field]: { $ref: ref },
+      reason: {
+        type: 'string',
+        enum: [...STORAGE_SCAN_CANDIDATE_REASONS],
+        description:
+          'The ISBN in its name, its title with its artist or author, its title with its year, its title, its year, or only the search found it.',
+      },
+      best: { type: 'boolean', description: 'The candidate the scan would have filed the file as.' },
+    },
   }
 }

@@ -9,6 +9,8 @@ import {
   listUnidentifiedFiles,
   matchScanFile,
   nextPage,
+  searchBooks,
+  searchMusicAlbums,
   skipScanFile,
 } from '@/lib/api'
 import { isLiveConnected } from '@/lib/live'
@@ -68,6 +70,18 @@ export function useScanFileCandidates(fileId: string | null) {
     queryKey: queryKeys.scanFiles.candidates(fileId ?? ''),
     queryFn: () => listScanFileCandidates(fileId ?? ''),
     enabled: fileId !== null,
+    staleTime: 5 * 60_000,
+  })
+}
+
+export function useScanMatchSearch(kind: 'album' | 'book', query: string | null) {
+  return useQuery({
+    queryKey: queryKeys.scanFiles.search(kind, query ?? ''),
+    queryFn: async () =>
+      kind === 'album'
+        ? (await searchMusicAlbums({ query: query ?? '', page: 1, pageSize: 12 })).results
+        : (await searchBooks({ query: query ?? '', page: 1, pageSize: 12 })).results,
+    enabled: query !== null,
     staleTime: 5 * 60_000,
   })
 }

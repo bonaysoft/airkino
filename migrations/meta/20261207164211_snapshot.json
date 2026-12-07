@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "621daac8-9c11-4a5e-a835-c465b51044d6",
-  "prevId": "5a0f380c-06ce-4eb1-8293-f298a73e2c37",
+  "id": "e1481b19-542e-4548-a86b-31e75fc80137",
+  "prevId": "470e3a4b-e68d-4bbc-97ab-9ea9f80d5fd1",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -5466,6 +5466,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "guess_creator": {
+          "name": "guess_creator",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "guess_year": {
           "name": "guess_year",
           "type": "integer",
@@ -5512,6 +5519,13 @@
         "match_tmdb_id": {
           "name": "match_tmdb_id",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "match_key": {
+          "name": "match_key",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -5620,11 +5634,11 @@
         },
         "storage_unidentified_files_collection_type_check": {
           "name": "storage_unidentified_files_collection_type_check",
-          "value": "\"storage_unidentified_files\".\"collection_type\" IN ('movies', 'tvshows')"
+          "value": "\"storage_unidentified_files\".\"collection_type\" IN ('movies', 'tvshows', 'music', 'books')"
         },
         "storage_unidentified_files_match_kind_check": {
           "name": "storage_unidentified_files_match_kind_check",
-          "value": "\"storage_unidentified_files\".\"match_kind\" IS NULL OR \"storage_unidentified_files\".\"match_kind\" IN ('movie', 'tv')"
+          "value": "\"storage_unidentified_files\".\"match_kind\" IS NULL OR \"storage_unidentified_files\".\"match_kind\" IN ('movie', 'tv', 'album', 'book')"
         }
       }
     },

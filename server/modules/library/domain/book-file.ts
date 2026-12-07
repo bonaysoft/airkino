@@ -1,5 +1,6 @@
-import type { BookFormat } from '@shared/types/library'
+import type { BookFormat, StorageScanFileGuess } from '@shared/types/library'
 import { readTrackPosition, readTrackTitle } from './music-file'
+import { extensionOf, fileNameOf, foldersBelow, readNamedTitle, splitDashed, stemOf } from './scan-path'
 
 const EBOOK_EXTENSIONS = new Set(['epub', 'pdf', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'djvu', 'cbz'])
 const AUDIOBOOK_EXTENSIONS = new Set(['m4b', 'm4a', 'mp3', 'aac', 'ogg', 'oga', 'opus', 'flac', 'wav'])
@@ -16,7 +17,7 @@ export function placeBookFile(path: string, requested: BookFormat): BookFilePlac
   const extension = extensionOf(fileName)
   if (requested === 'ebook') {
     if (!EBOOK_EXTENSIONS.has(extension)) return null
-    return { format: 'ebook', fileFormat: extension, partNumber: null, title: stem(fileName) }
+    return { format: 'ebook', fileFormat: extension, partNumber: null, title: stemOf(fileName) }
   }
   if (!AUDIOBOOK_EXTENSIONS.has(extension)) return null
   return {
@@ -29,7 +30,7 @@ export function placeBookFile(path: string, requested: BookFormat): BookFilePlac
 
 export function readPartNumber(path: string): number | null {
   const fileName = path.replaceAll('\\', '/').split('/').at(-1) ?? path
-  const named = stem(fileName).match(
+  const named = stemOf(fileName).match(
     /(?:第\s*(\d{1,4})\s*[章回集节部卷])|(?:\b(?:chapter|ch|part|pt)[\s._-]*(\d{1,4})\b)/i,
   )
   const position = readTrackPosition(path)
@@ -39,7 +40,7 @@ export function readPartNumber(path: string): number | null {
 }
 
 export function readPartTitle(fileName: string): string {
-  return readTrackTitle(fileName) || stem(fileName)
+  return readTrackTitle(fileName) || stemOf(fileName)
 }
 
 export function compareParts(
@@ -52,12 +53,58 @@ export function compareParts(
   return a.objectKey.localeCompare(b.objectKey, undefined, { numeric: true })
 }
 
-function stem(name: string): string {
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(0, dot) : name
+export function scannedBookFormat(path: string): BookFormat | null {
+  const extension = extensionOf(fileNameOf(path))
+  if (EBOOK_EXTENSIONS.has(extension)) return 'ebook'
+  return AUDIOBOOK_EXTENSIONS.has(extension) ? 'audiobook' : null
 }
 
-function extensionOf(name: string): string {
-  const dot = name.lastIndexOf('.')
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+export function readBookGuess(path: string, root: string): StorageScanFileGuess {
+  const folders = foldersBelow(path, root)
+  const audiobook = scannedBookFormat(path) === 'audiobook'
+  const name = audiobook ? (folders.at(-1) ?? '') : stemOf(fileNameOf(path))
+  const named = readNamedTitle(name.replace(ISBN_TEXT, ' '))
+  const dashed = splitDashed(named.title)
+  const outer = audiobook ? folders.at(-2) : undefined
+  return {
+    title: dashed ? dashed[0] : named.title,
+    creator: dashed ? dashed[1] : outer ? readNamedTitle(outer).title || null : null,
+    year: named.year,
+    seasonNumber: null,
+    episodeNumber: null,
+  }
+}
+
+const ISBN_TEXT = /(?:isbn[\s:_-]*)?(?<!\d)(?:97[89][\s-]?)?\d(?:[\s-]?\d){8}[\s-]?[\dX](?![\dX])/giu
+
+export function readIsbn(path: string): string | null {
+  for (const found of path.matchAll(ISBN_TEXT)) {
+    const digits = found[0]
+      .replace(/^isbn[\s:_-]*/iu, '')
+      .replace(/[\s-]/gu, '')
+      .toUpperCase()
+    if (digits.length === 13 && /^97[89]\d{10}$/u.test(digits) && isbn13Valid(digits)) return digits
+    if (digits.length === 10 && /^\d{9}[\dX]$/u.test(digits) && isbn10Valid(digits)) {
+      const body = `978${digits.slice(0, 9)}`
+      return body + isbn13Check(body)
+    }
+  }
+  return null
+}
+
+function isbn13Check(body: string): string {
+  const sum = [...body].reduce((total, digit, index) => total + Number(digit) * (index % 2 === 0 ? 1 : 3), 0)
+  return String((10 - (sum % 10)) % 10)
+}
+
+function isbn13Valid(digits: string): boolean {
+  return isbn13Check(digits.slice(0, 12)) === digits[12]
+}
+
+function isbn10Valid(digits: string): boolean {
+  const sum = [...digits].reduce(
+    (total, digit, index) => total + (digit === 'X' ? 10 : Number(digit)) * (10 - index),
+    0,
+  )
+  return sum % 11 === 0
 }

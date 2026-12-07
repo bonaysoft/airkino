@@ -43712,7 +43712,9 @@
             "type": "string",
             "enum": [
               "movies",
-              "tvshows"
+              "tvshows",
+              "music",
+              "books"
             ]
           },
           "status": {
@@ -43783,7 +43785,9 @@
             "type": "string",
             "enum": [
               "movies",
-              "tvshows"
+              "tvshows",
+              "music",
+              "books"
             ]
           }
         }
@@ -43827,8 +43831,44 @@
         }
       },
       "StorageScanFileMatch": {
-        "description": "The TMDB film, or the episode of a TMDB series, a file is.",
+        "description": "The TMDB film, the episode of a TMDB series, the MusicBrainz album (release group) or the book a file is.",
         "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "mediaKey"
+            ],
+            "properties": {
+              "kind": {
+                "const": "album"
+              },
+              "mediaKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "mediaKey"
+            ],
+            "properties": {
+              "kind": {
+                "const": "book"
+              },
+              "mediaKey": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          },
           {
             "type": "object",
             "additionalProperties": false,
@@ -43923,7 +43963,9 @@
             "type": "string",
             "enum": [
               "movies",
-              "tvshows"
+              "tvshows",
+              "music",
+              "books"
             ]
           },
           "status": {
@@ -43952,9 +43994,10 @@
           "guess": {
             "type": "object",
             "additionalProperties": false,
-            "description": "What the file path says: the title the scan searched TMDB for.",
+            "description": "What the file path says: the film, series, album or book title the scan searched for, and the album artist or book author when the path names one.",
             "required": [
               "title",
+              "creator",
               "year",
               "seasonNumber",
               "episodeNumber"
@@ -43962,6 +44005,12 @@
             "properties": {
               "title": {
                 "type": "string"
+              },
+              "creator": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "year": {
                 "type": [
@@ -44110,33 +44159,111 @@
         }
       },
       "StorageScanFileCandidate": {
-        "type": "object",
-        "additionalProperties": false,
-        "description": "A TMDB title the system guesses a file is, best first.",
-        "required": [
-          "media",
-          "reason",
-          "best"
-        ],
-        "properties": {
-          "media": {
-            "$ref": "#/components/schemas/ScreenTitleSummary"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "title_and_year",
-              "title",
-              "year",
-              "search"
+        "description": "A film or series, album, or book the system guesses a file is, best first.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "media",
+              "reason",
+              "best"
             ],
-            "description": "Its title and year match the file name, one of them does, or TMDB only returned it."
+            "properties": {
+              "kind": {
+                "const": "video"
+              },
+              "media": {
+                "$ref": "#/components/schemas/ScreenTitleSummary"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "isbn",
+                  "title_and_creator",
+                  "title_and_year",
+                  "title",
+                  "year",
+                  "search"
+                ],
+                "description": "The ISBN in its name, its title with its artist or author, its title with its year, its title, its year, or only the search found it."
+              },
+              "best": {
+                "type": "boolean",
+                "description": "The candidate the scan would have filed the file as."
+              }
+            }
           },
-          "best": {
-            "type": "boolean",
-            "description": "The most likely candidate."
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "album",
+              "reason",
+              "best"
+            ],
+            "properties": {
+              "kind": {
+                "const": "album"
+              },
+              "album": {
+                "$ref": "#/components/schemas/AlbumSummary"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "isbn",
+                  "title_and_creator",
+                  "title_and_year",
+                  "title",
+                  "year",
+                  "search"
+                ],
+                "description": "The ISBN in its name, its title with its artist or author, its title with its year, its title, its year, or only the search found it."
+              },
+              "best": {
+                "type": "boolean",
+                "description": "The candidate the scan would have filed the file as."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "book",
+              "reason",
+              "best"
+            ],
+            "properties": {
+              "kind": {
+                "const": "book"
+              },
+              "book": {
+                "$ref": "#/components/schemas/BookSummary"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "isbn",
+                  "title_and_creator",
+                  "title_and_year",
+                  "title",
+                  "year",
+                  "search"
+                ],
+                "description": "The ISBN in its name, its title with its artist or author, its title with its year, its title, its year, or only the search found it."
+              },
+              "best": {
+                "type": "boolean",
+                "description": "The candidate the scan would have filed the file as."
+              }
+            }
           }
-        }
+        ]
       },
       "StorageScanFileCandidates": {
         "type": "object",

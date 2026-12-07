@@ -3,6 +3,7 @@ import { boundedCollection, pageRepresentation, problem, setPageLinks } from '@s
 import {
   getMusicArtistPage,
   MusicProviderError,
+  musicSearch,
   readMusicAlbum,
   readMusicRecording,
   resolveMusicTargets,
@@ -14,7 +15,6 @@ import { MUSIC_ID_SOURCES, MUSIC_ID_TYPES } from '@shared/types/metadata'
 import type { CatalogAlbum, CatalogAlbumEdition } from '@shared/types/views'
 import type { Context, Hono } from 'hono'
 import { z } from 'zod'
-import { musicSearch } from '../usecases/music-search'
 import { getMusicSourceItem } from '../usecases/music-source-items'
 import { readRelatedMusicAlbums } from '../usecases/related-albums'
 import { catalogHref, catalogItem, catalogPage } from './catalog-representations'

@@ -271,8 +271,8 @@ export interface LibraryUsage {
 }
 
 export interface ScannedFiles {
-  classify(path: string): 'video' | 'subtitle' | 'other'
-  read(collectionType: StorageScanCollectionType, path: string): StorageScanFileGuess | null
+  classify(collectionType: StorageScanCollectionType, path: string): 'media' | 'subtitle' | 'other'
+  read(collectionType: StorageScanCollectionType, path: string, root: string): StorageScanFileGuess | null
 }
 
 export interface LibraryVideoItems {
@@ -329,6 +329,12 @@ export interface UnidentifiedFilesRepo {
     offset: number
   }): Promise<{ items: StorageScanFileRecord[]; total: number }>
   countByStorage(status: StorageScanFileStatus): Promise<Record<string, number>>
+  inFolder(input: {
+    storageId: string
+    collectionType: StorageScanCollectionType
+    folder: string
+  }): Promise<StorageScanFileRecord[]>
+  forget(storageId: string, objectKey: string, now: number): Promise<void>
   resolve(
     id: string,
     patch: { status: 'matched' | 'skipped'; match: StorageScanFileMatch | null; updatedAt: number },

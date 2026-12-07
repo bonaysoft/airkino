@@ -132,7 +132,7 @@ function scanFile(id: string, name: string, overrides: Partial<StorageScanFile> 
     status: 'unidentified',
     reason: 'no_match',
     error: null,
-    guess: { title: 'Zone of Interest', year: 2023, seasonNumber: null, episodeNumber: null },
+    guess: { title: 'Zone of Interest', creator: null, year: 2023, seasonNumber: null, episodeNumber: null },
     guessed: false,
     media: null,
     match: null,
@@ -544,18 +544,18 @@ describe('StoragesPage', () => {
         path: 'Movies/Severance/S01E03.1080p.mkv',
         guessed: true,
         collectionType: 'tvshows',
-        guess: { title: 'Severance', year: null, seasonNumber: 1, episodeNumber: 3 },
+        guess: { title: 'Severance', creator: null, year: null, seasonNumber: 1, episodeNumber: 3 },
       }),
       scanFile('f3', 'VTS_01_1.VOB', {
-        guess: { title: 'VTS 01 1', year: null, seasonNumber: null, episodeNumber: null },
+        guess: { title: 'VTS 01 1', creator: null, year: null, seasonNumber: null, episodeNumber: null },
       }),
     ]
     const candidates: Record<string, StorageScanFileCandidate[]> = {
       f1: [
-        { media: media(467244, 'The Zone of Interest'), reason: 'title_and_year', best: true },
-        { media: media(915935, 'Anatomy of a Fall'), reason: 'year', best: false },
+        { kind: 'video', media: media(467244, 'The Zone of Interest'), reason: 'title_and_year', best: true },
+        { kind: 'video', media: media(915935, 'Anatomy of a Fall'), reason: 'year', best: false },
       ],
-      f2: [{ media: media(95396, 'Severance', 'tv'), reason: 'title', best: true }],
+      f2: [{ kind: 'video', media: media(95396, 'Severance', 'tv'), reason: 'title', best: true }],
       f3: [],
     }
     const matched: unknown[] = []
@@ -638,6 +638,96 @@ describe('StoragesPage', () => {
     fireEvent.click(within(dvd).getByRole('button', { name: 'Skip this file' }))
     await waitFor(() => expect(skipped).toEqual(['f3']))
     expect(await screen.findByText('No files wait for a match')).toBeInTheDocument()
+  })
+
+  it('matches an album track to an album and a book to a book [spec: library/match-workspace]', async () => {
+    const drive = sampleStorages[3]!
+    let files = [
+      scanFile('t1', '01 Airbag.flac', {
+        path: 'Music/Radiohead/OK Computer/01 Airbag.flac',
+        collectionType: 'music',
+        guessed: true,
+        guess: { title: 'OK Computer', creator: 'Radiohead', year: null, seasonNumber: null, episodeNumber: null },
+      }),
+      scanFile('b1', 'Dune.epub', {
+        path: 'Books/Dune.epub',
+        collectionType: 'books',
+        guess: { title: 'Dune', creator: null, year: null, seasonNumber: null, episodeNumber: null },
+      }),
+    ]
+    const album = {
+      mediaKey: 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433',
+      releaseGroupMbid: 'b1392450-e666-3926-a536-22c65f834433',
+      title: 'OK Computer',
+      artist: 'Radiohead',
+      artists: [],
+      releaseYear: '1997',
+      coverArt: {
+        frontUrl: null,
+        frontThumbnailUrl: 'https://covers.example.test/ok.jpg',
+        backUrl: null,
+        backThumbnailUrl: null,
+      },
+    }
+    const dune = {
+      mediaKey: 'openlibrary:work:OL893415W',
+      title: 'Dune',
+      authors: ['Frank Herbert'],
+      languages: [],
+      firstPublishYear: 1965,
+      coverUrl: null,
+      isbnCandidates: [],
+      editionKeys: [],
+      aliases: [],
+    }
+    const matched: unknown[] = []
+    server.use(
+      http.get('/api/storages', () =>
+        HttpResponse.json({ items: [drive], pagination: { page: 1, pageSize: 50, totalItems: 1, totalPages: 1 } }),
+      ),
+      http.get('/api/storage-usage', () =>
+        HttpResponse.json({ storages: [], library: { movies: 0, series: 0, episodes: 0 } }),
+      ),
+      http.get('/api/storage-scans', () =>
+        HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 20, totalItems: 0, totalPages: 0 } }),
+      ),
+      http.get('/api/storage-scan-files', () => HttpResponse.json({ ...paged({ items: files }), countsByStorage: {} })),
+      http.get('/api/storage-scan-files/:id/candidates', ({ params }) =>
+        HttpResponse.json({
+          items: params.id === 't1' ? [{ kind: 'album', album, reason: 'title_and_creator', best: true }] : [],
+        }),
+      ),
+      http.put('/api/storage-scan-files/:id/match', async ({ params, request }) => {
+        matched.push({ id: params.id, body: await request.json() })
+        files = files.filter((file) => file.id !== params.id)
+        return HttpResponse.json({ ...scanFile(String(params.id), 'x'), status: 'matched' })
+      }),
+      http.get('/api/catalog/books', () => HttpResponse.json(paged({ items: [dune] }))),
+      http.get('/api/library/titles', () => HttpResponse.json(paged({ items: [], genres: [] }))),
+    )
+
+    renderApp(`/admin/storages?match=1&storage=${drive.id}`)
+
+    const track = await screen.findByRole('region', { name: '01 Airbag.flac' })
+    const best = await within(track).findByRole('button', { name: /OK Computer/ })
+    expect(best).toHaveAttribute('aria-pressed', 'true')
+    expect(best).toHaveTextContent('Radiohead · 1997')
+    expect(best).toHaveTextContent('Album and artist match')
+    expect(best.querySelector('img')).toHaveAttribute('src', 'https://covers.example.test/ok.jpg')
+    expect(
+      within(track).getByText('The other unidentified tracks in this folder are matched to the same album.'),
+    ).toBeInTheDocument()
+    fireEvent.click(within(track).getByRole('button', { name: 'Match and add · next' }))
+    await waitFor(() => expect(matched).toEqual([{ id: 't1', body: { kind: 'album', mediaKey: album.mediaKey } }]))
+
+    const ebook = await screen.findByRole('region', { name: 'Dune.epub' })
+    expect(await within(ebook).findByText('No guesses. Try searching for the title.')).toBeInTheDocument()
+    const box = within(ebook).getByLabelText('Search for a title or author')
+    expect(box).toHaveValue('Dune')
+    fireEvent.submit(box)
+    fireEvent.click(await within(ebook).findByRole('button', { name: /Dune/ }))
+    fireEvent.click(within(ebook).getByRole('button', { name: 'Match and add · next' }))
+    await waitFor(() => expect(matched[1]).toEqual({ id: 'b1', body: { kind: 'book', mediaKey: dune.mediaKey } }))
   })
 
   it('guides adding a Cloudflare R2 storage through provider, credentials, location, and scan prompt [spec: storages/add-guided]', async () => {

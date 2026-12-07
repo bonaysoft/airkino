@@ -78,6 +78,20 @@
       "when": 1796659455907,
       "tag": "20261207160415_narrow_downloader_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796661729594,
+      "tag": "20261207164209_add_scan_guess_creator_and_match_key",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796661731134,
+      "tag": "20261207164211_widen_scan_collection_types",
+      "breakpoints": true
     }
   ]
 }

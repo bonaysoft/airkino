@@ -7,9 +7,9 @@ import { AIRING_SERIES_STATUSES } from '@shared/types/library'
 import type { MediaDetails, MediaSeasonDetails } from '@shared/types/metadata'
 import type { StorageScanFileMedia } from '@shared/types/storage'
 import { type CatalogKey, type ExternalId, episodeKey, movieKey, PROVIDERS, seriesKey } from '../../domain/item-keys'
-import { rankScanCandidates } from '../../domain/scan-match'
 import type { CardDetails, CatalogCard, CatalogNode, FileMediaInfo, FilePlacement } from '../../ports'
-import type { LibraryKind, LibraryKindDeps } from './kind'
+import { scanCandidates } from '../scan-candidates'
+import type { FileSource, LibraryKind, LibraryKindDeps } from './kind'
 
 type Deps = LibraryKindDeps
 
@@ -31,6 +31,7 @@ export const videoLibraryKind: LibraryKind = {
   async locate(deps, source) {
     if (source.from === 'match') {
       const { match } = source
+      if (match.kind !== 'movie' && match.kind !== 'tv') return null
       return placeTitle(deps, {
         kind: match.kind,
         tmdbId: match.tmdbId,
@@ -39,7 +40,7 @@ export const videoLibraryKind: LibraryKind = {
       })
     }
     if (source.from === 'scan') {
-      const place = await identifyScannedFile(deps, source.collectionType, source.path)
+      const place = await identifyScannedFile(deps, source)
       if (!place) return null
       return { ...(await placeTitle(deps, place)), mediaInfo: scannedMediaInfo(source.media) }
     }
@@ -264,13 +265,15 @@ function episodeCard(season: MediaSeasonDetails | null, episodeNumber: number): 
 
 async function identifyScannedFile(
   deps: Deps,
-  collectionType: 'movies' | 'tvshows',
-  path: string,
+  source: Extract<FileSource, { from: 'scan' }>,
 ): Promise<TitlePlace | null> {
-  const guess = deps.scannedFiles.read(collectionType, path)
+  const { collectionType, path } = source
+  if (collectionType !== 'movies' && collectionType !== 'tvshows') return null
+  const guess = deps.scannedFiles.read(collectionType, path, source.root)
   if (!guess?.title.trim()) return null
-  const results = await deps.mediaProvider.search(await resolveSourceTarget(deps, 'tmdb'), guess.title)
-  const best = rankScanCandidates(guess, collectionType, results).find((candidate) => candidate.best)?.media
+  const found = await scanCandidates(deps, { collectionType, path, guess }, source.memo)
+  const candidate = found.find((each) => each.best)
+  const best = candidate?.kind === 'video' ? candidate.media : null
   if (!best || (best.kind !== 'movie' && best.kind !== 'tv')) return null
   if (best.kind === 'movie') return { kind: 'movie', tmdbId: best.id, seasonNumber: null, episodeNumber: null }
   return { kind: 'tv', tmdbId: best.id, seasonNumber: guess.seasonNumber, episodeNumber: guess.episodeNumber }
