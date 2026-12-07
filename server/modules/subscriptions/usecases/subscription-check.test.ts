@@ -227,6 +227,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
       unmatched: 0,
       pending: 0,
       held: 0,
+      remaining: 0,
     })
   })
 
@@ -512,6 +513,7 @@ describe('the check', () => {
       unmatched: 0,
       pending: 0,
       held: 0,
+      remaining: 0,
       more: false,
     })
     expect((await f.requests.rows()).map((row) => row.status)).toEqual(['approved'])

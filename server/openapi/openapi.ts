@@ -2506,6 +2506,10 @@ function schemas() {
               type: 'integer',
               description: 'Films AirMeta is still matching; the account is read again within the hour.',
             },
+            remaining: {
+              type: 'integer',
+              description: 'Titles left for the next part of the sync, which follows right after.',
+            },
             requested: { type: 'integer' },
           },
         },
@@ -2705,6 +2709,10 @@ function schemas() {
                 pending: {
                   type: 'integer',
                   description: 'Films AirMeta is still matching; the list is synced again within the hour.',
+                },
+                remaining: {
+                  type: 'integer',
+                  description: 'Titles left for the next part of the sync, which follows right after.',
                 },
               },
             },

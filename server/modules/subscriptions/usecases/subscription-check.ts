@@ -31,6 +31,7 @@ const PENDING_MS = 20 * 60 * 1000
 const CHECK_LIMIT = 50
 
 export interface CheckOutcome extends SubscriptionCheckResult {
+  remaining: number
   more: boolean
 }
 
@@ -127,6 +128,7 @@ async function checkOne(
     unmatched: read.unmatched,
     pending: read.pending ?? 0,
     held: 0,
+    remaining: read.remaining ?? 0,
     more: false,
   }
   const states = new Map<string, SubscriptionItemState>()
@@ -190,7 +192,12 @@ async function checkOne(
   await deps.subscriptionsRepo.recordCheck(subscription.id, {
     added: subscription.action === 'notify' ? fresh.length : 0,
     checkedAt: now,
-    nextCheckAt: outcome.pending > 0 ? Math.min(next ?? Number.POSITIVE_INFINITY, now + PENDING_MS) : next,
+    nextCheckAt:
+      outcome.remaining > 0
+        ? now
+        : outcome.pending > 0
+          ? Math.min(next ?? Number.POSITIVE_INFINITY, now + PENDING_MS)
+          : next,
     result: {
       scanned: outcome.scanned,
       added: outcome.added,
@@ -200,6 +207,7 @@ async function checkOne(
       unmatched: outcome.unmatched,
       pending: outcome.pending,
       held: outcome.held,
+      remaining: outcome.remaining,
     },
     error: null,
   })

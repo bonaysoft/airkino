@@ -38,6 +38,7 @@ export interface LibraryImportSyncResult {
   watched: number
   unmatched: number
   pending: number
+  remaining?: number
   requested?: number
 }
 
@@ -145,6 +146,7 @@ export interface SubscriptionCheckResult {
   unmatched: number
   pending: number
   held: number
+  remaining?: number
 }
 
 export const AUTHOR_FOLLOW_FORMATS = ['ebook', 'audiobook', 'both'] as const
@@ -192,6 +194,7 @@ export interface ImportListSyncResult {
   requested: number
   unmatched: number
   pending: number
+  remaining?: number
 }
 
 export interface ImportListSummary {

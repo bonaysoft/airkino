@@ -29,6 +29,7 @@ import { readTraktTitles } from './trakt'
 
 export const SUBSCRIPTION_CHECK_MS = 24 * 60 * 60 * 1000
 export const CONTINUE_MS = 30 * 60 * 1000
+export const NEW_TITLES_PER_READ = 30
 
 export interface SubscribedWork {
   itemId: string
@@ -46,6 +47,7 @@ export interface SourceRead {
   complete: boolean
   unmatched: number
   pending?: number
+  remaining?: number
   title?: string
 }
 
@@ -241,9 +243,11 @@ async function readList(deps: Deps, subscription: SubscriptionRecord): Promise<S
   if (!ref) throw new Error('This list cannot be read.')
   const fetched = await fetchList(deps, ref.provider, ref.externalId)
   const slugs = fetched.entries.flatMap((entry) => (entry.type === 'letterboxd' ? [entry.slug] : []))
+  const part = newPart()
   const matched = await matchFilms(
     deps,
     slugs.map((id) => ({ source: 'letterboxd', id })),
+    part,
   )
   const listed: ListedTitle[] = []
   for (const entry of fetched.entries) {
@@ -253,11 +257,13 @@ async function readList(deps: Deps, subscription: SubscriptionRecord): Promise<S
       if (title) listed.push({ ...title, status: 'saved', at: null })
     }
   }
+  const { works } = await titleWorks(deps, listed, part)
   return {
-    ...(await titleWorks(deps, listed)),
-    complete: matched.pending === 0,
+    works,
+    complete: matched.pending === 0 && part.deferred.size === 0,
     unmatched: matched.unmatched,
     pending: matched.pending,
+    remaining: part.deferred.size,
     title: fetched.title || undefined,
   }
 }
@@ -292,24 +298,30 @@ async function readAccount(deps: Deps, env: Env | null, subscription: Subscripti
   if (connector.kind === 'trakt') {
     if (!env) throw new Error('Trakt is read with the instance secrets.')
     const listed = await readTraktTitles(deps, env, connector)
-    return { ...(await titleWorks(deps, listed)), complete: true, unmatched: 0 }
+    const part = newPart()
+    const { works } = await titleWorks(deps, listed, part)
+    return { works, complete: part.deferred.size === 0, unmatched: 0, remaining: part.deferred.size }
   }
   if (connector.kind !== 'douban') throw new Error(`${connector.kind} lists no films.`)
   const entries = await deps.libraryImporters.douban.fetchEntries(connector.externalAccountId)
+  const part = newPart()
   const matched = await matchFilms(
     deps,
     entries.map((entry) => ({ source: 'douban', id: entry.sourceId })),
+    part,
   )
   const listed: ListedTitle[] = []
   for (const entry of entries) {
     const title = matched.get(`douban:${entry.sourceId}`)
     if (title) listed.push({ ...title, status: entry.status === 'collect' ? 'watched' : 'saved', at: entry.markedAt })
   }
+  const { works } = await titleWorks(deps, listed, part)
   return {
-    ...(await titleWorks(deps, listed)),
-    complete: matched.pending === 0,
+    works,
+    complete: matched.pending === 0 && part.deferred.size === 0,
     unmatched: matched.unmatched,
     pending: matched.pending,
+    remaining: part.deferred.size,
   }
 }
 
@@ -318,6 +330,7 @@ const FILM_ID_PROVIDERS = { douban: PROVIDERS.doubanFilm, letterboxd: PROVIDERS.
 async function matchFilms(
   deps: Deps,
   queries: Array<{ source: 'douban' | 'letterboxd'; id: string }>,
+  part: Part,
 ): Promise<{ get(ref: string): TmdbTitleRef | undefined; unmatched: number; pending: number }> {
   const unique = [...new Map(queries.map((query) => [`${query.source}:${query.id}`, query])).values()]
   const found = new Map<string, TmdbTitleRef>()
@@ -342,8 +355,9 @@ async function matchFilms(
     for (const [index, query] of asked.entries()) {
       const answer = answers[index]
       if (answer) {
+        const itemId = await titleItem(deps, answer, part)
+        if (!itemId) continue
         found.set(`${query.source}:${query.id}`, answer)
-        const itemId = await titleItem(deps, answer)
         await deps.libraryCatalog.addExternalIds(itemId, [
           { provider: FILM_ID_PROVIDERS[query.source], externalId: query.id },
         ])
@@ -354,18 +368,36 @@ async function matchFilms(
   return { get: (ref) => found.get(ref), unmatched, pending }
 }
 
-function titleItem(deps: Deps, title: TmdbTitleRef): Promise<string> {
-  const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
-  const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
-  return itemFor(deps, key, async () => [await deps.mediaKinds.video.library.itemOf(deps, mediaKey)])
+/** [spec: imports/long-list-in-parts] */
+interface Part {
+  left: number
+  deferred: Set<string>
 }
 
-async function titleWorks(deps: Deps, listed: ListedTitle[]): Promise<{ works: SubscribedWork[] }> {
+function newPart(): Part {
+  return { left: NEW_TITLES_PER_READ, deferred: new Set() }
+}
+
+async function titleItem(deps: Deps, title: TmdbTitleRef, part: Part): Promise<string | null> {
+  const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
+  const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
+  const known = await deps.libraryCatalog.find(key)
+  if (known) return known
+  if (part.left === 0) {
+    part.deferred.add(mediaKey)
+    return null
+  }
+  part.left -= 1
+  return deps.mediaKinds.video.library.itemOf(deps, mediaKey)
+}
+
+async function titleWorks(deps: Deps, listed: ListedTitle[], part: Part): Promise<{ works: SubscribedWork[] }> {
   const works: SubscribedWork[] = []
   for (const title of listed) {
     const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
     const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
-    const itemId = await titleItem(deps, title)
+    const itemId = await titleItem(deps, title, part)
+    if (!itemId) continue
     works.push({
       itemId,
       title: mediaKey,

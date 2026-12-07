@@ -39,7 +39,7 @@ import {
   updateImportList,
 } from './import-lists'
 import { checkSubscription } from './subscription-check'
-import { listKey, parseListKey, SUBSCRIPTION_SOURCE_READERS } from './subscription-sources'
+import { listKey, NEW_TITLES_PER_READ, parseListKey, SUBSCRIPTION_SOURCE_READERS } from './subscription-sources'
 
 vi.mock('@server/modules/requests/usecases/notifications', () => ({
   notifyRequest: vi.fn(async () => {}),
@@ -185,6 +185,41 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
+describe('a long list', () => {
+  it('saves a part of its new titles at a time, saying how many are still to come, and is due again at once [spec: imports/long-list-in-parts]', async () => {
+    const ids = Array.from({ length: NEW_TITLES_PER_READ + 5 }, (_, index) => String(1000 + index))
+    const f = setup({
+      douban: ids.map((id) => wish(id)),
+      films: Object.fromEntries(ids.map((id, index) => [`douban:${id}`, film(5000 + index)])),
+    })
+    const account = f.doubanAccount('mark')
+
+    await expect(checkSubscription(f.deps, env, account, NOW)).resolves.toMatchObject({
+      saved: NEW_TITLES_PER_READ,
+      remaining: 5,
+    })
+    const first = await f.deps.subscriptionsRepo.get(account.id)
+    expect(first?.lastResult).toMatchObject({ saved: NEW_TITLES_PER_READ, remaining: 5 })
+    expect(first?.nextCheckAt).toBe(NOW)
+
+    await expect(checkSubscription(f.deps, env, account, NOW + 1)).resolves.toMatchObject({ saved: 5, remaining: 0 })
+    expect(Object.keys(await f.handled(account.id))).toHaveLength(ids.length)
+  })
+
+  it('runs its sync job again right away while titles remain, and finishes once every title is in', async () => {
+    const ids = Array.from({ length: NEW_TITLES_PER_READ + 1 }, (_, index) => String(1000 + index))
+    const f = setup({
+      douban: ids.map((id) => wish(id)),
+      films: Object.fromEntries(ids.map((id, index) => [`douban:${id}`, film(5000 + index)])),
+    })
+    const account = f.doubanAccount('mark')
+    const job = { id: 'job-1', payload: { userId: 'user-1', subscriptionId: account.id } } as unknown as Job
+
+    await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({ status: 'queued' })
+    await expect(runImportListSyncJob(f.deps, env, job)).resolves.toEqual({ status: 'succeeded' })
+  })
+})
+
 describe('a list subscription', () => {
   it('looks up only the Letterboxd films it has not matched before, and asks again for a miss', async () => {
     const entries: ImportListEntry[] = [
@@ -301,6 +336,7 @@ describe('a list subscription', () => {
       unmatched: 1,
       pending: 0,
       held: 1,
+      remaining: 0,
       more: false,
     })
     expect(f.match).toHaveBeenCalledTimes(1)
@@ -775,7 +811,10 @@ describe('list links', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     f.fetch.mockRejectedValueOnce(new Error('MDBList is down'))
-    await expect(syncImportList(f.deps, env, 'user-1', list.id)).resolves.toBe('MDBList is down')
+    await expect(syncImportList(f.deps, env, 'user-1', list.id)).resolves.toEqual({
+      error: 'MDBList is down',
+      remaining: 0,
+    })
     expect((await listImportLists(f.deps, 'user-1'))[0]?.lastError).toBe('MDBList is down')
     expect(warn).toHaveBeenCalled()
 

@@ -142,6 +142,10 @@ function pendingMatches(connector: ConnectorSummary): number {
   return connector.lastResult?.capability === 'library.import' ? connector.lastResult.pending : 0
 }
 
+function stillToCome(connector: ConnectorSummary): number {
+  return connector.lastResult?.capability === 'library.import' ? (connector.lastResult.remaining ?? 0) : 0
+}
+
 function FilmConnectorStatus({ connector, name }: { connector: ConnectorSummary; name?: string }) {
   const { t, i18n } = useTranslation()
   if (connector.status === 'reauth_required') return <span className="text-danger">{t('importReconnectNeeded')}</span>
@@ -149,6 +153,7 @@ function FilmConnectorStatus({ connector, name }: { connector: ConnectorSummary;
     name ? t('importConnectedAs', { name }) : t('importConnected'),
     t('importWantedCount', { count: connector.imported?.saved ?? 0 }),
     t('importWatchedCount', { count: connector.imported?.watched ?? 0 }),
+    ...(stillToCome(connector) > 0 ? [t('importStillToCome', { count: stillToCome(connector) })] : []),
     ...(pendingMatches(connector) > 0 ? [t('importMatching', { count: pendingMatches(connector) })] : []),
     connector.lastSyncedAt
       ? t('importSyncedAgo', { when: fromNow(connector.lastSyncedAt, i18n.language) })
@@ -666,6 +671,7 @@ function ImportListRow({ list }: { list: ImportListSummary }) {
       ? [
           t(`listFrequency_${list.frequency}`),
           t('listInLibrary', { count: list.inLibraryCount }),
+          ...(list.lastResult?.remaining ? [t('importStillToCome', { count: list.lastResult.remaining })] : []),
           ...(list.lastResult?.pending ? [t('importMatching', { count: list.lastResult.pending })] : []),
         ].join(' · ')
       : t('listSyncing')

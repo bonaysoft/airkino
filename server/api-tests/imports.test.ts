@@ -443,7 +443,7 @@ describe('imports', () => {
         itemCount: 2,
         inLibraryCount: 0,
         lastError: null,
-        lastResult: { scanned: 2, added: 2, requested: 2, unmatched: 0, pending: 0 },
+        lastResult: { scanned: 2, added: 2, requested: 2, unmatched: 0, pending: 0, remaining: 0 },
       }),
     ])
     expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201', 'tmdb:movie:9202'])

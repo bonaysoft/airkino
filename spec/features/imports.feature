@@ -35,6 +35,13 @@ Feature: Imports
     Then the films it matched are saved, and the rest are counted as still being matched
     And the list is checked again within the hour, asking only about those films
 
+  @imports/long-list-in-parts @unit
+  Scenario: A long list is brought in a part at a time
+    Given a followed list or a connected account with more new titles than one part holds
+    When it syncs
+    Then the titles of the first part are saved, and the source says how many are still to come
+    And the sync carries on with the next part right after, until every title is in
+
   @imports/trakt-sync @unit
   Scenario: Connecting Trakt brings its watchlist, lists and history into the library
     Given an instance with a Trakt app

@@ -48,6 +48,7 @@ const OUTCOME: CheckOutcome = {
   unmatched: 1,
   pending: 0,
   held: 0,
+  remaining: 0,
   more: false,
 }
 
@@ -270,6 +271,7 @@ describe('syncConnector', () => {
       watched: 1,
       unmatched: 1,
       pending: 0,
+      remaining: 0,
       requested: 0,
     })
     const account = await f.subscriptions.find('user-1', 'account', 'douban')
@@ -821,6 +823,21 @@ describe('connector sync job lifecycle', () => {
       ['user-1', 'list-sync-finished', { title: 'Douban · profile-1', sync: { added: 2, requested: 0 } }],
       ['user-1', 'list-sync-finished', { title: 'Douban · profile-1', reason: 'Connector synchronization failed.' }],
     ])
+  })
+
+  it('runs again right away while the account has titles left, and tells the member once they are all in', async () => {
+    const inbox = inboxDeps()
+    const f = fixture([DOUBAN], { ...memoryJobs(), ...inbox })
+    vi.mocked(checkSubscription).mockResolvedValueOnce({ ...OUTCOME, remaining: 5 })
+    const job = await enqueueConnectorSync(f.deps, 'user-1', 'connector-1', 'request-1')
+
+    await runSync(f.deps, job.id)
+    await expect(getConnectorSyncJob(f.deps, 'user-1', job.id)).resolves.toMatchObject({ status: 'queued' })
+    expect(inbox.inboxRepo.rows).toEqual([])
+
+    await runSync(f.deps, job.id)
+    await expect(getConnectorSyncJob(f.deps, 'user-1', job.id)).resolves.toMatchObject({ status: 'completed' })
+    expect(inbox.inboxRepo.rows).toHaveLength(1)
   })
 
   it('persists completion and makes the owned job readable', async () => {
