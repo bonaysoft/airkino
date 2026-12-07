@@ -28,6 +28,13 @@ Feature: Imports
     When it syncs while AirMeta cannot be reached
     Then the sync fails with the reason, and the list keeps the films and the count it had
 
+  @imports/match-answered-in-part @usecase
+  Scenario: A sync that the matcher answers only in part keeps the films it matched
+    Given a followed list with more films than AirMeta matches in one reply
+    When it syncs and AirMeta leaves some of its replies unanswered
+    Then the films it matched are saved, and the rest are counted as still being matched
+    And the list is checked again within the hour, asking only about those films
+
   @imports/trakt-sync @api
   Scenario: Connecting Trakt brings its watchlist, lists and history into the library
     Given an instance with a Trakt app
