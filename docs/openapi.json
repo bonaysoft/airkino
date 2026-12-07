@@ -33792,21 +33792,6 @@
           }
         }
       },
-      "MusicCollectionCollection": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "items"
-        ],
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MusicCollection"
-            }
-          }
-        }
-      },
       "MusicCollectionPage": {
         "type": "object",
         "required": [
