@@ -4,7 +4,7 @@ import { canResume, effectivePlayer, externalPlayerUrl, formatClock, isAppleMobi
 const ADDRESS = 'https://airkino.test/api/play/t-1/Dune Part Two.mkv?x=1&y=2'
 
 describe('external players', () => {
-  it('opens each external player through its documented URL scheme [spec: playback/external-player-urls]', () => {
+  it('opens each external player through its documented URL scheme [spec: playback/external-players]', () => {
     const encoded = encodeURIComponent(ADDRESS)
     expect(externalPlayerUrl('iina', ADDRESS)).toBe(`iina://open?url=${encoded}`)
     expect(externalPlayerUrl('infuse', ADDRESS)).toBe(`infuse://x-callback-url/play?url=${encoded}`)

@@ -47,7 +47,7 @@ describe('events', () => {
     expect(deliveries(deps.jobsRepo.rows)).toEqual([])
   })
 
-  it('keeps a failing subscriber as a job, runs the next one, and does not fail the publisher [spec: platform/event-subscriber-retried]', async () => {
+  it('keeps a failing subscriber as a job, runs the next one, and does not fail the publisher [spec: background-tasks/follow-up-work-retried]', async () => {
     const { deps, calls } = fixture()
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     let failures = 2

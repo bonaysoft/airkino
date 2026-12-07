@@ -87,12 +87,6 @@ Feature: Books
     And once a format arrives the request is done, and the format still missing is looked for until a month after
     And each format's files are filed under Ebooks or Audiobooks/Author/Title (Year)
 
-  @books/empty-library-discover @web
-  Scenario: An empty Books library opens Discover instead
-    Given the drive holds no books
-    When a member opens Books
-    Then they are taken to the Discover tab
-
   @books/discover-rails-and-grid @web
   Scenario: Discover shows book charts as rails, and becomes a grid once a chart, subject or language is chosen
     Given a member on the Books Discover tab
@@ -103,10 +97,10 @@ Feature: Books
     And choosing a chart, a subject, a language or a period replaces the rails with one grid, kept in the address, and clearing the filters brings the rails back
 
   @books/douban-charts @unit
-  Scenario: Douban's Top 250 and new books are charts read from AirMeta's warmed lists
+  Scenario: Douban's Top 250 and new books are listed in Douban's order while Douban Book is on
     Given Douban Book is turned on
     When a member opens Douban's Top 250 or new books (新书速递)
-    Then each book is listed with its cover in Douban's order, at its Douban id, without waiting on a match to Open Library
+    Then each book is listed with its cover in Douban's order, without waiting on a match to Open Library
     And while Douban Book is turned off the lists are not read and Discover leaves them out
 
   @books/edition-facts @unit
@@ -123,28 +117,27 @@ Feature: Books
     Then the books Douban Book finds are listed with their covers, each work once, alongside Open Library's
     And a Douban book Open Library also has opens as Open Library's work
 
-  @books/clean-address @web
-  Scenario: Books have one clean address
+  @books/one-address @web
+  Scenario: A book opens at one address, wherever it was opened from
     Given a book Open Library holds as a work
-    When a member opens it from Discover, search, Saved, Library, a request, a download or the player
-    Then its address is /books/<Open Library work id>, with no provider prefix
-    And /books/<ISBN> and /books/douban-<Douban id> open AirMeta's Open Library work for that book in place of the address they were opened at
+    When a member opens it from Discover, search, Saved, Library, a request, a download or the player, or by its ISBN or its Douban id
+    Then it opens at the one address of its Open Library work
 
   @books/not-in-open-library @unit
   Scenario: A book Open Library does not know has its own page and can be got and read
-    Given a book AirMeta finds no Open Library work for
+    Given a book with no Open Library work
     When a member opens it by its ISBN, or by its Douban id when it has no ISBN
-    Then its page shows what Douban Book or Google Books knows of it at /books/<ISBN-13>
+    Then its page, addressed by its ISBN, shows what Douban Book or Google Books knows of it
     And it can be saved, requested, filed into Books › Library under that ISBN and read with its place kept
 
   @books/author-page @unit
   Scenario: An author has a page with their photo, biography and books
     Given an author Open Library holds, or a Douban author
-    When a member opens /books/authors/<Open Library author id> or /books/authors/douban-<Douban author id>
-    Then the page shows their photo, life years and a biography from Wikipedia through their Wikidata item, or from their Douban person page (first for a member reading in Chinese)
+    When a member opens the author's page
+    Then the page shows their photo, life years and a biography from Wikipedia, or from their Douban person page (first for a member reading in Chinese)
     And their works are listed, each showing whether the library holds it or is getting it, and can be narrowed to those held or missing
     And the works the library neither holds nor is getting can be requested together, which follows the author as well
-    And a Douban author AirMeta maps to an Open Library author opens that author's page in place of the address they were opened at
+    And a Douban author who is also an Open Library author opens that author's page
 
   @books/author-by-id @unit
   Scenario: Authors are told apart by their ids, never by their names
@@ -152,22 +145,3 @@ Feature: Books
     When a member opens a book by one of them, clicks the author's name, or reads "More by" on its page
     Then the author's page and the works listed are that author's alone, read by the author's id
     And a held book counts as theirs only when its Open Library work is among their works or its Douban page credits their Douban id
-
-  @books/author-follow @unit
-  Scenario: Following an author tells of their new books, or requests them
-    Given a member follows an author, to be told of new books or to have them requested
-    When the follow is checked, once a day, reading the author's works newest first (Open Library's, or Douban's for a Douban author)
-    Then each work first published in the year of the follow or later that was not out at the follow's first check is new
-    And a follow that tells counts the new books and tells the member of them in one message
-    And an automatic follow requests each new book whole as the member, under approval and the weekly quota, and tells the member of each new book it requested
-    And with every book asked for, their earlier works are requested as well
-    And a work the member asked for before, or the library holds in any format, is not requested again
-
-  @books/followed-authors @web
-  Scenario: An author is followed from their page, and listed in Books › Saved
-    Given a member on an author's page
-    When they choose Follow (关注)
-    Then they choose between being told of new books, the default, and having them requested
-    When they open Books › Saved › Authors
-    Then each followed author is listed with their photo and how many new books a follow that tells has, or what a requesting follow gets, and opens their page
-    And there, as on the author's page, the follow can be changed or stopped, and stopping it withdraws its requests that have not started downloading

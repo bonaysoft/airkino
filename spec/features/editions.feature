@@ -1,6 +1,5 @@
-Feature: Editions and hosted-download usage
+Feature: Editions
   Community is free with scale limits; Pro, a license bought in the cloud and synced from it, lifts them.
-  Hosted download is metered per instance to show what it used; the cloud counts it per account.
 
   @editions/community-limit @unit
   Scenario: Community refuses one more item past a limit, and what exists keeps working
@@ -42,16 +41,3 @@ Feature: Editions and hosted-download usage
     Given a Community instance with three members
     When an administrator opens Users
     Then the count reads "3 / 5", and on Pro it reads only the number
-
-  @editions/hosted-usage-card @web
-  Scenario: The hosted-download card shows this month's usage against the account's allowance
-    Given an instance whose account may use hosted download with a monthly allowance and a limit on concurrent tasks
-    When an administrator opens Admin › Downloads
-    Then the hosted-download card shows the traffic used this month, the allowance left and the concurrent tasks allowed
-
-  @editions/hosted-metering @unit
-  Scenario: Hosted traffic is metered per instance
-    Given a download running on the hosted downloader
-    When its node reports progress
-    Then the bytes it downloaded and uploaded since its last report are added to this month's usage
-    And the license sync no longer reports usage to the cloud

@@ -37,7 +37,7 @@ const ORDER_A = '00000000-0000-4000-8000-00000000000a'
 const ORDER_B = '00000000-0000-4000-8000-00000000000b'
 
 describe('resolveRuntime', () => {
-  it('generates an instance secret once and derives an independent secret per purpose [spec: admin/instance-secret]', async () => {
+  it('generates an instance secret once and derives an independent secret per purpose [spec: instance/secret-generated]', async () => {
     const store = memoryRepo()
     const first = await resolveRuntime(store.deps, {}, undefined, NOW)
     const generated = JSON.parse(store.plain('instance_secret') ?? 'null')
@@ -80,7 +80,7 @@ describe('resolveRuntime', () => {
     })
   })
 
-  it('uses a request origin unsaved until an administrator adopts one, then keeps it [spec: admin/site-origin]', async () => {
+  it('uses a request origin unsaved until an administrator adopts one, then keeps it [spec: instance/site-origin-from-first-administrator]', async () => {
     const store = memoryRepo()
     const anonymous = await resolveRuntime(store.deps, {}, 'https://stray.example', NOW)
     expect(anonymous).toMatchObject({ siteOrigin: 'https://stray.example', siteOriginSource: 'request' })
@@ -117,7 +117,7 @@ describe('updateInstanceSettings', () => {
     }
   }
 
-  it('saves every Admin › Instance setting and keeps the Trakt secret sealed [spec: admin/instance-settings]', async () => {
+  it('saves every Admin › Instance setting and keeps the Trakt secret sealed [spec: instance/settings-kept]', async () => {
     const store = memoryRepo()
     const ctx = await context(store)
     await updateInstanceSettings(

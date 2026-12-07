@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 const sealer = createSecretSealer(() => '0123456789abcdef0123456789abcdef')
 
 describe('the stored file access cache on the Workers runtime', () => {
-  it('lets another isolate in the data center reuse an opened file [spec: stremio/cached-stream-reread]', async () => {
+  it('lets another isolate in the data center reuse an opened file', async () => {
     const cache = (caches as unknown as { default: Cache }).default
     const key = `storage-1\u0000${crypto.randomUUID()}.mkv`
     const access = { kind: 'redirect' as const, location: 'https://cdn.test/signed' }

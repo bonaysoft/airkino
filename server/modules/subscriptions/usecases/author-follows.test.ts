@@ -87,7 +87,7 @@ function fixture(options: { works?: BookSearchItem[]; douban?: DoubanBookHit[] |
   return { deps, state, authorWorks, doubanAuthorWorks }
 }
 
-describe("a followed author's works [spec: books/author-follow]", () => {
+describe("a followed author's works [spec: follows/author-new-books]", () => {
   it('reads Open Library works newest first, a few pages for new works and more for every work', async () => {
     const works = Array.from({ length: 260 }, (_, index) => work(`OL${index}W`, `Work ${index}`, 2026 - index))
     const f = fixture({ works })

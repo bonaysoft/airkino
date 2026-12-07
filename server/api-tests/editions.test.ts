@@ -123,7 +123,7 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     expect(h.cloud.attachmentRequests).toHaveLength(0)
   })
 
-  it('connects the instance to an account with a claim the administrator approves in the cloud [spec: hosted/claim]', async () => {
+  it('connects the instance to an account with a claim the administrator approves in the cloud [spec: downloads/hosted/already-connected]', async () => {
     const h = withCloud()
     const { cookie } = await createUser('admin')
     const started = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })
@@ -153,7 +153,7 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     expect(await again.json()).toMatchObject({ type: `${ORIGIN}/problems/instance-claimed` })
   })
 
-  it('meters hosted traffic per instance and no longer reports it with the sync [spec: editions/hosted-metering]', async () => {
+  it('meters hosted traffic per instance and no longer reports it with the sync', async () => {
     const h = withCloud()
     const { cookie, userId } = await createUser('admin')
     await connect(h, cookie)
@@ -210,7 +210,7 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     ws.close()
   })
 
-  it('refuses a sixth member on Community before the account is created [spec: editions/community-limit]', async () => {
+  it('refuses a sixth member on Community before the account is created', async () => {
     const h = withCloud()
     const { cookie } = await createUser('admin')
     const before = (await edition(h.env, cookie)).usage.find((item) => item.limit === 'members')?.used ?? 0
@@ -227,7 +227,7 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     )
   })
 
-  it('refuses a second notification channel on Community before it is saved [spec: editions/community-limit]', async () => {
+  it('refuses a second notification channel on Community before it is saved', async () => {
     const h = withCloud()
     const { cookie } = await createUser('admin')
     const channel = (label: string) =>

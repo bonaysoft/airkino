@@ -56,7 +56,7 @@ describe('notification messages', () => {
     )
   })
 
-  it("names a followed author's new book that is being got [spec: books/author-follow]", () => {
+  it("names a followed author's new book that is being got [spec: follows/author-new-books]", () => {
     expect(renderNotification('new-book', { title: '三体', author: '刘慈欣' }, 'zh')).toEqual({
       title: '关注的作者有新书',
       text: '刘慈欣出了新书《三体》，已开始获取。',

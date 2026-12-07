@@ -275,7 +275,7 @@ describe('download upload usecases', () => {
     )
   })
 
-  it('completes the download when the node reports progress while the storage finishes the file [spec: downloads/stream-archived-handoff]', async () => {
+  it('completes the download when the node reports progress while the storage finishes the file [spec: downloads/streaming/stored-handoff]', async () => {
     const { deps, storageGateway, getDownload, setDownload, streamBuffer } = await createUploadDeps()
     const created = await submitOne(deps)
     storageGateway.completeMultipartUpload.mockImplementationOnce(async () => {
@@ -293,7 +293,7 @@ describe('download upload usecases', () => {
     expect(streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
   })
 
-  it('completes a download left running when the node sends the finished file again [spec: downloads/stream-archived-handoff]', async () => {
+  it('completes a download left running when the node sends the finished file again [spec: downloads/streaming/stored-handoff]', async () => {
     const { deps, storageGateway, getDownload, setDownload } = await createUploadDeps()
     const created = await submitOne(deps)
     const parts = [
@@ -414,7 +414,7 @@ describe('download upload usecases', () => {
     expect(session.parts).toEqual([])
     expect(getDownload().status).toBe('completed')
     expect(completedRequestDownloads).toEqual(['download-1'])
-    // [spec: downloads/stream-buffer-cleanup]
+    // [spec: downloads/streaming/buffer-cleanup]
     expect(streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
   })
 
@@ -450,7 +450,7 @@ describe('download upload usecases', () => {
     expect(entry.upload.objectKey).toBe(objectKey)
   })
 
-  it('files an album request under Music/Artist/Album (Year), or under its release title without MusicBrainz [spec: music/album-auto-library]', async () => {
+  it('files an album request under Music/Artist/Album (Year), or under its release title without MusicBrainz [spec: music/get/album-filed]', async () => {
     const albumKey = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
     for (const [details, objectKey] of [
       [
@@ -498,7 +498,7 @@ describe('download upload usecases', () => {
     }
   })
 
-  it('files a Netease song under the MusicBrainz album it was matched to, and an unmatched one where the connector put it [spec: music/playlist-song-in-library]', async () => {
+  it('files a Netease song under the MusicBrainz album it was matched to, and an unmatched one where the connector put it [spec: music/playlists/song-filed]', async () => {
     const albumKey = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
     for (const [musicbrainz, objectKey] of [
       [

@@ -119,7 +119,7 @@ function musicPlatforms(resolve: (...args: never[]) => unknown) {
 }
 
 describe('music downloads', () => {
-  it('downloads a source song for a request from Airkino at a signed address, at its best quality [spec: music/song-from-source]', async () => {
+  it('downloads a source song for a request from Airkino at a signed address, at its best quality [spec: music/get/song-from-source]', async () => {
     const created: DownloadRecord[] = []
     const resolve = vi.fn(async (_credentials: never, input: { quality: string }) => {
       if (input.quality === 'hires' || input.quality === 'lossless')
@@ -163,7 +163,7 @@ describe('music downloads', () => {
     expect(startDownloadTask).toHaveBeenCalledOnce()
   })
 
-  it('records a song no quality serves, and returns the download a racing run created [spec: music/song-from-source]', async () => {
+  it('records a song no quality serves, and returns the download a racing run created [spec: music/get/song-from-source]', async () => {
     const availability = vi.fn(async () => undefined)
     const raced = { id: 'raced' } as DownloadRecord
     let lookups = 0
@@ -220,7 +220,7 @@ describe('music downloads', () => {
     )
   })
 
-  it('moves a queued song download to a downloader that is free [spec: music/song-from-source]', async () => {
+  it('moves a queued song download to a downloader that is free [spec: music/get/song-from-source]', async () => {
     vi.mocked(startDownloadTask).mockImplementationOnce(async (_deps, _env, record) => ({
       ...record,
       status: 'queued',

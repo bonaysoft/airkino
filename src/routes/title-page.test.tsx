@@ -217,7 +217,7 @@ describe('title page', () => {
     expect(resume).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-1080`)
   })
 
-  it('plays a film while it downloads for the member who may watch it [spec: title/play-while-downloading]', async () => {
+  it('plays a film while it downloads for the member who may watch it', async () => {
     serveTitle(details(), {
       ...noAvailability(`tmdb:movie:${DUNE}`),
       state: 'downloading',
@@ -316,7 +316,7 @@ describe('title page', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
-  it('switches the save mark through want to watch, watched and unsaved [spec: title/save-mark]', async () => {
+  it('switches the save mark through want to watch, watched and unsaved [spec: saved/marks]', async () => {
     serveTitle(details(), noAvailability(`tmdb:movie:${DUNE}`))
     let state: LibraryStateItem | null = null
     const writes: string[] = []

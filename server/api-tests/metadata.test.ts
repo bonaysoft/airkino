@@ -158,7 +158,7 @@ describe('Admin › Metadata', () => {
     })
   })
 
-  it('reads samples through the current settings and shows titles in the display language [spec: admin/metadata-display-language]', async () => {
+  it('reads samples through the current settings and shows titles in the display language [spec: languages/instance-display-language]', async () => {
     const cookie = await signIn('admin')
     const languages: string[] = []
     vi.stubGlobal(
@@ -219,7 +219,7 @@ describe('Admin › Metadata', () => {
     expect(await instance.json()).toMatchObject({ title: 'Dune: Part Two' })
   })
 
-  it('adds enabled OMDb and MDBList scores and a fanart.tv logo to a title [spec: admin/metadata-addons]', async () => {
+  it('adds enabled OMDb and MDBList scores and a fanart.tv logo to a title [spec: metadata/scores-and-logos]', async () => {
     const cookie = await signIn('admin')
     vi.stubGlobal(
       'fetch',
@@ -299,7 +299,7 @@ describe('Admin › Metadata', () => {
     })
   })
 
-  it('lists airing series as stale after a day and the rest after the interval [spec: admin/metadata-refresh-airing]', async () => {
+  it('lists airing series as stale after a day and the rest after the interval', async () => {
     const storageId = crypto.randomUUID()
     const now = Date.now()
     await env.DB.prepare(

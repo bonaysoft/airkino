@@ -2,6 +2,13 @@ Feature: Indexing
   Administrators decide where releases are searched (indexers) and which release fulfils a
   request (rules), one paragraph per media kind.
 
+  @indexing/none-by-default @api
+  Scenario: A new instance searches no indexer until an administrator adds one
+    Given a freshly installed instance
+    When an administrator searches for releases
+    Then there is no indexer to search, and they are pointed to Admin › Indexing to add one
+    And once they add Knaben, searches use it, and a failing or busy Knaben returns no releases instead of an error
+
   @indexing/rules-pick @unit
   Scenario: The rules choose the best acceptable release
     Given releases of different tiers, seeders, sizes and names
@@ -44,25 +51,18 @@ Feature: Indexing
     And the administrator can check each indexer's connection
 
   @indexing/torznab-form @web
-  Scenario: Jackett is configured through the Torznab form
-    Given an administrator opens the add indexer form
+  Scenario: Jackett is set up as a Torznab indexer
+    Given an administrator adding an indexer
     When they open the type menu
     Then Knaben, YTS, TorrentsCSV and SubsPlease come first, followed by Prowlarr and Torznab
-    And choosing Torznab prefills the Jackett aggregate endpoint and submits a Torznab indexer
-    And editing a previously saved Jackett indexer keeps its address and API key
+    And choosing Torznab fills in Jackett's address for all its indexers
+    And editing a Jackett indexer saved before keeps its address and key
 
   @indexing/indexer-health @web
   Scenario: Each indexer shows its health history, priority and use
     Given indexers with a day of health probes and a week of searches
     When an administrator opens the Indexers tab
     Then each indexer shows its probes as ticks, its state, its priority, what it is used for and its weekly stats
-
-  @indexing/single-header-action @web
-  Scenario: Indexers tab has a single add button in the top bar and no duplicate heading
-    Given an administrator on the Indexers tab of Admin › Indexing
-    When the page renders
-    Then there is only one "Add indexer" button, in the top bar
-    And there is no duplicate "Indexers" heading below the top bar so content starts immediately under it
 
   @indexing/indexer-activity @unit
   Scenario: Health probes and searches are recorded per indexer
@@ -72,6 +72,6 @@ Feature: Indexing
 
   @indexing/torznab @unit
   Scenario: Jackett and Torznab indexers are searched over Torznab
-    Given a Torznab endpoint answering an RSS feed
+    Given a Torznab indexer
     When it is searched
-    Then each item becomes a release with its seeders, size, info hash and magnet link, and the API key is kept out of links
+    Then each result becomes a release with its seeders, size and magnet link, and the indexer's key is never in a link

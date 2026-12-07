@@ -260,7 +260,7 @@ describe('imports', () => {
     expect(matches).toEqual([subjects, subjects])
   })
 
-  it('connects Trakt, keeps its tokens encrypted and brings its watchlist and history in [spec: imports/trakt-sync]', async () => {
+  it('connects Trakt, keeps its tokens encrypted and brings its watchlist and history in', async () => {
     const unconfigured = await api(
       '/api/trakt-logins',
       member,
@@ -331,7 +331,7 @@ describe('imports', () => {
     })
   })
 
-  it('fails a list sync that cannot reach AirMeta and keeps the films and count it had [spec: imports/match-source-away]', async () => {
+  it('fails a list sync that cannot reach AirMeta and keeps the films and count it had', async () => {
     const airMeta = 'https://airmeta.airkino.test'
     await env.DB.prepare(`UPDATE metadata_sources SET connection = 'proxy' WHERE provider = 'tmdb'`).run()
     const films: Record<string, number> = { harakiri: 9401, 'the-matrix': 9402 }
@@ -396,7 +396,7 @@ describe('imports', () => {
     expect(job).toMatchObject({ status: 'failed', error: expect.stringMatching(/AirMeta could not be reached/) })
   })
 
-  it('follows a list link, syncs it and requests its new titles [spec: imports/list-link-sync]', async () => {
+  it('follows a list link, syncs it and requests its new titles', async () => {
     const refused = await api('/api/import-lists', member, {
       method: 'POST',
       body: JSON.stringify({ url: 'https://example.com/list/1' }),

@@ -1,0 +1,98 @@
+Feature: Hosted download
+  An instance connected to a cloud account gets an official download node while the account may
+  use hosted download: the free allowance every account holds, a Pro license's, or a plan bought
+  on its own. Its downloads run on hosted nodes the instance does not have to keep.
+
+  @downloads/hosted/connect-account @web
+  Scenario: An administrator connects the instance to a cloud account
+    Given an instance that belongs to no account
+    When an administrator chooses Connect account on Admin › License and approves the code it shows in the cloud
+    Then the page shows the account the instance belongs to
+
+  @downloads/hosted/disconnected-shown @web
+  Scenario: An instance released from its account shows it is not connected
+    Given an instance connected to a cloud account
+    When the instance is released in the cloud and syncs
+    Then Admin › License shows that it is not connected
+
+  @downloads/hosted/already-connected @api
+  Scenario: An instance that already belongs to an account cannot be connected again
+    Given an instance connected to a cloud account
+    When an administrator starts connecting it
+    Then they are told it is already connected
+
+  @downloads/hosted/downloader-provided @api
+  Scenario: An instance whose account may use hosted download gets it without setting anything up
+    Given an instance whose account may use hosted download, holding no license
+    When the instance syncs
+    Then it has hosted download, switched on, which administrators can see but not change or delete
+
+  @downloads/hosted/service-removed @api
+  Scenario: Losing hosted download fails its running downloads so they can run elsewhere
+    Given an instance with hosted download and a download running on it
+    When the instance leaves its account, or the account may no longer use hosted download, and the instance syncs
+    Then hosted download is switched off, its node can no longer connect, and the running download fails with the reason so it can be retried on another node
+
+  @downloads/hosted/refused-shown @api
+  Scenario: A hosted node the cloud will not give is shown with the reason
+    Given an instance whose account may use hosted download
+    When the cloud will not give it a node because the account's allowance is used up, or the instance needs an account
+    Then the sync succeeds and the license shows the reason
+    And the next sync that gets a node clears it
+
+  @downloads/hosted/no-node-reason @web
+  Scenario: Hosted download says in words why it has no node
+    Given hosted download whose node is not connected
+    When the cloud reports why, for example because no node is free
+    Then its card says why in the reader's language and that Refresh tries again
+    And once a node connects the reason is no longer shown
+
+  @downloads/hosted/usage-shown @web
+  Scenario: Hosted download shows this month's usage against the account's allowance
+    Given an instance whose account may use hosted download with a monthly allowance and a limit on downloads at once
+    When an administrator opens Admin › Downloads
+    Then hosted download shows the traffic used this month, the allowance left and how many downloads may run at once
+
+  @downloads/hosted/waits-its-turn @api
+  Scenario: A hosted download past the account's limit waits its turn instead of being refused
+    Given an instance with hosted download whose account runs as many downloads as it may at once
+    When a member starts another download on hosted download
+    Then it is accepted and shown as queued with the reason, and nothing downloads yet
+    And once its turn comes a hosted node takes it and it runs
+
+  @downloads/hosted/runs-only-on-hosted-nodes @api
+  Scenario: A hosted download starts only on a hosted node, and only while it waits
+    Given a hosted download waiting for its turn
+    When a node that is not a hosted node of the instance asks for it, or the download was withdrawn or moved
+    Then it does not start on that node
+
+  @downloads/hosted/stays-on-its-node @unit
+  Scenario: A hosted download stays on the node that took it
+    Given an instance with several hosted nodes
+    When one of them takes a download
+    Then the download runs there, and playing it while it downloads reads from that node
+
+  @downloads/hosted/waits-again-without-node @api
+  Scenario: A hosted download whose node goes away waits for another
+    Given a hosted download a node took or was about to take
+    When that node goes away or gives it back
+    Then the download waits its turn again and runs once a hosted node takes it
+
+  @downloads/hosted/node-joins-on-request @unit
+  Scenario: A hosted node joins the instance it is sent to
+    Given a node run by the hosted download service
+    When the service sends it an instance's join code
+    Then it joins that instance and serves its downloads
+
+  @downloads/hosted/node-runs-only-given-tasks @unit
+  Scenario: A hosted node runs only the downloads it is given its turn for
+    Given a hosted node joined to an instance's hosted download
+    When the instance hands it a download directly
+    Then the node refuses it and downloads nothing
+    And when the download's turn comes, the node takes it from the instance and downloads it
+
+  @downloads/hosted/stopped-with-reason @unit
+  Scenario: A hosted download stopped because the allowance ran out shows why
+    Given a hosted download running on a hosted node
+    When the account runs out of this month's allowance and the download is stopped
+    Then the node stops it and the instance shows it cancelled, because the allowance ran out

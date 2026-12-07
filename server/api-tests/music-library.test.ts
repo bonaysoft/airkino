@@ -316,7 +316,7 @@ async function read<T>(cookie: string, path: string): Promise<T> {
 }
 
 describe('music library', { timeout: 30_000 }, () => {
-  it('files an album download under Music and lists it by album, artist and song [spec: music/album-auto-library]', async () => {
+  it('files an album download under Music and lists it by album, artist and song', async () => {
     const { musicbrainzRequests } = stubUpstreams()
     const instance = await configureInstance()
     const album = await archiveAlbum(
@@ -417,7 +417,7 @@ describe('music library', { timeout: 30_000 }, () => {
     instance.ws.close(1000, 'done')
   })
 
-  it('files a Netease song once it is matched to MusicBrainz, on its MusicBrainz track [spec: music/playlist-song-in-library, music/playlist-songs-matched]', async () => {
+  it('files a Netease song once it is matched to MusicBrainz, on its MusicBrainz track', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     const archived = await archiveAlbum(instance, ['Radiohead/OK Computer (1997)/07 偏执狂安卓.flac'])

@@ -56,7 +56,7 @@ function captureFetch(answer: (url: string) => Response = () => Response.json({ 
 }
 
 describe('Admin › Notifications', () => {
-  it('sends a test through a configured Telegram channel [spec: notifications/channel-test]', async () => {
+  it('sends a test through a configured Telegram channel', async () => {
     const admin = await signIn('Admin', 'admin')
     const created = await api('/api/notifications/channels', admin, {
       method: 'POST',
@@ -107,7 +107,7 @@ describe('Admin › Notifications', () => {
     expect((await api(`/api/notifications/channels/${channel.id}/tests`, admin, { method: 'POST' })).status).toBe(404)
   })
 
-  it('keeps the matrix, and stops an unchecked event [spec: notifications/matrix-unchecked]', async () => {
+  it('keeps the matrix, and stops an unchecked event', async () => {
     const admin = await signIn('Admin', 'admin')
     const created = await api('/api/notifications/channels', admin, {
       method: 'POST',
@@ -139,7 +139,7 @@ describe('Admin › Notifications', () => {
     await api(`/api/notifications/channels/${channel.id}`, admin, { method: 'DELETE' })
   })
 
-  it('stores credentials encrypted and returns them masked [spec: notifications/credentials-encrypted]', async () => {
+  it('stores credentials encrypted and returns them masked', async () => {
     const admin = await signIn('Admin', 'admin')
     const created = await api('/api/notifications/channels', admin, {
       method: 'POST',
@@ -198,7 +198,7 @@ describe('Admin › Notifications', () => {
     for (const id of [hook.id, bot.id]) await api(`/api/notifications/channels/${id}`, admin, { method: 'DELETE' })
   })
 
-  it('is for administrators only, while members keep their own channel [spec: notifications/admin-only]', async () => {
+  it('is for administrators only, while members keep their own channel [spec: auth/admin-only]', async () => {
     const member = await signIn('Bob', 'user')
     expect((await api('/api/notifications/channels', member)).status).toBe(403)
     expect((await api('/api/notifications/routes', member)).status).toBe(403)

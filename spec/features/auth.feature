@@ -6,8 +6,8 @@ Feature: Authentication & access
   @auth/login-redirect @e2e
   Scenario: A logged-out visitor is sent to the login screen
     Given a visitor without a session
-    When they open a protected route
-    Then they are redirected to the login screen
+    When they open a page that needs a session
+    Then they are taken to the login screen
 
   @auth/first-run-setup @e2e
   Scenario: A fresh instance opens on creating its administrator
@@ -47,17 +47,10 @@ Feature: Authentication & access
 
   @auth/sign-in-backdrop @web
   Scenario: The sign-in screen shows what is trending, never the library
-    Given TMDB is reachable
+    Given the metadata service is reachable
     When a signed-out visitor opens the sign-in screen
     Then public trending stills cross-fade behind the form every 8 seconds with the current title's logo
     And the stills stay still when the visitor asks for reduced motion
-
-  @auth/sign-in-language @web
-  Scenario: The signed-out pages can switch language
-    Given a signed-out visitor on the sign-in, first-run or forgotten-password page
-    When they switch between English and 中文
-    Then the page changes language at once and this browser remembers it
-    And once they sign in, their account's choice comes first, and an account with none keeps the one they picked
 
   @auth/password-reset-mail @api
   Scenario: A forgotten password is reset through a mailed link that lasts 30 minutes
@@ -79,13 +72,13 @@ Feature: Authentication & access
     Then the member must choose a new password, different from the initial one, before using Airkino
 
   @auth/member-blocked-until-password-changed @api
-  Scenario: A member with an initial password cannot use the API
+  Scenario: A member with an initial password can do nothing else until they choose their own
     Given a member whose password the administrator chose
-    When they call the API before choosing their own password
-    Then the API responds 403
+    When they try to use Airkino before choosing their own password
+    Then they are refused
 
   @auth/account-security @web
-  Scenario: Settings › Account manages the user's own sign-in
+  Scenario: A member manages their own sign-in methods and devices
     Given a signed-in user on Settings › Account
     When they look at their account
     Then they can change their password, add and remove passkeys, see their signed-in devices, sign out other devices, and sign out
@@ -103,20 +96,25 @@ Feature: Authentication & access
     Then the session ends and they return to the login screen
 
   @auth/api-requires-session @api
-  Scenario: The API refuses unauthenticated requests to protected endpoints
-    Given a request without a session
-    When it calls a protected API endpoint
-    Then the API responds 401
+  Scenario: Nothing but sign-in is served without a session
+    Given a visitor without a session
+    When they ask Airkino for anything that needs an account
+    Then they are refused as not signed in
 
   @auth/agent-tokens-refused @unit
-  Scenario: The API accepts only account sessions
-    Given a request that carries an access token from an authorization server and no session
-    When it calls the API
-    Then the API responds 401 authentication-required, with no token challenge
-    And the API contract and the site publish no OAuth protected resource metadata
+  Scenario: Only an account's session opens Airkino
+    Given a caller that brings an access token from another service and no session
+    When it asks Airkino for anything that needs an account
+    Then it is refused as not signed in, without being invited to bring a token
 
   @auth/admin-only @api
-  Scenario: Admin-only endpoints are hidden from non-admin users
-    Given a signed-in user without the admin role
-    When they call an admin-only endpoint
-    Then the API responds 403
+  Scenario: A member who is not an administrator is refused what only administrators may do
+    Given a signed-in member who is not an administrator
+    When they try to read or change something only administrators manage, such as storages, nodes or notification channels
+    Then they are refused
+
+  @auth/admin-pages-hidden @web
+  Scenario: A member who is not an administrator sees no administration
+    Given a signed-in member who is not an administrator
+    When they open the app, on a desktop or a phone
+    Then the Admin group is not in their navigation, and its pages refuse them

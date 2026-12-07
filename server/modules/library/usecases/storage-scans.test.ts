@@ -226,7 +226,7 @@ describe('storage scans', () => {
     expect(await processStorageScan(deps, scan.id, now)).toBe(false)
   })
 
-  it('keeps each video it could not identify, and does not offer a skipped one again [spec: storages/scan-unidentified-files]', async () => {
+  it('keeps each video it could not identify, and does not offer a skipped one again [spec: library/scan-keeps-unidentified]', async () => {
     const locate = vi.fn<LibraryKind['locate']>(async (_deps, source) => {
       const path = source.from === 'scan' ? source.path : ''
       if (path.includes('Bad')) throw new Error('TMDB down')

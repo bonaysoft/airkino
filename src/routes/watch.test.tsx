@@ -242,7 +242,7 @@ describe('web player', () => {
     await waitFor(() => expect(reports).toContainEqual({ positionSeconds: 2760, durationSeconds: 6000, stopped: true }))
   })
 
-  it('shows a title still downloading as arriving, with amber buffered stretches [spec: playback/play-while-downloading]', async () => {
+  it('shows a title still downloading as arriving, with amber buffered stretches', async () => {
     serveFilm({ downloading: true })
     renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
 

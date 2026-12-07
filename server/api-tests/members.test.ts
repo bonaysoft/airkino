@@ -90,7 +90,7 @@ describe('members API', () => {
     vi.unstubAllGlobals()
   })
 
-  it('lists members with their policy and this month, and only administrators may [spec: users/list]', async () => {
+  it('lists members with their policy and this month, and only administrators may', async () => {
     const { admin, member, memberId } = await library()
     expect((await requestFilm(member, 9001)).status).toBe(201)
 
@@ -117,7 +117,7 @@ describe('members API', () => {
     expect((await patchMember(memberId, { autoApprove: true }, member)).status).toBe(403)
   })
 
-  it('a member without auto-approval waits for an administrator [spec: users/auto-approve]', async () => {
+  it('a member without auto-approval waits for an administrator', async () => {
     const { admin, member, memberId } = await library()
 
     expect(await (await requestFilm(member, 9001)).json()).toMatchObject({ status: 'approved' })
@@ -128,7 +128,7 @@ describe('members API', () => {
     expect(await (await requestFilm(member, 9002)).json()).toMatchObject({ status: 'pending' })
   })
 
-  it('refuses a request beyond the weekly quota, saying why and when another fits [spec: users/weekly-quota]', async () => {
+  it('refuses a request beyond the weekly quota, saying why and when another fits', async () => {
     const { admin, member, memberId } = await library()
     const set = await patchMember(memberId, { weeklyQuotas: { movie: 2 } }, admin)
     expect(await set.json()).toMatchObject({ weeklyQuotas: { movie: 2, tv: null, music: null, book: null } })
@@ -160,7 +160,7 @@ describe('members API', () => {
     expect((await requestFilm(member, 9003)).status).toBe(201)
   })
 
-  it('makes a member an administrator and back, but not oneself [spec: users/role]', async () => {
+  it('makes a member an administrator and back, but not oneself', async () => {
     const { admin, member, memberId } = await library()
     const adminId = ((await (await request('/auth/session', { cookie: admin })).json()) as { user: { id: string } })
       .user.id
@@ -179,7 +179,7 @@ describe('members API', () => {
     expect((await request(`/api/members/${adminId}`, { method: 'DELETE', cookie: admin })).status).toBe(409)
   })
 
-  it('a removed member cannot sign in, and their data is kept 30 days [spec: users/remove]', async () => {
+  it('a removed member cannot sign in, and their data is kept 30 days', async () => {
     const { admin, member, memberId } = await library()
     expect((await requestFilm(member, 9001)).status).toBe(201)
     const appPassword = (await (await post('/api/app-passwords', { name: 'Living room TV' }, member)).json()) as {
@@ -215,7 +215,7 @@ describe('members API', () => {
     expect(await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(memberId).first()).toBeNull()
   })
 
-  it('a purged member leaves no shelf rows and no download fetched for them [spec: users/remove]', async () => {
+  it('a purged member leaves no shelf rows and no download fetched for them', async () => {
     const { admin, member, memberId } = await library()
     const adminId = ((await (await request('/auth/session', { cookie: admin })).json()) as { user: { id: string } })
       .user.id

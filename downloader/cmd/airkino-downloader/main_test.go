@@ -102,7 +102,7 @@ func TestJoinFromEnvJoinsEachNewInstanceOnce(t *testing.T) {
 	}
 }
 
-// [spec: nodes/legacy-agent-migration]
+// [spec: downloads/nodes/legacy-agent-moves-to-key]
 func TestMigrateLegacyAgentExchangesTheTokenForTheKeyOnce(t *testing.T) {
 	exchanges := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -236,7 +236,7 @@ describe('metadata add-ons', () => {
     })
   })
 
-  it('turns on the add-ons AirMeta serves until the administrator turns one off [spec: admin/metadata-addons-default-on]', async () => {
+  it('turns on the add-ons AirMeta serves until the administrator turns one off [spec: metadata/keyed-source-on-with-key]', async () => {
     const { deps } = createDeps([], {}, [...MEDIA_PROVIDERS, 'omdb', 'fanart', 'mdblist'])
     expect(
       (await listMetadataAddons(deps)).map(({ id, enabled, requiresKey, servedByAirMeta }) => ({
@@ -268,7 +268,7 @@ describe('metadata add-ons', () => {
     )
   })
 
-  it('shows fanart.tv as always on and switches between AirMeta and the saved key [spec: admin/fanart-source]', async () => {
+  it('shows fanart.tv as always on and switches between AirMeta and the saved key [spec: metadata/keyed-source-on-with-key]', async () => {
     const { deps, metadataAddons } = createDeps([{ id: 'fanart', enabled: false, apiKey: null, updatedAt: null }], {}, [
       ...MEDIA_PROVIDERS,
       'fanart',
@@ -309,7 +309,7 @@ describe('metadata add-ons', () => {
     })
   })
 
-  it('reads AirMeta without a key, and the provider itself once the administrator saves their own [spec: admin/metadata-addons-through-airmeta]', async () => {
+  it('reads AirMeta without a key, and the provider itself once the administrator saves their own', async () => {
     const listed = [...MEDIA_PROVIDERS, 'omdb', 'fanart', 'mdblist']
     const { deps, metadataAddons } = createDeps([], {}, listed)
     await enrichMediaExtras(deps, details(), null, cloudTarget)
@@ -388,7 +388,7 @@ describe('metadata preferences', () => {
     ])
   })
 
-  it('refreshes airing series daily and everything else at the chosen interval [spec: admin/metadata-refresh-airing]', async () => {
+  it('refreshes airing series daily and everything else at the chosen interval [spec: metadata/refresh-airing-daily]', async () => {
     const { deps, itemCards } = createDeps([], { refreshInterval: 'monthly' })
     const now = new Date('2026-12-02T12:00:00.000Z')
     await refreshLibraryMetadata(deps, 'secret', now)
@@ -398,7 +398,7 @@ describe('metadata preferences', () => {
     )
   })
 
-  it('reads a series with the air dates of its coming episodes, and a held episode from its season [spec: calendar/refresh-warm]', async () => {
+  it('reads a series with the air dates of its coming episodes, and a held episode from its season', async () => {
     const { deps, itemCards, libraryCatalog, mediaProvider } = createDeps()
     const due = (key: CatalogKey, mediaKey: string): DueItem => ({ itemId: mediaKey, key, mediaKey, refreshedAt: null })
     itemCards.listDue.mockResolvedValueOnce([
@@ -499,7 +499,7 @@ describe('metadata preferences', () => {
     })
   })
 
-  it('puts off items that fail to refresh, and leaves the full pass unrecorded [spec: calendar/unavailable-title, calendar/failed-title-backoff]', async () => {
+  it('puts off items that fail to refresh, and leaves the full pass unrecorded [spec: calendar/unavailable-title]', async () => {
     const { deps, itemCards, mediaProvider, siteSettings } = createDeps()
     const now = new Date('2026-12-02T12:00:00.000Z')
     itemCards.listDue.mockResolvedValueOnce([
@@ -532,7 +532,7 @@ describe('metadata preferences', () => {
     expect(itemCards.listDue).not.toHaveBeenCalled()
   })
 
-  it('runs one pass at a time [spec: calendar/one-refresh]', async () => {
+  it('runs one pass at a time [spec: calendar/unavailable-title]', async () => {
     const { deps, itemCards } = createDeps()
     const leases = (deps as unknown as { leases: ReturnType<typeof createMemoryLeases> }).leases
     await leases.acquire('item-cards:refresh', 'another-pass', Date.now(), Date.now() + 60_000)
@@ -764,7 +764,7 @@ describe('enrichMediaExtras', () => {
     ])
   })
 
-  it('reads a turned-on Bangumi through AirMeta when AirMeta serves it, and its public API otherwise [spec: admin/metadata-public-addons-through-airmeta]', async () => {
+  it('reads a turned-on Bangumi through AirMeta when AirMeta serves it, and its public API otherwise [spec: metadata/title-changing-source-starts-off]', async () => {
     const turnedOn = [{ id: 'bangumi' as const, enabled: true, apiKey: null, updatedAt: null }]
     const anime = details({ kind: 'tv', originalTitle: '葬送のフリーレン', language: 'JA', genres: ['Animation'] })
 

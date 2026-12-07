@@ -52,7 +52,7 @@ describe('player model', () => {
     expect(nextUpStart(Number.NaN, null)).toBeNull()
   })
 
-  it('reads buffered stretches as shares and cycles subtitles [spec: playback/play-while-downloading]', () => {
+  it('reads buffered stretches as shares and cycles subtitles', () => {
     const ranges: Array<[number, number]> = [
       [0, 20],
       [50, 300],

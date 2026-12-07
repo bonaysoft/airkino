@@ -12,7 +12,7 @@ const minutes = (value: number) => value * 60 * TICKS_PER_SECOND
 const RUNTIME = minutes(100)
 
 describe('play state rules', () => {
-  it('counts a title watched past nine tenths, and starts a finished one over [spec: playback/progress-rules]', () => {
+  it('counts a title watched past nine tenths, and starts a finished one over [spec: playback/watched-past-nine-tenths]', () => {
     expect(planProgress(null, { positionTicks: minutes(40), runtimeTicks: RUNTIME, stopped: false })).toEqual({
       positionTicks: minutes(40),
       isPlayed: false,
@@ -36,7 +36,7 @@ describe('play state rules', () => {
     })
   })
 
-  it('marks played and unplayed as Jellyfin does [spec: playback/progress-rules]', () => {
+  it('marks played and unplayed as Jellyfin does [spec: playback/watched-past-nine-tenths]', () => {
     expect(planMarkPlayed(null, true)).toEqual({ positionTicks: 0, isPlayed: true, playCount: 1 })
     expect(planMarkPlayed({ positionTicks: 9, isPlayed: true, playCount: 3 }, true)).toMatchObject({ playCount: 4 })
     expect(planMarkPlayed({ positionTicks: 9, isPlayed: true, playCount: 3 }, false)).toEqual({

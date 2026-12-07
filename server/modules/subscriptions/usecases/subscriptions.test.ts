@@ -152,7 +152,7 @@ describe('following', () => {
     )
   })
 
-  it('follows a series by its show [spec: series/follow-new-seasons]', async () => {
+  it('follows a series by its show [spec: follows/series-new-seasons]', async () => {
     const { deps, seasons } = setup()
     seriesItem.followSeries.mockClear()
     await expect(followSubject(deps, 'alice', SERIES, { mode: 'auto' }, 'en', NOW)).resolves.toMatchObject({
@@ -234,7 +234,7 @@ describe('following', () => {
     await expect(markSubscriptionSeen(deps, 'bob', ARTIST)).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 
-  it('withdraws the requests a follow made that are not downloading when it ends [spec: music/artist-unfollow]', async () => {
+  it('withdraws the requests a follow made that are not downloading when it ends [spec: follows/unfollow-withdraws-requests]', async () => {
     const { deps, subscriptions, withdrawForSubscription } = setup()
     const follow = await followSubject(deps, 'alice', ARTIST, { mode: 'auto' }, 'en', NOW)
     await expect(unfollowSubject(deps, 'alice', ARTIST, NOW + 1)).resolves.toEqual(['pending-request'])

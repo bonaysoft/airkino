@@ -85,7 +85,7 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers())
 
-describe('withLiveDownloads [spec: downloads/live-progress-push]', () => {
+describe('withLiveDownloads [spec: downloads/tasks/progress-pushed]', () => {
   it('sends a running download’s progress at most every five seconds', async () => {
     await report({ status: 'running', downloadedBytes: 100, downloadBps: 50 })
     vi.advanceTimersByTime(2_000)

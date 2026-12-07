@@ -55,7 +55,7 @@ async function renderLibrary() {
 const movie = { id: 550, kind: 'movie' as const } as never
 
 describe('LibraryProvider', () => {
-  it('reflects loaded states [spec: library/list-states]', async () => {
+  it('reflects loaded states [spec: saved/marks]', async () => {
     mockLibraryBackend([libraryItem(550, '2026-05-01T00:00:00.000Z', null)])
 
     const { result } = await renderLibrary()
@@ -65,7 +65,7 @@ describe('LibraryProvider', () => {
     expect(result.current.getMediaStatus(movie)).toBe('saved')
   })
 
-  it('saving an unsaved item updates the cache to saved [spec: library/save-resource]', async () => {
+  it('saving an unsaved item updates the cache to saved [spec: saved/marks]', async () => {
     mockLibraryBackend()
 
     const { result } = await renderLibrary()
@@ -77,7 +77,7 @@ describe('LibraryProvider', () => {
     expect(result.current.getMediaStatus(movie)).toBe('saved')
   })
 
-  it('marking watched reflects the watched status [spec: library/watch-resource]', async () => {
+  it('marking watched reflects the watched status [spec: saved/marks]', async () => {
     mockLibraryBackend()
 
     const { result } = await renderLibrary()
@@ -87,7 +87,7 @@ describe('LibraryProvider', () => {
     expect(result.current.isWatched(movie)).toBe(true)
   })
 
-  it('removing a saved item drops it from the cache [spec: library/remove-resource]', async () => {
+  it('removing a saved item drops it from the cache [spec: saved/marks]', async () => {
     mockLibraryBackend([libraryItem(550, '2026-05-01T00:00:00.000Z', null)])
 
     const { result } = await renderLibrary()

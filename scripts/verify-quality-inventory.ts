@@ -11,7 +11,7 @@ const goTestFiles = files(join(root, 'downloader')).filter((path) => path.endsWi
 const changedProfiles = productionProfiles()
 
 const scenarios = new Set(
-  featureFiles.flatMap((path) => [...readFileSync(path, 'utf8').matchAll(/@([a-z][a-z0-9-]*\/[a-z0-9-]+)/g)].map((match) => match[1] as string)),
+  featureFiles.flatMap((path) => [...readFileSync(path, 'utf8').matchAll(/@([a-z][a-z0-9-]*(?:\/[a-z0-9-]+)+)/g)].map((match) => match[1] as string)),
 )
 const references = new Set(
   [...testFiles, ...goTestFiles].flatMap((path) =>

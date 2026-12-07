@@ -237,7 +237,7 @@ describe('getNodeTask', () => {
     expect(await getNodeTask(single, requestsOf(single), 'dl-run')).toMatchObject({ watch: null })
   })
 
-  it('names and pictures a download with no request by the title it was started for, as Stremio starts them [spec: downloads/started-title]', async () => {
+  it('names and pictures a download with no request by the title it was started for, as Stremio starts them [spec: downloads/tasks/started-from-stremio-shows-title]', async () => {
     const summary = vi.fn()
     const stremio = deps({
       requestsRepo: { listByDownloads: vi.fn(async () => []) },

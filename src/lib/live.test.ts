@@ -43,7 +43,7 @@ describe('patchDownloadProgress', () => {
 })
 
 describe('createLiveEventHandler', () => {
-  it('applies pushed progress without a request and reads changed lists again once [spec: downloads/live-task-monitoring, downloads/live-change-reconciles]', async () => {
+  it('applies pushed progress without a request and reads changed lists again once [spec: downloads/tasks/live-progress, downloads/tasks/live-change-reconciles]', async () => {
     vi.useFakeTimers()
     const client = new QueryClient()
     const list = vi.fn(async () => ({ items: [{ id: 'd1', downloadedBytes: 0, totalBytes: 1_000 }] }))

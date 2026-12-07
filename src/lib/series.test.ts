@@ -135,7 +135,7 @@ describe('series helpers', () => {
     expect(episodeStatus(episode(7), pack, today)).toEqual({ kind: 'downloading', progress: null })
   })
 
-  it('puts Watched and Resume before the library state [spec: series/resume]', () => {
+  it('puts Watched and Resume before the library state [spec: playback/resume]', () => {
     const v = version('f-1')
     const data = seasonAvailability({
       episodes: [
@@ -163,7 +163,7 @@ describe('series helpers', () => {
     expect(episodePlayback(undefined, 1, 2)).toBeUndefined()
   })
 
-  it('starts Play where the member goes on, else at the first episode in the library [spec: series/resume]', () => {
+  it('starts Play where the member goes on, else at the first episode in the library [spec: playback/resume]', () => {
     const v = version('f-1')
     const s1 = seasonAvailability({
       episodes: [{ episodeNumber: 1, state: 'available', versions: [v], download: null }],

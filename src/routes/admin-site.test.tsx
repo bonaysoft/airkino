@@ -127,7 +127,7 @@ describe('Admin › Site', () => {
     await waitFor(() => expect(patches.at(-1)).toEqual({ pauseLimitMinutes: 30 }))
   })
 
-  it('saves the site address, the mail sender, the Trakt app, music tags and the Stremio limit [spec: admin/instance-settings-page]', async () => {
+  it('saves the site address, the mail sender, the Trakt app, music tags and the Stremio limit [spec: instance/site-address-warns-passkeys]', async () => {
     serveEdition(editionSummary())
     const patches = serveSettings(defaults)
     renderApp('/admin/site')
@@ -233,7 +233,7 @@ describe('Admin › Site', () => {
     expect(screen.queryByRole('region', { name: 'Unlock everything' })).not.toBeInTheDocument()
   })
 
-  it('connects the instance to a cloud account with a code approved in the cloud [spec: hosted/connect-account]', async () => {
+  it('connects the instance to a cloud account with a code approved in the cloud [spec: downloads/hosted/connect-account, downloads/hosted/disconnected-shown]', async () => {
     serveSettings(defaults)
     const state = serveEdition(editionSummary())
     let claims = 0

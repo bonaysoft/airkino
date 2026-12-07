@@ -1,0 +1,71 @@
+Feature: Discovering music
+  Music → Discover shows the charts, by genre and by country, and search finds albums, artists and
+  songs. Every album, song and artist has one page, addressed by its MusicBrainz id.
+
+  @music/discover/rails-and-grid @web
+  Scenario: Discover shows charts as rails, and becomes a grid once a genre is chosen
+    Given a member on the Music Discover tab
+    When it opens
+    Then it shows new releases, top albums, top songs and top artists as rails with their covers and photos, each with a link to see all of it
+    And choosing a genre replaces the rails with one grid of that genre, kept in the address
+    And clearing the filters brings the rails back
+
+  @music/discover/charts-load-in-view @web
+  Scenario: Discover loads each chart when it comes into view
+    When a member opens Discover
+    Then charts below the fold are loaded only when scrolled into view
+
+  @music/discover/genre-tiles @web
+  Scenario: Browse by genre shows each genre as a tile in its own colour
+    Given a member on the Music Discover tab
+    When they reach Browse by genre
+    Then each genre is a tile in a colour of its own, with its name and a picture of it
+    And clicking a tile opens the grid of that genre
+
+  @music/discover/charts-by-genre @unit
+  Scenario: A genre's chart lists its albums, songs and artists in chart order with their artwork
+    Given a member on Music Discover
+    When they look at the albums, songs or artists of a genre
+    Then they are listed in chart order, each with its cover or photo
+
+  @music/discover/charts-by-country @unit
+  Scenario: A country's chart lists what is most played there, and says whose chart it is
+    Given a member on Music Discover
+    When they pick a country and look at its albums or songs
+    Then the most played there are listed, each song with how it moved since the day before, or new or back on the chart
+    And Discover names the chart it shows
+    And Discover's opening rails include the songs most played in the country of the browser's language
+
+  @music/discover/chart-entries-link-directly @web
+  Scenario: A chart entry opens its own page at once
+    Given a chart lists songs, albums and artists
+    When a member opens an entry
+    Then its song, album or artist page opens without a lookup first
+
+  @music/discover/search @web
+  Scenario: Music search finds albums, artists and songs, to follow and to get
+    Given MusicBrainz knows an artist and their songs
+    When a member searches Music
+    Then the results list albums, artists and songs, each artist with their photo and each song with the cover of its album
+    And an artist offers Follow, and a song offers Request
+
+  @music/discover/one-address @web
+  Scenario: An album, a song or an artist opens at one address, wherever it was opened from
+    Given an album, a song and an artist MusicBrainz knows
+    When a member opens each from Music, search, a playlist or the player, or by an address in an older form
+    Then each opens at its one address, by its MusicBrainz id
+    And a song page shows the song, its artists and the album it is filed under, and plays it from the library or offers Request
+
+  @music/discover/album-page-at-once @web
+  Scenario: An album and its tracks arrive together
+    Given an album MusicBrainz knows
+    When a member opens its page
+    Then the cover, title, artist, year and tracks show together, from one read
+    And the page lists the artist's other albums
+
+  @music/discover/not-yet-in-musicbrainz @web
+  Scenario: Music MusicBrainz does not know yet still has a page
+    Given a song, an album or an artist on a chart that is not matched to MusicBrainz
+    When a member opens it
+    Then its page shows its title and artist, says MusicBrainz does not know it yet, and links to it where it came from
+    And once it is matched, the same address opens its MusicBrainz page

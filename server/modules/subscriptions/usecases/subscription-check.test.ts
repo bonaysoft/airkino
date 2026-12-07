@@ -185,7 +185,7 @@ beforeEach(() => {
   series.seasons = []
 })
 
-describe('an artist follow [spec: music/artist-follow]', () => {
+describe('an artist follow [spec: follows/artist-new-albums]', () => {
   it('that tells counts the albums out from the day of the follow and tells of them once [spec: notifications/new-works]', async () => {
     const f = setup()
     f.albums.value = [album('old', '2001-05-01')]
@@ -231,7 +231,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
     })
   })
 
-  it('that requests asks for each new album as the member, under approval [spec: music/followed-artist-quiet]', async () => {
+  it('that requests asks for each new album as the member, under approval', async () => {
     const f = setup()
     f.albums.value = [
       album('new', '2026-06-20'),
@@ -381,7 +381,7 @@ describe('an artist follow [spec: music/artist-follow]', () => {
   })
 })
 
-describe('an author follow [spec: books/author-follow]', () => {
+describe('an author follow [spec: follows/author-new-books]', () => {
   it('requests each new book whole, tells of each one it requested, and skips a book the library holds in any format', async () => {
     const f = setup({ autoApprove: true })
     authorWorks.value = [book('OL3W', 2026), book('OL1W', 1968)]
@@ -434,7 +434,7 @@ describe('an author follow [spec: books/author-follow]', () => {
   })
 })
 
-describe('a series follow [spec: series/follow-new-seasons]', () => {
+describe('a series follow [spec: follows/series-new-seasons]', () => {
   it('requests a season that began airing after the follow', async () => {
     const f = setup({ autoApprove: true })
     series.seasons = [season(0, '2021-01-01'), season(1, '2022-02-18'), season(2, '2025-01-17'), season(3, null)]

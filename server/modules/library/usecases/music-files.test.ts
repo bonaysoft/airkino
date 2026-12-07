@@ -136,7 +136,7 @@ describe('music library', () => {
     tracks: [{ discNumber: 1, trackNumber: 1, title: 'x', recordingKey: null, durationMs: 1000 }],
   })
 
-  it('lists albums, artists and tracks, grouping artists MusicBrainz does not credit by name [spec: music/artwork-kept]', async () => {
+  it('lists albums, artists and tracks, grouping artists MusicBrainz does not credit by name', async () => {
     const { deps } = fakeDeps([
       trackRow(okComputer, { id: 'f2', trackNumber: 2, title: 'Paranoid Android', durationMs: 2000 }),
       trackRow(okComputer, { id: 'f1' }),

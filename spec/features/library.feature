@@ -1,67 +1,79 @@
 Feature: Library
-  A user's saved/watched media, keyed by media key.
+  The library is what the drive holds: one catalog every member browses under Library and every
+  Jellyfin client plays. Downloads and storage scans file works into it, and a work leaves it
+  when its files are gone.
 
-  @library/list-states @web
-  Scenario: The library reflects the saved/watched state of the user's items
-    Given a user with saved items
-    When the library loads
-    Then each item reports its saved/watched status
+  @library/lists-drive @api
+  Scenario: Members list every film and series the drive holds
+    Given films and series indexed in an enabled storage
+    When a member lists the library
+    Then each title appears once, newest addition first, with its title, poster, rating and genres
+    And titles held only by a disabled storage are not listed
 
-  @library/save-resource @web
-  Scenario: Saving an unsaved item marks it as saved
-    Given an authenticated user and an item not in their library
-    When they save the item
-    Then the item is listed as saved
+  @library/kind-filter @web
+  Scenario: The Library tab filters the drive's titles by kind
+    Given a library with films, series and anime
+    When a member opens Films & Series
+    Then the Library tab lists every title with a count
+    And choosing Films, Series or Anime lists only that kind, and the choice is kept in the address
 
-  @library/watch-resource @web
-  Scenario: Marking an item watched records it as watched and saved
-    Given an authenticated user
-    When they mark an item watched
-    Then the item reports the watched status
+  @library/anime-apart @unit
+  Scenario: Anime is animation, apart from films and series
+    Given titles whose genres include Animation in any language
+    When the library is filtered by kind
+    Then they are listed under Anime and not under Films or Series
 
-  @library/remove-resource @web
-  Scenario: Removing a saved item drops it from the library
-    Given a user with a saved item
-    When they remove it
-    Then the item is no longer in the library
+  @library/empty-opens-discover @web
+  Scenario: An empty library opens Discover instead
+    Given the drive holds no films or series, no music, or no books
+    When a member opens Films & Series, Music or Books
+    Then they are taken to its Discover tab
 
-  @library/book-music-no-tmdb @api
-  Scenario: Book and music kinds are served without a TMDB source
-    Given no TMDB media source is configured
-    When the library is listed for the book or music kind
-    Then the API returns an empty page instead of an error
+  @library/music-and-books-without-tmdb @api
+  Scenario: Music and books are listed without TMDB set up
+    Given an instance with no TMDB source
+    When a member lists the music or books library
+    Then they get an empty list, not an error
 
   @library/archived-media-indexed @api
-  Scenario: Archived titles enter the media index
-    Given a movie download and a series season-pack download completed and archived by an Airkino downloader
-    When the media index is queried by TMDB ID or IMDb ID (with season and episode for the series)
-    Then it shows the storage and location of the matching file, and its quality
+  Scenario: A finished download enters the library at once
+    Given a film download and a season-pack download that finished and were stored
+    When the library is asked for the film, or for an episode of the season
+    Then it answers with the storage, the file and its quality
 
   @library/anime-absolute-number @unit
-  Scenario: An anime episode numbered from the start of the series enters the index at its season and episode
+  Scenario: An anime episode numbered from the start of the series enters the library at its season and episode
     Given a downloaded anime episode whose file name gives only its number from the start of the series, such as "One Piece - 1100"
-    When the file is added to the media index
-    Then it is placed at the TMDB season and episode that aired on the day ani.zip gives for that number
-    And a file that ani.zip or TMDB cannot place is indexed without an episode number, as before
+    When the file is added to the library
+    Then it is placed at the season and episode that aired on the day that number aired
+    And a file that cannot be placed is filed without an episode number
 
-  @library/saved-list-from-instance @api
-  Scenario: The saved list shows every title from its item's card
-    Given a member with many saved titles
-    When they open their saved films while AirMeta cannot be reached
-    Then every poster and title shows from a single request
-    And the metadata service is not asked
+  @library/scan-finds-files @api
+  Scenario: A storage scan files the media already in a storage
+    Given a storage holds films Airkino did not download
+    When an administrator scans that storage
+    Then the films it identifies are in Films › Library and in Jellyfin clients, and play from there
 
-  @library/new-title-kept @unit
-  Scenario: A newly saved title is ready for every list
-    When a member saves a title the instance has not read before
-    Then its card is read once and kept on its item
-    And later lists show it without asking the metadata service
+  @library/scan-keeps-unidentified @unit
+  Scenario: A scan keeps each video file it could not identify
+    Given a storage folder with videos the catalog knows, a video it does not, and a file that is not a video
+    When an administrator scans the folder
+    Then the scan counts the unidentified video and keeps it with the title its name gives, whether a likely match exists, and what the storage reports about it
+    And a later scan does not offer it again once it was skipped
 
-  @library/scanned-in-web-library @api
-  Scenario: A film found by a storage scan is in the web library
-    Given a storage holds a film that Airkino did not download
-    When an administrator scans that storage and the film is identified
-    Then the film is listed in Films › Library and plays from there
+  @library/match-unidentified @api
+  Scenario: Matching an unidentified file files it in the library
+    Given a scan left two video files it could not identify
+    When the administrator matches one to a film among the system's guesses, and skips the other
+    Then the matched file joins the library and plays as that film in Jellyfin clients
+    And neither file is offered again by the next scan
+
+  @library/match-workspace @web
+  Scenario: Unidentified files are matched one after another against the system's guesses
+    Given unidentified files from a scan
+    When an administrator opens the match workspace
+    Then the files are listed, those with a guess marked, and the selected file's guesses show with poster and reason
+    And matching or skipping a file removes it from the list and selects the next one
 
   @library/file-removed @api
   Scenario: A work whose files are gone leaves the library
@@ -69,12 +81,6 @@ Feature: Library
     When the film's only file is removed
     Then the film is no longer in Films › Library or in Jellyfin clients
     And it stays on the member's Saved list as a work the library does not hold
-
-  @library/saved-list-every-kind @api
-  Scenario: The saved list is one list for every kind
-    Given a member saved a film, an album and a book, and the library holds none of them
-    When they open Saved for films, music and books
-    Then each kind's Saved lists its work with its title and artwork
 
   @library/sweep-reaches-every-work @unit
   Scenario: The sweep of works nothing needs reaches them however many kept works come first

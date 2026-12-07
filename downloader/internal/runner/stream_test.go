@@ -289,7 +289,7 @@ func runStreamer(t *testing.T, s *streamer) {
 }
 
 func TestStreamerUploadsThePieceThePlayerWaitsForFirst(t *testing.T) {
-	// [spec: downloads/stream-seek-first]
+	// [spec: downloads/streaming/seek-first]
 	stream := newFakeStreamEngine(1, 2, 3, 4, 5)
 	s := newStreamer("task-1", stream, nil, discardLogger())
 	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 40}); err != nil {
@@ -313,7 +313,7 @@ func TestStreamerUploadsThePieceThePlayerWaitsForFirst(t *testing.T) {
 }
 
 func TestStreamerTurnsToANewPositionAfterThePieceInFlight(t *testing.T) {
-	// [spec: downloads/stream-seek-first]
+	// [spec: downloads/streaming/seek-first]
 	stream := newFakeStreamEngine(0, 1, 2, 3, 8, 9)
 	gate := newGatedPut()
 	s := newStreamer("task-1", stream, gate.put, discardLogger())
@@ -339,7 +339,7 @@ func TestStreamerTurnsToANewPositionAfterThePieceInFlight(t *testing.T) {
 }
 
 func TestStreamerUploadsSeveralPiecesAtOnce(t *testing.T) {
-	// [spec: downloads/stream-seek-fast]
+	// [spec: downloads/streaming/seek-fast]
 	stream := newFakeStreamEngine(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
 	gate := newGatedPut()
 	s := newStreamer("task-1", stream, gate.put, discardLogger())
@@ -363,7 +363,7 @@ func TestStreamerUploadsSeveralPiecesAtOnce(t *testing.T) {
 }
 
 func TestStreamerKeepsAPositionWhileAPlayerSeeksElsewhere(t *testing.T) {
-	// [spec: downloads/stream-overlapping-readers]
+	// [spec: downloads/streaming/overlapping-readers]
 	stream := newFakeStreamEngine(0, 1, 8, 9)
 	var mu sync.Mutex
 	uploaded := map[int]bool{}
@@ -401,7 +401,7 @@ func TestStreamerKeepsAPositionWhileAPlayerSeeksElsewhere(t *testing.T) {
 }
 
 func TestStreamerKeepsTheNewestPositionFirstWhenAnOlderOneIsAskedForAgain(t *testing.T) {
-	// [spec: downloads/stream-overlapping-readers]
+	// [spec: downloads/streaming/overlapping-readers]
 	stream := newFakeStreamEngine()
 	s := newStreamer("task-1", stream, nil, discardLogger())
 	old := streamWant{fileIdx: 0, offset: 0, length: 8}

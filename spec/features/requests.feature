@@ -1,5 +1,6 @@
 Feature: Requests
-  Regular users ask for media; administrators approve, fulfil or reject.
+  Members ask for films, seasons, albums, songs and books. A request is approved by an
+  administrator or automatically, and then fulfils itself: the rules pick a release and it downloads.
 
   @requests/create @web
   Scenario: A user requests something they want
@@ -73,18 +74,11 @@ Feature: Requests
     Then it waits for a release and is searched again after the rules' interval
     And once a release passes the rules at a later search, its download starts
 
-  @requests/manual-pick @web
-  Scenario: An administrator picks a release for a request automatic fulfilment could not satisfy
+  @requests/manual-pick @api
+  Scenario: An administrator picks a release by hand for a request that could not be fetched
     Given an approved request that is waiting for a release
-    When an administrator opens Request approvals, Could not fetch, and searches by hand
-    Then the releases are listed with the ones the rules accept marked
-    And choosing one starts its download for the request
-
-  @requests/manual-pick-api @api
-  Scenario: A picked release starts the request's download
-    Given an approved request without a download
-    When an administrator fulfils it with a release they picked
-    Then the request is linked to a new download of that release, which the requester owns
+    When an administrator searches by hand and picks one of the releases found
+    Then that release downloads for the request, and the requester owns the download
 
   @requests/my-requests @web
   Scenario: My requests groups requests by where they stand
@@ -130,4 +124,3 @@ Feature: Requests
     When each reads their own approval policy
     Then the member's requests need approval and the administrator's do not
     And once an administrator turns on automatic approval for the member, the member's policy says so
-

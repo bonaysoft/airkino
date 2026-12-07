@@ -45,7 +45,7 @@ function posterTitles(region: HTMLElement): string[] {
 }
 
 describe('Films & Series → Library', () => {
-  it('lists the drive and filters it by kind, keeping the choice in the address [spec: films/library-kind-filter]', async () => {
+  it('lists the drive and filters it by kind, keeping the choice in the address [spec: library/kind-filter]', async () => {
     const dune = media(693134, 'Dune: Part Two', 'movie', ['Science Fiction'])
     const shogun = media(126308, 'Shōgun', 'tv', ['Drama'])
     const frieren = media(209867, 'Frieren', 'tv', ['Animation'])
@@ -88,7 +88,7 @@ describe('Films & Series → Library', () => {
     expect(screen.getByRole('button', { name: 'Genre' })).toHaveTextContent('Genre: Drama')
   })
 
-  it('reads titles the catalog has not ingested from TMDB, and redirects to Discover when the library is empty [spec: films/empty-library-discover]', async () => {
+  it('reads titles the catalog has not ingested from TMDB, and redirects to Discover when the library is empty [spec: library/empty-opens-discover]', async () => {
     server.use(
       http.get('/api/library/titles', () =>
         HttpResponse.json({ items: [libraryTitle(media(550, 'Fight Club'))], genres: [] }),
@@ -248,7 +248,7 @@ describe('Films & Series → Discover', () => {
 })
 
 describe('Films & Series → Saved', () => {
-  it('splits want to watch and watched, and can keep what the library holds [spec: films/saved-want-watched]', async () => {
+  it('splits want to watch and watched, and can keep what the library holds [spec: saved/want-and-watched-tabs]', async () => {
     const state = (id: number, savedAt: string, watchedAt: string | null = null): LibraryStateItem => ({
       mediaKey: `tmdb:movie:${id}`,
       id,

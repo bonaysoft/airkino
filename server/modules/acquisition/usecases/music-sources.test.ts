@@ -156,7 +156,7 @@ describe('music sources', () => {
   })
 })
 
-describe('instance-wide availability [spec: music/source-availability]', () => {
+describe('instance-wide availability [spec: music/get/source-availability]', () => {
   it("checks every member's synced songs once, with the source's account", async () => {
     const check = vi.fn(async (ids: string[]) => ({
       results: new Map(

@@ -122,7 +122,7 @@ describe('opening a stream', () => {
     })
   })
 
-  it("plays someone else's download only for an administrator or the member whose request it fulfils [spec: availability/play-requested-download]", async () => {
+  it("plays someone else's download only for an administrator or the member whose request it fulfils [spec: downloads/streaming/requester-may-play]", async () => {
     await expect(open(fixture({ forUserId: 'user-3' }).deps, { userId: 'user-2' })).rejects.toBeInstanceOf(
       ResourceNotFoundError,
     )

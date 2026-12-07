@@ -367,7 +367,7 @@ describe('requests', () => {
     expect(await screen.findByRole('list', { name: 'Not approved' })).toHaveTextContent('Administrator: Too large')
   })
 
-  it('an administrator picks a release by hand for a request that could not be fetched [spec: requests/manual-pick]', async () => {
+  it('an administrator picks a release by hand for a request that could not be fetched', async () => {
     const api = serveRequests([
       requestFixture({
         id: 'request-waiting',

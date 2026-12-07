@@ -17,7 +17,7 @@ Feature: Imports
 
   @imports/pending-matches @unit
   Scenario: Films still being matched are counted and looked up again soon
-    Given a followed list some of whose films AirMeta is still matching
+    Given a followed list some of whose films are still being matched
     When it syncs
     Then the films already matched are saved, and the result says how many are still being matched
     And the list is checked again within the hour, asking only about those films
@@ -25,13 +25,13 @@ Feature: Imports
   @imports/match-source-away @unit
   Scenario: A sync that cannot reach the matcher fails and keeps what it had
     Given a followed list synced before, with films still to be matched
-    When it syncs while AirMeta cannot be reached
+    When it syncs while the metadata service cannot be reached
     Then the sync fails with the reason, and the list keeps the films and the count it had
 
   @imports/match-answered-in-part @unit
   Scenario: A sync that the matcher answers only in part keeps the films it matched
-    Given a followed list with more films than AirMeta matches in one reply
-    When it syncs and AirMeta leaves some of its replies unanswered
+    Given a followed list with more films than the metadata service matches in one reply
+    When it syncs and the metadata service answers only some of them
     Then the films it matched are saved, and the rest are counted as still being matched
     And the list is checked again within the hour, asking only about those films
 

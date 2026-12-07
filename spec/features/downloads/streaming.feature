@@ -1,0 +1,47 @@
+Feature: Playing while downloading
+  A film or an episode on its way plays in the web player, Jellyfin clients and Stremio while it
+  downloads, reading from the node, and goes on from the storage once it is stored.
+
+  @downloads/streaming/play-while-downloading @e2e
+  Scenario: A film plays while it downloads, and seeks past what has arrived
+    Given a film a download node is downloading, playable for the member
+    When they press Play and drag the position to a part not downloaded yet
+    Then playback starts within seconds, the player shows how far the film has arrived, and after the drag it continues from the new position
+
+  @downloads/streaming/requester-may-play @unit
+  Scenario: The requester plays the download that fulfils their request, others wait for the drive
+    Given an administrator fulfils a member's request with a download that is still running
+    When the requester and another member open the title
+    Then the requester can play it while it downloads
+    And the other member sees it downloading but cannot play it until it is in the drive
+
+  @downloads/streaming/seek-first @unit
+  Scenario: After a drag, the part the player waits for arrives before anything else
+    Given a film played while it downloads, whose node sends its parts over a slow link
+    When the member drags the position to a part not sent yet
+    Then the node sends the part at the new position as soon as it has it, before any later part or any part of the old position
+    And the parts after it follow in the order the player reads them
+
+  @downloads/streaming/overlapping-readers @unit
+  Scenario: A player reading at two positions at once gets the parts of both
+    Given a film played while it downloads
+    When the player reads at a new position while it still reads at another, such as the start and the end of the file, or a drag while the old position is still open
+    Then the parts of both positions arrive, the newest position's first, and neither waits until it times out
+
+  @downloads/streaming/seek-fast @unit
+  Scenario: After a drag, the new position fills within seconds
+    Given a film played while it downloads, whose parts are already on the node
+    When the member drags the position
+    Then the node sends several parts after the new position at once, so the player resumes within a few seconds
+
+  @downloads/streaming/buffer-cleanup @unit
+  Scenario: What was kept for playing a download is cleared once it ends
+    Given a download that is being played while it downloads
+    When it finishes and is stored, or it is cancelled
+    Then the parts kept for playing it are deleted, and playing it again plays the stored file
+
+  @downloads/streaming/stored-handoff @unit
+  Scenario: A film played while it downloads keeps playing once it is stored
+    Given a film played while it downloads, whose node reports its progress while the storage takes the last file
+    When the storage has the file
+    Then the download is completed, and the player goes on from the stored file instead of waiting on the node

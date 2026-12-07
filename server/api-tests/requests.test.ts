@@ -210,7 +210,7 @@ describe('requests API', () => {
     expect((await request(alice, { mediaKey: 'tmdb:movie:9001' })).status).toBe(201)
   })
 
-  it('a work has one open request, which every member sees where it stands [spec: requests/one-per-work]', async () => {
+  it('a work has one open request, which every member sees where it stands', async () => {
     const first = await request(alice, { mediaKey: 'tmdb:movie:9010' })
     expect(first.status).toBe(201)
     const { id } = (await first.json()) as RequestBody
@@ -231,7 +231,7 @@ describe('requests API', () => {
     expect((await api(`/api/requests/${id}`, bob, { method: 'DELETE' })).status).toBe(404)
   })
 
-  it("requesting marks the work wanted on the requester's own list, leaving an existing mark alone [spec: requests/marks-list]", async () => {
+  it("requesting marks the work wanted on the requester's own list, leaving an existing mark alone", async () => {
     const watchedAt = '2025-01-02T00:00:00.000Z'
     await markTitle({
       userId: alice.userId,
@@ -285,7 +285,7 @@ describe('requests API', () => {
     expect(bobs.items).toHaveLength(1)
   })
 
-  it('unfollowing withdraws the requests the follow made that have not started downloading [spec: music/artist-unfollow]', async () => {
+  it('unfollowing withdraws the requests the follow made that have not started downloading', async () => {
     const artist = 'musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711'
     const subscriptionId = crypto.randomUUID()
     const now = Date.now()
@@ -351,7 +351,7 @@ describe('requests API', () => {
     expect((await api(`/api/subscriptions/${artist}`, alice, { method: 'DELETE' })).status).toBe(404)
   })
 
-  it('an artist or an author is followed, not requested [spec: music/artist-unfollow]', async () => {
+  it('an artist or an author is followed, not requested', async () => {
     for (const mediaKey of ['musicbrainz:artist:a74b1b7f-71a5-4011-9441-d0b5e4122711', 'openlibrary:author:OL31353A']) {
       const response = await request(alice, { mediaKey })
       expect(response.status).toBe(422)
@@ -422,7 +422,7 @@ describe('requests API', () => {
     expect((await api(`/api/requests/${toApprove.id}`, alice, { method: 'DELETE' })).status).toBe(204)
   })
 
-  it("a playlist's songs are looked up among a member's requests in batches D1 accepts, withdrawn ones only when asked [spec: music/playlist-auto-download-matched]", async () => {
+  it("a playlist's songs are looked up among a member's requests in batches D1 accepts, withdrawn ones only when asked", async () => {
     const member = await signIn('Playlist Fan', 'user')
     const deps = createDeps(testEnv)
     const repo = deps.requestsRepo
@@ -454,7 +454,7 @@ describe('requests API', () => {
     expect(await repo.listForRequester(member.userId, keys, { includeWithdrawn: true })).toHaveLength(5)
   })
 
-  it('a download started from an approved request completes it [spec: requests/fulfil]', async () => {
+  it('a download started from an approved request completes it', async () => {
     const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9001' })).json()) as RequestBody
     const { downloaderId } = await configureDownloads(admin)
     const agent = await connectAgent(admin, downloaderId)
@@ -506,7 +506,7 @@ describe('requests API', () => {
     agent.close(1000, 'done')
   })
 
-  it('a request still completes when filing its download had to be retried [spec: requests/completes-after-filing-retry]', async () => {
+  it('a request still completes when filing its download had to be retried', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
@@ -626,7 +626,7 @@ describe('requests API', () => {
     expect(notices).toBe(1)
   })
 
-  it('a season request refuses a release for another season [spec: requests/fulfil]', async () => {
+  it('a season request refuses a release for another season', async () => {
     const created = await request(alice, { mediaKey: 'tmdb:tv:1399', seasonNumber: 2 })
     expect(created.status).toBe(201)
     const asked = (await created.json()) as RequestBody
@@ -715,7 +715,7 @@ describe('requests API', () => {
     expect(await (await api(`/api/requests/${asked.id}`, admin)).json()).toMatchObject({ fulfilmentDetail: null })
   })
 
-  it('a release an administrator picks starts the download for the requester, who can cancel it [spec: requests/manual-pick-api, requests/cancel]', async () => {
+  it('a release an administrator picks starts the download for the requester, who can cancel it [spec: requests/manual-pick, requests/cancel]', async () => {
     const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9011' })).json()) as RequestBody
     await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
     const { downloaderId } = await configureDownloads(admin)

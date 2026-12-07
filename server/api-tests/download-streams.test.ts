@@ -282,7 +282,7 @@ describe('streaming a download while it downloads', () => {
     expect(foreign.status).toBe(404)
   })
 
-  it('deletes the buffered pieces once the download is archived and then redirects to the storage [spec: downloads/stream-buffer-cleanup]', async () => {
+  it('deletes the buffered pieces once the download is archived and then redirects to the storage', async () => {
     stubS3()
     const instance = await configureInstance()
     const { downloadId, uploadToken } = await startSintel(instance)
@@ -322,7 +322,7 @@ describe('streaming a download while it downloads', () => {
     expect(late.status).toBe(409)
   })
 
-  it('asks the agent again for a piece while a player waits for it [spec: downloads/stream-overlapping-readers]', async () => {
+  it('asks the agent again for a piece while a player waits for it', async () => {
     const instance = await configureInstance()
     const { downloadId } = await startSintel(instance)
     instance.agent.pause()
@@ -347,7 +347,7 @@ describe('streaming a download while it downloads', () => {
     for (const want of instance.agent.wants) expect(want).toEqual(firstWant)
   })
 
-  it('deletes the buffered pieces of a canceled download at once [spec: downloads/stream-buffer-cleanup]', async () => {
+  it('deletes the buffered pieces of a canceled download at once', async () => {
     const instance = await configureInstance()
     const { downloadId } = await startSintel(instance)
     const { cookie } = instance.admin

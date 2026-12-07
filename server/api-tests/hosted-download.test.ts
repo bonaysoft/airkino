@@ -130,7 +130,7 @@ async function provision(h: Harness, cookie: string) {
 }
 
 describe('hosted download', () => {
-  it('registers with the built-in cloud, links to its pages, and survives it being unreachable [spec: hosted/built-in-cloud]', async () => {
+  it('registers with the built-in cloud, links to its pages, and survives it being unreachable', async () => {
     const { cookie } = await createAdmin()
     const cloud = (env as { CLOUD_ORIGIN?: string }).CLOUD_ORIGIN as string
     const calls: string[] = []
@@ -158,7 +158,7 @@ describe('hosted download', () => {
     expect(await edition.json()).toMatchObject({ manageUrl: null, proPurchaseUrl: null, hostedPurchaseUrl: null })
   })
 
-  it('provisions the hosted downloader on the free allowance and asks the cloud to attach a node with a join code [spec: hosted/provision-from-services]', async () => {
+  it('provisions the hosted downloader on the free allowance and asks the cloud to attach a node with a join code [spec: downloads/hosted/downloader-provided]', async () => {
     const h = withCloud()
     const { cookie } = await createAdmin()
 
@@ -240,7 +240,7 @@ describe('hosted download', () => {
     expect((await listDownloaders(h.env, cookie)).filter((item) => item.kind === 'airkino_cloud')).toHaveLength(1)
   })
 
-  it('disables the hosted downloader, refuses its node and fails its downloads when the instance leaves its account [spec: hosted/service-removed]', async () => {
+  it('disables the hosted downloader, refuses its node and fails its downloads when the instance leaves its account [spec: downloads/hosted/service-removed]', async () => {
     const h = withCloud()
     const { cookie, userId } = await createAdmin()
     await provision(h, cookie)
@@ -324,7 +324,7 @@ describe('hosted download', () => {
     expect(retried.status).toBe(201)
     expect(await retried.json()).toMatchObject({ downloaderId: otherId })
   })
-  it('shows a refused attachment and keeps the sync, then clears it once the node attaches [spec: hosted/refused]', async () => {
+  it('shows a refused attachment and keeps the sync, then clears it once the node attaches [spec: downloads/hosted/refused-shown]', async () => {
     const h = withCloud()
     const { cookie } = await createAdmin()
     await provision(h, cookie)

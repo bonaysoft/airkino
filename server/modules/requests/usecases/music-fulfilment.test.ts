@@ -248,7 +248,7 @@ beforeEach(() => {
   vi.mocked(startSourceSongDownload).mockClear()
 })
 
-describe('song requests [spec: music/song-from-source]', () => {
+describe('song requests [spec: music/get/song-from-source]', () => {
   it('fetches the song from a music source, filed under its MusicBrainz album, and that download completes the request', async () => {
     const f = await fixture({
       search: async () => [neteaseSong('9', 'Paranoid Android (Live)'), neteaseSong('1', 'Paranoid Android')],
@@ -376,7 +376,7 @@ describe('song requests [spec: music/song-from-source]', () => {
   })
 })
 
-describe('when MusicBrainz is busy [spec: music/song-from-source]', () => {
+describe('when MusicBrainz is busy [spec: music/get/song-from-source]', () => {
   it('asks once, and leaves the song for the next run as it stands when MusicBrainz cannot answer', async () => {
     const f = await fixture()
     const busy = new MusicProviderError('busy', 503, 'MUSICBRAINZ_REQUEST_FAILED')
@@ -401,7 +401,7 @@ describe('when MusicBrainz is busy [spec: music/song-from-source]', () => {
   })
 })
 
-describe('albums no indexer has [spec: music/album-from-source]', () => {
+describe('albums no indexer has [spec: music/get/album-from-source]', () => {
   it('fetches each song the library does not hold and that is not on its way', async () => {
     const f = await fixture({
       search: async (query) =>

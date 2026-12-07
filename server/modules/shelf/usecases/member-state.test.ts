@@ -202,7 +202,7 @@ describe('library resource state identity', () => {
     expect(memberState.marks.get('user-1')?.size).toBe(1)
   })
 
-  it('keeps the card of a film saved for the first time on its item, read once [spec: library/new-title-kept]', async () => {
+  it('keeps the card of a film saved for the first time on its item, read once', async () => {
     const { deps, described } = markDeps()
     const details = vi.fn(async () => ({
       kind: 'movie',

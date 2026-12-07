@@ -224,7 +224,7 @@ async function configureSharedAgent() {
 }
 
 describe('storages and airkino_agent upload end-to-end slice', () => {
-  it('creates, reads, merge-patches with If-Match, probes health, and soft-deletes S3 storages [spec: storages/crud-and-health]', async () => {
+  it('creates, reads, merge-patches with If-Match, probes health, and soft-deletes S3 storages [spec: storages/credentials-never-shown, storages/health-probed]', async () => {
     const { cookie } = await createAuthedUser('storage-owner', 'admin')
     const mockS3 = installMockS3()
 
@@ -338,7 +338,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(typeof tombstone?.deleted_at).toBe('number')
   })
 
-  it('keeps a zme_agent downloader registered before the rename connected and receiving tasks after the rename migration [spec: downloads/airkino-agent-session-health]', async () => {
+  it('keeps a zme_agent downloader registered before the rename connected and receiving tasks after the rename migration [spec: downloads/nodes/online-while-connected]', async () => {
     const { userId, cookie } = await createAuthedUser('agent-renamed', 'admin')
     installMockS3()
     const storageRes = await apiFetch('/api/storages', {
@@ -498,7 +498,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(backOffline.status).toBe('offline')
   })
 
-  it('dispatches task.assign over DO, uploads parts directly to S3, renews part-grants, and completes the download [spec: downloads/airkino-agent-multipart-upload]', async () => {
+  it('dispatches task.assign over DO, uploads parts directly to S3, renews part-grants, and completes the download [spec: downloads/tasks/film-stored]', async () => {
     const { userId, cookie } = await createAuthedUser('agent-upload', 'admin')
     const mockS3 = installMockS3()
 
@@ -730,7 +730,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('keeps a season pack running until every episode is archived, each with its file index [spec: downloads/airkino-agent-season-pack-upload]', async () => {
+  it('keeps a season pack running until every episode is archived, each with its file index [spec: downloads/tasks/season-pack-stored-per-episode]', async () => {
     const { userId, cookie } = await createAuthedUser('agent-season-pack', 'admin')
     const mockS3 = installMockS3()
     const storage = (await (
@@ -880,7 +880,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('[spec: storages/zpan-direct-upload] authorizes a ZPan storage with OAuth, probes health, and completes multipart + instant direct uploads without exposing its tokens', async () => {
+  it('[spec: storages/credentials-never-shown, storages/health-probed, storages/zpan-authorized, storages/node-uploads-directly] authorizes a ZPan storage with OAuth, probes health, and completes multipart + instant direct uploads without exposing its tokens', async () => {
     const { userId, cookie } = await createAuthedUser('zpan-direct', 'admin')
     const mockZpanOrigin = 'https://zpan.mock.test'
     const mockPutOrigin = 'https://zpan-put.mock.test'
@@ -1170,7 +1170,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('[spec: storages/google-drive-resumable-upload] configures Google Drive storage, probes health, and completes resumable upload without exposing refresh token', async () => {
+  it('[spec: storages/credentials-never-shown, storages/health-probed, storages/node-uploads-directly] configures Google Drive storage, probes health, and completes resumable upload without exposing refresh token', async () => {
     const { userId, cookie } = await createAuthedUser('gdrive-direct', 'admin')
     const mockGdOrigin = 'https://gdrive.mock.test'
     const mockTokenUrl = 'https://oauth2.mock.test/token'
@@ -1374,7 +1374,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('[spec: storages/onedrive-upload-session] configures OneDrive storage, probes health, and completes Graph upload session without exposing refresh token', async () => {
+  it('[spec: storages/credentials-never-shown, storages/health-probed, storages/node-uploads-directly] configures OneDrive storage, probes health, and completes Graph upload session without exposing refresh token', async () => {
     const { userId, cookie } = await createAuthedUser('onedrive-direct', 'admin')
     const mockGraphOrigin = 'https://graph.mock.test'
     const mockTokenUrl = 'https://login.mock.test/common/oauth2/v2.0/token'
@@ -1569,7 +1569,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('serves storages and downloaders configured by an administrator to every user [spec: admin/shared-storages]', async () => {
+  it('serves storages and downloaders configured by an administrator to every user [spec: downloads/tasks/shared-downloaders]', async () => {
     installMockS3()
     const { admin, storage, downloader, ws } = await configureSharedAgent()
     const user = await createAuthedUser('shared-reader', 'user')
@@ -1621,7 +1621,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('lets a regular user who configured nothing download on the shared downloader [spec: downloads/submit-with-shared-downloader]', async () => {
+  it('lets a regular user who configured nothing download on the shared downloader [spec: downloads/tasks/shared-downloaders]', async () => {
     installMockS3()
     const { downloader, ws } = await configureSharedAgent()
     const user = await createAuthedUser('shared-downloader-user', 'user')
@@ -1658,7 +1658,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('pushes a node’s progress and a download’s state change to a signed-in browser, and refuses an anonymous one [spec: downloads/live-connection, downloads/live-progress-push]', async () => {
+  it('pushes a node’s progress and a download’s state change to a signed-in browser, and refuses an anonymous one [spec: downloads/tasks/live-connection-signed-in-only]', async () => {
     installMockS3()
     const { admin, downloader, ws } = await configureSharedAgent()
     const user = await createAuthedUser('live-user', 'user')
@@ -1732,7 +1732,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     browser.close(1000, 'done')
   })
 
-  it('marks a download canceled with the reason of the task.abort its node sends [spec: nodes/cloud-usage-and-abort]', async () => {
+  it('marks a download canceled with the reason of the task.abort its node sends', async () => {
     installMockS3()
     const { downloader, ws } = await configureSharedAgent()
     const user = await createAuthedUser('aborted-download-user', 'user')
@@ -1768,7 +1768,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.close(1000, 'done')
   })
 
-  it('refuses storage and downloader changes from regular users [spec: admin/storage-write-requires-admin]', async () => {
+  it('refuses storage and downloader changes from regular users [spec: auth/admin-only]', async () => {
     installMockS3()
     const { storage, downloader, ws } = await configureSharedAgent()
     ws.close(1000, 'done')

@@ -8,7 +8,6 @@ Feature: Users and approval policy
     When the administrator lists the members and opens the member
     Then each member shows their role, whether their requests are approved automatically and their requests this month
     And the member's details show what they watched this month, their recent requests and their devices
-    And a member who is not an administrator cannot list or change members
 
   @users/page @web
   Scenario: Admin › Users shows members on the left and the chosen member's details on the right
@@ -21,14 +20,7 @@ Feature: Users and approval policy
   Scenario: Turning off a member's auto-approval sends their requests to approval
     Given a member the administrator just added, whose requests are approved automatically
     When an administrator turns auto-approval off and the member requests a film
-    Then the request waits for an administrator's approval
-
-  @users/policy-page @web
-  Scenario: An administrator changes a member's auto-approval and weekly quotas
-    Given a member on Admin › Users
-    When the administrator turns auto-approval off and sets weekly quotas per kind
-    Then the member's row says their requests need approval and the quotas are saved
-    And a quota that is not a whole number from 0 to 100 is refused before saving
+    Then the request waits for an administrator's approval, and the member's row says their requests need approval
 
   @users/weekly-quota @unit
   Scenario: A request beyond the member's weekly quota is refused with the reason
@@ -50,14 +42,7 @@ Feature: Users and approval policy
     Given an administrator and a member
     When the administrator makes the member an administrator and then a member again
     Then the member can manage members only while they are an administrator
-    And an administrator cannot change their own role or remove themselves
-
-  @users/role-and-remove-page @web
-  Scenario: Role and removal from the member's details
-    Given members on Admin › Users
-    When the administrator makes one an administrator and removes another after confirming
-    Then the new administrator can be removed only after becoming a member again
-    And the removed member leaves the list
+    And an administrator cannot change their own role or remove themselves, nor be removed while an administrator
 
   @users/remove @unit
   Scenario: A removed member cannot sign in, and their data is kept for 30 days

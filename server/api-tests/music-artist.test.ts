@@ -121,7 +121,7 @@ async function useMusicBrainzThroughAirMeta(cookie: string, origin: string) {
 }
 
 describe('artist page profile', () => {
-  it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artist-profile] [spec: music/artist-discography] [spec: music/official-artwork]", async () => {
+  it("shows the artist's Deezer photo, fanart.tv background and English Wikipedia summary read through AirMeta [spec: music/artists/profile] [spec: music/artists/profile]", async () => {
     const origin = 'https://airmeta-artist.airkino.test'
     const cookie = await signIn()
     const fetch = airmeta(['musicbrainz', 'deezer', 'fanart', 'wikidata', 'wikipedia'], (url) => {
@@ -194,7 +194,7 @@ describe('artist page profile', () => {
     expect(paths.some((path) => /release-group|\/v1\/deezer\/|\/v1\/coverartarchive\//.test(path))).toBe(false)
   })
 
-  it('reports a composed albums rate limit as metadata-busy [spec: music/artist-discography]', async () => {
+  it('reports a composed albums rate limit as metadata-busy', async () => {
     const cookie = await signIn()
     const origin = 'https://airmeta-artist-busy.airkino.test'
     airmeta(['musicbrainz'], (url) =>
@@ -207,7 +207,7 @@ describe('artist page profile', () => {
     expect(await response.json()).toMatchObject({ type: 'https://airkino.test/problems/metadata-busy' })
   })
 
-  it('opens the artist page without a photo or biography when the sources do not know the artist or AirMeta does not list them [spec: music/artist-profile-partial]', async () => {
+  it('opens the artist page without a photo or biography when the sources do not know the artist or AirMeta does not list them [spec: music/artists/profile-partial]', async () => {
     const cookie = await signIn()
     const knownNowhere = 'https://airmeta-unknown.airkino.test'
     airmeta(['musicbrainz', 'deezer', 'wikidata', 'wikipedia'], () => undefined)
@@ -231,7 +231,7 @@ describe('artist page profile', () => {
     expect(await bare.json()).toMatchObject({ name: 'Radiohead', photoUrl: null, biography: null })
   })
 
-  it('loads the whole discography with each kind, listen count and cover, the top songs and the members, one read each [spec: music/artist-discography] [spec: music/artist-top-songs]', async () => {
+  it('loads the whole discography with each kind, listen count and cover, the top songs and the members, one read each', async () => {
     const cookie = await signIn()
     const origin = 'https://airmeta-artist-whole.airkino.test'
     const release = (id: string, title: string, kind: Record<string, unknown>) => ({
@@ -378,7 +378,7 @@ describe('artist page profile', () => {
     )
   })
 
-  it('leaves the top songs out without an error when AirMeta cannot rank them [spec: music/artist-top-songs]', async () => {
+  it('leaves the top songs out without an error when AirMeta cannot rank them', async () => {
     const cookie = await signIn()
     const origin = 'https://airmeta-artist-unranked.airkino.test'
     airmeta(['musicbrainz'], (url) => {

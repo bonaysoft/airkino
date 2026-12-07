@@ -447,7 +447,7 @@ describe('download node joins', () => {
     )
   })
 
-  it('joins another node to the hosted downloader beside the ones it has [spec: hosted/several-nodes]', async () => {
+  it('joins another node to the hosted downloader beside the ones it has [spec: downloads/hosted/stays-on-its-node]', async () => {
     const fake = fakeDeps({ kind: 'airkino_cloud' })
     const first = await issueJoinCode(fake.deps, 'dl-1', 'https://airkino.test', 3_600_000, NOW)
     await joinDownloader(fake.deps, input(first.joinCode), request, NOW)
@@ -543,7 +543,7 @@ describe('download node joins', () => {
     expect(fake.record().node).toBeNull()
   })
 
-  it('exchanges a legacy agent token for the proving key once, retiring the token [spec: nodes/legacy-agent-migration]', async () => {
+  it('exchanges a legacy agent token for the proving key once, retiring the token [spec: downloads/nodes/legacy-agent-moves-to-key]', async () => {
     const token = 'airkino_agt_legacy'
     const tokenHash = await hashSecret(token)
     const fake = fakeDeps({

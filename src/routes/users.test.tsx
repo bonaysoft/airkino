@@ -189,7 +189,7 @@ describe('Users', () => {
     vi.restoreAllMocks()
   })
 
-  it('turns auto-approval off and sets weekly quotas [spec: users/policy-page]', async () => {
+  it('turns auto-approval off and sets weekly quotas', async () => {
     const sent = serveMembers([admin, summary({ id: 'm1', name: 'Mama', autoApprove: true })])
     renderApp('/admin/users?member=m1')
 
@@ -217,7 +217,7 @@ describe('Users', () => {
     )
   })
 
-  it('makes a member an administrator, and removes a member after confirming [spec: users/role-and-remove-page]', async () => {
+  it('makes a member an administrator, and removes a member after confirming', async () => {
     const sent = serveMembers([admin, summary({ id: 'm1', name: 'Mama' }), summary({ id: 'm2', name: 'Kobayashi' })])
     renderApp('/admin/users?member=m1')
 

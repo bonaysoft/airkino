@@ -16,7 +16,7 @@ const license = (certificate: string) => ({
   certificate,
 })
 
-it('identifies batch and direct metadata reads only to AirMeta [spec: airmeta-rate-limit/request-identity]', async () => {
+it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/instance-identified-only-to-airmeta]', async () => {
   const credential = await new SignJWT({ sub: instanceId, exp: 2000 })
     .setProtectedHeader({ alg: 'HS256' })
     .sign(new Uint8Array(32))
@@ -96,7 +96,7 @@ it('stops an AirMeta redirect loop', async () => {
   expect(send).toHaveBeenCalledTimes(21)
 })
 
-it('signs requests and same-origin redirects using the stored key without a license [spec: airmeta-rate-limit/signed-request]', async () => {
+it('signs requests and same-origin redirects using the stored key without a license [spec: metadata/instance-identified-only-to-airmeta]', async () => {
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true })
   const privateJwk = (await exportJWK(privateKey)) as JsonWebKey
   const signouts = [

@@ -1,0 +1,68 @@
+Feature: Download nodes
+  A download node runs on hardware the administrator chooses, connects out to the instance, and
+  joins it once with a one-time join code. It downloads releases and uploads them to the storage.
+
+  @downloads/nodes/join-with-code @e2e
+  Scenario: A node joins with the command an administrator copies, and downloads
+    Given an administrator who chose Add node on Admin › Downloads and copied its join command
+    When a node started with that command joins the instance
+    Then the node shows as online, without the administrator leaving the page
+    And a torrent download and a web download on it finish with their files in the storage
+
+  @downloads/nodes/join-code-single-use @api
+  Scenario: A join code works once and expires
+    Given a join code that was already used, was issued more than 24 hours ago, or was replaced by a newer code
+    When a node joins with it
+    Then the join is refused and the node is not joined
+
+  @downloads/nodes/only-joined-node-connects @api
+  Scenario: Only the node that joined connects as it
+    Given a node that joined the instance
+    When another node, a replayed connection, or a connection to a disabled node tries to connect as it
+    Then it is refused, while the joined node connects
+    And joining again with a new code replaces the node and disconnects the old one
+
+  @downloads/nodes/online-while-connected @api
+  Scenario: A node shows online while it is connected
+    Given a node that joined the instance
+    When it connects and greets the instance
+    Then the node shows online, and offline once it is gone
+
+  @downloads/nodes/node-status @web
+  Scenario: Admin › Downloads shows what each node is doing
+    Given hosted download and two nodes of the instance's own, one online and downloading, one offline on an older version
+    When an administrator opens Admin › Downloads
+    Then the online node shows its speed, its running downloads, what it downloaded this week, and each title it is downloading with progress and time left
+    And the offline node says which node new downloads go to while it is away, how many wait for it, and that its version is old, with the command to update it
+
+  @downloads/nodes/rename-and-remove @web
+  Scenario: An administrator renames a node, and removing one asks first
+    Given a node on Admin › Downloads
+    When the administrator renames it, and then removes it
+    Then the new name is saved, and removing asks them to confirm first
+
+  @downloads/nodes/legacy-agent-moves-to-key @unit
+  Scenario: A node set up before join codes moves to a key of its own when updated
+    Given a node that connects with the token it was set up with before join codes existed
+    When the instance is upgraded
+    Then the node still connects and the administrator sees it needs an update
+    When the node is updated
+    Then it trades its token for a key of its own once, the token stops working, and the node no longer needs an update
+
+  @downloads/nodes/many-instances @unit
+  Scenario: One node serves two instances at once
+    Given one node joined to two Airkino instances
+    When each instance gives it a download
+    Then both downloads run at the same time and each finishes on its own instance and storage
+
+  @downloads/nodes/pause-keeps-data @unit
+  Scenario: A paused download keeps its data on the node and resumes where it stopped
+    Given a node downloading a torrent for an instance
+    When the instance pauses the download, and later resumes it
+    Then the transfer stops with the downloaded data kept on the node, and it continues without downloading again what it already has
+
+  @downloads/nodes/no-cloud-without-config @unit
+  Scenario: A node that is not hosted never contacts the cloud
+    Given a node not set up for hosted download
+    When it runs and serves downloads
+    Then it opens no connection to the cloud and reports nothing to it

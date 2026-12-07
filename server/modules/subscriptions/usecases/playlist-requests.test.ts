@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.mocked(createRequest).mockImplementation(async (_deps, _actor, input) => request(input.mediaKey))
 })
 
-describe('playlist automatic requests [spec: music/playlist-auto-download-matched]', () => {
+describe('playlist automatic requests [spec: music/playlists/auto-request-matched]', () => {
   it('requests each matched song as the member, and counts the songs not on MusicBrainz', async () => {
     const f = fixture([song('t1', 'rec-1'), song('t2', null), song('t3', 'rec-3')])
 

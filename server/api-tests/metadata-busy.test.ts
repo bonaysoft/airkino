@@ -37,7 +37,7 @@ async function signInMember(role: 'admin' | 'user' = 'user'): Promise<string> {
   return await sessionCookie(token)
 }
 
-describe('a busy metadata service [spec: title/metadata-busy]', () => {
+describe('a busy metadata service', () => {
   it('leaves a direct Open Library rate limit with that provider', async () => {
     const cookie = await signInMember()
     const fetch = vi.fn(async (input: string | URL) => {
@@ -79,7 +79,7 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
     expect(await env.DB.prepare("SELECT 1 FROM site_settings WHERE key = 'metadata_busy_until'").first()).toBeNull()
   })
 
-  it('never shortens the cooldown in D1 [spec: admin/background-yields-when-busy]', async () => {
+  it('never shortens the cooldown in D1', async () => {
     const deps = { siteSettings: createSiteSettings(createSiteSettingsRepo(createDb(env)), plainSealer) }
     const now = 1_000_000
     await Promise.all([holdMetadataCooldown(deps, 120, now), holdMetadataCooldown(deps, 30, now)])

@@ -69,7 +69,7 @@ describe('subtitle cues', () => {
   })
 })
 
-describe('fitting timings to the library version [spec: admin/subtitles-sync]', () => {
+describe('fitting timings to the library version [spec: subtitles/timings-fitted]', () => {
   const reference = dialogue()
 
   it('finds the shift between a subtitle and one timed for the release', () => {
@@ -175,7 +175,7 @@ describe('choosing a subtitle', () => {
   })
 })
 
-describe('looking again [spec: admin/subtitles-retry]', () => {
+describe('looking again [spec: subtitles/missing-looked-for-again]', () => {
   const day = 24 * 60 * 60 * 1000
   it('looks again after the interval until the last day, or for good', () => {
     const first = Date.UTC(2026, 11, 1)

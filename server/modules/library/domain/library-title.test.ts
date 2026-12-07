@@ -8,7 +8,7 @@ import {
 } from './library-title'
 
 describe('library titles', () => {
-  it('lists animation as anime, apart from films and series [spec: films/library-anime]', () => {
+  it('lists animation as anime, apart from films and series [spec: library/anime-apart]', () => {
     expect(isAnimation(['Animation', 'Family'])).toBe(true)
     expect(isAnimation(['剧情', '动画'])).toBe(true)
     expect(isAnimation(['アニメーション'])).toBe(true)

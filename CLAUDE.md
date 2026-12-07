@@ -114,7 +114,7 @@ Before code reads a new one:
 
 `addon-state.test.ts` fails when a use case reads AirMeta's providers directly,
 and `metadata-cloud.test.ts` when a provider has no row (spec
-`admin/metadata-source-before-use`).
+`metadata/source-listed-before-use`).
 
 ## Gates (all must pass; CI runs them)
 

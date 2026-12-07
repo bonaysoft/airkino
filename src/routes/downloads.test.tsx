@@ -98,7 +98,7 @@ describe('playing a download', () => {
 })
 
 describe('a download that failed', () => {
-  it('shows why it failed and runs it again or removes it [spec: downloads/retry-failed]', async () => {
+  it('shows why it failed and runs it again or removes it [spec: downloads/tasks/retry-failed]', async () => {
     let retried: string | null = null
     let removed: string | null = null
     server.use(

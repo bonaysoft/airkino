@@ -76,7 +76,7 @@ describe('composed books', () => {
     expect(url().pathname).toBe(`/v1/books/charts/douban-${list === 'latest' ? 'new' : list}`)
   })
 
-  it('honours the Douban switch for its chart, detail and cover [spec: admin/metadata-source-before-use]', async () => {
+  it('honours the Douban switch for its chart, detail and cover [spec: metadata/source-listed-before-use, metadata/keyed-source-on-with-key, metadata/title-changing-source-starts-off]', async () => {
     const { deps, fetcher } = fixture(null, true)
     await expect(readDoubanBookChart(deps, { list: 'top250', page: 1, pageSize: 20 })).rejects.toMatchObject({
       status: 404,

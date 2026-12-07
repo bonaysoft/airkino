@@ -508,7 +508,7 @@ describe('built-in Jellyfin server', () => {
     expect(started.status).toBe(204)
   })
 
-  it('fetches a Chinese subtitle for a newly archived film and serves it to Jellyfin clients and the web player [spec: admin/subtitles-auto-fetch]', async () => {
+  it('fetches a Chinese subtitle for a newly archived film and serves it to Jellyfin clients and the web player', async () => {
     const gbk = new Uint8Array([0xc4, 0xe3, 0xba, 0xc3, 0xa3, 0xac, 0xca, 0xc0, 0xbd, 0xe7])
     const srt = new Uint8Array([
       ...new TextEncoder().encode('1\n00:00:01,000 --> 00:00:02,000\n'),
@@ -603,7 +603,7 @@ describe('built-in Jellyfin server', () => {
     expect(counts.external).toBeGreaterThanOrEqual(1)
   })
 
-  it('resumes a title on another client where the first stopped [spec: jellyfin/progress-sync]', async () => {
+  it('resumes a title on another client where the first stopped [spec: playback/shared-progress]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     const agent = await connectDownloader(instance.admin.cookie)
@@ -644,7 +644,7 @@ describe('built-in Jellyfin server', () => {
     ])
   })
 
-  it('identifies the films a storage already holds when an administrator scans it [spec: jellyfin/scan-existing-files, library/scanned-in-web-library]', async () => {
+  it('identifies the films a storage already holds when an administrator scans it [spec: library/scan-finds-files]', async () => {
     stubUpstreams({
       'Uploads/Movies/Inception (2010)/Inception (2010).mkv': 4_000,
       'Uploads/Movies/Inception (2010)/movie.nfo': 10,
@@ -704,7 +704,7 @@ describe('built-in Jellyfin server', () => {
     )
   })
 
-  it('keeps the files a scan could not identify until they are matched or skipped [spec: storages/match-unidentified-files]', async () => {
+  it('keeps the files a scan could not identify until they are matched or skipped [spec: library/match-unidentified]', async () => {
     stubUpstreams({
       'Uploads/Movies/Mystery Home Video.mkv': 7_000,
       'Uploads/Movies/Mystery Other.mkv': 3_000,
@@ -1103,7 +1103,7 @@ describe('web playback and Jellyfin clients', () => {
     expect(userId).toBeTruthy()
   })
 
-  it('keeps watched as one mark for the library and Jellyfin clients [spec: playback/watched-sync]', async () => {
+  it('keeps watched as one mark for the library and Jellyfin clients', async () => {
     const { cookie, client, userId, movie, userData } = await filmInLibrary('6'.repeat(40))
     const watchedAt = async () => {
       const res = await apiFetch('/api/library/states', { cookie })
@@ -1230,7 +1230,7 @@ describe('web playback and Jellyfin clients', () => {
     expect((await apiFetch('/api/library/recent-titles?limit=41', { cookie })).status).toBe(422)
   })
 
-  it('reads what a member watched across a series and where they go on [spec: series/watch-progress]', async () => {
+  it('reads what a member watched across a series and where they go on [spec: playback/shared-progress]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     const agent = await connectDownloader(instance.admin.cookie)
@@ -1322,7 +1322,7 @@ describe('web playback and Jellyfin clients', () => {
     ])
   })
 
-  it('shows an episode played in a Jellyfin client as watched, and back [spec: jellyfin/watched-is-played]', async () => {
+  it('shows an episode played in a Jellyfin client as watched, and back', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     const { cookie } = instance.admin
@@ -1425,7 +1425,7 @@ describe('web playback and Jellyfin clients', () => {
     expect(listed).not.toContain(song.title)
   })
 
-  it("lists a saved film, album and book on each kind's Saved [spec: library/saved-list-every-kind]", async () => {
+  it("lists a saved film, album and book on each kind's Saved [spec: saved/one-list-every-kind]", async () => {
     const releaseGroup = crypto.randomUUID()
     stubUpstreams({}, (url) => {
       if (url.pathname === `/v1/albums/${releaseGroup}`) return Response.json(composedAlbum(releaseGroup))
@@ -1560,7 +1560,7 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     )
   })
 
-  it('shares playlists between the web and a Jellyfin client both ways [spec: playlists/jellyfin-shared]', async () => {
+  it('shares playlists between the web and a Jellyfin client both ways', async () => {
     const { cookie, client, userId } = await libraryWithFilms()
 
     const created = await apiFetch('/api/playlists', {

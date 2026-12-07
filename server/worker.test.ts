@@ -77,7 +77,7 @@ describe('worker fetch routing', () => {
   })
 })
 
-describe('queued work while AirMeta is busy [spec: admin/background-yields-when-busy]', () => {
+describe('queued work while AirMeta is busy [spec: metadata/busy-pauses-background-work]', () => {
   function queued() {
     const send = vi.fn(async () => undefined)
     const { env } = createEnv()

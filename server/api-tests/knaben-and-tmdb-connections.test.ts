@@ -33,7 +33,7 @@ async function setupAdmin(): Promise<string> {
 }
 
 describe('Knaben indexer and TMDB dual-connection configuration', () => {
-  it('starts with no indexers and uses Knaben once an administrator adds it [spec: admin/knaben-opt-in]', async () => {
+  it('starts with no indexers and uses Knaben once an administrator adds it [spec: indexing/none-by-default]', async () => {
     const cookie = await setupAdmin()
     const directEndpoint = 'https://knaben.mirror.test/v1'
 
@@ -223,7 +223,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     }
   })
 
-  it('reports TMDB connections in /api/config and sends direct requests to TMDB [spec: admin/tmdb-connections]', async () => {
+  it('reports TMDB connections in /api/config and sends direct requests to TMDB [spec: metadata/direct-reads-with-own-key]', async () => {
     const cookie = await setupAdmin()
     vi.stubGlobal(
       'fetch',
@@ -353,7 +353,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(await stored()).toEqual({ connection: 'direct', language: 'fr-FR' })
   })
 
-  it('reads TMDB through the cloud mirror when the proxy connection is chosen, and only offers it for listed providers [spec: admin/metadata-source-connections]', async () => {
+  it('reads TMDB through the cloud mirror when the proxy connection is chosen, and only offers it for listed providers [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-tmdb.airkino.test' }
     const upstream: string[] = []
@@ -413,7 +413,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(tmdbReads.some((url) => url.includes('language=en-US'))).toBe(true)
   })
 
-  it('uses composed music search with either MusicBrainz connection [spec: admin/metadata-source-connections]', async () => {
+  it('uses composed music search with either MusicBrainz connection [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-music.airkino.test' }
     const releaseGroup = 'f5093c06-23e3-404f-aeaa-40f72885ee3a'
@@ -495,7 +495,7 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     ])
   })
 
-  it('reads Open Library through AirMeta by default once AirMeta lists it [spec: admin/metadata-source-connections]', async () => {
+  it('reads Open Library through AirMeta by default once AirMeta lists it [spec: metadata/proxy-reads-without-key, metadata/direct-reads-with-own-key]', async () => {
     const cookie = await setupAdmin()
     const cloudEnv = { AIRMETA_ORIGIN: 'https://metadata-books.airkino.test' }
     const upstream: URL[] = []

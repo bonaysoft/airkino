@@ -233,7 +233,7 @@ describe('license sync', () => {
     expect(t.cloud.register).toHaveBeenCalledOnce()
   })
 
-  it('issues another join code while the cloud has joined fewer nodes than it wants [spec: hosted/several-nodes]', async () => {
+  it('issues another join code while the cloud has joined fewer nodes than it wants [spec: downloads/hosted/stays-on-its-node]', async () => {
     const node = {
       id: 'node-1',
       publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: 'n' },
