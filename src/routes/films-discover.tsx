@@ -20,7 +20,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useDiscoverMedia, useMediaGenres, usePopularMedia, useTrendingMedia } from '@/hooks/use-media-queries'
 import { getTmdbLanguage } from '@/i18n'
 
-/** TMDB's Animation genre, which the anime kind browses. */
 export const ANIMATION_GENRE_ID = 16
 
 const DISCOVER_KINDS = ['all', 'movie', 'tv', 'anime'] as const
@@ -28,16 +27,11 @@ type DiscoverKind = (typeof DISCOVER_KINDS)[number]
 const DISCOVER_SORTS = ['popular', 'rating', 'newest'] as const
 type DiscoverSort = (typeof DISCOVER_SORTS)[number]
 
-/** The filters that turn the charts into a grid. */
 const GRID_FILTERS = ['genre', 'year', 'country', 'sort'] as const
 
 const COUNTRIES = ['CN', 'US', 'JP', 'KR', 'GB', 'FR', 'DE', 'HK', 'TW', 'IN', 'TH'] as const
 const FIRST_YEAR = 1950
 
-/**
- * Films & Series → Discover (discover.html): TMDB charts as rails; choosing any filter turns
- * them into one filtered grid. Every filter lives in the URL.
- */
 export function FilmsDiscoverPage() {
   const { i18n, t } = useTranslation()
   const language = getTmdbLanguage(i18n.language)
@@ -57,7 +51,6 @@ export function FilmsDiscoverPage() {
         const next = new URLSearchParams(current)
         if (value && !(key === 'kind' && value === 'all')) next.set(key, value)
         else next.delete(key)
-        // Genres differ between kinds.
         if (key === 'kind') next.delete('genre')
         return next
       },
@@ -158,7 +151,6 @@ function DiscoverRails({ kind, language }: { kind: DiscoverKind; language: strin
 interface Chart {
   key: string
   title: string
-  /** Where "All" goes: the same chart as a grid. */
   more: string
   source:
     | { kind: 'trending' }
@@ -325,7 +317,6 @@ function DiscoverGrid({
   const { t } = useTranslation()
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
   const genreId = kind === 'anime' ? ANIMATION_GENRE_ID : genre
-  // A kind takes part unless the chosen genre does not exist for it.
   const includes = (media: MediaKind) =>
     (kind === 'all' || kind === 'anime' || kind === media) &&
     (kind === 'anime' || !genre || (media === 'movie' ? movieGenreIds : tvGenreIds).includes(genre))
@@ -377,7 +368,6 @@ function DiscoverGrid({
   )
 }
 
-/** Films and series side by side: one from each list in turn, each item once. */
 export function interleave(lists: MediaSearchItem[][]): MediaSearchItem[] {
   const seen = new Set<string>()
   const result: MediaSearchItem[] = []
@@ -401,7 +391,6 @@ function sortBy(sort: DiscoverSort, media: MediaKind): MediaDiscoverSort {
   return 'popularity.desc'
 }
 
-/** The genres to offer: one kind's, or for all kinds both lists merged by id. */
 function genresFor(
   kind: DiscoverKind,
   movie: Array<{ id: number; name: string }>,

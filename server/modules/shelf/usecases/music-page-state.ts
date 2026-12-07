@@ -1,7 +1,3 @@
-// What the library knows about the work a music page shows: the album it holds, the songs and
-// albums of an artist it holds, and what the member saved and liked. The page merges it with the
-// member's requests and follows.
-
 import {
   getLibraryAlbum,
   listArtistLibrary,
@@ -34,7 +30,6 @@ export async function readMusicLibraryState(
   const [held, recordings, library, savedAlbums, favorites] = await Promise.all([
     album ? getLibraryAlbum(deps, mediaKey, links) : null,
     song ? listLibraryTracks(deps, links, mediaKey) : [],
-    // An artist page lists the artist's held tracks too, so each album shows what of it is held.
     artist
       ? listArtistLibrary(deps, links, mediaKey)
       : artistKey
@@ -52,13 +47,11 @@ export async function readMusicLibraryState(
   }
 }
 
-/** The albums the member saved, by media key. */
 async function savedAlbumKeys(deps: ShelfDeps, userId: string): Promise<string[]> {
   const { rows } = await deps.memberStateRepo.listMarked(userId, { types: ['MusicAlbum'], status: 'all' }, null)
   return rows.filter((row) => row.favoritedAt !== null).map((row) => row.mediaKey)
 }
 
-/** The songs the member liked, by media key; reading them makes no list. */
 async function likedSongs(deps: ShelfDeps, userId: string): Promise<string[]> {
   const entries = await deps.songListsRepo.entries(await likedSongsListId(userId))
   return entries.map((entry) => entry.song.mediaKey)

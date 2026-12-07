@@ -1,6 +1,5 @@
 import { ZpanGrantError, type ZpanOAuth, type ZpanOAuthClient, ZpanOAuthError, type ZpanTokens } from '../ports'
 
-/** What Airkino asks a ZPan user to approve: reading and writing files and checking quota in one workspace, kept while offline. */
 export const ZPAN_OAUTH_SCOPE = 'offline_access objects:read objects:create quota:read'
 
 interface ZpanAuthorizationServer {
@@ -15,7 +14,6 @@ export function createZpanOAuth(
 ): ZpanOAuth {
   const discovered = new Map<string, Promise<ZpanAuthorizationServer>>()
 
-  // ZPan's authorization server lives at {origin}/api/auth (RFC 8414 path-inserted metadata).
   function server(endpoint: string): Promise<ZpanAuthorizationServer> {
     const origin = new URL(endpoint).origin
     let metadata = discovered.get(origin)
@@ -151,7 +149,6 @@ export function createZpanOAuth(
   }
 }
 
-// RFC 6749 §2.3.1: the client ID and secret are form-encoded before they are joined.
 function basicAuthorization(client: ZpanOAuthClient): string {
   const encode = (value: string) => encodeURIComponent(value).replace(/%20/gu, '+')
   return `Basic ${btoa(`${encode(client.clientId)}:${encode(client.clientSecret)}`)}`

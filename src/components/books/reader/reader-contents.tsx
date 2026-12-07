@@ -1,4 +1,3 @@
-/** A row of the contents: its title, where it goes, and the rows nested under it. */
 export interface ContentsItem {
   label: string
   href: string
@@ -13,12 +12,10 @@ interface ReaderContentsProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   toc: ContentsItem[]
-  /** The href of the chapter the member is in. */
   current: string | null
   onPick: (href: string) => void
 }
 
-/** The book's table of contents, beside the page; picking a chapter goes there. */
 export function ReaderContents({ open, onOpenChange, toc, current, onPick }: ReaderContentsProps) {
   const { t } = useTranslation()
   return (
@@ -55,7 +52,6 @@ function ContentsList({
       {items.map((item, index) => {
         const here = item.href === current
         return (
-          // A contents list can name the same href twice, so the position keys the row.
           // biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders
           <li key={`${index}-${item.href}`}>
             <button

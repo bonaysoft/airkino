@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ScrollRow } from '@/components/scroll-row'
 
-/** jsdom has no layout, so the row's size and scroll position are given. */
 function layout(element: HTMLElement, { scrollLeft, clientWidth, scrollWidth }: Record<string, number>) {
   Object.defineProperty(element, 'clientWidth', { configurable: true, value: clientWidth })
   Object.defineProperty(element, 'scrollWidth', { configurable: true, value: scrollWidth })

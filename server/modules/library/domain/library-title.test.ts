@@ -50,14 +50,11 @@ describe('latest episode addition', () => {
       file(1, 1, 10 * day),
       file(1, 2, 10 * day),
       file(2, 1, 20 * day),
-      // The latest batch: three episodes of season 2, one in two versions.
       file(2, 2, now - 6 * day),
       file(2, 3, now - 2 * day),
       file(2, 3, now - 2 * day),
       file(2, 4, now),
-      // A season 1 extra in the same week is not part of season 2's count.
       file(1, 3, now - day),
-      // Files that do not name an episode are not counted.
       file(null, null, now - day),
     ]
     expect(latestEpisodeAddition(files)).toEqual({ seasonNumber: 2, episodeCount: 3 })

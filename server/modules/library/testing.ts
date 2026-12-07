@@ -1,5 +1,3 @@
-// An in-memory catalog for unit tests of the code that files into it or reads it: items found by
-// their keys, held when they have a file or each of their children does (the rule of `holds`).
 import {
   bookKey,
   type CatalogItemType,
@@ -22,9 +20,7 @@ interface MemoryItem {
 
 export interface MemoryLibraryCatalog extends LibraryCatalog {
   items: Map<string, MemoryItem>
-  /** Gives the item a file, creating it (with a plain card) when the catalog does not know it. */
   hold(key: CatalogKey): Promise<string>
-  /** Records an item without a file, under a plain series for a season; returns its id. */
   put(key: CatalogKey, card?: CatalogCard): Promise<string>
 }
 
@@ -98,7 +94,6 @@ export function createMemoryLibraryCatalog(): MemoryLibraryCatalog {
       ids: [{ provider: key.provider, externalId: key.externalId }, ...(node.externalIds ?? [])],
     })
   }
-  /** Puts the placement's items in the catalog; returns their ids, from the top down. */
   const describe: LibraryCatalog['describe'] = async (placement) => {
     const ids: string[] = []
     let parent: MemoryItem | null = null
@@ -112,7 +107,6 @@ export function createMemoryLibraryCatalog(): MemoryLibraryCatalog {
     for (const sibling of placement.siblings ?? []) ensure(sibling, parent)
     return ids
   }
-  /** The id of the placement's last item. */
   const place = async (placement: Parameters<LibraryCatalog['describe']>[0]) =>
     (await describe(placement)).at(-1) as string
   const isHeld = (item: MemoryItem): boolean => {

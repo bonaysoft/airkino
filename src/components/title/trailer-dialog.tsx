@@ -4,7 +4,6 @@ import { buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
-/** The title's trailer: an official YouTube trailer first, then any trailer, then any video. */
 export function getPrimaryTrailer(media: MediaDetails) {
   return (
     media.videos.find(
@@ -15,7 +14,6 @@ export function getPrimaryTrailer(media: MediaDetails) {
   )
 }
 
-/** A trailer played in a dialog, embedded when its site allows it. */
 export function VideoPlayerDialog({ video, onClose }: { video: MediaVideo | null; onClose: () => void }) {
   const embedUrl = video ? getVideoEmbedUrl(video) : null
 

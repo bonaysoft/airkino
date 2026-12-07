@@ -1,11 +1,3 @@
-// The subtitle sites Airkino searches (Admin › Metadata › Subtitles), as their APIs stood on
-// 2026-12-02:
-// - assrt.net (伪射手): free for personal use with a token from a registered account; 20 calls a
-//   minute per token and IP. https://assrt.net/api/doc
-// - OpenSubtitles: an API key from a developer account to search; downloads need a user login
-//   and count against that account (20 a day on a free account). https://opensubtitles.stoplight.io
-// zimuku (字幕库) has no API and puts its search behind a captcha, so it is not one of them.
-
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials } from '@server/modules/metadata'
 import type { SubtitleLanguage } from '@shared/types/library'
@@ -15,7 +7,6 @@ import { type SubtitleCandidate, type SubtitleProvider, type SubtitleQuery, Subt
 
 const ASSRT_BASE = 'https://api.assrt.net/v1'
 const OPENSUBTITLES_BASE = 'https://api.opensubtitles.com/api/v1'
-// OpenSubtitles refuses requests without an application name and version.
 const USER_AGENT = 'Airkino v1.0'
 const TIMEOUT_MS = 15_000
 
@@ -33,7 +24,6 @@ async function readBytes(source: string, url: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer())
 }
 
-/** "S01E02" for an episode, the way release and file names write it. */
 export function episodeTagOf(season: number | null, episode: number | null): string | null {
   if (season === null || episode === null) return null
   return `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`
@@ -50,13 +40,10 @@ function mentionsEpisode(name: string, tag: string): boolean {
   return pattern.test(name)
 }
 
-/** A subtitle for a whole season: it names a season but no episode. */
 function isSeasonPack(name: string): boolean {
   if (/s\d+\s*\.?e\d+|第\s*\d+\s*集/i.test(name)) return false
   return /全|complete|合集|(?:^|[^a-z0-9])s\d{1,2}(?![\de])|第\s*\d+\s*季/i.test(name)
 }
-
-// ─── assrt.net ──────────────────────────────────────────────────────────────
 
 interface AssrtSub {
   id?: number
@@ -93,7 +80,6 @@ async function assrt(token: string, endpoint: string, params: Record<string, str
   return Array.isArray(body.sub?.subs) ? body.sub.subs : []
 }
 
-/** The languages assrt.net lists for a subtitle, as the one Airkino files it under. */
 function assrtLanguage(sub: AssrtSub): { language: SubtitleLanguage; bilingual: boolean } | null {
   const list = sub.lang?.langlist ?? {}
   const desc = sub.lang?.desc ?? ''
@@ -107,7 +93,6 @@ function assrtLanguage(sub: AssrtSub): { language: SubtitleLanguage; bilingual: 
   return null
 }
 
-/** The query assrt.net searches: the release name first, then the title with its year or episode. */
 function assrtQueries(query: SubtitleQuery): Array<Record<string, string>> {
   const queries: Array<Record<string, string>> = []
   const stem = query.fileName.replace(/\.[^.]+$/, '')
@@ -127,7 +112,6 @@ const LANGUAGE_FILE_HINTS: Record<SubtitleLanguage, RegExp> = {
   en: /eng|(?:^|[^a-z])en(?:[^a-z]|$)|english/i,
 }
 
-/** The file to take from an assrt.net subtitle pack: the episode asked for, in the language and format wanted. */
 export function pickAssrtFile(
   files: ReadonlyArray<{ url?: string; f?: string }>,
   candidate: Pick<SubtitleCandidate, 'language' | 'bilingual' | 'episodeTag'>,
@@ -152,7 +136,6 @@ const assrtProvider: SubtitleProvider = {
         const language = sub.id ? assrtLanguage(sub) : null
         if (!language || !sub.id) return []
         const names = `${sub.videoname ?? ''} ${sub.native_name ?? ''}`
-        // A series' subtitle must be for this episode, or a season pack that has it.
         if (tag && !mentionsEpisode(names, tag) && !isSeasonPack(names)) return []
         return [
           {
@@ -183,8 +166,6 @@ const assrtProvider: SubtitleProvider = {
     return { fileName: file.name, bytes: await readBytes('assrt.net', file.url) }
   },
 }
-
-// ─── OpenSubtitles ──────────────────────────────────────────────────────────
 
 interface OpenSubtitlesSearch {
   data?: Array<{
@@ -230,7 +211,6 @@ async function openSubtitlesError(response: Response): Promise<never> {
   throw new ResourceUpstreamError(`OpenSubtitles answered ${message}.`)
 }
 
-/** OpenSubtitles' search parameters, sorted and in lower case as its API asks (it redirects otherwise). */
 export function openSubtitlesSearchUrl(query: SubtitleQuery): string {
   const params: Record<string, string> = { languages: 'en,zh-cn,zh-tw' }
   if (query.kind === 'episode') {
@@ -248,7 +228,6 @@ export function openSubtitlesSearchUrl(query: SubtitleQuery): string {
 }
 
 function createOpenSubtitlesProvider(): SubtitleProvider {
-  // One sign-in per account for as long as this provider lives (a request or a cron run).
   const sessions = new Map<string, Promise<{ token: string; base: string }>>()
   const signIn = (credentials: SubtitleSourceCredentials) => {
     const key = `${credentials.apiKey}:${credentials.username}`
@@ -318,7 +297,6 @@ function createOpenSubtitlesProvider(): SubtitleProvider {
   }
 }
 
-/** One provider per subtitle site. */
 export function createSubtitleProviders(): Record<SubtitleSourceId, SubtitleProvider> {
   return { assrt: assrtProvider, opensubtitles: createOpenSubtitlesProvider() }
 }

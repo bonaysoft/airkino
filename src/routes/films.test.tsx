@@ -110,7 +110,6 @@ describe('Films & Series → Library', () => {
     await waitFor(() => expect(empty.router.state.location.pathname).toBe('/films/discover'))
     empty.unmount()
 
-    // An empty filtered result stays on Library instead of jumping to Discover.
     const filtered = renderApp('/films?kind=movie', { role: 'user' })
     expect(await screen.findByText(/Nothing in the library matches/)).toBeInTheDocument()
     expect(filtered.router.state.location.pathname).toBe('/films')
@@ -185,7 +184,6 @@ describe('Films & Series → Discover', () => {
     await waitFor(() => expect(posterTitles(grid)).toEqual(['Film drama', 'Series drama']))
     expect(screen.queryByRole('region', { name: 'Trending this week' })).toBeNull()
 
-    // A genre only films have leaves series out.
     fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Action' }))
     await waitFor(() => expect(router.state.location.search).toBe('?genre=28'))

@@ -28,10 +28,6 @@ const patchSchema = z
   })
   .strict()
 
-/**
- * Admin › Instance: the site origin, mail sender, Trakt app, music tagging, Stremio limit and
- * pause limit. The downloader order beside them is acquisition's (`/downloader-order`).
- */
 export function registerInstanceSettingsRoutes(routes: Hono<PlatformEnv>) {
   routes.get('/instance-settings', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')

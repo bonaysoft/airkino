@@ -37,7 +37,6 @@ import { ReaderReadAloud } from './reader-read-aloud'
 import { ReaderSearch, type SearchEvent } from './reader-search'
 import { ReaderSettings } from './reader-settings'
 
-/** Where the reader stands, as it reports it. */
 export interface ReaderPlace {
   location: string
   fraction: number
@@ -48,11 +47,9 @@ export interface ReaderProps {
   file: LibraryBookFile
   start: BookProgress | null
   onPlace: (place: ReaderPlace) => void
-  /** The top bar's slot for the reader's own controls. */
   toolbar: HTMLElement | null
 }
 
-/** foliate-js's search of the whole book (it also outlines each match in the text), chapter by chapter. */
 async function* searchBook(view: FoliateView, query: string): AsyncGenerator<SearchEvent> {
   const color = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()
   const matches = view.search({ query, drawOptions: { color, width: 2, radius: 3, padding: 2 } })
@@ -68,13 +65,11 @@ async function* searchBook(view: FoliateView, query: string): AsyncGenerator<Sea
   }
 }
 
-/** The file's name with the extension its format has, which foliate-js reads a CBZ or an FB2 by. */
 function fileNameOf(file: LibraryBookFile): string {
   const extension = `.${file.fileFormat}`
   return file.fileName.toLowerCase().endsWith(extension) ? file.fileName : `${file.fileName}${extension}`
 }
 
-/** Lays the book out the way the member likes to read; a comic keeps its pages as drawn. */
 function applyPrefs(view: FoliateView, prefs: ReaderPrefs) {
   if (view.isFixedLayout) return
   view.renderer.setAttribute('flow', prefs.flow)
@@ -83,22 +78,14 @@ function applyPrefs(view: FoliateView, prefs: ReaderPrefs) {
   view.renderer.setStyles?.(bookStyles(prefs))
 }
 
-/** What the highlight menu is for: text just selected, or a highlight the member tapped. */
 type MenuTarget =
   | { kind: 'selection'; cfi: string; quote: string; at: MenuAnchor }
   | { kind: 'highlight'; annotation: BookAnnotation; at: MenuAnchor }
 
-/** The note being written: on a new passage, or on a highlight already saved. */
 type NoteTarget = { kind: 'selection'; cfi: string; quote: string } | { kind: 'highlight'; annotation: BookAnnotation }
 
-/** The ebook formats foliate-js reads; PDF has its own reader and the rest can only be downloaded. */
 export const FOLIATE_FORMATS = new Set(['epub', 'mobi', 'azw3', 'azw', 'fb2', 'fbz', 'cbz'])
 
-/**
- * An EPUB, MOBI, AZW3, FB2 or CBZ in the browser on foliate-js: pages or one long scroll, the
- * contents and a search of the whole book beside it, footnotes over the page, and a bar to jump
- * anywhere in the book.
- */
 export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
   const { t } = useTranslation()
   const frame = useRef<HTMLDivElement | null>(null)
@@ -119,7 +106,6 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
   const annotationsNow = useRef<BookAnnotation[]>(highlights.annotations)
   annotationsNow.current = highlights.annotations
   const chapterNow = useRef<string | null>(null)
-  // The highlights drawn in the open book, by CFI, with the colour each was drawn in.
   const drawn = useRef(new Map<string, BookAnnotationColor>())
   const [speech] = useState(() => speechOf())
   const [voice, setVoice] = useState<ReadAloud | null>(null)
@@ -156,7 +142,6 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
       setCompareCfi(() => compare)
       const data = await response.blob()
       if (cancelled) return
-      // foliate-js tells the formats apart by the file's first bytes and its name.
       const book = await makeBook(new File([data], fileName))
       if (cancelled) return
       keepBookScriptsOut(book)
@@ -178,9 +163,7 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
       })
       created.addEventListener('load', (event) => {
         const { doc, index } = (event as CustomEvent<{ doc: Document; index: number }>).detail
-        // Arrow keys pressed while the book's own page has focus turn its pages too.
         doc.addEventListener('keydown', onKey)
-        // Text the member selects offers the highlight menu beside it.
         const offer = () => {
           const selection = doc.getSelection()
           if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
@@ -195,7 +178,6 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
           if (keyEvent.shiftKey) offer()
         })
       })
-      // Highlights are drawn in their colour whenever their section comes on screen.
       created.addEventListener('draw-annotation', (event) => {
         const { draw, annotation } = (event as CustomEvent<FoliateDrawDetail>).detail
         const color = annotation.color as BookAnnotationColor
@@ -214,7 +196,6 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
         const annotation = annotationsNow.current.find((item) => item.location === value)
         if (annotation) setMenu({ kind: 'highlight', annotation, at: anchorOf(range) })
       })
-      // A footnote opens over the page in a small view of its own, instead of jumping away.
       const footnotes = new FootnoteHandler()
       footnotes.addEventListener('before-render', (event) => {
         const { view: noteView } = (event as CustomEvent<FoliateFootnoteRender>).detail
@@ -235,7 +216,6 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
       setToc(book.toc ?? [])
       setFixedLayout(created.isFixedLayout)
       setSections(created.getSectionFractions())
-      // A saved place that no longer resolves (another edition of the file, say) opens the book at its start.
       const cfi = startCfi.current
       const saved = cfi && (created.resolveNavigation(cfi)?.index ?? -1) >= 0 ? cfi : null
       await created.init({ lastLocation: saved }).catch(() => created.init({ showTextStart: false }))
@@ -260,7 +240,6 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
     if (reader.current) applyPrefs(reader.current, prefs)
   }, [prefs])
 
-  // The book is read aloud through one controller per opened book; leaving the book stops the voice.
   useEffect(() => {
     if (!view || !speech) return
     const controller = new ReadAloud(view, speech, setVoiceState)
@@ -274,7 +253,6 @@ export function FoliateReader({ file, start, onPlace, toolbar }: ReaderProps) {
 
   useEffect(() => voice?.setRate(prefs.speechRate), [voice, prefs.speechRate])
 
-  // The drawn highlights follow the saved ones: new ones and new colours are drawn, removed ones wiped.
   useEffect(() => {
     if (!view) return
     const now = new Map(highlights.annotations.map((item) => [item.location, item.color]))

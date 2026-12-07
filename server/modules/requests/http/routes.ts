@@ -1,4 +1,3 @@
-// The requests routes, each group its own app so `app.ts` mounts it where it registered it before.
 import { Hono } from 'hono'
 import type { RequestsEnv } from './env'
 import { registerFulfilmentRoutes } from './fulfilment-rules'
@@ -13,5 +12,4 @@ function routesOf(register: (routes: Hono<RequestsEnv>) => void): Hono<RequestsE
 
 export const requestRoutes = routesOf(registerRequestRoutes)
 export const fulfilmentRuleRoutes = routesOf(registerFulfilmentRoutes)
-/** `POST /downloads` for a request, mounted before acquisition's. */
 export const requestDownloadRoutes = routesOf(registerRequestDownloadRoutes)

@@ -51,10 +51,6 @@ import {
   TopBar,
 } from '@/routes/title-page'
 
-/**
- * A series' title page (docs/redesign/prototypes/series.html): the stage with one primary action,
- * following new episodes, and the seasons with each episode's state.
- */
 export function SeriesTitlePage() {
   const { id } = useParams()
   const { i18n, t } = useTranslation()
@@ -210,10 +206,6 @@ function SeriesStage({
   )
 }
 
-/**
- * The series' one primary action (series.html): go on with the episode the member left off at, or
- * play the first episode in the library, or say where the series stands.
- */
 function SeriesPrimaryAction({
   media,
   availability,
@@ -268,7 +260,6 @@ function SeriesPrimaryAction({
   switch (action.kind) {
     case 'playNow':
     case 'arriving': {
-      // Episodes play while they download from their own rows below.
       const share = percent(action.progress)
       return (
         <span title={t('seriesArrivingHint')} className={cn(primaryClassName, quietClassName)}>
@@ -303,7 +294,6 @@ function SeriesPrimaryAction({
   }
 }
 
-/** The season tabs and the chosen season's episodes; the chosen season is kept in the URL (?s=). */
 function Seasons({ media, availability }: { media: MediaDetails; availability: TitleAvailability | undefined }) {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -461,7 +451,6 @@ function SeasonEpisodes({
   )
 }
 
-/** Above a season nobody has asked for yet: get just this season. */
 function SeasonBar({
   media,
   season,
@@ -590,7 +579,6 @@ function EpisodeRow({
   )
 }
 
-/** The web player's address for an episode row, when the row can play. */
 function episodeHref(seriesId: number, seasonNumber: number, episodeNumber: number, status: EpisodeStatus) {
   switch (status.kind) {
     case 'playNow':

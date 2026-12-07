@@ -24,17 +24,11 @@ import { useCollections } from '@/hooks/use-collection-queries'
 import { useLibraryTitles } from '@/hooks/use-media-queries'
 import { getTmdbLanguage } from '@/i18n'
 
-/** The library's Collections view, chosen like a kind. */
 const COLLECTIONS_VIEW = 'collections'
 
-/**
- * Films & Series → Library (library.html): every film and series the drive holds, filtered by
- * kind and genre. Filters live in the URL.
- */
 export function FilmsLibraryPage() {
   const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
-  // Collections are a view of the library beside the kinds (library.html?kind=col).
   const showCollections = params.get('kind') === COLLECTIONS_VIEW
   const kind = pick(params.get('kind'), LIBRARY_TITLE_KINDS, 'all')
   const sort = pick(params.get('sort'), LIBRARY_TITLE_SORTS, 'added')
@@ -52,7 +46,6 @@ export function FilmsLibraryPage() {
         const next = new URLSearchParams(current)
         if (value && value !== fallback) next.set(key, value)
         else next.delete(key)
-        // A genre belongs to the kind it was chosen under.
         if (key === 'kind') next.delete('genre')
         return next
       },
@@ -154,7 +147,6 @@ export function FilmsLibraryPage() {
 }
 
 function LibraryTitlePoster({ title }: { title: LibraryTitle }) {
-  // The built-in catalog catches up in the background; until then TMDB names the title.
   if (!title.media) return <MissingTitlePoster kind={title.kind} id={title.id} />
   return <GridPoster item={title.media} />
 }

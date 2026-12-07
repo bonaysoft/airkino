@@ -46,14 +46,12 @@ const request = {
   display: { title: '可怜的东西', year: '2023', imageUrl: 'https://image.test/poor.jpg' },
 }
 
-/** A download that fetches for the request, on the release an indexer found. */
 const forRequest = {
   requestId: 'req-1',
   indexerId: 'knaben',
   spec: { title: 'Poor.Things.2023.2160p.WEB-DL' } as OwnedDownloadRecord['spec'],
 }
 
-/** The requests of the downloads, as the route that composes the page passes them, from `requestsRepo`. */
 function deps(overrides: Record<string, unknown> = {}) {
   const built = {
     downloadsRepo: {
@@ -100,7 +98,6 @@ function deps(overrides: Record<string, unknown> = {}) {
   } as never as Deps
 }
 
-/** What the composing route passes of the requests these deps' `requestsRepo` holds. */
 const requestsOf = (d: Deps) => (d as unknown as { taskRequests: TaskRequests }).taskRequests
 const withRequests = (d: Deps) => [d, requestsOf(d)] as const
 
@@ -229,9 +226,7 @@ describe('getNodeTask', () => {
     expect(await getNodeTask(held, requestsOf(held), 'dl-run')).toMatchObject({
       watch: { kind: 'episode', tmdbId: 95396, seasonNumber: 2, episodeNumber: 7 },
     })
-    // Until the node reports the files, a season pack names no episode to play.
     expect(await getNodeTask(...withRequests(season(null)), 'dl-run')).toMatchObject({ watch: null })
-    // A release named for one episode, among several videos, has no known file yet.
     const single = season([
       { fileIdx: 0, path: 'a.mkv', length: 1 },
       { fileIdx: 1, path: 'b.mkv', length: 1 },
@@ -249,7 +244,6 @@ describe('getNodeTask', () => {
       mediaSourcesRepo: { findEnabled: async () => null },
       metadataCloud: { baseUrl: () => 'https://tmdb.airkino.test', providers: async () => ['tmdb'] },
       mediaProvider: { summary },
-      // The items a download started from Stremio makes, with their cards.
       itemCards: memoryItemCards([
         {
           kind: 'movie',
@@ -284,7 +278,6 @@ describe('getNodeTask', () => {
       null,
     ])
     expect(summary).not.toHaveBeenCalled()
-    // Its episode plays while it downloads, as a requested season's would.
     stremio.downloadsRepo.findOwnedById = vi.fn(async () =>
       record({ resourceKey: 'tmdb:tv:95396', spec: { title: 'Severance.S02E07.2160p' } as never }),
     )

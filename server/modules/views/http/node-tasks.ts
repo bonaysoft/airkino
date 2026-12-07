@@ -19,11 +19,6 @@ const listQuerySchema = z.object({
 
 const paramsSchema = z.object({ downloadId: z.string().trim().min(1) })
 
-/**
- * Admin › Downloads › Tasks (`/node-tasks`): every user's downloads, and one with its torrent's
- * contents, with the request each fetches for. Acquisition holds the downloads and the requests
- * the requests they fetch for, so the page is composed here (ADR 0025).
- */
 export function registerNodeTaskRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/node-tasks', requireAdminMiddleware, zValidator('query', listQuerySchema), async (c) => {
     const deps = c.get('deps')
@@ -39,12 +34,10 @@ export function registerNodeTaskRoutes(routes: Hono<ViewsEnv>) {
   })
 }
 
-/** What the requests tell of the requests the tasks fetch for. */
 function taskRequests(deps: Deps): TaskRequests {
   return { listByDownloads: (downloadIds) => deps.requestsRepo.listByDownloads(downloadIds), releaseGrade }
 }
 
-/** A failure reason may carry a tracker or source address with a private passkey. */
 function redacted<T extends AdminDownloadTask>(task: T): T {
   return { ...task, error: task.error ? publicDownloadError(task.error) : null }
 }

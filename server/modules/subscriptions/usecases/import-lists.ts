@@ -1,8 +1,3 @@
-// List links (settings.html › Imports): a member follows a public list on Letterboxd, TMDB or
-// MDBList, a subscription whose source is the list. Each sync saves its titles to their library,
-// and under the `request` policy asks for the ones new to the list; the library is respected.
-// Lists sync daily or weekly from the six-hourly cron, and at once when added or when the member asks.
-
 import type { Env } from '@server/env'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
@@ -21,9 +16,7 @@ import type { Deps } from './deps'
 import { checkSubscription } from './subscription-check'
 import { listKey, parseListKey } from './subscription-sources'
 
-/** The link is not a public list on a supported site. */
 export class ImportListUrlError extends Error {
-  /** `imdb` when the link is on IMDb, which is imported through MDBList. */
   readonly reason: 'unsupported' | 'imdb'
 
   constructor(reason: 'unsupported' | 'imdb' = 'unsupported') {
@@ -40,14 +33,12 @@ export async function listImportLists(deps: Deps, userId: string): Promise<Impor
   return (await deps.subscriptionsRepo.listForUser(userId, ['list'])).map(toSummary)
 }
 
-/** The member's list subscription, by id. */
 async function ownList(deps: Deps, userId: string, id: string): Promise<SubscriptionRecord> {
   const list = await deps.subscriptionsRepo.get(id)
   if (!list || list.userId !== userId || list.source !== 'list') throw new ResourceNotFoundError('List not found.')
   return list
 }
 
-/** The list links Community's limit counts across the library (ADR 0010), by title. */
 export async function countedListLinks(deps: Pick<Deps, 'subscriptionsRepo'>): Promise<string[]> {
   return (await deps.subscriptionsRepo.listLive('list', 10_000)).map((item) => item.title ?? item.sourceKey)
 }
@@ -55,7 +46,6 @@ export async function countedListLinks(deps: Pick<Deps, 'subscriptionsRepo'>): P
 export async function addImportList(deps: Deps, userId: string, input: ImportListInput): Promise<ImportListSummary> {
   const ref = parseImportListUrl(input.url)
   if (!ref) throw new ImportListUrlError(isImdbLink(input.url) ? 'imdb' : 'unsupported')
-  // Community syncs one list link across the library (ADR 0010).
   await assertWithinLimit(deps, 'listLinks', async () => (await countedListLinks(deps)).length)
   const now = Date.now()
   const record = await deps.subscriptionsRepo.create({
@@ -75,7 +65,6 @@ export async function addImportList(deps: Deps, userId: string, input: ImportLis
     newCount: 0,
     lastResult: null,
     lastError: null,
-    // Synced at once by its job; the scheduled sync takes it from then on.
     nextCheckAt: null,
     checkedAt: null,
     createdAt: now,
@@ -110,32 +99,24 @@ export async function deleteImportList(deps: Deps, userId: string, id: string): 
   await deps.subscriptionsRepo.remove(id)
 }
 
-/** Queues a sync of the list now; returns the list as it stands. */
 export async function requestImportListSync(deps: Deps, userId: string, id: string): Promise<ImportListSummary> {
   const list = await ownList(deps, userId, id)
   await queueSubscriptionCheck(deps, userId, id, true)
   return toSummary(list)
 }
 
-/**
- * Queues the lists whose daily or weekly sync is due, and the connected accounts due again
- * because AirMeta was still matching some of their films.
- */
 export async function syncDueImportLists(deps: Deps, now = Date.now()): Promise<number> {
   const due = await deps.subscriptionsRepo.listDue(now, 500, ['list', 'account'])
   for (const subscription of due) await queueSubscriptionCheck(deps, subscription.userId, subscription.id)
   return due.length
 }
 
-/** What a subscription check job of one list or account is told: whose subscription. */
 export interface SubscriptionCheckPayload {
   userId: string
   subscriptionId: string
-  /** The member asked for it, so they are told how it went. */
   manual?: boolean
 }
 
-/** Queues a check of the subscription, or wakes the one already waiting for it. */
 async function queueSubscriptionCheck(
   deps: Deps,
   userId: string,
@@ -151,7 +132,6 @@ async function queueSubscriptionCheck(
   if (job.status === 'queued') await dispatchJob(deps, job)
 }
 
-/** Runs a list's or account's check job; films AirMeta is still matching come in at a later check. */
 export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
   const { userId, subscriptionId, manual } = (job as Job<SubscriptionCheckPayload>).payload
   const error = await syncImportList(deps, env, userId, subscriptionId)
@@ -172,10 +152,6 @@ export async function runImportListSyncJob(deps: Deps, env: Env, job: Job): Prom
   return error === null ? { status: 'succeeded' } : { status: 'failed', error }
 }
 
-/**
- * Reads the list or account and applies it. A failure is recorded on its subscription, which keeps
- * what it had, and returned as its reason; null when it synced or there was nothing to sync.
- */
 export async function syncImportList(deps: Deps, env: Env, userId: string, id: string): Promise<string | null> {
   const subscription = await deps.subscriptionsRepo.get(id)
   if (!subscription || subscription.userId !== userId) return null
@@ -184,7 +160,6 @@ export async function syncImportList(deps: Deps, env: Env, userId: string, id: s
     await checkSubscription(deps, env, subscription)
     return null
   } catch (error) {
-    // AirMeta cooling down waits the job out.
     if (error instanceof MetadataBusyError) throw error
     return error instanceof Error ? error.message : 'The list could not be read.'
   }
@@ -200,7 +175,6 @@ const PROVIDER_NAMES: Record<ImportListProvider, string> = {
   mdblist: 'MDBList',
 }
 
-/** What a list is called until its first sync reads its real name. */
 function placeholderTitle(ref: ImportListRef): string {
   return `${PROVIDER_NAMES[ref.provider]} ${ref.externalId}`
 }

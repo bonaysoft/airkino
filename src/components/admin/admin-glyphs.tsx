@@ -2,7 +2,6 @@ import type { StorageKind } from '@shared/types/storage'
 import zpanLogo from '@/assets/zpan-logo.svg'
 import { cn } from '@/lib/utils'
 
-/** The stroked glyphs of the admin prototypes (shell.js), drawn at a 1.8px stroke. */
 const GLYPHS = {
   db: (
     <>
@@ -23,7 +22,6 @@ const GLYPHS = {
       <ellipse cx="12" cy="6" rx="8" ry="2.5" />
     </>
   ),
-  // A brand logo is artwork, so its colours live in the asset rather than in page code.
   zpan: <image href={zpanLogo} width="24" height="24" />,
   box: (
     <>
@@ -121,7 +119,6 @@ export function AdminGlyph({ name, className }: { name: AdminGlyphName; classNam
   )
 }
 
-/** The glyph of each kind of storage. */
 export const STORAGE_GLYPHS: Record<StorageKind, AdminGlyphName> = {
   google_drive: 'gdrive',
   onedrive: 'onedrive',
@@ -129,7 +126,6 @@ export const STORAGE_GLYPHS: Record<StorageKind, AdminGlyphName> = {
   zpan: 'zpan',
 }
 
-/** The 44px rounded tile a card's glyph sits in (common.css `.pg`). */
 export function GlyphTile({ name }: { name: AdminGlyphName }) {
   return (
     <span className="grid size-11 flex-none place-items-center rounded-xl bg-glass-hover">

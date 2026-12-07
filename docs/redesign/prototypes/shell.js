@@ -1,4 +1,3 @@
-// Shared prototype shell: icon sprite, sidebar, top bar.
 const ICONS={
 home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
 film:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M17 8h4M3 16h4M17 16h4M3 12h18"/>',
@@ -82,26 +81,17 @@ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l
 window.ico=(id,cls='')=>`<svg viewBox="0 0 24 24" class="${cls}">${ICONS[id]||''}</svg>`;
 window.img=(p,size='w342')=>p?`https://image.tmdb.org/t/p/${size}${p}`:'';
 window.T=id=>DATA.titles.find(t=>t.id===id);
-// prototype routing: series open the series page (the one sample series), films the title page; Succession is the not-in-library sample
 window.href=t=>t.type==='tv'?(t.id===76331?'get.html':'series.html'):'title.html';
-// library state of a title in the sample data, and a poster with its state tag and hover action
 window.STATE=Object.assign({},...[976893,693134,792307,915935,758866,496243,843,144,11779,95396,136315,126308,87108,209867,85937,129,372058].map(i=>({[i]:'in'})),{655:'dl',872585:'dl',265297:'req',467244:'req',94605:'req'})
-// save marks: want to watch / watched (watched implies saved)
 window.COL=id=>DATA.collections.find(c=>c.id===id)
-// library state of collection parts in the sample (Dune 2 in library, Dune 3 unreleased)
 Object.assign(window,{PART:{438631:'none',693134:'in',1170608:'soon'}})
 window.cover=(mbid,s=500)=>`https://coverartarchive.org/release-group/${mbid}/front-${s}`
 window.bcover=(id,s='L')=>`https://covers.openlibrary.org/b/id/${id}-${s}.jpg`
-// persistent mini player for music pages
 window.nowPlaying=()=>{const a=DATA.albums[0],tr=DATA.okc_tracks[1];document.body.insertAdjacentHTML('beforeend',`<div class="mini"><img src="${cover(a.id,250)}" alt=""><div class="mt"><b>${tr.title}</b><small>${a.artist} · ${a.title}</small></div><div class="mc"><button aria-label="上一首">${ico('prev')}</button><button class="pp" aria-label="暂停">${ico('pause')}</button><button aria-label="下一首">${ico('next')}</button></div><div class="ms"><span class="num">2:14</span><div class="mbar"><i style="width:35%"></i></div><span class="num">6:23</span></div><div class="mr"><button aria-label="喜欢">${ico('heartf')}</button><button aria-label="播放队列">${ico('queue')}</button><button aria-label="音量">${ico('vol')}</button></div></div>`);document.body.classList.add('has-mini')}
-// audiobook mini player
 window.nowListening=()=>{const b=DATA.books[0];document.body.insertAdjacentHTML('beforeend',`<div class="mini"><img src="${bcover(b.cover,'M')}" alt="" style="width:40px;height:56px;border-radius:5px"><div class="mt"><b>第 12 章 · 红岸之一</b><small>${b.title} · 有声书 · 剩 9 小时 12 分</small></div><div class="mc"><button aria-label="后退 15 秒">${ico('back15')}</button><button class="pp" aria-label="暂停">${ico('pause')}</button><button aria-label="前进 30 秒">${ico('fwd30')}</button></div><div class="ms"><span class="num">12:40</span><div class="mbar"><i style="width:38%"></i></div><span class="num">33:05</span></div><div class="mr"><button aria-label="播放速度" style="width:auto;padding:0 10px;font-weight:700;font-size:13px">1.25×</button><button aria-label="定时关闭">${ico('moon')}</button><button aria-label="章节">${ico('list')}</button></div></div>`);document.body.classList.add('has-mini')}
-// admin page header with in-page tabs
 window.adminLead=(title,tabs,cur)=>`<div class="lead"><h1>${title}</h1><nav class="tabs">${tabs.map(([k,n])=>`<a href="?tab=${k}"${k===cur?' aria-current="page"':''}>${n}</a>`).join('')}</nav></div>`
-// shown only when an action hits a Community limit
 window.needPro=(title,body)=>{document.getElementById('npro')?.remove();document.body.insertAdjacentHTML('beforeend',`<div class="dlg2-scrim" id="npro" role="dialog" aria-modal="true" aria-labelledby="npro-t"><div class="dlg2" style="width:460px"><div style="padding:24px 24px 4px;display:flex;flex-direction:column;gap:10px"><span class="pg">${ico('key')}</span><h3 id="npro-t" style="font-size:18px;margin-top:6px">${title}</h3><p style="font-size:14px;color:var(--ink-2);line-height:1.65">${body}</p></div><footer><button class="btn" onclick="document.getElementById('npro').remove()">取消</button><a class="btn light" href="admin-license.html">了解 Pro</a></footer></div></div>`)}
 window.MARK=Object.assign({},...[872585,467244,666277,265297,94605,792307,758866,508883,693134].map(i=>({[i]:'want'})),...[496243,843,144,76331,129,1429,87108].map(i=>({[i]:'seen'})))
-// a poster shows the art, its library state, and one control: the save mark
 window.posterHTML=(t,o={})=>{if(typeof o==='string')o={sub:o}
  const s=STATE[t.id],m=MARK[t.id]
  const tag=''
@@ -151,7 +141,6 @@ function shell(active,{solid=false,back=false,lead=''}={}){
 </header>
 <div class="actpanel" id="actp" hidden></div>
 <div class="pal-scrim" id="pal" hidden></div>`);
-  // search palette
   const pal=document.getElementById('pal')
   const stTag=(c,l)=>`<span class="st"><i style="background:${c}"></i>${l}</span>`
   function renderPal(q){

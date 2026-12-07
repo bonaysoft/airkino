@@ -81,7 +81,6 @@ describe('person page', () => {
     expect(screen.getByText('Directed', { selector: 'dt' }).nextElementSibling).toHaveTextContent('3')
     expect(screen.getByText('Acted in').nextElementSibling).toHaveTextContent('2')
 
-    // Known for directing, the page opens on what they directed, newest first.
     const tabs = screen.getByRole('group', { name: 'Credits' })
     expect(within(tabs).getByRole('button', { name: /^Directed/ })).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() => expect(posterTitles()).toEqual(['Dune: Part Two', 'Arrival', 'Sicario']))

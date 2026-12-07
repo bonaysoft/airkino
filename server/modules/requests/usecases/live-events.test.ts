@@ -23,10 +23,6 @@ function gateway() {
   return { live, published }
 }
 
-/**
- * Requests as the wiring builds them, announcing on the LiveHub, with `request.withdrawn`'s
- * subscriber as composition.ts lists it.
- */
 async function setup() {
   const { live, published } = gateway()
   const libraryCatalog = createMemoryLibraryCatalog()
@@ -101,7 +97,6 @@ describe('live events of requests', () => {
     expect(await withdrawRequestsOfSubscription(deps, 'follow-1', 10)).toEqual(['r1', 'r2'])
     expect(published).toEqual([{ type: 'request.changed' }, { type: 'request.changed' }])
 
-    // A withdrawn request whose download still fetches for its requester is told again.
     memory.store.addDownload('r1', { id: 'd1', status: 'failed', forUserId: 'alice' })
     expect(await retellWithdrawals(deps)).toBe(1)
     expect(published).toHaveLength(3)

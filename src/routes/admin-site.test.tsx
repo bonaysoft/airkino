@@ -88,7 +88,6 @@ describe('Admin › Site', () => {
     const hosted = { id: 'hosted-1', kind: 'airkino_cloud', description: null, enabled: true }
     const own = { id: 'own-1', kind: 'airkino_agent', description: 'Home NAS', enabled: true }
     const orders: unknown[] = []
-    // Acquisition keeps the order: it answers with the downloaders in it.
     server.use(
       http.get('/api/downloader-order', () => HttpResponse.json({ items: [hosted, own] })),
       http.put('/api/downloader-order', async ({ request }) => {
@@ -120,7 +119,6 @@ describe('Admin › Site', () => {
       ).toEqual([expect.stringContaining('Home NAS'), expect.stringContaining('Hosted download')]),
     )
 
-    // The pause limit steps through whole durations: 30 minutes, then an hour.
     expect(within(downloads).getByLabelText('Pause limit')).toHaveTextContent('30 minutes')
     fireEvent.click(within(downloads).getByRole('button', { name: 'Lengthen the limit' }))
     await waitFor(() => expect(patches.at(-1)).toEqual({ pauseLimitMinutes: 60 }))
@@ -137,7 +135,6 @@ describe('Admin › Site', () => {
     const services = await screen.findByRole('region', { name: 'Site services' })
     expect(within(services).getByText('https://first.airkino.test')).toBeInTheDocument()
 
-    // Site address inline edit, validation error, passkey warning, and save.
     fireEvent.click(within(services).getByRole('button', { name: 'Edit' }))
     const origin = within(services).getByLabelText('Site address')
     expect(origin).toHaveValue('https://first.airkino.test')
@@ -149,13 +146,11 @@ describe('Admin › Site', () => {
     fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(patches.at(-1)).toEqual({ siteOrigin: 'https://media.airkino.test' }))
 
-    // Sender address inline configure and save.
     fireEvent.click(within(services).getByRole('button', { name: 'Configure' }))
     fireEvent.change(within(services).getByLabelText('Sender address'), { target: { value: 'no-reply@airkino.test' } })
     fireEvent.click(within(services).getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(patches.at(-1)).toEqual({ mailFrom: 'no-reply@airkino.test' }))
 
-    // Trakt inline configure, validation, save, and kept-secret placeholder on re-edit.
     const integrations = screen.getByRole('region', { name: 'Integrations & playback' })
     fireEvent.click(within(integrations).getByRole('button', { name: 'Configure' }))
     fireEvent.change(within(integrations).getByLabelText('Client ID'), { target: { value: 'trakt-client' } })
@@ -169,11 +164,9 @@ describe('Admin › Site', () => {
     fireEvent.click(await within(integrations).findByRole('button', { name: 'Edit' }))
     expect(within(integrations).getByPlaceholderText('Saved; leave empty to keep it')).toBeInTheDocument()
 
-    // Music auto-tagging switch.
     fireEvent.click(within(integrations).getByRole('switch', { name: 'Complete music tags automatically' }))
     await waitFor(() => expect(patches.at(-1)).toEqual({ musicAutoTagging: true }))
 
-    // Stremio concurrency stepper.
     fireEvent.click(within(integrations).getByRole('button', { name: 'Increase limit' }))
     await waitFor(() => expect(patches.at(-1)).toEqual({ stremioLiveStreamLimit: 3 }))
   })
@@ -215,7 +208,6 @@ describe('Admin › Site', () => {
     expect(within(offer).getByText(/Buy Pro for this instance in your cloud account/u)).toBeInTheDocument()
     expect(within(offer).queryByRole('textbox')).not.toBeInTheDocument()
 
-    // Bought in the cloud: a sync brings Pro in, with no redeploy.
     state.edition = pro
     fireEvent.click(within(offer).getByRole('button', { name: 'Bought it? Sync now' }))
     await screen.findByText(/Everything unlocked/u)

@@ -10,10 +10,6 @@ const SEGMENT_TYPES: Record<string, MediaSegment['type']> = {
   Recap: 'recap',
 }
 
-/**
- * Opening and credits markers from the built-in Jellyfin server's plugins (IntroDB through the
- * intro-skipper plugin, when an administrator installed it), the same ones Jellyfin clients get.
- */
 export function createMediaSegmentsGateway(db: Db): MediaSegmentsGateway {
   const cache = new MemoryCache()
   const plugins = createDefaultPluginRegistry({ cache })

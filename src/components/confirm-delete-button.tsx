@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-/** A destructive button that asks before it runs `onConfirm`. */
 export function ConfirmDeleteButton({
   label,
   title,
@@ -23,7 +22,6 @@ export function ConfirmDeleteButton({
   title: string
   description: string
   onConfirm: () => Promise<void>
-  /** Styles the opening button as a plain button with these classes instead of the destructive one. */
   triggerClassName?: string
 }) {
   const { t } = useTranslation()

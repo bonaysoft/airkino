@@ -53,7 +53,6 @@ const SOURCE_SITES: Record<SubtitleSourceId, string> = {
   opensubtitles: 'https://www.opensubtitles.com',
 }
 
-/** Admin › Metadata › Subtitles (admin-sources.html?tab=subs). */
 export function SubtitlesTab() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -92,7 +91,6 @@ export function SubtitlesTab() {
             <TranslationRow
               value={value}
               pending={save.isPending}
-              // Machine translation is Pro (ADR 0010); turning it off never needs it.
               onChange={(patch) =>
                 patch.translation?.enabled && !gate.allowsFeature('machineTranslatedSubtitles')
                   ? undefined
@@ -126,8 +124,6 @@ function SettingRow({ title, description, children }: { title: string; descripti
     </div>
   )
 }
-
-// ─── Coverage ───────────────────────────────────────────────────────────────
 
 function CoverageSection() {
   const { t, i18n } = useTranslation()
@@ -304,8 +300,6 @@ function MissingDialog({ open, onClose }: { open: boolean; onClose: () => void }
   )
 }
 
-// ─── What to look for ───────────────────────────────────────────────────────
-
 const RETRY_DAYS: SubtitleRetryDays[] = [7, 30, 90, 0]
 
 function RuleSentence({
@@ -406,9 +400,6 @@ function RuleSentence({
   )
 }
 
-// ─── Sources ────────────────────────────────────────────────────────────────
-
-/** The subtitle sources, as rows in the Sources tab's list beside the metadata sources. */
 export function SubtitleSourceRows() {
   const sources = useQuery({
     queryKey: queryKeys.metadata.subtitleSources,
@@ -423,7 +414,6 @@ export function SubtitleSourceRows() {
   )
 }
 
-/** A subtitle source, the same row as a metadata source. */
 function SourceRow({ id, source }: { id: SubtitleSourceId; source: SubtitleSource | undefined }) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
@@ -459,7 +449,6 @@ function SourceRow({ id, source }: { id: SubtitleSourceId; source: SubtitleSourc
   ) : (
     <DotLabel tone="ok">{source?.status === 'ok' ? t('metadataSourceOk') : t('subtitlesStatusOn')}</DotLabel>
   )
-  // What it found lately, in the place a metadata source shows the item it just read.
   const meta =
     source?.status === 'quota'
       ? t('subtitlesQuotaBack', { time: resetAt })
@@ -490,7 +479,6 @@ function SourceRow({ id, source }: { id: SubtitleSourceId; source: SubtitleSourc
                 {meta}
               </small>
             ) : id === 'assrt' ? (
-              // The credit to assrt.net stays on its row, under what it found.
               <small className="mt-0.5 block truncate text-[12px] text-ink-3">
                 <a
                   href={SOURCE_SITES.assrt}
@@ -518,7 +506,6 @@ function SourceRow({ id, source }: { id: SubtitleSourceId; source: SubtitleSourc
             configurable={Boolean(source)}
             onOpen={() => setOpen(true)}
             toggle={
-              // Turning on a source without its credentials asks for them instead.
               <Switch
                 aria-label={t('subtitlesSourceToggle', { source: name })}
                 checked={enabled}
@@ -545,7 +532,6 @@ function SourceRow({ id, source }: { id: SubtitleSourceId; source: SubtitleSourc
   )
 }
 
-/** A subtitle source's credentials, in the same dialog the metadata sources' keys use. */
 function CredentialsDialog({
   open,
   id,
@@ -573,7 +559,6 @@ function CredentialsDialog({
   if (id === 'opensubtitles' && username.trim() !== (source.username ?? '')) patch.username = username.trim()
   if (id === 'opensubtitles' && password) patch.password = password
   const changed = Object.keys(patch).length > 0
-  // Credentials saved for the first time turn the source on.
   if (!source.configured) patch.enabled = true
   return (
     <SourceDialog
@@ -636,8 +621,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-// ─── Machine translation ────────────────────────────────────────────────────
-
 function TranslationRow({
   value,
   pending,
@@ -652,7 +635,6 @@ function TranslationRow({
   const [apiKey, setApiKey] = useState('')
   const [model, setModel] = useState<string | null>(null)
   const translation = value.translation
-  // What was last sent, so a second field's blur does not send the first again before the save returns.
   const sent = useRef<{ baseUrl?: string | null; model?: string }>({})
   const commit = () => {
     const patch: NonNullable<SubtitlePreferencesPatch['translation']> = {}

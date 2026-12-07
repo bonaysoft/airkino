@@ -34,7 +34,6 @@ export function createReleaseSearchesRepo(db: Db): ReleaseSearchesRepo {
     },
 
     async findRelease(userId, releaseId, now) {
-      // The newest of the member's live searches that showed this release.
       const rows = await db
         .select()
         .from(releaseSearches)
@@ -51,7 +50,6 @@ export function createReleaseSearchesRepo(db: Db): ReleaseSearchesRepo {
       return search && release ? { item: release.item, expiresAt: search.expiresAt } : null
     },
 
-    /** Purges expired searches: they are a cache of what the indexers answered. */
     async purgeExpired(now, limit) {
       const deleted = await db
         .delete(releaseSearches)

@@ -3,10 +3,8 @@ import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
-/** A footnote the member tapped, shown over the page instead of jumping to the back of the book. */
 export function ReaderFootnote({ note, onClose }: { note: FoliateView | null; onClose: () => void }) {
   const { t } = useTranslation()
-  // The dialog mounts its content after it opens, so the note's view goes in when its box exists.
   const attach = useCallback(
     (element: HTMLDivElement | null) => {
       if (element && note && note.parentElement !== element) element.replaceChildren(note)

@@ -31,7 +31,6 @@ it('recovers an expired connector sync lease and rejects stale completion', asyn
   const { job, created } = await enqueueJob(deps, input, 0)
   expect(created).toBe(true)
   expect(await enqueueJob(deps, input, 0)).toMatchObject({ created: false, job: { id: job.id } })
-  // A job whose first message was lost is woken again once it has waited long enough.
   await expect(recoverJobs(deps, 'subscription_check', 11 * minute)).resolves.toBe(1)
   expect(send).toHaveBeenCalledWith(job.id, undefined)
   expect(await repo.claim(job.id, 'expired-worker', 0, minute)).not.toBeNull()

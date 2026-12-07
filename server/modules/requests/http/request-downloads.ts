@@ -14,11 +14,6 @@ const createSchema = z
   })
   .strict()
 
-/**
- * `POST /downloads` with a `requestId`: an administrator fulfils a request with a download. The
- * requests check the request before acquisition starts it (ADR 0025). Mounted before
- * acquisition's `POST /downloads`, which takes every download without a request.
- */
 export function registerRequestDownloadRoutes(routes: Hono<RequestsEnv>) {
   routes.post('/downloads', async (c, next) => {
     const body: unknown = await c.req.json().catch(() => null)

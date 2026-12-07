@@ -1,12 +1,8 @@
 import type { PlaybackSegment } from '@shared/types/shelf'
 
-/** How far the arrow keys and the ±10 buttons jump. */
 export const SEEK_STEP_SECONDS = 10
-/** Without a credits marker, the next episode is offered this long before the end. */
 export const NEXT_UP_LEAD_SECONDS = 30
-/** How long the next-episode card counts down before playing it. */
 export const NEXT_UP_COUNTDOWN_SECONDS = 8
-/** How often the player saves where it is while playing. */
 export const REPORT_INTERVAL_MS = 10_000
 
 export type PlayerCommand =
@@ -22,7 +18,6 @@ export type PlayerCommand =
   | { type: 'seek-to-share'; share: number }
   | { type: 'speed'; direction: 'up' | 'down' }
 
-/** The player's keyboard shortcuts, the ones video sites share. */
 export function commandForKey(
   event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>,
 ): PlayerCommand | null {
@@ -71,19 +66,16 @@ export function commandForKey(
   }
 }
 
-/** Whether the opening titles are on screen, so Skip intro shows. */
 export function inIntro(time: number, intro: PlaybackSegment | null): boolean {
   return intro !== null && time >= intro.start && time < intro.end - 1
 }
 
-/** When the next episode is offered: the credits marker, else shortly before the end. */
 export function nextUpStart(duration: number, credits: PlaybackSegment | null): number | null {
   if (credits && credits.start > 0 && (!duration || credits.start < duration)) return credits.start
   if (!Number.isFinite(duration) || duration <= NEXT_UP_LEAD_SECONDS * 2) return null
   return duration - NEXT_UP_LEAD_SECONDS
 }
 
-/** Buffered stretches as shares of the length, for the scrub bar. */
 export function bufferedShares(
   ranges: ReadonlyArray<readonly [number, number]>,
   duration: number,
@@ -96,14 +88,12 @@ export function clampShare(value: number): number {
   return Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0))
 }
 
-/** The next value in a cycle of subtitle choices ("off" first), for the C key. */
 export function nextInCycle<T>(values: readonly T[], current: T): T {
   if (values.length === 0) return current
   const index = values.indexOf(current)
   return values[(index + 1) % values.length] as T
 }
 
-/** The next faster or slower of the offered speeds, or the same speed at either end. */
 export function stepRate(rates: readonly number[], current: number, direction: 'up' | 'down'): number {
   const sorted = [...rates].sort((a, b) => a - b)
   const next =
@@ -111,15 +101,10 @@ export function stepRate(rates: readonly number[], current: number, direction: '
   return next ?? current
 }
 
-/** "1.5×", or "" at normal speed. */
 export function rateLabel(rate: number): string {
   return rate === 1 ? '' : `${Number(rate.toFixed(2))}×`
 }
 
-/**
- * How far the picture's bottom edge sits above the bottom of its box when it is fitted inside
- * (a wide film on a phone held upright leaves bands above and below), in the box's pixels.
- */
 export function pictureBottomInset(
   box: { width: number; height: number },
   picture: { width: number; height: number },

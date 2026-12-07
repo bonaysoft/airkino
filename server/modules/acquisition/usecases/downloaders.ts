@@ -36,10 +36,8 @@ import {
 } from '../ports'
 import type { Deps } from './deps'
 
-/** How far back a downloader's recent work counts. */
 const ACTIVITY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Every downloader, with what runs on it and what it fetched in the last 7 days (administrators). */
 export async function listDownloaders(deps: Deps, now = Date.now()): Promise<DownloaderSummary[]> {
   const [records, activity] = await Promise.all([
     deps.downloadersRepo.list(),
@@ -52,7 +50,6 @@ export async function listDownloaders(deps: Deps, now = Date.now()): Promise<Dow
   }))
 }
 
-/** The enabled downloaders every user may choose from when submitting a download. */
 export async function listDownloaderChoices(deps: Deps): Promise<DownloaderChoice[]> {
   const records = await deps.downloadersRepo.listEnabled()
   return records.map((record) => toChoice(deps, record))
@@ -68,7 +65,6 @@ export async function getDownloaderChoice(deps: Deps, id: string): Promise<Downl
   return record ? toChoice(deps, record) : null
 }
 
-/** An administrator tried to change or remove the hosted downloader, which only the license sync manages. */
 export class ManagedDownloaderError extends Error {
   constructor() {
     super('The hosted downloader is managed by the license and cannot be changed.')
@@ -76,7 +72,6 @@ export class ManagedDownloaderError extends Error {
   }
 }
 
-/** The download nodes Community's limit counts (ADR 0010), by name: every downloader but the hosted one. */
 export async function countedDownloadNodes(deps: Pick<Deps, 'downloadersRepo'>): Promise<string[]> {
   return (await deps.downloadersRepo.list())
     .filter((item) => item.kind !== HOSTED_DOWNLOADER_KIND)
@@ -198,7 +193,6 @@ async function probeDownloader(
   }
 }
 
-/** Records a node's session opening (online) or its last session closing (offline). */
 export async function recordNodePresence(
   deps: Deps,
   downloaderId: string,
@@ -211,13 +205,8 @@ export async function recordNodePresence(
   })
 }
 
-/** The credentials an agent token issued before node keys left on its downloader. */
 const AGENT_TOKEN_CREDENTIALS = ['tokenHash', 'tokenPrefix', 'tokenIssuedAt']
 
-/**
- * Whether this is the downloader's legacy agent token: an airkino_agent with the
- * token's hash and no node key. A bound node key retires the token.
- */
 async function acceptsAgentToken(record: DownloaderRecord, agentToken: string): Promise<boolean> {
   const storedHash = record.config.credentials.tokenHash
   const token = agentToken.trim()
@@ -225,10 +214,6 @@ async function acceptsAgentToken(record: DownloaderRecord, agentToken: string): 
   return timingSafeEqualHex(storedHash, await hashSecret(token))
 }
 
-/**
- * Authenticates a session opened with a legacy agent token. Deprecated: agents
- * released before node keys use it until they update and exchange the token.
- */
 export async function authenticateDownloaderSession(
   deps: Deps,
   downloaderId: string,
@@ -241,16 +226,13 @@ export async function authenticateDownloaderSession(
 
 const JOIN_CODE_PREFIX = 'akj_'
 const JOIN_CODE_TTL_MS = 24 * 60 * 60 * 1000
-/** The replay store's issuer for proofs by node keys. */
 const NODE_PROOF_ISSUER = 'airkino-node'
-/** How long a proof's jti is remembered (ADR 0007). */
 const NODE_PROOF_REPLAY_SECONDS = 300
 
 export class InvalidJoinCodeError extends Error {}
 export class InvalidAgentTokenError extends Error {}
 export class DownloaderDisabledError extends Error {}
 
-/** Issues an administrator's one-time join code for the downloader and revokes its unused ones. */
 export async function issueDownloaderJoinCode(
   deps: Deps,
   downloaderId: string,
@@ -263,7 +245,6 @@ export async function issueDownloaderJoinCode(
   return issueJoinCode(deps, downloaderId, instanceUrl, JOIN_CODE_TTL_MS, now)
 }
 
-/** Issues a one-time join code valid for `ttlMs` and revokes the downloader's unused ones. */
 export async function issueJoinCode(
   deps: Deps,
   downloaderId: string,
@@ -283,12 +264,6 @@ export async function issueJoinCode(
   return { joinCode, instanceUrl, expiresAt: new Date(expiresAt).toISOString() }
 }
 
-/**
- * Binds the proving node key to a downloader: the join code's, consuming the
- * code, or the agent token's, retiring the token. A node downloader's key
- * already bound there is replaced, and its sessions are closed; the hosted
- * downloader keeps its other nodes (ADR 0014).
- */
 export async function joinDownloader(
   deps: Deps,
   input: DownloaderJoinInput,
@@ -329,7 +304,6 @@ export async function joinDownloader(
   }
 }
 
-/** Binds the node to the code's downloader; returns the downloader as it was before. */
 async function bindWithJoinCode(
   deps: Deps,
   joinCode: string,
@@ -352,11 +326,6 @@ async function bindWithJoinCode(
   return downloader
 }
 
-/**
- * Exchanges a legacy agent token for the node key (ADR 0007, migration from
- * agent tokens): binds the key and deletes the token, so it stops working
- * everywhere. Returns the downloader as it was before.
- */
 async function bindWithAgentToken(
   deps: Deps,
   downloaderId: string,
@@ -381,10 +350,6 @@ async function bindWithAgentToken(
   return downloader
 }
 
-/**
- * Authenticates a session request by a DPoP proof from the key bound to the
- * enabled downloader. Returns null for any other key or downloader.
- */
 export async function authenticateNodeSession(
   deps: Deps,
   downloaderId: string,
@@ -404,7 +369,6 @@ async function verifyNodeProof(
   now: number,
 ): Promise<NodeProof> {
   const proof = await deps.nodeProofVerifier.verify(request.proof, request)
-  // The proof holds its own lease until it is too old to be accepted, so it is accepted once.
   const accepted = await deps.leases.acquire(
     `dpop-proof:${NODE_PROOF_ISSUER}:${proof.keyThumbprint}:${proof.jti}`,
     proof.keyThumbprint,
@@ -483,18 +447,9 @@ function toDetails(deps: Deps, record: DownloaderRecord): DownloaderDetails {
   }
 }
 
-/** How long the join code handed to the cloud for the hosted downloader is valid (ADR 0007 Contract 1). */
 const HOSTED_JOIN_CODE_TTL_MS = 60 * 60 * 1000
 const HOSTED_DOWNLOADER_DESCRIPTION = 'Hosted download'
 
-/**
- * After a license sync (`license.synced`): provisions the hosted downloader when the account may
- * use the hosted-download service at `hostedDownloadEndpoint`, or ends it when it may not (ADR
- * 0011, ADR 0014). It keeps what the service refused, or why provisioning failed otherwise, for
- * the license to show and the sync to answer with; a failure is also thrown, so it is retried.
- * Safe to run twice: provisioning makes sure the downloader exists and asks the service again,
- * and ending one that already ended changes nothing.
- */
 export async function followLicense(
   deps: Deps,
   synced: { hostedDownloadEndpoint: string | null },
@@ -512,7 +467,6 @@ export async function followLicense(
     await noteHostedRefusal(deps, null, now)
     await noteHostedFailure(deps, null, now)
   } catch (error) {
-    // A refusal is the administrator's to act on; anything else is retried.
     if (error instanceof CloudRefusedError && error.reason !== 'instance-claimed') {
       await noteHostedRefusal(deps, error.reason, now)
       await noteHostedFailure(deps, null, now)
@@ -523,19 +477,12 @@ export async function followLicense(
   }
 }
 
-/**
- * Makes sure the enabled hosted downloader exists and asks the hosted-download service to
- * attach nodes to it, with a fresh join code while no node is bound. While the cloud has
- * joined fewer nodes than it wants, another code refreshes the attachment, and the cloud
- * hands it to a node not yet joined (ADR 0014).
- */
 async function provisionHostedDownload(deps: Deps, attach: HostedAttach, now: number) {
   const timestamp = new Date(now).toISOString()
   const existing = await deps.downloadersRepo.ensureHosted({
     description: HOSTED_DOWNLOADER_DESCRIPTION,
     now: timestamp,
   })
-  // Enabled before the cloud hears of it, so the node it sends can join at once.
   const downloader = existing.enabled
     ? existing
     : ((await deps.downloadersRepo.provisionHosted(existing.id, existing.attachment, timestamp)) ?? existing)
@@ -551,12 +498,6 @@ async function provisionHostedDownload(deps: Deps, attach: HostedAttach, now: nu
   await deps.downloadersRepo.provisionHosted(downloader.id, attachment, timestamp)
 }
 
-/**
- * Disables the hosted downloader, forgets its node and unused join codes,
- * closes its sessions and fails its unfinished downloads with
- * `entitlement_ended`, so they can be retried on another downloader. The cloud
- * is not called: it has already stopped serving the attachment.
- */
 async function endHostedDownload(deps: Deps, now: number) {
   const hosted = await deps.downloadersRepo.getHosted()
   if (!hosted) return

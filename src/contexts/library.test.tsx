@@ -7,9 +7,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { server } from '@/test/msw'
 import { LibraryProvider, useLibrary } from './library'
 
-// useTranslation/toast are UI chrome; the logic under test is the react-query
-// cache reconciliation, exercised through the real api client + a stateful MSW
-// backend (the context invalidates and refetches after each mutation).
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
@@ -17,7 +14,6 @@ function libraryItem(id: number, savedAt: string | null, watchedAt: string | nul
   return { mediaKey: `tmdb:movie:${id}`, id, kind: 'movie', savedAt, watchedAt, updatedAt: '2026-06-01T00:00:00.000Z' }
 }
 
-// A minimal in-memory library backend so GET reflects prior PUT/DELETE.
 function mockLibraryBackend(initial: LibraryStateItem[] = []) {
   const store = new Map(initial.map((item) => [item.mediaKey, item]))
   const now = '2026-06-01T00:00:00.000Z'

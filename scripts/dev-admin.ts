@@ -1,8 +1,3 @@
-// Keeps one fixed administrator in the local dev D1, so a local sign-in never changes:
-//   pnpm dev:admin        (also runs before `pnpm dev`)
-// The email and password are LOCAL_TEST_EMAIL and LOCAL_TEST_PASSWORD from .dev.vars. Each run
-// creates the user when it is missing, or makes it an active administrator again and resets its
-// password and any sign-in lockout. Local only: it never touches a remote database.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

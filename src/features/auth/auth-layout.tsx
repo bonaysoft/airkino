@@ -9,10 +9,8 @@ import { cn } from '@/lib/utils'
 
 const SLIDE_MS = 8000
 
-/** The signed-out screens: a dark room with one glass panel (docs/redesign/prototypes/login.html). */
 export function AuthLayout({ title, lead, children }: { title: string; lead?: ReactNode; children: ReactNode }) {
   return (
-    // The sign-in screens sit on artwork, so they stay dark in either theme.
     <div data-theme="dark" className="relative min-h-dvh overflow-hidden bg-ground text-ink">
       <SignInBackdrops />
       <div className="absolute top-6 left-4 z-10 flex items-center gap-3 font-bold text-[22px] tracking-[-0.01em] [text-shadow:0_2px_20px_color-mix(in_srgb,var(--shade)_50%,transparent)] sm:top-10 sm:left-12">
@@ -31,7 +29,6 @@ export function AuthLayout({ title, lead, children }: { title: string; lead?: Re
   )
 }
 
-/** Signed-out visitors pick the language here; it is kept in this browser until they sign in. */
 function LanguageSwitch() {
   const { t, i18n } = useTranslation()
   const current = getTmdbLanguage(i18n.language)
@@ -62,11 +59,6 @@ function LanguageSwitch() {
   )
 }
 
-/**
- * Public TMDB stills that cross-fade every 8 seconds with a slow push-in, the current
- * title's logo bottom left and the slide dots bottom right. Still under reduced motion.
- * Only TMDB's trending art: the visitor has not signed in, so no library content.
- */
 function SignInBackdrops() {
   const { t, i18n } = useTranslation()
   const slides = useSignInBackdrops(getTmdbLanguage(i18n.language)).data ?? []
@@ -186,7 +178,6 @@ export function AuthField({
   )
 }
 
-/** Four bars that fill as a password gets longer and more varied. */
 export function PasswordMeter({ password }: { password: string }) {
   const score = passwordScore(password)
   const { t } = useTranslation()

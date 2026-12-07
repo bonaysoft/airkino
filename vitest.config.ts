@@ -9,8 +9,6 @@ import { defineConfig } from 'vitest/config'
 import { deriveSecret } from './server/modules/platform/domain/instance-secret'
 import { bookReaderCommands } from './src/test/book-reader-commands'
 
-// The API suite's instance secret. The secrets bound below are the ones the Worker entry derives
-// from it, so requests through app.fetch and through the Worker entry agree.
 const TEST_INSTANCE_SECRET = 'api-test-instance-secret-0123456789abcdef'
 
 function mockServiceWorker(): Plugin {
@@ -36,8 +34,6 @@ export default defineConfig({
   test: {
     reporters: ['default', 'junit'],
     outputFile: { junit: 'reports/vitest-junit.xml' },
-    // Coverage is collected from the unit project only (`pnpm test:coverage`);
-    // the workerd pool does not support the v8 provider.
     coverage: {
       include: ['server/**/*.{ts,tsx}', 'shared/**/*.{ts,tsx}'],
       exclude: ['server/clients/**', 'server/api-tests/**', '**/*.test.ts', '**/*.d.ts'],
@@ -45,8 +41,6 @@ export default defineConfig({
       thresholds: { statements: 55 },
     },
     projects: [
-      // Server fast suite: pure domain rules, usecases over fake ports, adapters
-      // over stubbed fetch, http wiring. Runs in node.
       {
         test: {
           name: 'unit',
@@ -56,8 +50,6 @@ export default defineConfig({
         },
         resolve: { alias },
       },
-      // Frontend suite: pure lib helpers, the api client, and component/hook
-      // tests with the API mocked at the network boundary (MSW). Runs in jsdom.
       {
         plugins: [react()],
         test: {
@@ -88,8 +80,6 @@ export default defineConfig({
         },
         resolve: { alias },
       },
-      // API suite: full request flows through app.fetch inside workerd, with a
-      // real D1 binding and the production migrations applied.
       {
         plugins: [
           cloudflareTest(async () => ({
@@ -103,9 +93,6 @@ export default defineConfig({
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations(path.join(__dirname, 'migrations')),
                 PUBLIC_APP_ORIGIN: 'https://airkino.test',
-                // The API suite calls app.fetch directly, past resolveRuntimeEnv, so the resolved
-                // secrets and Admin › Instance settings are bound as they would be filled in
-                // (server/api-tests/test-env.ts types them).
                 AIRKINO_SECRET: TEST_INSTANCE_SECRET,
                 authSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'better-auth'),
                 connectorCredentialsSecret: await deriveSecret(TEST_INSTANCE_SECRET, 'connector-credentials'),
@@ -118,9 +105,7 @@ export default defineConfig({
                   downloaderOrder: [],
                   pauseLimitMinutes: 30,
                 },
-                // Never read the real AirMeta: a test that needs it stubs fetch for this origin.
                 AIRMETA_ORIGIN: 'https://airmeta.airkino.test',
-                // Never register with the real cloud: a test that needs it stands its double in here.
                 CLOUD_ORIGIN: 'https://cloud.airkino.test',
               },
             },

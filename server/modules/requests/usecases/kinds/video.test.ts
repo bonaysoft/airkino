@@ -30,7 +30,6 @@ function archived(overrides: Partial<ArchivedFile>): ArchivedFile {
   }
 }
 
-/** A library that knows every title already, so placing a file reads no card. */
 function fakeDeps(listed: string[] = ['tmdb']) {
   const schedule = vi.fn(async () => ({
     title: 'One Piece',
@@ -98,7 +97,6 @@ describe('video kind', () => {
       season(37854, 22),
       episodeKey(37854, 22, 2),
     ])
-    // An episode ani.zip cannot date stays on the series.
     expect(await keys('[SubsPlease] One Piece - 1101 (1080p).mkv')).toEqual([seriesKey(37854)])
     expect(await keys('One Piece - S22E03.mkv')).toEqual([
       seriesKey(37854),
@@ -112,7 +110,6 @@ describe('video kind', () => {
     expect(schedule).toHaveBeenCalledTimes(1)
     expect(schedule.mock.calls[0]).toEqual([expect.anything(), 'tv', 37854, { from: '2024-04-07', to: '2024-04-07' }])
 
-    // Without ani.zip listed, an absolute number is not looked up.
     const unlisted = fakeDeps(['tmdb'])
     const placed = await video.library.locate(unlisted.deps, {
       from: 'download',
@@ -185,7 +182,6 @@ describe('video kind', () => {
       indexNumber: 9,
       parentIndexNumber: 1,
       card: { title: 'Episode 9' },
-      // A placeholder: the refresher reads it again.
       fresh: false,
     })
   })
@@ -233,7 +229,6 @@ describe('video kind', () => {
 })
 
 describe('video requests', () => {
-  /** A catalog that starts empty, and TMDB answering for a film and a season of three episodes. */
   function requestDeps() {
     const libraryCatalog = createMemoryLibraryCatalog()
     const details = vi.fn(async (_source: unknown, kind: 'movie' | 'tv', id: number) => ({
@@ -318,7 +313,6 @@ describe('video requests', () => {
     expect(schedule).not.toHaveBeenCalled()
     expect((await libraryCatalog.views([id])).get(id)).toMatchObject({ title: 'The Matrix' })
 
-    // Its refresh reads the details again, and nothing more.
     await video.library.refresh(deps, { itemId: id, key: movieKey(603) } as never)
     expect(details).toHaveBeenCalledTimes(2)
     expect(schedule).not.toHaveBeenCalled()

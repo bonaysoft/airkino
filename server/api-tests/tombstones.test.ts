@@ -1,5 +1,3 @@
-// Removing a subscription, a connector or a notification channel leaves its row as a tombstone
-// (database@1), and what is added after it starts again as a new row.
 import { env } from 'cloudflare:test'
 import { createDeps } from '@server/composition'
 import { movieKey } from '@server/modules/library'
@@ -41,7 +39,6 @@ describe('tombstones', () => {
     const itemId = await film(9001)
     await deps.subscriptionsRepo.recordItems(first.id, [{ itemId, state: 'seen' }], now)
 
-    // A work the source no longer lists is forgotten, and new again when it comes back.
     await deps.subscriptionsRepo.forgetItemsExcept(first.id, [])
     expect((await deps.subscriptionsRepo.items(first.id)).size).toBe(0)
     await deps.subscriptionsRepo.recordItems(first.id, [{ itemId, state: 'seen' }], now + 1)

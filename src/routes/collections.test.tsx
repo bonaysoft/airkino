@@ -143,11 +143,9 @@ describe('collections', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Get the missing 1' }))
     await waitFor(() => expect(requested).toEqual(['tmdb:movie:693134']))
     expect(await screen.findByText('Requested 1')).toBeInTheDocument()
-    // The part is now on its way; nothing is missing any more.
     expect(await within(rows[1] as HTMLElement).findByText('Waiting for approval')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Get the missing/ })).toBeNull()
 
-    // A part not released yet can be asked for now, and is got once it is out.
     fireEvent.click(within(rows[2] as HTMLElement).getByRole('button', { name: 'Request' }))
     await waitFor(() => expect(requested).toEqual(['tmdb:movie:693134', 'tmdb:movie:1170608']))
     expect(

@@ -37,7 +37,6 @@ import {
 import type { Deps } from './deps'
 import { type CheckOutcome, checkSubscription } from './subscription-check'
 
-// How a subscription is checked is subscription-check's (its tests prove it); a sync only asks.
 vi.mock('./subscription-check', () => ({ checkSubscription: vi.fn() }))
 
 const OUTCOME: CheckOutcome = {
@@ -52,7 +51,6 @@ const OUTCOME: CheckOutcome = {
   more: false,
 }
 
-/** The member's Douban connector, as most tests start. */
 const DOUBAN: ConnectorRecord = connectorRecord({
   id: 'connector-1',
   userId: 'user-1',
@@ -102,7 +100,6 @@ function offered(externalId: string, title = `Playlist ${externalId}`): Connecto
   }
 }
 
-/** A member's connectors and subscriptions, in memory, over the deps a test adds. */
 function fixture(connectors: ConnectorRecord[] = [DOUBAN], extra: Record<string, unknown> = {}) {
   const connectorsRepo = createMemoryConnectorsRepo(connectors)
   const subscriptionsRepo = createMemorySubscriptionsRepo()
@@ -122,7 +119,6 @@ function fixture(connectors: ConnectorRecord[] = [DOUBAN], extra: Record<string,
   return { deps, connectors: connectorsRepo, subscriptions: subscriptionsRepo, lists }
 }
 
-/** The member chose this playlist of the connector: it syncs into a list of theirs. */
 async function choose(f: ReturnType<typeof fixture>, connector: ConnectorRecord, externalId: string) {
   const list = await f.lists.repo.create(connector.userId, `Playlist ${externalId}`)
   return f.subscriptions.subscribe(
@@ -165,7 +161,6 @@ describe('connector settings', () => {
       action: 'request',
     })
 
-    // Saved again without a policy, it keeps the one it had.
     await expect(
       saveDoubanConnector(f.deps, 'user-1', { profileId: 'some one', enabled: false }),
     ).resolves.toMatchObject({
@@ -187,7 +182,6 @@ describe('connector settings', () => {
       requestPolicy: 'save',
     })
     expect(await f.subscriptions.find('user-1', 'account', 'douban')).toMatchObject({ action: 'mark' })
-    // Only switching it off leaves the action as it is.
     await expect(updateConnector(f.deps, 'user-1', DOUBAN.id, { enabled: false })).resolves.toMatchObject({
       enabled: false,
       requestPolicy: 'save',
@@ -210,7 +204,6 @@ describe('connector settings', () => {
     const remove = vi.fn(async () => false)
     Object.assign(f.deps.connectorsRepo, { get: async () => latest, updateState, delete: remove })
 
-    // Another write moved it on in between: the change is refused, not lost.
     await expect(updateConnector(f.deps, 'user-1', DOUBAN.id, { enabled: false })).rejects.toBeInstanceOf(
       StaleWriteError,
     )
@@ -258,7 +251,6 @@ describe('connector settings', () => {
     expect(summaries.map((summary) => [summary.kind, summary.imported, summary.requestPolicy])).toEqual([
       ['douban', { saved: 2, watched: 1 }, 'request'],
       ['netease', null, null],
-      // Before its first sync it has no account subscription yet.
       ['trakt', { saved: 0, watched: 0 }, 'save'],
     ])
   })
@@ -285,7 +277,6 @@ describe('syncConnector', () => {
     expect(checkSubscription).toHaveBeenCalledWith(f.deps, env, account)
     expect(await f.connectors.get('user-1', DOUBAN.id)).toMatchObject({ lastResult: result, lastError: null })
 
-    // The next sync checks the same subscription: what it matched and handled before stays with it.
     await syncConnector(f.deps, env, 'user-1', DOUBAN.id)
     expect(f.subscriptions.rows).toHaveLength(1)
     expect(vi.mocked(checkSubscription).mock.calls[1]?.[2]).toEqual(account)
@@ -361,7 +352,6 @@ describe('syncConnector', () => {
       ]),
     })
 
-    // An error that reads like a lost sign-in does not ask the member to sign in: they never did.
     await expect(syncConnector(f.deps, env, 'user-1', netease.id)).rejects.toThrow()
     expect(await f.connectors.get('user-1', netease.id)).toMatchObject({ status: 'error' })
 
@@ -372,7 +362,6 @@ describe('syncConnector', () => {
       lastError: 'This profile no longer exists. Link your profile again.',
     })
     expect(listPlaylists).not.toHaveBeenCalled()
-    // With no music source, the profile is read anonymously.
     expect(opened).toEqual([null, null])
   })
 
@@ -393,8 +382,6 @@ describe('syncConnector', () => {
       trackCount: 1,
       remoteUpdatedAt: null,
     }))
-    // The member chose the first two playlists: each syncs into a list of theirs. The third the
-    // service no longer lists, so it goes.
     const netease = connectorRecord({
       id: 'connector-1',
       userId: 'user-1',
@@ -419,7 +406,6 @@ describe('syncConnector', () => {
     ])
     const openedWith: unknown[] = []
     const f = fixture([netease], {
-      // The instance's NetEase music source, whose account checks availability for every member.
       musicSourcesRepo: {
         findByPlatform: async () => ({
           id: 'source-1',
@@ -517,7 +503,6 @@ describe('syncConnector', () => {
     ])
     expect(getReleases).toHaveBeenCalledOnce()
     expect(getReleases).toHaveBeenCalledWith(['album-1'])
-    // The song is a song of the catalog under its album, as the service describes the album.
     expect(synced[0]?.[0]?.song).toMatchObject({
       album: {
         title: 'Canonical Album',
@@ -529,8 +514,6 @@ describe('syncConnector', () => {
       },
       held: false,
     })
-    // The service's playlists are offered on the connector, each keeping the id it had; the
-    // dropped one lost its subscription and its list, and each chosen one was checked.
     const offeredNow = (await f.connectors.get('user-1', 'connector-1'))?.playlists ?? []
     expect(offeredNow.map((playlist) => [playlist.externalId, playlist.trackCount])).toEqual([
       ['remote-1', 1],
@@ -542,14 +525,10 @@ describe('syncConnector', () => {
     expect(await f.subscriptions.get(dropped.id)).toBeNull()
     expect(await lists.repo.get('user-1', dropped.listId as string)).toBeNull()
     expect(vi.mocked(checkSubscription).mock.calls.map((call) => call[2].id)).toEqual(chosen.map((item) => item.id))
-    // Renamed on the service, the list and the subscription take its title.
     expect(await lists.repo.get('user-1', chosenLists[0] as string)).toMatchObject({ name: 'Playlist 1' })
     expect(await f.subscriptions.get(chosen[0]?.id as string)).toMatchObject({ title: 'Playlist 1' })
-    // The profile's playlists are read with the music source's account (fewer rate limits); the
-    // member has no sign-in.
     expect(openedWith[0]).toEqual(['MUSIC_U=instance-account'])
     expect(availabilityChecks).toEqual([['track-remote-1', 'track-remote-2']])
-    // Checked with the music source's account, not the member's sign-in.
     expect(availabilityAccounts).toEqual([['MUSIC_U=instance-account']])
     const [first, second] = synced.map((entries) => entries[0]?.song.id as string)
     expect([...(await availability.repo.forItems('source-1', [first as string, second as string])).values()]).toEqual([
@@ -596,12 +575,10 @@ describe('syncConnector', () => {
   })
 })
 
-/** The job store, the queue and the leases a sync stands on, in memory. */
 function memoryJobs() {
   return { jobsRepo: createMemoryJobsRepo(), jobQueue: createMemoryJobQueue(), leases: createMemoryLeases() }
 }
 
-/** Runs the job as the queue consumer does, waiting out AirMeta's cooldown. */
 function runSync(deps: Deps, jobId: string) {
   const handlers = {
     subscription_check: whileMetadataIdle(metadataCooldownGate(deps), (job) => runConnectorSyncJob(deps, env, job)),
@@ -609,7 +586,6 @@ function runSync(deps: Deps, jobId: string) {
   return runJob(deps, jobId, handlers)
 }
 
-/** A NetEase connector offering these playlists, the service listed in this order. */
 function musicSelection(externalIds: string[] = ['remote-1']) {
   const netease = connectorRecord({
     id: 'connector-1',
@@ -659,7 +635,6 @@ describe('saveConnectorPlaylistSelection', () => {
     const music = musicSelection(['remote-z', 'remote-a', 'remote-b'])
     await choose(music, music.netease, 'remote-z')
     await choose(music, music.netease, 'remote-a')
-    // A playlist subscription whose playlist the connector no longer offers is not selected.
     await choose(music, music.netease, 'remote-gone')
     await expect(getConnectorPlaylistSelection(music.deps, 'user-1', 'connector-1')).resolves.toEqual({
       selectedPlaylistIds: ['id-remote-a', 'id-remote-z'],
@@ -692,7 +667,6 @@ describe('saveConnectorPlaylistSelection', () => {
       'id-remote-playlist-1',
     ])
     expect(saved).toMatchObject({ selectedPlaylistIds: ['id-remote-playlist-1'], syncJob: { status: 'queued' } })
-    // The chosen playlist gets an empty list of the member's and a subscription that syncs it.
     const subscription = await music.subscriptions.find('user-1', 'playlist', 'netease:remote-playlist-1')
     expect(subscription).toMatchObject({
       connectorId: 'connector-1',
@@ -710,7 +684,6 @@ describe('saveConnectorPlaylistSelection', () => {
       payload: { userId: 'user-1', connectorId: 'connector-1' },
     })
 
-    // Unchosen, it loses its list and its subscription, so it stops requesting its songs.
     await music.subscriptions.update(subscription?.id as string, { action: 'request' }, 2)
     await saveConnectorPlaylistSelection(music.deps, 'user-1', 'connector-1', [])
     expect(await music.subscriptions.find('user-1', 'playlist', 'netease:remote-playlist-1')).toBeNull()
@@ -794,13 +767,11 @@ describe('enqueueConnectorSync', () => {
     await expect(enqueueConnectorSync(deps, 'user-1', 'connector-2', 'request-1')).rejects.toBeInstanceOf(
       ConnectorSyncIdempotencyConflictError,
     )
-    // Another member's key of the same name is their own request.
     await expect(enqueueConnectorSync(deps, 'user-2', 'connector-1', 'request-1')).resolves.not.toMatchObject({
       id: first.id,
     })
     expect(jobQueue.sent.filter((message) => message.jobId === first.id)).toHaveLength(2)
 
-    // The sync fails here, as its connector reads nothing; the finished job still answers its key.
     await runSync(deps, first.id)
     jobQueue.sent.length = 0
     await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).resolves.toMatchObject({
@@ -814,7 +785,6 @@ describe('enqueueConnectorSync', () => {
   it('returns the winner when concurrent creation loses the idempotency race', async () => {
     const { deps, jobsRepo } = fixture()
     const winner = await enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')
-    // The first look for the key came before the winner was stored.
     const latest = vi.spyOn(jobsRepo, 'listRecentByKeys').mockResolvedValueOnce([])
 
     await expect(enqueueConnectorSync(deps, 'user-1', 'connector-1', 'request-1')).resolves.toMatchObject({
@@ -900,10 +870,8 @@ describe('connector sync job lifecycle', () => {
     const until = await f.deps.siteSettings.get('metadata_busy_until')
     expect(jobs.jobsRepo.rows.get(job.id)).toMatchObject({ status: 'queued', attempts: 0, runAfter: until })
     expect(jobs.jobQueue.sent).toEqual([{ jobId: job.id, delaySeconds: 60 }])
-    // The connector is not marked failed for a wait.
     expect(await f.connectors.get('user-1', 'connector-1')).toMatchObject({ status: 'connected', lastError: null })
 
-    // A delivery during the cooldown reads nothing and waits again.
     await vi.advanceTimersByTimeAsync(30_000)
     await runSync(f.deps, job.id)
     expect(checkSubscription).toHaveBeenCalledOnce()

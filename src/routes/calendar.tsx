@@ -34,11 +34,6 @@ import { cn } from '@/lib/utils'
 const roundButtonClassName =
   'grid size-9 shrink-0 place-items-center rounded-[9px] bg-glass text-ink transition-colors hover:bg-glass-hover [&_svg]:size-4'
 
-/**
- * Mine → Calendar (calendar.html): release and air dates of the titles the member saved or
- * follows, by month, week or as a list, each marked with whether it is in the library or will be
- * fetched once it airs.
- */
 export function CalendarPage() {
   const { i18n, t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -190,7 +185,6 @@ function useDayLabels() {
   }, [i18n.language])
 }
 
-/** Weeks of days in a ruled grid (calendar.html `.grid7`); a week view is one tall row. */
 function DayGrid({
   weeks,
   period,
@@ -255,7 +249,6 @@ function DayNumber({ date, today, muted }: { date: string; today: boolean; muted
   )
 }
 
-/** One release or episode on its day (calendar.html `.ev`): poster, title, and its status. */
 function CalendarEvent({ entry }: { entry: CalendarEntry }) {
   return (
     <Link
@@ -304,7 +297,6 @@ const statusDotClassName: Record<CalendarEntryStatus, string> = {
   saved: 'bg-ink-3',
 }
 
-/** Whether the event is in the library, will be fetched once it airs, or is only saved, after the time an episode airs. */
 function StatusLine({ entry }: { entry: CalendarEntry }) {
   const { t, i18n } = useTranslation()
   const airTime = entry.type === 'episode' ? entry.airTime : null

@@ -21,13 +21,11 @@ const pageSize = 30
 const pollIntervalMs = 5_000
 const terminalDownloadStatuses = new Set(['completed', 'failed', 'canceled'])
 
-/** A list of requests: by status, by group, or every request. */
 export interface RequestFilter {
   status?: RequestStatus
   group?: RequestListGroup
 }
 
-/** My requests' tabs (requests.html): on the way, recently added, not approved. */
 export const myRequestTabs = ['active', 'completed', 'rejected'] as const
 export type MyRequestTab = (typeof myRequestTabs)[number]
 
@@ -37,7 +35,6 @@ export const myRequestTabFilters: Record<MyRequestTab, RequestFilter> = {
   rejected: { status: 'rejected' },
 }
 
-/** Request approvals' tabs (admin-requests.html): awaiting approval, could not fetch, every request. */
 export const approvalTabs = ['pending', 'attention', 'all'] as const
 export type ApprovalTab = (typeof approvalTabs)[number]
 
@@ -51,12 +48,10 @@ function filterKey(filter: RequestFilter): string {
   return filter.group ?? filter.status ?? 'all'
 }
 
-/** A request whose download is still moving, so its progress is worth refreshing. */
 export function isRequestDownloadActive(request: RequestSummary) {
   return Boolean(request.download && !terminalDownloadStatuses.has(request.download.status))
 }
 
-/** The download's progress from 0 to 100, or null before its size is known. */
 export function requestProgress(request: RequestSummary): number | null {
   const download = request.download
   if (!download?.totalBytes) return null
@@ -81,7 +76,6 @@ export function useRequests(filter: RequestFilter, requestedByUserId?: string, e
   })
 }
 
-/** How many requests each filter holds, for the tab counts. */
 export function useRequestCounts<T extends string>(
   filters: Record<T, RequestFilter>,
   requestedByUserId?: string,
@@ -102,7 +96,6 @@ export function useRequestCounts<T extends string>(
   return counts
 }
 
-/** Pending requests across every user, for an administrator's sidebar badge. */
 export function usePendingRequestCount(enabled: boolean) {
   const query = useQuery({
     queryKey: queryKeys.requests.count('pending', undefined),
@@ -113,7 +106,6 @@ export function usePendingRequestCount(enabled: boolean) {
   return enabled ? query.data?.total : undefined
 }
 
-/** The releases found for a request, for the administrator's manual pick. */
 export function useRequestReleases(requestId: string | null) {
   return useQuery({
     queryKey: ['requests', 'releases', requestId ?? ''] as const,
@@ -132,10 +124,8 @@ function useRequestMutation<T, R = unknown>(mutationFn: (input: T) => Promise<R>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.requests.root }),
         queryClient.invalidateQueries({ queryKey: ['music', 'drive', 'page'] }),
-        // A request changes where its title stands.
         queryClient.invalidateQueries({ queryKey: queryKeys.availability.root }),
         queryClient.invalidateQueries({ queryKey: queryKeys.downloadTasksRoot }),
-        // Requesting marks the work wanted, or liked for music, on the member's list (ADR 0022).
         queryClient.invalidateQueries({ queryKey: queryKeys.library.root }),
         queryClient.invalidateQueries({ queryKey: ['music', 'library'] }),
       ]),
@@ -149,7 +139,6 @@ export function useCreateRequest() {
   )
 }
 
-/** One request per season, made in order; each season's outcome is reported. */
 export function useCreateSeasonRequests() {
   const { i18n } = useTranslation()
   return useRequestMutation((input: { mediaKey: string; seasons: Array<{ seasonNumber: number }> }) =>
@@ -159,7 +148,6 @@ export function useCreateSeasonRequests() {
   )
 }
 
-/** One request per work, made in order (an artist's albums, an author's books); each one's outcome is reported. */
 export function useCreateRequests() {
   const { i18n } = useTranslation()
   return useRequestMutation((items: readonly { mediaKey: string }[]) =>
@@ -179,7 +167,6 @@ async function settleInOrder<T, R>(items: readonly T[], run: (item: T) => Promis
   return results
 }
 
-/** Whether the signed-in user's requests are approved as they are made. */
 export function useRequestPolicy(enabled = true) {
   return useQuery({
     queryKey: queryKeys.requests.policy,

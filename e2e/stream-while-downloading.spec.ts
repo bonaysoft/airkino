@@ -43,7 +43,6 @@ async function startOutsideServices(rig: Rig, video: Video, seeder: Seeder): Pro
 async function handle(req: IncomingMessage, res: ServerResponse, video: Video, seeder: Seeder) {
   const url = new URL(req.url ?? '/', 'http://outside')
   for await (const _ of req) {
-    // Drain the body; the parts of the archive upload are never answered below.
     if (url.searchParams.has('partNumber')) break
   }
   if (url.pathname === '/knaben') {
@@ -79,7 +78,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, video: Video, s
     res.end('<InitiateMultipartUploadResult><UploadId>stream-e2e</UploadId></InitiateMultipartUploadResult>')
     return
   }
-  if (req.method === 'PUT' && url.searchParams.has('partNumber')) return // held open: archiving never ends
+  if (req.method === 'PUT' && url.searchParams.has('partNumber')) return
   res.writeHead(200).end()
 }
 

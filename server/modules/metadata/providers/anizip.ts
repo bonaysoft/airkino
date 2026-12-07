@@ -1,7 +1,6 @@
 import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-transport'
 import type { AnimeEpisodeProvider } from '../ports'
 
-// Placing an episode can wait for the next backfill; a slow ani.zip is not waited on.
 const TIMEOUT_MS = 4000
 
 interface AniZipEpisode {

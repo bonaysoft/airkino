@@ -108,12 +108,10 @@ function indexer(id: string, overrides: Partial<IndexerRecord> = {}): IndexerRec
   }
 }
 
-/** A request as a test sets it up: its row, the work it asks for and its newest download. */
 interface RequestSpec {
   id: string
   requestedByUserId: string
   mediaKey: string
-  /** The title on its item's card. */
   title: string
   seasonNumber: number | null
   bookFormat: 'audiobook' | null
@@ -121,7 +119,6 @@ interface RequestSpec {
   fulfilment: RequestRecord['fulfilment']
   fulfilmentMessage: string | null
   nextSearchAt: number | null
-  /** Its newest download, with the release it fetched. */
   download: { id: string; status: string; title?: string; indexerId?: string | null; completedAt?: string } | null
 }
 
@@ -163,7 +160,6 @@ function createDeps(
   const requestsRepo = createMemoryRequestsRepo(libraryCatalog)
   const { store } = requestsRepo
   vi.spyOn(requestsRepo, 'countMadeSinceByUser')
-  // Downloads that fetch for requests, newest last, as the downloads table keeps them.
   const downloads: Array<{
     id: string
     requestId: string
@@ -195,7 +191,6 @@ function createDeps(
       addDownload(input.requestId, { id, status: 'submitted', title: input.title, indexerId: input.indexerId ?? null })
     return { id, userId: actor.userId, idempotencyKey: key } as never
   })
-  /** Sets a request up as a test describes it, its item put in the catalog. */
   const put = async (spec: RequestSpec) => {
     const named = requestedItem(testMediaKinds.request, {
       mediaKey: spec.mediaKey,
@@ -224,9 +219,7 @@ function createDeps(
     })
     if (spec.download) addDownload(spec.id, spec.download)
   }
-  /** A request as the repository reads it. */
   const record = (id: string) => requestsRepo.get(id)
-  /** Changes a request's row behind the use cases' back. */
   const patch = (id: string, values: Partial<RequestSpec>) => Object.assign(store.rows.get(id) ?? {}, values)
   for (const format of options.heldBookFormats ?? [])
     void libraryCatalog.hold(bookKey('openlibrary:work:OL893415W', format as 'ebook') as never)
@@ -256,7 +249,6 @@ function createDeps(
     userSettings: createMemoryUserSettings({
       trusted: { request_policy: { autoApprove: true, weeklyQuotas: NO_WEEKLY_QUOTAS } },
     }),
-    // The items requests name, with their cards.
     itemCards: memoryItemCards([
       ...[1, 467244, 603].map((id) => ({
         kind: 'movie' as const,
@@ -321,7 +313,6 @@ describe('automatic fulfilment', () => {
     })
     const created = await createRequest(deps, { userId: 'trusted', isAdmin: false }, { mediaKey: 'tmdb:movie:467244' })
     expect(created.status).toBe('approved')
-    // Without a queue, scheduling fulfils at once.
     await scheduleFulfilment(deps, env, created.id)
 
     expect(searches).toEqual([{ indexer: 'knaben', query: 'The Zone of Interest 2023' }])
@@ -339,7 +330,6 @@ describe('automatic fulfilment', () => {
       downloadId: 'download-1',
       release: { title: 'The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264', indexerId: 'knaben', grade: '1080p' },
     })
-    // A member without the policy waits for approval.
     const pending = await createRequest(deps, { userId: 'member', isAdmin: false }, { mediaKey: 'tmdb:movie:1' })
     expect(pending.status).toBe('pending')
     expect(await fulfilRequest(deps, env, pending.id)).toEqual({ kind: 'skipped' })
@@ -394,16 +384,13 @@ describe('automatic fulfilment', () => {
       nextSearchAt: NOW + DAY,
     })
 
-    // Not due yet: the scheduled run leaves it alone.
     await fulfilDueRequests(deps, env, NOW + DAY - 1)
     expect(searches).toHaveLength(1)
 
-    // A day later a release passes the rules, and its download starts.
     found['The Zone of Interest 2023'] = [release('The.Zone.of.Interest.2023.1080p.WEB-DL.H.264')]
     await fulfilDueRequests(deps, env, NOW + DAY)
     expect(searches).toHaveLength(2)
     expect(await record('request-1')).toMatchObject({ downloadId: 'download-1', fulfilment: null, nextSearchAt: null })
-    // A running download is left alone.
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
   })
 
@@ -451,7 +438,6 @@ describe('automatic fulfilment', () => {
       ],
       releases: { 'second:The Zone of Interest 2023': [release('The.Zone.of.Interest.2023.1080p.WEB-DL.H.264')] },
     })
-    // listEnabled returns them sorted by priority in the real repo.
     vi.mocked(deps.indexersRepo.listEnabled).mockResolvedValue([
       indexer('broken'),
       indexer('music-only', { mediaKinds: ['music'] }),
@@ -479,12 +465,10 @@ describe('automatic fulfilment', () => {
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }] as never)
 
     const outcome = await fulfilRequest(deps, env, 'request-1')
-    // Episode 1 is in the library and episode 3 has not aired: only episode 2 starts.
     expect(searches.map((search) => search.query)).toEqual(['Severance S03E02'])
     expect(outcome).toEqual({ kind: 'started', downloadIds: ['download-1'] })
     expect(await record('request-1')).toMatchObject({ nextAirDate: '2026-12-11', nextSearchAt: NOW + DAY })
 
-    // Next run: episode 2 is on its way, so nothing new starts.
     expect(await fulfilRequest(deps, env, 'request-1', NOW + DAY)).toEqual({ kind: 'skipped' })
     expect(searches).toHaveLength(1)
   })
@@ -522,7 +506,6 @@ describe('automatic fulfilment', () => {
     await put(requestRecord({ mediaKey: 'tmdb:tv:95396', seasonNumber: 3 }))
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue([{ episodeNumber: 1 }, { episodeNumber: 2 }] as never)
 
-    // Every aired episode is held, but episode 3 airs next week: the request stays open.
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
     expect(await record('request-1')).toMatchObject({
       status: 'approved',
@@ -530,7 +513,6 @@ describe('automatic fulfilment', () => {
       nextSearchAt: NOW + DAY,
     })
 
-    // The season has ended and the library holds every episode: the request completes.
     vi.mocked(deps.mediaFilesRepo.listByTitles).mockResolvedValue(
       [1, 2, 3].map((episodeNumber) => ({ episodeNumber })) as never,
     )
@@ -565,19 +547,16 @@ describe('automatic fulfilment', () => {
         },
       }),
     )
-    // Completion schedules the next upgrade search on the rules' interval.
     await settleRequestForDownload(deps, { requestId: 'request-1', releaseTitle: null })
     expect((await record('request-1'))?.nextSearchAt).toBe(NOW + DAY)
 
     await fulfilDueRequests(deps, env, NOW + DAY)
-    // The upgrade fetches for the request, which stays complete: the library still holds the film.
     expect(await record('request-1')).toMatchObject({
       status: 'completed',
       release: { title: 'The.Zone.of.Interest.2023.2160p.WEB-DL.H.265', grade: '2160p' },
       nextSearchAt: null,
     })
 
-    // At the ceiling: never searched again.
     patch('request-1', { nextSearchAt: NOW })
     expect(await fulfilRequest(deps, env, 'request-1')).toEqual({ kind: 'skipped' })
     expect(searches).toHaveLength(1)
@@ -651,7 +630,6 @@ describe('automatic fulfilment', () => {
 
 describe('books got whole [spec: books/get-whole]', () => {
   const DUNE = 'openlibrary:work:OL893415W'
-  /** The download that brought the book, completed at this time. */
   const arrived = (at: number) => ({ id: 'download-0', status: 'completed', completedAt: new Date(at).toISOString() })
 
   it('gets the ebook when one is found, filed as an ebook', async () => {
@@ -670,7 +648,6 @@ describe('books got whole [spec: books/get-whole]', () => {
     })
     await put(requestRecord({ id: 'book', mediaKey: DUNE }))
     expect((await fulfilRequest(deps, env, 'book')).kind).toBe('started')
-    // The ebook searches find no ebook, so the audiobook is searched for.
     expect(searches.map((search) => search.query)).toEqual([
       'Dune Frank Herbert',
       'Dune Frank Herbert',
@@ -843,7 +820,6 @@ describe('music requests filled by sources [spec: music/album-from-source]', () 
     searches.length = 0
     expect(await fulfilRequest(deps, env, 'request-2')).toEqual({ kind: 'started', downloadIds: ['song-download'] })
     expect(fulfilSongRequest).toHaveBeenCalledOnce()
-    // A song is never searched on the indexers.
     expect(searches).toEqual([])
   })
 

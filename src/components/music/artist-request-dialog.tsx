@@ -13,12 +13,6 @@ import { useChangeFollow, useFollow } from '@/hooks/use-subscription-queries'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-/**
- * Requesting an artist's albums the library lacks, in one dialog as Get for a series is
- * (ADR 0022): every missing album starts ticked, and the ones held or being got show that.
- * Requesting them follows the artist: with new albums requested too when ticked (the default
- * unless the member already chose to be told only), told of them when not.
- */
 export function ArtistRequestDialog({
   open,
   artist,
@@ -57,7 +51,6 @@ function ArtistRequestForm({
   const create = useCreateRequests()
   const follow = useFollow()
   const change = useChangeFollow()
-  // Requesting follows the artist: ticked, new albums are requested too; unticked, the member is told of them.
   const [autoFollow, setAutoFollow] = useState(following !== 'notify')
   const open = entries.filter((entry) => !entry.held && !entry.request)
   const [selected, setSelected] = useState<Set<string>>(() => new Set(open.map((entry) => entry.mediaKey)))
@@ -89,7 +82,6 @@ function ArtistRequestForm({
     const results = await create.mutateAsync(chosen.map((entry) => ({ mediaKey: entry.mediaKey })))
     const failed = results.filter((result) => result.status === 'rejected')
     const made = results.length - failed.length
-    // Following goes with what was requested; a member whose every album was refused is not followed.
     const mode: SubscriptionMode = autoFollow ? 'auto' : 'notify'
     if (made > 0 && mode !== following) {
       const input = { subjectKey: artist.mediaKey, mode }
@@ -97,7 +89,6 @@ function ArtistRequestForm({
     }
     if (made > 0) toast.success(t('artistRequestsDone', { name: artist.name, count: made }))
     if (failed.length === 0) return onDone()
-    // What the quota refused stays ticked, so the member sees what is left for next week.
     const left = new Set(
       chosen.filter((_, index) => results[index].status === 'rejected').map((entry) => entry.mediaKey),
     )
@@ -186,7 +177,6 @@ function ArtistRequestForm({
   )
 }
 
-/** An album to tick: one the library holds or is getting shows that, and cannot be ticked. */
 function AlbumOption({
   entry,
   checked,

@@ -1,10 +1,6 @@
 import { env } from 'cloudflare:test'
 import type { CloudRegistration } from '@shared/settings'
 
-/**
- * Stores a synced Pro license, so a test that exercises what Community limits (several
- * storages, nodes or channels, weekly quotas, machine translation) runs on Pro (ADR 0010).
- */
 export async function seedProLicense(): Promise<void> {
   const now = Date.now()
   const registration: CloudRegistration = {

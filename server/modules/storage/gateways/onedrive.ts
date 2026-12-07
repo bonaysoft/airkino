@@ -256,11 +256,9 @@ function byteRangeForPart(
   return { start, end, length: end - start + 1 }
 }
 
-/** The `video` facet OneDrive gives a video file it has analysed. */
 interface GraphVideo {
   width?: number
   height?: number
-  /** Milliseconds. */
   duration?: number
   fourCC?: string
   audioFormat?: string

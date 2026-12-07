@@ -9,7 +9,6 @@ import type { ConnectorHealthPatch, IndexerRecord, IndexersRepo } from '../ports
 type Db = ReturnType<typeof createDb>
 
 export function createIndexersRepo(db: Db): IndexersRepo {
-  /** Live indexers, searched first by priority, then by age. */
   const selectLive = () =>
     db.select().from(indexers).orderBy(asc(indexers.priority), asc(indexers.createdAt), asc(indexers.id))
 
@@ -109,7 +108,6 @@ function live() {
   return isNull(indexers.deletedAt)
 }
 
-/** The next revision: now, or just after the one it replaces when the clock has not moved on. */
 function nextUpdatedAt(expectedUpdatedAt: string) {
   return Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)
 }
@@ -139,8 +137,6 @@ function parseMediaKinds(value: string): IndexerMediaKind[] {
   try {
     const parsed = JSON.parse(value) as unknown
     if (Array.isArray(parsed)) return INDEXER_MEDIA_KINDS.filter((kind) => parsed.includes(kind))
-  } catch {
-    // A malformed value falls back to every kind.
-  }
+  } catch {}
   return [...INDEXER_MEDIA_KINDS]
 }

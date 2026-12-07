@@ -165,13 +165,10 @@ const patchStorageSchema = z
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: 'At least one field must be provided.' })
 
-/** The storages an administrator connects, and the ZPan authorization a storage is saved with. */
 export const storageRoutes = new Hono<StorageEnv>()
 registerStorageRoutes(storageRoutes)
 
 function registerStorageRoutes(routes: Hono<StorageEnv>) {
-  // The ZPan authorization runs in a popup: authorize redirects to ZPan, and the callback hands
-  // the sealed grant back to the storage form that opened it.
   routes.get('/storages/zpan/authorize', requireAdminMiddleware, async (c) => {
     const { appOrigin } = readResourceConfig(c.env)
     try {
@@ -351,11 +348,6 @@ function authorizationFailure(error: unknown): string {
   return 'The ZPan authorization could not be completed.'
 }
 
-/**
- * The page the authorization popup ends on: it posts the result, a failure included, to the
- * storage form that opened it, on this site's origin only, and closes. The broadcast channel
- * reaches the form even when the ZPan pages cut the popup off from its opener.
- */
 function zpanAuthorizationResult(
   c: Context<StorageEnv>,
   appOrigin: string,

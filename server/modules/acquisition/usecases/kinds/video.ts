@@ -1,15 +1,10 @@
-// Films and series fetched: a download is laid out as its film or its series, and the indexers
-// are searched for the title in English first.
-
 import type { LibraryKind } from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import { parseTmdbMediaKey } from '@shared/media-key'
 import { type VideoSearchPlan, type VideoWanted, videoSearchPlan } from '../video-release-search'
 import type { AcquisitionKind, AcquisitionKindDeps, TitleCardRead } from './kind'
 
-/** The video kind's acquisition face, with the release search the Stremio addon shares. */
 export interface VideoAcquisitionKind extends AcquisitionKind {
-  /** The search for a film, a season or one episode; see `videoSearchPlan`. */
   releasePlan(
     deps: AcquisitionKindDeps,
     title: { kind: 'movie' | 'tv'; tmdbId: number; imdbId?: string | null },

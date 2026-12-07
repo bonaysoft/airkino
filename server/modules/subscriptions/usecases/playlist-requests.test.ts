@@ -47,7 +47,6 @@ function request(mediaKey: string, status: RequestRecord['status'] = 'approved')
   return { id: `request-${mediaKey}`, mediaKey, status, seasonNumber: null } as RequestRecord
 }
 
-/** A member's synced playlist of these songs, and a list of theirs that is not synced. */
 function fixture(songs: SongRecord[], existing: RequestRecord[] = []) {
   const subscriptions = createMemorySubscriptionsRepo()
   const entries = { value: songs }
@@ -104,11 +103,9 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     expect(createRequest).toHaveBeenCalledWith(
       f.deps,
       { userId: 'user-1', isAdmin: false },
-      // Placed under the album the playlist matched it to, and made by the playlist.
       { mediaKey: RECORDING('rec-1'), albumKey: ALBUM, subscriptionId: 'playlist-1' },
     )
     expect(requested()).toEqual([RECORDING('rec-1'), RECORDING('rec-3')])
-    // Approved songs wait for the next scheduled search, a batch at a time.
     expect(f.setFulfilment).toHaveBeenCalledWith(
       `request-${RECORDING('rec-1')}`,
       expect.objectContaining({ nextSearchAt: expect.any(Number) }),
@@ -182,7 +179,6 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
     const f = fixture([])
     await expect(enablePlaylistRequests(f.deps, 'user-1', 'liked')).rejects.toMatchObject({ status: 400 })
     await expect(enablePlaylistRequests(f.deps, 'user-1', 'no-such-list')).rejects.toMatchObject({ status: 404 })
-    // Another member's playlist is not theirs to change.
     await expect(enablePlaylistRequests(f.deps, 'user-2', 'list-1')).rejects.toBeInstanceOf(PlaylistRequestsError)
     await expect(disablePlaylistRequests(f.deps, 'user-2', 'list-1')).rejects.toMatchObject({ status: 404 })
     f.subscriptions.update = async () => null
@@ -191,7 +187,6 @@ describe('playlist automatic requests [spec: music/playlist-auto-download-matche
 
   it('turning it off keeps what was requested and requests nothing more', async () => {
     const f = fixture([song('t1', 'rec-1')])
-    // Off: the scheduled check passes it over.
     await checkRequestingPlaylists(f.deps)
     expect(createRequest).not.toHaveBeenCalled()
 

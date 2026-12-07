@@ -13,14 +13,12 @@ export function fetchMetadata(destination: MetadataDestination | undefined, inpu
 
 export function createAirMetaTransport(
   origin: string,
-  /** The instance's registration, with its key when the key can be read. */
   registration: () => Promise<(Pick<CloudRegistration, 'instanceId' | 'license'> & { privateJwk?: JsonWebKey }) | null>,
   {
     signProof,
     send = (input, init) => fetch(input, init),
     now = Date.now,
   }: {
-    /** Signs the proof that a request comes from the instance holding the key (the cloud's DPoP). */
     signProof: (privateJwk: JsonWebKey, method: string, url: URL) => Promise<string>
     send?: typeof fetch
     now?: () => number
@@ -54,8 +52,6 @@ export function createAirMetaTransport(
         return requestHeaders
       }
 
-      // Workers forward request headers across automatic redirects. First read the
-      // redirect ourselves so instance credentials only go to AirMeta.
       const redirect = init?.redirect ?? (input instanceof Request ? input.redirect : 'follow')
       if (redirect !== 'follow') return send(input, { ...init, headers: await withProof(url) })
       let target = url

@@ -1,4 +1,3 @@
-// A download: what it fetches, where it runs and how far it has got (ADR 0014).
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import type { DownloadStatus } from '@shared/downloads'
 import type { CreateDownloadInput } from '@shared/types/acquisition'
@@ -12,7 +11,6 @@ export interface DownloadSpec {
   targetSubdirectory?: string
   tags?: string[]
   targetFolder?: string
-  /** A download started to stream a file: its node fetches that file's beginning first. */
   stream?: { fileIdx: number }
 }
 
@@ -41,24 +39,17 @@ export interface DownloadRecord {
   error: string | null
   suspensionCreatedAt: string | null
   cancellationCreatedAt: string | null
-  /** The node that claimed the download and runs it; null until one does (ADR 0014). */
   downloaderNodeId: string | null
-  /** Why a hosted download waits in the cloud's queue, while its status is `queued`. */
   queueReason: HostedQueueReason | null
-  /** Started without naming a downloader: the routing order chose it, and may move it while it waits in the cloud's queue. */
   isAutoRouted: boolean
-  /** The request it fetches for; a retry fetches for the same one. Acquisition does not follow it. */
   requestId: string | null
-  /** The member it fetches for, the requester of its request, as the requests passed it; null without one. */
   forUserId: string | null
-  /** The indexer its release was found on, when automatic fulfilment chose it. */
   indexerId: string | null
   createdAt: string
   updatedAt: string
   completedAt: string | null
 }
 
-/** What a new download is: everything else starts empty, and it starts `submitting`. */
 export type NewDownloadInput = Pick<
   DownloadRecord,
   | 'userId'
@@ -75,7 +66,6 @@ export type NewDownloadInput = Pick<
 > &
   Partial<Pick<DownloadRecord, 'requestId' | 'forUserId' | 'indexerId'>> & { id?: string }
 
-/** A download about to be submitted, with no progress, result or node yet. */
 export function newDownloadRecord(input: NewDownloadInput, now = new Date()): DownloadRecord {
   const at = now.toISOString()
   return {

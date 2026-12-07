@@ -37,7 +37,6 @@ const user1 = { userId: 'user-1', isAdmin: false }
 function fixture(
   overrides: { download?: Partial<DownloadRecord>; wait?: StreamPieceWaitResult; forUserId?: string } = {},
 ) {
-  // The member a download fetches for, as the requests passed it when they started it.
   let download: DownloadRecord = { ...record(), forUserId: overrides.forUserId ?? null, ...overrides.download }
   const uploads: DownloadUploadRecord[] = []
   const hub = {
@@ -419,7 +418,6 @@ function upload(): DownloadUploadRecord {
   }
 }
 
-// Node has no FixedLengthStream; this one passes bytes through.
 class TestFixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
   constructor(_length: number) {
     super()
@@ -484,7 +482,6 @@ describe('streaming bytes', () => {
     vi.stubGlobal('FixedLengthStream', TestFixedLengthStream)
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const f = fixture()
-    // The first piece is there; the second one never comes and the wait never ends.
     f.streamBuffer.hasPiece.mockImplementation((async (_id: string, piece: number) => piece === 1) as never)
     f.streamBuffer.readPiece.mockImplementation((async (
       _id: string,
@@ -523,7 +520,6 @@ describe('streaming bytes', () => {
     if (stream.kind !== 'bytes') throw new Error('expected bytes')
     const reader = stream.body.getReader()
     await reader.read()
-    // workerd fails the writes to a response its client dropped with this.
     await reader.cancel(new Error('Network connection lost.'))
     await stream.done
     expect(bufferCanceled).toBe(true)

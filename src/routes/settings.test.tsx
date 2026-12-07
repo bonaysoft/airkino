@@ -164,7 +164,6 @@ describe('Settings › Account › Appearance', () => {
     expect(window.localStorage.getItem('airkino.theme')).toBe('light')
     first.unmount()
 
-    // Back on the page later, the choice is still there.
     renderApp('/settings', { role: 'user' })
     const again = await screen.findByRole('group', { name: 'Appearance' })
     expect(within(again).getByRole('radio', { name: 'Light' })).toBeChecked()
@@ -286,7 +285,6 @@ function stremioLink(token: string) {
 
 describe('system pages for regular users', () => {
   it('hides Downloaders and Storages and refuses their pages [spec: admin/system-group-admin-only]', async () => {
-    // The refused pages send the user home; give the home page empty answers.
     server.use(http.get('/api/*', () => HttpResponse.json({ items: [] })))
 
     for (const path of ['/admin/downloaders', '/admin/storages']) {
@@ -415,13 +413,11 @@ describe('Settings › Imports', () => {
     expect(within(imports).getByText('Trakt', { selector: 'b.block' })).toBeInTheDocument()
     expect(within(imports).getByText('List links')).toBeInTheDocument()
 
-    // Douban's new wanted titles are requested from now on.
     const doubanPolicy = within(imports).getByRole('combobox', { name: 'New wanted titles from Douban' })
     expect(doubanPolicy).toHaveDisplayValue('Wanted: Save only')
     fireEvent.change(doubanPolicy, { target: { value: 'request' } })
     await waitFor(() => expect(patches).toEqual([{ requestPolicy: 'request' }]))
 
-    // Trakt shows a code and finishes once the member confirms on trakt.tv.
     const traktRow = within(imports).getByText('Trakt', { selector: 'b.block' }).closest('div')
       ?.parentElement as HTMLElement
     fireEvent.click(within(traktRow).getByRole('button', { name: 'Connect' }))
@@ -433,7 +429,6 @@ describe('Settings › Imports', () => {
     )
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Connect Trakt' })).toBeNull(), { timeout: 5000 })
 
-    // A list link with its frequency and policy. An IMDb link is pointed to MDBList, not sent.
     fireEvent.click(within(imports).getByRole('button', { name: 'Add list' }))
     const add = await screen.findByRole('dialog', { name: 'Add a list' })
     expect(within(add).getByText(/For an IMDb list, import it into MDBList first/)).toBeInTheDocument()
@@ -542,7 +537,6 @@ describe('Settings › Imports', () => {
     expect(within(row).getByText('Link your public profile and choose playlists to sync.')).toBeInTheDocument()
     fireEvent.click(within(row).getByRole('button', { name: 'Connect' }))
     const dialog = await screen.findByRole('dialog', { name: 'Netease Cloud Music' })
-    // There is no sign-in: no QR code, no phone number.
     expect(within(dialog).queryByText(/QR code|Phone number/)).toBeNull()
     expect(within(dialog).getByText(/make it public in Netease Cloud Music first/)).toBeInTheDocument()
 
@@ -565,7 +559,6 @@ describe('Settings › Imports', () => {
     fireEvent.click(within(results).getByRole('button', { name: 'Link Listener' }))
     await waitFor(() => expect(linked).toEqual([{ kind: 'netease', profileId: '32953014' }]))
 
-    // Linked with their name and picture; their public playlists are listed to choose from.
     expect(await within(dialog).findByText('User ID 32953014')).toBeInTheDocument()
     expect(within(dialog).getByRole('img', { name: 'Listener' })).toHaveAttribute('src', me.avatarUrl)
     expect(within(dialog).getByRole('button', { name: 'Change profile' })).toBeInTheDocument()
@@ -674,7 +667,6 @@ describe('Settings › Account › Language', () => {
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(window.localStorage.getItem('airkino.language')).toBe('zh-CN')
 
-    // jsdom's browser speaks English, so following it switches back.
     fireEvent.click(within(chinese).getByRole('radio', { name: '跟随浏览器' }))
     await waitFor(() => expect(interfacePuts).toEqual([{ language: 'zh-CN' }, { language: null }]))
     const english = await screen.findByRole('group', { name: 'Interface language' })
@@ -709,7 +701,6 @@ describe('Settings › Account › Language', () => {
     fireEvent.click(within(group).getByRole('radio', { name: 'Original' }))
     await waitFor(() => expect(displayPuts).toEqual([{ language: 'original' }]))
     await waitFor(() => expect(within(group).getByRole('radio', { name: 'Original' })).toBeChecked())
-    // The interface stays as it was.
     expect(interfacePuts).toEqual([])
     expect(screen.getByRole('group', { name: 'Interface language' })).toBeInTheDocument()
   })

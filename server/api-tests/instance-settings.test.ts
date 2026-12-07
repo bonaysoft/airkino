@@ -6,7 +6,6 @@ import { sessionCookie, sessionInsert, TEST_AUTH_SECRET } from './sessions'
 
 const executionContext = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext
 
-/** The environment Cloudflare would pass: no resolved secrets or settings, and no PUBLIC_APP_ORIGIN. */
 function rawEnv(overrides: Partial<RawEnv>): RawEnv {
   const {
     PUBLIC_APP_ORIGIN: _origin,
@@ -40,7 +39,6 @@ function call(testEnv: RawEnv, origin: string, path: string, cookie: string, ini
 }
 
 async function derivedAuthSecret(testEnv: RawEnv, origin: string): Promise<string> {
-  // Any request resolves the instance secret; the derived session secret is what Better Auth signs with.
   await worker.fetch(new Request(`${origin}/api/health`), testEnv, executionContext)
   const { resolveRuntimeEnv } = await import('@server/composition')
   return (await resolveRuntimeEnv(testEnv)).authSecret
@@ -49,7 +47,6 @@ async function derivedAuthSecret(testEnv: RawEnv, origin: string): Promise<strin
 describe('Admin › Instance', () => {
   it('takes the first administrator’s origin until an administrator changes it [spec: admin/site-origin-api]', async () => {
     const testEnv = rawEnv({})
-    // The anonymous request in derivedAuthSecret comes from a stray host and saves nothing.
     const cookie = await adminCookie(await derivedAuthSecret(testEnv, 'https://stray.airkino.test'))
     const background = await import('@server/composition').then((m) => m.resolveRuntimeEnv(testEnv))
     expect(background.PUBLIC_APP_ORIGIN).toBeUndefined()
@@ -154,7 +151,6 @@ describe('Admin › Instance', () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ order: ids }),
       })
-    // Community allows one node of its own; the order lists it, and saving it keeps it first.
     const own = await create('Own node')
     expect((await read()).pauseLimitMinutes).toBe(30)
     expect(await order()).toContain(own)
@@ -170,7 +166,6 @@ describe('Admin › Instance', () => {
     expect(await saved.json()).toMatchObject({ pauseLimitMinutes: 60 })
     expect((await read()).pauseLimitMinutes).toBe(60)
 
-    // A downloader listed twice, or a limit out of range, is refused.
     expect((await setOrder([own, own])).status).toBe(422)
     const tooLong = await api('/api/instance-settings', {
       method: 'PATCH',

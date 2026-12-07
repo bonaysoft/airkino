@@ -36,7 +36,6 @@ export function useBookSearch(
   })
 }
 
-/** One page after another of a Douban book list; it fails while Douban Book is turned off. */
 export function useDoubanBookChart(chart: DoubanBookChart, pageSize: number, options?: { enabled?: boolean }) {
   return useInfiniteQuery({
     queryKey: queryKeys.books.douban(chart, pageSize),
@@ -48,7 +47,6 @@ export function useDoubanBookChart(chart: DoubanBookChart, pageSize: number, opt
   })
 }
 
-/** A book in the reader's language: a Chinese reader gets its Chinese title when Douban Book knows it. */
 export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }) {
   const { i18n } = useTranslation()
   const language = getTmdbLanguage(i18n.language)
@@ -65,7 +63,6 @@ export function useBookDetails(mediaKey: string, options?: { enabled?: boolean }
   })
 }
 
-/** An author page, with the biography in the reader's language when one is known. */
 export function useBookAuthor(id: string) {
   const { i18n } = useTranslation()
   const language = getTmdbLanguage(i18n.language)
@@ -78,12 +75,10 @@ export function useBookAuthor(id: string) {
       return author
     },
     enabled: id.length > 0,
-    // A Douban address moving to its Open Library author keeps the page up instead of flashing.
     placeholderData: keepPreviousData,
   })
 }
 
-/** An author's works, one page after another, by the author's id. */
 export function useBookAuthorWorks(id: string | null, pageSize = 24, includeHeld = false) {
   return useInfiniteQuery({
     queryKey: [...queryKeys.books.authorWorks(id ?? '', pageSize), includeHeld],
@@ -94,7 +89,6 @@ export function useBookAuthorWorks(id: string | null, pageSize = 24, includeHeld
   })
 }
 
-/** One page after another of a Deezer music chart. */
 export function useMusicChart(
   chartId: MusicChartId,
   input: { genre?: number; country?: string; pageSize: number },
@@ -117,10 +111,8 @@ export function useMusicAlbumDetails(mediaKey: string, options?: { enabled?: boo
   })
 }
 
-/** Where an album page's track list stands while the album itself has been read. */
 export type AlbumTracksState = 'loading' | 'ready' | 'failed'
 
-/** A release group and its preferred edition arrive in one response. */
 export function useMusicAlbumPage(mediaKey: string): {
   album: MusicAlbumDetails | null
   isPending: boolean

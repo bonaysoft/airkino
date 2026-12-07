@@ -14,7 +14,6 @@ import { openLive, server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
 const GB = 1024 ** 3
-/** Traffic reads in binary units, as the cloud sells it. */
 const GIB = 1024 ** 3
 const MB = 1024 ** 2
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
@@ -205,7 +204,6 @@ describe('Admin › Downloads › Nodes', () => {
     expect(screen.getByText(/The monthly allowance resets on Jan 1 and is shared/u)).toBeInTheDocument()
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
 
-    // The cloud refused the attachment: the card says why.
     refusal = 'quota-exhausted'
     await queryClient.invalidateQueries()
     expect(await screen.findByRole('status')).toHaveTextContent(/allowance is used up this month/u)
@@ -321,7 +319,6 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(card).getByText(/No other node is online/)).toBeInTheDocument()
     expect(within(card).getByText(/old agent token/)).toBeInTheDocument()
     expect(screen.getByText(/Rather not run a machine/)).toBeInTheDocument()
-    // Without a cloud account there is nothing to refresh: connecting it comes first.
     expect(screen.getByRole('link', { name: 'Connect cloud account' })).toHaveAttribute('href', '/admin/site')
   })
 
@@ -352,7 +349,6 @@ describe('Admin › Downloads › Nodes', () => {
     const created = downloader({ id: '44444444-4444-7444-8444-444444444444', healthStatus: 'unknown' })
     let items: DownloaderSummary[] = [nas]
     let body: unknown = null
-    // The join arrives as a pushed change on the live connection, not by polling.
     const browsers: Array<{ send(data: string): void }> = []
     server.use(
       openLive(({ client }) => {
@@ -445,7 +441,6 @@ describe('Admin › Downloads › Nodes', () => {
     await within(panel).findByText(/AIRKINO_JOIN/)
     expect(issuedFor).toBe(pending.id)
     expect(creates).toBe(0)
-    // The downloader waiting for its node shows only in the panel.
     expect(screen.getAllByRole('article')).toHaveLength(1)
     window.sessionStorage.clear()
   })

@@ -7,7 +7,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useDownloadFiles } from '@/hooks/use-download-task-queries'
 import { formatBytes } from '@/lib/utils'
 
-/** Plays a file of a download in the browser's own player, while it downloads or once it is archived. */
 export function DownloadPlayerDialog({
   downloadId,
   title,
@@ -72,7 +71,6 @@ export function DownloadPlayerDialog({
   )
 }
 
-/** The largest file of a download: the film, not its samples or extras. */
 export function largestFile(files: DownloadFile[]): DownloadFile | undefined {
   return files.reduce<DownloadFile | undefined>(
     (best, file) => (!best || file.sizeBytes > best.sizeBytes ? file : best),

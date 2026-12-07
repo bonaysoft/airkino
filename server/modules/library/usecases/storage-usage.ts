@@ -3,14 +3,8 @@ import { resolveStorageConfig, type StorageDeps } from '@server/modules/storage'
 import type { StorageUsageReport } from '@shared/types/library'
 import type { LibraryVideoItems } from '../ports'
 
-/** What the storages' usage reads: the storages, and the bytes the library files in each. */
 type StorageUsageDeps = StorageDeps & { libraryVideoItems: LibraryVideoItems }
 
-/**
- * How full each enabled storage is: the bytes films, series and unidentified files take in the
- * library, and the drive's own quota where it reports one (or the configured capacity limit on S3).
- * A drive that cannot be reached reports no quota rather than failing the page.
- */
 export async function storageUsage(deps: StorageUsageDeps, credentialsSecret: string): Promise<StorageUsageReport> {
   if (!deps.storagesRepo) throw new ResourceUnavailableError('Storages repository is not configured.')
   const [storages, usage] = await Promise.all([deps.storagesRepo.listEnabled(), deps.libraryVideoItems.usage()])

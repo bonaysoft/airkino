@@ -1,8 +1,3 @@
-// The subscription check (ADR 0022, ADR 0024): one loop for every source of works. A source only
-// reads the works it lists now (subscription-sources.ts); the check compares them with the works
-// the subscription has handled (`subscription_items`) and marks, tells of or requests the rest as
-// the member, through the same path as the member's own requests, under approval and quota.
-
 import type { Env } from '@server/env'
 import { MetadataBusyError } from '@server/kernel/errors'
 import { notify } from '@server/modules/notifications'
@@ -31,23 +26,14 @@ import {
   type SubscriptionSourceReader,
 } from './subscription-sources'
 
-/** A source that could not be read is tried again this soon. */
 export const RETRY_MS = 60 * 60 * 1000
-/**
- * A list or account with films AirMeta is still matching is read again this soon, which the
- * half-hourly check picks up within the hour.
- */
 const PENDING_MS = 20 * 60 * 1000
-/** How many followed subjects one scheduled check reads; the rest wait for the next run. */
 const CHECK_LIMIT = 50
 
-/** What one check did. */
 export interface CheckOutcome extends SubscriptionCheckResult {
-  /** Works were left for a later check. */
   more: boolean
 }
 
-/** Checks the followed artists, authors and series that are due, each subject read once. */
 export async function checkSubscriptions(deps: Deps, env: Env | null, now = Date.now()): Promise<void> {
   const due = await deps.subscriptionsRepo.listDue(now, CHECK_LIMIT, ['artist', 'author', 'series'])
   const bySource = new Map<string, DueSubscriptionRecord[]>()
@@ -58,11 +44,6 @@ export async function checkSubscriptions(deps: Deps, env: Env | null, now = Date
   for (const subscriptions of bySource.values()) await checkGroup(deps, env, subscriptions, now)
 }
 
-/**
- * Checks one subscription now: a list or a connected account at its sync, a synced playlist after
- * its songs change. Throws MetadataBusyError while AirMeta cools down; any other failure is
- * recorded on the subscription and returned as null.
- */
 export async function checkSubscription(
   deps: Deps,
   env: Env | null,
@@ -74,7 +55,6 @@ export async function checkSubscription(
   return outcome ?? null
 }
 
-/** Reads one source for its due subscriptions, then checks each; a failure is recorded on each. */
 async function checkGroup(
   deps: Deps,
   env: Env | null,
@@ -90,7 +70,6 @@ async function checkGroup(
   try {
     read = await reader.read(deps, env, subscriptions, now)
   } catch (failure) {
-    // AirMeta is cooling down: stop, and the runner holds the cooldown.
     if (failure instanceof MetadataBusyError) throw failure
     console.warn(
       JSON.stringify({
@@ -119,7 +98,6 @@ async function checkGroup(
   return outcomes
 }
 
-/** Nothing read, nothing handled: it is read again an hour later, or at its next turn when nothing failed. */
 async function recordUnread(deps: Deps, subscription: SubscriptionRecord, now: number, error: string | null) {
   const reader = SUBSCRIPTION_SOURCE_READERS[subscription.source]
   await deps.subscriptionsRepo.recordCheck(subscription.id, {
@@ -130,7 +108,6 @@ async function recordUnread(deps: Deps, subscription: SubscriptionRecord, now: n
   })
 }
 
-/** One subscription's check over what its source lists now. */
 async function checkOne(
   deps: Deps,
   reader: SubscriptionSourceReader,
@@ -154,7 +131,6 @@ async function checkOne(
   }
   const states = new Map<string, SubscriptionItemState>()
 
-  // Marks: what the source lists as saved or watched, the first time or when it moved to watched.
   for (const work of works) {
     if (!work.mark) continue
     const before = handled.get(work.itemId)
@@ -173,16 +149,12 @@ async function checkOne(
     }
   }
 
-  // Tells: what is new to the subscription.
   const fresh = works.filter((work) => unseen(work) && work.isNew(subscription))
   if (subscription.action === 'notify') {
     for (const work of works) if (unseen(work)) states.set(work.itemId, 'seen')
     if (fresh.length > 0) await tellOfNewWorks(deps, subscription, fresh, now)
   }
 
-  // Requests: what is new to it, or every work it lists when it takes every one, and what the
-  // quota held back before. A work never requested is passed over once; one not chosen from a
-  // long backlog is never requested.
   if (subscription.action === 'request') {
     const every = subscription.scope === 'all'
     const wanted = works.filter(
@@ -237,7 +209,6 @@ async function checkOne(
   return outcome
 }
 
-/** The works a source lists, each once; one listed twice keeps its watched mark. */
 function uniqueWorks(works: readonly SubscribedWork[]): SubscribedWork[] {
   const byItem = new Map<string, SubscribedWork>()
   for (const work of works) {
@@ -247,7 +218,6 @@ function uniqueWorks(works: readonly SubscribedWork[]): SubscribedWork[] {
   return [...byItem.values()]
 }
 
-/** Of a list's wanted titles, those a sync requests: a first sync's long backlog by its recent marks. */
 function chooseFrom(
   wanted: SubscribedWork[],
   handled: ReadonlyMap<string, SubscriptionItemRecord>,
@@ -265,11 +235,6 @@ function chooseFrom(
   return wanted.filter((work) => chosen.has(work.itemId))
 }
 
-/**
- * Requests each chosen work as the member. A work they asked for before (a withdrawn request stays
- * withdrawn), the library holds or that is already requested or never got is skipped; a work
- * refused for the quota waits for the next check, and so do the rest.
- */
 async function requestWorks(
   deps: Deps,
   reader: SubscriptionSourceReader,
@@ -301,7 +266,6 @@ async function requestWorks(
       const created = await createRequest(deps, actor, { ...target, subscriptionId: subscription.id })
       made += 1
       states.set(work.itemId, 'requested')
-      // Searched by the next scheduled run, a batch at a time.
       if (created.status === 'approved') {
         await deps.requestsRepo.setFulfilment(
           created.id,
@@ -311,7 +275,6 @@ async function requestWorks(
       }
       if (reader.tellsOfRequests && fresh.has(work)) await tellOfRequestedWork(deps, subscription, work, now)
     } catch (error) {
-      // The quota is spent: the rest are requested at the next check.
       if (error instanceof RequestQuotaExceededError) {
         for (const left of chosen.slice(index)) states.set(left.itemId, 'waiting')
         return { states, made, more: false }
@@ -323,10 +286,6 @@ async function requestWorks(
   return { states, made, more: false }
 }
 
-/**
- * The first check of a follow adopts the open requests its member made for its works since it
- * began, so ending the follow withdraws them as it does its own.
- */
 async function adoptRequests(
   deps: Deps,
   subscription: SubscriptionRecord,
@@ -394,7 +353,6 @@ async function tellOfRequestedWork(deps: Deps, subscription: SubscriptionRecord,
   )
 }
 
-/** The followed artist's, author's or series' name, as the catalog shows it. */
 export async function subjectTitle(deps: Deps, subscription: SubscriptionRecord): Promise<string> {
   if (!subscription.itemId) return subscription.title ?? subscription.sourceKey
   return (

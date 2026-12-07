@@ -99,7 +99,6 @@ export function createNotificationsRepo(db: Db): NotificationsRepo {
         .update(notificationChannels)
         .set({ updatedAt: now, deletedAt: now })
         .where(and(eq(notificationChannels.id, id), liveChannel))
-      // What was still on its way to the channel goes with it.
       await db
         .update(notificationDeliveries)
         .set({ updatedAt: now, deletedAt: now })

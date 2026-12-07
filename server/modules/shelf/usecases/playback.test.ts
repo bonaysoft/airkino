@@ -12,7 +12,6 @@ import { getPlayback, getSeriesPlayback, reportPlayback } from './playback'
 const MINUTE = 60 * TICKS_PER_SECOND
 const FILM = { kind: 'movie', tmdbId: 550 } as const
 
-/** Fake ports holding one person's play state over the catalog, as the D1 adapters would. */
 function fakeDeps(options: {
   item?: PlayCatalogItem | null
   titleItems?: string[]
@@ -20,7 +19,6 @@ function fakeDeps(options: {
   segments?: MediaSegment[] | Error
 }) {
   const states = new Map<string, PlayStateRecord>()
-  // The catalog knows every title, so a watched mark reads no card.
   const { catalog } = memoryCatalog()
   catalog.knows = async () => true
   const deps = {
@@ -137,7 +135,6 @@ describe('web playback', () => {
     state('e2', 0, true, '2026-12-01T00:00:00Z')
     state('e1', 0, true, '2026-11-30T00:00:00Z')
     state('e3', 23 * MINUTE, false, '2026-12-02T00:00:00Z')
-    // Marked unwatched again: no place, so not listed.
     state('e4', 0, false, '2026-11-01T00:00:00Z')
 
     await expect(getSeriesPlayback(deps, 'user-1', 95396)).resolves.toEqual({
@@ -165,7 +162,6 @@ describe('web playback', () => {
     await expect(
       reportPlayback(deps, 'user-1', FILM, { positionSeconds: 95 * 60, durationSeconds: null, stopped: true }),
     ).resolves.toEqual({ tracked: true, played: true })
-    // Played on the item is the watched mark itself: nothing else is written.
     expect(states.get('item-1')).toMatchObject({ positionTicks: 0, isPlayed: true, playCount: 1 })
   })
 
@@ -203,7 +199,6 @@ describe('watched is one mark', () => {
     ])
     expect(marked?.watchedAt).not.toBeNull()
 
-    // Unmarking clears what was marked, and leaves the rest alone.
     states.delete('ep-1')
     await setWatchedState(deps, 'user-1', { kind: 'tv', id: 1399 }, false)
     expect(states.get('ep-2')).toMatchObject({ isPlayed: false, lastPlayedAt: expect.any(String) })

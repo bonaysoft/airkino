@@ -26,7 +26,6 @@ export { generateInitialPassword } from '@/features/members/member-dialogs'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-/** Avatar colours, handed out in list order so neighbours never share one (admin-users.html). */
 const AVATAR_COLORS = [
   'bg-avatar-1',
   'bg-avatar-2',
@@ -37,25 +36,16 @@ const AVATAR_COLORS = [
   'bg-avatar-7',
   'bg-avatar-8',
 ]
-/**
- * The list's columns follow its own width (it shares the row with the 400px details): all five
- * from 600px, without "watching" from 440px, and only the name and how they request below that.
- */
 const ROW_GRID =
   'grid grid-cols-[40px_minmax(0,1fr)_auto] gap-4 @min-[440px]:grid-cols-[40px_minmax(0,1fr)_120px_110px] @min-[600px]:grid-cols-[40px_minmax(0,1fr)_120px_150px_110px]'
 const WIDE_ONLY = 'hidden @min-[600px]:block'
 const MEDIUM_UP = 'hidden @min-[440px]:block'
 
-/** admin-users.html `.btn`: 34px high, 13px semibold. */
 const buttonClass =
   'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] px-3.5 font-semibold text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5'
 const buttonQuiet = 'bg-glass-hover text-ink hover:bg-ink/20'
 const buttonLight = 'bg-brand text-brand-ink hover:brightness-105'
 
-/**
- * Admin › Users (admin-users.html): the members on the left with how they request, what they
- * are watching and their requests this month; the chosen member's details and policy on the right.
- */
 export function UsersPage() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -78,7 +68,6 @@ export function UsersPage() {
     if (id) params.set('member', id)
     else params.delete('member')
     setSearchParams(params, { replace: true, state: { keepScroll: true } })
-    // On a phone the details sit below the list, so bring them into view.
     if (id && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023px)').matches) {
       requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     }
@@ -137,7 +126,6 @@ export function UsersPage() {
               </ul>
             )}
           </section>
-          {/* Below the list on a phone: scrolled to clear the 64px sticky top bar. */}
           <div ref={detailRef} className="min-w-0 scroll-mt-[80px] lg:sticky lg:top-[80px]">
             {selectedId ? (
               <MemberPanel userId={selectedId} color={colors.get(selectedId)} onRemoved={() => select(null)} />
@@ -394,7 +382,6 @@ function PanelRow({
   )
 }
 
-/** admin-users.html `.sw2`: a 40×24 switch. */
 function PolicySwitch({
   labelledBy,
   checked,
@@ -431,7 +418,6 @@ function PolicySwitch({
   )
 }
 
-/** admin-users.html `.seg`: member or administrator. */
 function RoleSegment({
   value,
   disabled,
@@ -544,7 +530,6 @@ function lastActive(member: Pick<MemberSummary, 'lastActiveAt'>, t: Translate, l
   return t('usersLastActive', { when: relativeDay(member.lastActiveAt, Date.now(), t, language) })
 }
 
-/** "just now", "5 minutes ago", "2 hours ago", "yesterday", then the date (admin-users.html). */
 export function relativeDay(at: string, now: number, t: Translate, language: string): string {
   const then = dayjs(at)
   const current = dayjs(now)
@@ -566,7 +551,6 @@ function quotaSummary(member: Pick<MemberSummary, 'weeklyQuotas'>, t: Translate)
   return parts.length ? parts.join(t('usersQuotaSeparator')) : t('usersQuotaNone')
 }
 
-/** One entry per device and browser (or app), however many sessions it holds. */
 function deviceLabels(devices: MemberDevice[], unknownBrowser: string): string[] {
   const labels = devices.map((device) =>
     device.kind === 'browser'

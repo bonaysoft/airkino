@@ -50,7 +50,6 @@ export function registerMediaFileRoutes(routes: Hono<LibraryEnv>) {
     return c.json(pageRepresentation(result.items.map(representation), query.page, query.pageSize, result.total))
   })
 
-  // Takes a file out of the library; the stored object stays where it is.
   routes.delete('/media-files/:fileId', requireAdminMiddleware, async (c) => {
     const params = fileParamsSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 404, 'not-found', 'File not found')
@@ -58,7 +57,6 @@ export function registerMediaFileRoutes(routes: Hono<LibraryEnv>) {
     return c.body(null, 204)
   })
 
-  // Every signed-in member plays what the drive holds; only listing the index is for administrators.
   routes.get('/media-files/:fileId/stream', async (c) => {
     const params = fileParamsSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 404, 'not-found', 'File not found')
@@ -74,7 +72,6 @@ export function registerMediaFileRoutes(routes: Hono<LibraryEnv>) {
     }
   })
 
-  // A play address for an external player, which opens it without the web session.
   routes.post('/media-files/:fileId/play-addresses', async (c) => {
     const params = fileParamsSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 404, 'not-found', 'File not found')
@@ -88,7 +85,6 @@ export function registerMediaFileRoutes(routes: Hono<LibraryEnv>) {
   })
 }
 
-/** Plays a play address: the signed ticket is the credential, so it sits before sign-in. */
 export function registerPublicPlayRoutes(routes: Hono<LibraryEnv>) {
   const play = async (c: Context<LibraryEnv>) => {
     let ticket: Awaited<ReturnType<typeof verifyStremioTicket>>
@@ -115,7 +111,6 @@ export function registerPublicPlayRoutes(routes: Hono<LibraryEnv>) {
   routes.get('/play/:ticket/:fileName', play)
 }
 
-/** The Stremio addon's signing secret, which play tickets share. */
 export function playTicketSecret(c: { env: Env }): string {
   return c.env.downloadResourceRefSecret
 }

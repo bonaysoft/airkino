@@ -13,7 +13,6 @@ import {
 import { isLiveConnected } from '@/lib/live'
 import { queryKeys } from '@/lib/query-keys'
 
-/** Administrators only: the full shared storages. */
 export function useStorages() {
   return useQuery({
     queryKey: queryKeys.storages,
@@ -21,7 +20,6 @@ export function useStorages() {
   })
 }
 
-/** Any user: the enabled shared storages to choose from. */
 export function useStorageChoices() {
   return useQuery({
     queryKey: queryKeys.storageChoices,
@@ -29,7 +27,6 @@ export function useStorageChoices() {
   })
 }
 
-/** The latest scans, refreshed as they move on (polled while one runs and the live connection is down). */
 export function useStorageScans(poll = true) {
   return useQuery({
     queryKey: queryKeys.storageScans,
@@ -43,12 +40,10 @@ export function useStorageScans(poll = true) {
   })
 }
 
-/** How full each storage is by kind of content, and the library totals. */
 export function useStorageUsage() {
   return useQuery({ queryKey: queryKeys.storageUsage, queryFn: getStorageUsage })
 }
 
-/** Video files scans could not identify, of one storage or all. */
 export function useUnidentifiedFiles(storageId?: string) {
   return useQuery({
     queryKey: queryKeys.scanFiles.list(storageId),
@@ -66,7 +61,6 @@ export function useScanFileCandidates(fileId: string | null) {
   })
 }
 
-/** Matching or skipping a file changes the workspace, the capacity bars and the library. */
 function useResolveScanFile<T>(mutationFn: (input: T) => Promise<unknown>) {
   const queryClient = useQueryClient()
   return useMutation({

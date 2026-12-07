@@ -43,7 +43,6 @@ it('serves a song’s signed address while its download runs, and refuses it onc
       ['netease', { id: 'netease', capabilities: ['download'], open: () => ({ resolve }) }],
     ]) as never,
   }
-  // The service's song is a virtual item of the catalog.
   const [trackId] = await deps.songsRepo.record([
     {
       provider: 'netease',

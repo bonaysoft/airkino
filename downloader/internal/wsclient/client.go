@@ -24,7 +24,6 @@ const (
 	defaultWriteTimeout   = 15 * time.Second
 )
 
-// Handler receives inbound protocol events from DownloaderHub.
 type Handler interface {
 	OnWelcome(ctx context.Context, msg protocol.HubWelcome)
 	OnTaskAssign(ctx context.Context, msg protocol.TaskAssign)
@@ -36,12 +35,8 @@ type Handler interface {
 	OnStreamWant(ctx context.Context, msg protocol.StreamWant)
 }
 
-// ErrSessionRefused reports that the instance refused the session's credentials
-// (HTTP 401 or 403), so reconnecting with them is pointless.
 var ErrSessionRefused = errors.New("session refused")
 
-// RefusedError is a session the instance refused with HTTP Status (401 or
-// 403). It matches ErrSessionRefused.
 type RefusedError struct {
 	URL    string
 	Status int
@@ -51,10 +46,8 @@ func (e *RefusedError) Error() string {
 	return fmt.Sprintf("dial %s (status %d): %v", e.URL, e.Status, ErrSessionRefused)
 }
 
-// Is makes errors.Is(err, ErrSessionRefused) hold.
 func (e *RefusedError) Is(target error) bool { return target == ErrSessionRefused }
 
-// RefusedStatus returns the HTTP status of a refused session, or 0.
 func RefusedStatus(err error) int {
 	var refused *RefusedError
 	if errors.As(err, &refused) {
@@ -63,11 +56,8 @@ func RefusedStatus(err error) int {
 	return 0
 }
 
-// Config configures the pure-outbound WebSocket client.
 type Config struct {
-	SessionURL string
-	// Authorize returns the headers that authenticate one session request. It is
-	// called for every dial, so a DPoP proof is fresh on every reconnect.
+	SessionURL     string
 	Authorize      func(ctx context.Context) (http.Header, error)
 	AgentVersion   string
 	Capabilities   []string
@@ -79,13 +69,10 @@ type Config struct {
 	WriteTimeout   time.Duration
 	Logger         *slog.Logger
 
-	// SleepFn overrides backoff sleeping in tests.
-	SleepFn func(ctx context.Context, d time.Duration) error
-	// JitterFn returns a multiplier in [0.5, 1.5] for backoff jitter; overridable in tests.
+	SleepFn  func(ctx context.Context, d time.Duration) error
 	JitterFn func() float64
 }
 
-// Client maintains a persistent outbound WSS session to Airkino DownloaderHub.
 type Client struct {
 	cfg     Config
 	handler Handler
@@ -96,7 +83,6 @@ type Client struct {
 	conn    *websocket.Conn
 }
 
-// New creates a new outbound WebSocket client.
 func New(cfg Config, handler Handler) (*Client, error) {
 	if cfg.SessionURL == "" {
 		return nil, errors.New("SessionURL is required")
@@ -152,7 +138,6 @@ func New(cfg Config, handler Handler) (*Client, error) {
 	}, nil
 }
 
-// Run connects and stays connected with exponential backoff until ctx is canceled.
 func (c *Client) Run(ctx context.Context) error {
 	backoff := c.cfg.InitialBackoff
 	for {
@@ -186,7 +171,6 @@ func (c *Client) Run(ctx context.Context) error {
 	}
 }
 
-// SendJSON marshals msg as JSON and sends it over the active WebSocket session.
 func (c *Client) SendJSON(ctx context.Context, msg any) error {
 	payload, err := json.Marshal(msg)
 	if err != nil {
@@ -371,7 +355,6 @@ func (c *Client) pingLoop(ctx context.Context, pongCh <-chan struct{}) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			// Drain any stale pong before sending a fresh ping.
 			select {
 			case <-pongCh:
 			default:

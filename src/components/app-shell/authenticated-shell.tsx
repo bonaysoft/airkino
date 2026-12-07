@@ -51,7 +51,6 @@ function ScrollToTop() {
   const navigationType = useNavigationType()
 
   useEffect(() => {
-    // A page that only changes what is selected in place (Admin › Users) keeps its scroll.
     const keepScroll = (location.state as { keepScroll?: boolean } | null)?.keepScroll
     if (navigationType === 'POP' || !location.key || keepScroll) return
     window.scrollTo({ top: 0, left: 0 })

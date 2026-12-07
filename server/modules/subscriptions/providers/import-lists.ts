@@ -1,6 +1,3 @@
-// Public lists a member follows by link: Letterboxd (list and film pages) and MDBList (a list's
-// /json export). TMDB lists go through the TMDB provider.
-
 import type { ImportListEntry, ImportListFetcher } from '../ports'
 
 const BROWSER_HEADERS = {
@@ -9,7 +6,6 @@ const BROWSER_HEADERS = {
   'User-Agent':
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36',
 }
-/** Letterboxd shows 100 films a page; 30 pages is far beyond any list people follow. */
 const LETTERBOXD_MAX_PAGES = 30
 
 export function createImportListFetcher(fetcher: typeof fetch = fetch): ImportListFetcher {

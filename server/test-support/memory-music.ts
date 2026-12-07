@@ -1,6 +1,3 @@
-// Members' songs, lists, marks and synced playlists, kept in memory for use-case tests. The real
-// repositories are proved against D1 by the API tests; these keep their rules.
-
 import type { SongAvailability, SongAvailabilityRepo } from '@server/modules/acquisition'
 import type {
   BookPlace,
@@ -28,7 +25,6 @@ type StoredSong = Omit<SongRecord, 'held' | 'musicbrainz'> & {
   match: { recordingKey: string | null; albumKey: string | null; checkedAt: number } | null
 }
 
-/** Songs of music services and MusicBrainz, by item id. */
 export function memorySongs(seed: Array<Partial<SongRecord> & Pick<SongRecord, 'provider' | 'externalId'>> = []) {
   const songs = new Map<string, StoredSong>()
   let next = 1
@@ -133,7 +129,6 @@ export function memorySongs(seed: Array<Partial<SongRecord> & Pick<SongRecord, '
       if (song) song.match = { ...match }
     },
   }
-  /** The songs in members' lists, as the shelf reads them. */
   const listedRepo: ListedSongsRepo = {
     async listToMatch(staleBefore, limit) {
       return [...songs.values()]
@@ -155,12 +150,10 @@ export function memorySongs(seed: Array<Partial<SongRecord> & Pick<SongRecord, '
     listedRepo,
     add: (input: Partial<SongRecord> & Pick<SongRecord, 'provider' | 'externalId'>) => toRecord(add(input)),
     song: (id: string) => songs.get(id),
-    /** Marks songs as in some member's list, as the list repo does. */
     listed: listedIds,
   }
 }
 
-/** Members' lists of songs over memory songs. */
 export function memorySongLists(songs: ReturnType<typeof memorySongs>) {
   const lists = new Map<string, SongList & { ownerUserId: string; deleted: boolean }>()
   const entries = new Map<string, Array<{ entryId: string; itemId: string; addedAt: number }>>()
@@ -264,10 +257,6 @@ export function memorySongAvailability() {
   return { repo, answers }
 }
 
-/**
- * A member's marks and book places, by item; works are the cards a test gives, or `workOf` names
- * the work a marked item is.
- */
 export function memoryMemberState(works: MarkedWork[] = [], workOf?: (itemId: string) => MarkedWork | null) {
   const marks = new Map<string, Map<string, ItemMark>>()
   const places = new Map<string, Map<string, BookPlace & { updatedAt: number }>>()
@@ -330,10 +319,6 @@ export function memoryMemberState(works: MarkedWork[] = [], workOf?: (itemId: st
       of(userId).set(itemId, { ...mark, playedAt: finished ? now : null, updatedAt: now })
     },
   }
-  /**
-   * The play state Played writes through (the web's watched marks), kept as these marks' playedAt,
-   * as jf_user_playback keeps both in one row.
-   */
   const playStates: Pick<PlayStateRepo, 'listStates' | 'saveStates' | 'listTitleItemIds'> = {
     async listStates(userId, itemIds) {
       const own = of(userId)
@@ -369,7 +354,6 @@ export function memoryMemberState(works: MarkedWork[] = [], workOf?: (itemId: st
       return []
     },
   }
-  /** Marks a work as a member, as a test's setup does. */
   const mark = (userId: string, itemId: string, value: Partial<ItemMark>) => {
     const own = of(userId)
     own.set(itemId, { favoritedAt: null, playedAt: null, updatedAt: 0, ...own.get(itemId), ...value })
@@ -377,10 +361,6 @@ export function memoryMemberState(works: MarkedWork[] = [], workOf?: (itemId: st
   return { repo, marks, places, mark, playStates }
 }
 
-/**
- * The catalog's items a member marks, known by key: `describe` makes them, `knows` and `find`
- * read them. An item's id is its key, so a test names the item a mark is on by its key.
- */
 export function memoryCatalog(known: readonly CatalogKey[] = []) {
   const items = new Set(known.map(catalogItemId))
   const described: Array<Omit<FilePlacement, 'mediaInfo'>> = []
@@ -402,15 +382,10 @@ export function memoryCatalog(known: readonly CatalogKey[] = []) {
   return { catalog, items, described }
 }
 
-/** The id a memory catalog gives the item a key names. */
 export function catalogItemId(key: CatalogKey): string {
   return JSON.stringify(key)
 }
 
-/**
- * A member's marks on films and series by media key (`tmdb:movie:1`), read from a memory member
- * state over a memory catalog, as the library's state was once kept.
- */
 export function markedTitles(memberState: ReturnType<typeof memoryMemberState>, userId: string) {
   const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
   const marks = () => memberState.marks.get(userId) ?? new Map<string, ItemMark>()

@@ -3,15 +3,8 @@ import { readAloudStyle } from './read-aloud'
 import type { ReaderPrefs } from './reader-prefs'
 
 const MARKUP_TYPES = new Set(['application/xhtml+xml', 'text/html', 'image/svg+xml'])
-/** Placed first in every page of the book, so none of its scripts runs. */
 const NO_SCRIPTS = "script-src 'none'; object-src 'none'"
 
-/**
- * Books come from the open internet, and foliate-js shows each page in a frame of this origin that
- * may run scripts. The reader loads none of the book's script files, and every page it shows
- * carries a policy that blocks scripts and is stripped of them and of inline handlers: the pages
- * of every format as they are shown, and an EPUB's resources (an inner frame, an SVG) as they load.
- */
 export function keepBookScriptsOut(book: FoliateBook) {
   for (const section of book.sections ?? []) guardSection(section)
   const target = book.transformTarget
@@ -30,7 +23,6 @@ export function keepBookScriptsOut(book: FoliateBook) {
   })
 }
 
-/** Shows a section's page only once its scripts are out; MOBI, AZW3 and FB2 build pages no hook sees. */
 function guardSection(section: FoliateSection) {
   const load = section.load?.bind(section)
   if (!load) return
@@ -55,7 +47,6 @@ function guardSection(section: FoliateSection) {
   }
 }
 
-/** A page of the book with its scripts, inline handlers and `javascript:` links taken out. */
 export function withoutScripts(markup: string, type: DOMParserSupportedType): string {
   const doc = new DOMParser().parseFromString(markup, type)
   for (const script of Array.from(doc.querySelectorAll('script'))) script.remove()
@@ -87,13 +78,11 @@ const FONT_FAMILIES: Record<Exclude<ReaderPrefs['font'], 'book'>, string> = {
   sans: "system-ui, -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif",
 }
 
-/** The book's own pages in the app's theme colours, set the way the member likes to read. */
 export function bookStyles(prefs: ReaderPrefs): string {
   const style = getComputedStyle(document.documentElement)
   const ink = style.getPropertyValue('--ink').trim()
   const link = style.getPropertyValue('--brand').trim()
   const reading = style.getPropertyValue('--highlight-yellow').trim() || 'currentColor'
-  // The book's frame must share the page's color scheme, or the browser paints it opaque white.
   const scheme = style.colorScheme || 'normal'
   const font =
     prefs.font === 'book'

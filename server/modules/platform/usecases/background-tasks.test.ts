@@ -12,10 +12,8 @@ import {
 } from './background-tasks'
 import { JOB_LEASE_MS, type JobHandlers, runJob } from './jobs'
 
-// AirMeta is not cooling down.
 const idle: MetadataCooldownGate = { until: async () => null, note: async () => false }
 
-/** The job store and queue in memory, and the steps `execute` was asked to run. */
 function fixture(cooldown: MetadataCooldownGate = idle) {
   const deps = { jobsRepo: createMemoryJobsRepo(), jobQueue: createMemoryJobQueue() }
   const execute = vi.fn(async (_step: string, _mode: string, _trace: unknown): Promise<unknown> => undefined)
@@ -48,7 +46,6 @@ it('lists both schedules for a shared task with its latest runs', async () => {
     await runCronTasks(deps, handlers, 'frequent', () => clock)
   }
   const listed = await task('rebuild-collections', clock)
-  // The page keeps the five latest runs, newest first.
   expect(listed?.runs).toHaveLength(5)
   expect(listed?.runs.map((run) => run.queuedAt)).toEqual([0, 1, 2, 3, 4].map((ago) => clock - ago * 30 * 60_000))
   expect(listed?.run).toEqual(listed?.runs[0])
@@ -65,14 +62,12 @@ it('queues known tasks once and records a dispatch failure', async () => {
   const accepted = await queueBackgroundTask(deps, 'check-service-health')
   expect(accepted).toMatchObject({ kind: 'accepted', run: { status: 'queued', trigger: 'manual', failure: null } })
   expect(send).toHaveBeenCalledExactlyOnceWith(accepted.kind === 'accepted' ? accepted.run.id : '', undefined)
-  // A task already waiting cannot be started again.
   expect(await queueBackgroundTask(deps, 'check-service-health')).toEqual({ kind: 'busy' })
   expect(send).toHaveBeenCalledOnce()
 
   send.mockRejectedValueOnce(new Error('unavailable'))
   expect(await queueBackgroundTask(deps, 'search-subtitles')).toEqual({ kind: 'unavailable' })
   expect((await task('search-subtitles'))?.run).toMatchObject({ status: 'failed', failure: 'dispatch' })
-  // The failed attempt does not hold the task.
   expect(await queueBackgroundTask(deps, 'search-subtitles')).toMatchObject({ kind: 'accepted' })
 })
 
@@ -168,7 +163,6 @@ it('shows download maintenance as running whenever either pass is still active',
     await runCronTasks(deps, handlers, 'frequent', () => now)
     await runCronTasks(deps, handlers, 'maintenance', () => now + 100)
     const listed = async () => (await listBackgroundTasks(deps, now + 200)).find(({ id }) => id === task)
-    // Both passes finished: the later one is the task's state.
     expect((await listed())?.run).toMatchObject({ status: 'succeeded', queuedAt: now + 100 })
     expect((await listed())?.runs.map((run) => run.queuedAt)).toEqual([now + 100, now])
 
@@ -182,7 +176,6 @@ it('shows download maintenance as running whenever either pass is still active',
 it('leaves a task whose run still holds its lease, and takes the run over once the lease expired', async () => {
   const { deps, execute, handlers, task } = fixture()
   const started = Date.UTC(2026, 11, 4, 12)
-  // The worker of this pass stalls while it probes indexers: it stores nothing after its claim.
   let resume!: () => void
   execute.mockImplementationOnce(() => new Promise<void>((resolve) => (resume = resolve)))
   const stalled = runCronTasks(deps, handlers, 'frequent', () => started)
@@ -190,13 +183,11 @@ it('leaves a task whose run still holds its lease, and takes the run over once t
   const interrupted = (await task('check-service-health', started))?.run
   expect(interrupted).toMatchObject({ status: 'running' })
 
-  // The next pass finds the lease still held and leaves the task alone.
   execute.mockClear()
   await runCronTasks(deps, handlers, 'frequent', () => started + JOB_LEASE_MS)
   expect(execute).not.toHaveBeenCalledWith('probe-indexers', expect.anything(), expect.anything())
   expect((await task('check-service-health', started))?.run).toMatchObject({ id: interrupted?.id, status: 'running' })
 
-  // Once it expired, the same run is taken over and finished.
   await runCronTasks(deps, handlers, 'frequent', () => started + JOB_LEASE_MS + 1)
   expect(execute).toHaveBeenCalledWith('probe-indexers', 'frequent', expect.any(Object))
   const takenOver = {
@@ -207,7 +198,6 @@ it('leaves a task whose run still holds its lease, and takes the run over once t
   }
   expect((await task('check-service-health'))?.runs).toEqual([expect.objectContaining(takenOver)])
 
-  // The stalled worker comes back after all: what it would store about the run is dropped.
   resume()
   await stalled
   expect((await task('check-service-health'))?.runs).toEqual([expect.objectContaining(takenOver)])
@@ -229,7 +219,6 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     const settings = { siteSettings: createMemorySiteSettings() }
     let now = Date.UTC(2026, 11, 5, 8)
     const { deps, execute, handlers, task } = fixture(metadataCooldownGate(settings, () => now))
-    // The steps that would read AirMeta, as the requests they would send it.
     const airMetaReads: string[] = []
     execute.mockImplementation(async (step: string) => {
       if (METADATA_STEPS.includes(step)) airMetaReads.push(step)
@@ -238,10 +227,8 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     await holdMetadataCooldown(settings, 60, now)
     for (const cadence of ['frequent', 'maintenance'] as const) await runCronTasks(deps, handlers, cadence, () => now)
     expect(airMetaReads).toEqual([])
-    // Work that does not read AirMeta goes on.
     expect(execute).toHaveBeenCalledWith('probe-indexers', 'frequent', expect.any(Object))
     expect(execute).toHaveBeenCalledWith('purge-expired-leases', 'maintenance', expect.any(Object))
-    // A run that skipped steps waits for the cooldown to end, and holds its task until then.
     for (const taskId of ['refresh-library-metadata', 'check-subscriptions', 'match-music']) {
       expect((await task(taskId, now))?.run).toMatchObject({ status: 'deferred', failure: null, finishedAt: null })
       expect(await queueBackgroundTask(deps, taskId, now)).toEqual({ kind: 'busy' })
@@ -251,7 +238,6 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
       delaySeconds: 60,
     })
 
-    // A pass within the minute still reads nothing.
     now += 30_000
     await runCronTasks(deps, handlers, 'frequent', () => now)
     expect(airMetaReads).toEqual([])
@@ -275,7 +261,6 @@ describe('background work while AirMeta is busy [spec: admin/background-yields-w
     execute.mockClear()
     await runCronTasks(deps, handlers, 'frequent', () => Date.now() + 60_000)
     expect(execute).toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.any(Object))
-    // A maintenance task that finished is not run again by the frequent pass.
     expect(execute).not.toHaveBeenCalledWith('refresh-zpan-sessions', 'maintenance', expect.any(Object))
   })
 

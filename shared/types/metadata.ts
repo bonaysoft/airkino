@@ -41,25 +41,17 @@ export interface BookSearchItem {
   isbnCandidates: string[]
   editionKeys: string[]
   aliases: string[]
-  /**
-   * The authors with the id of their page (`OL23919A`, or `douban-<id>` for a Douban author Open
-   * Library does not hold), in `authors`' order; an author whose id the source does not give has null.
-   */
   authorRefs?: BookAuthorRef[]
 }
 
-/** A book's author as a page names them, and the id of their author page when it is known. */
 export interface BookAuthorRef {
   name: string
   id: string | null
 }
 
-/** An author page (`/books/authors/:id`): who they are; their works are read page by page. */
 export interface BookAuthorDetails {
-  /** `OL23919A`, or `douban-<id>` for a Douban author Open Library does not hold. */
   id: string
   name: string
-  /** Other names they go by (a Latin spelling, a pen name), to tell them apart. */
   alternateNames: string[]
   photoUrl: string | null
   birthYear: number | null
@@ -85,27 +77,22 @@ export interface BookDetails extends BookSearchItem {
   requestedId?: string
   authorIds?: string[]
   description: string | null
-  /** The work's subjects, as Open Library lists them. */
   subjects: string[]
   covers: BookCover[]
   workKey: string | null
   editionKey: string | null
   editions: BookEditionSummary[]
-  /** The title as Open Library gives it, when the shown title is another one (a Chinese reader's, from Douban). */
   originalTitle?: string | null
-  /** A reader score from Douban (out of 10) or Google Books (out of 5), with how many readers gave it. */
   rating?: BookRating | null
   pageCount?: number | null
   publisher?: string | null
   translators?: string[]
-  /** The series the edition belongs to, as Douban names it. */
   series?: string | null
 }
 
 export interface BookRating {
   source: 'doubanbook' | 'googlebooks'
   value: number
-  /** The score's top: 10 on Douban, 5 on Google Books. */
   scale: number
   votes: number
   url: string | null
@@ -174,56 +161,30 @@ export interface MusicAlbumSearchItem {
 export type MusicDiscoveryRange = 'week' | 'month' | 'year' | 'all_time'
 export type MusicReleaseType = 'album' | 'ep' | 'single'
 
-/**
- * An entry of a music chart (Deezer, Apple Music, or Spotify's through kworb.net): an album, a song
- * or an artist. It carries the chart's own artwork, and opens at its MusicBrainz page by the match
- * AirMeta keeps, which stays the catalogue (ADR 0016).
- */
 export interface MusicChartItem {
-  /**
-   * `<provider>:album:<id>`, `<provider>:track:<id>`, or for Deezer `deezer:artist:<id>`. A kworb.net
-   * song is keyed by its Spotify track id.
-   */
   mediaKey: string
   provider: 'deezer' | 'applemusic' | 'kworb' | 'listenbrainz'
   rank?: number
   releaseMbid?: string | null
   listenCount?: number | null
   resourceType: 'album' | 'track' | 'artist'
-  /**
-   * The key of the page it opens: the MusicBrainz key of what it is (`musicbrainz:recording:<mbid>`
-   * for a song, `musicbrainz:release-group:<mbid>` for an album, `musicbrainz:artist:<mbid>` for an
-   * artist) when AirMeta has matched it, else its source's key (`deezer|applemusic|spotify:<type>:<id>`).
-   */
   pageKey: string
-  /** The album's or song's title, or the artist's name. */
   title: string
-  /** Who made the album or song; null for an artist. */
   artist: string | null
-  /** The song's album; null for an album or an artist. */
   albumTitle: string | null
-  /** What kind of release the album is; null for a song or an artist. */
   releaseType: MusicReleaseType | null
-  /** YYYY-MM-DD, when the chart says. */
   releaseDate: string | null
   explicit: boolean
   imageUrl: string | null
   thumbnailUrl: string | null
-  /** How the song is moving on a chart that says so (Spotify's, through kworb.net); else null. */
   standing: MusicChartStanding | null
 }
 
-/** A song's place on a daily chart, against the day before. */
 export interface MusicChartStanding {
-  /** Places up (positive) or down; 0 for no move, null for a new or returning song. */
   move: number | null
-  /** `new` the first time on the chart, `returning` back after dropping off, else null. */
   entry: 'new' | 'returning' | null
-  /** Days on the chart. */
   days: number
-  /** The best rank it has reached. */
   peak: number
-  /** Plays that day, when known. */
   streams: number | null
 }
 
@@ -255,29 +216,22 @@ export interface MusicTrack {
   isrcs: string[]
 }
 
-/** A MusicBrainz artist a search found, to open or follow. */
 export interface MusicArtistSearchItem {
-  /** `musicbrainz:artist:<mbid>`. */
   mediaKey: string
   name: string
   type: string | null
   country: string | null
   disambiguation: string | null
-  /** The artist's photo (Deezer's), or null when none is known. */
   photoUrl: string | null
 }
 
-/** A MusicBrainz recording a search found, to request as a song. */
 export interface MusicSongSearchItem {
-  /** `musicbrainz:recording:<mbid>`. */
   mediaKey: string
   title: string
   artists: string[]
   durationMs: number | null
   disambiguation: string | null
-  /** The album the song is filed under when it is got. */
   album: { mediaKey: string; title: string; releaseYear: string | null } | null
-  /** The cover of that album (Deezer's, else the Cover Art Archive's), or null without an album. */
   coverUrl: string | null
 }
 
@@ -288,13 +242,10 @@ export interface MusicRecordingDetails {
   durationMs: number | null
   isrcs: string[]
   albumEditions: Array<{ mediaKey: string; title: string }>
-  /** The album the song is filed under when it is got, by the same rules a request uses. */
   album: MusicRecordingAlbum | null
 }
 
-/** The MusicBrainz album a song is filed under. */
 export interface MusicRecordingAlbum {
-  /** `musicbrainz:release-group:<mbid>`. */
   mediaKey: string
   releaseGroupMbid: string
   title: string
@@ -303,10 +254,8 @@ export interface MusicRecordingAlbum {
   coverArt: MusicCoverArt
 }
 
-/** A music service whose ids AirMeta maps to MusicBrainz. */
 export const MUSIC_ID_SOURCES = ['deezer', 'spotify', 'applemusic'] as const
 export type MusicIdSource = (typeof MUSIC_ID_SOURCES)[number]
-/** What a source's id names. */
 export const MUSIC_ID_TYPES = ['track', 'album', 'artist'] as const
 export type MusicIdType = (typeof MUSIC_ID_TYPES)[number]
 
@@ -330,31 +279,20 @@ export interface MusicAlbumDetails extends MusicAlbumSearchItem {
   aliases: MusicAlias[]
   formats: string[]
   media: MusicMedium[]
-  /** The album's genres on MusicBrainz, most voted first. */
   genres?: string[]
 }
 
-/**
- * An album as its release-group read gives it, without tracks: its preferred edition, which has
- * them, is read apart (`preferredEditionKey`, a `musicbrainz:release:` key).
- */
 export interface MusicAlbumOverview extends MusicAlbumSearchItem {
-  /** The album's genres on MusicBrainz, most voted first. */
   genres: string[]
   preferredEditionKey: string | null
 }
 
-/** A release group of an artist's discography. */
 export interface MusicArtistRelease extends MusicAlbumSearchItem {
-  /** An unverified Cover Art Archive cover to try when `coverArt` has none. */
   fallbackImageUrl?: string | null
-  /** Another artist leads the release: the artist appears on it. */
   appearance: boolean
-  /** ListenBrainz's all-time listens, or null when it has not counted the release. */
   listenCount: number | null
 }
 
-/** A band of a musician, or a member of a band, as MusicBrainz relates them. */
 export interface MusicArtistLink {
   mediaKey: string
   mbid: string
@@ -364,21 +302,17 @@ export interface MusicArtistLink {
   ended: boolean
 }
 
-/** One of an artist's most listened songs, as ListenBrainz ranks them. */
 export interface MusicArtistTopTrack {
-  /** `musicbrainz:recording:<mbid>`. */
   mediaKey: string
   title: string
   artist: string
   durationMs: number | null
   listenCount: number
-  /** The release ListenBrainz counted the listens on. */
   albumTitle: string | null
   coverUrl: string | null
   thumbnailUrl: string | null
 }
 
-/** A MusicBrainz artist with their whole official discography, newest first. */
 export interface MusicArtistDetails {
   mediaKey: string
   mbid: string
@@ -389,21 +323,13 @@ export interface MusicArtistDetails {
   beginYear: string | null
   endYear: string | null
   genres: string[]
-  /** Every official release group: albums, singles and EPs, compilations, live, soundtracks, remixes and appearances. */
   albums: MusicArtistRelease[]
-  /** Up to six of the artist's own studio albums, most listened first. */
   essentialAlbums?: MusicArtistRelease[]
-  /** The artist's most listened songs, in listen order. */
   topTracks?: MusicArtistTopTrack[]
-  /** A band's members. */
   members?: MusicArtistLink[]
-  /** The bands a musician plays in. */
   groups?: MusicArtistLink[]
-  /** ListenBrainz's all-time totals for the artist. */
   listens?: { listenCount: number; listenerCount: number | null } | null
-  /** Deezer's photo of the artist, when Deezer knows them. */
   photoUrl: string | null
-  /** A wide photo of the artist from fanart.tv, for the top of the page. */
   backgroundUrl: string | null
   requestedId?: string
   degraded?: boolean
@@ -416,7 +342,6 @@ export interface MusicArtistDetails {
     imageUrl: string | null
     thumbnailUrl: string | null
   }[]
-  /** The Wikipedia summary of the artist, with a link to the full article. */
   biography: { summary: string; url: string } | null
 }
 
@@ -443,27 +368,22 @@ export interface MediaPerson {
   portraitUrl: string | null
 }
 
-/** A person found by name, with the titles they are known for. */
 export interface PersonSearchItem {
   id: number
   name: string
   knownForDepartment: string | null
   portraitUrl: string | null
-  /** Titles of their best-known films and series, most popular first. */
   knownFor: string[]
 }
 
-/** How a person is credited on a title: in the cast, or in the crew as its director. */
 export interface PersonCredit {
   kind: 'cast' | 'crew'
-  /** The character played (cast), or the job (crew: `Director`). */
   role: string | null
   media: MediaSearchItem
 }
 
 export interface MediaPersonCredits {
   person: MediaPerson
-  /** Cast credits, then directing credits, each most popular first and each title once. */
   credits: PersonCredit[]
 }
 
@@ -545,7 +465,6 @@ export interface MediaSeasonDetails extends MediaSeasonSummary {
   episodes: MediaEpisode[]
 }
 
-/** A TMDB collection: films released as one series, such as Dune. */
 export interface MediaCollection {
   id: number
   name: string
@@ -563,33 +482,26 @@ export interface MediaDetails extends MediaSearchItem {
   language: string | null
   country: string | null
   director: string | null
-  /** The director's TMDB person id, for a film; null for a series. */
   directorId: number | null
   writers: string[]
   cast: MediaCredit[]
   watch: MediaWatchInfo | null
   videos: MediaVideo[]
   images: MediaImage[]
-  /** The title's logo art, in the reader's language when there is one. */
   logoUrl: string | null
-  /** The film's collection (a TMDB series such as Dune), with its films in release order. */
   collection: MediaCollection | null
-  /** Other films by the same director, most popular first. Empty for a series. */
   directorFilms: MediaSearchItem[]
   recommendations: MediaSearchItem[]
   similar: MediaSearchItem[]
   seasons: MediaSeasonSummary[]
   releaseInfo: MediaReleaseInfo | null
   ids: MediaExternalIds
-  /** Scores from other sites, when OMDb or Bangumi is turned on. */
   externalRatings?: MediaExternalRating[]
 }
 
-/** The metadata providers an admin configures as a media source. */
 export const MEDIA_SOURCE_KINDS = ['tmdb', 'musicbrainz', 'openlibrary'] as const
 export type MediaSourceKind = (typeof MEDIA_SOURCE_KINDS)[number]
 
-/** The language metadata is read in when neither the request nor the source names one. */
 export const DEFAULT_METADATA_LANGUAGE = 'en-US'
 
 export const MEDIA_SOURCE_CONNECTIONS = ['proxy', 'direct'] as const
@@ -601,7 +513,6 @@ export interface TmdbRuntimeConfig extends MetadataSourceRuntimeConfig {
 
 export interface MetadataSourceRuntimeConfig {
   connection: MediaSourceConnection
-  /** AirMeta mirrors this provider, so the proxy connection can be chosen. */
   proxyAvailable: boolean
   configured: boolean
 }
@@ -612,7 +523,6 @@ export interface AppRuntimeConfig {
   openlibrary: MetadataSourceRuntimeConfig
 }
 
-/** Optional providers that add to what the primary sources give (Admin › Metadata › Sources). */
 export const METADATA_ADDON_IDS = [
   'airmeta',
   'omdb',
@@ -625,33 +535,24 @@ export const METADATA_ADDON_IDS = [
 ] as const
 export type MetadataAddonId = (typeof METADATA_ADDON_IDS)[number]
 
-/** One optional provider's settings. The API key is shown masked, never in full. */
 export interface MetadataAddon {
   id: MetadataAddonId
   enabled: boolean
-  /** Whether the administrator can give this provider their own API key. */
   takesKey: boolean
-  /** Whether the administrator can turn this provider off. */
   switchable: boolean
-  /** Whether this provider needs the administrator's API key before it can be turned on. */
   requiresKey: boolean
-  /** Whether a route to the provider is available or its switch can ask for the required key. */
   available: boolean
-  /** AirMeta serves this provider, so it reads AirMeta while no key of the administrator's is stored. */
   servedByAirMeta: boolean
   connection: MediaSourceConnection | null
-  /** The stored key's last four characters, or null when none is stored. */
   keyHint: string | null
   updatedAt: string | null
 }
 
 export interface MetadataAddonPatch {
   enabled?: boolean
-  /** A new key; an empty string removes the stored one. */
   apiKey?: string
 }
 
-/** The language metadata is shown in: a TMDB language, or each title's original language. */
 export const METADATA_LANGUAGES = ['zh-CN', 'en-US', 'original'] as const
 export type MetadataLanguage = (typeof METADATA_LANGUAGES)[number]
 
@@ -659,17 +560,10 @@ export const METADATA_REFRESH_INTERVALS = ['daily', 'weekly', 'monthly'] as cons
 export type MetadataRefreshInterval = (typeof METADATA_REFRESH_INTERVALS)[number]
 
 export interface MetadataPreferences {
-  /**
-   * The instance's default display language. A member's own choice comes first; with neither,
-   * titles follow the member's interface language.
-   */
   language: MetadataLanguage | null
-  /** Posters and title logos prefer the display language's own version. */
   localizedArtwork: boolean
   refreshInterval: MetadataRefreshInterval
-  /** When the last refresh pass caught up with every library item. */
   lastRefreshedAt: string | null
-  /** When an admin last asked for a refresh now; items older than this are refreshed. */
   refreshRequestedAt: string | null
 }
 
@@ -677,10 +571,8 @@ export type MetadataPreferencesPatch = Partial<
   Pick<MetadataPreferences, 'language' | 'localizedArtwork' | 'refreshInterval'>
 >
 
-/** A score another site gives a title, read through OMDb or Bangumi. */
 export interface MediaExternalRating {
   source: 'imdb' | 'rottenTomatoes' | 'metacritic' | 'letterboxd' | 'trakt' | 'bangumi'
-  /** As the site shows it: `8.5/10`, `92%`, `79/100`. */
   value: string
   url: string | null
 }
@@ -718,22 +610,14 @@ export interface MediaSourceInput {
   enabled: boolean
 }
 
-/** How the calendar groups a library title: films, live-action series, or animated series. */
 export type CalendarEntryKind = 'movie' | 'series' | 'animation'
 
-/** A film release event; TMDB's theatrical (limited or wide), digital, and physical release types. */
 export type CalendarMovieRelease = 'theatrical' | 'digital' | 'physical'
 
-/**
- * Where a calendar event stands for the member: its film or episode is already in the library,
- * it is fetched once it airs (a followed season), or the title is only saved.
- */
 export type CalendarEntryStatus = 'available' | 'following' | 'saved'
 
 interface CalendarEntryBase {
-  /** Stable within a response: the title's media key, the date, and the event. */
   id: string
-  /** The local calendar day, YYYY-MM-DD. */
   date: string
   kind: CalendarEntryKind
   mediaKey: string
@@ -756,16 +640,13 @@ export interface CalendarEpisodeEntry extends CalendarEntryBase {
   episodeNumber: number
   episodeTitle: string | null
   seasonFinale: boolean
-  /** When the episode first airs, an ISO 8601 instant from TVmaze; null when the time is unknown. */
   airTime: string | null
 }
 
 export type CalendarEntry = CalendarReleaseEntry | CalendarEpisodeEntry
 
 export interface CalendarRange {
-  /** First day, inclusive, YYYY-MM-DD. */
   from: string
-  /** Last day, inclusive, YYYY-MM-DD. */
   to: string
 }
 

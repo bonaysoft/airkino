@@ -10,7 +10,6 @@ import { seedProLicense } from './pro-license'
 import { insertRequest, requestedItemId } from './request-rows'
 import { sessionCookie, sessionInsert } from './sessions'
 
-// These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
@@ -18,7 +17,6 @@ const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
 const MOCK_S3_ORIGIN = 'https://s3.availability.test'
 const PIECE_LENGTH = 16
 const INFO_HASH = '08ada5a7a6183aae1e09d831df6748d566095a10'
-// The torrent: a 10-byte poster, then a 60-byte film, laid end to end over 5 pieces.
 const TORRENT = Uint8Array.from({ length: 70 }, (_, i) => (i * 7 + 3) % 256)
 const LAYOUT = {
   pieceLength: PIECE_LENGTH,
@@ -66,7 +64,6 @@ async function signIn(label: string, role: 'admin' | 'user') {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** The S3 storage: an archived object exists, and links to it are presigned. */
 function stubS3() {
   const originalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -77,7 +74,6 @@ function stubS3() {
   })
 }
 
-/** The agent's side of the hub: it answers each stream.want by uploading the pieces. */
 function connectAgent(ws: WebSocket) {
   const assignments: Array<{ downloadId: string; uploadToken: string }> = []
   ws.addEventListener('message', (event) => {
@@ -137,7 +133,6 @@ async function configureInstance() {
   return { admin, storage, downloader, ws, agent }
 }
 
-/** A member's approved request, which the administrator fulfils with a running download of Sintel. */
 async function fulfilRequest(instance: Awaited<ReturnType<typeof configureInstance>>, requesterId: string) {
   const requestId = crypto.randomUUID()
   const itemId = await requestedItemId('tmdb:movie:45745', 'Sintel')
@@ -208,7 +203,6 @@ function indexFile(
   return fileVideo({ storageId, ...input, createdAt: input.createdAt ?? 1 })
 }
 
-/** What a source says about a film or series the library holds. */
 async function catalogItem(input: {
   type: 'Movie' | 'Series'
   tmdbId: number
@@ -291,7 +285,6 @@ describe('availability', () => {
     expect(missing.status).toBe(404)
     const anonymous = await apiFetch(`/api/media-files/${film.id}/stream`)
     expect(anonymous.status).toBe(401)
-    // Listing the index stays an administrator's job.
     expect((await apiFetch('/api/media-files', { cookie: member.cookie })).status).toBe(403)
   })
 
@@ -317,7 +310,6 @@ describe('availability', () => {
     expect(new Uint8Array(await ranged.arrayBuffer())).toEqual(FILM.slice(20, 46))
 
     const [theirs] = await availability(other.cookie, 'tmdb:movie:45745')
-    // The request is the library's, so every member sees where it stands (ADR 0022).
     expect(theirs).toMatchObject({
       state: 'downloading',
       requests: [{ id: requestId, status: 'approved', seasonNumber: null }],
@@ -432,7 +424,6 @@ describe('availability', () => {
       rating: 8.7,
       posterPath: '/aot.jpg',
     })
-    // A series' TMDB id names no film, even when the numbers match.
     await catalogItem({
       type: 'Series',
       tmdbId: 603,
@@ -498,7 +489,6 @@ describe('availability', () => {
     expect(address.url).toMatch(/^https:\/\/airkino\.test\/api\/play\/[^/]+\/Fight%20Club\.mkv$/)
     expect(Date.parse(address.expiresAt)).toBeGreaterThan(Date.now())
 
-    // No cookie: the address is the credential.
     const played = await apiFetch(address.url, { redirect: 'manual' })
     expect(played.status).toBe(302)
     const location = new URL(played.headers.get('Location') ?? '')

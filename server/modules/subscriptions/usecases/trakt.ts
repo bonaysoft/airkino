@@ -1,8 +1,3 @@
-// Trakt, a connected account: the watchlist, the member's own lists and series in progress are
-// saved titles, and what they watched (films, and series with every aired episode) is watched.
-// Tokens are stored encrypted with the connector credentials secret and refreshed shortly before
-// they expire.
-
 import type { Env } from '@server/env'
 import type { TmdbTitleRef } from '@server/modules/metadata'
 import { decryptConnectorPayload, encryptConnectorPayload } from '@server/modules/platform'
@@ -23,7 +18,6 @@ export function requireTrakt(deps: Deps): TraktGateway {
   return deps.trakt
 }
 
-/** The titles a Trakt account lists, saved or watched, with when it says they were. */
 export async function readTraktTitles(
   deps: Deps,
   env: Env,

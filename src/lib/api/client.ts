@@ -3,14 +3,12 @@ export class ApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly code?: string,
-    /** The problem details body (RFC 9457), with any extension members. */
     public readonly problem?: Record<string, unknown>,
   ) {
     super(message)
     this.name = 'ApiError'
   }
 
-  /** The problem type's last segment, such as `request-quota-exceeded`. */
   get problemType(): string | undefined {
     const type = this.problem?.type
     return typeof type === 'string' ? type.split('/').pop() : undefined

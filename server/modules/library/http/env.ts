@@ -5,5 +5,4 @@ import type { StorageScanDeps } from '../usecases/files'
 
 export type StorageScanEnv = RouteEnv<StorageScanDeps, { user: AuthenticatedUser }>
 
-/** The library's routes, given the library's deps. */
 export type LibraryEnv = RouteEnv<LibraryDeps, { user: AuthenticatedUser }>

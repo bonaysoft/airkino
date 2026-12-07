@@ -8,7 +8,6 @@ export interface Mailer {
   send(message: MailMessage): Promise<void>
 }
 
-/** Sends mail through Cloudflare Email Service from the address set in Admin › Instance. */
 export function createCloudflareMailer(binding: SendEmail, from: string): Mailer {
   return {
     async send(message) {

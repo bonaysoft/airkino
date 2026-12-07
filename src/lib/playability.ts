@@ -1,7 +1,6 @@
 import type { MediaFileTech } from '@shared/types/views'
 import { inJellyfinDesktop } from '@/lib/jellyfin-desktop'
 
-/** `HTMLMediaElement.canPlayType`: '' for no, 'maybe' or 'probably' for yes. */
 export type CanPlayType = (type: string) => string
 
 const CONTAINER_TYPES: Record<string, string> = {
@@ -11,7 +10,6 @@ const CONTAINER_TYPES: Record<string, string> = {
   mov: 'video/quicktime',
 }
 
-// Representative codec strings (RFC 6381) for what release names call each codec.
 const VIDEO_CODECS: Record<string, string | null> = {
   h264: 'avc1.640028',
   hevc: 'hvc1.2.4.L153.B0',
@@ -42,12 +40,6 @@ function documentCanPlayType(type: string): string {
   return probe.canPlayType(type)
 }
 
-/**
- * Whether this browser can play a file, from its container and codecs (G16). A container or
- * codec the browser does not support, or one no browser plays (TrueHD, DTS, VC-1), means no.
- * A file whose name states no container cannot be checked, so it is treated as unplayable.
- * In Jellyfin Desktop mpv plays the web player's files, so every file plays.
- */
 export function browserCanPlay(
   tech: MediaFileTech,
   canPlayType: CanPlayType = documentCanPlayType,
@@ -92,7 +84,6 @@ const AUDIO_LABELS: Record<string, string> = {
   mp3: 'MP3',
 }
 
-/** "MKV · HEVC 10bit · Dolby Vision · TrueHD 7.1": what a version is made of, as far as known. */
 export function techLabel(tech: MediaFileTech): string {
   const video = tech.videoCodec
     ? [VIDEO_LABELS[tech.videoCodec] ?? tech.videoCodec.toUpperCase(), tech.bitDepth ? `${tech.bitDepth}bit` : null]

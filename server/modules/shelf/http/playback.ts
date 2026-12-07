@@ -26,7 +26,6 @@ const continueWatchingQuerySchema = z
   })
   .strict()
 
-/** The web player's play state, shared with Jellyfin clients, and where the member left off. */
 export function registerPlaybackRoutes(routes: Hono<ShelfEnv>) {
   const read = async (c: Context<ShelfEnv>, title: PlayTitle) => {
     const state = await getPlayback(c.get('deps'), c.get('principal').userId, title)

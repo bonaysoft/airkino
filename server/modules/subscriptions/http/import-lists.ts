@@ -24,7 +24,6 @@ const patchSchema = z
   .strict()
   .refine((value) => value.frequency !== undefined || value.policy !== undefined)
 
-/** Settings › Imports › List links: public lists the member follows. */
 export function registerImportListRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.get('/import-lists', async (c) => {
     return c.json({ items: await listImportLists(c.get('deps'), c.get('user').id) })

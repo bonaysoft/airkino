@@ -1,6 +1,3 @@
-// The identity module: accounts, members, the credentials their clients hold, and each
-// member's settings (ADR 0024).
-
 import type { Accounts, AppPasswordsRepo, MembersRepo, UserSettings } from './ports'
 
 export { hashSecret } from './domain/credentials'
@@ -20,7 +17,6 @@ export {
   purgeRemovedMembers,
 } from './usecases/members'
 
-/** What the identity module gives the rest of the server. */
 export interface Identity {
   accounts: Accounts
   membersRepo: MembersRepo

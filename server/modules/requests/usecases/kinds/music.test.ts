@@ -87,7 +87,6 @@ function archived(overrides: Partial<ArchivedFile> = {}): ArchivedFile {
   }
 }
 
-/** The library knows `known` albums; MusicBrainz describes the rest with `details`. */
 function fakeDeps(details: (key: string) => Promise<MusicAlbumDetails> = async () => album()) {
   const known = new Map<string, MusicLibraryAlbumRecord>()
   const songs = new Map<string, MusicBrainzMatch>()
@@ -132,7 +131,6 @@ describe('music kind', () => {
     })
     expect(detailsSpy).toHaveBeenCalledOnce()
 
-    // Once the album is in the library, its other files are placed from it, without MusicBrainz.
     known.set(ALBUM_KEY, {
       itemId: 'album-1',
       albumKey: ALBUM_KEY,
@@ -180,7 +178,6 @@ describe('music kind', () => {
     )
     songs.set('netease:track:1', { status: 'matched', recordingKey: RECORDING, albumKey: ALBUM_KEY })
     songs.set('netease:track:2', { status: 'not_found', recordingKey: null, albumKey: null })
-    // The connector names the file its own way; the match, not the name, places it.
     const song = archived({
       mediaKey: 'netease:track:1',
       objectKey: 'Music/Radiohead/OK Computer (1997)/07 偏执的安卓.flac',
@@ -292,7 +289,6 @@ describe('music kind', () => {
 })
 
 describe('the item a member marks an album or a song on', () => {
-  /** A catalog that names each item it describes by its key. */
   function catalogDeps() {
     const { deps, known, detailsSpy } = fakeDeps()
     const describe = vi.fn(async (placement: { items: Array<{ key: { externalId: string } }> }) =>

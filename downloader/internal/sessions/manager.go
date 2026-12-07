@@ -1,7 +1,3 @@
-// Package sessions runs one hub session per attachment of the node (ADR 0007,
-// Contract 2). Each session has its own runner, so its tasks and working
-// directory belong to one instance; the download engines and the uploader are
-// shared by all of them.
 package sessions
 
 import (
@@ -21,20 +17,15 @@ import (
 
 const defaultPollInterval = 2 * time.Second
 
-// Target is the session of one saved attachment.
 type Target struct {
-	// Key names the session: its working directory under the download
-	// directory and its scope in the shared engines.
 	Key         string
 	SessionURL  string
 	InstanceURL string
 	Source      string
-	// Authorize returns the headers of one session request.
-	Authorize  func(ctx context.Context) (http.Header, error)
-	Attachment node.Attachment
+	Authorize   func(ctx context.Context) (http.Header, error)
+	Attachment  node.Attachment
 }
 
-// Config configures the Manager.
 type Config struct {
 	Key           *node.Key
 	Attachments   *node.Attachments
@@ -46,36 +37,22 @@ type Config struct {
 
 	AgentVersion string
 	PingInterval time.Duration
-	// PollInterval is how often attachments.json is read for attachments
-	// another process saved or removed.
 	PollInterval time.Duration
 	Logger       *slog.Logger
 
-	// OnRevoked is called after an attachment whose session the instance
-	// refused (HTTP 401 or 403) was dropped. The cloud channel reports it as
-	// attachment.revoked.
-	OnRevoked func(attachment node.Attachment, status int)
-	// OnTaskEnd, when set, receives each task's usage once it stopped,
-	// paused or ended. The cloud channel reports it as a paused or final
-	// usage.report.
-	OnTaskEnd func(attachment node.Attachment, end runner.TaskEnd)
-	// OnReleased, when set, receives a claimed task of a hosted attachment
-	// that will not run. The cloud channel reports it as task.released.
+	OnRevoked  func(attachment node.Attachment, status int)
+	OnTaskEnd  func(attachment node.Attachment, end runner.TaskEnd)
 	OnReleased func(attachment node.Attachment, downloadID, reason string)
 
-	// Client adjusts each session's wsclient configuration; tests use it.
 	Client func(*wsclient.Config)
 }
 
-// Manager keeps one session per attachment and follows attachments.json.
 type Manager struct {
 	cfg    Config
 	logger *slog.Logger
 
 	mu      sync.Mutex
 	running map[string]*session
-	// refused holds sessions their instance refused; they are not started
-	// again until their attachment changes or is gone.
 	refused map[string]string
 	wg      sync.WaitGroup
 	nudge   chan struct{}
@@ -89,13 +66,11 @@ type session struct {
 	done     chan struct{}
 }
 
-// TaskUsage is the usage of a task that runs now, with its attachment.
 type TaskUsage struct {
 	Attachment node.Attachment
 	runner.TaskUsage
 }
 
-// New creates a Manager.
 func New(cfg Config) (*Manager, error) {
 	if cfg.Key == nil || cfg.Attachments == nil {
 		return nil, errors.New("Key and Attachments are required")
@@ -122,8 +97,6 @@ func New(cfg Config) (*Manager, error) {
 	}, nil
 }
 
-// Run keeps the sessions in step with attachments.json until ctx is
-// canceled, then waits for every session and its tasks to stop.
 func (m *Manager) Run(ctx context.Context) error {
 	defer m.wg.Wait()
 	ticker := time.NewTicker(m.cfg.PollInterval)
@@ -148,7 +121,6 @@ func (m *Manager) Run(ctx context.Context) error {
 	}
 }
 
-// Nudge has Run read attachments.json now rather than at its next poll.
 func (m *Manager) Nudge() {
 	select {
 	case m.nudge <- struct{}{}:
@@ -156,7 +128,6 @@ func (m *Manager) Nudge() {
 	}
 }
 
-// Usage returns the counters of every task that runs now.
 func (m *Manager) Usage() []TaskUsage {
 	m.mu.Lock()
 	running := make([]*session, 0, len(m.running))
@@ -173,12 +144,8 @@ func (m *Manager) Usage() []TaskUsage {
 	return out
 }
 
-// ErrUnknownAttachment is a claim for an attachment the node does not run.
 var ErrUnknownAttachment = errors.New("no session for this attachment")
 
-// Claim asks the instance of the hosted attachment with this attachment id
-// for a task the hosted-download service started. It fails with
-// ErrUnknownAttachment, or when the claim cannot reach the instance.
 func (m *Manager) Claim(ctx context.Context, attachmentID, downloadID string) error {
 	s := m.byAttachmentID(attachmentID)
 	if s == nil {
@@ -187,8 +154,6 @@ func (m *Manager) Claim(ctx context.Context, attachmentID, downloadID string) er
 	return s.runner.Claim(ctx, downloadID)
 }
 
-// Abort stops a task of the attachment with this attachment id and tells its
-// instance with task.abort and the reason. It reports whether the task ran.
 func (m *Manager) Abort(attachmentID, downloadID, reason string) bool {
 	s := m.byAttachmentID(attachmentID)
 	if s == nil {
@@ -197,12 +162,7 @@ func (m *Manager) Abort(attachmentID, downloadID, reason string) bool {
 	return s.runner.Abort(downloadID, reason)
 }
 
-// Detach forgets the attachment with this attachment id: its tasks stop
-// without a word to the instance, its session closes, and it is removed from
-// attachments.json. It reports whether there was such an attachment.
 func (m *Manager) Detach(attachmentID string) (bool, error) {
-	// The session stays in m.running until the attachment is gone, so a
-	// reconcile in between does not start it again.
 	s := m.byAttachmentID(attachmentID)
 	if s != nil {
 		s.runner.Detach()
@@ -240,7 +200,6 @@ func (m *Manager) byAttachmentID(attachmentID string) *session {
 	return nil
 }
 
-// Running lists the keys of the sessions that run now.
 func (m *Manager) Running() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -255,8 +214,6 @@ func (m *Manager) Running() []string {
 	return keys
 }
 
-// reconcile starts a session for each new or changed target and stops the
-// session of each target that is gone. It returns how many targets there are.
 func (m *Manager) reconcile(ctx context.Context) (int, error) {
 	targets, err := m.targets()
 	if err != nil {
@@ -307,7 +264,6 @@ func (m *Manager) targets() (map[string]Target, error) {
 	return targets, nil
 }
 
-// start runs the target's session; m.mu is held.
 func (m *Manager) start(parent context.Context, target Target) {
 	ctx, cancel := context.WithCancel(parent)
 	log := m.logger.With("instance", target.InstanceURL, "session", target.Key)
@@ -317,8 +273,7 @@ func (m *Manager) start(parent context.Context, target Target) {
 		PartSizeBytes: m.cfg.PartSizeBytes,
 		Logger:        log,
 		Stream:        m.cfg.Stream,
-		// A hosted node runs only the tasks the service started (ADR 0014).
-		ClaimsOnly: target.Source == node.SourceCloud,
+		ClaimsOnly:    target.Source == node.SourceCloud,
 	}
 	attachment := target.Attachment
 	if m.cfg.OnTaskEnd != nil {
@@ -344,11 +299,9 @@ func (m *Manager) start(parent context.Context, target Target) {
 	}()
 }
 
-// serve runs one session until it is stopped or refused.
 func (m *Manager) serve(ctx context.Context, s *session, log *slog.Logger) {
 	target := s.target
 	taskRunner := s.runner
-	// Paused tasks are kept only while their session runs.
 	defer taskRunner.DropPaused()
 	defer taskRunner.Wait()
 
@@ -381,10 +334,7 @@ func (m *Manager) serve(ctx context.Context, s *session, log *slog.Logger) {
 	log.Error("session stopped", "error", err)
 }
 
-// refuse drops an attachment whose session the instance refused (ADR 0007).
 func (m *Manager) refuse(s *session, status int, log *slog.Logger) {
-	// Marked first, so a reconcile that read attachments.json before the drop
-	// does not start it again.
 	m.markRefused(s)
 	attachment := s.target.Attachment
 	log.Error("the instance refused this node; dropping the attachment", "downloaderId", attachment.DownloaderID, "status", status)
@@ -403,8 +353,6 @@ func (m *Manager) markRefused(s *session) {
 	m.mu.Unlock()
 }
 
-// AttachmentTarget is the session of a saved attachment, authorized by a
-// fresh DPoP proof from the node key on every connect.
 func AttachmentTarget(key *node.Key, attachment node.Attachment) Target {
 	return Target{
 		Key:         AttachmentKey(attachment.InstanceURL, attachment.DownloaderID),
@@ -424,8 +372,6 @@ func AttachmentTarget(key *node.Key, attachment node.Attachment) Target {
 	}
 }
 
-// AttachmentKey names an attachment's session and working directory, e.g.
-// `airkino.example-8787_<downloaderId>`.
 func AttachmentKey(instanceURL, downloaderID string) string {
 	return safeName(instanceKey(instanceURL)) + "_" + safeName(downloaderID)
 }
@@ -434,7 +380,6 @@ func identity(target Target) string {
 	return target.SessionURL + "\n" + target.Attachment.DownloaderID
 }
 
-// instanceKey is an instance URL without its scheme or trailing slash.
 func instanceKey(instanceURL string) string {
 	u := strings.ToLower(strings.TrimSpace(instanceURL))
 	if _, rest, ok := strings.Cut(u, "://"); ok {

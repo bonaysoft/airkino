@@ -1,7 +1,6 @@
 import type { SecretSealer } from '@server/modules/platform'
 import type { StoredFileAccess, StoredFileAccessCache } from '../ports'
 
-/** The made-up origin the Cache API keys entries under; it is never fetched. */
 const CACHE_KEY_ORIGIN = 'https://stored-file-access.airkino.internal'
 const MEMORY_LIMIT = 256
 
@@ -10,14 +9,8 @@ interface Entry {
   expiresAt: number
 }
 
-/** Shared by every request the isolate serves, so a player's next range request often never leaves it. */
 const isolateMemory = new Map<string, Entry>()
 
-/**
- * Keeps opened files in the isolate's memory and in the data center's Workers cache, sealed under
- * the instance secret because an entry is a signed link or a request with a storage's bearer token.
- * Cache failures are misses: they never stop a file from playing.
- */
 export function createStoredFileAccessCache(input: {
   cache: Cache | undefined
   sealer: SecretSealer
@@ -63,19 +56,14 @@ export function createStoredFileAccessCache(input: {
         await input.cache.put(
           await cacheUrl(key),
           new Response(await input.sealer.seal(entry), {
-            // Not `private`: the Workers cache refuses to store a private response. The entry is
-            // sealed and only this Worker reads its cache, so nothing is exposed by storing it.
             headers: { 'Content-Type': 'text/plain', 'Cache-Control': `max-age=${ttlSeconds}` },
           }),
         )
-      } catch {
-        // The isolate still remembers it.
-      }
+      } catch {}
     },
   }
 }
 
-/** The key is hashed so storage paths never show up in cache keys. */
 async function cacheUrl(key: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))
   const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')

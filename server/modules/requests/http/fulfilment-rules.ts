@@ -19,8 +19,6 @@ export function registerFulfilmentRoutes(routes: Hono<RequestsEnv>) {
     return c.json(await saveFulfilmentRules(c.get('deps'), c.req.valid('json') as FulfilmentRules))
   })
 
-  // The releases a rules preview is computed against: the newest request of the kind, or a
-  // well-known film for video. The page applies the rules to them as they are edited.
   routes.get('/fulfilment-rules/preview', zValidator('query', previewQuerySchema), async (c) => {
     c.header('Cache-Control', 'private, no-store')
     try {
@@ -36,7 +34,6 @@ export function registerFulfilmentRoutes(routes: Hono<RequestsEnv>) {
     }
   })
 
-  // A member's approval policy (G13). Users → member details puts a switch on it (R8).
   routes.put(
     '/request-policies/:userId',
     zValidator('param', policyParamsSchema),

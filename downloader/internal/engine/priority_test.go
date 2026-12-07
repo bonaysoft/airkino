@@ -39,8 +39,6 @@ func TestPieceSpanMapsFileBytesToPieces(t *testing.T) {
 	}
 }
 
-// addOnly adds the swarm's torrent through its URL without starting the
-// download, so no piece is wanted until a range is prioritized.
 func addOnly(t *testing.T, e *TorrentEngine, sw swarm, id string) *torrentEntry {
 	t.Helper()
 	held, err := e.add(context.Background(), DownloadRequest{DownloadID: id, SourceType: "torrent_url", URI: sw.url, Dir: filepath.Join(t.TempDir(), id)})
@@ -52,8 +50,6 @@ func addOnly(t *testing.T, e *TorrentEngine, sw swarm, id string) *torrentEntry 
 	case <-time.After(10 * time.Second):
 		t.Fatal("torrent info did not load")
 	}
-	// Until the engine knows each piece's completion it requests none, and
-	// reports every priority as none.
 	poll.Require(t, 10*time.Second, "the completion of every piece is known", func() bool {
 		for piece := 0; piece < held.torrent.NumPieces(); piece++ {
 			if state := held.torrent.PieceState(piece); !state.Ok || state.Checking || state.Marking {
@@ -72,8 +68,6 @@ func TestPrioritizeRangeRaisesThePiecesOfTheRange(t *testing.T) {
 	held.torrent.DownloadAll()
 	priority := func(piece int) torrent.PiecePriority { return held.torrent.PieceState(piece).Priority }
 
-	// E02.mkv (file 1) starts at byte 126000; bytes 20000-49999 of it are
-	// torrent bytes 146000-175999: pieces 8, 9 and 10.
 	span, err := e.PrioritizeRange("task-p", 1, 20_000, 30_000)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +84,6 @@ func TestPrioritizeRangeRaisesThePiecesOfTheRange(t *testing.T) {
 		}
 	}
 
-	// A new range (a seek) replaces the old one.
 	if _, err := e.PrioritizeRange("task-p", 0, 0, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +100,6 @@ func TestPrioritizeRangesKeepsEarlierRangesBehindTheNewest(t *testing.T) {
 	held.torrent.DownloadAll()
 	priority := func(piece int) torrent.PiecePriority { return held.torrent.PieceState(piece).Priority }
 
-	// The newest range is the start of E01.mkv (pieces 0 and 1); the earlier
-	// one is bytes 20000-49999 of E02.mkv (pieces 8 to 10).
 	spans, err := e.PrioritizeRanges("task-r", []FileRange{
 		{FileIndex: 0, Offset: 0, Length: 30_000},
 		{FileIndex: 1, Offset: 20_000, Length: 30_000},
@@ -137,7 +128,6 @@ func TestPrioritizeRangeRanksNearerPiecesFirst(t *testing.T) {
 	held.torrent.DownloadAll()
 	priority := func(piece int) torrent.PiecePriority { return held.torrent.PieceState(piece).Priority }
 
-	// The whole of E01.mkv (file 0): pieces 0 to 7.
 	span, err := e.PrioritizeRange("task-g", 0, 0, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -145,11 +135,6 @@ func TestPrioritizeRangeRanksNearerPiecesFirst(t *testing.T) {
 	if span.Len() < 8 {
 		t.Fatalf("span %+v is too short for the test", span)
 	}
-	// A player reads on from the position it waits at: no piece of the
-	// range may rank below a piece farther on, and the piece read right
-	// after the urgent ones ranks above the far end of the range. Ranked
-	// alike, the client fetches a far piece it already started first, and
-	// the player stalls on the next one.
 	for piece := span.Begin + 1; piece < span.End; piece++ {
 		if priority(piece) > priority(piece-1) {
 			t.Errorf("piece %d priority %v is above the nearer piece %d's %v", piece, priority(piece), piece-1, priority(piece-1))
@@ -186,7 +171,6 @@ func TestPrioritizedPiecesAreRequestedFirstAndNotified(t *testing.T) {
 	}
 	defer stop()
 
-	// Nothing else is wanted, so only the range's pieces may be requested.
 	span, err := e.PrioritizeRange("task-n", 1, 20_000, 30_000)
 	if err != nil {
 		t.Fatal(err)
@@ -218,6 +202,5 @@ func TestPrioritizedPiecesAreRequestedFirstAndNotified(t *testing.T) {
 
 	stop()
 	for range pieces {
-		// Drained: stop closes the channel.
 	}
 }

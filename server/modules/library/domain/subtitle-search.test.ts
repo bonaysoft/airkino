@@ -29,7 +29,6 @@ Dialogue: 0,0:00:01.00,0:00:02.50,Default,,0,0,0,,{\\an8}你好，世界
 Dialogue: 0,0:01:00.00,0:01:03.00,Default,,0,0,0,,第二行\\N二
 `
 
-/** A dialogue-like pattern: irregular cues over about an hour and a half. */
 function dialogue(count = 400): Cue[] {
   const cues: Cue[] = []
   let at = 30_000
@@ -80,7 +79,6 @@ describe('fitting timings to the library version [spec: admin/subtitles-sync]', 
 
   it('finds a frame-rate conversion together with a shift', () => {
     const scale = 25 / 23.976
-    // Timed for a 23.976 fps release, played at 25 fps: every time is 1/scale of the reference.
     const pal = reference.map((cue) => ({
       ...cue,
       start: cue.start / scale - 2000,
@@ -198,7 +196,6 @@ describe('downloaded files', () => {
     expect(decodeSubtitleBytes(new TextEncoder().encode('﻿你好'))).toBe('你好')
     expect(decodeSubtitleBytes(new Uint8Array([0xff, 0xfe, 0x60, 0x4f, 0x7d, 0x59]))).toBe('你好')
     expect(decodeSubtitleBytes(new Uint8Array([0xfe, 0xff, 0x4f, 0x60, 0x59, 0x7d]))).toBe('你好')
-    // "你好" in GBK.
     expect(decodeSubtitleBytes(new Uint8Array([0xc4, 0xe3, 0xba, 0xc3]))).toBe('你好')
   })
 

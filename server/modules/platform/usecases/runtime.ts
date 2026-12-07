@@ -1,7 +1,3 @@
-// The instance's secrets and the settings an administrator keeps in Admin › Instance. Every
-// secret is derived from one instance secret: AIRKINO_SECRET, or one generated on first use and
-// kept in D1. The site origin is PUBLIC_APP_ORIGIN, or the one saved here, which the first
-// request sets until an administrator changes it.
 import { parseSiteOrigin } from '@server/config'
 import type { RuntimeSettings } from '@server/env'
 import {
@@ -22,10 +18,6 @@ import type { SecretSealer, SiteSettings, SiteSettingsRepo } from '../ports'
 import { createSecretSealer } from './secret-sealer'
 import { createSiteSettings, decodeSiteSetting } from './site-settings'
 
-/**
- * Where the site origin came from. `request` is the current request's own origin, used while none
- * is saved: an anonymous request never saves it, a signed-in administrator's does.
- */
 export type SiteOriginSource = 'environment' | 'setting' | 'request'
 
 export const DEFAULT_STREMIO_LIVE_STREAM_LIMIT = 2
@@ -42,7 +34,6 @@ const PLAIN_RUNTIME_KEYS = [
 
 type PlainRuntimeValues = Partial<Pick<SiteSettingValues, (typeof PLAIN_RUNTIME_KEYS)[number]>>
 
-/** What the environment sets; trimmed, with empty values left out. */
 export interface ConfiguredRuntime {
   instanceSecret?: string
   siteOrigin?: string
@@ -55,7 +46,6 @@ export interface InstanceSecrets {
 }
 
 export interface ResolvedRuntime extends InstanceSecrets {
-  /** Unknown only until the first request when neither the environment nor Admin › Instance sets it. */
   siteOrigin?: string
   siteOriginSource?: SiteOriginSource
   settings: RuntimeSettings
@@ -78,13 +68,11 @@ export class SiteOriginFromEnvironmentError extends Error {
   }
 }
 
-// The instance secret is read before the credentials secret derived from it exists.
 const NO_SEALER: SecretSealer = {
   seal: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
   open: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
 }
 
-/** Reads every setting in one D1 query, creating the instance secret the first time it is needed. */
 export async function resolveRuntime(
   deps: { siteSettingsRepo: SiteSettingsRepo },
   configured: ConfiguredRuntime,
@@ -130,7 +118,6 @@ export async function resolveRuntime(
   }
 }
 
-/** The settings as stored now, for answering right after a change. */
 export async function readSettings(deps: { siteSettings: SiteSettings }) {
   const [plain, trakt] = await Promise.all([
     deps.siteSettings.getMany(PLAIN_RUNTIME_KEYS),
@@ -150,10 +137,6 @@ function toSettings(stored: PlainRuntimeValues, trakt: TraktApp | null): Runtime
   }
 }
 
-/**
- * A Trakt app sealed under another instance secret (AIRKINO_SECRET changed, a restored D1)
- * leaves Trakt unconfigured until it is saved again, rather than failing every request.
- */
 async function readableTrakt(read: () => Promise<TraktApp | null>): Promise<TraktApp | null> {
   try {
     return await read()
@@ -175,19 +158,13 @@ function resolveSiteOrigin(
   return origin ? { siteOrigin: origin, siteOriginSource: 'request' } : {}
 }
 
-/**
- * Saves the origin an administrator is using as the site origin, when none is saved yet. Another
- * request racing it may have saved its own first; the saved one is returned.
- */
 export function adoptSiteOrigin(deps: { siteSettings: SiteSettings }, origin: string, now: number): Promise<string> {
   return deps.siteSettings.getOrInsert('site_origin', origin, now)
 }
 
-/** A change from Admin › Instance; a field left out is kept, null clears it. */
 export interface InstanceSettingsChange {
   siteOrigin?: string
   mailFrom?: string | null
-  /** The Trakt app; a missing clientSecret keeps the saved one. */
   trakt?: { clientId: string; clientSecret?: string } | null
   musicAutoTagging?: boolean
   stremioLiveStreamLimit?: number
@@ -260,7 +237,6 @@ export async function updateInstanceSettings(
     writes.push(['pause_limit_minutes', minutes])
   }
 
-  // Everything is validated before anything is written.
   for (const [key, value] of writes) await deps.siteSettings.set(key, value, now)
   await deps.siteSettings.delete(clears, now)
 }
@@ -275,7 +251,6 @@ function usableOrigin(value: string): string | undefined {
   }
 }
 
-// Deriving is deterministic, so each secret is derived once per isolate.
 const derived = new Map<string, Promise<string>>()
 
 function derivedSecret(instanceSecret: string, purpose: DerivedSecretPurpose): Promise<string> {

@@ -27,10 +27,6 @@ import {
 } from '@/lib/people'
 import { TopBar } from '@/routes/title-page'
 
-/**
- * A person (person.html): portrait, biography and counts, then what they directed or acted in,
- * optionally only what the library holds.
- */
 export function PersonCreditsPage() {
   const { id } = useParams()
   const { i18n, t } = useTranslation()

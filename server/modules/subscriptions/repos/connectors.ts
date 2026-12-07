@@ -103,7 +103,6 @@ export function createConnectorsRepo(db: Db): ConnectorsRepo {
           ...values,
           ...(enabled === undefined ? {} : { isEnabled: enabled }),
           ...(settings ? { settingsJson: JSON.stringify(settings) } : {}),
-          // A change that names a revision moves it on, however close the clock.
           updatedAt: expected === null ? Date.now() : Math.max(Date.now(), expected + 1),
         })
         .where(

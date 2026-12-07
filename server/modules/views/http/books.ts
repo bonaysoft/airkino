@@ -31,10 +31,8 @@ const workParams = z.object({ mediaKey: z.string().regex(/^openlibrary:work:OL[0
 const bookParams = z.object({
   mediaKey: z.string().regex(/^(?:openlibrary:work:OL[0-9]+W|isbn:book:97[89][0-9]{10}|doubanbook:book:[0-9]+)$/),
 })
-/** The reader's language: a Chinese reader sees a book's Chinese title when Douban Book knows it. */
 const readerQuery = z.object({ language: z.string().trim().min(2).max(35).optional() }).strict()
 const editionParams = z.object({ mediaKey: z.string().regex(/^openlibrary:edition:OL[0-9]+M$/) })
-/** An author page's id: an Open Library author, or a Douban author Open Library may not hold. */
 export const authorParams = z.object({ id: z.string().regex(/^(?:OL[0-9]+A|douban-[1-9][0-9]{0,15})$/) })
 
 export function registerBookRoutes(routes: Hono<ViewsEnv>) {
@@ -121,7 +119,6 @@ export function registerBookRoutes(routes: Hono<ViewsEnv>) {
       try {
         const list = includeHeld ? listRelatedBookWorks : listBookAuthorWorks
         const result = await list(c.get('deps'), c.req.valid('param').id, page, pageSize)
-        // A Douban author's books come in Douban's own page size.
         return c.json(catalogPage(c, result, result.pageSize))
       } catch (error) {
         return bookProviderErrorResponse(c, error, 'Author not found')
@@ -169,7 +166,6 @@ export function registerBookRoutes(routes: Hono<ViewsEnv>) {
   )
 }
 
-/** Douban covers, which Douban's image host serves only to its own pages, read through Airkino. */
 export function registerBookCoverRoutes(routes: Hono<ViewsEnv>) {
   routes.get(
     '/book-covers/douban',
@@ -183,7 +179,6 @@ export function registerBookCoverRoutes(routes: Hono<ViewsEnv>) {
 
 function bookRepresentation(c: Context<ViewsEnv>, item: BookDetails) {
   const key = parseMediaKey(item.mediaKey)
-  // Open Library's edition of an ISBN goes by that edition; a book Open Library lacks goes by its ISBN.
   const mediaKey = key?.provider === 'isbn' ? (item.editionKey ?? item.mediaKey) : item.mediaKey
   const result = catalogItem(c, { ...item, mediaKey })
   if (item.workKey && mediaKey !== item.workKey)

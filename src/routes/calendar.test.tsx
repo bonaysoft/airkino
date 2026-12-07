@@ -47,7 +47,6 @@ function episode(
 
 const BETA_AIRS = '2026-12-08T01:00:00.000Z'
 
-/** The user's library schedule; the server answers with whatever falls in the requested range. */
 const schedule = [
   release('2026-12-03', 11, 'Dune Three'),
   episode('2026-12-03', 21, 'Gilded Age', [3, 6]),
@@ -76,14 +75,12 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers())
 
-/** The period heading and its controls, above the grid. */
 function toolbar(): HTMLElement {
   const bar = screen.getByRole('button', { name: 'Today' }).parentElement
   if (!bar) throw new Error('The calendar controls are missing.')
   return bar
 }
 
-/** Each entry's title line (its first bold or semibold text), in page order. */
 function entryNames(): string[] {
   return screen
     .queryAllByRole('link')

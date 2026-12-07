@@ -112,7 +112,6 @@ export function createS3StorageGateway(
       const prefix = input.path.replace(/^\/+|\/+$/gu, '')
       if (prefix) target.searchParams.set('prefix', `${prefix}/`)
       if (input.cursor) target.searchParams.set('continuation-token', input.cursor)
-      // A page stays within what one queue invocation can identify and add.
       target.searchParams.set('max-keys', '200')
       const response = await signedFetch(fetchImpl, config, 'GET', target, {}, '', now())
       const body = await response.text()

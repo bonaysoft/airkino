@@ -6,11 +6,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 
-/**
- * The fixed two-row header of a first-level page: the title with a count or live
- * summary and the global controls, then a toolbar (segments or filters on the
- * left, stats, reset or the primary action on the right).
- */
 export function PageHeader({ title, meta, toolbar }: { title: string; meta?: ReactNode; toolbar?: ReactNode }) {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-xl backdrop-saturate-150">
@@ -82,7 +77,6 @@ function SegmentCount({ value, active }: { value: number; active: boolean }) {
   )
 }
 
-/** A single-choice segmented control for in-page state. */
 export function SegmentedControl<T extends string>({
   label,
   value,
@@ -122,7 +116,6 @@ export function SegmentedControl<T extends string>({
   )
 }
 
-/** Segments that switch between addresses, such as the library collections. */
 export function SegmentedLinks({
   label,
   items,
@@ -151,7 +144,6 @@ export function SegmentedLinks({
   )
 }
 
-/** A compact labelled dropdown for the header toolbar. */
 export function ToolbarSelect<T extends string>({
   label,
   value,
@@ -163,7 +155,6 @@ export function ToolbarSelect<T extends string>({
   value: T
   options: { value: T; label: string }[]
   onValueChange: (value: T) => void
-  /** Marks a filter that differs from its default. */
   changed?: boolean
 }) {
   return (

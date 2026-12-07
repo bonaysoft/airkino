@@ -44,7 +44,6 @@ const annotationPatchSchema = z
   .object({ color: z.enum(BOOK_ANNOTATION_COLORS).optional(), note: noteSchema.optional() })
   .strict()
 
-/** Where a member is in each book the drive holds, and the passages they marked in its ebooks. */
 export function registerBookRoutes(routes: Hono<ShelfEnv>) {
   routes.put(
     '/book-library/books/:mediaKey/progress/:format',

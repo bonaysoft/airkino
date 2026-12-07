@@ -46,7 +46,6 @@ function fixture(
   const update = vi.fn(async (_id: string, patch: Partial<MusicSourceRecord>) =>
     source ? { ...source, ...patch } : null,
   )
-  // Two songs of members' synced playlists, and one in no list, which is never checked.
   const songs = memorySongs(
     ['t1', 't2', 'unlisted'].map((id) => ({ id, provider: 'netease', externalId: `remote-${id}`, title: id })),
   )
@@ -107,7 +106,6 @@ describe('music sources', () => {
       createdAt: '2026-12-04T00:00:00.000Z',
       updatedAt: '2026-12-04T00:00:00.000Z',
     })
-    // The sealed sign-in never leaves the server.
     expect(JSON.stringify(listed)).not.toContain('v1.')
   })
 
@@ -176,7 +174,6 @@ describe('instance-wide availability [spec: music/source-availability]', () => {
       expect.objectContaining({ itemId: 't2', status: 'available' }),
     ])
 
-    // An answer within a few hours is kept, so the next run asks the service nothing.
     check.mockClear()
     await refreshMusicSourceAvailability(f.deps, env, 'netease')
     expect(check).not.toHaveBeenCalled()
@@ -204,7 +201,6 @@ describe('instance-wide availability [spec: music/source-availability]', () => {
       expect.objectContaining({ itemId: 't1', status: 'unknown', reason: 'authentication_required' }),
       expect.objectContaining({ itemId: 't2', status: 'unknown', reason: 'authentication_required' }),
     ])
-    // The administrator's row says so.
     expect(f.update).toHaveBeenCalledWith(
       'source-1',
       expect.objectContaining({ status: 'reauth_required', healthMessage: expect.stringContaining('Sign in') }),

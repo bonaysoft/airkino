@@ -27,7 +27,6 @@ interface KindMeta {
   fields: Array<{ key: ConfigField; optional?: boolean; secret?: boolean; placeholder?: string }>
 }
 
-/** The channel kinds, in the order admin-notify.html lists them. */
 export const CHANNEL_KINDS: Record<NotificationChannelKind, KindMeta> = {
   telegram: {
     name: 'Telegram',
@@ -68,7 +67,6 @@ export const CHANNEL_KINDS: Record<NotificationChannelKind, KindMeta> = {
   webhook: { name: 'Webhook', icon: <Link2 />, fields: [{ key: 'url', placeholder: 'https://hooks.example/airkino' }] },
 }
 
-/** A kind's display name; WeCom and email are translated. */
 export function useKindName() {
   const { t } = useTranslation()
   return (kind: NotificationChannelKind) => {
@@ -78,12 +76,10 @@ export function useKindName() {
   }
 }
 
-/** The channel's language follows the interface it was set up in. */
 export function notificationLanguage(language: string): NotificationLanguage {
   return language.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 }
 
-/** The line under a channel's name: where it sends to, without its secrets. */
 export function channelTarget(channel: Pick<NotificationChannel, 'kind' | 'config'>): string {
   const { config } = channel
   switch (channel.kind) {
@@ -114,7 +110,6 @@ function hostOf(url: string): string {
 const pickerButton =
   'flex h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-ground-raise font-semibold text-[13px] text-ink-2 transition-colors hover:border-ink-3 hover:text-ink [&_svg]:size-5'
 
-/** The seven kinds to choose from when adding a channel. */
 export function KindPicker({ onPick }: { onPick: (kind: NotificationChannelKind) => void }) {
   const { t } = useTranslation()
   const kindName = useKindName()
@@ -131,10 +126,6 @@ export function KindPicker({ onPick }: { onPick: (kind: NotificationChannelKind)
   )
 }
 
-/**
- * What an edit form starts from: a saved channel's settings without its credentials, which the
- * API only returns masked. A credential left empty keeps the saved one.
- */
 export function editableConfig(
   kind: NotificationChannelKind,
   config: NotificationChannelConfig | undefined,
@@ -144,10 +135,6 @@ export function editableConfig(
   )
 }
 
-/**
- * The fields a kind needs, with a hint on where to find each. `stored` is the saved channel's
- * masked settings: a credential it has shows its mask and may be left empty.
- */
 export function ChannelFields({
   kind,
   config,
@@ -192,7 +179,6 @@ export function ChannelFields({
   )
 }
 
-/** Whether every required field of the kind has a value, typed or already saved. */
 export function channelComplete(
   kind: NotificationChannelKind,
   config: NotificationChannelConfig,
@@ -209,10 +195,6 @@ export function channelComplete(
 const secretButton =
   'inline-flex h-[30px] items-center gap-1.5 rounded-[7px] bg-glass-hover px-2.5 font-semibold text-[12px] text-ink disabled:opacity-60 [&_svg]:size-3.5'
 
-/**
- * A webhook's signing secret and how a receiver checks it. It shows masked; "Show" fetches it
- * once so it can be copied into the receiver.
- */
 export function WebhookSecret({ hint, reveal }: { hint: string; reveal: () => Promise<NotificationWebhookSecret> }) {
   const { t } = useTranslation()
   const [secret, setSecret] = useState<string | null>(null)
@@ -254,7 +236,6 @@ export function WebhookSecret({ hint, reveal }: { hint: string; reveal: () => Pr
   )
 }
 
-/** A 22px check box of the matrix (admin-notify.html `.ck2`). */
 export function MatrixCheck({
   checked,
   label,
@@ -293,7 +274,6 @@ export function isMemberEventKey(event: NotificationEvent): boolean {
   return (MEMBER_NOTIFICATION_EVENTS as readonly string[]).includes(event)
 }
 
-/** Healthy with today's count, failing with why, or not used yet. */
 export function ChannelStatus({ channel }: { channel: NotificationChannel }) {
   const { t } = useTranslation()
   if (channel.lastError) {
@@ -308,7 +288,6 @@ export function ChannelStatus({ channel }: { channel: NotificationChannel }) {
   return <DotLabel tone="ok">{t('notifyStatusOk', { count: channel.sentToday })}</DotLabel>
 }
 
-/** Sends a test and says how it went. */
 export function useTestChannel(
   send: () => Promise<{ ok: boolean; error: string | null }>,
   refresh: readonly unknown[],

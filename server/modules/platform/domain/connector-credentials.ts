@@ -18,10 +18,6 @@ export async function encryptConnectorPayload(secret: string, value: unknown): P
   return `${VERSION}.${toBase64(iv)}.${toBase64(new Uint8Array(ciphertext))}`
 }
 
-/**
- * A sealed value that does not open with this secret: it was sealed with another one, such as the
- * secret used before the instance secret, so whatever it holds must be given again.
- */
 export class ConnectorCredentialsUnreadableError extends Error {
   constructor() {
     super('The stored credentials were sealed with another secret and cannot be read.')

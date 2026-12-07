@@ -7,7 +7,6 @@ import type { IdentityEnv } from './env'
 
 const interfaceLanguageSchema = z.object({ language: z.enum(INTERFACE_LANGUAGES).nullable() }).strict()
 
-/** Settings › Account preferences that follow the member to every device. */
 export const accountRoutes = new Hono<IdentityEnv>()
 
 accountRoutes.get('/me/interface-language', async (c) => {

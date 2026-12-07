@@ -10,7 +10,6 @@ import { PageButton, ReaderIconButton } from './reader-chrome'
 import { type ContentsItem, ReaderContents } from './reader-contents'
 import { ReaderSearch, type SearchEvent } from './reader-search'
 
-/** The page a saved `page:<n>` names; the first page otherwise. */
 export function pageOf(location: string | null | undefined): number {
   const match = location?.match(/^page:(\d+)$/)
   return match ? Math.max(1, Number(match[1])) : 1
@@ -18,7 +17,6 @@ export function pageOf(location: string | null | undefined): number {
 
 type OutlineNode = Awaited<ReturnType<PDFDocumentProxy['getOutline']>>[number]
 
-/** The PDF's own outline as contents rows that go to `page:<n>`; rows that point nowhere are left out. */
 async function outlineOf(doc: PDFDocumentProxy): Promise<ContentsItem[]> {
   const nodes = (await doc.getOutline()) ?? []
   async function pageFor(node: OutlineNode): Promise<number | null> {
@@ -43,14 +41,12 @@ async function outlineOf(doc: PDFDocumentProxy): Promise<ContentsItem[]> {
   return walk(nodes)
 }
 
-/** Every row of the contents in page order, so the one the member is in can be found. */
 function flatten(items: ContentsItem[]): ContentsItem[] {
   return items.flatMap((item) => [item, ...flatten(item.subitems ?? [])])
 }
 
 const CONTEXT = 40
 
-/** Searches every page's text and reports the matches page by page. */
 async function* searchPdf(doc: PDFDocumentProxy, query: string, pageLabel: (page: number) => string) {
   const needle = query.toLocaleLowerCase()
   for (let page = 1; page <= doc.numPages; page += 1) {
@@ -78,7 +74,6 @@ async function* searchPdf(doc: PDFDocumentProxy, query: string, pageLabel: (page
   }
 }
 
-/** A PDF page by page, fitted to the window, with its outline, a search and a page bar; the place is `page:<n>`. */
 export function PdfReader({ file, start, onPlace, toolbar }: ReaderProps) {
   const { t } = useTranslation()
   const canvas = useRef<HTMLCanvasElement | null>(null)

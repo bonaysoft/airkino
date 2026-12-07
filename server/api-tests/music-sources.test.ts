@@ -19,7 +19,6 @@ describe('music sources repository in D1', () => {
     expect(first).toMatchObject({ platform: 'netease', status: 'connected', enabled: true, priority: 1 })
 
     await repo.update(first.id, { status: 'reauth_required', healthMessage: 'Sign in again.' }, 2_000)
-    // Signing the service in again replaces the account of its source.
     const again = await repo.save({ id: '0190a5e0-0000-7000-8000-000000000002', ...account('8', 3_000) })
     expect(again).toMatchObject({
       id: first.id,

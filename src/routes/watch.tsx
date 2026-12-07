@@ -15,10 +15,6 @@ import { episodePlay, episodeWatchPath, nextPlayableEpisode, playsOnWeb } from '
 import { nextInQueue } from '@/lib/play-queue'
 import { titleAction } from '@/lib/title-action'
 
-/**
- * The web player's page for a film: the chosen version from the library, or the download that
- * brings it while it runs. A version the browser cannot play has no web player.
- */
 export function WatchMoviePage() {
   const { id } = useParams()
   const location = useLocation()
@@ -85,7 +81,6 @@ export function WatchMoviePage() {
   }
 
   if (action?.kind === 'playExternal') {
-    // The browser cannot play this version; the title page offers the external players instead.
     return (
       <Notice title={title} backHref={backHref}>
         <p>{t('watchNeedsExternalPlayer')}</p>
@@ -105,10 +100,6 @@ export function WatchMoviePage() {
   return <PlayerLoading title={title} poster={poster} logo={logo} backHref={backHref} />
 }
 
-/**
- * The web player's page for an episode, with the next playable episode at the credits and the
- * season's episodes in a list.
- */
 export function WatchEpisodePage() {
   const params = useParams()
   const location = useLocation()
@@ -130,7 +121,6 @@ export function WatchEpisodePage() {
   const season = useSeasonAvailability(valid ? tmdbId : 0, valid ? seasonNumber : null)
   const play = episodePlay(season.data, episodeNumber, searchParams.get('file'))
   const nextInSeason = nextPlayableEpisode(season.data, episodeNumber)
-  // At the end of a season, the next one's first playable episode follows.
   const nextSeason = useSeasonAvailability(
     valid ? tmdbId : 0,
     valid && season.data && nextInSeason === null ? seasonNumber + 1 : null,
@@ -147,7 +137,6 @@ export function WatchEpisodePage() {
     .join(' · ')
   const backHref = `/series/${tmdbId}?s=${seasonNumber}`
 
-  // In a playlist's queue, the playlist decides what comes next.
   let next = queuedNext(searchParams.get('queue'), location.pathname)
   if (next === null && nextInSeason !== null) {
     const details = seasonDetails.data?.episodes.find((candidate) => candidate.episodeNumber === nextInSeason)

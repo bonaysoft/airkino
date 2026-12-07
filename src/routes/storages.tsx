@@ -72,7 +72,6 @@ type StorageFormState = {
   capacityUnit: CapacityUnit
   accessKeyId: string
   secretAccessKey: string
-  /** ZPan: a sealed authorization from re-authorizing; empty keeps the stored one. */
   zpanAuthorization: string
   clientId: string
   clientSecret: string
@@ -138,7 +137,6 @@ export function StoragesPage() {
   const unidentified = useUnidentifiedFiles()
   const scanRunning = scans.data?.some((scan) => scan.status === 'queued' || scan.status === 'running') ?? false
 
-  // A finished scan changes what fills the storages and which files wait for a match.
   const wasRunning = useRef(scanRunning)
   useEffect(() => {
     if (wasRunning.current && !scanRunning) {
@@ -269,7 +267,6 @@ export function StoragesPage() {
   }
 
   function openCreate() {
-    // Adding past Community's storage limit explains that it needs Pro instead (ADR 0010).
     if (!gate.allowsMore('storages')) return
     setCreateOpen(true)
   }
@@ -490,7 +487,6 @@ function StorageCard({
   )
 }
 
-/** `/Airkino · 主存储，新内容默认存这里`: the folder a storage keeps media in, and its role. */
 function storageSubtitle(item: StorageSummary, t: (key: string) => string): string {
   const parts = [item.prefix ? `/${item.prefix.replace(/^\/+|\/+$/gu, '')}` : '/']
   if (item.isDefault) parts.push(t('storageDefaultRole'))
@@ -498,7 +494,6 @@ function storageSubtitle(item: StorageSummary, t: (key: string) => string): stri
   return parts.join(' · ')
 }
 
-/** The connection as last checked: `连接正常 · 5 分钟前检查`. */
 function StorageHealth({ item, checking, language }: { item: StorageSummary; checking: boolean; language: string }) {
   const { t } = useTranslation()
   if (checking) return <DotLabel tone="off">{t('storageChecking')}</DotLabel>
@@ -516,7 +511,6 @@ function StorageHealth({ item, checking, language }: { item: StorageSummary; che
   return <DotLabel tone="off">{t('storageNotChecked')}</DotLabel>
 }
 
-/** The latest scan of a storage in one line: when, what it imported, and whether it failed. */
 function scanLine(
   scan: StorageScan,
   unidentified: number,
@@ -679,7 +673,6 @@ function StorageForm({
           <Input
             type="url"
             value={form.endpoint}
-            // A ZPan authorization is for one address; another address needs its own.
             onChange={(event) => onChange({ ...form, endpoint: event.target.value, zpanAuthorization: '' })}
             placeholder={DEFAULT_FORM_BY_KIND[form.kind].endpoint}
             required
@@ -900,7 +893,6 @@ function Field({ children, label }: { children: ReactNode; label: string }) {
   )
 }
 
-/** Opens ZPan's consent popup; the authorization it returns is saved with the form. */
 function ZpanAuthorizationField({
   endpoint,
   authorized,

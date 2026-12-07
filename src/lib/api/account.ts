@@ -9,7 +9,6 @@ export function setInterfaceLanguage(preference: InterfaceLanguagePreference): P
   })
 }
 
-/** The member's own display language for titles, overviews and posters; null takes the instance's default. */
 export function getMemberMetadataPreferences(): Promise<MemberMetadataPreferences> {
   return apiRequest<MemberMetadataPreferences>('/api/me/metadata-preferences', 'Failed to load your display language.')
 }

@@ -13,11 +13,6 @@ export interface IssuedPassword {
   password: string
 }
 
-/**
- * Gives each user a random initial password they must replace at their first sign-in, as a member
- * an administrator adds would have. Returns the SQL that stores the password hashes and the
- * plaintext passwords for the operator to hand out; the plaintext is never stored.
- */
 export async function initialPasswords(
   users: PasswordlessUser[],
   now = Date.now(),
@@ -41,7 +36,6 @@ export async function initialPasswords(
   return { statements, issued }
 }
 
-/** Four groups of four lowercase letters (about 75 bits), easy to read out to someone. */
 function randomPassword(): string {
   const letters = 'abcdefghijkmnpqrstuvwxyz'
   const bytes = crypto.getRandomValues(new Uint8Array(16))

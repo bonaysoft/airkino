@@ -14,7 +14,6 @@ describe('external players', () => {
     expect(externalPlayerUrl('vlc', ADDRESS, { appleMobile: true })).toBe(
       `vlc-x-callback://x-callback-url/stream?url=${encoded}`,
     )
-    // VLC for the desktop registers no URL scheme.
     expect(externalPlayerUrl('vlc', ADDRESS)).toBeNull()
 
     expect(isAppleMobile({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)', maxTouchPoints: 5 })).toBe(true)

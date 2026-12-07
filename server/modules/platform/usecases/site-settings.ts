@@ -8,7 +8,6 @@ import type { SecretSealer, SiteSettingRow, SiteSettings, SiteSettingsRepo } fro
 
 const SECRET_KEYS: ReadonlySet<SiteSettingKey> = new Set(SECRET_SITE_SETTING_KEYS)
 
-/** The typed site settings over their rows: values are checked against their key's schema both ways. */
 export function createSiteSettings(repo: SiteSettingsRepo, sealer: SecretSealer): SiteSettings {
   const settings: SiteSettings = {
     async get(key) {
@@ -40,7 +39,6 @@ export function createSiteSettings(repo: SiteSettingsRepo, sealer: SecretSealer)
   return settings
 }
 
-/** A stored row as its key's value; a secret is opened with `sealer`. */
 export async function decodeSiteSetting<K extends SiteSettingKey>(
   key: K,
   row: SiteSettingRow,

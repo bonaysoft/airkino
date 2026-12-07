@@ -33,10 +33,6 @@ const mediaSourcePatchSchema = mediaSourceSchema
   })
   .refine((value) => Object.keys(value).length > 0)
 
-/**
- * Admin › Metadata › Sources: the primary sources and the add-ons. `/config` tells every signed-in
- * member which sources can be read.
- */
 export const metadataRoutes = new Hono<MetadataEnv>()
 
 metadataRoutes.get('/config', async (c) => {

@@ -73,7 +73,6 @@ for (const path of unitFiles) {
 
 if (failures.length > 0 && aggregateTotal === 0) fail(`Changed Unit coverage could not be measured:\n${failures.join('\n')}`)
 if (aggregateTotal === 0) {
-  // Only imports, types or comments changed (a rename, say): there is nothing executable to cover.
   console.log('No changed executable lines were found in Unit-owned production files; changed Unit coverage is not applicable.')
   process.exit(0)
 }
@@ -88,12 +87,9 @@ console.log(
 export function isUnitOwnedSource(path: string): boolean {
   if (!path.endsWith('.ts') || path.endsWith('.test.ts') || path.endsWith('.d.ts')) return false
   if (path === 'server/config.ts') return true
-  // The pure rules several modules share, and the errors and protocol every route stands on.
   if (path.startsWith('server/kernel/domain/')) return true
   if (['server/kernel/errors.ts', 'server/kernel/protocol.ts'].includes(path)) return true
-  // A module keeps its business rules in domain/ and usecases/ (ADR 0024).
   if (/^server\/modules\/[^/]+\/(domain|usecases)\//.test(path)) return !/\/usecases\/deps\.ts$/.test(path)
-  // A module's gateways/ and providers/ are the adapters it keeps beside the ports they implement.
   if (/^server\/modules\/[^/]+\/(gateways|providers)\//.test(path)) return true
   if (path === 'server/openapi/openapi.ts') return true
   return path.startsWith('shared/') && path !== 'shared/types.ts'
@@ -117,9 +113,6 @@ function parseLcov(source: string): Map<string, Map<number, number>> {
 }
 
 function changedLines(baseRef: string, files: Set<string>): Map<string, Set<number>> {
-  // The whole tree is diffed so that git pairs a moved file with its old path and counts only the
-  // lines the move changed; a pathspec of the new paths alone would show each moved file as new.
-  // Generated SQL holds no covered lines, and a regenerated baseline alone can outgrow the buffer.
   const output = git(['diff', '--unified=0', '--no-color', '--find-renames', baseRef, '--', '.', ':(exclude)migrations'])!
   const result = new Map<string, Set<number>>()
   let path: string | null = null

@@ -19,23 +19,17 @@ import { percent, titleAction } from '@/lib/title-action'
 import { cn } from '@/lib/utils'
 import { brandClassName, primaryClassName, StageSkeleton, stageImage, TopBar, watchPath } from '@/routes/title-page'
 
-/** A TMDB film series (collection.html?id=726871), by its TMDB collection id. */
 export function TmdbCollectionPage() {
   const { tmdbId } = useParams()
   const id = Number(tmdbId)
   return <CollectionView collectionKey={{ tmdbId: Number.isInteger(id) && id > 0 ? id : 0 }} />
 }
 
-/** A smart collection, or one made in a Jellyfin client, by its BoxSet id. */
 export function CollectionPage() {
   const { id = '' } = useParams()
   return <CollectionView collectionKey={{ id }} />
 }
 
-/**
- * A collection page (collection.html): the stage names the collection, says how much of it the
- * library holds, and offers to play it and to get what is missing; the parts follow in order.
- */
 function CollectionView({ collectionKey }: { collectionKey: { id: string } | { tmdbId: number } }) {
   const { i18n, t } = useTranslation()
   const collection = useCollection(collectionKey, getTmdbLanguage(i18n.language))
@@ -77,7 +71,6 @@ function CollectionView({ collectionKey }: { collectionKey: { id: string } | { t
 
 type PartStatus = 'library' | 'downloading' | 'requested' | 'missing' | 'unreleased'
 
-/** Where a part stands for this member: the server's state, moved on by any request or download. */
 function partStatus(part: CollectionPart, availability: TitleAvailability | undefined): PartStatus {
   if (part.state === 'library' || availability?.state === 'available') return 'library'
   if (availability?.state === 'downloading') return 'downloading'
@@ -89,7 +82,6 @@ function partKey(part: CollectionPart): string {
   return buildTmdbMediaKey(part.media.kind, part.media.id)
 }
 
-/** Where Play opens a part: the web player when the browser plays it, otherwise its page. */
 function playHref(part: CollectionPart, availability: TitleAvailability | undefined): string {
   const action = titleAction(availability)
   return part.media.kind === 'movie' && action.kind === 'play'
@@ -185,7 +177,6 @@ function CollectionStage({
   )
 }
 
-/** Requests every missing part in order; a used-up weekly quota stops it and is said beside the button. */
 function useGetMissing() {
   const { t, i18n } = useTranslation()
   const create = useCreateRequest()
@@ -207,7 +198,6 @@ function useGetMissing() {
             setRefusal(quota)
             break
           }
-          // Already requested by someone: it is on the way all the same.
           if (!(error instanceof ApiError && error.status === 409)) {
             toast.error(error instanceof Error ? error.message : t('requestSubmitFailed'))
             break

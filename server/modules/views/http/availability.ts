@@ -27,7 +27,6 @@ const seasonParamsSchema = z.object({
   seasonNumber: z.coerce.number().int().min(0).max(1000),
 })
 
-/** What members can watch, keyed by TMDB film and series ids (see domain/availability.ts). */
 export function registerAvailabilityRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/availability', zValidator('query', titlesQuerySchema), async (c) => {
     try {

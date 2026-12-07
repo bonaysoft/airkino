@@ -3,7 +3,6 @@ import { cn } from '@/lib/utils'
 
 export type HoldingFilterValue = 'all' | 'held' | 'missing'
 
-/** Which of a creator's works to show, by whether the library holds them, each with how many there are. */
 export function HoldingFilter({
   value,
   counts,

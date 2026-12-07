@@ -1,8 +1,3 @@
-// Gives every account from the external-OIDC era an initial password (ADR 0001 → Better Auth).
-//   pnpm accounts:issue-passwords --remote          production D1
-//   pnpm accounts:issue-passwords --local [--persist-to <dir>]
-// Prints each user's email and initial password once; hand them out privately. Each user must
-// replace it at their first sign-in. Users who already have a password are left alone.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

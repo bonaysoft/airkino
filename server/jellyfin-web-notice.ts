@@ -1,10 +1,3 @@
-/**
- * The page at `/jellyfin/web/`. A Jellyfin server serves its web client there, and clients that
- * are only a shell around that web client open it after they connect. Jellyfin Desktop is sent on
- * to Airkino itself, whose web player plays through Jellyfin Desktop's mpv. Anywhere else the page
- * says Airkino has no Jellyfin web client and names the clients that work.
- */
-
 const COPY = {
   zh: {
     lang: 'zh-CN',

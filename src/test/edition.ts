@@ -1,6 +1,5 @@
 import { COMMUNITY_LIMITS, EDITION_LIMITS, type EditionSummary, type EditionUsageItem } from '@shared/editions'
 
-/** An edition as `/api/edition` returns it, Community with nothing counted unless `used` says so. */
 export function editionSummary(
   input: {
     edition?: EditionSummary['edition']

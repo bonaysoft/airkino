@@ -18,7 +18,6 @@ export function useCollections(enabled = true) {
   return useQuery({ queryKey: queryKeys.collections.root, queryFn: listCollections, enabled })
 }
 
-/** A collection by its BoxSet id, or a TMDB film series by its TMDB id. */
 export function useCollection(key: { id: string } | { tmdbId: number }, language: string) {
   return useQuery({
     queryKey:
@@ -69,7 +68,6 @@ export function useDeletePlaylist() {
   })
 }
 
-/** Moves an entry at once on screen, and puts it back if the server refuses. */
 export function useMovePlaylistEntry(id: string) {
   const queryClient = useQueryClient()
   const key = queryKeys.playlists.detail(id)

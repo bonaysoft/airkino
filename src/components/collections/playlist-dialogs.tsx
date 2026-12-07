@@ -17,7 +17,6 @@ import { Input } from '@/components/ui/input'
 import { useAddToPlaylist, useCreatePlaylist, usePlaylists } from '@/hooks/use-collection-queries'
 import { cn } from '@/lib/utils'
 
-/** New playlist: a name, and optionally the title it starts with. */
 export function NewPlaylistDialog({
   open,
   onOpenChange,
@@ -85,7 +84,6 @@ export function NewPlaylistDialog({
   )
 }
 
-/** Add to playlist (a title's More menu): one of the member's playlists, or a new one. */
 export function AddToPlaylistDialog({
   open,
   onOpenChange,
@@ -95,7 +93,6 @@ export function AddToPlaylistDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   title: PlaylistTitle
-  /** The title's name, for the description. */
   name: string
 }) {
   const { t } = useTranslation()
@@ -172,7 +169,6 @@ export function AddToPlaylistDialog({
   )
 }
 
-/** What a playlist holds: "6 films", "24 songs · 1 film", or empty. */
 export function PlaylistCountLine({ playlist }: { playlist: Pick<PlaylistSummary, 'videoCount' | 'audioCount'> }) {
   const { t } = useTranslation()
   const parts = [
@@ -182,7 +178,6 @@ export function PlaylistCountLine({ playlist }: { playlist: Pick<PlaylistSummary
   return <>{parts.length > 0 ? parts.join(' · ') : t('playlistEmptyCount')}</>
 }
 
-/** A 16:9 mosaic of a playlist's first four backdrops; two or three fill the four cells in turn. */
 export function PlaylistThumb({ covers, className }: { covers: string[]; className?: string }) {
   const cells = covers.length <= 1 ? covers : Array.from({ length: 4 }, (_, index) => covers[index % covers.length])
   return (

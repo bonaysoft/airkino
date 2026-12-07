@@ -102,8 +102,7 @@ func TestJoinFromEnvJoinsEachNewInstanceOnce(t *testing.T) {
 	}
 }
 
-// [spec: nodes/legacy-agent-migration] An agent started with UPSTREAM_URL and
-// AGENT_TOKEN exchanges the token for its key once and then connects with the key.
+// [spec: nodes/legacy-agent-migration]
 func TestMigrateLegacyAgentExchangesTheTokenForTheKeyOnce(t *testing.T) {
 	exchanges := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -24,7 +24,6 @@ const releaseSchema = z.object({
   ),
 })
 
-// SubsPlease returns an empty array when the search has no matches.
 const searchResponse = z.union([
   z.record(z.string(), releaseSchema.nullable().catch(null)).refine((items) => {
     const entries = Object.values(items)
@@ -38,8 +37,6 @@ export const subsPleaseIndexerGateway = publicIndexerGateway(searchSubsPlease, '
 async function searchSubsPlease(endpoint: string, input: IndexerSearchInput) {
   if (!supportsVideoSearch(input, 'tv')) return []
   const url = new URL('/api/', endpoint)
-  // SubsPlease indexes the show's title and its own episode numbers. Airkino's matching rules
-  // still check the requested season and episode against the returned release names.
   const title = input.query.replace(/\s+S\d{1,3}(?:E\d{1,4})?\s*$/i, '').trim()
   url.searchParams.set('f', 'search')
   url.searchParams.set('s', title)
@@ -56,7 +53,6 @@ async function searchSubsPlease(endpoint: string, input: IndexerSearchInput) {
       if (!infoHash) return []
       let magnetUrl = download.magnet
       const hexTopic = `urn:btih:${infoHash}`
-      // Downstream streaming expects a hex BTIH. Keep the display name, trackers and other parameters.
       if (topic !== hexTopic) {
         params.delete('xt', topic)
         magnetUrl = `magnet:?xt=${hexTopic}${params.size ? `&${params}` : ''}`

@@ -1,6 +1,3 @@
-// A member links their public profile on a music service in Settings › Imports, with no sign-in,
-// and its public playlists sync. Private playlists cannot be read by anyone.
-
 import type { Env } from '@server/env'
 import type { MusicPlatform } from '@server/modules/acquisition'
 import { openPublicMusicSession } from '@server/modules/acquisition'
@@ -8,12 +5,9 @@ import type { ConnectorSummary, MusicProfileConnectorInput, MusicProfileSummary 
 import { enqueueConnectorSync, toConnectorSummary } from './connectors'
 import type { Deps } from './deps'
 
-/** The service has no public profiles to link. */
 export class MusicProfilesUnsupportedError extends Error {}
-/** No profile has this id on the service. */
 export class MusicProfileNotFoundError extends Error {}
 
-/** Profiles a profile link, an id or a nickname names on a service, best match first. */
 export async function findMusicProfiles(
   deps: Deps,
   env: Env,
@@ -30,7 +24,6 @@ export async function findMusicProfiles(
   }))
 }
 
-/** Links, or changes, the member's profile on a service, then syncs its playlists. */
 export async function linkMusicProfile(
   deps: Deps,
   env: Env,
@@ -48,7 +41,6 @@ export async function linkMusicProfile(
     externalAccountId: profile.externalAccountId,
     displayName: profile.displayName,
     avatarUrl: profile.avatarUrl,
-    // Another profile has other playlists, so the playlists chosen to sync start over.
     settings: current?.externalAccountId === profile.externalAccountId ? current.settings : {},
     credentialsEncrypted: null,
     status: 'connected',

@@ -1,7 +1,3 @@
-// Torznab indexers (https://torznab.github.io/spec-1.3-draft/), which is also how Jackett
-// serves its indexers: `<endpoint>/api?apikey=…&t=search&q=…` answers an RSS feed whose
-// items carry `torznab:attr` elements (seeders, infohash, magneturl, …).
-
 import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { type IndexerGateway, IndexerSearchError, type IndexerSearchInput } from '../ports'
 import { resolveProwlarrProxyDownloadUrl } from './download-source'
@@ -66,7 +62,6 @@ export async function searchTorznab(
   return parseTorznabFeed(body)
 }
 
-/** Reads the items of a Torznab RSS feed. */
 export function parseTorznabFeed(xml: string): IndexerSearchItem[] {
   const items: IndexerSearchItem[] = []
   for (const match of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {

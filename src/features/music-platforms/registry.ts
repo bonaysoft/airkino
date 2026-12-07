@@ -7,7 +7,6 @@ export interface MusicPlatformUiModule {
   kind: string
   Icon: LucideIcon
   titleKey: string
-  /** The one or two characters on the source's badge in Settings › Imports. */
   glyphKey: string
   descriptionKey: string
   Configure: ComponentType<{

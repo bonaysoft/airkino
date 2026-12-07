@@ -1,7 +1,3 @@
-// The metadata module: the outside sources an administrator sees on Admin › Metadata, AirMeta,
-// and the providers read through them (ADR 0024), with the reads other modules make of them. The
-// public pages read from them (books, charts, search, sign-in backdrops) are composed in views.
-
 export {
   buildCalendarEntries,
   calendarRangeDays,

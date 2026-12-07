@@ -1,8 +1,3 @@
-/**
- * Subtitle files as WebVTT, the one format a browser's text tracks read. SubRip and WebVTT keep
- * their cues; ASS/SSA keep each dialogue line's timing and text without its styling.
- */
-
 export const SUBTITLE_FORMATS_AS_VTT = ['srt', 'vtt', 'ass', 'ssa'] as const
 
 export function canConvertToWebVtt(format: string): boolean {
@@ -23,7 +18,6 @@ export function toWebVtt(text: string, format: string): string {
 }
 
 function srtToWebVtt(body: string): string {
-  // SubRip writes "00:01:02,345"; WebVTT wants "00:01:02.345".
   const cues = body.replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
   return `WEBVTT\n\n${cues.trim()}\n`
 }
@@ -48,7 +42,6 @@ function assToWebVtt(body: string): string {
       continue
     }
     if (!format || !trimmed.toLowerCase().startsWith('dialogue:')) continue
-    // The text field is last and may itself contain commas.
     const values = trimmed.slice('dialogue:'.length).split(',')
     const fields = values.slice(0, format.length - 1).map((value) => value.trim())
     fields.push(values.slice(format.length - 1).join(','))
@@ -64,7 +57,6 @@ function assToWebVtt(body: string): string {
   return `WEBVTT\n\n${cues.join('\n\n')}\n`
 }
 
-/** "0:01:02.34" (centiseconds) as "00:01:02.340". */
 function assTime(value: string | undefined): string | null {
   const match = value?.match(/^(\d+):(\d{2}):(\d{2})[.:](\d{1,3})$/)
   if (!match) return null

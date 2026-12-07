@@ -184,7 +184,6 @@ describe('metadata add-ons', () => {
     ])
     const off = { servedByAirMeta: false, keyHint: null, updatedAt: null, connection: null }
     const keyed = { takesKey: true, switchable: true, available: true, requiresKey: true }
-    // AirMeta serves none of the add-ons here: the keyless ones it alone serves cannot be turned on.
     const unserved = {
       enabled: false,
       takesKey: false,
@@ -231,7 +230,6 @@ describe('metadata add-ons', () => {
       keyHint: '1234',
     })
     await expect(updateMetadataAddon(deps, 'bangumi', { enabled: true })).resolves.toMatchObject({ enabled: true })
-    // An empty key removes the stored one, which turns a keyed add-on off only if asked.
     await expect(updateMetadataAddon(deps, 'omdb', { apiKey: '', enabled: false })).resolves.toMatchObject({
       enabled: false,
       keyHint: null,
@@ -260,7 +258,6 @@ describe('metadata add-ons', () => {
     await updateMetadataAddon(deps, 'omdb', { enabled: false })
     expect((await listMetadataAddons(deps)).find((addon) => addon.id === 'omdb')?.enabled).toBe(false)
 
-    // An add-on that needs a key and that AirMeta does not list stays off until it gets one.
     const { deps: withoutOmdb } = createDeps([], {}, [...MEDIA_PROVIDERS, 'fanart', 'mdblist'])
     expect((await listMetadataAddons(withoutOmdb)).find((addon) => addon.id === 'omdb')).toMatchObject({
       enabled: false,
@@ -436,7 +433,6 @@ describe('metadata preferences', () => {
             ],
           },
     )
-    // The first episode is known already; the second becomes a virtual item.
     libraryCatalog.refreshCard.mockImplementation(
       async (key: CatalogKey) => !(key.type === 'Episode' && key.episodeNumber === 2),
     )
@@ -448,7 +444,6 @@ describe('metadata preferences', () => {
       refreshed: 3,
       failed: 0,
     })
-    // One schedule read for the series' episodes, one for the film's releases by kind.
     expect(mediaProvider.schedule).toHaveBeenCalledTimes(2)
     expect(mediaProvider.season).toHaveBeenCalledWith(expect.anything(), 2, 1)
     const cards = libraryCatalog.refreshCard.mock.calls
@@ -516,7 +511,6 @@ describe('metadata preferences', () => {
     await expect(refreshLibraryMetadata(deps, 'secret', now)).resolves.toEqual({ refreshed: 0, failed: 2 })
     expect((await siteSettings.get('metadata_preferences'))?.lastRefreshedAt).toBeNull()
     const day = 86_400_000
-    // A series is due daily while airing, so its hour is counted from that window.
     expect(itemCards.deferRefresh).toHaveBeenCalledWith('series', now.getTime() - day + 3_600_000)
     expect(itemCards.deferRefresh).toHaveBeenCalledWith('film', now.getTime() - 7 * day + 3_600_000)
     warn.mockRestore()
@@ -533,7 +527,6 @@ describe('metadata preferences', () => {
     expect(mediaProvider.details).toHaveBeenCalledOnce()
     expect(itemCards.deferRefresh).not.toHaveBeenCalled()
     expect(await siteSettings.get('metadata_busy_until')).toBeTruthy()
-    // Cooling down, the next pass does not even list what is due.
     itemCards.listDue.mockClear()
     await refreshLibraryMetadata(deps, 'secret')
     expect(itemCards.listDue).not.toHaveBeenCalled()
@@ -717,13 +710,11 @@ describe('enrichMediaExtras', () => {
     expect(enriched.logoUrl).toBe('https://assets.fanart.tv/logo.png')
     expect(metadataAddons.fanartLogo).toHaveBeenCalledWith(fanartTarget, { kind: 'movie', tmdbId: 693134 }, 'zh')
 
-    // A series is looked up by its TVDB id, with the original art when localized art is off.
     await enrichMediaExtras(deps, details({ kind: 'tv', ids: { tmdb: '1', imdb: null, tvdb: '42' } }), null, {
       ...cloudTarget,
       localizedArtwork: false,
     })
     expect(metadataAddons.fanartLogo).toHaveBeenLastCalledWith(fanartTarget, { kind: 'tv', tvdbId: '42' }, null)
-    // Without a TVDB id there is nothing to look up; with a TMDB or fallback logo there is no need.
     metadataAddons.fanartLogo.mockClear()
     await enrichMediaExtras(
       deps,
@@ -752,7 +743,6 @@ describe('enrichMediaExtras', () => {
     await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({ logoUrl: null })
     expect(metadataAddons.fanartLogo).toHaveBeenCalledTimes(1)
 
-    // The cooldown is over.
     await siteSettings.delete(['metadata_busy_until'], Date.now())
     await expect(enrichMediaExtras(runtime, details(), null, cloudTarget)).resolves.toMatchObject({
       logoUrl: 'https://assets.fanart.tv/logo.png',
@@ -801,7 +791,6 @@ describe('enrichMediaExtras', () => {
       '葬送のフリーレン',
     )
 
-    // Still off until the administrator turns it on, even while AirMeta serves it.
     const untouched = createDeps([], {}, [...MEDIA_PROVIDERS, 'bangumi'])
     await enrichMediaExtras(untouched.deps, anime, null, cloudTarget)
     expect(untouched.metadataAddons.bangumiSearch).not.toHaveBeenCalled()
@@ -843,13 +832,11 @@ describe('enrichMediaExtras', () => {
       { source: 'bangumi', value: '9.0', url: 'https://bgm.tv/subject/400602' },
     ])
 
-    // A Chinese TMDB name stays (no override); an English reader keeps TMDB's name.
     await expect(
       enrichMediaExtras(deps, { ...anime, title: '葬送的芙莉莲' }, null, cloudTarget),
     ).resolves.toMatchObject({ title: null })
     const english: SourceTarget = { ...cloudTarget, language: 'en-US' }
     await expect(enrichMediaExtras(deps, anime, null, english)).resolves.toMatchObject({ title: null })
-    // Not anime: Bangumi is not asked.
     metadataAddons.bangumiSearch.mockClear()
     await enrichMediaExtras(deps, details({ language: 'JA', genres: ['Drama'] }), null, cloudTarget)
     expect(metadataAddons.bangumiSearch).not.toHaveBeenCalled()

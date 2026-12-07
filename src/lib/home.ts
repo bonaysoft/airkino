@@ -7,7 +7,6 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** Where a Continue watching entry resumes: straight into the web player, which picks up the saved place. */
 export function continueWatchingPath(item: ContinueWatchingItem): string {
   if (item.kind === 'episode' && item.seasonNumber !== null && item.episodeNumber !== null) {
     return episodeWatchPath(item.tmdbId, item.seasonNumber, item.episodeNumber)
@@ -15,18 +14,15 @@ export function continueWatchingPath(item: ContinueWatchingItem): string {
   return `/watch/movie/${item.tmdbId}`
 }
 
-/** The film's or series' own page. */
 export function continueWatchingTitlePath(item: ContinueWatchingItem): string {
   return item.kind === 'movie' ? `/movies/${item.tmdbId}` : `/series/${item.tmdbId}`
 }
 
-/** How far through it the member is, from 0 to 100. */
 export function watchedPercent(item: Pick<ContinueWatchingItem, 'positionSeconds' | 'durationSeconds'>): number {
   if (!item.durationSeconds) return 0
   return Math.min(100, Math.max(0, Math.round((item.positionSeconds / item.durationSeconds) * 100)))
 }
 
-/** `23 minutes` or `1 h 18 min` left; null when the length is unknown. */
 export function timeLeftLabel(
   item: Pick<ContinueWatchingItem, 'positionSeconds' | 'durationSeconds'>,
   t: Translate,
@@ -36,7 +32,6 @@ export function timeLeftLabel(
   return left.hours ? t('timeHoursMinutes', left) : t('timeMinutes', left)
 }
 
-/** `S1 · E3 · 23 minutes left`, or `23 minutes left` for a film. */
 export function continueWatchingLine(item: ContinueWatchingItem, t: Translate): string {
   const parts: string[] = []
   if (item.kind === 'episode' && item.seasonNumber !== null && item.episodeNumber !== null) {
@@ -47,10 +42,6 @@ export function continueWatchingLine(item: ContinueWatchingItem, t: Translate): 
   return parts.join(' · ')
 }
 
-/**
- * The line under a recently added title: the episodes a series gained ("Season 2 · 3 new
- * episodes"), otherwise when it arrived ("today", "yesterday", "3 days ago", "last week", a date).
- */
 export function recentlyAddedLine(
   title: Pick<RecentLibraryTitle, 'addedAt' | 'newEpisodes'>,
   t: Translate,
@@ -78,8 +69,6 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
 
-/** Home's Top rated row is this smart collection, which airfin-core keeps for the library. */
 export const TOP_RATED_COLLECTION = 'smart-top-rated'
 
-/** The smart collection's rating threshold (airfin-core's default), for the row's note. */
 export const TOP_RATED_MIN = 8

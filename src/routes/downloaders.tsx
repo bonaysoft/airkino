@@ -6,11 +6,6 @@ import { AdminBar, AdminMain } from '@/components/admin/admin-ui'
 import { NodesTab } from '@/components/admin/download-nodes'
 import { type TaskFilters, TasksTab } from '@/components/admin/download-tasks'
 
-/**
- * Admin › Downloads (admin-nodes.html): the Nodes tab (the hosted download and the instance's own
- * nodes, with Add node in place) and the Tasks tab (every download and its details). The address
- * holds the tab, the open Add node and the task filters, so each view can be linked to.
- */
 export function DownloadersPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()

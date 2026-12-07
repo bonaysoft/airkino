@@ -15,26 +15,18 @@ import { cn } from '@/lib/utils'
 import { AlbumCover } from './music-chrome'
 import { albumPath, formatClock } from './music-format'
 
-/** One release of an artist, with where the library stands on it. */
 export interface DiscographyEntry {
   mediaKey: string
   title: string
   year: string | null
-  /** The section of the discography it is listed in. */
   kind: ArtistReleaseKind
-  /** Its kind or lead artist when the section does not say it: EP, Single, or who leads an appearance. */
   label: string | null
-  /** The artist's own studio album or EP, which a request for the artist's albums offers. */
   studio: boolean
   coverUrl: string | null
   fallbackCoverUrl: string | null
-  /** The library holds it. */
   held: boolean
-  /** How many of its tracks the library holds. */
   heldTracks: number
-  /** How many tracks its release lists, when the library has read it; 0 when not. */
   listedTracks: number
-  /** The library's open request for it, while it is being got. */
   request: RequestSummary | null
 }
 
@@ -53,17 +45,9 @@ function readView(): DiscographyView {
 function saveView(view: DiscographyView) {
   try {
     window.localStorage.setItem(VIEW_STORAGE_KEY, view)
-  } catch {
-    // The view is a convenience; without storage it falls back to the shelf.
-  }
+  } catch {}
 }
 
-/**
- * An artist's whole discography by kind (Albums, Singles & EPs, Compilations, Live, Soundtracks,
- * remixes and more, Appears on), as shelves of records or lists, a kind they have none of left
- * out. A record the library holds shows its disc beside the sleeve; one being got shows where it
- * stands; the rest can be requested one by one here, or the albums together from the page's Request.
- */
 export function ArtistDiscography({
   entries,
   liked,
@@ -74,9 +58,7 @@ export function ArtistDiscography({
   onChooseRelease,
 }: {
   entries: DiscographyEntry[]
-  /** The held tracks of the artist's albums, to show which of an album's tracks are held. */
   tracks: LibraryTrack[]
-  /** Choose a release for an album; offered to administrators only. */
   onChooseRelease?: (entry: DiscographyEntry) => void
   liked: (mediaKey: string) => boolean
   onLike: (mediaKey: string) => void
@@ -162,10 +144,6 @@ export function ArtistDiscography({
   )
 }
 
-/**
- * The records of one kind: the albums in a grid, as the heart of the page; every other kind in a
- * row that scrolls sideways, so a long run of singles or live records does not bury what follows.
- */
 function Shelf({ wide, children }: { wide: boolean; children: React.ReactNode }) {
   if (wide) {
     return (
@@ -209,7 +187,6 @@ function ViewButton({
   )
 }
 
-/** Where an album stands in a short line: in the library, the request's state, or its year and kind. */
 function entryLine(
   entry: DiscographyEntry,
   t: (key: string, options?: Record<string, unknown>) => string,
@@ -221,11 +198,6 @@ function entryLine(
   return { text: facts, state: null, tone: null }
 }
 
-/**
- * A record on the shelf: the album's sleeve, and for one the library holds, its vinyl standing out
- * of the sleeve with the cover on its label; on hover the disc slides further out and turns. A
- * record being got shows a faint disc; one the library lacks shows the sleeve alone.
- */
 function RecordCard({
   entry,
   liked,
@@ -261,7 +233,6 @@ function RecordCard({
             className="block aspect-square overflow-hidden rounded-[6px] bg-ground-raise shadow-[0_14px_30px_color-mix(in_srgb,var(--shadow)_50%,transparent)] focus-visible:outline-2 focus-visible:outline-brand"
           >
             <AlbumCover url={entry.coverUrl} fallbackUrl={entry.fallbackCoverUrl} className="size-full" />
-            {/* The sleeve's edge catches the light. */}
             <span className="pointer-events-none absolute inset-0 rounded-[6px] ring-1 ring-ink/10 ring-inset" />
           </Link>
           <button
@@ -312,10 +283,6 @@ function RecordCard({
   )
 }
 
-/**
- * A vinyl disc: grooves around a label printed with the album cover and a spindle hole. It keeps
- * the dark values in both appearances, as everything drawn on artwork does.
- */
 function Vinyl({ coverUrl, faint, className }: { coverUrl: string | null; faint: boolean; className?: string }) {
   return (
     <div
@@ -331,7 +298,6 @@ function Vinyl({ coverUrl, faint, className }: { coverUrl: string | null; faint:
         className="relative size-full rounded-full shadow-[0_10px_24px_color-mix(in_srgb,var(--shadow)_55%,transparent)]"
         style={{
           background: [
-            // A sheen across the grooves, as a record catches a lamp.
             'conic-gradient(from 30deg, transparent 0deg, color-mix(in srgb, var(--ink) 9%, transparent) 25deg, transparent 60deg, transparent 180deg, color-mix(in srgb, var(--ink) 7%, transparent) 210deg, transparent 245deg)',
             'repeating-radial-gradient(circle at center, var(--shade) 0px, var(--shade) 1.5px, color-mix(in srgb, var(--ink) 7%, var(--shade)) 2px, var(--shade) 2.6px)',
           ].join(', '),
@@ -346,7 +312,6 @@ function Vinyl({ coverUrl, faint, className }: { coverUrl: string | null; faint:
   )
 }
 
-/** A row of the list: the cover, the title with its year and kind, and its state or Request. */
 function DiscographyRow({
   entry,
   tracks,
@@ -445,10 +410,6 @@ interface TrackCount {
   total: number
 }
 
-/**
- * How many of an album's tracks the library holds, out of how many it has. An album the library
- * lacks has no count until its row opens and reads its tracks.
- */
 function TrackShare({ entry, counted }: { entry: DiscographyEntry; counted: TrackCount | null }) {
   const { t } = useTranslation()
   const count = counted ?? (entry.held ? { held: entry.heldTracks, total: entry.listedTracks } : null)
@@ -462,10 +423,6 @@ function TrackShare({ entry, counted }: { entry: DiscographyEntry; counted: Trac
   )
 }
 
-/**
- * An album's tracks under its row, read when the row opens: each with its length and whether the
- * library holds it. It hands its row the count, which the row keeps once it closes.
- */
 function AlbumTracks({
   albumKey,
   held,
@@ -533,11 +490,8 @@ function AlbumTracks({
   )
 }
 
-/** An album's tracks in order, each matched to the library's file of it, if any. */
 function trackRows(album: MusicAlbumDetails, held: LibraryTrack[]) {
   const discs = album.media.length
-  // A file is placed by its recording; else by its place, the disc left out of a one-disc album,
-  // since the edition MusicBrainz prefers may number its only disc otherwise.
   const byRecording = new Map(held.flatMap((track) => (track.recordingKey ? [[track.recordingKey, track]] : [])))
   const byPlace = new Map(
     held.map((track) => [discs > 1 ? `${track.discNumber}:${track.trackNumber}` : `${track.trackNumber}`, track]),

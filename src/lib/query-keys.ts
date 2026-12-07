@@ -36,7 +36,6 @@ export const queryKeys = {
   downloaderChoices: ['downloaders', 'choices'] as const,
   downloaderOrder: ['downloaders', 'order'] as const,
   license: ['license'] as const,
-  /** The syncs a pending claim polls with until its account appears. */
   licenseClaim: (userCode: string) => ['license-claim', userCode] as const,
   edition: ['edition'] as const,
   instanceSettings: ['instance-settings'] as const,

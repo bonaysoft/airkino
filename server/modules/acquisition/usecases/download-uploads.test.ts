@@ -18,9 +18,7 @@ import {
   submitDownloadManifest,
 } from './download-uploads'
 
-// A book download's folder is named after the book AirMeta describes.
 const getBook = vi.hoisted(() => vi.fn())
-// What a download publishes: what it archived, then that it completed.
 const published: DomainEvent[] = []
 const settled: string[] = []
 vi.mock('@server/modules/metadata/usecases/books', async (importOriginal) => ({
@@ -185,7 +183,6 @@ async function createUploadDeps() {
     storageGateways: { s3: storageGateway },
     streamBuffer,
     mediaKinds: testMediaKinds,
-    // What follows a download is the requests' and the library's, who subscribe to its events.
     events: {
       async publish(event: DomainEvent) {
         published.push(event)
@@ -209,7 +206,6 @@ describe('download upload usecases', () => {
     exp: Date.now() + 60_000,
   }
   const movie = { path: 'movie.mkv', sizeBytes: 100, fileIdx: null }
-  // No media provider is wired, so the title lookup fails and the release title names the film.
   const plannedKey = 'airkino/Movies/Movie [tmdbid-1]/Movie.mkv'
 
   async function submitOne(
@@ -258,8 +254,6 @@ describe('download upload usecases', () => {
     expect(getDownload().status).toBe('completed')
     expect(getDownload().resultObjectId).toBe(plannedKey)
     expect(completedRequestDownloads).toEqual(['download-1'])
-    // The file is published as archived before the download as completed, so the library files
-    // it before the requests settle the request (composition.ts lists them so).
     expect(published.map((event) => event.name)).toEqual(['download.archived', 'download.completed'])
     expect(published[0]?.payload).toMatchObject({
       downloadId: 'download-1',
@@ -284,7 +278,6 @@ describe('download upload usecases', () => {
   it('completes the download when the node reports progress while the storage finishes the file [spec: downloads/stream-archived-handoff]', async () => {
     const { deps, storageGateway, getDownload, setDownload, streamBuffer } = await createUploadDeps()
     const created = await submitOne(deps)
-    // The node's task.progress frame lands while the storage assembles the parts.
     storageGateway.completeMultipartUpload.mockImplementationOnce(async () => {
       setDownload({ storageUploadedBytes: 100, updatedAt: '2026-11-30T00:00:05.000Z' })
       return { etag: '"final-etag"' }
@@ -308,7 +301,6 @@ describe('download upload usecases', () => {
       { partNumber: 2, etag: '"e2"' },
     ]
     await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, parts)
-    // A download that an earlier release lost the completion of.
     setDownload({ status: 'running', resultObjectId: null, completedAt: null })
 
     const replay = await completeDownloadUpload(deps, SECRET, claims, 'download-1', created.upload.id, parts)
@@ -422,7 +414,7 @@ describe('download upload usecases', () => {
     expect(session.parts).toEqual([])
     expect(getDownload().status).toBe('completed')
     expect(completedRequestDownloads).toEqual(['download-1'])
-    // [spec: downloads/stream-buffer-cleanup] an archived download's buffered pieces go at once.
+    // [spec: downloads/stream-buffer-cleanup]
     expect(streamBuffer.deleteDownload).toHaveBeenCalledWith('download-1')
   })
 
@@ -593,7 +585,6 @@ describe('download upload usecases', () => {
         ],
       })
       expect(entries.map((entry) => entry.upload.objectKey)).toEqual(objectKeys)
-      // The library keeps the book it read for the folder, so filing the files reads it no more.
       expect(describe).toHaveBeenCalledTimes(objectKeys[0].includes('Liu Cixin') ? 1 : 0)
     }
   })

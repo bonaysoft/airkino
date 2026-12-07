@@ -107,7 +107,6 @@ function trackRow(album: MusicLibraryAlbumRecord, overrides: Partial<MusicLibrar
   }
 }
 
-/** The music library holding these track files, in the repository's order. */
 function fakeDeps(rows: MusicLibraryTrackRow[] = []) {
   const repo: MusicLibraryRepo = {
     async findAlbum(key) {

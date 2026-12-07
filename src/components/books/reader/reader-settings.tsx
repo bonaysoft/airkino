@@ -10,7 +10,6 @@ interface ReaderSettingsProps {
   onChange: (change: Partial<ReaderPrefs>) => void
 }
 
-/** Text size, line spacing, typeface and layout, remembered on this device for every book. */
 export function ReaderSettings({ prefs, onChange }: ReaderSettingsProps) {
   const { t } = useTranslation()
   const size = FONT_SIZES.indexOf(prefs.fontSize as (typeof FONT_SIZES)[number])

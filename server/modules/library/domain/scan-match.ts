@@ -6,7 +6,6 @@ import type {
 } from '@shared/types/library'
 import type { MediaSearchItem } from '@shared/types/metadata'
 
-/** How many guesses the match workspace shows for one file. */
 export const MAX_SCAN_CANDIDATES = 4
 
 const REASON_SCORE: Record<StorageScanCandidateReason, number> = {
@@ -16,11 +15,6 @@ const REASON_SCORE: Record<StorageScanCandidateReason, number> = {
   search: 0,
 }
 
-/**
- * Ranks what a TMDB search found for an unidentified file: a title that equals the file's title
- * (or its original title) counts most, then a matching year, then the kind the scan expected.
- * The first candidate is the best guess only when its title or year matches.
- */
 export function rankScanCandidates(
   guess: StorageScanFileGuess,
   collectionType: StorageScanCollectionType,
@@ -54,7 +48,6 @@ function candidateReason(item: MediaSearchItem, title: string, year: number | nu
   return 'search'
 }
 
-/** Lower case, letters and digits only, so "The.Zone of Interest" equals "the zone of interest". */
 export function normalizeTitle(value: string): string {
   return value
     .normalize('NFKC')

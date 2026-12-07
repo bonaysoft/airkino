@@ -54,7 +54,6 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** Configures a default ZPan storage and an Airkino downloader, the setup a download needs. */
 async function configureDownloads(admin: Session) {
   const storage = await api('/api/storages', admin, {
     method: 'POST',
@@ -111,11 +110,9 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
 
-/** How many more times ZPan fails to find a file it holds, as when the library files it. */
 let unfoundFiles = 0
 
 function upstream() {
-  // The files ZPan holds once their uploads finish, so the library can find and file them.
   const stored = new Set<string>()
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
@@ -141,8 +138,6 @@ function upstream() {
         poster_path: null,
       })
     }
-    // ZPan already holds the file, so it finalizes the object at once (instant upload).
-    // The film's folders do not exist yet, so ZPan lists none and the server creates them.
     if (url.origin === 'https://zpan.test' && url.pathname === '/api/objects' && request.method === 'GET') {
       const name = url.searchParams.get('name')
       if (name && stored.has(name) && unfoundFiles > 0) {
@@ -210,7 +205,6 @@ describe('requests API', () => {
     const seasonless = await request(alice, { mediaKey: 'tmdb:tv:9001' })
     expect(seasonless.status).toBe(422)
 
-    // A pending request can be withdrawn, after which the item can be asked for again.
     expect((await api(`/api/requests/${body.id}`, bob, { method: 'DELETE' })).status).toBe(404)
     expect((await api(`/api/requests/${body.id}`, alice, { method: 'DELETE' })).status).toBe(204)
     expect((await request(alice, { mediaKey: 'tmdb:movie:9001' })).status).toBe(201)
@@ -221,7 +215,6 @@ describe('requests API', () => {
     expect(first.status).toBe(201)
     const { id } = (await first.json()) as RequestBody
 
-    // The second member is shown the open request instead of making another.
     const second = await request(bob, { mediaKey: 'tmdb:movie:9010' })
     expect(second.status).toBe(409)
     expect(await second.json()).toMatchObject({
@@ -234,7 +227,6 @@ describe('requests API', () => {
       const { items } = (await response.json()) as { items: Array<{ state: string; requests: Array<{ id: string }> }> }
       expect(items[0]).toMatchObject({ state: 'requested', requests: [{ id, status: 'pending' }] })
     }
-    // My requests lists what the member made; only the requester or an administrator withdraws it.
     expect(((await (await api('/api/requests', bob)).json()) as { items: RequestBody[] }).items).toEqual([])
     expect((await api(`/api/requests/${id}`, bob, { method: 'DELETE' })).status).toBe(404)
   })
@@ -260,7 +252,6 @@ describe('requests API', () => {
     expect(byKey.get('tmdb:movie:9011')?.watchedAt).toBeNull()
     expect(byKey.get('tmdb:tv:9011')?.savedAt).toEqual(expect.any(String))
     expect(byKey.get('tmdb:movie:9012')).toMatchObject({ savedAt: watchedAt, watchedAt })
-    // Nothing is marked on another member's list.
     expect(((await (await api('/api/library/states', bob)).json()) as { items: unknown[] }).items).toEqual([])
   })
 
@@ -290,7 +281,6 @@ describe('requests API', () => {
     ])
     expect((await api('/api/subscriptions/openlibrary:author:OL31353A', alice, { method: 'DELETE' })).status).toBe(204)
     expect((await authors()).map((item) => item.subjectKey)).toEqual(['doubanbook:author:4561353'])
-    // Bob's follow of the same author stays.
     const bobs = (await (await api('/api/subscriptions?subject=author', bob)).json()) as { items: unknown[] }
     expect(bobs.items).toHaveLength(1)
   })
@@ -366,7 +356,6 @@ describe('requests API', () => {
       const response = await request(alice, { mediaKey })
       expect(response.status).toBe(422)
     }
-    // The follow fields are gone from the API.
     expect((await request(alice, { mediaKey: 'tmdb:tv:9002', seasonNumber: 1, follow: true })).status).toBe(422)
   })
 
@@ -430,7 +419,6 @@ describe('requests API', () => {
       body: JSON.stringify({}),
     })
     expect(again.status).toBe(409)
-    // Approved and still waiting for a release, it can be withdrawn.
     expect((await api(`/api/requests/${toApprove.id}`, alice, { method: 'DELETE' })).status).toBe(204)
   })
 
@@ -507,8 +495,6 @@ describe('requests API', () => {
     const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
     expect(done).toMatchObject({ status: 'completed', download: { status: 'completed', totalBytes: 1_000 } })
 
-    // The requests' subscribers are safe to run twice: delivered again, the request stays completed
-    // when it was, and nothing fails to be retried.
     const deps = createDeps(testEnv)
     await deps.events.publish(
       downloadCompleted({ downloadId: download.id, requestId: asked.id, releaseTitle: 'Film.9001.2160p' }),
@@ -524,7 +510,6 @@ describe('requests API', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
-    // Alice hears of her requests on her own channel.
     const bound = await api('/api/me/notification-channel', alice, {
       method: 'PUT',
       body: JSON.stringify({
@@ -544,7 +529,6 @@ describe('requests API', () => {
           .first<{ n: number }>()
       )?.n
 
-    // Given an approved request whose download finished, and filing its file fails the first time.
     const asked = (await (await request(alice, { mediaKey: 'tmdb:movie:9002' })).json()) as RequestBody
     await api(`/api/requests/${asked.id}/approval`, admin, { method: 'PUT' })
     const { downloaderId } = await configureDownloads(admin)
@@ -561,7 +545,6 @@ describe('requests API', () => {
     const download = (await started.json()) as { id: string }
     const { uploadToken } = JSON.parse(await assigned) as { uploadToken: string }
     unfoundFiles = 1
-    // The queue's messages are held, so the job runner runs the kept filing when this test says.
     const held: Array<{ type: string; jobId?: string }> = []
     const queueEnv = {
       ...testEnv,
@@ -587,7 +570,6 @@ describe('requests API', () => {
     expect(kept.results).toHaveLength(1)
     expect(JSON.parse(kept.results[0]?.payload ?? '{}')).toMatchObject({ subscriber: 'library.file-downloaded-file' })
 
-    // When the filing is retried by the job runner, from its queue message, and succeeds.
     const jobId = kept.results[0]?.id as string
     const message = held.find((sent) => sent.type === 'job' && sent.jobId === jobId)
     expect(message).toBeDefined()
@@ -600,11 +582,9 @@ describe('requests API', () => {
     await deliver()
     expect(await env.DB.prepare('SELECT status FROM jobs WHERE id = ?').bind(jobId).first('status')).toBe('succeeded')
 
-    // Then the request is completed and its requester is told once.
     const done = (await (await api(`/api/requests/${asked.id}?include=download`, alice)).json()) as RequestBody
     expect(done).toMatchObject({ status: 'completed' })
     expect(await completedNotices()).toBe(1)
-    // The same message delivered again runs nothing and tells nobody twice.
     await deliver()
     expect(await completedNotices()).toBe(1)
     agent.close(1000, 'done')
@@ -692,7 +672,6 @@ describe('requests API', () => {
     expect(approved.status).toBe(200)
     expect(sent).toEqual([expect.objectContaining({ type: 'request_fulfilment', requestId: asked.id })])
 
-    // The queue runs it: no indexer is enabled yet, so the request needs an administrator.
     const ack = vi.fn()
     await worker.queue(
       { messages: [{ body: sent[0], ack, retry: vi.fn() }] } as unknown as MessageBatch<never>,
@@ -712,7 +691,6 @@ describe('requests API', () => {
     const attention = (await (await api('/api/requests?group=attention', admin)).json()) as { items: RequestBody[] }
     expect(attention.items.map((item) => item.id)).toEqual([asked.id])
 
-    // A search that found releases the rules turned down keeps how many and why.
     const repo = createDeps(testEnv).requestsRepo
     await repo.setFulfilment(
       asked.id,
@@ -729,7 +707,6 @@ describe('requests API', () => {
       fulfilmentMessage: 'no-release',
       fulfilmentDetail: { found: 5, rejections: ['too-few-seeders', 'tier-not-wanted'] },
     })
-    // The next search that records nothing clears it.
     await repo.setFulfilment(
       asked.id,
       { fulfilment: 'waiting', fulfilmentMessage: 'not-released', lastSearchedAt: null, nextSearchAt: null },
@@ -757,20 +734,16 @@ describe('requests API', () => {
       stage: string
     }
     expect(linked).toMatchObject({ stage: 'downloading', download: { status: 'submitted' } })
-    // The requester owns the download.
     const downloadId = linked.download?.id as string
     expect((await api(`/api/downloads/${downloadId}`, alice)).status).toBe(200)
-    // A second pick while it downloads is refused.
     expect((await pick(admin)).status).toBe(409)
 
-    // Bob cannot cancel Alice's request; Alice can, which stops the download and withdraws it.
     expect((await api(`/api/requests/${asked.id}/cancellation`, bob, { method: 'PUT' })).status).toBe(404)
     const cancelled = await api(`/api/requests/${asked.id}/cancellation`, alice, { method: 'PUT' })
     expect(cancelled.status).toBe(204)
     expect((await api(`/api/requests/${asked.id}`, alice)).status).toBe(404)
     const download = (await (await api(`/api/downloads/${downloadId}`, alice)).json()) as { status: string }
     expect(download.status).toBe('canceled')
-    // Nothing is downloading any more.
     expect((await api(`/api/requests/${asked.id}/cancellation`, alice, { method: 'PUT' })).status).toBe(404)
     agent.close(1000, 'done')
   })

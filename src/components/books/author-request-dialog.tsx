@@ -14,30 +14,19 @@ import { useChangeFollow, useFollow } from '@/hooks/use-subscription-queries'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-/** One of an author's works on their page: what the library holds of it, and its open requests. */
 export interface AuthorWorkEntry {
   mediaKey: string
   title: string
   coverUrl: string | null
   year: number | null
-  /** The formats the library holds it in; empty when it holds none. */
   heldFormats: BookFormat[]
-  /** The library's open requests of it. */
   requests: RequestSummary[]
 }
 
-/** A work the library neither holds in any format nor is getting. */
 export function stillToGet(entry: AuthorWorkEntry): boolean {
   return entry.heldFormats.length === 0 && entry.requests.length === 0
 }
 
-/**
- * Requesting an author's books the library lacks, as an artist's albums are (ADR 0022). A book is
- * got whole, in every format a release is found in, so nothing asks which. Every missing book
- * starts ticked, and the ones held or being got show so. Requesting follows the author: new books
- * requested too when ticked (the default unless the member already chose to be told only), told of
- * them when not.
- */
 export function AuthorRequestDialog({
   open,
   author,
@@ -78,7 +67,6 @@ function AuthorRequestForm({
   const change = useChangeFollow()
   const [autoFollow, setAutoFollow] = useState(following !== 'notify')
   const open = entries.filter(stillToGet)
-  // Every book still to get starts ticked.
   const [unticked, setUnticked] = useState<Set<string>>(() => new Set())
   const [failure, setFailure] = useState<{ message: string; quota: boolean } | null>(null)
   const quota = policy.data?.weeklyQuotas?.book
@@ -109,16 +97,13 @@ function AuthorRequestForm({
     const results = await create.mutateAsync(items)
     const failed = results.filter((result) => result.status === 'rejected')
     const madeKeys = new Set(items.filter((_, index) => results[index].status === 'fulfilled').map((i) => i.mediaKey))
-    // Following goes with what was requested; a member whose every book was refused is not followed.
     const mode: SubscriptionMode = autoFollow ? 'auto' : 'notify'
     if (madeKeys.size > 0 && mode !== following) {
-      // A followed author's new books are got whole too.
       const input = { subjectKey: author.followKey, mode, bookFormats: 'both' as const }
       await (following ? change.mutateAsync(input) : follow.mutateAsync(input)).catch(() => undefined)
     }
     if (madeKeys.size > 0) toast.success(t('authorRequestsDone', { name: author.name, count: madeKeys.size }))
     if (failed.length === 0) return onDone()
-    // What the quota refused stays ticked, so the member sees what is left for next week.
     const left = new Set(items.filter((_, index) => results[index].status === 'rejected').map((i) => i.mediaKey))
     setUnticked(new Set(open.filter((entry) => !left.has(entry.mediaKey)).map((entry) => entry.mediaKey)))
     const reasons = new Set(failed.map((result) => failureReason(result.reason)))
@@ -212,7 +197,6 @@ function AuthorRequestForm({
   )
 }
 
-/** A book to tick: one the library holds or is getting shows that, and cannot be ticked. */
 function BookOption({ entry, checked, onToggle }: { entry: AuthorWorkEntry; checked: boolean; onToggle: () => void }) {
   const { t } = useTranslation()
   const disabled = !stillToGet(entry)

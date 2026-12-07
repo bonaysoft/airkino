@@ -37,8 +37,6 @@ func main() {
 	os.Exit(runNode(logger))
 }
 
-// runJoin is `airkino-downloader join <instance-url> <join-code>`: it joins and
-// saves the attachment, which a running node picks up without a restart.
 func runJoin(args []string, logger *slog.Logger) int {
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: airkino-downloader join <instance-url> <join-code>")
@@ -81,7 +79,6 @@ func runNode(logger *slog.Logger) int {
 	return 0
 }
 
-// nodeConfig is the node's configuration, read from its environment.
 type nodeConfig struct {
 	StateDir          string
 	DownloadDir       string
@@ -92,11 +89,8 @@ type nodeConfig struct {
 	Seed              engine.SeedPolicy
 	Join              string
 	Legacy            *node.LegacyAgent
-	// Cloud is the hosted-download channel, nil without CLOUD_URL and
-	// NODE_TOKEN.
-	Cloud *cloud.Config
+	Cloud             *cloud.Config
 
-	// tune adjusts the sessions and the channel; tests use it.
 	tuneSessions func(*sessions.Config)
 	tuneCloud    func(*cloud.Config)
 	tuneTorrent  func(*torrent.ClientConfig)
@@ -129,8 +123,6 @@ func parseNodeConfig(args []string, getenv func(string) string) (nodeConfig, err
 	return cfg, nil
 }
 
-// serve runs the node until ctx is canceled: its sessions with the instances
-// it joined and, when configured, its channel to the hosted-download service.
 func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 	key, err := node.LoadOrCreateKey(cfg.StateDir)
 	if err != nil {
@@ -174,8 +166,6 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 		}
 	}
 
-	// The legacy agent token was exchanged above, before any session starts:
-	// a legacy agent runs as an attachment with source "legacy", on its key.
 	sessionsCfg := sessions.Config{
 		Key:           key,
 		Attachments:   attachments,
@@ -232,9 +222,6 @@ func serve(ctx context.Context, cfg nodeConfig, logger *slog.Logger) error {
 
 const defaultStateDir = "/data/state"
 
-// migrateLegacyAgent exchanges the agent token of an agent configured before
-// node keys for this node's key, once: with an attachment for the token's
-// instance it does nothing, and AGENT_TOKEN is no longer used.
 func migrateLegacyAgent(ctx context.Context, key *node.Key, attachments *node.Attachments, legacy *node.LegacyAgent, logger *slog.Logger) error {
 	if legacy == nil {
 		return nil
@@ -261,8 +248,6 @@ func migrateLegacyAgent(ctx context.Context, key *node.Key, attachments *node.At
 	return nil
 }
 
-// joinFromEnv joins each AIRKINO_JOIN token whose instance has no attachment
-// yet. A token that fails is logged; the node runs on with what it has.
 func joinFromEnv(ctx context.Context, key *node.Key, attachments *node.Attachments, raw string, logger *slog.Logger) {
 	for _, token := range strings.Split(raw, ",") {
 		if strings.TrimSpace(token) == "" {
@@ -293,7 +278,6 @@ func joinFromEnv(ctx context.Context, key *node.Key, attachments *node.Attachmen
 	}
 }
 
-// nodeInfo names the node by its host name, which `docker run --hostname` sets.
 func nodeInfo() node.NodeInfo {
 	name, _ := os.Hostname()
 	return node.NodeInfo{NodeName: name, AgentVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH}
@@ -316,9 +300,6 @@ func newEngines(downloadDir string, seed engine.SeedPolicy, progressInterval tim
 	}, torrentEngine, nil
 }
 
-// parseSeedPolicy reads how long torrents seed after they were archived from
-// the -seed-ratio and -seed-time flags, which default to AIRKINO_SEED_RATIO
-// and AIRKINO_SEED_TIME. Neither set means no seeding.
 func parseSeedPolicy(args []string, getenv func(string) string) (engine.SeedPolicy, error) {
 	var policy engine.SeedPolicy
 	if raw := strings.TrimSpace(getenv("AIRKINO_SEED_RATIO")); raw != "" {

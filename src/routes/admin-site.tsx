@@ -27,12 +27,6 @@ import { cn } from '@/lib/utils'
 
 const PRO_OFFER = ['proOfferLimits', 'proOfferVersions', 'proOfferTranslation', 'proOfferQuotas', 'proOfferHosted']
 
-/**
- * Admin › Site: merges the former Instance and License pages into one surface. The edition card
- * comes first (the site, its cloud account and what it uses, with the Pro offer folded into its
- * foot on Community), then the settings as grouped rows: label and explanation on the left, the
- * current value and its action on the right, editing inline beneath.
- */
 export function AdminSitePage() {
   const { t } = useTranslation()
   const edition = useEdition()
@@ -68,10 +62,6 @@ function ProCrest() {
   )
 }
 
-/**
- * The instance's edition card: Airkino and its edition, the cloud account with its actions, usage of
- * each limited resource, and on Community the Pro offer as the card's foot.
- */
 function EditionCard({ summary }: { summary: EditionSummary }) {
   const { t, i18n } = useTranslation()
   const sync = useLicenseSync()
@@ -174,7 +164,6 @@ function EditionCard({ summary }: { summary: EditionSummary }) {
   )
 }
 
-/** One limited resource: its name, how many are used against the limit, and which ones. */
 function UsageCell({ item, unlimited }: { item: EditionUsageItem; unlimited: boolean }) {
   const { t } = useTranslation()
   const isFull = !unlimited && item.max !== null && item.used >= item.max
@@ -219,7 +208,6 @@ function UsageCell({ item, unlimited }: { item: EditionUsageItem; unlimited: boo
   )
 }
 
-/** The Community card's foot: what Pro unlocks, and where it is bought. */
 function ProOffer({ summary }: { summary: EditionSummary }) {
   const { t } = useTranslation()
   const sync = useLicenseSync()
@@ -270,7 +258,6 @@ function ProOffer({ summary }: { summary: EditionSummary }) {
   )
 }
 
-/** The settings, in two groups of rows. */
 function SiteSettings({ settings }: { settings: InstanceSettings }) {
   const { t } = useTranslation()
   return (
@@ -305,10 +292,6 @@ function SettingsGroup({ id, title, children }: { id: string; title: string; chi
   )
 }
 
-/**
- * One setting: its name, state and explanation on the left; its current value and action on the
- * right. While editing, `form` replaces the value and action and opens beneath.
- */
 function SettingRow({
   title,
   titleFor,
@@ -742,7 +725,6 @@ function StremioLimitRow({ settings }: { settings: InstanceSettings }) {
   )
 }
 
-/** Steps of the pause limit, in minutes. */
 const PAUSE_LIMIT_STEPS = [5, 10, 15, 30, 60, 120, 240, 480, 720, 1440]
 
 function PauseLimitRow({ settings }: { settings: InstanceSettings }) {
@@ -829,7 +811,6 @@ function Stepper({
   )
 }
 
-/** The downloaders automatic downloads try, first choice first; each move is saved at once. */
 function DownloaderOrderRow() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()

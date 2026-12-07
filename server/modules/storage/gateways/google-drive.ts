@@ -72,7 +72,6 @@ export function createGoogleDriveStorageGateway(
         throw new GoogleDriveStorageError(`Google Drive quota failed with HTTP ${response.status}.`, response.status)
       }
       const { storageQuota } = (await response.json()) as { storageQuota?: { limit?: string; usage?: string } }
-      // An unlimited account (some Workspace plans) reports no limit.
       if (!storageQuota?.limit) return null
       return { totalBytes: Number(storageQuota.limit), usedBytes: Number(storageQuota.usage ?? 0) }
     },
@@ -172,7 +171,6 @@ export function createGoogleDriveStorageGateway(
       })
     },
 
-    // Google Drive has no signed download links: the Worker reads the file with the access token.
     async createDownloadRequest(config, input) {
       const accessToken = await exchangeRefreshToken(fetchImpl, config)
       const base = apiBaseUrl(config)
@@ -192,7 +190,6 @@ export function createGoogleDriveStorageGateway(
       }
     },
 
-    // A resumable upload is written at its object key under the target folder (see createMultipartUpload).
     async locateUpload(config, objectKey) {
       const accessToken = await exchangeRefreshToken(fetchImpl, config)
       const drive = new DriveFiles(fetchImpl, apiBaseUrl(config), accessToken)
@@ -217,7 +214,6 @@ interface DriveFile {
   videoMediaMetadata?: { width?: number; height?: number; durationMillis?: string }
 }
 
-/** Drive reports a video's picture size and length once it has processed it. */
 function driveMedia(file: DriveFile): { media?: StorageScanFileMedia } {
   const video = file.videoMediaMetadata
   if (!video) return {}
@@ -268,7 +264,6 @@ class DriveFiles {
     return result.files[0] ?? null
   }
 
-  /** Follows a path of folder names down from a folder, creating the folders that are missing. */
   async ensureFolder(rootId: string, path: string): Promise<{ id: string }> {
     let id = rootId
     for (const name of path ? path.split('/') : []) {
@@ -298,7 +293,6 @@ class DriveFiles {
     return payload.id
   }
 
-  /** Follows a path of folder names down from a folder. */
   async resolveFolder(rootId: string, path: string): Promise<{ id: string; path: string }> {
     let id = rootId
     for (const name of path ? path.split('/') : []) {
@@ -314,7 +308,6 @@ class DriveFiles {
   }
 }
 
-/** The folder path of an object key, without the file name. */
 function parentPath(key: string, name: string): string {
   return key.slice(0, Math.max(0, key.length - name.length - 1))
 }

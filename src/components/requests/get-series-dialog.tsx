@@ -24,10 +24,6 @@ export interface GetSeriesTarget {
   title: string
 }
 
-/**
- * Getting a series (get.html): choose the seasons, follow it for new seasons when it still
- * airs, and see whether the request starts at once or waits for an administrator.
- */
 export function GetSeriesDialog({ target, onClose }: { target: GetSeriesTarget | null; onClose: () => void }) {
   return (
     <Dialog open={Boolean(target)} onOpenChange={(open) => (open ? null : onClose())}>
@@ -67,13 +63,11 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
   const [selected, setSelected] = useState<Set<number> | null>(null)
   const [follow, setFollow] = useState(true)
   const followSeries = useFollow()
-  // A series the member follows already keeps how they follow it.
   const followed = useSubscriptionOf('series', target.mediaKey)
   const offerFollow = airing && followed === null
   const [failure, setFailure] = useState<{ message: string; quota: boolean } | null>(null)
   const quota = policy.data?.weeklyQuotas?.tv
   const quotaUsed = quota !== undefined && quota.remaining === 0
-  // Every season still to get starts selected, once the seasons are known.
   useEffect(() => {
     if (selected === null && media && !availability.isLoading) {
       setSelected(new Set(open.map((season) => season.seasonNumber)))
@@ -94,7 +88,6 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
 
   const submit = () => {
     setFailure(null)
-    // Following an airing series tells the member of its later seasons (ADR 0022).
     if (offerFollow && follow) followSeries.mutate({ subjectKey: target.mediaKey, mode: 'notify' })
     create.mutate(
       {
@@ -107,7 +100,6 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
           const made = results.length - failed.length
           if (made > 0) toast.success(t('getSeriesDone', { title: target.title, count: made }))
           if (!failed.length) return onDone()
-          // Every season refused for the same quota says so once; the dialog stays open beside the button.
           const reasons = new Set(failed.map((result) => failureReason(result.reason)))
           setFailure({
             message: [...reasons].join(' '),
@@ -232,7 +224,6 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
               })
             : t('titleGet')}
         </button>
-        {/* Once the quota is used up the line beside the button already says so. */}
         {failure && !(failure.quota && quotaUsed) ? (
           <p role="alert" className="w-full text-right text-[13px] text-danger leading-snug">
             {failure.message}
@@ -243,10 +234,6 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
   )
 }
 
-/**
- * Whether the requests start at once or wait for approval, and with a weekly quota how many are
- * left; once it is used up, that and when the next one fits instead.
- */
 export function PolicyLine({
   kind,
   autoApprove,
@@ -258,7 +245,6 @@ export function PolicyLine({
   autoApprove: boolean
   quota: OwnWeeklyQuota | undefined
   chosen: number
-  /** How many are left this week, in the kind's own words. */
   quotaLeft: string
 }) {
   const { t, i18n } = useTranslation()
@@ -288,7 +274,6 @@ export function PolicyLine({
   )
 }
 
-/** A row to tick in a request dialog: a season, an album, or every one of them. */
 export function SeasonOption({
   label,
   sub,

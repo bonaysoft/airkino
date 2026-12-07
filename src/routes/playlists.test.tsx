@@ -76,7 +76,6 @@ describe('Mine → Playlists', () => {
 
     const grid = screen.getByRole('region', { name: 'Playlists' })
     await within(grid).findByText('Weekend')
-    // Most recently updated first.
     expect(
       within(grid)
         .getAllByRole('link')
@@ -167,7 +166,6 @@ describe('a playlist', () => {
         writes.push({ method: 'DELETE', path: 'pl-1' })
         return new HttpResponse(null, { status: 204 })
       }),
-      // The web player's page, once Play all opens it.
       http.get('/api/catalog/:resource/:id', () => HttpResponse.json({ title: 'not found' }, { status: 404 })),
       http.get('/api/playback/movies/:id', () => HttpResponse.json({ title: 'not found' }, { status: 404 })),
     )
@@ -185,13 +183,11 @@ describe('a playlist', () => {
     expect(screen.getByText('3 films · about 6 h 18 min')).toBeInTheDocument()
     expect(titles()).toEqual(['Fight Club2010', 'Inception2010', 'SeveranceS1 E2 · Half Loop'])
 
-    // The arrow keys on the handle move an entry; the list follows at once.
     fireEvent.keyDown(screen.getByRole('button', { name: 'Drag to reorder: Inception' }), { key: 'ArrowUp' })
     await waitFor(() => expect(titles()).toEqual(['Inception2010', 'Fight Club2010', 'SeveranceS1 E2 · Half Loop']))
     expect(writes).toEqual([{ method: 'PATCH', path: 'e2', body: { position: 0 } }])
     expect(await screen.findByText('Moved to position 1')).toBeInTheDocument()
 
-    // Dragging the handle past the others puts the entry where it is let go.
     const handle = screen.getByRole('button', { name: 'Drag to reorder: Inception' })
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientY: 0 })
     fireEvent.pointerMove(handle, { pointerId: 1, clientY: 400 })
@@ -203,7 +199,6 @@ describe('a playlist', () => {
     await waitFor(() => expect(titles()).toEqual(['SeveranceS1 E2 · Half Loop', 'Inception2010']))
     expect(writes.at(-1)).toEqual({ method: 'DELETE', path: 'e1' })
 
-    // Play all opens the first entry in the web player and queues the rest.
     fireEvent.click(screen.getByRole('button', { name: 'Play all' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/watch/tv/95396/1/2'))
     expect(router.state.location.search).toBe('?queue=pl-1')

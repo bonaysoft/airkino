@@ -1,5 +1,3 @@
-// The shelf's routes, each group its own app so `app.ts` mounts it beside the library's group it
-// was cut from.
 import { Hono } from 'hono'
 import { registerBookRoutes } from './books'
 import { registerCollectionRoutes } from './collections'

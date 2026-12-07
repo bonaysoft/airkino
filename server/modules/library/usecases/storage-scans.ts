@@ -14,16 +14,13 @@ import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus
 import { rankScanCandidates } from '../domain/scan-match'
 import { fileStoredObject, type StorageScanDeps } from './files'
 
-/** What a storage scan job is told to scan. */
 interface StorageScanPayload {
   storageId: string
   path: string
   collectionType: StorageScanCollectionType
 }
 
-/** How far a scan has got: where the next page of the listing starts, and what it counted. */
 interface StorageScanProgress {
-  /** Null before the first page and after the last. */
   cursor: string | null
   addedCount: number
   updatedCount: number
@@ -33,7 +30,6 @@ interface StorageScanProgress {
 }
 type StorageScanJob = Job<StorageScanPayload, StorageScanProgress, never>
 
-/** A scan of a storage folder, as its job holds it. */
 export interface StorageScanRecord extends StorageScanPayload, Omit<StorageScanProgress, 'cursor'> {
   id: string
   status: StorageScanStatus
@@ -63,7 +59,6 @@ function toRecord(job: Job): StorageScanRecord {
   }
 }
 
-/** Queues a scan of a storage folder, which files the videos found there in the library. */
 export async function createStorageScan(
   deps: StorageScanDeps,
   input: { storageId: string; path: string; collectionType: StorageScanCollectionType; requestedByUserId: string },
@@ -89,11 +84,6 @@ export async function createStorageScan(
   return toRecord(job)
 }
 
-/**
- * Scans one page of a scan's listing and adds its videos and subtitles; a scan with pages left
- * goes back in the queue with where it has got to. A file that cannot be added is counted and
- * the scan goes on; a listing that fails ends the scan as failed.
- */
 export async function runStorageScanJob(
   deps: StorageScanDeps,
   credentialsSecret: string,
@@ -158,7 +148,6 @@ export async function runStorageScanJob(
   if (page.cursor !== null) return { status: 'queued', progress }
   await notify(deps, {
     event: 'storage-scan-finished',
-    // A scan job finishes once; told again (the job run twice), nobody hears twice.
     onceKey: `storage-scan-finished:${id}`,
     payload: {
       path: scan.path,
@@ -173,10 +162,6 @@ export async function runStorageScanJob(
   return { status: 'succeeded', progress }
 }
 
-/**
- * Keeps a video file the scan could not identify, so an administrator can match it later.
- * Returns false for a file that is not a video, or one skipped or matched before.
- */
 async function recordUnidentifiedFile(
   deps: StorageScanDeps,
   source: SourceTarget,
@@ -210,7 +195,6 @@ async function recordUnidentifiedFile(
   })
 }
 
-/** Whether a TMDB search for the guessed title finds a candidate the workspace would pick first. */
 async function hasLikelyMatch(
   deps: StorageScanDeps,
   source: SourceTarget,

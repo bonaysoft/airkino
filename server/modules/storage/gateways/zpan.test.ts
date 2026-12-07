@@ -54,7 +54,6 @@ describe('ZPan storage gateway', () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url)
       const method = init?.method ?? 'GET'
-      // The folders of the object key are looked up, found missing and created, parents first.
       if (method === 'GET' && url.pathname === '/api/objects') {
         listedFolders.push(`${url.searchParams.get('parent')}|${url.searchParams.get('name')}`)
         return new Response(JSON.stringify({ items: [], nextPageToken: null }), { status: 200 })

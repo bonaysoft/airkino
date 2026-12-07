@@ -1,5 +1,3 @@
-// The library routes, each group its own app so `app.ts` mounts it where it registered it before:
-// the public play addresses ahead of sign-in, the rest after.
 import { Hono } from 'hono'
 import { registerBookLibraryRoutes } from './book-library'
 import type { LibraryEnv } from './env'

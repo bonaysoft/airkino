@@ -188,8 +188,6 @@ describe('resource api client', () => {
     await followSubject('musicbrainz:artist:a1', { mode: 'auto', scope: 'all' })
     await changeSubscription('musicbrainz:artist:a1', { mode: 'notify' })
 
-    // A second, differently cased Content-Type makes the browser send both values, and the server
-    // then reads no settings at all.
     for (const [path, init] of fetch.mock.calls as Array<[string, RequestInit]>) {
       expect(path).toBe('/api/subscriptions/musicbrainz%3Aartist%3Aa1')
       expect(new Headers(init.headers).get('content-type')).toBe('application/json')

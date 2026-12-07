@@ -5,7 +5,6 @@ import { chunks, type Db, tmdbIdOf } from './jf'
 
 type MediaItemRow = typeof jfMediaItems.$inferSelect
 
-/** The catalog's items as the shelf's collections and playlists list them. */
 export function createCatalogEntries(db: Db): CatalogEntries {
   return {
     async of(itemIds) {
@@ -19,10 +18,6 @@ export function createCatalogEntries(db: Db): CatalogEntries {
   }
 }
 
-/**
- * Catalog items as collections and playlists list them. An episode carries its series' TMDB id,
- * title and poster, so it reads as "Series · S1E2".
- */
 async function toCatalogEntries(db: Db, items: MediaItemRow[]): Promise<CatalogEntry[]> {
   const ids = [...new Set(items.map((item) => (item.type === 'Episode' && item.rootId ? item.rootId : item.id)))]
   const tops = new Map<string, { item: MediaItemRow; tmdbId: number | null }>()

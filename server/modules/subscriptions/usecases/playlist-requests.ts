@@ -1,8 +1,3 @@
-// A synced playlist is a subscription (ADR 0022, ADR 0024): turning automatic requests on makes it
-// request each of its songs that is matched to MusicBrainz as the member, under their approval
-// and quota, the way a list's `request` policy requests its titles. A song that is not matched is
-// never requested; it is requested at the check after it is matched.
-
 import type { MusicAutomaticRequestsResult } from '@shared/types/subscriptions'
 import type { SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
@@ -20,7 +15,6 @@ export class PlaylistRequestsError extends Error {
   }
 }
 
-/** The synced playlist a member's list is, when it is theirs. */
 async function playlistOf(deps: Deps, userId: string, listId: string): Promise<SubscriptionRecord | null> {
   const playlist = await deps.subscriptionsRepo.findByList(listId)
   return playlist?.userId === userId && playlist.source === 'playlist' ? playlist : null
@@ -57,14 +51,9 @@ export async function disablePlaylistRequests(
   const playlist = await playlistOf(deps, userId, listId)
   const disabled = playlist && (await deps.subscriptionsRepo.update(playlist.id, { action: 'mark' }, Date.now()))
   if (!disabled) throw new PlaylistRequestsError('Music collection was not found.', 404)
-  // Songs already requested stay requested, as titles a list requested do.
   return { automaticRequests: { enabled: false, checkedAt: null }, requested: 0, unmatched: 0 }
 }
 
-/**
- * Each playlist with automatic requests requests its songs matched since, and those a previous
- * check left for later: one check requests a batch, so a long playlist is requested run by run.
- */
 export async function checkRequestingPlaylists(deps: Deps): Promise<void> {
   for (const playlist of await deps.subscriptionsRepo.listLive('playlist', 1000)) {
     if (playlist.action !== 'request') continue

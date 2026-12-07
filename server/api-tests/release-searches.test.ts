@@ -37,7 +37,6 @@ describe('release searches in D1', () => {
       item: item(49),
       expiresAt: '2026-08-18T01:00:00.000Z',
     })
-    // Another member's search, a release it never showed and an expired search find nothing.
     await expect(repo.get('another-user', id, NOW)).resolves.toBeNull()
     await expect(repo.findRelease('another-user', releaseId(49), NOW)).resolves.toBeNull()
     await expect(repo.findRelease(USER_ID, releaseId(50), NOW)).resolves.toBeNull()

@@ -52,7 +52,6 @@ export async function updateMetadataAddon(
   return toAddon(id, await deps.metadataSettingsRepo.saveAddon(id, { enabled, apiKey }), served.has(id))
 }
 
-/** Where fanart.tv is read, or null when neither AirMeta nor an instance key is available. */
 export async function fanartTarget(deps: AddonDeps): Promise<AddonTarget | null> {
   return (await enabledAddons(deps)).targets.fanart ?? null
 }

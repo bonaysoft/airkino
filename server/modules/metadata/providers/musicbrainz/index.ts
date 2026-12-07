@@ -74,7 +74,6 @@ interface MusicBrainzRelease {
   'release-group'?: MusicBrainzReleaseGroup
   media?: MusicBrainzMedium[]
   aliases?: MusicBrainzAlias[]
-  /** Which images the Cover Art Archive has for the release; only a release lookup carries it. */
   'cover-art-archive'?: { front?: boolean; back?: boolean }
 }
 
@@ -124,19 +123,14 @@ interface MusicBrainzTrack {
   }
 }
 
-// Image URLs the browser loads; the cover lookups themselves go to the configured target.
 const COVER_ART_ARCHIVE_IMAGE_BASE = 'https://coverartarchive.org'
 const MUSICBRAINZ_USER_AGENT = 'airkino/0.0.1 (https://github.com/bonaysoft/airkino)'
 const MUSICBRAINZ_REQUEST_INTERVAL_MS = 1000
 const MUSICBRAINZ_HOST = 'musicbrainz.org'
-// A read through AirMeta that finds it busy is tried again at most this often, waiting as it asks
-// when that is short enough for a page to wait.
 const MIRROR_BUSY_RETRIES = 2
 const MIRROR_MIN_RETRY_MS = 250
 const MIRROR_MAX_RETRY_MS = 3000
-/** How many recordings a song's lookup reads; the right one is nearly always among the first. */
 const RECORDING_SEARCH_LIMIT = 25
-/** How many artists or songs a member's search lists. */
 const CATALOG_SEARCH_LIMIT = 20
 const MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -172,8 +166,6 @@ export async function searchMusicAlbums(
     metadataOrigin,
     targets.musicbrainz.signal,
   )) as MusicBrainzSearchResponse
-  // Covers load in the browser straight from the Cover Art Archive; asking it which exist first
-  // takes seconds an album, as it answers from archive.org.
   const results = (payload['release-groups'] ?? [])
     .map((group) => toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? '')))
     .filter((item): item is MusicAlbumSearchItem => item !== null)
@@ -220,11 +212,6 @@ export async function getMusicAlbumDetails(
   }
 }
 
-/**
- * An album from its release-group read alone: what it is, and which edition is its preferred one,
- * whose tracks are read apart. One MusicBrainz read, the first of the two `getMusicAlbumDetails`
- * makes, so a page can show the album before its tracks arrive.
- */
 export async function getMusicAlbum(
   targets: MusicSourceTargets,
   mediaKey: string,
@@ -245,7 +232,6 @@ export async function getMusicAlbum(
   }
 }
 
-/** The names of the genres MusicBrainz lists, most voted first. */
 function genreNames(genres: MusicBrainzGenre[] | undefined): string[] {
   return [...(genres ?? [])]
     .filter((genre): genre is MusicBrainzGenre & { name: string } => Boolean(genre.name))
@@ -254,7 +240,6 @@ function genreNames(genres: MusicBrainzGenre[] | undefined): string[] {
     .slice(0, 5)
 }
 
-/** A MusicBrainz artist with their albums and EPs (studio releases, no compilations or lives). */
 export async function getMusicArtist(
   targets: MusicSourceTargets,
   mediaKey: string,
@@ -303,17 +288,14 @@ async function browseArtistAlbums(targets: MusicSourceTargets, mbid: string, met
   return groups
     .filter((group) => (group['secondary-types'] ?? []).length === 0)
     .flatMap((group) => {
-      // Covers load in the browser straight from the Cover Art Archive; a missing one falls back.
       const item = toMusicAlbumSearchItem(group, releaseGroupCoverArt(group.id ?? ''))
       if (!item) return []
       const lead = item.artists[0]?.id
-      // MusicBrainz counts no listens; an album another artist leads is an appearance.
       return [{ ...item, appearance: Boolean(lead && lead !== mbid), listenCount: null }]
     })
     .sort((a, b) => (b.firstReleaseDate ?? '').localeCompare(a.firstReleaseDate ?? ''))
 }
 
-/** The release's own covers, as far as its lookup says the Cover Art Archive has them. */
 function releaseCoverArt(release: MusicBrainzRelease): MusicCoverArt {
   const flags = release['cover-art-archive']
   if (!release.id || !MBID_PATTERN.test(release.id)) return emptyCoverArt()
@@ -423,12 +405,6 @@ function detailsFromRelease(
   }
 }
 
-/**
- * Reads MusicBrainz. MusicBrainz asks each client for at most one request a second, so a direct
- * read waits its turn here. AirMeta keeps that pace for every instance itself and answers what it
- * has cached at once, so a read through it goes straight out; when AirMeta is too busy it answers
- * 503 with when to come back, and the read is tried again then.
- */
 async function fetchMusicBrainzJson(
   url: URL,
   metadataOrigin?: MetadataDestination,
@@ -448,7 +424,6 @@ async function fetchMusicBrainzJson(
   }
 }
 
-/** How long a busy mirror asks to be left alone, when it says and it is not too long to wait. */
 function retryAfterMs(response: Response): number | null {
   const header = response.headers.get('Retry-After')
   const seconds = header === null ? Number.NaN : Number(header)
@@ -887,7 +862,6 @@ export const musicBrainzMusicProvider = {
     return { items }
   },
   async probe(target, metadataOrigin?: MetadataDestination) {
-    // A cheap read every MusicBrainz API answers: one release group of a well-known artist search.
     const url = new URL(`${target.baseUrl}/release-group`)
     url.searchParams.set('fmt', 'json')
     url.searchParams.set('limit', '1')

@@ -21,7 +21,6 @@ function fixture(language: MetadataLanguage) {
     posterUrl: null,
   }))
   const deps = {
-    // The title's item keeps its card in the instance's language.
     itemCards: memoryItemCards(
       [
         { kind: 'movie' as const, id: 467244 },
@@ -55,7 +54,6 @@ describe('the search for a film or an episode', () => {
         tmdbId: 467244,
       },
     })
-    // What the request shows stays in the instance's language.
     expect(plan.summary.title).toBe('利益区域')
   })
 

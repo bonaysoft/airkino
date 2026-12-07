@@ -95,16 +95,13 @@ describe('jobs in D1', () => {
   it('takes over an interrupted run once its lease expired, and drops what the first holder stores later', async () => {
     const { deps, scan, handlers } = fixture()
     const { job } = await enqueueJob(deps, { kind: 'storage_scan', payload: null }, NOW)
-    // A worker starts the job and is stopped: the job stays running under its lease.
     const interrupted = await deps.jobsRepo.claim(job.id, 'stopped-worker', NOW, NOW + JOB_LEASE_MS)
     expect(interrupted).toMatchObject({ status: 'running', attempts: 1, leaseOwner: 'stopped-worker' })
 
-    // Nobody starts it while the lease holds, and recovery leaves it alone.
     await runJob(deps, job.id, handlers, () => NOW + JOB_LEASE_MS)
     expect(scan).not.toHaveBeenCalled()
     expect(await recoverJobs(deps, 'storage_scan', NOW + JOB_LEASE_MS)).toBe(0)
 
-    // Once it expired, recovery wakes the job and the next delivery takes it over.
     const after = NOW + JOB_LEASE_MS + 1
     await recoverJobs(deps, 'storage_scan', after)
     expect(deps.jobQueue.sent).toContainEqual({ jobId: job.id, delaySeconds: undefined })
@@ -164,11 +161,9 @@ describe('jobs in D1', () => {
     await runJob(deps, job.id, handlers, () => NOW + 2)
     expect(scan).not.toHaveBeenCalled()
 
-    // The tombstone no longer holds the key, so the next job of that key is created.
     const next = await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: key, payload: null }, NOW + 3)
     expect(next.created).toBe(true)
 
-    // A job tombstoned while running drops what its holder stores later.
     expect(await deps.jobsRepo.claim(next.job.id, 'worker', NOW + 4, NOW + JOB_LEASE_MS)).not.toBeNull()
     await env.DB.prepare('UPDATE jobs SET deleted_at = ? WHERE id = ?')
       .bind(NOW + 5, next.job.id)
@@ -180,7 +175,6 @@ describe('jobs in D1', () => {
       await deps.jobsRepo.requeue(next.job.id, 'worker', { runAfter: NOW, resetAttempts: false, now: NOW + 6 }),
     ).toBeNull()
 
-    // The purge removes finished history and tombstones alike, for good.
     await env.DB.prepare("UPDATE jobs SET status = 'failed' WHERE id = ?").bind(job.id).run()
     await deps.jobsRepo.purgeFinished(['storage_scan'], NOW + 10)
     expect(await env.DB.prepare('SELECT id FROM jobs WHERE id = ?').bind(job.id).first()).toBeNull()
@@ -193,13 +187,11 @@ describe('leases in D1', () => {
     const key = `test:${crypto.randomUUID()}`
     expect(await leases.acquire(key, 'first', NOW, NOW + 60_000)).toBe(true)
     expect(await leases.acquire(key, 'second', NOW + 59_999, NOW + 120_000)).toBe(false)
-    // Someone who does not hold the key cannot release it.
     await leases.release(key, 'second', NOW + 1)
     expect(await leases.acquire(key, 'second', NOW + 2, NOW + 120_000)).toBe(false)
 
     await leases.release(key, 'first', NOW + 3)
     expect(await leases.acquire(key, 'second', NOW + 3, NOW + 120_000)).toBe(true)
-    // An expired claim is taken over, and its old owner can no longer release the new one.
     expect(await leases.acquire(key, 'third', NOW + 120_000, NOW + 180_000)).toBe(true)
     await leases.release(key, 'second', NOW + 120_001)
     expect(await leases.acquire(key, 'fourth', NOW + 120_002, NOW + 180_000)).toBe(false)

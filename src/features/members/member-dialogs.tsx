@@ -25,7 +25,6 @@ import { cn } from '@/lib/utils'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/** An initial password an administrator reads out: four groups of four easy letters. */
 export function generateInitialPassword(): string {
   const letters = 'abcdefghijkmnpqrstuvwxyz'
   const bytes = crypto.getRandomValues(new Uint8Array(16))
@@ -65,7 +64,6 @@ function InitialPasswordField({
   )
 }
 
-/** Where members sign in: this library's own sign-in page. */
 export function signInAddress(): string {
   return `${window.location.origin}/login`
 }
@@ -95,7 +93,6 @@ function CredentialsSummary({ email, password }: { email: string; password: stri
   )
 }
 
-/** How a member is added: directly with an initial password, or (Pro) by an emailed invite link. */
 type AddMethod = 'direct' | 'invite'
 
 export function AddMemberDialog({
@@ -134,7 +131,6 @@ export function AddMemberDialog({
       await queryClient.invalidateQueries({ queryKey: queryKeys.members.root })
     },
     onError: (error: Error & { code?: string; status?: number }) => {
-      // The member limit was reached meanwhile (ADR 0010): explain it instead of a form error.
       if (error.status === 403) {
         close(false)
         gate.explain({ kind: 'limit', limit: 'members' })
@@ -340,7 +336,6 @@ export function ResetPasswordDialog({
 
 const QUOTA_KINDS = ['movie', 'tv', 'music', 'book'] as const
 
-/** Sets how many of each kind a member may request in seven days; an empty field means no limit. */
 export function WeeklyQuotaDialog({
   member,
   onClose,
@@ -424,7 +419,6 @@ function quotaFields(quotas: WeeklyQuotas | undefined): Record<RequestKind, stri
   ) as Record<RequestKind, string>
 }
 
-/** null for an empty field (no limit), undefined for anything but a whole number in range. */
 function parseQuota(value: string): number | null | undefined {
   const trimmed = value.trim()
   if (!trimmed) return null
@@ -433,7 +427,6 @@ function parseQuota(value: string): number | null | undefined {
   return quota <= MAX_WEEKLY_QUOTA ? quota : undefined
 }
 
-/** Confirms removing a member, who then cannot sign in; their data is kept 30 days. */
 export function RemoveMemberDialog({
   member,
   onClose,

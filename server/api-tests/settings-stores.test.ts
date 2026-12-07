@@ -45,7 +45,6 @@ describe('site settings in D1', () => {
     await settings.delete(['mail_from'], NOW + 1)
     expect(await settings.get('mail_from')).toBeNull()
     expect(await row('mail_from')).toMatchObject({ deleted_at: NOW + 1 })
-    // The first value after a clear wins, as the first value of all does.
     expect(await settings.getOrInsert('mail_from', 'first@airkino.test', NOW + 2)).toBe('first@airkino.test')
     expect(await settings.getOrInsert('mail_from', 'late@airkino.test', NOW + 3)).toBe('first@airkino.test')
     expect(await row('mail_from')).toMatchObject({ deleted_at: null, created_at: NOW, updated_at: NOW + 2 })
@@ -88,7 +87,6 @@ describe('member settings in D1', () => {
     expect(await settings.get('settings-a', 'default_player')).toBe('iina')
     await expect(settings.set('settings-a', 'default_player', 'quicktime' as never, NOW)).rejects.toThrow()
 
-    // A member's settings go with the member.
     await env.DB.prepare("DELETE FROM users WHERE id = 'settings-a'").run()
     expect(await settings.get('settings-a', 'default_player')).toBeNull()
   })

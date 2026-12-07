@@ -35,29 +35,20 @@ export {
 export interface CreateRequestInput {
   mediaKey: string
   seasonNumber?: number
-  /** A book only: an ebook (the default) or an audiobook. */
   bookFormat?: BookFormat
-  /** The follow that requests it, as its follower (ADR 0022); never set through the API. */
   subscriptionId?: string
-  /** A song: the album it is filed under, when the caller matched it already; never set through the API. */
   albumKey?: string
 }
 
 export function requestKind(mediaKey: string): RequestKind {
-  // An artist or an author is followed, not requested (ADR 0022).
   if (bookAuthorIdFromKey(mediaKey)) throw new RequestItemInvalidError('An author is followed, not requested.')
   const target = musicRequestTarget(mediaKey)
   if (target === 'artist') throw new RequestItemInvalidError('An artist is followed, not requested.')
-  // A song is a music request as well as an album (ADR 0016).
   const kind = target ? 'music' : getMediaKeyLibraryKind(mediaKey)
   if (!kind) throw new RequestItemInvalidError('This item cannot be requested.')
   return kind
 }
 
-/**
- * A member asks the library to hold a work: the item it names is put in the catalog, and one
- * request is made for it. A work that already has an open request is refused, naming that request.
- */
 export async function createRequest(
   deps: Deps,
   actor: RequestActor,
@@ -89,10 +80,6 @@ export async function createRequest(
   return created
 }
 
-/**
- * The actor's own request policy: whether their requests start at once, and for each kind with a
- * weekly quota how many requests are left and, when none are, when the next one frees up.
- */
 export async function getOwnRequestPolicy(deps: Deps, actor: RequestActor, now: number): Promise<OwnRequestPolicy> {
   if (actor.isAdmin) return { autoApprove: true, weeklyQuotas: {} }
   const policy = await deps.userSettings.get(actor.userId, 'request_policy')
@@ -111,7 +98,6 @@ export async function getOwnRequestPolicy(deps: Deps, actor: RequestActor, now: 
   return { autoApprove: policy.autoApprove, weeklyQuotas }
 }
 
-/** Refuses a request beyond the member's weekly quota for its kind (administrators have none). */
 async function assertWithinQuota(
   deps: Deps,
   userId: string,
@@ -121,7 +107,6 @@ async function assertWithinQuota(
 ): Promise<void> {
   if (limit === null) return
   const made = await deps.requestsRepo.listMadeSince(userId, now - QUOTA_WINDOW_MS)
-  // Counted by the type of item each asks for: a song counts against music.
   const sameKind = made.filter((request) => request.kind === kind)
   const verdict = quotaVerdict(
     limit,
@@ -159,40 +144,22 @@ export async function getRequest(deps: Deps, actor: RequestActor, id: string): P
   return request
 }
 
-/**
- * A request was withdrawn, cancelled or let go on unfollowing (ADR 0025): the downloads that
- * fetched for it no longer fetch for its requester.
- */
 export const requestWithdrawn = defineEvent<{ requestId: string }>('request.withdrawn')
 
-/**
- * Withdraws the requests a subscription made that are open and not downloading, as its follower
- * unfollows it, and tells of each. Returns their ids.
- */
 export async function withdrawRequestsOfSubscription(deps: Deps, subscriptionId: string, now = Date.now()) {
   const withdrawn = await deps.requestsRepo.withdrawForSubscription(subscriptionId, now)
   for (const requestId of withdrawn) await deps.events.publish(requestWithdrawn({ requestId }))
   return withdrawn
 }
 
-/** How many withdrawals one sweep tells of again. */
 const RETELL_LIMIT = 50
 
-/**
- * Tells again of withdrawn requests whose downloads still fetch for their requester: a
- * `request.withdrawn` whose subscriber failed and could not be kept for a retry is lost, and
- * the requester would keep the downloads. Run with the due-request check. Returns how many.
- */
 export async function retellWithdrawals(deps: Deps): Promise<number> {
   const withdrawn = await deps.requestsRepo.listWithdrawnStillFetched(RETELL_LIMIT)
   for (const requestId of withdrawn) await deps.events.publish(requestWithdrawn({ requestId }))
   return withdrawn.length
 }
 
-/**
- * The requester withdraws a request that is not downloading: one waiting for approval, or an
- * approved one still waiting for a release. A downloading one is cancelled instead.
- */
 export async function withdrawRequest(deps: Deps, actor: RequestActor, id: string): Promise<void> {
   const request = await getRequest(deps, actor, id)
   if (request.requestedByUserId !== actor.userId) throw new RequestForbiddenError('Only the requester can withdraw it.')
@@ -205,10 +172,6 @@ export async function withdrawRequest(deps: Deps, actor: RequestActor, id: strin
   await deps.events.publish(requestWithdrawn({ requestId: id }))
 }
 
-/**
- * Cancels a request that is downloading (G5): its download stops and the request is
- * withdrawn. The requester or an administrator may cancel.
- */
 export async function cancelRequest(
   deps: Deps,
   actor: RequestActor,
@@ -234,7 +197,6 @@ function isWithdrawable(request: RequestRecord): boolean {
   return !request.download || TERMINAL_DOWNLOAD.has(request.download.status)
 }
 
-/** Where a request stands, in one value (see REQUEST_STAGES). */
 export function requestStage(request: RequestRecord): RequestStage {
   if (request.status === 'pending' || request.status === 'rejected') return request.status
   const download = request.download
@@ -258,11 +220,6 @@ export function rejectRequest(
   return decide(deps, actor, id, { status: 'rejected', rejectionReason: reason })
 }
 
-/**
- * Checks that an administrator may fulfil this request with `release`. A season request
- * needs a release whose title names that season, alone or within a range of seasons.
- * Called before the download is created, which then fetches for the request.
- */
 export async function assertRequestFulfillable(
   deps: Deps,
   actor: RequestActor,

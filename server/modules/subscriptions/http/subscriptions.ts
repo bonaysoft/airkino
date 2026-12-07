@@ -30,10 +30,6 @@ const settings = z
   })
   .strict()
 
-/**
- * The caller's follows (ADR 0022): artists, authors and series, each telling them of
- * new works or requesting them.
- */
 export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.get('/subscriptions', zValidator('query', listQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store')
@@ -41,7 +37,6 @@ export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
     return c.json({ items })
   })
 
-  // Follows the subject, or changes how a followed one is followed.
   routes.put(
     '/subscriptions/:subjectKey',
     zValidator('param', params),
@@ -67,7 +62,6 @@ export function registerSubscriptionRoutes(routes: Hono<SubscriptionsEnv>) {
     }
   })
 
-  // Unfollows: the follow's requests that have not started downloading are withdrawn.
   routes.delete('/subscriptions/:subjectKey', zValidator('param', params), async (c) => {
     try {
       await unfollowSubject(c.get('deps'), c.get('user').id, c.req.valid('param').subjectKey)

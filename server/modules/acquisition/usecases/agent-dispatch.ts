@@ -14,11 +14,6 @@ import {
 import type { Deps } from './deps'
 import { issueDownloadUploadToken } from './download-upload-token'
 
-/**
- * Starts a download on its downloader. A node downloader's hub is sent the task at once; a
- * hosted download is submitted to the cloud's queue instead, and waits there until the cloud
- * starts it and a hosted node claims it (ADR 0014). Returns the download as it now stands.
- */
 export async function startDownloadTask(
   deps: Deps,
   env: Env,
@@ -28,7 +23,6 @@ export async function startDownloadTask(
   const { stream } = options
   const downloader = options.downloader ?? (await deps.downloadersRepo.get(record.downloaderId))
   if (downloader?.kind === HOSTED_DOWNLOADER_KIND) {
-    // The node that claims it later starts with the streamed file's beginning.
     const current = stream
       ? ((await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
           spec: { ...record.spec, stream },
@@ -46,7 +40,6 @@ export async function startDownloadTask(
   )
 }
 
-/** Sends the download to its node downloader's hub as a task.assign with a task-scoped upload token. */
 export async function dispatchToHub(
   deps: Deps,
   env: Env,
@@ -57,7 +50,6 @@ export async function dispatchToHub(
   await deps.downloaderHub.assignTask(record.downloaderId, await taskAssignment(env, record, stream))
 }
 
-/** The task.assign a node starts the download with. */
 async function taskAssignment(
   env: Env,
   record: DownloadRecord,
@@ -88,11 +80,6 @@ async function taskAssignment(
   }
 }
 
-/**
- * Submits a hosted download to the cloud's queue by its ids. It shows as queued, with the
- * cloud's reason, until a node claims it; a task the cloud is starting already waits only for
- * the claim. A claim that landed meanwhile is kept.
- */
 export async function submitHostedDownload(
   deps: Deps,
   downloader: DownloaderRecord,
@@ -110,11 +97,6 @@ export async function submitHostedDownload(
   return updated ?? (await deps.downloadsRepo.get(record.userId, record.id)) ?? record
 }
 
-/**
- * Queues a paused hosted download again through the cloud, pinned to the node that holds its
- * data (ADR 0014 decision 8). It waits there like any other task; the node's claim is answered
- * with a fresh task.assign, which it continues from the data it kept.
- */
 export async function resumeHostedDownload(
   deps: Deps,
   downloader: DownloaderRecord,
@@ -122,7 +104,6 @@ export async function resumeHostedDownload(
 ): Promise<DownloadRecord> {
   const { key, task } = await hostedTask(deps, downloader, record.id)
   const state = await deps.licensing.cloud.resumeTask(key, task)
-  // A claim that landed meanwhile has already resumed it.
   const updated = await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
     status: state.status === 'queued' ? 'queued' : 'submitted',
     stage: null,
@@ -133,7 +114,6 @@ export async function resumeHostedDownload(
   return updated ?? (await deps.downloadsRepo.get(record.userId, record.id)) ?? record
 }
 
-/** Withdraws a hosted download still waiting in the cloud's queue; best effort, as the download ends anyway. */
 export async function withdrawHostedDownload(deps: Deps, record: DownloadRecord): Promise<void> {
   const downloader = await deps.downloadersRepo.get(record.downloaderId)
   if (downloader?.kind !== HOSTED_DOWNLOADER_KIND || record.downloaderNodeId) return
@@ -145,23 +125,14 @@ export async function withdrawHostedDownload(deps: Deps, record: DownloadRecord)
   }
 }
 
-/** Statuses of a hosted download that waits for a node to claim it. */
 const CLAIMABLE_STATUSES: readonly DownloadStatus[] = ['submitting', 'submissionUnknown', 'queued', 'submitted']
 
-/** Why a claim is refused: the node is not one of the hosted downloader's, or the download no longer waits for it. */
 export type HostedClaimRefusal = 'not-hosted-node' | 'not-waiting'
 
 export type HostedClaimAnswer =
   | AgentTaskAssignment
   | { type: 'task.refused'; downloadId: string; reason: HostedClaimRefusal }
 
-/**
- * Answers a node's claim of a download the cloud started (ADR 0014): a task.assign when the
- * download is still routed to this hosted downloader and waiting, and task.refused otherwise. The
- * claiming node becomes the download's node. A paused download is claimed only by the node that
- * holds its data, which continues from it; the assign carries a fresh upload token, since the one
- * the node started with may have expired during the pause.
- */
 export async function claimHostedTask(
   deps: Deps,
   env: Env,
@@ -180,7 +151,6 @@ export async function claimHostedTask(
   ) {
     return refused('not-hosted-node')
   }
-  // A claim races the submission's own write; a stale write reads the download again.
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const current = await deps.downloadsRepo.getAssigned(downloader.id, claim.downloadId)
     if (!current) return refused('not-waiting')
@@ -209,13 +179,8 @@ export async function claimHostedTask(
   return refused('not-waiting')
 }
 
-/** Statuses of a hosted download that runs on its node. */
 const ON_NODE_STATUSES: readonly DownloadStatus[] = ['submitted', 'running']
 
-/**
- * Submits the hosted downloads a node ran to the cloud again once its session is gone, so
- * another node can take them (ADR 0014). A paused one stays pinned to the node's data.
- */
 export async function requeueNodeDownloads(
   deps: Deps,
   _env: Env,
@@ -235,7 +200,6 @@ export async function requeueNodeDownloads(
     try {
       await submitHostedDownload(deps, downloader, released)
     } catch (error) {
-      // The reconciliation submits it again later.
       await deps.downloadsRepo.update(released.userId, released.id, released.updatedAt, {
         status: 'submissionUnknown',
         error: error instanceof Error ? error.message : 'The cloud did not take the task.',
@@ -245,7 +209,6 @@ export async function requeueNodeDownloads(
   }
 }
 
-/** The instance key and the cloud's reference for a hosted download. */
 async function hostedTask(
   deps: Deps,
   downloader: DownloaderRecord,

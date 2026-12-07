@@ -14,7 +14,6 @@ const TRACK_SECONDS = 40
 
 test.describe.configure({ timeout: 4 * 60_000 })
 
-/** A FLAC test tone, the album's one track. */
 function makeTrack(workDir: string, name: string, seconds: number): Video {
   const path = join(workDir, name)
   // biome-ignore format: one ffmpeg option per line
@@ -166,7 +165,6 @@ async function startOutsideServices(rig: Rig, port: number, track: Video, seeder
     if (path.startsWith('/v1/')) return json(404, {})
     if (!path.startsWith('/s3')) return json(404, {})
 
-    // S3, path style: multipart uploads are kept, and stored objects are served with ranges.
     if (req.method === 'POST' && url.searchParams.has('uploads')) {
       const uploadId = `music-${parts.size + 1}`
       parts.set(uploadId, new Map())

@@ -25,14 +25,12 @@ import { refreshZpanSessions } from './modules/storage'
 import { sweepUnneededWorks } from './modules/views'
 import type { TraceContext } from './observability/trace'
 
-/** How long a finished run stays in Admin › Background tasks and can be read back by its id. */
 const JOB_HISTORY_MS = 14 * 24 * 60 * 60 * 1000
 
 type ActionContext = { deps: AppDeps; env: Env; storageSecret: () => string; mode: BackgroundTaskMode }
 
 const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<unknown>> = {
   'probe-indexers': ({ deps }) => probeEnabledIndexers(deps),
-  // The due-request check also tells acquisition again of withdrawals it did not hear of.
   'fulfil-requests': async ({ deps, env }) => {
     await fulfilDueRequests(deps, env)
     await retellWithdrawals(deps)
@@ -54,7 +52,6 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
   'sync-connectors': ({ deps, env }) => syncEnabledConnectors(deps, env),
   'recover-download-reconciliations': ({ deps }) => recoverDownloadReconciliations(deps),
   'purge-expired-release-searches': ({ deps }) => deps.releaseSearchesRepo.purgeExpired(Date.now(), 1_000),
-  // A storage scan is kept: Admin › Storages lists them, and unidentified files point at theirs.
   'purge-finished-jobs': ({ deps }) =>
     deps.jobsRepo.purgeFinished(
       ['background_task', 'subscription_check', 'event_delivery'],
@@ -62,12 +59,10 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
     ),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),
   'purge-inbox': ({ deps }) => purgeInbox(deps),
-  // Acquisition hands the library again the uploads it never filed (`download.archived`).
   'backfill-library-files': ({ deps }) => refileUnfiledUploads(deps),
   'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),
   'recover-storage-scans': ({ deps }) => recoverJobs(deps, 'storage_scan'),
   'refresh-zpan-sessions': ({ deps, storageSecret }) => refreshZpanSessions(deps, storageSecret()),
-  // Views sweeps the works nothing needs after the library's refresh, as the library did before it.
   'refresh-library-metadata': async ({ deps, storageSecret }) => {
     const refreshed = await refreshLibraryMetadata(deps, storageSecret())
     await sweepUnneededWorks(deps)

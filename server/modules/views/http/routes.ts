@@ -1,4 +1,3 @@
-// The views routes, each group its own app so `app.ts` mounts it where it registered it before.
 import { Hono } from 'hono'
 import { registerAvailabilityRoutes } from './availability'
 import { registerBookCoverRoutes, registerBookRoutes } from './books'
@@ -20,7 +19,6 @@ function routesOf(register: (routes: Hono<ViewsEnv>) => void): Hono<ViewsEnv> {
   return routes
 }
 
-/** The catalog's resources, mounted under /catalog: items, media, books and music. */
 export const catalogRoutes = routesOf((routes) => {
   registerResourceApiRoutes(routes)
   registerMediaRoutes(routes)
@@ -34,12 +32,8 @@ export const bookPageRoutes = routesOf(registerBookPageRoutes)
 export const bookCoverRoutes = routesOf(registerBookCoverRoutes)
 export const calendarRoutes = routesOf(registerCalendarRoutes)
 export const availabilityRoutes = routesOf(registerAvailabilityRoutes)
-/** Admin › Downloads › Tasks: the downloads with the requests they fetch for. */
 export const nodeTaskRoutes = routesOf(registerNodeTaskRoutes)
-/** Admin › Users: each member with their request policy, requests and what they are watching. */
 export const memberRoutes = routesOf(registerMemberRoutes)
-/** Admin › Instance's edition, with every module's count against Community's limits. */
 export const editionRoutes = routesOf(registerEditionRoutes)
 export const stremioSettingsRoutes = routesOf(registerStremioSettingsRoutes)
-/** Stremio's addon, mounted under /stremio behind its own CORS. */
 export const stremioAddonRoutes = routesOf(registerStremioAddonRoutes)

@@ -44,7 +44,6 @@ describe('The inbox', () => {
     const second = await signIn('Second admin', 'admin')
     const alice = await signIn('Alice', 'user')
 
-    // An event that concerns the member: an administrator declines her request.
     const requestId = crypto.randomUUID()
     const itemId = await requestedItemId('tmdb:movie:45745', 'Sintel')
     await insertRequest({ id: requestId, userId: alice.userId, itemId, status: 'pending', at: 1 }).run()
@@ -53,7 +52,6 @@ describe('The inbox', () => {
       body: JSON.stringify({ reason: 'Too blurry' }),
     })
     expect(rejected.status).toBe(200)
-    // An event for administrators.
     await notify(createDeps(testEnv), { event: 'health', payload: { subject: { kind: 'node', name: 'Living room' } } })
 
     const hers = await inbox(alice)
@@ -117,7 +115,6 @@ describe('The inbox', () => {
     expect((await api(`/api/requests/${requestId}/approval`, admin, { method: 'PUT' })).status).toBe(200)
 
     await expect.poll(() => hers.frames.includes(JSON.stringify({ type: 'inbox.changed' }))).toBe(true)
-    // Bob's page hears that a request changed, but not of an inbox that is not his.
     await expect.poll(() => his.frames.includes(JSON.stringify({ type: 'request.changed' }))).toBe(true)
     expect(his.frames).not.toContain(JSON.stringify({ type: 'inbox.changed' }))
     hers.socket.close(1000, 'done')

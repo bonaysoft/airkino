@@ -89,7 +89,6 @@ const request: RequestSummary = {
 
 const TMDB_TITLES: Record<number, string> = { 95396: 'Severance', 693134: 'Dune: Part Two' }
 
-/** Home's lists; details read from TMDB carry no logo art. */
 function serveHome(options: {
   continueWatching?: ContinueWatchingItem[]
   recent?: RecentLibraryTitle[]
@@ -106,7 +105,6 @@ function serveHome(options: {
     http.get('/api/library/recent-titles', () =>
       HttpResponse.json({ items: options.recent ?? [] } satisfies RecentLibraryTitles),
     ),
-    // Top rated is the smart collection; before the first rebuild there is none.
     http.get('/api/collections/smart-top-rated', () =>
       options.topRated
         ? HttpResponse.json({
@@ -268,7 +266,6 @@ describe('Home', () => {
     expect(posters.map((poster) => poster.querySelector('b')?.textContent)).toEqual(['Poor Things', 'Shōgun'])
     expect(within(posters[0] as HTMLElement).getByText('Today')).toBeInTheDocument()
     expect(within(posters[1] as HTMLElement).getByText('Season 2 · 3 new episodes')).toBeInTheDocument()
-    // Without a place to resume, the newest addition takes the stage.
     const stage = screen.getByRole('region', { name: 'Poor Things' })
     expect(within(stage).getByRole('link', { name: 'Play' })).toHaveAttribute('href', '/watch/movie/792307')
   })
@@ -355,7 +352,6 @@ describe('Home in the reader’s language', () => {
     expect(logo).toHaveAttribute('src', 'https://image.tmdb.org/t/p/w500/severance-zh.png')
     const stage = screen.getByRole('region', { name: '人生切割术' })
     expect(await within(stage).findByText('永恒')).toBeInTheDocument()
-    // Without a display language of their own, titles are asked for in the interface language.
     expect(asked).toEqual(['zh-CN'])
     expect(catalogReads).toEqual([])
   })

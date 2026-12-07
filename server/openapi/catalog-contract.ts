@@ -1,4 +1,3 @@
-// The same operation inventory drives documentation and Agent authorization.
 export const catalogOperations = [
   ['/catalog/items', 'listCatalogItems', 'Search movie and series catalog summaries', 'CatalogItemPage', 'catalog'],
   ['/catalog/movies', 'listMovies', 'Query movies by keyword or browse filters', 'MoviePage', 'catalog'],

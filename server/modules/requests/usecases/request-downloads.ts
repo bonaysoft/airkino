@@ -1,6 +1,3 @@
-// A download an administrator starts for a request (ADR 0025): the requests check the request
-// first, then start the download through acquisition with the member it is for. Acquisition keeps
-// the request's id as a reference it does not follow.
 import type { Env } from '@server/env'
 import {
   createDownload,
@@ -20,11 +17,6 @@ export interface RequestDownloadInput {
   requestId: string
 }
 
-/**
- * Starts a download of a release for an approved request, refusing one the request does not allow
- * (RequestRefusedDownloadError). The same idempotency key returns the download it started, even
- * after the request completed.
- */
 export async function startDownloadForRequest(
   deps: Deps,
   env: Env,
@@ -34,7 +26,6 @@ export async function startDownloadForRequest(
 ): Promise<DownloadRecord> {
   let forUserId: string | undefined
   if (!(await deps.downloadsRepo.findByIdempotency(actor.userId, idempotencyKey))) {
-    // A reference that is not a release's is refused by acquisition, as any download's is.
     const release = input.resourceRef.startsWith('torrent-ref:')
       ? await resolveTorrentResourceRef(env.downloadResourceRefSecret, actor.userId, input.resourceRef)
       : null
@@ -49,7 +40,6 @@ export async function startDownloadForRequest(
   return createDownload(deps, env, actor, idempotencyKey, { ...input, forUserId })
 }
 
-/** A request's refusal as a download's route words it; anything else as it is. */
 function refusal(error: unknown): unknown {
   if (error instanceof RequestForbiddenError) return new RequestRefusedDownloadError('forbidden', error.message)
   if (error instanceof RequestSeasonMismatchError) {

@@ -89,7 +89,6 @@ describe('music provider', () => {
         },
       },
     ])
-    // The covers load in the browser: the search asks the Cover Art Archive nothing.
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -144,7 +143,6 @@ describe('music provider', () => {
       barcode: '724349534427',
       formats: ['CD'],
     })
-    // The release lookup says which covers the archive has, so none is asked for.
     expect(item.coverArt).toEqual({
       frontUrl: `https://coverartarchive.org/release/${releaseMbid}/front`,
       frontThumbnailUrl: `https://coverartarchive.org/release/${releaseMbid}/front-500`,
@@ -203,7 +201,6 @@ describe('music provider', () => {
 
     const album = await getMusicAlbum(directMusic, `musicbrainz:release-group:${releaseGroupMbid}`)
 
-    // AirMeta keeps and pre-warms these exact paths, so they carry no varying parameter.
     const releaseGroupPath = `https://musicbrainz.org/ws/2/release-group/${releaseGroupMbid}?fmt=json&inc=artist-credits%2Breleases%2Bgenres`
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([releaseGroupPath])
     expect(album).toMatchObject({
@@ -278,7 +275,6 @@ describe('music provider', () => {
       ['In Rainbows', '2007'],
       ['OK Computer', '1997'],
     ])
-    // The same shape as AirMeta's discography: MusicBrainz counts no listens.
     expect(artist.albums[0]).toMatchObject({
       primaryType: 'Album',
       secondaryTypes: [],
@@ -353,7 +349,6 @@ describe('music provider', () => {
     const started = Date.now()
     const artist = await getMusicArtist(mirror, `musicbrainz:artist:${artistMbid}`)
     expect(artist).toMatchObject({ name: 'Radiohead', albums: [] })
-    // The artist and their albums are asked for together, and the busy answer is retried at once.
     expect(fetch.mock.calls.map(([input]) => new URL(input.toString()).pathname)).toEqual([
       `/v1/musicbrainz/artist/${artistMbid}`,
       '/v1/musicbrainz/release-group',

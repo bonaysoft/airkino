@@ -3,12 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
-/** Whether the element's text runs past its clamp, measured again as it resizes or the text changes. */
 export function useClamped(ref: RefObject<HTMLElement | null>, text: string): boolean {
   const [clamped, setClamped] = useState(false)
   useEffect(() => {
     const element = ref.current
-    // Measured again whenever the text changes, since a new text may fit where the old one did not.
     if (!text || !element || typeof ResizeObserver === 'undefined') {
       setClamped(false)
       return
@@ -22,11 +20,6 @@ export function useClamped(ref: RefObject<HTMLElement | null>, text: string): bo
   return clamped
 }
 
-/**
- * A long text (a description, an overview, a biography) kept to a few lines in a header, so the
- * header's layout never moves: More opens the whole text in a dialog. It names where the text is
- * from when a source is given.
- */
 export function TextExcerpt({
   text,
   title,
@@ -36,13 +29,10 @@ export function TextExcerpt({
   textClassName,
 }: {
   text: string
-  /** What the dialog is headed with: the work's or the person's name. */
   title: string
-  /** What the text is, under the dialog's title: Description, Overview, Biography. */
   label: string
   source?: { label: string; url: string | null }
   className?: string
-  /** The excerpt's type and its clamp, which differ by page. */
   textClassName?: string
 }) {
   const { t } = useTranslation()

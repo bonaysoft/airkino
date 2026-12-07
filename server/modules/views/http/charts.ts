@@ -168,7 +168,6 @@ export function registerChartRoutes(routes: Hono<ViewsEnv>) {
       item: catalogItem(c, item),
     }))
     if (chart.source === 'tmdb') setPageLinks(c, { page: result.page, pageSize: input.pageSize }, result.totalResults)
-    // Open Library does not report exact totals.
     if (
       !['tmdb', 'deezer', 'applemusic', 'kworb', 'doubanbook', 'listenbrainz'].includes(chart.source) ||
       chart.id === 'screen-trending'

@@ -2,10 +2,6 @@ import { usagePeriod } from '@shared/editions'
 import { HOSTED_DOWNLOADER_KIND } from '@shared/types/acquisition'
 import type { DownloadersRepo, HostedUsageRepo } from '../ports'
 
-/**
- * Meters the traffic a progress report moved on the hosted downloader: the growth of the
- * download's received and stored bytes since its last report, added to this month (UTC).
- */
 export async function meterHostedTraffic(
   deps: { hostedUsageRepo?: HostedUsageRepo; downloadersRepo: Pick<DownloadersRepo, 'get'> },
   input: {

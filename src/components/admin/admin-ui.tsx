@@ -13,11 +13,6 @@ dayjs.extend(relativeTime)
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-/**
- * The top bar of an admin page (admin-overview.html, admin-storages.html): the page title on the
- * left, then its tabs when it has any (admin-nodes.html `.tabs`), then search and activity. Admin
- * pages carry no headline or description below it.
- */
 export function AdminBar({ title, tabs }: { title: string; tabs?: AdminTab[] }) {
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-line border-b bg-[linear-gradient(180deg,color-mix(in_srgb,var(--ground)_95%,transparent),color-mix(in_srgb,var(--ground)_75%,transparent))] px-4 backdrop-blur-[16px] sm:gap-7 sm:px-8">
@@ -38,7 +33,6 @@ export interface AdminTab {
   current: boolean
 }
 
-/** The page's tabs beside its title (common.css `.lead .tabs`). */
 function AdminTabs({ label, tabs }: { label: string; tabs: AdminTab[] }) {
   return (
     <nav
@@ -62,7 +56,6 @@ function AdminTabs({ label, tabs }: { label: string; tabs: AdminTab[] }) {
   )
 }
 
-/** The body of an admin page; its first section starts 84px below the top of the window (`.adm`). */
 export function AdminMain({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <main className={cn('w-full min-w-0 max-w-[1240px] px-4 pt-5 pb-16 sm:px-8 lg:px-[56px]', className)}>
@@ -71,7 +64,6 @@ export function AdminMain({ children, className }: { children: ReactNode; classN
   )
 }
 
-/** A section heading with an optional summary and actions on the right. */
 export function AdminSection({
   title,
   summary,
@@ -101,7 +93,6 @@ export const adminButtonClass =
 export const adminButtonLightClass =
   'inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-[9px] bg-brand px-3.5 font-semibold text-[13px] text-brand-ink transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
 
-/** A status dot and its words (common.css `.dotl`). */
 export function DotLabel({ tone, children }: { tone: 'ok' | 'warn' | 'off'; children: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-[7px] whitespace-nowrap text-[13px] text-ink-2">
@@ -119,18 +110,15 @@ export function DotLabel({ tone, children }: { tone: 'ok' | 'warn' | 'off'; chil
   )
 }
 
-/** What fills a storage, in the colours the legend names (common.css `.k-*`). */
 export const CAPACITY_KINDS = [
   { key: 'movie', className: 'bg-kind-movie' },
   { key: 'series', className: 'bg-kind-series' },
   { key: 'unidentified', className: 'bg-kind-other' },
 ] as const
 
-/** A storage is nearly full from this share of its quota on. */
 export const NEARLY_FULL_RATIO = 0.9
 
 export interface StorageCapacity {
-  /** Bytes in use: the drive's own figure, or what the library holds when it reports none. */
   usedBytes: number
   totalBytes: number | null
   freeBytes: number | null
@@ -152,10 +140,6 @@ export function storageCapacity(usage: StorageUsage | undefined): StorageCapacit
   }
 }
 
-/**
- * The segmented capacity bar: each kind's share of the quota, or of the content when the
- * storage reports no quota.
- */
 export function CapacityBar({ usage, className }: { usage: StorageUsage | undefined; className?: string }) {
   const { t } = useTranslation()
   const capacity = storageCapacity(usage)
@@ -181,7 +165,6 @@ export function CapacityBar({ usage, className }: { usage: StorageUsage | undefi
   )
 }
 
-/** The legend under a capacity bar, with each kind's size when `sizes` is set. */
 export function CapacityLegend({ usage, sizes = false }: { usage?: StorageUsage; sizes?: boolean }) {
   const { t } = useTranslation()
   const kinds = sizes ? CAPACITY_KINDS.filter(({ key }) => (usage?.byKind[key] ?? 0) > 0) : CAPACITY_KINDS
@@ -201,7 +184,6 @@ export function CapacityLegend({ usage, sizes = false }: { usage?: StorageUsage;
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
 
-/** The binary (1024) unit a size reads in, matching how drives (ZPan, Google Drive, OneDrive) state their quota. */
 function sizeUnit(bytes: number): number {
   let unit = 0
   while (unit < SIZE_UNITS.length - 1 && bytes >= 1024 ** (unit + 1)) unit += 1
@@ -214,28 +196,21 @@ function sizeAmount(bytes: number, unit: number): string {
   return Number(value.toFixed(digits)).toLocaleString('en-US', { maximumFractionDigits: digits })
 }
 
-/** A size in binary units displayed with conventional labels: `2.1 TB`, `600 GB`, `0 B`. */
 export function formatSize(bytes: number): string {
   const unit = sizeUnit(Math.max(0, bytes))
   return `${sizeAmount(Math.max(0, bytes), unit)} ${SIZE_UNITS[unit]}`
 }
 
-/** A size in the unit another size reads in, so `0.92 TB` sits beside `1 TB`. */
 export function formatSizeLike(bytes: number, like: number): string {
   const unit = sizeUnit(Math.max(0, like))
   return `${sizeAmount(Math.max(0, bytes), unit)} ${SIZE_UNITS[unit]}`
 }
 
-/** Used of total in the total's unit: `0.92 / 1 TB`. */
 export function formatSizeOf(used: number, total: number): string {
   const unit = sizeUnit(total)
   return `${sizeAmount(Math.max(0, used), unit)} / ${sizeAmount(total, unit)} ${SIZE_UNITS[unit]}`
 }
 
-/**
- * Hosted-download traffic in binary units (`100 GiB`), the unit Keel sells and meters it in,
- * so the allowance here reads the same number as the plan bought.
- */
 export function formatTraffic(bytes: number): string {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
   let value = Math.max(0, bytes)
@@ -247,12 +222,10 @@ export function formatTraffic(bytes: number): string {
   return `${Number.isInteger(value) ? value : value.toFixed(1)} ${units[unit]}`
 }
 
-/** A transfer rate: `12.1 MB/s`. */
 export function formatSpeed(bytesPerSecond: number): string {
   return `${formatSize(bytesPerSecond)}/s`
 }
 
-/** A day as people say it: today, yesterday, or `11 月 28 日`. */
 export function spokenDay(value: string, t: Translate, language: string): string {
   const day = dayjs(value).locale(dateLocale(language))
   if (day.isSame(dayjs(), 'day')) return t('dayToday')
@@ -260,12 +233,10 @@ export function spokenDay(value: string, t: Translate, language: string): string
   return day.format(t('requestDayFormat'))
 }
 
-/** Whether `value` is today or yesterday, which read as words rather than a date. */
 export function isRecentDay(value: string): boolean {
   return dayjs(value).isAfter(dayjs().subtract(1, 'day').startOf('day'))
 }
 
-/** How long ago, in the reader's language: `5 分钟前`. */
 export function fromNow(value: string | number, language: string): string {
   return dayjs(value).locale(dateLocale(language)).fromNow()
 }

@@ -1,9 +1,5 @@
 const HEX = Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, '0'))
 
-/**
- * Generates an RFC 9562 UUIDv7 string using UTC millisecond epoch precision
- * and cryptographically random bits.
- */
 export function generateUuidV7(nowMs = Date.now()): string {
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
@@ -16,9 +12,7 @@ export function generateUuidV7(nowMs = Date.now()): string {
   bytes[4] = Number((timestamp >> 8n) & 0xffn)
   bytes[5] = Number(timestamp & 0xffn)
 
-  // Version 7 (0111xxxx)
   bytes[6] = (bytes[6] & 0x0f) | 0x70
-  // RFC 4122/9562 variant (10xxxxxx)
   bytes[8] = (bytes[8] & 0x3f) | 0x80
 
   return (

@@ -4,11 +4,6 @@ import type { MusicIdSource, MusicIdType } from '@shared/types/metadata'
 import type { MusicSourceItem } from '@shared/types/views'
 import type { Deps } from './deps'
 
-/**
- * A Deezer, Spotify or Apple Music item by its id there, with the MusicBrainz ids AirMeta matched
- * it to. Airkino matches nothing by name itself: an item AirMeta has not matched stays unmatched.
- * Throws a 404 when the service has no such item and a 502 when AirMeta cannot answer.
- */
 export async function getMusicSourceItem(
   deps: Pick<Deps, 'musicIds'>,
   source: MusicIdSource,

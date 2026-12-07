@@ -263,7 +263,6 @@ function emptyDeps(): Deps {
   return {} as never as Deps
 }
 
-/** A member's marks over a memory catalog, which knows the keys given. */
 function markDeps(known: CatalogKey[] = []) {
   const { catalog, described } = memoryCatalog(known)
   const memberState = memoryMemberState()

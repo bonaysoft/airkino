@@ -1,6 +1,5 @@
 import type { StreamBuffer } from '../ports'
 
-// R2 deletes at most 1000 keys per call and lists at most 1000 per page.
 const BATCH = 1000
 
 function downloadPrefix(downloadId: string): string {
@@ -31,8 +30,6 @@ export function createStreamBuffer(bucket: R2Bucket): StreamBuffer {
     },
 
     async deleteDownload(downloadId) {
-      // Each page is deleted before the next listing, so the listing restarts
-      // from the prefix instead of following a cursor over deleted keys.
       for (;;) {
         const page = await bucket.list({ prefix: downloadPrefix(downloadId), limit: BATCH })
         if (page.objects.length === 0) return

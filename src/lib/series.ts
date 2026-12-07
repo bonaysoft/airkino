@@ -8,12 +8,10 @@ import { canPlayInBrowser, chosenVersion } from '@/lib/title-action'
 
 const AIRING_STATUSES = new Set(AIRING_SERIES_STATUSES)
 
-/** Whether new episodes of the series are still to come, so it can be followed. */
 export function isAiring(media: Pick<MediaDetails, 'status'>): boolean {
   return media.status !== null && AIRING_STATUSES.has(media.status)
 }
 
-/** Today as YYYY-MM-DD in the reader's time zone, the form air dates take. */
 export function localToday(now = new Date()): string {
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const day = String(now.getDate()).padStart(2, '0')
@@ -24,20 +22,17 @@ export function hasAired(airDate: string | null, today: string): boolean {
   return airDate !== null && airDate !== '' && airDate <= today
 }
 
-/** The series' seasons in tab order: numbered seasons first, specials last. */
 export function orderedSeasons(seasons: readonly MediaSeasonSummary[]): MediaSeasonSummary[] {
   return [...seasons].sort(
     (a, b) => (a.seasonNumber || Number.MAX_SAFE_INTEGER) - (b.seasonNumber || Number.MAX_SAFE_INTEGER),
   )
 }
 
-/** The newest numbered season that has started airing: the one following fetches new episodes of. */
 export function latestAiredSeason(seasons: readonly MediaSeasonSummary[], today: string): number | null {
   const aired = seasons.filter((season) => season.seasonNumber > 0 && hasAired(season.airDate, today))
   return aired.length ? Math.max(...aired.map((season) => season.seasonNumber)) : null
 }
 
-/** How a season tab sums its episodes up under its name (series.html). */
 export type SeasonSummary =
   | { kind: 'notAired' }
   | { kind: 'all'; total: number }
@@ -57,7 +52,6 @@ export function seasonSummary(
   return { kind: 'count', total }
 }
 
-/** An open request counts as asked for; a rejected one does not hold the season. */
 export function openSeasonRequest(
   availability: TitleAvailability | undefined,
   seasonNumber: number,
@@ -70,28 +64,15 @@ export function openSeasonRequest(
   )
 }
 
-/**
- * What an episode row offers on its right (series.html): play it, play it while it downloads,
- * or say where it stands.
- */
 export type EpisodeStatus =
-  /** Watched to the end; the version is the one Play replays, when the library holds it. */
   | { kind: 'watched'; version: MediaVersion | null }
-  /** Stopped part way, in the library: Resume with the time left. */
   | { kind: 'resume'; version: MediaVersion; positionSeconds: number; durationSeconds: number | null }
-  /** In the library and the browser plays the chosen version: the version's quality, and Play. */
   | { kind: 'play'; version: MediaVersion; versionCount: number }
-  /** In the library, but only an external player plays it. */
   | { kind: 'playExternal'; version: MediaVersion; versionCount: number }
-  /** Downloading, and this member may watch it now. */
   | { kind: 'playNow'; stream: string; progress: number | null }
-  /** Downloading, not playable yet for this member. */
   | { kind: 'downloading'; progress: number | null }
-  /** Asked for and approved: waits for its release or its turn. */
   | { kind: 'queued' }
-  /** Asked for and waiting for an administrator. */
   | { kind: 'awaitingApproval' }
-  /** Not on air yet. */
   | { kind: 'notAired'; airDate: string | null }
   | { kind: 'none' }
 
@@ -105,7 +86,6 @@ export function episodeStatus(
   const own = season?.episodes.find((item) => item.episodeNumber === episode.episodeNumber)
   const state = own?.state ?? season?.otherEpisodes ?? 'none'
   const held = state === 'available' && own ? (chosenVersion(own.versions, null, canPlay) ?? null) : null
-  // Where the member is in it comes first (series.html): Watched, or Resume with the time left.
   if (playback?.played) return { kind: 'watched', version: held }
   if (held && playback && canResume(playback.positionSeconds, playback.durationSeconds)) {
     return {
@@ -137,7 +117,6 @@ export function episodeStatus(
   return { kind: 'none' }
 }
 
-/** The episode the series' Play starts: the first one in the library of the first season holding any. */
 export function firstPlayableEpisode(
   season: SeasonAvailability | undefined,
   canPlay: (version: MediaVersion) => boolean = canPlayInBrowser,
@@ -149,12 +128,10 @@ export function firstPlayableEpisode(
   return null
 }
 
-/** Where the series' Play starts: the episode the member goes on with, else the first in the library. */
 export interface SeriesStart {
   seasonNumber: number
   episodeNumber: number
   version: MediaVersion
-  /** The member goes on from where they were, rather than starting the series. */
   resume: boolean
 }
 
@@ -178,7 +155,6 @@ export function seriesStart(
   return first ? { seasonNumber: input.firstSeasonNumber, ...first, resume: false } : null
 }
 
-/** The member's place in one episode, from the series' play state. */
 export function episodePlayback(
   episodes: readonly EpisodePlayback[] | undefined,
   seasonNumber: number,
@@ -187,7 +163,6 @@ export function episodePlayback(
   return episodes?.find((item) => item.seasonNumber === seasonNumber && item.episodeNumber === episodeNumber)
 }
 
-/** The lowest numbered season with episodes in the library (specials only when nothing else). */
 export function firstHeldSeason(availability: TitleAvailability | undefined): number | null {
   const held = (availability?.seasons ?? []).filter((season) => season.episodeCount > 0).map((s) => s.seasonNumber)
   if (held.length === 0) return null
@@ -195,7 +170,6 @@ export function firstHeldSeason(availability: TitleAvailability | undefined): nu
   return numbered.length ? Math.min(...numbered) : 0
 }
 
-/** The web player's address for one episode, optionally for one version. */
 export function watchEpisodePath(tmdbId: number, seasonNumber: number, episodeNumber: number, versionId?: string) {
   return `${episodeWatchPath(tmdbId, seasonNumber, episodeNumber)}${versionId ? `?file=${encodeURIComponent(versionId)}` : ''}`
 }

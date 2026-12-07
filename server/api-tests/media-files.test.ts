@@ -45,7 +45,6 @@ async function signIn(label: string, role: 'admin' | 'user') {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** A multipart S3 endpoint and TMDB's details, the two upstreams filing touches. */
 function stubUpstreams() {
   const uploads = new Map<string, Map<number, string>>()
   const tmdbRequests: string[] = []
@@ -80,7 +79,6 @@ function stubUpstreams() {
       return new Response('not found', { status: 404 })
     }
     if (url.origin !== MOCK_S3_ORIGIN) return originalFetch(input, init)
-    // Every archived object is in the bucket.
     if (request.method === 'HEAD') return new Response(null, { status: 200 })
     if (request.method === 'POST' && url.searchParams.has('uploads')) {
       const uploadId = `up-${crypto.randomUUID()}`
@@ -118,7 +116,6 @@ function nextWsMessage(ws: WebSocket): Promise<string> {
   })
 }
 
-/** An administrator configures TMDB, a default S3 storage and a connected Airkino downloader. */
 async function configureInstance() {
   const admin = await signIn('index-admin', 'admin')
   const source = await apiFetch('/api/media-sources', {
@@ -166,7 +163,6 @@ async function configureInstance() {
   return { admin, storage, downloader, ws }
 }
 
-/** A user downloads a release on the Airkino downloader, which archives `files` to the storage. */
 async function archiveRelease(
   instance: Awaited<ReturnType<typeof configureInstance>>,
   release: { mediaKey: string; title: string; infoHash: string; files: string[] },
@@ -216,7 +212,6 @@ async function archiveRelease(
   })
 
   const auth = { Authorization: `Bearer ${assignment.uploadToken}` }
-  // Each file's torrent index skips one slot, as a padding file between episodes would.
   const res = await apiFetch(`/api/downloads/${download.id}/manifest`, {
     method: 'PUT',
     headers: auth,
@@ -325,7 +320,6 @@ describe('media index', () => {
       infoHash: MOVIE_HASH,
       files: ['Fight Club (1999).mkv'],
     })
-    // Simulate a download archived before the library filed what it archives.
     await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(movie.objectKeys[0]).run()
     expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([])
     tmdbRequests.length = 0
@@ -333,7 +327,6 @@ describe('media index', () => {
     expect(unfiled).toHaveLength(1)
 
     expect(await refileUnfiledUploads(createDeps(testEnv))).toEqual({ published: 1 })
-    // The library knows the film already, so filing reads nothing upstream.
     expect(tmdbRequests).toEqual([])
     expect(await queryIndex(instance.admin.cookie, 'tmdbId=550&mediaType=movie')).toEqual([
       expect.objectContaining({
@@ -342,9 +335,7 @@ describe('media index', () => {
         quality: { resolution: '1080p', source: 'bluray' },
       }),
     ])
-    // Files the library holds are not filed twice.
     expect(await refileUnfiledUploads(createDeps(testEnv))).toEqual({ published: 0 })
-    // The library's subscriber is safe to run twice: the same upload delivered again files nothing new.
     const files = async () =>
       (
         await env.DB.prepare('SELECT COUNT(*) AS n FROM jf_media_files WHERE remote_path = ?')

@@ -3,11 +3,6 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 
-/**
- * A row of items that scrolls sideways and snaps, bleeding to the page's edges. It shows no
- * scrollbar: a bar running from one edge of the window to the other reads as broken chrome.
- * Touch swipes it; with a pointer, arrows in the page gutter page it while there is more to see.
- */
 export function ScrollRow({
   as: Tag = 'div',
   label,
@@ -88,7 +83,6 @@ function RowArrow({
       tabIndex={-1}
       onClick={onClick}
       className={cn(
-        // Pointer-only: centred in the 56px gutter, over the row's media rather than its captions.
         'absolute top-[calc(50%-2rem)] z-10 hidden size-10 -translate-y-1/2 place-items-center rounded-full bg-ground-raise/95 text-ink opacity-0 shadow-[0_6px_20px_color-mix(in_srgb,var(--shadow)_45%,transparent)] ring-1 ring-line backdrop-blur-xl transition-[opacity,background-color,transform] duration-200 hover:scale-105 hover:bg-ground-raise focus-visible:opacity-100 sm:grid pointer-coarse:hidden',
         side === 'start' ? '-left-[48px]' : '-right-[48px]',
         hidden ? 'pointer-events-none' : 'group-hover/row:opacity-100',

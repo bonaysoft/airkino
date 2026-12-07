@@ -57,7 +57,6 @@ export function createMusicSourcesRepo(db: Db): MusicSourcesRepo {
         await db
           .insert(musicSources)
           .values({ id: input.id, platform: input.platform, ...account, createdAt: input.now })
-          // Another sign-in of the platform finished first: this one takes its place.
           .onConflictDoUpdate({
             target: musicSources.platform,
             targetWhere: live,

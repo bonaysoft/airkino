@@ -1,5 +1,3 @@
-// Requests with their items: each row is read with the card of the item it asks for, and the
-// works callers name by media key are looked up in the catalog.
 import type { CatalogItemView } from '@server/modules/library'
 import { bookFormatOf, releaseGrade, requestKindOf } from '../items'
 import type { RequestItems, RequestRecord, RequestRow, RequestRows, RequestsRepo } from '../ports'
@@ -56,7 +54,6 @@ export function createRequestsRepo(rows: RequestRows, items: RequestItems): Requ
 
 function toRecord(row: RequestRow, item: CatalogItemView | undefined): RequestRecord {
   const kind = item ? requestKindOf(item.type) : null
-  // A request's item is deleted only with it (requests.item_id cascades).
   if (!item || !kind || !item.mediaKey) throw new Error(`Request ${row.id} names an item that cannot be requested.`)
   const { download } = row
   return {
@@ -67,7 +64,6 @@ function toRecord(row: RequestRow, item: CatalogItemView | undefined): RequestRe
     seasonNumber: item.seasonNumber,
     bookFormat: bookFormatOf(item.type),
     display: {
-      // A song is shown with who sings it.
       title:
         item.type === 'Audio' && item.creators.length > 0 ? `${item.title} · ${item.creators.join(', ')}` : item.title,
       year: item.type === 'Audio' ? null : item.year,

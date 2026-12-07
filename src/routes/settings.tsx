@@ -44,10 +44,6 @@ const SECTIONS: Array<{ id: SettingsSectionId; labelKey: string; icon: typeof Tv
   { id: 'me', labelKey: 'accountTitle', icon: UserRound },
 ]
 
-/**
- * Settings (settings.html), the avatar at the bottom of the sidebar: players, imports,
- * notifications and the account, with a section index on the left.
- */
 export function SettingsPage() {
   const { t } = useTranslation()
   const { hash } = useLocation()
@@ -118,7 +114,6 @@ function SettingsSection({
 
 const smallButtonClassName = settingsButtonClassName
 
-/** A value to copy (settings.html `.field`): the text and a Copy button. */
 function CopyField({ label, value, onCopy }: { label: string; value: string; onCopy: () => void }) {
   const { t } = useTranslation()
   return (
@@ -143,7 +138,6 @@ async function copyText(value: string, done: string) {
   toast.success(done)
 }
 
-/** Settings › Players: Jellyfin players, app passwords, Stremio and the web's default player. */
 function PlayerSettings() {
   const { t } = useTranslation()
   const serverAddress = `${window.location.origin}/jellyfin`
@@ -188,7 +182,6 @@ const PLAYER_APPS: Array<{ name?: string; nameKey: string; stepsKey: string }> =
   { name: 'Stremio', nameKey: '', stepsKey: 'settingsAppStremio' },
 ]
 
-/** App passwords: one per player, each revoked on its own; a new one is shown once. */
 function AppPasswords() {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
@@ -314,7 +307,6 @@ function NewAppPasswordDialog({ onCreated }: { onCreated: () => Promise<unknown>
   )
 }
 
-/** The member's Stremio addon link: copy it into Stremio, or reset it so the old one stops working. */
 function StremioRow() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -356,7 +348,6 @@ function StremioRow() {
   )
 }
 
-/** What Play does on a title page; a version the browser cannot play still goes to an external player. */
 function DefaultPlayerRow() {
   const { t } = useTranslation()
   const preferences = usePlayerPreferences()

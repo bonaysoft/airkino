@@ -8,7 +8,6 @@ import { seedProLicense } from './pro-license'
 import { SESSION_COOKIE } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 
-// These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 const ORIGIN = 'https://airkino.test'
@@ -53,7 +52,6 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
 
-/** TMDB answers every film with a title; nothing else is reachable. */
 async function tmdb(input: RequestInfo | URL, init?: RequestInit) {
   const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
   if (url.hostname === 'api.themoviedb.org' && url.pathname.includes('/genre/')) return json({ genres: [] })
@@ -62,7 +60,6 @@ async function tmdb(input: RequestInfo | URL, init?: RequestInit) {
   return new Response(null, { status: 404 })
 }
 
-/** A fresh library: its administrator, and a member who chose their own password. */
 async function library() {
   const admin = cookieFrom(await post('/auth/setup', ADMIN))
   const created = await post(
@@ -102,7 +99,6 @@ describe('members API', () => {
     const { items } = (await listed.json()) as { items: MemberSummary[] }
     expect(items.map((item) => [item.name, item.role, item.autoApprove, item.monthRequests])).toEqual([
       ['Saltbo', 'admin', true, 0],
-      // A member the administrator adds starts with auto-approval on.
       ['Mama', 'user', true, 1],
     ])
 
@@ -124,7 +120,6 @@ describe('members API', () => {
   it('a member without auto-approval waits for an administrator [spec: users/auto-approve]', async () => {
     const { admin, member, memberId } = await library()
 
-    // Auto-approval is on for a new member.
     expect(await (await requestFilm(member, 9001)).json()).toMatchObject({ status: 'approved' })
 
     const off = await patchMember(memberId, { autoApprove: false }, admin)
@@ -153,13 +148,11 @@ describe('members API', () => {
     expect(Date.parse(problem.retryAt)).toBeGreaterThanOrEqual(first + 7 * DAY)
     expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan((6 * DAY) / 1000)
 
-    // The member's own policy says the quota is used up and when the next request fits, before they ask.
     const own = (await (await request('/api/request-policy', { cookie: member })).json()) as {
       weeklyQuotas: Record<string, { limit: number; remaining: number; retryAt: string | null }>
     }
     expect(own.weeklyQuotas).toEqual({ movie: { limit: 2, remaining: 0, retryAt: problem.retryAt } })
 
-    // Other kinds have their own quota, and administrators have none.
     expect((await post('/api/requests', { mediaKey: 'tmdb:movie:9004' }, admin)).status).toBe(201)
     expect(await (await patchMember(memberId, { weeklyQuotas: { movie: null } }, admin)).json()).toMatchObject({
       weeklyQuotas: { movie: null },
@@ -213,7 +206,6 @@ describe('members API', () => {
     expect(items.map((item) => item.name)).toEqual(['Saltbo'])
     expect((await request(`/api/members/${memberId}`, { cookie: admin })).status).toBe(404)
 
-    // Their data stays until the purge after 30 days.
     const kept = () =>
       env.DB.prepare('SELECT count(*) AS n FROM requests WHERE requested_by_user_id = ?').bind(memberId).first('n')
     await runSixHourly(Date.now() + 29 * DAY)
@@ -249,7 +241,6 @@ describe('members API', () => {
         `INSERT INTO jf_user_preferences (user_id, pref_key, data_json, created_at, updated_at)
          VALUES (?, 'display', '{}', ?, ?)`,
       ).bind(memberId, now, now),
-      // The administrator started a download that fetched for the member.
       env.DB.prepare(
         `INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at)
          VALUES ('downloader-1', 'airkino_agent', 'agent://one', ?, ?)`,
@@ -280,8 +271,6 @@ describe('members API', () => {
     expect((await request(`/api/members/${memberId}`, { method: 'DELETE', cookie: admin })).status).toBe(204)
     await runSixHourly(Date.now() + 31 * DAY)
 
-    // The shelf deleted the member's rows and acquisition forgot whom the download fetched for;
-    // the administrator's own mark and download stay.
     expect(await rows(memberId)).toEqual({ marks: 0, history: 0, preferences: 0, lists: 0 })
     expect(await rows(adminId)).toMatchObject({ marks: 1 })
     expect(
@@ -309,7 +298,6 @@ function stremioManifest() {
   return app.fetch(new Request(`${ORIGIN}/stremio/${STREMIO_TOKEN}/manifest.json`), env)
 }
 
-/** Runs the six-hourly scheduled work as if it were `at`. */
 async function runSixHourly(at: number) {
   vi.useFakeTimers({ now: at, toFake: ['Date'] })
   try {

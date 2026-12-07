@@ -1,16 +1,3 @@
-// Command e2eseeder seeds one file over BitTorrent on loopback, at a limited
-// upload rate, for the streaming end-to-end test (e2e/stream-while-downloading).
-// It stands in for a torrent's swarm, so that test needs no public network.
-//
-// It prints one JSON line once it seeds:
-//
-//	{"infoHash":"…","peer":"127.0.0.1:port","pieceLength":262144}
-//
-// and then one line per piece a peer asks for: {"requested":12}.
-//
-// A line "unthrottle" on its standard input lifts the rate limit, so a test
-// that has proved what it needed the limit for gets the rest of the file at
-// once.
 package main
 
 import (
@@ -133,7 +120,6 @@ func run(file string, pieceLength int64, bytesPerSecond int) error {
 	return nil
 }
 
-// lines writes one JSON value per line, from any goroutine.
 type lines struct {
 	mu sync.Mutex
 	w  io.Writer

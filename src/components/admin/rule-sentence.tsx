@@ -2,7 +2,6 @@ import { ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-/** A rule sentence: plain text with `[name]` markers replaced by tokens. */
 export function Sentence({
   text,
   tokens,
@@ -31,7 +30,6 @@ export function Sentence({
 export const tokenClass =
   'relative mx-0.5 inline-flex h-8 items-center rounded-[8px] bg-glass-hover pr-7 pl-2.5 align-middle font-semibold text-[14px] text-ink'
 
-/** A setting inside a sentence (`.tk`): a native select styled as a token. */
 export function Token({
   label,
   value,

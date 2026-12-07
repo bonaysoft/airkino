@@ -47,7 +47,6 @@ import {
 const quietButton =
   'inline-flex h-[30px] items-center gap-1.5 whitespace-nowrap rounded-[7px] bg-glass-hover px-2.5 font-semibold text-[13px] text-ink transition-colors hover:bg-ink/20 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
 
-/** Settings › Notifications (settings.html#notify): the member's own channel and what it tells them. */
 export function NotificationSettings() {
   const { t } = useTranslation()
   const kindName = useKindName()
@@ -148,7 +147,6 @@ function useSaveMine(onDone: () => void) {
   })
 }
 
-/** Binds a channel: pick a kind, then fill in where it sends. Email starts with the account's address. */
 function BindDialog({ settings, onClose }: { settings: MemberNotificationSettings; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
@@ -209,7 +207,6 @@ function BindDialog({ settings, onClose }: { settings: MemberNotificationSetting
   )
 }
 
-/** Chooses which of the member events reach the member's channel. */
 function EventsDialog({ settings, onClose }: { settings: MemberNotificationSettings; onClose: () => void }) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState<MemberNotificationEvent[]>(settings.events)

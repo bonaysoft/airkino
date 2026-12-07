@@ -20,10 +20,6 @@ const memberPatchSchema = z
   })
   .strict()
 
-/**
- * Admin › Users: the library's members, their request policy and role (G8, G13). Removing a
- * member is identity's route.
- */
 export function registerMemberRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/members', async (c) => {
     c.header('Cache-Control', 'private, no-store')

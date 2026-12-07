@@ -10,7 +10,6 @@ import { ytsIndexerGateway } from './yts'
 export const indexerGateways: Record<IndexerKind, IndexerGateway> = {
   prowlarr: prowlarrIndexerGateway,
   knaben: knabenIndexerGateway,
-  // Jackett serves its indexers over Torznab.
   jackett: torznabIndexerGateway,
   torznab: torznabIndexerGateway,
   yts: ytsIndexerGateway,

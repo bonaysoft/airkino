@@ -22,42 +22,30 @@ import (
 	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 )
 
-// Ported from zpan's streaming engine (cmd/pkg/downloaders/stream).
-
-// TorrentConfig configures the BitTorrent engine.
 type TorrentConfig struct {
-	// DownloadDir holds the client's own state; each task's files go to the
-	// task directory of its request.
-	DownloadDir string
-	// ListenPort is the peer port; 0 picks a free one.
-	ListenPort int
-	// Seed is what happens to a torrent after it was archived.
+	DownloadDir      string
+	ListenPort       int
 	Seed             SeedPolicy
 	HTTPClient       *http.Client
 	PollInterval     time.Duration
 	ProgressInterval time.Duration
 	NowFn            func() time.Time
 	Logger           *slog.Logger
-	// Configure adjusts the client before it starts; tests use it to stay
-	// off the network.
-	Configure func(*torrent.ClientConfig)
+	Configure        func(*torrent.ClientConfig)
 }
 
-// TorrentEngine downloads magnets and torrent URLs with anacrolix/torrent.
 type TorrentEngine struct {
 	cfg        TorrentConfig
 	log        *slog.Logger
 	client     *torrent.Client
 	completion storage.PieceCompletion
 
-	mu    sync.Mutex
-	tasks map[string]*torrentEntry
-	// seeding counts the seeding goroutines, so Close waits for them.
+	mu      sync.Mutex
+	tasks   map[string]*torrentEntry
 	seeding sync.WaitGroup
 	closed  chan struct{}
 }
 
-// torrentEntry is one torrent the engine holds for a task.
 type torrentEntry struct {
 	torrent *torrent.Torrent
 	storage storage.ClientImplCloser
@@ -67,7 +55,6 @@ type torrentEntry struct {
 	prioritized map[int]bool
 }
 
-// NewTorrent starts the BitTorrent client.
 func NewTorrent(cfg TorrentConfig) (*TorrentEngine, error) {
 	if strings.TrimSpace(cfg.DownloadDir) == "" {
 		return nil, errors.New("DownloadDir is required")
@@ -92,8 +79,6 @@ func NewTorrent(cfg TorrentConfig) (*TorrentEngine, error) {
 	if err := os.MkdirAll(stateDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create torrent state dir: %w", err)
 	}
-	// Task directories are removed when a task is let go, so piece completion
-	// need not outlive the process.
 	completion := storage.NewMapPieceCompletion()
 	clientCfg := torrent.NewDefaultClientConfig()
 	clientCfg.DataDir = stateDir
@@ -121,8 +106,6 @@ func NewTorrent(cfg TorrentConfig) (*TorrentEngine, error) {
 	}, nil
 }
 
-// Download adds the task's torrent, fetches every file and waits until it is
-// complete. The torrent stays held until Release.
 func (e *TorrentEngine) Download(ctx context.Context, req DownloadRequest, cb Callbacks) (*DownloadResult, error) {
 	held, err := e.add(ctx, req)
 	if err != nil {
@@ -148,8 +131,6 @@ func (e *TorrentEngine) Download(ctx context.Context, req DownloadRequest, cb Ca
 		}
 	}
 	if req.Resume {
-		// The pieces a paused task kept are hashed again and only the
-		// missing or damaged ones are fetched.
 		if err := t.VerifyDataContext(ctx); err != nil {
 			return nil, fmt.Errorf("verify kept data: %w", err)
 		}
@@ -160,9 +141,6 @@ func (e *TorrentEngine) Download(ctx context.Context, req DownloadRequest, cb Ca
 
 	t.DownloadAll()
 	progress.start(t)
-	// Complete turns on once every piece is hashed and marked complete in
-	// storage. BytesMissing would not do: it counts bytes written but not
-	// yet verified as present.
 	complete := t.Complete().On()
 	for waiting := true; waiting; {
 		select {
@@ -183,7 +161,6 @@ func (e *TorrentEngine) Download(ctx context.Context, req DownloadRequest, cb Ca
 	return &DownloadResult{InfoHash: t.InfoHash().HexString(), TotalBytes: t.Length(), Files: files}, nil
 }
 
-// add adds the task's torrent, or returns the one the engine holds already.
 func (e *TorrentEngine) add(ctx context.Context, req DownloadRequest) (*torrentEntry, error) {
 	if strings.TrimSpace(req.Dir) == "" {
 		return nil, errors.New("download Dir is required")
@@ -201,9 +178,6 @@ func (e *TorrentEngine) add(ctx context.Context, req DownloadRequest) (*torrentE
 	if err != nil {
 		return nil, err
 	}
-	// The client holds a torrent once. Another task of it, from this or
-	// another instance, would download into that task's directory and drop
-	// the torrent under it when released.
 	if _, held := e.client.Torrent(spec.InfoHash); held {
 		return nil, fmt.Errorf("torrent %s is already held by another task on this node", spec.InfoHash.HexString())
 	}
@@ -225,8 +199,6 @@ func (e *TorrentEngine) add(ctx context.Context, req DownloadRequest) (*torrentE
 	return held, nil
 }
 
-// spec is what to add for the task: the magnet link, or the .torrent its URL
-// serves (or the magnet link that URL redirects to).
 func (e *TorrentEngine) spec(ctx context.Context, req DownloadRequest) (*torrent.TorrentSpec, error) {
 	uri := strings.TrimSpace(req.URI)
 	if uri == "" {
@@ -309,7 +281,6 @@ func torrentMetadata(t *torrent.Torrent) Metadata {
 	}
 }
 
-// completedFiles lists the torrent's files on disk, padding files left out.
 func completedFiles(t *torrent.Torrent, dir string) ([]DownloadedFile, error) {
 	var out []DownloadedFile
 	for index, file := range t.Files() {
@@ -326,9 +297,6 @@ func completedFiles(t *torrent.Torrent, dir string) ([]DownloadedFile, error) {
 	return out, nil
 }
 
-// Release lets go of the task's torrent. A torrent that was archived seeds
-// first when seeding is configured; either way it is then dropped and its
-// directory removed.
 func (e *TorrentEngine) Release(downloadID, dir string, archived bool) {
 	e.mu.Lock()
 	held := e.tasks[downloadID]
@@ -350,8 +318,6 @@ func (e *TorrentEngine) Release(downloadID, dir string, archived bool) {
 	}()
 }
 
-// Pause drops the task's torrent, so it no longer talks to peers, and keeps
-// its directory.
 func (e *TorrentEngine) Pause(downloadID, _ string) {
 	e.mu.Lock()
 	held := e.tasks[downloadID]
@@ -370,8 +336,6 @@ func (e *TorrentEngine) drop(held *torrentEntry, dir string) {
 	}
 }
 
-// Close stops seeding, drops every torrent with its directory and stops the
-// client.
 func (e *TorrentEngine) Close() error {
 	e.mu.Lock()
 	select {
@@ -403,28 +367,20 @@ func (e *TorrentEngine) isClosed() bool {
 	}
 }
 
-// sharedCompletion is the engine's piece completion as one torrent's storage
-// sees it: closing that storage leaves it open for every other torrent.
 type sharedCompletion struct{ storage.PieceCompletion }
 
 func (sharedCompletion) Close() error { return nil }
 
-// torrentProgress reports a torrent's progress, throttled, with the download
-// rate since the previous report.
 type torrentProgress struct {
-	engine   *TorrentEngine
-	cb       Callbacks
-	throttle throttle
-	// total is the torrent's length, known once its info arrived.
+	engine      *TorrentEngine
+	cb          Callbacks
+	throttle    throttle
 	total       int64
 	lastAt      time.Time
 	lastBytes   int64
 	hasBaseline bool
 }
 
-// start begins measuring the rate. It is called once the info arrived, the
-// earliest Length may be read: anacrolix publishes the info before it caches
-// the length.
 func (p *torrentProgress) start(t *torrent.Torrent) {
 	p.total = t.Length()
 	p.lastAt, p.lastBytes, p.hasBaseline = p.engine.cfg.NowFn(), t.BytesCompleted(), true

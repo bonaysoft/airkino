@@ -8,7 +8,6 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
-/** Each highlight colour as the theme defines it, for the app's own menus and lists. */
 export const HIGHLIGHT_COLORS: Record<BookAnnotationColor, string> = {
   yellow: 'var(--highlight-yellow)',
   green: 'var(--highlight-green)',
@@ -17,19 +16,16 @@ export const HIGHLIGHT_COLORS: Record<BookAnnotationColor, string> = {
   purple: 'var(--highlight-purple)',
 }
 
-/** The colour itself, for the book's page, which does not see the app's theme. */
 export function highlightPaint(color: BookAnnotationColor): string {
   return getComputedStyle(document.documentElement).getPropertyValue(`--highlight-${color}`).trim() || 'currentColor'
 }
 
-/** A point on the page, in the window's coordinates, that the menu stands by. */
 export interface MenuAnchor {
   x: number
   top: number
   bottom: number
 }
 
-/** The window rectangle of a range inside the book's frame. */
 export function anchorOf(range: Range): MenuAnchor {
   const rect = range.getBoundingClientRect()
   const frame = range.startContainer.ownerDocument?.defaultView?.frameElement?.getBoundingClientRect()
@@ -43,7 +39,6 @@ const MENU_HEIGHT = 44
 
 interface HighlightMenuProps {
   at: MenuAnchor
-  /** The colour of the highlight the menu is for; none while the text is only selected. */
   color: BookAnnotationColor | null
   onColor: (color: BookAnnotationColor) => void
   onNote: () => void
@@ -52,7 +47,6 @@ interface HighlightMenuProps {
   onClose: () => void
 }
 
-/** The small bar by a selection or a highlight: a colour, a note, copy, and removal of a highlight. */
 export function HighlightMenu({ at, color, onColor, onNote, onCopy, onRemove, onClose }: HighlightMenuProps) {
   const { t } = useTranslation()
   const menu = useRef<HTMLDivElement | null>(null)
@@ -72,7 +66,6 @@ export function HighlightMenu({ at, color, onColor, onNote, onCopy, onRemove, on
     }
   }, [onClose])
 
-  // Above the passage, or below it when there is no room above; never past the window's sides.
   const above = at.top - MENU_HEIGHT - 10 > 8
   const left = Math.min(Math.max(8, at.x - MENU_WIDTH / 2), window.innerWidth - MENU_WIDTH - 8)
   const top = above ? at.top - MENU_HEIGHT - 10 : at.bottom + 10
@@ -135,14 +128,12 @@ function MenuIcon({ label, onClick, children }: { label: string; onClick: () => 
 }
 
 interface NoteDialogProps {
-  /** The passage the note is on; null while the dialog is closed. */
   quote: string | null
   note: string | null
   onSave: (note: string) => Promise<unknown>
   onClose: () => void
 }
 
-/** Writes or changes the note on a passage. */
 export function NoteDialog({ quote, note, onSave, onClose }: NoteDialogProps) {
   const { t } = useTranslation()
   const [text, setText] = useState(note ?? '')
@@ -203,14 +194,12 @@ export function NoteDialog({ quote, note, onSave, onClose }: NoteDialogProps) {
 interface ReaderHighlightsProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The member's highlights in book order. */
   annotations: BookAnnotation[]
   onPick: (annotation: BookAnnotation) => void
   onEdit: (annotation: BookAnnotation) => void
   onRemove: (annotation: BookAnnotation) => void
 }
 
-/** Every highlight and note in the book, in book order; picking one goes to it. */
 export function ReaderHighlights({ open, onOpenChange, annotations, onPick, onEdit, onRemove }: ReaderHighlightsProps) {
   const { t } = useTranslation()
   return (

@@ -4,22 +4,13 @@ import type { StorageCredentialsInput } from '@shared/types/storage'
 import type { StorageDeps } from '../ports'
 import { type StorageSession, ZpanGrantError, type ZpanOAuth, type ZpanOAuthClient } from '../ports'
 
-// ZPan is a standard OAuth 2.0 authorization server (saltbo/zpan#891). Airkino registers itself
-// with each ZPan dynamically, the user approves one workspace with the authorization code flow
-// and PKCE, and the storage keeps the refresh token. ZPan rotates the refresh token on every use,
-// so a refresh runs under a lease and saves the new one at once.
-
-/** How long the user has to approve Airkino in ZPan. */
 const AUTHORIZATION_TTL_MS = 10 * 60 * 1000
-/** How long an approved authorization waits for the storage form to be saved. */
 const GRANT_TTL_MS = 60 * 60 * 1000
-/** An access token this close to expiry is refreshed instead. */
 const EXPIRY_MARGIN_MS = 60 * 1000
 const REFRESH_LEASE_MS = 30 * 1000
 const REFRESH_WAIT_MS = 250
 const REFRESH_ATTEMPTS = 40
 
-/** The pending authorization, sealed in a cookie between the redirect to ZPan and its callback. */
 interface ZpanAuthorizationTransaction {
   purpose: 'zpan-authorization'
   endpoint: string
@@ -29,7 +20,6 @@ interface ZpanAuthorizationTransaction {
   expiresAt: number
 }
 
-/** An approved authorization, sealed for the storage form to submit as `credentials.authorization`. */
 interface ZpanGrant {
   purpose: 'zpan-grant'
   endpoint: string
@@ -45,7 +35,6 @@ export class ZpanAuthorizationError extends Error {
   }
 }
 
-/** The ZPan origin a storage endpoint names; throws when it is not an http(s) URL. */
 export function zpanOrigin(endpoint: string): string {
   let url: URL
   try {
@@ -88,7 +77,6 @@ export async function startZpanAuthorization(
   return { authorizationUrl, transaction: await encryptConnectorPayload(secret, transaction), expiresAt }
 }
 
-/** Redeems the code ZPan sent back, and seals the grant for the storage form. */
 export async function completeZpanAuthorization(
   deps: Pick<StorageDeps, 'zpanOAuth'>,
   secret: string,
@@ -136,7 +124,6 @@ export async function completeZpanAuthorization(
   return { endpoint: transaction.endpoint, authorization: await encryptConnectorPayload(secret, grant) }
 }
 
-/** The credentials a ZPan storage stores for a sealed grant, once the grant is for its endpoint. */
 export async function redeemZpanGrant(
   secret: string,
   authorization: string,
@@ -156,14 +143,12 @@ export async function redeemZpanGrant(
 const cachedAccessTokens = new Map<string, { accessToken: string; expiresAt: number }>()
 const pendingRefreshes = new Map<string, Promise<string>>()
 
-/** The session that hands the ZPan gateway an access token for a storage. */
 export function createZpanSession(
   deps: Pick<StorageDeps, 'zpanOAuth' | 'storagesRepo' | 'leases'>,
   secret: string,
   storageId: string,
   credentials: StorageCredentialsInput,
 ): StorageSession {
-  // A new authorization registers a new client, so its tokens never mix with the old one's.
   const key = `${storageId}\u0000${credentials.clientId ?? ''}`
   return {
     async accessToken() {
@@ -182,7 +167,6 @@ export function createZpanSession(
   }
 }
 
-/** Keeps every ZPan storage's refresh token from lapsing while nothing uses the storage. */
 export async function refreshZpanSessions(
   deps: Pick<StorageDeps, 'zpanOAuth' | 'storagesRepo' | 'leases'>,
   secret: string,
@@ -205,11 +189,6 @@ export async function refreshZpanSessions(
   }
 }
 
-/**
- * Redeems the stored refresh token and saves the one ZPan rotates in, under a lease so two
- * isolates never redeem the same token. Always reads the stored token inside the lease: another
- * isolate may have rotated it.
- */
 async function refreshZpanSession(
   deps: Pick<StorageDeps, 'zpanOAuth' | 'storagesRepo' | 'leases'>,
   secret: string,

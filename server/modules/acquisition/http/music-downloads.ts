@@ -35,7 +35,6 @@ export function registerPublicMusicDownloadRoutes(routes: Hono<AcquisitionEnv>) 
   )
 }
 
-/** A song that cannot be fetched; a missing music source has its own type, which the app explains to members. */
 export function musicDownloadProblem(c: Context<AcquisitionEnv>, error: MusicDownloadError): Response {
   return error.problemType === 'music-source-not-configured'
     ? problem(c, error.status, 'music-source-not-configured', 'No music source is set up', error.message)

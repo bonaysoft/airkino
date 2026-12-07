@@ -1,10 +1,3 @@
-// The acquisition module (ADR 0024): what is searched for, where it is downloaded, and the
-// downloads, their uploads and the hosted traffic they meter: indexers, music sources,
-// downloaders and their nodes, with their use cases and routes. It tells the modules it does not
-// use what became of a download by publishing `download.archived`, `download.completed` and
-// `download.failed` (ADR 0025); the requests, which use it, check a request before they start a
-// download for it and pass the member it is for.
-
 export type { DownloadStatus } from '../../../shared/downloads'
 export type { FailureStreaks } from '../../kernel/health'
 export {

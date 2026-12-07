@@ -2,7 +2,6 @@ import type { DownloadTaskGroup, DownloadTaskStatus } from './types/acquisition'
 
 export type { DownloadTaskGroup }
 
-/** The groups of Admin › Downloads › Tasks, in the order its filter lists them. */
 export const DOWNLOAD_TASK_GROUPS = [
   'active',
   'queued',
@@ -17,7 +16,6 @@ export const DOWNLOAD_TASK_GROUP_STATUSES: Record<DownloadTaskGroup, readonly Do
   failed: ['failed', 'canceled'],
 }
 
-/** The group a status belongs to. */
 export function downloadTaskGroup(status: DownloadTaskStatus): DownloadTaskGroup {
   for (const group of DOWNLOAD_TASK_GROUPS) {
     if (DOWNLOAD_TASK_GROUP_STATUSES[group].includes(status)) return group

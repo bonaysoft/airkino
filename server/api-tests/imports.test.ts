@@ -7,7 +7,6 @@ import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 import { addTmdbSource } from './tmdb-source'
 
-// These tests follow several lists, which Community allows only once, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 type Session = { userId: string; cookie: string }
@@ -44,7 +43,6 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** Runs the queued messages for jobs of one kind through the Worker's queue handler. */
 async function drain(kind: string) {
   const ofKind = async (message: (typeof sent)[number]) =>
     message.type === 'job' &&
@@ -65,10 +63,8 @@ function json(body: unknown) {
   return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
 }
 
-/** The TMDB films read, by id, once per read. */
 const filmReads: string[] = []
 
-/** Trakt, MDBList and TMDB as the sync reads them. */
 function upstream() {
   return async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
@@ -109,7 +105,6 @@ function upstream() {
       const movie = url.pathname.match(/^\/3\/movie\/(\d+)$/)
       if (movie) {
         filmReads.push(movie[1] as string)
-        // TMDB answers the release dates the read appends, an empty list included.
         return json({
           id: Number(movie[1]),
           title: `Film ${movie[1]}`,
@@ -150,7 +145,6 @@ describe('imports', () => {
     await addTmdbSource()
     admin = await signIn('Admin', 'admin')
     member = await signIn('Member', 'user')
-    // The Trakt app as an administrator saves it in Admin › Instance, for the queue's requests.
     const saved = await api('/api/instance-settings', admin, {
       method: 'PATCH',
       headers: { 'content-type': 'application/merge-patch+json' },
@@ -169,7 +163,6 @@ describe('imports', () => {
       ['Second Film', 9302],
       ['Third Film', 9303],
     ])
-    // Each batch AirMeta is asked, as the Douban subjects it maps to TMDB.
     const matches: string[][] = []
     let busy = true
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -201,7 +194,6 @@ describe('imports', () => {
             })),
           })
         }
-        // Saving a title names its item: the film as TMDB has it.
         const film = /^\/v1\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
         const title = film && [...films].find(([, id]) => id === Number(film[1]))?.[0]
         if (title) return json({ id: Number(film[1]), title, release_date: '2020-01-01' })
@@ -230,7 +222,6 @@ describe('imports', () => {
     expect(await readJob()).toMatchObject({ status: 'queued', error: null })
     expect((await libraryStates(member)).size).toBe(0)
 
-    // While AirMeta's Retry-After holds, the job waits without asking it again.
     expect(await drain('subscription_check')).toBe(1)
     expect(matches).toEqual([subjects])
     expect(await readJob()).toMatchObject({ status: 'queued' })
@@ -250,7 +241,6 @@ describe('imports', () => {
       'tmdb:movie:9303',
     ])
 
-    // Synced again with nothing new on Douban, no film is looked up again: each carries its id.
     const again = await api('/api/connector-sync-jobs', member, {
       method: 'POST',
       headers: { 'Idempotency-Key': 'douban-sync-again' },
@@ -302,10 +292,8 @@ describe('imports', () => {
       status: 'connected',
       connector: { kind: 'trakt', displayName: 'Saltbo', requestPolicy: 'save' },
     })
-    // Another member cannot read the sign-in.
     expect((await api(`/api/trakt-logins/${login.id}`, admin)).status).toBe(404)
 
-    // Secrets never leave the server and are encrypted at rest.
     const listed = await (await api('/api/connectors', member)).text()
     expect(listed).not.toContain('trakt-access-token')
     expect(JSON.stringify(connected)).not.toContain('device-code-secret')
@@ -319,7 +307,6 @@ describe('imports', () => {
       .first<{ state_encrypted: string | null }>()
     expect(attempt?.state_encrypted ?? '').not.toContain('device-code-secret')
 
-    // Auto-request, then the first sync runs from the queue.
     const patched = await api(`/api/connectors/${connected.connector.id}`, member, {
       method: 'PATCH',
       headers: { 'content-type': 'application/merge-patch+json' },
@@ -332,7 +319,6 @@ describe('imports', () => {
     expect(states.get('tmdb:movie:9101')).toMatchObject({ savedAt: '2026-11-01T00:00:00.000Z', watchedAt: null })
     expect(states.get('tmdb:tv:9102')?.savedAt).toBeTruthy()
     expect(states.get('tmdb:movie:9103')?.watchedAt).toBe('2026-10-01T00:00:00.000Z')
-    // The watchlist titles are requested; the watched film is not.
     expect(await requestedKeys(member)).toEqual(['tmdb:movie:9101', 'tmdb:tv:9102'])
 
     const after = (await (await api('/api/connectors', member)).json()) as {
@@ -369,7 +355,6 @@ describe('imports', () => {
           return json({
             responses: requests.map(({ path }) => {
               const id = films[/^\/v1\/ids\/letterboxd\/film\/(.+)$/.exec(path)?.[1] ?? '']
-              // AirMeta is still matching the third film: a 503 for its id.
               return id ? { status: 200, body: { tmdb: { kind: 'movie', id } } } : { status: 503, body: null }
             }),
           })
@@ -395,7 +380,6 @@ describe('imports', () => {
     const synced = await readList()
     expect(synced).toMatchObject({ itemCount: 2, lastError: null, lastResult: { pending: 1 } })
 
-    // AirMeta out of reach: the sync fails with the reason, and the list keeps what it had.
     reachable = false
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     expect((await api(`/api/import-lists/${id}/syncs`, member, { method: 'POST' })).status).toBe(202)
@@ -418,7 +402,6 @@ describe('imports', () => {
       body: JSON.stringify({ url: 'https://example.com/list/1' }),
     })
     expect(refused.status).toBe(422)
-    // IMDb is not read; the answer points to MDBList.
     const imdb = await api('/api/import-lists', member, {
       method: 'POST',
       body: JSON.stringify({ url: 'https://www.imdb.com/list/ls055592025/' }),
@@ -464,9 +447,7 @@ describe('imports', () => {
       }),
     ])
     expect(await requestedKeys(member)).toEqual(['tmdb:movie:9201', 'tmdb:movie:9202'])
-    // Each film is made from one TMDB read, its card and its releases together.
     expect(filmReads.sort()).toEqual(['9201', '9202'])
-    // Other members do not see it.
     expect(((await (await api('/api/import-lists', admin)).json()) as { items: unknown[] }).items).toEqual([])
 
     const patched = await api(`/api/import-lists/${list.id}`, member, {

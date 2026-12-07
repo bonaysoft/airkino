@@ -60,7 +60,6 @@ interface AddStorageWizardProps {
   onCreated: (storage: StorageSummary, health?: StorageHealth) => void
   onScanCreated: (storage: StorageSummary) => void
   onEditCreated: (storage: StorageSummary) => void
-  /** Handles a failed create itself (such as a `pro-required` answer); true when it did. */
   onCreateError?: (error: unknown) => boolean
 }
 
@@ -101,8 +100,6 @@ export function AddStorageWizard({
   const [createdHealth, setCreatedHealth] = useState<StorageHealth | null>(null)
   const [checkingCreated, setCheckingCreated] = useState(false)
 
-  // Reset only as the drawer opens. Saving a storage changes `existingCount`, and that
-  // must not send the drawer back to its first step past the completion step.
   const wasOpen = useRef(false)
   useEffect(() => {
     const opening = open && !wasOpen.current
@@ -228,7 +225,6 @@ export function AddStorageWizard({
   function handleContinueToLocation() {
     const errors = validateConnectStep()
     setFieldErrors(errors)
-    // The ZPan address sits under the advanced options; open them when it is the problem.
     if (errors.endpoint && preset.kind === 'zpan') setAdvancedOpen(true)
     if (Object.keys(errors).length > 0) return
     setSubmitError(null)
@@ -299,7 +295,6 @@ export function AddStorageWizard({
           health,
         )
       } catch {
-        // Keep the created storage; health remains unchecked.
       } finally {
         setCheckingCreated(false)
       }
@@ -761,7 +756,6 @@ export function AddStorageWizard({
                 </div>
               ) : null}
 
-              {/* Collapsible advanced options */}
               {preset.kind !== 'google_drive' ? (
                 <div className="rounded-xl border border-line bg-glass px-3.5 py-2.5">
                   <button
@@ -788,7 +782,6 @@ export function AddStorageWizard({
                             value={form.endpoint}
                             onChange={(event) => {
                               clearFieldError('endpoint')
-                              // An authorization is for one ZPan; another address needs its own.
                               updateForm({
                                 endpoint: event.target.value,
                                 endpointOverridden: true,
@@ -850,7 +843,6 @@ export function AddStorageWizard({
                 </div>
               ) : null}
 
-              {/* Inline test connection status */}
               {testStatus.state !== 'idle' ? (
                 <div
                   className={cn(
@@ -982,7 +974,6 @@ export function AddStorageWizard({
                 </div>
               )}
 
-              {/* Optional capacity limit for S3 */}
               {preset.kind === 's3' ? (
                 <WizardField
                   label={t('storageCapacityLimit')}
@@ -1026,7 +1017,6 @@ export function AddStorageWizard({
                 </WizardField>
               ) : null}
 
-              {/* Storage role */}
               {isFirstStorage ? (
                 <div className="flex items-center gap-2.5 rounded-xl border border-line bg-glass px-3.5 py-3 text-[13px] text-ink-2">
                   <Sparkles className="size-4 shrink-0 text-ready" aria-hidden="true" />
@@ -1117,7 +1107,6 @@ export function AddStorageWizard({
           ) : null}
         </div>
 
-        {/* Footer */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-line border-t bg-glass px-6 py-3.5">
           {step === 'choose' ? (
             <>
@@ -1438,7 +1427,6 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-/** Extracts the folder ID if the user pastes a full Google Drive folder URL. */
 function extractGoogleDriveFolderId(raw: string): string {
   const match = /\/folders\/([a-zA-Z0-9_-]+)/u.exec(raw)
   return match ? match[1]! : raw.trim()

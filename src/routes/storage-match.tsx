@@ -36,11 +36,6 @@ interface Choice {
   reason: string | null
 }
 
-/**
- * The match workspace (admin-storages.html?match=1, G19): the files scans could not identify on
- * the left, the selected file's guesses on the right with poster and reason. Matching moves the
- * file into the library; skipping keeps later scans from offering it again.
- */
 export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[] }) {
   const { t, i18n } = useTranslation()
   const [searchParams] = useSearchParams()
@@ -52,7 +47,6 @@ export function StorageMatchWorkspace({ storages }: { storages: StorageSummary[]
   const storageName = storageId ? (storages.find((storage) => storage.id === storageId)?.name ?? null) : null
   const latest = items.reduce((value, file) => (file.scannedAt > value ? file.scannedAt : value), '')
 
-  /** After a file leaves the list, the one below it is selected (or the one above, at the end). */
   function selectAfter(file: StorageScanFile) {
     const index = items.findIndex((item) => item.id === file.id)
     const next = items[index + 1] ?? items[index - 1] ?? null
@@ -143,7 +137,6 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
   const match = useMatchScanFile()
   const skip = useSkipScanFile()
 
-  // The system's best guess starts chosen, with its kind, and its title fills the search box.
   useEffect(() => {
     if (!best) return
     setChosen((current) => current ?? best.media)
@@ -177,7 +170,6 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
       : null
   const busy = match.isPending || skip.isPending
 
-  /** Enter searches TMDB for what the box holds; an empty box goes back to the system's guesses. */
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const value = searchValue.trim()
@@ -321,7 +313,6 @@ function MatchPanel({ file, onResolved }: { file: StorageScanFile; onResolved: (
   )
 }
 
-/** Why the system offers a candidate, as the prototype words it. */
 function candidateReason(candidate: StorageScanFileCandidate, file: StorageScanFile, t: Translate): string {
   const kind = candidate.media.kind === 'tv' ? 'tv' : 'movie'
   const folder = parentFolder(file.path)
@@ -337,7 +328,6 @@ function candidateReason(candidate: StorageScanFileCandidate, file: StorageScanF
   return t(`matchReason_${candidate.reason}`)
 }
 
-/** What the storage reports about the video, in the order the prototype lists it; nothing is guessed. */
 export function mediaFacts(media: StorageScanFileMedia | null, t: Translate): string[] {
   if (!media) return []
   const facts: string[] = []

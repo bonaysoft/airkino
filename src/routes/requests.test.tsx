@@ -18,7 +18,6 @@ function stageOf(item: RequestSummary): RequestSummary['stage'] {
   return item.fulfilmentMessage ? 'waiting' : 'searching'
 }
 
-/** An in-memory requests API with the server's visibility, grouping and state rules. */
 function serveRequests(initial: RequestSummary[]) {
   const store = initial.map((item) => structuredClone(item))
   const writes: Array<{ method: string; path: string; body: unknown }> = []
@@ -200,7 +199,6 @@ describe('requests', () => {
     )
     const { router } = renderApp('/movies/693134', { role: 'user' })
 
-    // A film that is not in the library offers Get it, which is a request.
     fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     expect(await screen.findByText('Requested Dune: Part Two')).toBeInTheDocument()
     expect(api.writes).toEqual([{ method: 'POST', path: '/api/requests', body: { mediaKey: 'tmdb:movie:693134' } }])
@@ -210,7 +208,6 @@ describe('requests', () => {
     const row = within(list).getByRole('listitem', { name: 'Dune: Part Two' })
     expect(within(row).getByText('Waiting for approval')).toBeInTheDocument()
 
-    // New request opens the search palette; picking the same film again is refused with a message.
     fireEvent.click(screen.getByRole('button', { name: 'New request' }))
     const dialog = await screen.findByRole('dialog', { name: 'Search' })
     fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'dune' } })
@@ -280,7 +277,6 @@ describe('requests', () => {
     ])
     view.unmount()
 
-    // The requester sees the rejection and its reason under Not approved.
     api.as('user')
     renderApp('/requests?tab=rejected&view=list', { role: 'user' })
     const requesterList = await screen.findByRole('list', { name: 'Not approved' })
@@ -288,7 +284,6 @@ describe('requests', () => {
     expect(within(rejected).getByText('Administrator: No good release yet')).toBeInTheDocument()
     expect(within(rejected).getByRole('button', { name: 'Request again' })).toBeInTheDocument()
 
-    // Asking again beyond the weekly quota says why beside the button.
     server.use(
       http.post('/api/requests', () =>
         HttpResponse.json(
@@ -332,7 +327,6 @@ describe('requests', () => {
     api.as('user')
     const { router } = renderApp('/requests', { role: 'user' })
 
-    // Poster view: one status line per request, and a progress bar only while downloading.
     const grid = await screen.findByRole('list', { name: 'On the way' })
     const downloading = within(grid).getByRole('link', { name: 'Avengers' })
     expect(downloading).toHaveTextContent('Arriving · 64%')
@@ -345,7 +339,6 @@ describe('requests', () => {
     expect(header).not.toContainElement(tabs)
     await waitFor(() => expect(within(tabs).getByRole('button', { name: /On the way/ })).toHaveTextContent('2'))
 
-    // List view: Play now opens the player on the download; Cancel asks first, then stops it.
     fireEvent.click(screen.getByRole('button', { name: 'List' }))
     await waitFor(() => expect(router.state.location.search).toBe('?view=list'))
     const list = await screen.findByRole('list', { name: 'On the way' })
@@ -366,7 +359,6 @@ describe('requests', () => {
       within(within(list).getByRole('listitem', { name: 'Iron Man' })).getByRole('button', { name: 'Retry now' }),
     ).toBeInTheDocument()
 
-    // The other tabs.
     fireEvent.click(within(tabs).getByRole('button', { name: /Recently added/ }))
     const added = await screen.findByRole('list', { name: 'Recently added' })
     expect(within(added).getByRole('listitem', { name: 'Arrival' })).toHaveTextContent('Added today')
@@ -399,7 +391,6 @@ describe('requests', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Pick a release for The Zone of Interest' })
     expect(await within(dialog).findByText('2 results · by seeders')).toBeInTheDocument()
     const rows = within(dialog).getAllByRole('row').slice(1)
-    // Sorted by seeders; the release the rules accept is marked.
     expect(rows[0]).toHaveTextContent('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264')
     expect(rows[0]).toHaveTextContent('Passes rules')
     expect(rows[1]).not.toHaveTextContent('Passes rules')
@@ -419,7 +410,6 @@ describe('requests', () => {
         },
       }),
     )
-    // Started, the request leaves Could not fetch.
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Pick a release/ })).toBeNull())
     await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
   })

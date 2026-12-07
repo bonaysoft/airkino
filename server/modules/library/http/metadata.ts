@@ -25,7 +25,6 @@ const preferencesPatch = z
 
 const memberPreferences = z.object({ language: z.enum(METADATA_LANGUAGES).nullable() }).strict()
 
-/** A member's own display language for titles, over the instance's default. */
 export function registerMemberMetadataRoutes(routes: Hono<LibraryEnv>) {
   routes.get('/me/metadata-preferences', async (c) => {
     c.header('Cache-Control', 'private, no-store')
@@ -36,7 +35,6 @@ export function registerMemberMetadataRoutes(routes: Hono<LibraryEnv>) {
   )
 }
 
-/** Admin › Metadata: the live samples and the preferences. The sources themselves are the metadata module's. */
 export function registerMetadataRoutes(routes: Hono<LibraryEnv>) {
   routes.get(
     '/metadata/samples/:provider',

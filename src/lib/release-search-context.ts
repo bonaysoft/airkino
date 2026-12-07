@@ -35,7 +35,6 @@ export interface ResourceReleaseSearchInput extends ResourceDownloadSearchInput 
   narrator: string | null
 }
 
-/** `seasonNumber` narrows a series search to one season, e.g. when fulfilling a season request. */
 export function getMediaReleaseSearchInput(media: MediaDetails, seasonNumber?: number): MediaReleaseSearchInput {
   const title = media.originalTitle || media.title
   const aliases = uniqueStrings(media.aliases)

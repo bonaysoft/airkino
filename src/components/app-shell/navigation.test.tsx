@@ -44,7 +44,6 @@ describe('app navigation', () => {
       view.unmount()
     }
 
-    // An administrator's own requests and the approvals queue are two pages.
     const { router } = renderApp('/requests', { role: 'admin' })
     const menu = await screen.findByRole('list', { name: 'Main navigation' })
     await waitFor(() => expect(activeItems(menu)).toEqual(['Requests']))
@@ -102,7 +101,6 @@ describe('app navigation', () => {
     await waitFor(() => expect(reads).toEqual(['m3']))
     expect(await screen.findByRole('button', { name: 'Inbox: 1 unread' })).toBeInTheDocument()
 
-    // A message that arrives while the page is open raises the count without a reload.
     messages.unshift(inboxMessage({ id: 'm4', title: 'New request', text: 'Someone asked for Alien.' }))
     await waitFor(() => expect(live.length).toBeGreaterThan(0))
     for (const send of live) send(JSON.stringify({ type: 'inbox.changed' }))

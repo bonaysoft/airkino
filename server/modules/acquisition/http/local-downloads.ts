@@ -20,7 +20,6 @@ export function registerPublicLocalDownloadRoutes(routes: Hono<AcquisitionEnv>) 
         const filename = source.filename
         const delivered = await deliverMusicResource('GET', resource, filename, tags, c.env.settings.musicAutoTagging)
         if (delivered.status === 200) return delivered
-        // The browser must receive the attachment itself, including when no tag rewrite was needed.
         const upstream = await fetch(resource.url, { headers: resource.headers, redirect: 'follow' })
         if (!upstream.ok || !upstream.body) {
           await upstream.body?.cancel()

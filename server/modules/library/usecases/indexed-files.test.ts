@@ -92,7 +92,6 @@ describe('playing a file of the media index', () => {
     expect(createDownloadLink).toHaveBeenCalledTimes(1)
     expect(ttls).toEqual([600])
 
-    // A file the storage no longer has is asked about every time, so it plays once it is back.
     for (let attempt = 0; attempt < 2; attempt++) {
       await expect(openIndexedFile(deps, secret, { fileId: 'file-2', method: 'GET' })).rejects.toMatchObject({
         reason: 'file-not-found',

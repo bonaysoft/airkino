@@ -28,7 +28,6 @@ describe('music connector contract', () => {
     const subscriptions = createMemorySubscriptionsRepo()
     const songs = memorySongs()
     const lists = memorySongLists(songs)
-    // The member chose the playlist before: it syncs into a list of theirs.
     const list = await lists.repo.create('user-1', 'Playlist')
     const chosen = await subscriptions.subscribe(
       subscriptionRecord({
@@ -45,7 +44,6 @@ describe('music connector contract', () => {
       capabilities: ['profiles', 'download'],
       accountAuth: { modes: ['qr'] },
       open: (credentials: unknown) => {
-        // A linked profile is read anonymously when the service has no music source.
         expect(credentials).toBeNull()
         return {
           findProfile: async (input: string) => [{ externalAccountId: input, displayName: 'Fake', avatarUrl: null }],
@@ -91,7 +89,6 @@ describe('music connector contract', () => {
       songsRepo: songs.repo,
       songListsRepo: lists.repo,
       songAvailabilityRepo: memorySongAvailability().repo,
-      // No music source is set up: the sync checks no availability.
       musicSourcesRepo: { findByPlatform: async () => null },
     } as never as Deps
 
@@ -101,7 +98,6 @@ describe('music connector contract', () => {
     expect((await lists.repo.entries(list.id)).map((entry) => [entry.song.provider, entry.song.externalId])).toEqual([
       ['fake-music', 'track-1'],
     ])
-    // The service's playlists are offered on the connector, and the chosen one is checked once its songs are in.
     expect((await connectors.get('user-1', connector.id))?.playlists.map((playlist) => playlist.trackCount)).toEqual([
       1,
     ])

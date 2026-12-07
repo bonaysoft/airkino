@@ -476,7 +476,6 @@ describe('download node joins', () => {
       joinedAt: '2026-12-01T00:00:00.000Z',
       lastSeenAt: null,
     })
-    // The proof is remembered until it is too old to be accepted.
     expect([...fake.leases.rows]).toEqual([
       [
         'dpop-proof:airkino-node:thumb-a:jti-key-a',
@@ -485,7 +484,6 @@ describe('download node joins', () => {
     ])
     expect(fake.closeSessions).not.toHaveBeenCalled()
 
-    // The same code again is used up.
     fake.setProof(proofFor('key-a', 'thumb-a', 'jti-again'))
     await expect(joinDownloader(fake.deps, input(first.joinCode), request, NOW)).rejects.toBeInstanceOf(
       InvalidJoinCodeError,
@@ -567,7 +565,6 @@ describe('download node joins', () => {
       nodeName: 'nas',
     })
 
-    // An unknown downloader, the wrong token, and a disabled downloader are refused.
     await expect(joinDownloader(fake.deps, exchange(token, 'missing'), request, NOW)).rejects.toBeInstanceOf(
       InvalidAgentTokenError,
     )
@@ -582,7 +579,6 @@ describe('download node joins', () => {
     )
     fake.setRecord({ enabled: true })
 
-    // The valid token binds the key and drops the token's credentials.
     fake.setProof(proofFor('key-a', 'thumb-a', 'jti-exchange'))
     await expect(joinDownloader(fake.deps, exchange(token), request, NOW)).resolves.toEqual({
       downloaderId: 'dl-1',
@@ -593,7 +589,6 @@ describe('download node joins', () => {
     expect(fake.record().config.credentials).toEqual({ keep: 'v' })
     expect(fake.closeSessions).not.toHaveBeenCalled()
 
-    // The token is spent: exchanging it again is refused, even with the old hash still stored.
     fake.setRecord({ config: { ...fake.record().config, credentials: { tokenHash } } })
     fake.setProof(proofFor('key-b', 'thumb-b'))
     await expect(joinDownloader(fake.deps, exchange(token, 'dl-1', 'key-b'), request, NOW)).rejects.toBeInstanceOf(

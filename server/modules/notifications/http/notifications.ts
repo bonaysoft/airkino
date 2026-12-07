@@ -90,13 +90,8 @@ function invalidConfig(c: Context<NotificationsEnv>, error: unknown) {
   throw error
 }
 
-/**
- * Admin › Notifications (the channels, sending a test, and the event × channel matrix) and
- * Settings › Notifications (the member's own channel and the events they want on it).
- */
 export const notificationRoutes = new Hono<NotificationsEnv>()
 
-// Community counts notification channels (ADR 0010): adding one past the limit needs Pro.
 notificationRoutes.post('/notifications/channels', async (c, next) => {
   const deps = c.get('deps')
   await assertWithinLimit(deps, 'notificationChannels', async () => (await countedNotificationChannels(deps)).length)
@@ -193,8 +188,6 @@ notificationRoutes.get('/me/notification-channel/webhook-secret', async (c) => {
   return c.json(await revealMemberWebhookSecret(c.get('deps'), c.get('principal').userId))
 })
 
-// ─── The member's inbox ────────────────────────────────────────────────────
-
 notificationRoutes.get('/me/inbox/messages', zValidator('query', inboxQuery), async (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json(await listInbox(c.get('deps'), c.get('principal').userId, c.req.valid('query')))
@@ -212,7 +205,6 @@ notificationRoutes.patch(
   },
 )
 
-// Marks every message read: a "read all" receipt, not a resource kept.
 notificationRoutes.post('/me/inbox/reads', async (c) => {
   await markInboxRead(c.get('deps'), c.get('principal').userId)
   return c.body(null, 204)

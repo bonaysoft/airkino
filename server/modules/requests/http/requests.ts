@@ -76,7 +76,6 @@ const rejectionSchema = z.object({ reason: z.string().trim().max(500).optional()
 const includeSchema = z.object({ include: z.literal('download').optional() }).strict()
 
 export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
-  // The caller's own policy, so Get it can say whether a request starts at once or what quota is left.
   routes.get('/request-policy', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json(await getOwnRequestPolicy(c.get('deps'), actor(c), Date.now()))
@@ -159,7 +158,6 @@ export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
     },
   )
 
-  // G5: a downloading request is cancelled, which stops its download and withdraws it.
   routes.put('/requests/:requestId/cancellation', zValidator('param', requestParamsSchema), async (c) => {
     try {
       const deps = c.get('deps')
@@ -172,7 +170,6 @@ export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
     }
   })
 
-  // Search again now, instead of waiting for the next scheduled search.
   routes.post('/requests/:requestId/searches', zValidator('param', requestParamsSchema), async (c) => {
     try {
       const item = await retryFulfilment(c.get('deps'), c.env, actor(c), c.req.valid('param').requestId)
@@ -182,7 +179,6 @@ export function registerRequestRoutes(routes: Hono<RequestsEnv>) {
     }
   })
 
-  // The releases an administrator can pick from, judged by the fulfilment rules.
   routes.get('/requests/:requestId/releases', zValidator('param', requestParamsSchema), async (c) => {
     try {
       const deps = c.get('deps')
@@ -284,7 +280,6 @@ function requestError(c: Context<RequestsEnv>, error: unknown): Response {
     return problem(c, 422, 'request-item-invalid', 'The item cannot be requested', error.message)
   }
   if (error instanceof RequestAlreadyOpenError) {
-    // The open request is named, so the client can show where it stands instead.
     const extensions: RequestAlreadyOpenProblem = { openRequestId: error.openRequestId }
     return problem(c, 409, 'request-already-open', 'The item already has an open request', error.message, extensions)
   }

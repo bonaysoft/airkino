@@ -2,7 +2,6 @@ import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { DownloadRecord } from '@server/modules/acquisition'
 import { createMemorySiteSettings } from '@server/modules/platform'
-// A member's place in a held book is the shelf's, which lists the library's books with it.
 import { type ShelfDeps as Deps, getLibraryBook, listLibraryBooks } from '@server/modules/shelf'
 import { saveBookProgress } from '@server/modules/shelf/usecases/book-places'
 import { testMediaKinds } from '@server/test-support/media-kinds'
@@ -71,14 +70,9 @@ function archived(overrides: Partial<ArchivedFile> = {}): ArchivedFile {
   }
 }
 
-/**
- * The book library, filled the way the library files a download's file: the book kind places it,
- * and the catalog keeps it under its Book or AudioBook item.
- */
 function fakeDeps() {
   const rows: BookLibraryFileRow[] = []
   const cards = new Map<string, CatalogCard>()
-  // Each member's place in a book's ebook item and its audiobook item.
   const memberState = memoryMemberState()
   const bookLibraryRepo: BookLibraryRepo = {
     async listFiles(bookKey) {
@@ -93,14 +87,12 @@ function fakeDeps() {
     memberStateRepo: memberState.repo,
     libraryCatalog: {
       knows: async (key: CatalogKey) => cards.has(JSON.stringify(key)),
-      // A download's book is recorded as its folder is named.
       async describe({ items: [node] }: { items: Array<{ key: CatalogKey; card?: CatalogCard }> }) {
         if (node.card) cards.set(JSON.stringify(node.key), node.card)
       },
     },
     siteSettings: createMemorySiteSettings(),
   } as unknown as Deps
-  /** Files a download's file as the library does; false when the book kind places it nowhere. */
   async function file(input: ArchivedFile, on: Deps = deps): Promise<boolean> {
     const placement = await book.library.locate(on, { from: 'download', file: input })
     if (!placement) return false
@@ -222,12 +214,10 @@ describe('book index', () => {
         await file(archived({ category: 'airkino:audiobook', objectKey: `Audiobooks/x/${name}`, fileName: name })),
       ).toBe(true)
     }
-    // Filing a file again changes nothing; a file of the other kind is left out.
     await file(archived())
     expect(await file(archived({ objectKey: 'x/cover.jpg', fileName: 'cover.jpg' }))).toBe(false)
     expect(await file(archived({ mediaKey: 'tmdb:movie:1' }))).toBe(false)
     expect(rows).toHaveLength(4)
-    // The ebook and the audiobook are two items of the work, each read once.
     expect(getBook).toHaveBeenCalledTimes(2)
     expect(new Set(rows.map((row) => row.itemId)).size).toBe(2)
 
@@ -273,8 +263,6 @@ describe('book index', () => {
       ['ebook', null],
       ['audiobook', 'Three Body'],
     ])
-    // Each format keeps its place on its own item, so one never overwrites the other; the
-    // audiobook heard to the end counts as read.
     const ebookItem = rows.find((row) => row.id === epub.id)?.itemId as string
     const audiobookItem = rows.find((row) => row.id === part2.id)?.itemId as string
     expect(ebookItem).not.toBe(audiobookItem)
@@ -320,7 +308,6 @@ describe('book index', () => {
     await file(archived(), withProxy)
     const [ebook] = (await getLibraryBook(withProxy, 'reader', BOOK_KEY, links))?.files ?? []
 
-    // The reader reads the file with fetch, which the storage's link on another origin refuses.
     const read = await openLibraryBookFile(withProxy, 'secret', { fileId: ebook.id, method: 'GET', range: 'bytes=0-9' })
     expect(read.stream).toEqual({ kind: 'proxied', response: proxied })
     expect(proxy).toHaveBeenCalledWith({ url: 'https://s3/file', headers: {} }, { method: 'GET', range: 'bytes=0-9' })

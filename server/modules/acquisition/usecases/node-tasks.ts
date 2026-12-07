@@ -26,7 +26,6 @@ import type {
 import type { Deps } from './deps'
 import { pausable } from './downloads'
 
-/** Statuses during which a node holds the torrent and reports its layout. */
 const LAYOUT_STATUSES: readonly DownloadStatus[] = DOWNLOAD_TASK_GROUP_STATUSES.active
 
 export interface NodeTaskQuery extends AdminDownloadFilter {
@@ -35,11 +34,6 @@ export interface NodeTaskQuery extends AdminDownloadFilter {
   pageSize: number
 }
 
-/**
- * Every user's downloads for Admin › Downloads › Tasks, newest first, with who asked for each
- * and the request it fulfils, which `requests` tells, and how many each group holds under the
- * same filters.
- */
 export async function listNodeTasks(
   deps: Deps,
   requests: TaskRequests,
@@ -69,7 +63,6 @@ export async function listNodeTasks(
   }
 }
 
-/** One download with its torrent's pieces and files and where it is stored, or null when there is none. */
 export async function getNodeTask(
   deps: Deps,
   requests: TaskRequests,
@@ -116,11 +109,6 @@ async function torrentContents(
   }
 }
 
-/**
- * Where the web player plays a download while it runs: its film, or the first episode its
- * torrent holds of the requested season (or the season its release names). Null when it cannot
- * stream now or matches no title.
- */
 function watchTarget(
   record: DownloadRecord,
   request: DownloadRequestView | null,
@@ -143,10 +131,6 @@ function watchTarget(
 
 type TitleSummary = Pick<MediaSearchItem, 'title' | 'releaseYear' | 'posterUrl'>
 
-/**
- * The titles downloads with no request were started for (from Stremio, say), by media key, from
- * their items' cards. A title the catalog does not know is left out; the task shows its release name.
- */
 async function startedTitles(deps: Deps, records: DownloadRecord[]): Promise<Map<string, TitleSummary>> {
   const refs = records.flatMap((record) => {
     const title = record.resourceKind === 'release' && parseTmdbMediaKey(record.resourceKey)

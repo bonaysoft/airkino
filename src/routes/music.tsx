@@ -35,7 +35,6 @@ const LIBRARY_VIEWS = ['albums', 'artists', 'songs'] as const
 const LIBRARY_SORTS = ['added', 'title', 'artist'] as const
 type LibrarySort = (typeof LIBRARY_SORTS)[number]
 
-/** Plays an album the drive holds from its first track. */
 export function usePlayAlbum() {
   const queryClient = useQueryClient()
   const player = useMusicPlayer()
@@ -48,10 +47,6 @@ export function usePlayAlbum() {
   }
 }
 
-/**
- * Music → Library (music.html): what the drive holds, as albums, artists or songs. Albums carry
- * the like mark; the view, genre and order live in the address.
- */
 export function MusicLibraryPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -184,7 +179,6 @@ export function MusicLibraryPage() {
   )
 }
 
-/** Songs of the drive as a track table: a row plays the list from that song. */
 export function SongList({ tracks, label }: { tracks: LibraryTrack[]; label: string }) {
   const { t } = useTranslation()
   const player = useMusicPlayer()
@@ -229,14 +223,8 @@ export function TrackListSkeleton({ rows = 8 }: { rows?: number }) {
   )
 }
 
-// ─── Saved ──────────────────────────────────────────────────────────────────
-
 const SAVED_VIEWS = ['albums', 'songs', 'playlists', 'artists'] as const
 
-/**
- * Music → Saved: the member's liked albums and songs, the playlists synced from their music
- * connectors (Netease), and the artists they follow.
- */
 export function MusicSavedPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -251,7 +239,6 @@ export function MusicSavedPage() {
   const albums = saved.albums.data ?? []
   const lists = playlists.data ?? []
 
-  // A liked song plays when the drive holds it.
   const playable = useMemo(() => {
     const byKey = new Map<string, LibraryTrack>()
     for (const track of library.data ?? []) byKey.set(libraryTrackFavorite(track).mediaKey, track)
@@ -276,7 +263,6 @@ export function MusicSavedPage() {
           label={t('musicView')}
           value={view}
           options={[
-            // The library's own unit first, then what is liked and followed; imported playlists last.
             { value: 'albums', label: t('musicViewAlbums') },
             { value: 'songs', label: t('musicViewLikedSongs') },
             { value: 'artists', label: t('musicViewFollowedArtists') },

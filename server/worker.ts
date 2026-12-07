@@ -65,7 +65,6 @@ export default {
           await runJob(tracedDeps, message.body.jobId, jobHandlers(env, tracedDeps, trace))
           message.ack()
         } catch (error) {
-          // The job's own state could not be read or written; the queue delivers the message again.
           console.error(
             JSON.stringify({
               event: 'job.run.failed',
@@ -152,16 +151,11 @@ export default {
         }
         continue
       }
-      // A message of a kind an earlier release sent has nothing left to do.
       message.ack()
     }
   },
 }
 
-/**
- * The environment for work no request started. Until the site origin is known (no variable, no
- * Admin › Site setting and no request yet) there is nothing to do, so the work waits.
- */
 async function resolveBackgroundEnv(rawEnv: RawEnv): Promise<Env | undefined> {
   const env = await resolveRuntimeEnv(rawEnv)
   if (env.PUBLIC_APP_ORIGIN) return env
@@ -169,17 +163,12 @@ async function resolveBackgroundEnv(rawEnv: RawEnv): Promise<Env | undefined> {
   return undefined
 }
 
-// The messages whose work reads AirMeta.
 const METADATA_MESSAGES = new Set<string>(['request_fulfilment'])
 
 function readsMetadata(message: QueueMessage) {
   return 'type' in message && METADATA_MESSAGES.has(message.type)
 }
 
-/**
- * While AirMeta cools down (or when `error` is it saying it is busy), sends the message again for
- * when the cooldown ends and acks this delivery, so the wait spends none of the queue's retries.
- */
 async function deferWhileMetadataBusy(
   env: Env,
   deps: ReturnType<typeof createDeps>,

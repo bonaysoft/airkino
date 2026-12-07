@@ -43,7 +43,6 @@ const RAIL_SIZE = 20
 const GRID_SIZE = 50
 const CARD_WIDTH = 'w-[168px] flex-none snap-start'
 
-/** Apple Music's country charts list albums and songs. */
 const COUNTRY_CHARTS: Partial<Record<ChartKind, MusicChartId>> = {
   albums: 'albums-country',
   songs: 'songs-country',
@@ -54,38 +53,24 @@ const genreId = (key: string) => MUSIC_CHART_GENRES.find((genre) => genre.key ==
 const isSpotifyCountry = (code: string) =>
   SPOTIFY_CHART_COUNTRIES.includes(code as (typeof SPOTIFY_CHART_COUNTRIES)[number])
 
-/**
- * The charted country of the browser's first language that names or implies one: `ja` is Japan,
- * `zh-TW` Taiwan, `zh-CN` and `zh` mainland China, `en` the United States.
- */
 export function localChartCountry(languages: readonly string[]): string | null {
   for (const language of languages) {
     try {
       const region = new Intl.Locale(language).maximize().region?.toLowerCase()
       if (region && MUSIC_CHART_COUNTRIES.includes(region as (typeof MUSIC_CHART_COUNTRIES)[number])) return region
-    } catch {
-      // Not a language tag: try the next one.
-    }
+    } catch {}
   }
   return null
 }
 
-/**
- * Music → Discover, laid out like Films & Series → Discover: Deezer's new releases and top albums,
- * songs and artists as rails, each genre's too; choosing a genre, or a country for Apple Music's
- * chart there, turns them into one grid. Every filter lives in the URL. An entry opens its
- * MusicBrainz match, the album the drive holds directly.
- */
 export function MusicDiscoverPage() {
   const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
   const kind = pick(params.get('kind'), DISCOVER_KINDS, 'all')
   const gridKind: ChartKind = kind === 'all' ? 'albums' : kind
-  // Apple has no chart of artists; a country's chart has no genres.
   const region = COUNTRY_CHARTS[gridKind] ? pick(params.get('region'), [...MUSIC_CHART_COUNTRIES, ''] as const, '') : ''
   const genre = region ? '' : pick(params.get('genre'), [...GENRE_KEYS, ''] as const, '')
   const chart = pick(params.get('chart'), ['top', 'new', ''] as const, '')
-  // New releases are albums of every genre and country.
   const fresh = chart === 'new' && !genre && !region && (kind === 'all' || kind === 'albums')
   const grid = Boolean(genre || chart || region)
   const regionName = new Intl.DisplayNames([i18n.language], { type: 'region' })
@@ -96,7 +81,6 @@ export function MusicDiscoverPage() {
         const next = new URLSearchParams(current)
         if (value && !(key === 'kind' && value === 'all')) next.set(key, value)
         else next.delete(key)
-        // A genre and a country do not combine, and either replaces the chart's own grid.
         if (key !== 'kind' && value) next.delete('chart')
         if (key === 'genre' && value) next.delete('region')
         if (key === 'region' && value) next.delete('genre')
@@ -108,9 +92,7 @@ export function MusicDiscoverPage() {
 
   const clearTo = kind === 'all' ? musicTabPaths.discover : `${musicTabPaths.discover}?kind=${kind}`
   const countryChart = region ? COUNTRY_CHARTS[gridKind] : undefined
-  // Spotify's daily chart, from kworb.net, says how songs move; Apple's chart is there when it cannot be read.
   const spotify = countryChart === 'songs-country' && isSpotifyCountry(region)
-  // The same read the grid makes, so the bar names the chart the grid shows, Apple's when Spotify's fails.
   const spotifyChart = useMusicChart('songs-spotify', { country: region, pageSize: GRID_SIZE }, { enabled: spotify })
   const source = !countryChart
     ? 'Deezer'
@@ -174,20 +156,14 @@ export function MusicDiscoverPage() {
 interface Chart {
   key: string
   title: string
-  /** Where "All" goes: the same chart as a grid. */
   more: string
   chartId: MusicChartId
   kind: ChartKind
   genre?: number
   country?: string
-  /** The chart shown instead when this one cannot be read. */
   fallback?: Chart
 }
 
-/**
- * The songs people play most where the browser's language is spoken: Spotify's daily chart there,
- * or Apple Music's where Spotify does not chart, such as mainland China.
- */
 function localSongs(country: string, regionName: string, t: TFunction): Chart {
   const chart = (source: string, chartId: MusicChartId): Chart => ({
     key: 'local-songs',
@@ -255,7 +231,6 @@ function DiscoverRails({ kind }: { kind: DiscoverKind }) {
   const local =
     country && kind !== 'albums' && kind !== 'artists' ? localSongs(country, regionName || country, t) : null
   const charts = chartsFor(kind, t, local)
-  // The genre tiles follow the top charts on the opening view.
   const tilesAt = kind === 'all' ? charts.findIndex((chart) => chart.key === 'top-artists') + 1 : -1
   return (
     <div className="pb-14">
@@ -269,7 +244,6 @@ function DiscoverRails({ kind }: { kind: DiscoverKind }) {
   )
 }
 
-/** Every genre as a tile that opens its albums. */
 function GenreTiles() {
   const { t } = useTranslation()
   return (
@@ -357,7 +331,6 @@ function ChartGrid({
   country,
 }: {
   chartId: MusicChartId
-  /** The chart shown instead when this one cannot be read. */
   fallback?: MusicChartId
   kind: ChartKind
   genre?: number
@@ -427,7 +400,6 @@ interface HeldAlbums {
   play: ReturnType<typeof usePlayAlbum>
 }
 
-/** The drive's albums, to open and play a charted album the drive holds without asking MusicBrainz. */
 function useHeldAlbums(): HeldAlbums {
   const library = useLibraryAlbums()
   const play = usePlayAlbum()
@@ -470,7 +442,6 @@ function ChartCard({ item, marks, className }: { item: MusicChartItem; marks: He
   )
 }
 
-/** How a song moved since the day before: up or down so many places, new, or back on the chart. */
 function movement(standing: MusicChartStanding | null, t: (key: string) => string): string | null {
   if (!standing) return null
   if (standing.entry) return t(standing.entry === 'new' ? 'musicChartNew' : 'musicChartReturning')

@@ -29,16 +29,12 @@ import type {
 import type { LibraryDeps } from './deps'
 import { refreshItemCards } from './item-refresh'
 
-// What each card on the Sources tab reads as its sample: Dune: Part Two, OK Computer, Harry
-// Potter and the Philosopher's Stone, and Frieren.
 const SAMPLE_MOVIE = { tmdbId: 693134, imdbId: 'tt15239678' }
 const SAMPLE_ALBUM_KEY = 'musicbrainz:release-group:b1392450-e666-3926-a536-22c65f834433'
 const SAMPLE_BOOK_KEY = 'openlibrary:edition:OL7353617M'
 const SAMPLE_BANGUMI_ID = 400602
-// Severance on TVmaze (by IMDb id), and Frieren's first episode on ani.zip (by TMDB id).
 const SAMPLE_SERIES = { title: 'Severance', imdbId: 'tt11280740' }
 const SAMPLE_ANIME = { title: 'Frieren', tmdbId: 209867 }
-// 《三体》 on Douban Book, and The Three-Body Problem's English edition on Google Books.
 const SAMPLE_DOUBAN_BOOK_ID = '2567698'
 
 const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
@@ -46,7 +42,6 @@ const REFRESH_INTERVAL_MS: Record<MetadataRefreshInterval, number> = {
   weekly: 7 * 24 * 60 * 60 * 1000,
   monthly: 30 * 24 * 60 * 60 * 1000,
 }
-/** How many cards one refresh pass re-reads; the next pass continues. */
 const REFRESH_BATCH_LIMIT = 40
 
 const DEFAULT_METADATA_PREFERENCES: MetadataPreferences = {
@@ -77,7 +72,6 @@ export async function getMemberMetadataPreferences(
   return { language: await deps.userSettings.get(userId, 'metadata_language') }
 }
 
-/** A member's own display language; null goes back to the instance's default. */
 export async function setMemberMetadataPreferences(
   deps: LibraryDeps,
   userId: string,
@@ -87,7 +81,6 @@ export async function setMemberMetadataPreferences(
   return preferences
 }
 
-/** Asks for every library item to be re-read now; the scheduled passes work through them. */
 export async function requestMetadataRefresh(
   deps: LibraryDeps,
   credentialsSecret: string,
@@ -97,13 +90,6 @@ export async function requestMetadataRefresh(
   return getMetadataPreferences(deps)
 }
 
-/**
- * Re-reads the cards of the catalog's works older than the refresh interval, or than the last
- * refresh an admin asked for, a batch at a time (`refreshItemCards`). A series still airing, and
- * its held episodes, are re-read daily whatever the interval, which also records its coming
- * episodes for the calendar. A pass that leaves nothing due records the time as the last full
- * refresh. Views sweeps the virtual works nothing needs any more after the scheduled pass.
- */
 export async function refreshLibraryMetadata(
   deps: LibraryDeps,
   _credentialsSecret: string,
@@ -120,7 +106,6 @@ export async function refreshLibraryMetadata(
   )
   if (due < REFRESH_BATCH_LIMIT && failed === 0 && refreshed === due) {
     await updateMetadataPreferences(deps, { lastRefreshedAt: now.toISOString() })
-    // The refresh an administrator asked for is done: every work was read again since.
     const previous = preferences.lastRefreshedAt ? Date.parse(preferences.lastRefreshedAt) : 0
     if (requested > previous) {
       await notify(deps, {
@@ -133,8 +118,6 @@ export async function refreshLibraryMetadata(
   return { refreshed, failed }
 }
 
-/** Reads one known item through a provider's current settings, timing the read. */
-/** `language` is the reader's, used when the admin has not set a display language. */
 export async function readMetadataSample(
   deps: LibraryDeps,
   provider: MetadataSampleProvider,
@@ -277,7 +260,6 @@ function plainSample(
   return { title, subtitle, imageUrl, imageShape, connection: null, language: null }
 }
 
-/** Where a keyless add-on's card reads its sample. */
 async function keylessSample(deps: LibraryDeps, id: Parameters<typeof addonSources>[1]) {
   const sources = await addonSources(deps, id, { evenIfOff: true })
   if (!sources) throw new Error(`AirMeta does not serve ${ADDON_NAMES[id]} now.`)
@@ -288,7 +270,6 @@ async function sourceConnection(deps: LibraryDeps, kind: MediaSourceKind) {
   return (await getAppRuntimeConfig(deps))[kind].connection
 }
 
-/** Where a keyed add-on's card reads its sample, whether or not the add-on is turned on. */
 async function sampleTarget(deps: LibraryDeps, id: KeyedAddonId): Promise<AddonTarget> {
   const [records, served] = await Promise.all([addonRecords(deps), servedByAirMeta(deps)])
   const target = addonTarget(deps, id, records.get(id)?.apiKey ?? null, served.has(id))
@@ -296,7 +277,6 @@ async function sampleTarget(deps: LibraryDeps, id: KeyedAddonId): Promise<AddonT
   return target
 }
 
-/** The two-letter language title art should be in, or null when the original art is preferred. */
 function artworkLanguage(source: SourceTarget | null): string | null {
   if (!source || source.localizedArtwork === false || source.originalLanguage) return null
   return source.language.slice(0, 2)
@@ -313,11 +293,6 @@ type EnrichmentFacts = Pick<
   'kind' | 'id' | 'title' | 'originalTitle' | 'language' | 'genres' | 'ids' | 'logoUrl'
 >
 
-/**
- * Adds what the turned-on add-ons know for a title's extras: OMDb and MDBList scores, a
- * fanart.tv logo when TMDB has none, and Bangumi's Chinese name and score for anime. An add-on
- * that cannot answer leaves its slot empty.
- */
 export async function enrichMediaExtras(
   deps: LibraryDeps,
   facts: EnrichmentFacts,
@@ -339,7 +314,6 @@ export async function enrichMediaExtras(
       ? deps.metadataAddons.bangumiSearch(bangumiTarget, facts.originalTitle).catch(() => null)
       : null,
   ])
-  // OMDb's scores come first; MDBList adds the sources OMDb does not have.
   const externalRatings: MediaExternalRating[] = []
   for (const rating of [...(omdb?.ratings ?? []), ...(mdblist?.ratings ?? [])]) {
     if (!externalRatings.some((known) => known.source === rating.source)) externalRatings.push(rating)
@@ -351,7 +325,6 @@ export async function enrichMediaExtras(
       url: `https://bgm.tv/subject/${bangumi.id}`,
     })
   }
-  // TMDB often has no Chinese name for an anime; Bangumi's fills the gap.
   const title =
     bangumi?.nameCn && source.language.startsWith('zh') && !source.originalLanguage && !hasChinese(facts.title)
       ? bangumi.nameCn
@@ -381,15 +354,12 @@ async function fanartLogo(deps: LibraryDeps, target: AddonTarget, facts: Enrichm
   }
 }
 
-/** TMDB's Animation genre, by the names it gives it in the languages Airkino reads. */
 const ANIMATION_GENRES = new Set(['Animation', '动画'])
 
-/** Japanese animation, by its original language and TMDB's Animation genre. */
 function isAnime(facts: Pick<EnrichmentFacts, 'language' | 'genres'>): boolean {
   return facts.language === 'JA' && facts.genres.some((genre) => ANIMATION_GENRES.has(genre))
 }
 
-/** Han characters without kana: a Chinese name rather than a Japanese or romanised one. */
 function hasChinese(value: string): boolean {
   return /[一-鿿]/.test(value) && !/[぀-ヿ]/.test(value)
 }

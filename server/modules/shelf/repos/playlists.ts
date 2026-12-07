@@ -7,16 +7,11 @@ import { CHUNK, type Db, iso, itemByTmdbId, liveItem } from './jf'
 
 type ListRow = typeof jfCustomLists.$inferSelect
 
-// D1 limits a statement to 100 bound parameters; an entry row binds seven.
 const INSERT_CHUNK = 12
 
 const liveList = isNull(jfCustomLists.deletedAt)
 const liveEntry = isNull(jfCustomListItems.deletedAt)
 
-/**
- * Playlists in airfin-core's `jf_custom_lists` (kind Playlist), the same rows the built-in
- * Jellyfin server's /Playlists endpoints read and write, so every client sees one list.
- */
 export function createPlaylistsRepo(db: Db, catalogEntries: CatalogEntries): PlaylistsRepo {
   const entriesOf = async (listIds: string[]) => {
     const rows: Array<{ listId: string; entryId: string; itemId: string }> = []

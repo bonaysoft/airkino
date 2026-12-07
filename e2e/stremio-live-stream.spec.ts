@@ -100,7 +100,6 @@ async function startOutsideServices(rig: Rig, port: number, video: Video, seeder
       })
     }
     const moviePath = `/v1/tmdb/movie/${TMDB_ID}`
-    // As TMDB answers a details read that appends `external_ids`.
     const movie = {
       id: TMDB_ID,
       title: 'Airkino Stremio E2E',

@@ -45,11 +45,6 @@ import { cn } from '@/lib/utils'
 import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 import { usePlayAlbum } from './music'
 
-/**
- * An album (album.html): a cover-tinted header with play, shuffle and like, and the track list
- * with the playing track marked and a like per track. An album the drive does not hold offers
- * Get it, which asks for it like a film; it plays once its download is filed in the library.
- */
 export function MusicAlbumPage({ mediaKey: key }: { mediaKey: string }) {
   const { t } = useTranslation()
   const details = useMusicAlbumPage(key)
@@ -282,7 +277,6 @@ function AlbumActions({
   )
 }
 
-/** Where the member's request for an album or song stands, as a quiet primary action. */
 export function RequestState({ request, arrivingHint }: { request: RequestSummary; arrivingHint?: string }) {
   const { t } = useTranslation()
   if (request.stage === 'downloading' || isRequestDownloadActive(request)) {
@@ -312,10 +306,6 @@ export function RequestState({ request, arrivingHint }: { request: RequestSummar
   )
 }
 
-/**
- * The track list once the album's edition is read: rows while it is, and when it cannot be, a
- * notice with a retry above whatever the drive holds of the album.
- */
 function AlbumTracks({
   state,
   onRetry,
@@ -352,10 +342,6 @@ function AlbumTracks({
   return <TrackList {...list} />
 }
 
-/**
- * The album's tracks from MusicBrainz, each matched to the drive's file when it holds one: a held
- * track plays the album from there; files that match no listed track follow at the end.
- */
 function TrackList({
   album,
   listed,
@@ -410,7 +396,6 @@ function TrackList({
       }),
     })
   }
-  // The queue is the album's held tracks in the listed order.
   const queue = rows.flatMap((row) => (row.file ? [row.file] : []))
   if (rows.length === 0) return <EmptyList>{t('musicNoTracks')}</EmptyList>
 
@@ -447,7 +432,6 @@ function TrackList({
   )
 }
 
-/** A small Get it for one song the drive does not hold: asks for its MusicBrainz recording. */
 function GetSongButton({ mediaKey, title }: { mediaKey: string; title: string }) {
   const { t } = useTranslation()
   const { requestItem, pending } = useRequestComposer()
@@ -464,7 +448,6 @@ function GetSongButton({ mediaKey, title }: { mediaKey: string; title: string })
   )
 }
 
-/** "<Artist> 的其他专辑": the artist's other albums, the drive's own first. */
 function MoreByArtist({
   artistKey,
   artist,
@@ -509,11 +492,6 @@ function MoreByArtist({
   )
 }
 
-/**
- * An artist (in album.html's system): who they are, with their band's members or the bands they
- * play in, their most listened songs, their essential albums, then their whole discography by
- * kind, each release held in the drive or there to get.
- */
 export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const { t, i18n } = useTranslation()
   const details = useMusicArtist(key)
@@ -524,7 +502,6 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   const playAlbum = usePlayAlbum()
   const mine = state?.artistAlbums ?? []
   const entries = discographyEntries(artist?.albums ?? [], mine, state?.albumRequests ?? [], t)
-  // A request for the artist's albums offers their own studio albums and EPs, as following them counts.
   const albumEntries = entries.filter((entry) => entry.studio)
   const { requestItem } = useRequestComposer()
   const [requesting, setRequesting] = useState(false)
@@ -665,10 +642,6 @@ export function MusicArtistPage({ artistKey: key }: { artistKey: string }) {
   )
 }
 
-/**
- * The artist's releases with where the library stands on each, newest first: what MusicBrainz
- * lists, and the albums the library holds that it does not.
- */
 function discographyEntries(
   albums: MusicArtistDetails['albums'],
   held: MusicPageState['artistAlbums'],
@@ -713,7 +686,6 @@ function discographyEntries(
   return entries.sort((a, b) => (b.year ?? '').localeCompare(a.year ?? ''))
 }
 
-/** What a release's section leaves unsaid: EP or Single among singles and EPs, the lead artist of an appearance. */
 function releaseLabel(album: MusicArtistDetails['albums'][number], t: (key: string) => string): string | null {
   const kind = artistReleaseKind(album)
   if (kind === 'appears-on') return album.artist
@@ -721,7 +693,6 @@ function releaseLabel(album: MusicArtistDetails['albums'][number], t: (key: stri
   return album.primaryType?.toLowerCase() === 'ep' ? 'EP' : t('musicTypeSingle')
 }
 
-/** A band's members, or the bands a musician plays in, each opening their artist page. */
 function ArtistLinks({ label, artists }: { label: string; artists: MusicArtistLink[] }) {
   if (artists.length === 0) return null
   return (
@@ -739,7 +710,6 @@ function ArtistLinks({ label, artists }: { label: string; artists: MusicArtistLi
   )
 }
 
-/** The artist's most listened studio albums, in a row that scrolls sideways. */
 function EssentialAlbums({
   albums,
   held,
@@ -774,10 +744,6 @@ function EssentialAlbums({
   )
 }
 
-/**
- * Behind an artist's header: their wide fanart.tv photo fading into the page, or else their photo
- * blurred into a wash of its colours, under the ground-coloured fade text sits on.
- */
 function ArtistBackdrop({ backgroundUrl, photoUrl }: { backgroundUrl: string | null; photoUrl: string | null }) {
   return (
     <>
@@ -806,7 +772,6 @@ function ArtistBackdrop({ backgroundUrl, photoUrl }: { backgroundUrl: string | n
   )
 }
 
-/** Artists in one row that scrolls sideways, as the similar artists beneath the albums. */
 function ArtistRow({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="pb-12">

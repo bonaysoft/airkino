@@ -93,7 +93,6 @@ const sampleStorages: StorageSummary[] = [
 const GB = 1024 ** 3
 const TB = 1024 ** 4
 
-/** What the storages page reads besides the storages: usage, scans and unidentified files. */
 function storageExtras(
   input: { usage?: StorageUsageReport; scans?: StorageScan[]; files?: StorageScanFile[] } = {},
 ): HttpHandler[] {
@@ -180,7 +179,6 @@ describe('StoragesPage', () => {
     renderApp('/admin/storages')
     const add = await screen.findByRole('button', { name: 'Add storage' })
     expect(screen.queryByText(/\bPro\b/u)).not.toBeInTheDocument()
-    // The edition is loaded before the click is checked against it.
     await waitFor(() => {
       fireEvent.click(add)
       expect(screen.getByRole('dialog', { name: 'Storage limit reached' })).toBeInTheDocument()
@@ -188,14 +186,12 @@ describe('StoragesPage', () => {
     const dialog = screen.getByRole('dialog', { name: 'Storage limit reached' })
     expect(within(dialog).getByText(/Community connects 1 storage/u)).toBeInTheDocument()
     expect(within(dialog).getByRole('link', { name: 'About Pro' })).toHaveAttribute('href', '/admin/site')
-    // The guided drawer never opens: the click is stopped before its first step.
     expect(screen.queryByRole('button', { name: /Cloudflare R2/u })).not.toBeInTheDocument()
   })
 
   it('closes the drawer and explains Pro when the server refuses one more storage [spec: editions/pro-required-dialog]', async () => {
     server.use(
       ...storageExtras(),
-      // Usage looked free when the drawer opened, but another storage was added meanwhile.
       http.get('/api/edition', () => HttpResponse.json(editionSummary())),
       http.get('/api/storages', () =>
         HttpResponse.json({ items: [], pagination: { page: 1, pageSize: 50, totalItems: 0, totalPages: 0 } }),
@@ -260,7 +256,6 @@ describe('StoragesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Finish & connect' }))
 
     const done = await screen.findByRole('button', { name: 'Done' })
-    // The list refetch that follows the save must not send the drawer back to its first step.
     await waitFor(() => expect(saved).toBe(true))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('button', { name: /Cloudflare R2/u })).not.toBeInTheDocument()
@@ -317,12 +312,10 @@ describe('StoragesPage', () => {
     renderApp('/admin/storages')
 
     expect(await screen.findByText('Primary S3')).toBeInTheDocument()
-    // The title sits in the top bar; there is no headline or description below it.
     expect(screen.getByRole('heading', { level: 1, name: 'Storages' })).toBeInTheDocument()
     expect(screen.queryByText('Where finished downloads are uploaded, shared by all users')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Storages' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add storage' })).toBeInTheDocument()
-    // Each card says where the media lives and its role, and how the connection was last found.
     const primary = screen.getByRole('article', { name: 'Primary S3' })
     expect(within(primary).getByText('/downloads · Main storage; new content goes here')).toBeInTheDocument()
     expect(within(primary).getByText(/^Connected · checked /)).toBeInTheDocument()
@@ -332,7 +325,6 @@ describe('StoragesPage', () => {
     expect(within(screen.getByRole('article', { name: 'Archive GDrive' })).getByText('/')).toBeInTheDocument()
     expect(within(screen.getByRole('article', { name: 'Media OneDrive' })).getByText('/airkino')).toBeInTheDocument()
 
-    // Checking the connection sits in the card's more menu.
     fireEvent.click(within(zpan).getByRole('button', { name: 'More for Personal ZPan' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Check connection' }))
     await waitFor(() => {
@@ -372,7 +364,6 @@ describe('StoragesPage', () => {
       expect.any(String),
     )
 
-    // Another window's message is ignored; the popup's is taken.
     const post = (source: unknown) => {
       const event = new MessageEvent('message', {
         origin: window.location.origin,
@@ -427,7 +418,6 @@ describe('StoragesPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'More for Personal ZPan' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
     const nameInput = await screen.findByDisplayValue('Personal ZPan')
-    // A ZPan storage keeps its OAuth tokens; the sheet offers to re-authorize instead of a key field.
     expect(screen.getByRole('button', { name: /re-authorize|重新授权/i })).toBeTruthy()
 
     fireEvent.change(nameInput, { target: { value: 'Updated ZPan' } })
@@ -507,7 +497,6 @@ describe('StoragesPage', () => {
 
     const card = await screen.findByRole('article', { name: 'Media OneDrive' })
     expect(await within(card).findByText('Nearly full')).toBeInTheDocument()
-    // Binary units with conventional labels, matching how drives state their quota; the share shows only when nearly full.
     expect(within(card).getByText('0.92 TB used · 92%')).toBeInTheDocument()
     expect(within(card).getByText('1 TB total · 80 GB free')).toBeInTheDocument()
     expect(
@@ -604,11 +593,9 @@ describe('StoragesPage', () => {
       'S01E03.1080p.mkv',
       'VTS_01_1.VOB',
     ])
-    // Files the system has a guess for say so; folders read from the root.
     expect(rows.map((row) => within(row).queryByText('Has a guess') !== null)).toEqual([true, true, false])
     expect(within(rows[1] as HTMLElement).getByText('/Movies/Severance')).toBeInTheDocument()
 
-    // The first file is selected and its best guess is chosen, with its poster and reason.
     const panel = await screen.findByRole('region', { name: 'Zone.of.Interest.2023.mkv' })
     const best = await within(panel).findByRole('button', { name: /The Zone of Interest/ })
     expect(best).toHaveAttribute('aria-pressed', 'true')
@@ -617,7 +604,6 @@ describe('StoragesPage', () => {
     expect(within(panel).getByRole('button', { name: /Anatomy of a Fall/ })).toHaveTextContent(
       'A film from the same year',
     )
-    // The file as the storage reports it, and the search box holds the best guess.
     expect(within(panel).getByText('/Movies/Zone.of.Interest.2023.mkv')).toBeInTheDocument()
     expect(within(panel).getByText('2 GB · 1920×800 · H264 · DTS 5.1 · 2 h 5 min')).toBeInTheDocument()
     expect(within(panel).getByLabelText('Search for a title')).toHaveValue('The Zone of Interest')
@@ -625,7 +611,6 @@ describe('StoragesPage', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Match and add · next' }))
 
     await waitFor(() => expect(matched).toEqual([{ id: 'f1', body: { kind: 'movie', tmdbId: 467244 } }]))
-    // The next file follows: a series episode, matched with its season and episode.
     const episode = await screen.findByRole('region', { name: 'S01E03.1080p.mkv' })
     const severance = await within(episode).findByRole('button', { name: /Severance/ })
     expect(severance).toHaveAttribute('aria-pressed', 'true')
@@ -637,11 +622,9 @@ describe('StoragesPage', () => {
       expect(matched[1]).toEqual({ id: 'f2', body: { kind: 'tv', tmdbId: 95396, seasonNumber: 1, episodeNumber: 4 } }),
     )
 
-    // No guesses: searching finds a title; skipping instead leaves the workspace empty.
     const dvd = await screen.findByRole('region', { name: 'VTS_01_1.VOB' })
     expect(await within(dvd).findByText('No guesses. Try searching for the title.')).toBeInTheDocument()
     expect(within(dvd).getByRole('button', { name: 'Match and add · next' })).toBeDisabled()
-    // Enter searches what the box holds, even the guessed title itself.
     const box = within(dvd).getByLabelText('Search for a title')
     expect(box).toHaveValue('VTS 01 1')
     fireEvent.submit(box)
@@ -697,17 +680,14 @@ describe('StoragesPage', () => {
     const addButtons = await screen.findAllByRole('button', { name: 'Add storage' })
     fireEvent.click(addButtons[0]!)
 
-    // Step 1: Pick Cloudflare R2 card
     fireEvent.click(await screen.findByRole('button', { name: /Cloudflare R2/ }))
 
-    // Step 2: Fill Account ID, bucket, and keys
     fireEvent.change(screen.getByPlaceholderText('a1b2c3d4e5f6...'), { target: { value: 'acc123' } })
     fireEvent.change(screen.getByPlaceholderText('airkino-media'), { target: { value: 'airkino-media' } })
     fireEvent.change(screen.getByPlaceholderText('AKIA...'), { target: { value: 'r2-key' } })
     fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'r2-secret' } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
-    // Step 3: First storage defaults to /Airkino and main storage
     expect(
       await screen.findByText('This is your first storage and will be set as the default destination.'),
     ).toBeInTheDocument()
@@ -728,7 +708,6 @@ describe('StoragesPage', () => {
       expect(healthChecked).toBe(true)
     })
 
-    // Step 4: Completion screen with scan prompt
     expect(await screen.findByText('"Cloudflare R2" added')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Scan now' })).toBeInTheDocument()
   })
@@ -809,27 +788,23 @@ describe('StoragesPage', () => {
 
     renderApp('/admin/storages')
 
-    // Card shows nearly-full badge and total/free space instead of "reports no total size".
     const card = await screen.findByRole('article', { name: 'Primary S3' })
     expect(await within(card).findByText('Nearly full')).toBeInTheDocument()
     expect(within(card).getByText(/1 TB total/u)).toBeInTheDocument()
     expect(within(card).getByText(/80 GB free/u)).toBeInTheDocument()
     expect(within(card).queryByText('This storage reports no total size')).not.toBeInTheDocument()
 
-    // Open Edit drawer via card menu.
     fireEvent.click(within(card).getByRole('button', { name: 'More for Primary S3' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit storage' }))
 
     const capacityInput = await screen.findByLabelText('Capacity limit (optional)')
     expect(capacityInput).toHaveValue(1)
 
-    // Invalid value (0) shows inline error and does not submit.
     fireEvent.change(capacityInput, { target: { value: '0' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(await screen.findByText('Enter a number greater than 0')).toBeInTheDocument()
     expect(patchBodies).toHaveLength(0)
 
-    // Clear capacity limit to empty -> sends capacityBytes: null.
     fireEvent.change(capacityInput, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(patchBodies).toHaveLength(1))

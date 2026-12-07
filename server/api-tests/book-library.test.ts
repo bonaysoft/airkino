@@ -14,7 +14,6 @@ const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
 const MOCK_S3_ORIGIN = 'https://s3.book-index.test'
 const BOOK_KEY = 'openlibrary:work:OL17267881W'
-/** 王兴's 身体与命运 (2025), a book Open Library does not hold. */
 const LACKING_KEY = 'isbn:book:9787309188189'
 
 const testEnv = {
@@ -47,7 +46,6 @@ async function signIn(label: string, role: 'admin' | 'user') {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** A multipart S3 endpoint and Open Library, the upstreams indexing a book touches. */
 function stubUpstreams(bookStatus?: number) {
   const openLibraryRequests: string[] = []
   const originalFetch = globalThis.fetch
@@ -124,7 +122,6 @@ function nextWsMessage(ws: WebSocket): Promise<string> {
   })
 }
 
-/** An administrator configures a default S3 storage and a connected Airkino downloader. */
 async function configureInstance() {
   const admin = await signIn('book-admin', 'admin')
   const storageRes = await apiFetch('/api/storages', {
@@ -159,11 +156,6 @@ async function configureInstance() {
   return { admin, storage, downloader, ws }
 }
 
-/**
- * A member asks for the book: whole for an ebook, which files a release picked by hand as the format
- * its title names, or for the audiobook alone. Once approved, the release an administrator picks
- * downloads on the Airkino downloader, which archives `files` to the storage.
- */
 async function archiveBook(
   instance: Awaited<ReturnType<typeof configureInstance>>,
   member: Awaited<ReturnType<typeof signIn>>,
@@ -254,7 +246,6 @@ describe('book library', { timeout: 30_000 }, () => {
       'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.epub',
       'library/Ebooks/Liu Cixin/The Three-Body Problem (2008)/The Three-Body Problem.pdf',
     ])
-    // A member may have an ebook and an audiobook request of the same book open at once.
     const audiobook = await archiveBook(instance, reader, 'audiobook', {
       title: 'Liu Cixin - The Three-Body Problem [Audiobook MP3]',
       hash: '5555555555555555555555555555555555555555',
@@ -290,7 +281,6 @@ describe('book library', { timeout: 30_000 }, () => {
     ])
     const [epub, , part1, part2] = details.files
 
-    // Reading and listening are kept apart.
     const cfi = 'epubcfi(/6/14!/4/2/10/2:0)'
     const reading = await saveProgress(reader.cookie, 'ebook', {
       fileId: epub.id,
@@ -309,7 +299,6 @@ describe('book library', { timeout: 30_000 }, () => {
         })
       ).status,
     ).toBe(200)
-    // A file of the other format is refused.
     expect(
       (await saveProgress(reader.cookie, 'audiobook', { fileId: epub.id, location: '1', fraction: 0.1 })).status,
     ).toBe(409)
@@ -320,18 +309,15 @@ describe('book library', { timeout: 30_000 }, () => {
       { format: 'audiobook', fileId: part2.id, location: '760.5', fraction: 0.38, chapter: 'Three Body' },
       { format: 'ebook', fileId: epub.id, location: cfi, fraction: 0.42, chapter: 'Chapter 17' },
     ])
-    // Another member starts from the beginning.
     const other = await signIn('book-other', 'user')
     expect((await read<LibraryBookDetails>(other.cookie, path)).book.progress).toEqual([])
 
-    // The audio player and a download follow a short-lived storage link.
     const content = await apiFetch(new URL(part1.contentUrl).pathname, { cookie: reader.cookie })
     expect(content.status).toBe(302)
     expect(content.headers.get('location')).toContain(`${MOCK_S3_ORIGIN}/media/library/Audiobooks/`)
     const download = await apiFetch(`${new URL(epub.contentUrl).pathname}?download=1`, { cookie: reader.cookie })
     expect(download.status).toBe(302)
     expect(download.headers.get('location')).toContain(`${MOCK_S3_ORIGIN}/media/library/Ebooks/`)
-    // The reader fetches the ebook from the page, which a link to another origin refuses: the Worker serves it.
     const inBrowser = await apiFetch(new URL(epub.contentUrl).pathname, {
       cookie: reader.cookie,
       headers: { Range: 'bytes=0-3' },
@@ -380,7 +366,6 @@ describe('book library', { timeout: 30_000 }, () => {
     expect(created.headers.get('location')).toBe(`${annotations}/${highlight.id}`)
     expect(highlight).toMatchObject({ fileId: epub.id, color: 'yellow', note: null, chapter: 'Chapter 17' })
 
-    // A note and a new colour, as a merge patch.
     const patch = (body: unknown, type = 'application/merge-patch+json') =>
       apiFetch(`${annotations}/${highlight.id}`, {
         method: 'PATCH',
@@ -398,14 +383,12 @@ describe('book library', { timeout: 30_000 }, () => {
       expect.objectContaining({ id: highlight.id, note: 'Fermi paradox', color: 'blue' }),
     ])
 
-    // Another member neither sees nor changes them.
     const other = await signIn('book-annotator-other', 'user')
     expect((await read<{ items: BookAnnotation[] }>(other.cookie, annotations)).items).toEqual([])
     expect((await apiFetch(`${annotations}/${highlight.id}`, { method: 'DELETE', cookie: other.cookie })).status).toBe(
       404,
     )
 
-    // A removed highlight leaves the list; a second delete finds nothing.
     expect((await apiFetch(`${annotations}/${highlight.id}`, { method: 'DELETE', cookie: reader.cookie })).status).toBe(
       204,
     )
@@ -454,7 +437,6 @@ describe('book library', { timeout: 30_000 }, () => {
       body: JSON.stringify({ fileId: file.id, location: 'epubcfi(/6/2!/4/2:0)', fraction: 0.1 }),
     })
     expect(progress.status).toBe(200)
-    // Open Library is never asked for a book AirMeta says it does not hold.
     expect(openLibraryRequests).toEqual([])
     instance.ws.close(1000, 'done')
   })
@@ -478,7 +460,6 @@ describe('book library', { timeout: 30_000 }, () => {
       hash: '6666666666666666666666666666666666666666',
       files: ['The Three-Body Problem.epub'],
     })
-    // Filing the archived file failed: the library holds no file for it.
     for (const key of ebook.objectKeys) {
       await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(key).run()
     }

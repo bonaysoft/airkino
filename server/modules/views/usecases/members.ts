@@ -7,10 +7,6 @@ import { NO_WEEKLY_QUOTAS } from '@shared/types/requests'
 import type { MemberDetail, MemberDevice, MemberSummary, MemberWatching } from '@shared/types/views'
 import type { Deps } from './deps'
 
-// Admin › Users shows each member (identity) beside their request policy and requests (requests)
-// and what they are watching (shelf), so the page is composed here. A change goes to the module
-// that owns it: the role to identity, the request policy to requests.
-
 const RECENT_REQUESTS = 6
 
 export interface MemberPatch extends RequestPolicyPatch {
@@ -56,7 +52,6 @@ export async function getMember(deps: Deps, userId: string, now: number): Promis
   }
 }
 
-/** Changes a member's role (identity), or their approval policy or weekly quotas (requests). */
 export async function updateMember(
   deps: Deps,
   actorId: string,
@@ -85,7 +80,6 @@ function summary(
     email: member.email,
     role: member.role,
     mustChangePassword: member.mustChangePassword,
-    // Administrators' requests are always approved and never counted against a quota.
     autoApprove: admin || Boolean(policy?.autoApprove),
     weeklyQuotas: admin ? { ...NO_WEEKLY_QUOTAS } : { ...NO_WEEKLY_QUOTAS, ...policy?.weeklyQuotas },
     lastActiveAt: member.lastActiveAt === null ? null : new Date(member.lastActiveAt).toISOString(),
@@ -103,7 +97,6 @@ async function currentlyWatching(deps: Deps, userId: string): Promise<MemberWatc
     title: record.title,
     seasonNumber: record.seasonNumber,
     episodeNumber: record.episodeNumber,
-    // The list shows a 26×39 portrait poster.
     imageUrl: imageUrl(record.posterPath, 'w92'),
   }
 }

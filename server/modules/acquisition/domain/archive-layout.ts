@@ -1,28 +1,19 @@
-// Where a finished download's files go in storage. The agent reports what it
-// downloaded; this decides which files are kept and the path each one gets.
-
 import { readEpisode } from '@server/kernel/domain/media-file'
 import { releaseSeasons } from '@shared/release-season'
 
-/** A file the agent downloaded, as it reported it. */
 export interface DownloadedFile {
-  /** The file's path inside the download, with `/` separators. */
   path: string
   sizeBytes: number
-  /** The file's position in its torrent's info dictionary; null when not a torrent. */
   fileIdx: number | null
 }
 
-/** What the download is for, which decides the layout of its files. */
 export type ArchiveSubject =
   | { kind: 'movie'; title: string; year: number | null; tmdbId: number }
   | { kind: 'series'; title: string; year: number | null; tmdbId: number; releaseTitle: string | null }
-  /** Files kept under `folder` by their own names, such as a track in `Music/Artist/Album`. */
   | { kind: 'files'; folder: string; accept: FileClass[] }
 
 export type FileClass = 'video' | 'audio' | 'book'
 
-/** A downloaded file and where it goes, relative to the storage's prefix. */
 export interface ArchivePlacement {
   sourcePath: string
   path: string
@@ -86,11 +77,6 @@ const junkDirectories = new Set([
 ])
 const junkNameToken = /(?:^|[\W_])(sample|trailer|rarbg|etrg|proof)(?:[\W_]|$)/i
 
-/**
- * Places the media files of a download: films as `Movies/Title (Year) [tmdbid-N]/Title (Year).ext`,
- * episodes as `Series/Title (Year) [tmdbid-N]/Season 01/Title (Year) - S01E02.ext`, anything
- * else under its subject's folder. Samples, extras and files of other kinds are left out.
- */
 export function planArchive(files: DownloadedFile[], subject: ArchiveSubject): ArchivePlacement[] {
   const accept: FileClass[] = subject.kind === 'files' ? subject.accept : ['video']
   const kept = files
@@ -140,7 +126,6 @@ function placePath(sourcePath: string, subject: ArchiveSubject): string {
   return folder ? `${folder}/${relative}` : relative
 }
 
-/** The folder every file sits in, such as a release's own top folder, with its trailing `/`; empty when none. */
 function sharedRoot(paths: string[]): string {
   const [first] = paths
   const slash = first?.indexOf('/') ?? -1
@@ -149,7 +134,6 @@ function sharedRoot(paths: string[]): string {
   return paths.every((path) => path.startsWith(root)) ? root : ''
 }
 
-/** Episodes in order; otherwise the largest file first, so a film's main feature leads. */
 function orderOf(
   a: { path: string; sizeBytes: number },
   b: { path: string; sizeBytes: number },
@@ -167,7 +151,6 @@ function orderOf(
   return b.sizeBytes - a.sizeBytes
 }
 
-/** Files that would share a path, such as the two parts of a film, become `<name> - pt2`, and so on. */
 function withUniquePaths(placements: ArchivePlacement[]): ArchivePlacement[] {
   const taken = new Set<string>()
   return placements.map((placement) => {
@@ -216,7 +199,6 @@ function titleWithYear(title: string, year: number | null): string {
   return year ? `${name} (${year})` : name
 }
 
-/** A path segment safe on every storage: no separators, reserved or control characters. */
 function segment(value: string): string {
   return [...value]
     .filter((character) => character.charCodeAt(0) >= 32)

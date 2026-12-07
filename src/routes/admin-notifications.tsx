@@ -53,14 +53,12 @@ import {
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-/** Admin › Notifications (admin-notify.html): the channels and when each is told. */
 export function AdminNotificationsPage() {
   const { t } = useTranslation()
   const channels = useQuery({ queryKey: queryKeys.notifications.channels, queryFn: listNotificationChannels })
   const routes = useQuery({ queryKey: queryKeys.notifications.routes, queryFn: getNotificationRoutes })
   const [editing, setEditing] = useState<NotificationChannel | 'new' | null>(null)
   const gate = useProGate()
-  // Adding past Community's channel limit explains that it needs Pro instead (ADR 0010).
   const addChannel = () => (gate.allowsMore('notificationChannels') ? setEditing('new') : null)
   const items = channels.data?.items ?? []
 
@@ -152,7 +150,6 @@ function ChannelCard({ channel, onEdit }: { channel: NotificationChannel; onEdit
   )
 }
 
-/** The event × channel matrix (admin-notify.html `.mx`). */
 function Matrix({ channels, routes }: { channels: NotificationChannel[]; routes: NotificationRoutes | undefined }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -223,7 +220,6 @@ function Matrix({ channels, routes }: { channels: NotificationChannel[]; routes:
   )
 }
 
-/** Adds a channel (pick a kind, then its settings) or edits one. */
 function ChannelDialog({
   channel,
   onClose,
@@ -231,7 +227,6 @@ function ChannelDialog({
 }: {
   channel: NotificationChannel | null
   onClose: () => void
-  /** Explains a `pro-required` answer; true when it did. */
   onProRequired: (error: unknown) => boolean
 }) {
   const { t, i18n } = useTranslation()

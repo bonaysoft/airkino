@@ -6,24 +6,18 @@ import { cn } from '@/lib/utils'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-/** Where a collection's page lives: a TMDB series by its TMDB id, the others by their BoxSet id. */
 export function collectionPath(collection: Pick<CollectionSummary, 'id' | 'tmdbCollectionId'>): string {
   return collection.tmdbCollectionId !== null
     ? `/collections/tmdb/${collection.tmdbCollectionId}`
     : `/collections/${encodeURIComponent(collection.id)}`
 }
 
-/** The smart collections the system keeps are named in the reader's language. */
 export function collectionDisplayName(collection: Pick<CollectionSummary, 'id' | 'name'>, t: Translate): string {
   if (collection.id === 'smart-top-rated') return t('collectionTopRated')
   if (collection.id === 'smart-recent-added') return t('collectionRecentlyAdded')
   return collection.name
 }
 
-/**
- * A collection in a grid (library.html, Collections view): a smart collection shows a mosaic of
- * its first posters, a film series its own poster. The badge says which it is.
- */
 export function CollectionCard({ collection }: { collection: CollectionSummary }) {
   const { t } = useTranslation()
   const smart = collection.source === 'smart'

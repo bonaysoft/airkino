@@ -8,7 +8,6 @@ type Db = ReturnType<typeof createDb>
 const UNFINISHED = ['queued', 'running'] as const
 const FINISHED = ['succeeded', 'failed'] as const
 
-/** A job that has not been tombstoned. */
 const live = isNull(jobs.deletedAt)
 
 export function createJobsRepo(db: Db): JobsRepo {
@@ -146,7 +145,6 @@ export function createJobsRepo(db: Db): JobsRepo {
       return failed.length === 1
     },
 
-    // The purge is a hard delete, tombstones included: finished history past its keep is gone.
     async purgeFinished(kinds, createdBefore) {
       if (kinds.length === 0) return 0
       const purged = await db

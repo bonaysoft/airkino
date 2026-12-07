@@ -68,7 +68,6 @@ describe('series helpers', () => {
     expect(seasonSummary(season(3, null, null), availability, today)).toEqual({ kind: 'notAired' })
     expect(seasonSummary(season(4, '2026-01-01', 8), availability, today)).toEqual({ kind: 'count', total: 8 })
     expect(seasonSummary(season(5, '2026-01-01', null), undefined, today)).toEqual({ kind: 'count', total: null })
-    // A season the catalogue has no count for is summed up by what the library holds.
     expect(
       seasonSummary(season(6, '2026-01-01', null), title({ seasons: [{ seasonNumber: 6, episodeCount: 3 }] }), today),
     ).toEqual({ kind: 'some', total: 3, held: 3 })
@@ -132,7 +131,6 @@ describe('series helpers', () => {
     expect(episodeStatus(episode(4), pending, today)).toEqual({ kind: 'awaitingApproval' })
     expect(episodeStatus(episode(4), undefined, today)).toEqual({ kind: 'none' })
 
-    // A season pack still being placed: every other episode is downloading, unplayable for now.
     const pack = seasonAvailability({ otherEpisodes: 'downloading', downloads: [] })
     expect(episodeStatus(episode(7), pack, today)).toEqual({ kind: 'downloading', progress: null })
   })
@@ -160,7 +158,6 @@ describe('series helpers', () => {
       positionSeconds: 27 * 60,
       durationSeconds: 50 * 60,
     })
-    // A few seconds in is not worth resuming.
     expect(episodeStatus(episode(2), data, today, place(2, 10), plays)).toMatchObject({ kind: 'play' })
     expect(episodePlayback([place(1, 0, true), place(2, 60)], 1, 2)).toEqual(place(2, 60))
     expect(episodePlayback(undefined, 1, 2)).toBeUndefined()
@@ -185,7 +182,6 @@ describe('series helpers', () => {
       version: v,
       resume: true,
     })
-    // Going on with an episode the library does not hold yet: Play starts the series instead.
     expect(seriesStart({ upNext: { seasonNumber: 2, episodeNumber: 4 }, upNextSeason: s2, ...first })).toEqual({
       seasonNumber: 1,
       episodeNumber: 1,

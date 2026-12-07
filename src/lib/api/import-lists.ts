@@ -30,7 +30,6 @@ export async function syncImportList(id: string) {
   return apiRequest<ImportListSummary>(`/api/import-lists/${id}/syncs`, 'Failed to sync the list.', { method: 'POST' })
 }
 
-/** Starts a Trakt sign-in: the member enters the returned code on trakt.tv. */
 export async function startTraktLogin() {
   return apiRequest<TraktDeviceLogin>('/api/trakt-logins', 'Failed to start the Trakt sign-in.', { method: 'POST' })
 }

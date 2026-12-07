@@ -63,7 +63,6 @@ function serveSources(initial: MusicSourceSummary[]) {
         { status: 201 },
       )
     }),
-    // The administrator scans the code: the sign-in connects and the source is listed.
     http.get('/api/music-source-sign-ins/:id', () => {
       items = [netease]
       return HttpResponse.json({

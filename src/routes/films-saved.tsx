@@ -26,11 +26,6 @@ import { queryKeys } from '@/lib/query-keys'
 type SavedMark = 'want' | 'seen' | 'following'
 type SavedSort = 'recent' | 'oldest'
 
-/**
- * Films & Series → Saved (saved.html): the member's own marks, want to watch and watched
- * (watched implies saved, so a watched title is listed only under watched), and the series they
- * follow (`m=following`).
- */
 export function FilmsSavedPage() {
   const { i18n, t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -67,7 +62,6 @@ export function FilmsSavedPage() {
     enabled: mark !== 'following',
     getNextPageParam: (page) => (page.page < page.totalPages ? page.page + 1 : undefined),
   })
-  // Films and series carry their TMDB card; this page lists no other kind.
   const visible = (list.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item): item is Extract<LibraryMediaItem, { id: number }> => item.kind === 'movie' || item.kind === 'tv',
   )

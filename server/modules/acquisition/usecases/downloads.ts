@@ -29,9 +29,7 @@ export interface CreateDownloadRequest {
   resourceRef: string
   downloaderId: string
   storageId?: string
-  /** The approved request this download fulfils; the requests checked it may. */
   requestId?: string
-  /** The member the request is for, which the requests pass with it. */
   forUserId?: string
 }
 
@@ -70,7 +68,6 @@ export async function createDownload(
   const release = input.resourceRef.startsWith('torrent-ref:')
     ? await resolveTorrentResourceRef(env.downloadResourceRefSecret, userId, input.resourceRef)
     : null
-  // A song is got by requesting it, never downloaded from its connector directly (ADR 0016).
   if (!release) throw new ResourceConflictError('The resourceRef type is unsupported.')
   const unresolvedSpec = {
     sourceType: release.sourceType,
@@ -114,29 +111,14 @@ export async function createDownload(
   return submitDownloadRecord(deps, env, record)
 }
 
-/**
- * Runs a failed or canceled release download again. It starts as a new download with the
- * same release, downloader and storage, so nothing of the earlier attempt (its upload
- * sessions or its stream buffer) is replayed; it fetches for the same request, and the
- * earlier download is deleted.
- */
-/**
- * A request was withdrawn (`request.withdrawn`): the downloads that fetched for it fall back to
- * who started them, so its requester no longer sees them. Safe to run twice.
- */
 export async function forgetRequester(deps: Deps, withdrawn: { requestId: string }): Promise<void> {
   await deps.downloadsRepo.forgetRequester(withdrawn.requestId)
 }
 
-/**
- * A member was deleted for good (`member.removed`): the downloads fetched for them, which other
- * members started, keep no id of theirs. Safe to run twice.
- */
 export async function forgetMember(deps: Pick<Deps, 'downloadsRepo'>, removed: { userId: string }): Promise<void> {
   await deps.downloadsRepo.forgetMember(removed.userId)
 }
 
-/** Runs a failed or canceled download again, on the same downloader unless the retry names another. */
 export async function retryDownload(
   deps: Deps,
   env: Env,
@@ -167,9 +149,7 @@ export async function retryDownload(
     downloaderId,
     idempotencyKey: `${current.idempotencyKey}:retry:${retryId}`,
     infoHash: null,
-    // It fetches for whom the first attempt did: nobody once its request was withdrawn.
     forUserId: current.forUserId,
-    // Named by the retry, it stays there; otherwise it is routed as the first attempt was.
     isAutoRouted: input.downloaderId ? false : current.isAutoRouted,
   })
   if (!(await deps.downloadsRepo.create(record))) throw new StaleWriteError()
@@ -234,11 +214,6 @@ async function markSubmissionUnknown(deps: Deps, record: DownloadRecord, cause?:
   return updated ?? (await deps.downloadsRepo.get(record.userId, record.id)) ?? record
 }
 
-/**
- * Sends an uncertain submission to the downloader's hub again. The hub keys a
- * pending task by its download id and the agent ignores a task it already
- * runs, so a second delivery starts nothing twice.
- */
 async function recoverDownloadSubmission(deps: Deps, env: Env, record: DownloadRecord): Promise<DownloadRecord> {
   const downloader = await deps.downloadersRepo.getEnabled(record.downloaderId)
   if (!downloader) {
@@ -278,19 +253,13 @@ export async function recoverDownloadReconciliations(deps: Deps): Promise<void> 
   }
 }
 
-/** Statuses of a download its node runs, which a pause stops. */
 const PAUSABLE_STATUSES: readonly DownloadStatus[] = ['submitted', 'running', 'resuming']
 
-/** Whether the download runs on its node, so a pause can stop it. */
 export function pausable(download: DownloadRecord, downloaderKind: string | undefined): boolean {
   if (!PAUSABLE_STATUSES.includes(download.status) || download.suspensionCreatedAt) return false
   return downloaderKind !== HOSTED_DOWNLOADER_KIND || download.downloaderNodeId !== null
 }
 
-/**
- * Pauses a download its node runs (ADR 0014 decision 8): the node stops it and keeps what it
- * downloaded, and confirms with task.paused. A hosted download frees its place in the cloud.
- */
 export async function suspendDownload(deps: Deps, userId: string, id: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (current.suspensionCreatedAt) return current
@@ -309,12 +278,6 @@ export async function suspendDownload(deps: Deps, userId: string, id: string): P
   return updated
 }
 
-/**
- * Resumes a paused download where it stopped. A self-hosted node is sent the task again and
- * continues from the data it kept; a hosted one goes back through the cloud's queue, pinned to
- * the node that holds its data. Either way the node gets a fresh task.assign, so the upload
- * token it continues with is a new one, however long the pause was.
- */
 export async function resumeDownload(deps: Deps, env: Env, userId: string, id: string): Promise<DownloadRecord> {
   const current = await ownedDownload(deps, userId, id)
   if (!current.suspensionCreatedAt) throw new ResourceNotFoundError('Download suspension not found.')
@@ -332,7 +295,6 @@ export async function resumeDownload(deps: Deps, env: Env, userId: string, id: s
   return resuming
 }
 
-/** Cancels the downloads paused longer than the instance's pause limit, deleting what they kept. */
 export async function cancelLongPausedDownloads(deps: Deps, env: Env, now = Date.now()): Promise<number> {
   const before = new Date(now - env.settings.pauseLimitMinutes * 60_000).toISOString()
   let canceled = 0
@@ -376,10 +338,6 @@ export async function deleteDownload(deps: Deps, userId: string, id: string): Pr
   if (!(await deps.downloadsRepo.delete(userId, id, current.updatedAt))) throw new StaleWriteError()
 }
 
-/**
- * The user a download is managed as: its owner when an administrator manages someone else's
- * download (Admin › Downloads › Tasks), otherwise the actor, who reaches only their own.
- */
 export async function managingUserId(
   deps: Deps,
   actor: { userId: string; isAdmin: boolean },

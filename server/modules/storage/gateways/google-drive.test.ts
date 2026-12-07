@@ -98,7 +98,6 @@ describe('Google Drive storage gateway', () => {
         expect(JSON.parse(String(init?.body))).toEqual({ name: 'video.mp4', parents: ['folder_new_dl-1'] })
         return new Response(null, { status: 200, headers: { Location: resumableLocation } })
       }
-      // The object key's folder does not exist yet: it is looked up, found missing and created.
       if (url.startsWith('https://www.googleapis.com/drive/v3/files?') && init?.method === undefined) {
         const query = new URL(url).searchParams.get('q')
         expect(query).toBe(

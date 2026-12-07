@@ -33,7 +33,6 @@ describe('ssmlToSentences', () => {
   })
 })
 
-/** The browser's speech, as far as the reader uses it: each sentence starts and ends when the test says. */
 class FakeSpeech {
   queue: SpeechSynthesisUtterance[] = []
   spoken: string[] = []
@@ -45,7 +44,6 @@ class FakeSpeech {
   speak(utterance: SpeechSynthesisUtterance) {
     this.queue.push(utterance)
   }
-  /** The voice says the next sentence through. */
   say() {
     const utterance = this.queue.shift()
     if (!utterance) return null
@@ -68,7 +66,6 @@ class FakeUtterance {
   }
 }
 
-/** A book of two sections of two blocks each, read through foliate-js's TTS as the view hands it out. */
 function book() {
   const sections = [
     [block('en', ['0', 'One a.'], ['1', 'One b.']), block('en', ['0', 'Two.'])],
@@ -94,7 +91,6 @@ function book() {
       at -= 1
       return sections[section][at]
     },
-    // The passage on screen is in the second block.
     from: () => {
       at = 1
       return sections[section][at]
@@ -148,11 +144,9 @@ describe('ReadAloud', () => {
     speech.say()
     await vi.waitFor(() => expect(speech.queue.map((item) => item.text)).toEqual(['Four.']))
     speech.say()
-    // After the last block of the last section the reading stops.
     await vi.waitFor(() => expect(voice.state).toBe('idle'))
     expect(speech.spoken).toEqual(['Two.', 'Three.', 'Four.'])
     expect(marks).toEqual(['0:1:0', '1:0:0', '1:1:0'])
-    // jsdom has no CSS highlights, so the sentence is selected as it comes on screen.
     expect(scrolled).toEqual([true, true, true])
     expect(states).toEqual(['playing', 'idle'])
   })
@@ -175,7 +169,6 @@ describe('ReadAloud', () => {
     expect(speech.queue.map((item) => item.text)).toEqual(['Two.'])
     await voice.skip(-1)
     expect(speech.queue.map((item) => item.text)).toEqual(['One a.', 'One b.'])
-    // Back from the first block reads it again.
     await voice.skip(-1)
     expect(speech.queue.map((item) => item.text)).toEqual(['One a.', 'One b.'])
     expect(marks).toEqual(['0:0:0'])

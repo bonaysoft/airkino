@@ -29,7 +29,6 @@ const passkeysQueryKey = ['account', 'passkeys'] as const
 const sessionsQueryKey = ['account', 'sessions'] as const
 const displayLanguageQueryKey = ['account', 'display-language'] as const
 
-/** Settings › Account: the user's own sign-in (docs/redesign/prototypes/settings.html#me). */
 export function AccountSettings() {
   const { t } = useTranslation()
   const { user } = useAuth()
@@ -48,11 +47,9 @@ export function AccountSettings() {
   )
 }
 
-/** A small button in a settings row (settings.html `.ib`). */
 export const settingsButtonClassName =
   'inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[7px] bg-glass-hover px-2.5 font-semibold text-[13px] text-ink transition-colors hover:bg-ink/20 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5'
 
-/** A card of settings rows (settings.html `.card`). */
 export function SettingsCard({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('divide-y divide-line overflow-hidden rounded-[14px] bg-glass', className)}>{children}</div>
 }
@@ -63,7 +60,6 @@ const THEME_CHOICES: { value: ThemePreference; label: 'appearanceSystem' | 'appe
   { value: 'dark', label: 'appearanceDark' },
 ]
 
-/** Light, dark, or the device's choice (the default); remembered in this browser. */
 function AppearanceRow() {
   const { t } = useTranslation()
   const [preference, setPreference] = useThemePreference()
@@ -86,7 +82,6 @@ function AppearanceRow() {
   )
 }
 
-/** The language of the interface itself, kept on the account so every device opens in it. */
 function InterfaceLanguageRow() {
   const { t } = useTranslation()
   const [value, setValue] = useInterfaceLanguageChoice()
@@ -115,7 +110,6 @@ function InterfaceLanguageRow() {
 
 type DisplayLanguageChoice = MetadataLanguage | 'default'
 
-/** The language of titles, overviews and posters (R11): the member's own, over the instance's default. */
 function DisplayLanguageRow() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -125,7 +119,6 @@ function DisplayLanguageRow() {
       setMemberMetadataPreferences({ language: choice === 'default' ? null : choice }),
     onSuccess: async (next) => {
       queryClient.setQueryData(displayLanguageQueryKey, next)
-      // Every title already read is in the old language; read them again.
       await queryClient.invalidateQueries({
         predicate: (query) => query.queryKey[0] !== sessionQueryKey[0] && query.queryKey[0] !== 'account',
       })
@@ -159,7 +152,6 @@ function DisplayLanguageRow() {
   )
 }
 
-/** A row of mutually exclusive choices (settings.html `.seg`). */
 function Segmented<T extends string>({
   name,
   legend,
@@ -202,7 +194,6 @@ function Segmented<T extends string>({
   )
 }
 
-/** One line of a settings card (settings.html `.item`); a row without an icon is an item of the row above it. */
 export function Row({
   icon,
   title,
@@ -226,7 +217,6 @@ export function Row({
           {icon}
         </span>
       ) : null}
-      {/* On a phone the text keeps a readable width and the controls wrap below it. */}
       <div className="min-w-[min(12rem,100%)] flex-1">
         <b className="block font-semibold text-[15px]">{title}</b>
         {children ? <small className="mt-0.5 block text-[13px] text-ink-3">{children}</small> : null}
@@ -344,7 +334,6 @@ function PasswordRow() {
   )
 }
 
-/** A name for a new passkey from the browser's platform, such as "Mac" or "iPhone". */
 export function deviceName(userAgent: string): string {
   const platforms: Array<[RegExp, string]> = [
     [/iPhone/, 'iPhone'],

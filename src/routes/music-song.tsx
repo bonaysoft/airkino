@@ -15,10 +15,6 @@ import { cn } from '@/lib/utils'
 import { AlbumSkeleton, RequestState } from '@/routes/music-album'
 import { ActionSibling, brandClassName, primaryClassName, TopBar } from '@/routes/title-page'
 
-/**
- * A song (in album.html's system): its artists, the album it is filed under with that album's
- * cover, and its length. A song the library holds plays; one it lacks offers Get it, as in search.
- */
 export function MusicSongPage({ mediaKey }: { mediaKey: string }) {
   const { t } = useTranslation()
   const recording = useMusicRecording(mediaKey)
@@ -165,7 +161,6 @@ export function MusicSongPage({ mediaKey }: { mediaKey: string }) {
   )
 }
 
-/** The song's artist credit, each credited artist linking to their page. */
 function Credits({ artists }: { artists: MusicArtistCredit[] }) {
   return artists.map((artist, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: an artist credit is fixed and may name one artist twice

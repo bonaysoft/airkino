@@ -43,7 +43,6 @@ const doubanConnectorSchema = z.object({
   requestPolicy: z.enum(IMPORT_POLICIES).optional(),
 })
 
-/** A member's public profile on a music service, such as `{ kind: 'netease', profileId: '32953014' }`. */
 const musicProfileConnectorSchema = z
   .object({
     kind: z
@@ -236,10 +235,6 @@ const signInSchema = z.object({
 
 const challengeResponseSchema = z.object({ input: signInInputSchema }).strict()
 
-/**
- * The sign-ins that add a music source (Admin › Indexers › Music sources), administrators only.
- * A sign-in is a connector sign-in attempt, which the subscriptions module keeps.
- */
 export function registerMusicSourceSignInRoutes(routes: Hono<SubscriptionsEnv>) {
   routes.post('/music-source-sign-ins', zValidator('json', signInSchema), async (c) => {
     const result = await startMusicSourceSignIn(c.get('deps'), c.env, c.get('user').id, c.req.valid('json'))

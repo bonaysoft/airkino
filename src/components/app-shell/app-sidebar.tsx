@@ -7,7 +7,6 @@ import { useAuth } from '@/contexts/auth'
 import { usePendingRequestCount } from '@/hooks/use-request-queries'
 import { cn } from '@/lib/utils'
 
-/** The fixed 232px rail (DESIGN.md, Layout): solid ground beside the content, content items first. */
 export function AppSidebar() {
   return (
     <nav className="fixed inset-y-0 left-0 z-50 hidden w-[232px] flex-col border-line border-r bg-rail px-3.5 pt-[22px] pb-3.5 lg:flex">
@@ -24,7 +23,6 @@ export function AppSidebar() {
   )
 }
 
-/** The chest-and-gem mark as drawn in docs/brand (mark-on-dark / mark-on-light): chest in `ink`, gem in `brand-gem`, no tile. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="8 8 48 48" aria-hidden="true" className={cn('size-6 shrink-0', className)}>
@@ -56,7 +54,6 @@ export function AppBrand({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-/** The grouped app menu, shared by the desktop rail and the phone drawer. */
 export function AppNavigationMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const { isAdmin } = useAuth()

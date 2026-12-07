@@ -57,7 +57,6 @@ function installMockS3() {
       return originalFetch(input, init)
     }
 
-    // HEAD /{bucket} -> probe
     if (request.method === 'HEAD') {
       probeCalls.push({ method: request.method, url: url.toString(), auth: request.headers.get('Authorization') })
       if (!request.headers.get('Authorization')?.startsWith('AWS4-HMAC-SHA256 ')) {
@@ -66,7 +65,6 @@ function installMockS3() {
       return new Response(null, { status: 200 })
     }
 
-    // POST /{bucket}/{key}?uploads -> CreateMultipartUpload
     if (request.method === 'POST' && url.searchParams.has('uploads')) {
       const uploadId = `s3-up-${crypto.randomUUID()}`
       const objectKey = url.pathname.replace(/^\/[^/]+\//u, '')
@@ -77,7 +75,6 @@ function installMockS3() {
       )
     }
 
-    // PUT /{bucket}/{key}?partNumber=N&uploadId=ID&X-Amz-Signature=... -> UploadPart
     if (request.method === 'PUT' && url.searchParams.has('partNumber') && url.searchParams.has('uploadId')) {
       const uploadId = url.searchParams.get('uploadId') ?? ''
       const partNumber = Number(url.searchParams.get('partNumber'))
@@ -93,7 +90,6 @@ function installMockS3() {
       return new Response(null, { status: 200, headers: { ETag: etag } })
     }
 
-    // POST /{bucket}/{key}?uploadId=ID -> CompleteMultipartUpload
     if (request.method === 'POST' && url.searchParams.has('uploadId')) {
       const uploadId = url.searchParams.get('uploadId') ?? ''
       const upload = multipartUploads.get(uploadId)
@@ -123,7 +119,6 @@ function installMockS3() {
       )
     }
 
-    // DELETE /{bucket}/{key}?uploadId=ID -> AbortMultipartUpload
     if (request.method === 'DELETE' && url.searchParams.has('uploadId')) {
       multipartUploads.delete(url.searchParams.get('uploadId') ?? '')
       return new Response(null, { status: 204 })
@@ -189,7 +184,6 @@ function torrentRef(userId: string) {
   })
 }
 
-/** An administrator configures a default S3 storage and a connected airkino_agent downloader. */
 async function configureSharedAgent() {
   const admin = await createAuthedUser('shared-admin', 'admin')
   const storageRes = await apiFetch('/api/storages', {
@@ -269,7 +263,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(created.credentialsConfigured).toBe(true)
     expect(typeof created.createdAt).toBe('number')
 
-    // Credentials are stored encrypted in D1, never plaintext.
     const rawRow = await env.DB.prepare('SELECT credentials_encrypted, deleted_at FROM storages WHERE id = ?')
       .bind(created.id)
       .first<{ credentials_encrypted: string; deleted_at: number | null }>()
@@ -277,7 +270,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(rawRow?.credentials_encrypted).not.toContain('SUPER_SECRET_ACCESS_KEY_VALUE')
     expect(rawRow?.deleted_at).toBeNull()
 
-    // Read & list
     const fetched = await apiFetch(`/api/storages/${created.id}`, { cookie })
     expect(fetched.status).toBe(200)
     expect(fetched.headers.get('ETag')).toBe(initialEtag)
@@ -289,7 +281,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       pagination: { totalItems: 1 },
     })
 
-    // PATCH validation: 415 wrong content type, 428 missing If-Match, 412 stale If-Match
     const wrongType = await apiFetch(`/api/storages/${created.id}`, {
       method: 'PATCH',
       cookie,
@@ -317,7 +308,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(staleIfMatch.status).toBe(412)
     expect(staleIfMatch.headers.get('Content-Type')).toContain('application/problem+json')
 
-    // Valid merge-patch update
     const updatedResponse = await apiFetch(`/api/storages/${created.id}`, {
       method: 'PATCH',
       cookie,
@@ -330,13 +320,11 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(updatedEtag).not.toBe(initialEtag)
     expect(await updatedResponse.json()).toMatchObject({ name: 'Updated S3' })
 
-    // Health probe
     const healthResponse = await apiFetch(`/api/storages/${created.id}/health`, { cookie })
     expect(healthResponse.status).toBe(200)
     expect(await healthResponse.json()).toMatchObject({ status: 'online' })
     expect(mockS3.probeCalls).toHaveLength(1)
 
-    // Soft delete
     const deletedResponse = await apiFetch(`/api/storages/${created.id}`, { method: 'DELETE', cookie })
     expect(deletedResponse.status).toBe(204)
 
@@ -369,8 +357,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(storageRes.status).toBe(201)
     const storage = (await storageRes.json()) as { id: string }
 
-    // A downloader and token issued before the rename, as they sit in D1 once the rename migration
-    // turned its kind into airkino_agent (rename-migration.test.ts proves that step).
     const downloaderId = crypto.randomUUID()
     const legacyToken = 'zme_agt_legacy-token-issued-before-the-rename'
     const issuedAt = Date.parse('2026-11-01T00:00:00.000Z')
@@ -465,22 +451,18 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(createdDownloaderRes.status).toBe(201)
     const downloader = (await createdDownloaderRes.json()) as { id: string }
 
-    // Offline before agent connects
     const offlineHealth = await apiFetch(`/api/downloaders/${downloader.id}/health`, { cookie })
     expect(offlineHealth.status).toBe(200)
     expect(await offlineHealth.json()).toMatchObject({ status: 'offline' })
 
-    // An agent token issued before node keys
     const legacyToken = await seedLegacyAgentToken(env.DB, downloader.id)
 
-    // Invalid token is rejected with 401 + WWW-Authenticate
     const unauthorizedWs = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
       headers: { Upgrade: 'websocket', Authorization: 'Bearer wrong-token' },
     })
     expect(unauthorizedWs.status).toBe(401)
     expect(unauthorizedWs.headers.get('WWW-Authenticate')).toContain('Bearer')
 
-    // Valid token upgrades WebSocket to DownloaderHub DO
     const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
       headers: { Upgrade: 'websocket', Authorization: `Bearer ${legacyToken}` },
     })
@@ -489,12 +471,10 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(ws).toBeTruthy()
     ws!.accept()
 
-    // WebSocket auto-response ping -> pong
     const pongPromise = nextWsMessage(ws!)
     ws!.send('ping')
     expect(await pongPromise).toBe('pong')
 
-    // worker.hello -> hub.welcome
     const welcomePromise = nextWsMessage(ws!)
     ws!.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.2.3' }))
     expect(JSON.parse(await welcomePromise)).toMatchObject({
@@ -502,7 +482,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       downloaderId: downloader.id,
     })
 
-    // Live health now reports online with agent version
     const onlineHealth = await apiFetch(`/api/downloaders/${downloader.id}/health`, { cookie })
     expect(onlineHealth.status).toBe(200)
     expect(await onlineHealth.json()).toMatchObject({
@@ -510,7 +489,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       message: 'Agent connected (1.2.3).',
     })
 
-    // Closing the socket transitions health back to offline
     ws!.close(1000, 'bye')
     const backOffline = await waitFor(async () => {
       const res = await apiFetch(`/api/downloaders/${downloader.id}/health`, { cookie })
@@ -524,7 +502,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const { userId, cookie } = await createAuthedUser('agent-upload', 'admin')
     const mockS3 = installMockS3()
 
-    // 1. Create S3 storage
     const storageRes = await apiFetch('/api/storages', {
       method: 'POST',
       cookie,
@@ -542,7 +519,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(storageRes.status).toBe(201)
     const storage = (await storageRes.json()) as { id: string }
 
-    // 2. Create airkino_agent downloader, issue token, connect WS
     const downloaderRes = await apiFetch('/api/downloaders', {
       method: 'POST',
       cookie,
@@ -564,7 +540,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '2.0.0' }))
     await welcomePromise
 
-    // 3. Create download targeting airkino_agent + S3 storage
     const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
       id: 'indexer-item-1',
       downloadTarget: null,
@@ -607,7 +582,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(download.storageId).toBe(storage.id)
     expect(download.status).toBe('submitted')
 
-    // 4. Agent receives task.assign with task-scoped uploadToken
     const assignMessage = JSON.parse(await assignPromise) as {
       type: string
       downloadId: string
@@ -619,7 +593,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(assignMessage.storageId).toBe(storage.id)
     expect(assignMessage.uploadToken).toMatch(/^airkino_upl_/u)
 
-    // 5. Agent reports task.metadata (infoHash + totalBytes) and task.progress
     ws.send(
       JSON.stringify({
         type: 'task.metadata',
@@ -647,7 +620,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(runningDownload.status).toBe('running')
 
-    // 6. Task-scoped upload token is strictly rejected for another downloadId
     const wrongScopeRes = await apiFetch(`/api/downloads/${crypto.randomUUID()}/manifest`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
@@ -656,8 +628,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(wrongScopeRes.status).toBe(403)
     expect(wrongScopeRes.headers.get('Content-Type')).toContain('application/problem+json')
 
-    // 7. Submit the manifest: the server keeps the film, leaves the junk out, and opens an upload
-    // session (2 parts of 6 bytes each) at the path it planned.
     const manifestBody = JSON.stringify({
       files: [
         { path: 'fight-club.mkv', sizeBytes: 12 },
@@ -686,10 +656,8 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     }
     expect(manifest.files.map((file) => file.sourcePath)).toEqual(['fight-club.mkv'])
     const uploadSession = manifest.files[0]!.upload
-    // TMDB is not configured here, so the film is named by its release title.
     expect(uploadSession.objectKey).toBe('downloads/Movies/Fight Club 1080p [tmdbid-550]/Fight Club 1080p.mkv')
 
-    // Replaying the manifest hands back the same session.
     const replayRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
@@ -698,7 +666,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(replayRes.status).toBe(200)
     expect(((await replayRes.json()) as typeof manifest).files[0]!.upload.id).toBe(uploadSession.id)
 
-    // A manifest with nothing worth archiving is a conflict.
     const emptyRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
@@ -708,14 +675,12 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(uploadSession.partCount).toBe(2)
     expect(uploadSession.parts).toHaveLength(2)
 
-    // 8. Upload Part 1 directly to presigned S3 URL
     const part1Grant = uploadSession.parts.find((p) => p.partNumber === 1)!
     const part1Put = await fetch(part1Grant.url, { method: 'PUT', body: 'hello ' })
     expect(part1Put.status).toBe(200)
     const part1Etag = part1Put.headers.get('ETag')!
     expect(part1Etag).toBeTruthy()
 
-    // 9. Renew Part 2 grant via POST .../part-grants and upload Part 2 directly to S3
     const renewRes = await apiFetch(`/api/downloads/${download.id}/uploads/${uploadSession.id}/part-grants`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
@@ -730,7 +695,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const part2Etag = part2Put.headers.get('ETag')!
     expect(part2Etag).toBeTruthy()
 
-    // 10. Complete multipart upload via PUT .../completion
     const completeRes = await apiFetch(`/api/downloads/${download.id}/uploads/${uploadSession.id}/completion`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${assignMessage.uploadToken}` },
@@ -746,7 +710,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(completedUpload.status).toBe('completed')
     expect(completedUpload.resultEtag).toBe('"complete-12"')
 
-    // 11. Download is now completed and assembled bytes landed in S3 mock!
     const finalDlRes = await apiFetch(`/api/downloads/${download.id}`, { cookie })
     expect(finalDlRes.status).toBe(200)
     expect(await finalDlRes.json()).toMatchObject({
@@ -758,7 +721,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       },
     })
 
-    // The mock stores objects under their percent-encoded path.
     const storedBytes = [...mockS3.storedObjects].find(
       ([key]) => decodeURIComponent(key) === uploadSession.objectKey,
     )?.[1]
@@ -842,8 +804,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const { uploadToken } = JSON.parse(await assignPromise) as { uploadToken: string }
     const agentHeaders = { Authorization: `Bearer ${uploadToken}` }
 
-    // The agent reports every file of the pack in one manifest. File 1 of the torrent is a
-    // padding or junk file, so the episodes are 0 and 2; the server archives only the episodes.
     const episodes = [
       { path: 'Severance.S01.1080p/Severance.S01E01.mkv', fileIdx: 0, body: 'episode-one!' },
       { path: 'Severance.S01.1080p/Severance.S01E02.mkv', fileIdx: 2, body: 'episode-two!' },
@@ -909,7 +869,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       result: { objectId: sessions[0]!.objectKey, name: sessions[0]!.fileName },
     })
     for (const [i, episode] of episodes.entries()) {
-      // The mock stores objects under their percent-encoded path.
       const stored = [...mockS3.storedObjects].find(([key]) => decodeURIComponent(key) === sessions[i]!.objectKey)
       expect(new TextDecoder().decode(stored?.[1])).toBe(episode.body)
       const row = await env.DB.prepare('SELECT file_idx, file_count FROM download_uploads WHERE id = ?')
@@ -927,7 +886,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const mockPutOrigin = 'https://zpan-put.mock.test'
     const uploadedParts = new Map<string, Map<number, { body: Uint8Array; etag: string }>>()
     const storedFiles = new Map<string, Uint8Array>()
-    // Once ZPan already holds the file, it finalizes the object at once (instant upload).
     let zpanHoldsFile = false
     const originalFetch = globalThis.fetch
     const zpan = createMockZpanOAuth(mockZpanOrigin)
@@ -946,7 +904,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
         }
         if (request.method === 'POST' && url.pathname === '/api/objects') {
           const body = (await request.json()) as { name: string; size: number; parent: string; dirtype?: number }
-          // The server creates the folders of the planned path first.
           if (body.dirtype === 1) {
             return new Response(JSON.stringify({ id: `zpan_dir_${body.name}`, name: body.name }), { status: 201 })
           }
@@ -1023,7 +980,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       return originalFetch(input, init)
     })
 
-    // 1. Authorize Airkino in ZPan, create the storage, and re-authorize it via merge-patch
     const missingAuthorization = await apiFetch('/api/storages', {
       method: 'POST',
       cookie,
@@ -1049,14 +1005,12 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(createdStorage.kind).toBe('zpan')
     expect(createdStorage.credentialsConfigured).toBe(true)
     expect(JSON.stringify(createdStorage)).not.toContain('zpan-refresh')
-    // Airkino registered as a standard client: no JWKS, jwt-bearer, token exchange, or DPoP.
     expect(zpan.registrations[0]).toMatchObject({
       grant_types: ['authorization_code', 'refresh_token'],
       token_endpoint_auth_method: 'client_secret_basic',
     })
     expect(zpan.registrations[0]).not.toHaveProperty('jwks_uri')
 
-    // The user revokes the first grant in ZPan; re-authorizing replaces it.
     zpan.revokeAll()
     const patchRes = await apiFetch(`/api/storages/${createdStorage.id}`, {
       method: 'PATCH',
@@ -1075,7 +1029,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(storedRow?.credentials_encrypted).toMatch(/^v1\./)
     expect(storedRow?.credentials_encrypted).not.toContain('zpan-refresh')
 
-    // 2. Health probe: the session redeems the refresh token and saves the one ZPan rotated in.
     const healthRes = await apiFetch(`/api/storages/${createdStorage.id}/health`, { cookie })
     expect(healthRes.status).toBe(200)
     expect(await healthRes.json()).toMatchObject({ status: 'online' })
@@ -1084,7 +1037,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       .first<{ credentials_encrypted: string }>()
     expect(rotatedRow?.credentials_encrypted).not.toBe(storedRow?.credentials_encrypted)
 
-    // 3. Connect agent & dispatch download
     const dlCreateRes = await apiFetch('/api/downloaders', {
       method: 'POST',
       cookie,
@@ -1140,7 +1092,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(assignRaw).not.toContain('zpan-refresh')
     const assignMsg = JSON.parse(assignRaw) as { uploadToken: string }
 
-    // 4. Multipart direct upload via PUT /api/downloads/{downloadId}/manifest
     const uploadRes = await apiFetch(`/api/downloads/${download.id}/manifest`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${assignMsg.uploadToken}` },
@@ -1189,7 +1140,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(await completeRes.json()).toMatchObject({ status: 'completed', resultEtag: '"zpan-done-12"' })
     expect(new TextDecoder().decode([...storedFiles.values()][0])).toBe('zpan-1zpan-2')
 
-    // 5. Instant upload (秒传) completes immediately on PUT /manifest
     const assignPromise2 = nextWsMessage(ws)
     const dlRes2 = await apiFetch('/api/downloads', {
       method: 'POST',
@@ -1245,7 +1195,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
           expect(request.headers.get('Authorization')).toBe('Bearer gd-short-access-token')
           return new Response(JSON.stringify({ user: { emailAddress: 'test@example.com' } }), { status: 200 })
         }
-        // The folders of the planned path do not exist yet: none are listed, so each is created.
         if (request.method === 'GET' && url.pathname === '/drive/v3/files') {
           return new Response(JSON.stringify({ files: [] }), { status: 200 })
         }
@@ -1386,7 +1335,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       }>
     }
     expect(uploadSession.parts).toHaveLength(2)
-    // TMDB is not configured, so the film's folders are named by its release title.
     expect(uploadSession.objectKey).toBe('Movies/Drive Movie [tmdbid-550]/Drive Movie.mp4')
     expect(createdFolders).toEqual(['Movies', 'Drive Movie [tmdbid-550]'])
     expect(uploadSession.parts[0]!.url).toBe(resumableLocation)
@@ -1626,7 +1574,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const { admin, storage, downloader, ws } = await configureSharedAgent()
     const user = await createAuthedUser('shared-reader', 'user')
 
-    // Administrators see where the node runs and when it was last heard from.
     const adminView = (await (
       await apiFetch(`/api/downloaders/${downloader.id}`, { cookie: admin.cookie })
     ).json()) as {
@@ -1648,7 +1595,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
         kind: 'airkino_agent',
         supportedSourceTypes: expect.any(Array),
         enabled: true,
-        // The agent's session said hello, so its node shows online without a manual check.
         healthStatus: 'online',
       },
     ])
@@ -1692,7 +1638,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(download.status).toBe('submitted')
     expect(JSON.parse(await assignment)).toMatchObject({ type: 'task.assign', downloadId: download.id })
 
-    // The shared agent's progress reaches the regular user's download.
     ws.send(
       JSON.stringify({
         type: 'task.progress',
@@ -1744,7 +1689,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const download = (await created.json()) as { id: string }
     await assignment
 
-    // The first report starts the download running; the next only moves its bytes.
     ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 2, totalBytes: 12 }))
     await waitFor(async () => {
       const body = (await (await apiFetch(`/api/downloads/${download.id}`, { cookie: user.cookie })).json()) as {
@@ -1773,7 +1717,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       return changes.length >= 3 ? changes : null
     })
 
-    // A node going away is for administrators only.
     const adminOpened = await apiFetch('/api/live', { cookie: admin.cookie, headers: { Upgrade: 'websocket' } })
     expect(adminOpened.status).toBe(101)
     const adminBrowser = adminOpened.webSocket!
@@ -1806,7 +1749,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(JSON.parse(await assignment)).toMatchObject({ type: 'task.assign', downloadId: download.id })
     ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 6, totalBytes: 12 }))
 
-    // The hosted-download service aborted the task; the node tells the instance.
     ws.send(JSON.stringify({ type: 'task.abort', downloadId: download.id, reason: 'quota_exceeded' }))
     const canceled = await waitFor(async () => {
       const body = (await (await apiFetch(`/api/downloads/${download.id}`, { cookie: user.cookie })).json()) as {
@@ -1868,7 +1810,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       expect({ method, path, status: response.status }).toEqual({ method, path, status: 403 })
     }
 
-    // Nothing changed: the storage and downloader are still there for everyone.
     const storages = (await (await apiFetch('/api/storages', { cookie: user.cookie })).json()) as {
       items: Array<{ id: string }>
     }
@@ -1880,7 +1821,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const { cookie } = await createAuthedUser('capacity-admin', 'admin')
     const mergePatch = { 'content-type': 'application/merge-patch+json' }
 
-    // Rejects non-positive capacityBytes on POST.
     const invalidCreate = await apiFetch('/api/storages', {
       method: 'POST',
       cookie,
@@ -1895,7 +1835,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(invalidCreate.status).toBe(422)
 
-    // Rejects capacityBytes on non-S3 storage creation.
     const invalidNonS3Create = await apiFetch('/api/storages', {
       method: 'POST',
       cookie,
@@ -1908,7 +1847,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(invalidNonS3Create.status).toBe(422)
 
-    // Creates an S3 storage with a 1 TB capacity limit.
     const createRes = await apiFetch('/api/storages', {
       method: 'POST',
       cookie,
@@ -1926,7 +1864,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const created = (await createRes.json()) as { id: string; capacityBytes: number | null }
     expect(created.capacityBytes).toBe(1_000_000_000_000)
 
-    // Usage endpoint reports totalBytes and usedBytes for the capped S3 storage.
     const usageRes = await apiFetch('/api/storage-usage', { cookie })
     expect(usageRes.status).toBe(200)
     const usageBody = (await usageRes.json()) as {
@@ -1938,7 +1875,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       usedBytes: 0,
     })
 
-    // Updates capacityBytes via PATCH.
     const updateRes = await apiFetch(`/api/storages/${created.id}`, {
       method: 'PATCH',
       cookie,
@@ -1949,7 +1885,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     etag = updateRes.headers.get('ETag')!
     expect(((await updateRes.json()) as { capacityBytes: number | null }).capacityBytes).toBe(2_000_000_000_000)
 
-    // Clears capacityBytes back to null.
     const clearRes = await apiFetch(`/api/storages/${created.id}`, {
       method: 'PATCH',
       cookie,
@@ -1959,7 +1894,6 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(clearRes.status).toBe(200)
     expect(((await clearRes.json()) as { capacityBytes: number | null }).capacityBytes).toBeNull()
 
-    // Usage endpoint now reports null quota again.
     const clearedUsageRes = await apiFetch('/api/storage-usage', { cookie })
     expect(clearedUsageRes.status).toBe(200)
     const clearedUsage = (await clearedUsageRes.json()) as {

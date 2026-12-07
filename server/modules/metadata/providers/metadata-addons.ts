@@ -4,7 +4,6 @@ import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-tra
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'
 import type { AddonTarget, BangumiSubject, BangumiTarget, FanartTitle, MetadataAddonsProvider } from '../ports'
 
-// Bangumi asks every client to name itself.
 const BANGUMI_USER_AGENT = 'airkino/1.0 (https://github.com/bonaysoft/airkino)'
 
 interface OmdbResponse {
@@ -64,7 +63,6 @@ async function readJson<T>(
   return (await response.json()) as T
 }
 
-/** The provider's own error text, when its body carries one. */
 function errorDetail(body: string): string {
   try {
     const payload = JSON.parse(body) as { Error?: unknown; error?: unknown; title?: unknown }
@@ -75,7 +73,6 @@ function errorDetail(body: string): string {
   }
 }
 
-/** The target's URL for a provider path, with the administrator's key as the query parameter the provider reads. */
 function addonUrl(target: AddonTarget, path: string, keyParam: string): URL {
   const url = new URL(`${target.baseUrl}/${path}`)
   if (target.apiKey) url.searchParams.set(keyParam, target.apiKey)
@@ -99,7 +96,6 @@ function ratingUrl(source: MediaExternalRating['source'], imdbId: string): strin
   return source === 'imdb' ? `https://www.imdb.com/title/${imdbId}/` : null
 }
 
-// MDBList's sources, by its own names, and how each one shows its score.
 const MDBLIST_SOURCES: Record<string, { source: MediaExternalRating['source']; format: (value: number) => string }> = {
   imdb: { source: 'imdb', format: (value) => `${value}/10` },
   tomatoes: { source: 'rottenTomatoes', format: (value) => `${value}%` },
@@ -142,7 +138,6 @@ export async function readFanartLogo(
   try {
     payload = await readJson('fanart.tv', url, {}, metadataOrigin)
   } catch (error) {
-    // fanart.tv answers 404 for a title it has no art for.
     if (error instanceof ResourceUpstreamError && error.message.includes(': 404')) return null
     throw error
   }
@@ -153,7 +148,6 @@ export async function readFanartLogo(
   )
 }
 
-/** The reader's language first, then English, then art without words; most liked within each. */
 export function pickFanartLogo(images: FanartImage[], language: string | null): string | null {
   const rank = (image: FanartImage) => {
     if (language && image.lang === language) return 0
@@ -182,7 +176,6 @@ function toBangumiSubject(payload: BangumiSubjectResponse): BangumiSubject | nul
   }
 }
 
-/** The first anime Bangumi finds by this name. AirMeta takes the search as a GET, Bangumi as a POST. */
 export async function searchBangumi(
   target: BangumiTarget,
   name: string,
@@ -190,13 +183,11 @@ export async function searchBangumi(
 ): Promise<BangumiSubject | null> {
   const url = new URL(`${target.baseUrl}/v0/search/subjects`)
   url.searchParams.set('limit', '1')
-  // Type 2 is anime.
   let init: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'User-Agent': BANGUMI_USER_AGENT },
     body: JSON.stringify({ keyword: name, filter: { type: [2] } }),
   }
-  // AirMeta exposes the same Bangumi search as a cacheable GET.
   if (target.viaAirMeta) {
     url.searchParams.set('keyword', name)
     url.searchParams.set('type', '2')

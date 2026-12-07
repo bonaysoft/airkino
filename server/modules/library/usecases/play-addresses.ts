@@ -1,8 +1,3 @@
-// Play addresses: short-lived links to a version that an external player (IINA, VLC,
-// Infuse) opens without the web session. They carry a signed play ticket, the same
-// kind the Stremio addon hands out, so anyone holding one can play that file until it
-// expires.
-
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { PlayAddress } from '@shared/types/library'
 import type { LibraryDeps } from './deps'
@@ -22,7 +17,6 @@ export async function issuePlayAddress(
     storageId: file.storageId,
     objectKey: file.objectKey,
   }
-  // The file name ends the path so players that read the extension know the format.
   const token = await issueStremioTicket(ticketSecret, ticket, nowMs)
   return {
     url: `${input.playBase}/${token}/${encodeURIComponent(file.fileName)}`,

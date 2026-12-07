@@ -3,7 +3,6 @@ import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { SubtitleRecord, SubtitlesRepo } from '../ports'
 import type { Db } from './jf'
 
-/** Subtitle files the catalog linked to a video file. */
 export function createSubtitlesRepo(db: Db): SubtitlesRepo {
   return {
     async listForFile(fileId) {

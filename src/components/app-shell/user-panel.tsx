@@ -35,9 +35,7 @@ export function UserPanel({ placement = 'sidebar' }: { placement?: 'sidebar' | '
   const currentLanguageLabel =
     supportedLanguages.find((language) => language.value === currentLanguage)?.label ?? currentLanguage
 
-  // The same choice as Settings › Account: saved on the account, so every device follows it.
   const [, chooseLanguage] = useInterfaceLanguageChoice()
-  // The same choice as Settings › Account › Appearance: remembered in this browser.
   const [themePreference, setThemePreference] = useThemePreference()
   const currentThemeLabel = t(
     THEME_CHOICES.find((choice) => choice.value === themePreference)?.label ?? 'appearanceSystem',

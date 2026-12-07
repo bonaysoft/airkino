@@ -1,7 +1,6 @@
 import { type UserSettingKey, type UserSettingValues, userSettingSchemas } from '@shared/settings'
 import type { UserSettings, UserSettingsRepo } from '../ports'
 
-/** The typed member settings over their rows: values are checked against their key's schema both ways. */
 export function createUserSettings(repo: UserSettingsRepo): UserSettings {
   const decode = <K extends UserSettingKey>(key: K, json: string): UserSettingValues[K] =>
     userSettingSchemas[key].parse(JSON.parse(json))

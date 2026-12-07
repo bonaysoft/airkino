@@ -49,7 +49,6 @@ const keySchema = (type: 'release-group' | 'release' | 'recording') =>
     .trim()
     .refine((value) => parseMusicBrainzMediaKey(value)?.resourceType === type, `A ${type} identifier is required`)
 const albumParams = z.object({ mediaKey: keySchema('release-group') })
-/** `link` leaves the preferred edition out and links to it, so the album is one MusicBrainz read. */
 const albumView = z.object({
   edition: z.enum(['embed', 'link']).default('embed'),
   include: z.literal('artist-albums').optional(),
@@ -348,7 +347,6 @@ function albumRepresentation(
   }
 }
 
-/** An album whose preferred edition is linked rather than embedded; its aliases are the edition's. */
 function albumOverviewRepresentation(c: Context<ViewsEnv>, item: MusicAlbumOverview): CatalogAlbum {
   const { preferredEditionKey, ...summary } = item
   const album = catalogItem(c, { ...summary, releaseDate: item.firstReleaseDate, country: null })

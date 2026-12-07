@@ -31,7 +31,6 @@ function fixture(providers: string[], proxy = true) {
     metadataCloud: { providers: async () => providers, baseUrl: (id: string) => `https://airmeta.test/v1/${id}` },
     metadataSettingsRepo: { listAddons: async () => [] },
     siteSettings: createMemorySiteSettings(),
-    // Every member reads in Chinese.
     userSettings: { get: async () => 'zh-CN' },
     artistAlbums: { read: discography },
     musicDetail: { artist, similar, topTracks },

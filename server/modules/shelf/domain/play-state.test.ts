@@ -18,20 +18,17 @@ describe('play state rules', () => {
       isPlayed: false,
       playCount: 0,
     })
-    // Reaching the end while playing marks it played and keeps the place.
     expect(planProgress(null, { positionTicks: minutes(95), runtimeTicks: RUNTIME, stopped: false })).toEqual({
       positionTicks: minutes(95),
       isPlayed: true,
       playCount: 1,
     })
-    // Stopping there counts one more play and starts over next time.
     expect(
       planProgress(
         { positionTicks: minutes(95), isPlayed: true, playCount: 1 },
         { positionTicks: minutes(96), runtimeTicks: RUNTIME, stopped: true },
       ),
     ).toEqual({ positionTicks: 0, isPlayed: true, playCount: 2 })
-    // Without a known length nothing is marked played; negative positions are clamped.
     expect(planProgress(null, { positionTicks: -5, runtimeTicks: 0, stopped: true })).toEqual({
       positionTicks: 0,
       isPlayed: false,
@@ -54,7 +51,6 @@ describe('play state rules', () => {
 describe('resumable places', () => {
   it('resumes a started title short of the watched share', () => {
     expect(isResumable({ positionTicks: minutes(46), isPlayed: false }, RUNTIME)).toBe(true)
-    // Without a known length, any place past the first half minute counts.
     expect(isResumable({ positionTicks: minutes(46), isPlayed: false }, null)).toBe(true)
   })
 
@@ -77,7 +73,6 @@ describe('the episode a series goes on with', () => {
   })
 
   it('goes on with the unfinished episode, else the first unwatched one after the last played [spec: series/up-next]', () => {
-    // Stopped part way through the last one played.
     expect(
       seriesUpNext([
         row(1, 1, { isPlayed: true, updatedAt: '2026-12-01' }),
@@ -85,7 +80,6 @@ describe('the episode a series goes on with', () => {
         row(1, 3),
       ]),
     ).toEqual({ seasonNumber: 1, episodeNumber: 2 })
-    // Finished the last one played: the next unwatched one, across seasons and in order.
     expect(
       seriesUpNext([
         row(2, 2),
@@ -95,14 +89,12 @@ describe('the episode a series goes on with', () => {
         row(0, 1),
       ]),
     ).toEqual({ seasonNumber: 2, episodeNumber: 2 })
-    // Nothing played, a started-at-zero row, or nothing after the finale.
     expect(seriesUpNext([row(1, 1), row(1, 2)])).toBeNull()
     expect(seriesUpNext([row(1, 1, { updatedAt: '2026-12-01' }), row(1, 2)])).toEqual({
       seasonNumber: 1,
       episodeNumber: 2,
     })
     expect(seriesUpNext([row(1, 1), row(1, 2, { isPlayed: true, updatedAt: '2026-12-01' })])).toBeNull()
-    // Specials follow specials only.
     expect(seriesUpNext([row(0, 1, { isPlayed: true, updatedAt: '2026-12-01' }), row(0, 2), row(1, 1)])).toEqual({
       seasonNumber: 0,
       episodeNumber: 2,

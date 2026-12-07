@@ -1,10 +1,7 @@
-// The address a node fetches a requested song from (ADR 0024): signed, and good until it expires
-// and only while its download is live, so no key is stored for it.
 import type { MusicDownloadQuality } from '@shared/types/acquisition'
 
 const QUALITIES: readonly MusicDownloadQuality[] = ['standard', 'exhigh', 'lossless', 'hires']
 
-/** What a signed address grants: one song, at one quality, for one download, until it expires. */
 export interface MusicDownloadGrant {
   downloadId: string
   trackId: string
@@ -12,13 +9,11 @@ export interface MusicDownloadGrant {
   expiresAt: number
 }
 
-/** The `key` query value of a song's content address. */
 export async function signMusicDownloadKey(secret: string, grant: MusicDownloadGrant): Promise<string> {
   const payload = `${grant.downloadId}.${grant.quality}.${grant.expiresAt}`
   return `${payload}.${await sign(secret, grant.trackId, payload)}`
 }
 
-/** The grant a key carries for this song, or null when it is not one Airkino signed for it. */
 export async function readMusicDownloadKey(
   secret: string,
   trackId: string,

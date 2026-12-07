@@ -37,7 +37,6 @@ async function signIn(name: string): Promise<Session> {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** Runs the queued connector syncs through the Worker's queue handler. */
 async function drainSyncs() {
   const messages = sent.filter((message) => message.type === 'job')
   sent.length = 0
@@ -89,7 +88,6 @@ describe('music profile links', () => {
     }
     const searched = (await (await find(member, 'Listener')).json()) as { items: Array<{ profileId: string }> }
     expect(searched.items.map((item) => item.profileId)).toEqual(['32953014', '2'])
-    // With no music source the profile is read anonymously.
     expect(netease.cookies.every((cookie) => !cookie.includes('MUSIC_U'))).toBe(true)
 
     expect((await find(member, 'x', 'qq')).status).toBe(422)
@@ -122,7 +120,6 @@ describe('music profile links', () => {
       .first<{ credentials_encrypted: string | null }>()
     expect(row?.credentials_encrypted).toBeNull()
 
-    // Linking queues the first sync, which lists the public playlists to choose from.
     expect(await drainSyncs()).toBe(1)
     const playlists = (await (await api(`/api/connectors/${connector.id}/playlists`, member)).json()) as {
       items: Array<{ id: string; title: string; libraryAddedAt: string | null }>
@@ -146,7 +143,6 @@ describe('music profile links', () => {
       lastResult: { capability: 'music.playlists.read', playlists: 2, selectedPlaylists: 1, tracks: 1 },
     })
 
-    // A profile that no longer exists is an error on the row, never a request to sign in.
     netease.deleteProfile()
     await api('/api/connector-sync-jobs', member, {
       method: 'POST',

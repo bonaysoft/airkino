@@ -4,7 +4,6 @@ import { AIRMETA_ORIGIN, type MetadataDestination } from './airmeta-transport'
 
 export { AIRMETA_ORIGIN } from './airmeta-transport'
 
-/** Every provider Airkino may read through AirMeta; each must have a row on the Sources page. */
 export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'tmdb',
   'musicbrainz',
@@ -18,11 +17,9 @@ export const PROVIDER_IDS: readonly MetadataProviderId[] = [
   'doubanbook',
 ]
 const LISTED_TTL_MS = 10 * 60 * 1000
-// AirMeta answers at most this many reads in one batch.
 const BATCH_LIMIT = 50
 const BATCH_TIMEOUT_MS = 8000
 const UNREACHABLE_TTL_MS = 60 * 1000
-// How long AirMeta is left alone after a 429 that names no Retry-After: its budget is per minute.
 const DEFAULT_RETRY_AFTER_SECONDS = 60
 const MAX_RETRY_AFTER_SECONDS = 15 * 60
 
@@ -31,22 +28,15 @@ interface CachedListing {
   expiresAt: number
 }
 
-// One listing per origin per isolate: AirMeta changes its providers only on a deploy.
 const listings = new Map<string, CachedListing>()
 
-/** Called when AirMeta says it is busy, with how long to leave it alone. */
 export type MetadataBusyListener = (retryAfterSeconds: number) => Promise<void> | void
 
-/**
- * The error a read of AirMeta answered 429 becomes, carrying its Retry-After; null for any other
- * answer. Every adapter that GETs AirMeta passes its response through this.
- */
 export function metadataBusyError(response: Response): MetadataBusyError | null {
   if (response.status !== 429) return null
   return new MetadataBusyError(retryAfterSeconds(response.headers.get('Retry-After')))
 }
 
-/** Throws the busy error when AirMeta answered 429; drops the body first. */
 export async function throwIfMetadataBusy(
   response: Response,
   requestUrl: URL | string,
@@ -66,19 +56,12 @@ function retryAfterSeconds(header: string | null): number {
     : DEFAULT_RETRY_AFTER_SECONDS
 }
 
-/**
- * AirMeta. Every provider it lists is served under `{origin}/v1/{provider}` with the
- * provider's own API shape (ADR 0006). The origin is fixed; only tests point it elsewhere.
- */
 export function createMetadataCloud(
   origin: string = AIRMETA_ORIGIN,
   fetchImpl: typeof fetch = fetch,
   now: () => number = Date.now,
   { cacheListing = true, onBusy }: { cacheListing?: boolean; onBusy?: MetadataBusyListener } = {},
 ): MetadataCloud {
-  // Callers that ask while the listing is being read share that read. The read belongs to the
-  // request that started it, so only that request's callers share it: a Worker cannot wait on
-  // another request's I/O, which is cancelled when that request ends.
   let listingRead: Promise<MetadataProviderId[]> | null = null
   return {
     baseUrl: (provider) => `${origin}/v1/${provider}`,
@@ -106,12 +89,6 @@ async function reportBusy(onBusy: MetadataBusyListener | undefined, seconds: num
   }
 }
 
-/**
- * Reads every path through `POST /v1/batch`, fifty to a request sent side by side, keeping their
- * order. A request AirMeta refuses or never answers fails only its own reads: each comes back with
- * the refusal's status (429 when the budget is spent), or 502 when there was no answer, marked
- * `unanswered` so that a caller can tell them from what AirMeta said about each read.
- */
 async function readBatches(
   origin: string,
   fetchImpl: typeof fetch,
@@ -190,7 +167,6 @@ async function listProviders(
   options: MetadataReadOptions | undefined,
   onBusy: MetadataBusyListener | undefined,
 ): Promise<MetadataProviderId[]> {
-  // Uncached, every read asks AirMeta again: for a stand-in that comes and goes between tests.
   const cached = cache ? listings.get(origin) : undefined
   if (cached && cached.expiresAt > now()) return cached.providers
   let providers: MetadataProviderId[] | null = null
@@ -231,7 +207,6 @@ function parseProviders(payload: unknown): MetadataProviderId[] | null {
   })
 }
 
-/** Forgets every cached listing; for tests. */
 export function resetMetadataCloudListings() {
   listings.clear()
 }

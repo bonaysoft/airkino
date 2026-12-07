@@ -23,7 +23,6 @@ describe('events over D1', () => {
       on(noteFiled, 'second', async ({ noteId }) => void ran.push(`second:${noteId}`)),
     ]
 
-    // The publisher's own write, then its event; what it answers does not depend on the subscribers.
     const leases = createLeasesRepo(createDb(env))
     const published = (async () => {
       await leases.acquire('publisher:n1', 'publisher', NOW, NOW + 60_000)

@@ -11,7 +11,6 @@ import {
 } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-/** Where the member is in a film or episode (shared with Jellyfin clients). */
 export function usePlayback(title: PlaybackTitle | null) {
   return useQuery({
     queryKey: queryKeys.playback.title(title),
@@ -21,7 +20,6 @@ export function usePlayback(title: PlaybackTitle | null) {
   })
 }
 
-/** What the member watched of a series and where it goes on (shared with Jellyfin clients). */
 export function useSeriesPlayback(tmdbId: number) {
   return useQuery({
     queryKey: queryKeys.playback.series(tmdbId),
@@ -40,7 +38,6 @@ export function useFileSubtitles(fileId: string | null) {
   })
 }
 
-/** The member's default player, remembered on the server per user. */
 export function usePlayerPreferences() {
   return useQuery({
     queryKey: queryKeys.playback.preferences,
@@ -66,7 +63,6 @@ export function useSetDefaultPlayer() {
   })
 }
 
-/** Films and episodes the member stopped partway through (Home's Continue watching). */
 export function useContinueWatching(language: string, limit = 12) {
   return useQuery({
     queryKey: queryKeys.playback.continueWatching(limit, language),

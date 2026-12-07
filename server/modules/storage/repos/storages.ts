@@ -172,10 +172,6 @@ export function createStoragesRepo(db: Db): StoragesRepo {
   }
 }
 
-/**
- * Clears the current live default so another storage can take it. When a storage is being
- * updated into the default, the clear applies only if that update's precondition still holds.
- */
 function clearDefault(db: Db, updatedAt: number, target?: { id: string; expectedUpdatedAt: number }) {
   const candidate = alias(storages, 'candidate')
   return db

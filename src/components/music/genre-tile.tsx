@@ -22,7 +22,6 @@ import {
 } from 'lucide-react'
 import { ColorTile } from '@/components/ui/color-tile'
 
-/** Each genre's hue (a `genre-*` token, DESIGN.md › Semantic) and the motif drawn on its tile. */
 const GENRE_LOOKS: Record<MusicChartGenreKey, { tile: string; Icon: LucideIcon }> = {
   pop: { tile: 'bg-genre-pop', Icon: Sparkles },
   'hip-hop': { tile: 'bg-genre-hip-hop', Icon: MicVocal },
@@ -44,7 +43,6 @@ const GENRE_LOOKS: Record<MusicChartGenreKey, { tile: string; Icon: LucideIcon }
   soundtrack: { tile: 'bg-genre-soundtrack', Icon: Clapperboard },
 }
 
-/** A genre as a coloured tile with its name and a large motif tilted off its corner. */
 export function GenreTile({ genre, name, to }: { genre: MusicChartGenreKey; name: string; to: string }) {
   const { tile, Icon } = GENRE_LOOKS[genre]
   return <ColorTile tile={tile} Icon={Icon} name={name} to={to} />

@@ -24,13 +24,11 @@ import type {
   SourceTarget,
 } from '../ports'
 
-/** What reading and changing the primary sources needs. */
 export type SourceDeps = Pick<Metadata, 'mediaSourcesRepo' | 'metadataCloud'> & {
   siteSettings: SiteSettings
   userSettings: UserSettings
 }
 
-/** Checking a source's connection also reads the provider itself. */
 type ProbeDeps = SourceDeps & Pick<Metadata, 'mediaProvider' | 'musicProvider' | 'bookProvider'>
 
 export const TMDB_DIRECT_API_BASE = 'https://api.themoviedb.org/3'
@@ -99,7 +97,6 @@ const DIRECT_API_BASE: Record<SourceProviderId, string> = {
   openlibrary: OPEN_LIBRARY_DIRECT_BASE,
 }
 
-/** Providers that need the admin's own credentials when read directly. */
 const NEEDS_CREDENTIALS: Record<MediaSourceKind, boolean> = { tmdb: true, musicbrainz: false, openlibrary: false }
 
 const PROVIDER_NAMES: Record<MediaSourceKind, string> = {
@@ -108,13 +105,8 @@ const PROVIDER_NAMES: Record<MediaSourceKind, string> = {
   openlibrary: 'Open Library',
 }
 
-/**
- * Who titles are read for: the reader's interface language, and, for a signed-in member, their
- * id, so their own display language can be looked up. A bare string is the interface language.
- */
 export type ReaderLanguage = string | { userId?: string; language?: string }
 
-/** Resolve the mirror or upstream for raw provider requests. */
 export async function resolveSourceTarget(
   deps: SourceDeps,
   kind: SourceProviderId,
@@ -127,8 +119,6 @@ export async function resolveSourceTarget(
     readMetadataPreferences(deps),
     userId ? readMemberLanguage(deps, userId) : null,
   ])
-  // A member's own choice, then the instance's default (Admin › Metadata › Preferences), then
-  // the language the member reads the interface in.
   const wanted = displayLanguage(memberLanguage, preferences, interfaceLanguage, record?.options.language)
   const original = wanted === 'original'
   const language = original ? DEFAULT_METADATA_LANGUAGE : wanted
@@ -165,7 +155,6 @@ function readMemberLanguage(deps: SourceDeps, userId: string): Promise<string | 
   return deps.userSettings.get(userId, 'metadata_language')
 }
 
-/** The instance's metadata preferences; null until an administrator saves them. */
 function readMetadataPreferences(deps: SourceDeps): Promise<MetadataPreferences | null> {
   return deps.siteSettings.get('metadata_preferences')
 }

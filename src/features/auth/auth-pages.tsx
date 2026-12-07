@@ -230,7 +230,6 @@ export function ResetPasswordPage() {
   )
 }
 
-/** A member whose password the administrator chose replaces it before anything else. */
 export function ChoosePasswordPage() {
   const { t } = useTranslation()
   const refreshSession = useRefreshSession()
@@ -274,7 +273,6 @@ export function ChoosePasswordPage() {
   )
 }
 
-/** A fresh instance's first visitor creates its administrator. */
 export function SetupPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -295,7 +293,6 @@ export function SetupPage() {
     setPending(true)
     try {
       await setUpAdministrator(account)
-      // Move first: refreshing the session renders the route tree at whatever path is current.
       navigate(ADMIN_OVERVIEW_PATH, { replace: true })
       await refreshSession()
     } catch (failure) {

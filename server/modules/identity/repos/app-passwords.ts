@@ -24,7 +24,6 @@ const tokenColumns = {
   createdAt: appPasswords.createdAt,
 }
 
-/** What a token's row is named; a token has no name of the member's choosing. */
 const TOKEN_NAMES: Record<AppPasswordKind, string> = { jellyfin: 'Jellyfin', stremio: 'Stremio' }
 
 export function createAppPasswordsRepo(db: Db): AppPasswordsRepo {
@@ -166,7 +165,6 @@ export function createAppPasswordsRepo(db: Db): AppPasswordsRepo {
     },
 
     async findTokenUser(kind, secretHash) {
-      // A disabled or removed member's token stops working.
       const [row] = await db
         .select({ userId: appPasswords.userId })
         .from(appPasswords)

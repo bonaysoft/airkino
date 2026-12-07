@@ -1,5 +1,3 @@
-// The library's films and series, read from the catalog: a film's file is on its Movie item; a
-// series' files are on its episodes, or on a season or the series when they could not be placed.
 import { jfMediaFiles, jfMediaItems, storages, unidentifiedFiles } from '@server/db/schema'
 import { readFileQuality } from '@server/kernel/domain/media-file'
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, max, or, type SQL, sql } from 'drizzle-orm'
@@ -18,7 +16,6 @@ import { chunks, type Db, externalIdOf, itemsByExternalIds, liveItem } from './j
 
 export const VIDEO_TYPES = ['Movie', 'Series', 'Season', 'Episode'] as const
 
-/** The film or series an item belongs to: the item itself at the top, else its root. */
 export const top = sql<string>`coalesce(${jfMediaItems.rootId}, ${jfMediaItems.id})`
 export const topItem = alias(jfMediaItems, 'top_item')
 
@@ -97,7 +94,6 @@ function records(rows: FileRow[]): MediaFileRecord[] {
   return rows.flatMap((row) => toRecord(row) ?? [])
 }
 
-/** The film or series items these TMDB ids name. */
 async function titleItems(db: Db, mediaType: 'movie' | 'series', tmdbIds: readonly number[]) {
   const provider = mediaType === 'movie' ? PROVIDERS.tmdbMovie : PROVIDERS.tmdbTv
   return [...(await itemsByExternalIds(db, provider, tmdbIds.map(String))).values()]
@@ -259,7 +255,6 @@ export function createLibraryVideoItems(db: Db): LibraryVideoItems {
           bytes: sql<number>`coalesce(sum(${unidentifiedFiles.sizeBytes}), 0)`,
         })
         .from(unidentifiedFiles)
-        // A skipped file is still on the storage, outside the library.
         .where(and(inArray(unidentifiedFiles.status, ['unidentified', 'skipped']), isNull(unidentifiedFiles.deletedAt)))
         .groupBy(unidentifiedFiles.storageId)
       type Usage = LibraryUsage['storages'][number]

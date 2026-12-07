@@ -1,6 +1,5 @@
 import type { StoredFile, StoredFilePage } from '../ports'
 
-/** One page of a folder's entries: its files, its subfolders, and where its next page starts. */
 export interface FolderPage<Folder> {
   files: StoredFile[]
   folders: Folder[]
@@ -13,11 +12,6 @@ interface WalkState<Folder> {
   pending: Folder[]
 }
 
-/**
- * Lists every file under `root` one folder page at a time, for storages whose API lists a
- * single folder. The returned cursor holds the folders still to visit, so a walk can resume
- * in a later request.
- */
 export async function walkFolders<Folder>(
   root: Folder,
   cursor: string | null,
@@ -32,17 +26,14 @@ export async function walkFolders<Folder>(
   return { files: result.files, cursor: next ? JSON.stringify(next) : null }
 }
 
-/** Joins a parent path and a name with `/`, for a parent that may be the root. */
 export function joinPath(parent: string, name: string): string {
   return parent ? `${parent}/${name}` : name
 }
 
-/** A path without leading or trailing slashes. */
 export function trimPath(path: string): string {
   return path.trim().replace(/^\/+|\/+$/gu, '')
 }
 
-/** The last segment of a `/`-separated path. */
 export function baseName(path: string): string {
   return path.split('/').pop() ?? path
 }

@@ -37,7 +37,6 @@ const libraryResourceStateSchema = z.object({
     .optional(),
 })
 
-/** A member's Saved and Watched on the works of every kind. */
 export function registerMarkRoutes(routes: Hono<ShelfEnv>) {
   routes.get('/library/items', zValidator('query', libraryQuerySchema), async (c) => {
     const page = await listLibrary(c.get('deps'), c.get('user').id, c.req.valid('query'))

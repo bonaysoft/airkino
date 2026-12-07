@@ -183,7 +183,6 @@ function parseFileIdx(value: string | null): number | null {
   return Number(value)
 }
 
-/** A torrent download plays while it runs, and from its storage once it is archived. */
 function isPlayable(task: DownloadSummary): boolean {
   if (task.sourceType === 'http' || task.resourceKind === 'music_track') return false
   return task.status === 'running' || task.status === 'submitted' || task.status === 'completed'

@@ -1,7 +1,3 @@
-// What a member can watch: for films, series, seasons and episodes, whether the
-// instance's drive holds them, a download is bringing them, or the member asked
-// for them, and what they can play now. Rules live in domain/availability.ts.
-
 import type { DownloadRecord } from '@server/modules/acquisition'
 import {
   availabilityState,
@@ -32,10 +28,8 @@ import type {
 import type { Deps } from './deps'
 import { groupVersions, locationRank, readFileTech } from './media-version'
 
-/** The most titles one availability lookup answers. */
 export const MAX_AVAILABILITY_TITLES = 50
 
-/** The URLs the answers point players at; the http layer owns them. */
 export interface AvailabilityLinks {
   mediaFileStream(fileId: string): string
   downloadFiles(downloadId: string): string
@@ -49,7 +43,6 @@ export class AvailabilityKeyError extends Error {
   }
 }
 
-/** Availability of films and series by media key, in the order asked, each key once. */
 export async function getTitleAvailability(
   deps: Deps,
   viewer: Viewer,
@@ -108,11 +101,6 @@ export async function getTitleAvailability(
   })
 }
 
-/**
- * One season of a series, episode by episode. An in-flight download that holds the
- * season places its episodes from the torrent's file list when the downloader has
- * reported it; until then a season pack counts for every episode.
- */
 export async function getSeasonAvailability(
   deps: Deps,
   viewer: Viewer,
@@ -158,7 +146,6 @@ export async function getSeasonAvailability(
     }
     for (const [episodeNumber, fileIdx] of held.episodes) {
       const current = episodeDownloads.get(episodeNumber)
-      // Prefer a download the viewer can play, then one whose file is known.
       if (current && (current.playable || !playable) && (current.fileIdx !== null || fileIdx === null)) continue
       episodeDownloads.set(episodeNumber, {
         downloadId: download.id,
@@ -202,7 +189,6 @@ export async function getSeasonAvailability(
   }
 }
 
-/** The torrent's files once the downloader has reported them; null when unknown or unreachable. */
 async function torrentFiles(deps: Deps, download: DownloadRecord): Promise<TorrentFile[] | null> {
   if (!deps.downloaderHub || !isStreamableNow({ status: download.status, sourceType: download.spec.sourceType })) {
     return null
@@ -211,7 +197,6 @@ async function torrentFiles(deps: Deps, download: DownloadRecord): Promise<Torre
     const layout = await deps.downloaderHub.getStreamLayout(download.downloaderId, download.id)
     return layout?.files.map(({ fileIdx, path, length }) => ({ fileIdx, path, length })) ?? null
   } catch (error) {
-    // Availability degrades to "the whole season" rather than failing the page.
     console.warn(
       JSON.stringify({
         event: 'availability.layout_failed',
@@ -223,7 +208,6 @@ async function torrentFiles(deps: Deps, download: DownloadRecord): Promise<Torre
   }
 }
 
-/** The newest request per item: per season for a series. */
 function latestPerItem(requests: readonly RequestRecord[]): RequestRecord[] {
   const seen = new Set<number | null>()
   return requests.filter((request) => {
@@ -285,11 +269,6 @@ function playableFile(file: MediaFileRecord, links: AvailabilityLinks): Playable
   }
 }
 
-/**
- * A title's (or episode's) files as versions, best quality first. Copies of one content are
- * one version; its locations are the enabled storages holding it, the healthiest first.
- * Files in a storage that is disabled or gone cannot be played and are left out.
- */
 export function mediaVersions(
   files: readonly MediaFileRecord[],
   storages: readonly StorageRecord[],
@@ -322,7 +301,6 @@ export function mediaVersions(
   })
 }
 
-/** The storages files can be played from; none when the instance has no storage registry. */
 async function enabledStorages(deps: Deps): Promise<StorageRecord[]> {
   return (await deps.storagesRepo?.listEnabled()) ?? []
 }

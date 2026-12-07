@@ -10,10 +10,6 @@ import {
   success,
 } from '@server/kernel/openapi'
 
-/**
- * The paths of the identity module's routes under /api, by resource, so the document can keep each
- * where its readers already find it.
- */
 export function identityOpenApiPaths() {
   return {
     account: { '/me/interface-language': interfaceLanguagePath() },
@@ -24,7 +20,6 @@ export function identityOpenApiPaths() {
   }
 }
 
-/** The schemas those paths refer to, grouped the same way. */
 export function identityOpenApiSchemas() {
   return { account: accountSchemas(), appPasswords: appPasswordSchemas() }
 }

@@ -19,35 +19,18 @@ import {
 } from '../ports'
 import { defineEvent } from './events'
 
-/**
- * What a license sync reads and writes: the site's settings, the cloud this instance registers
- * with, and the events it tells the sync by.
- */
 export interface LicenseDeps {
   siteSettings: SiteSettings
   licensing: Licensing
   events: Events
 }
 
-/**
- * The license was synced (ADR 0025). `hostedDownloadEndpoint` is where the hosted-download service
- * attaches nodes, or null when the account may not use it, so hosted download ends.
- */
 export const licenseSynced = defineEvent<{ hostedDownloadEndpoint: string | null }>('license.synced')
 
-/** The license, account and services as last synced, without calling the cloud. */
 export async function getLicense(deps: Pick<LicenseDeps, 'siteSettings'>): Promise<InstanceLicense> {
   return toInstanceLicense(await deps.siteSettings.get('cloud_registration'))
 }
 
-/**
- * Registers the instance key with the cloud when it is not registered (or no
- * longer known), syncs the license, and publishes `license.synced`, on which
- * acquisition provisions or ends hosted download to match the services its
- * account may use (ADR 0011). The answer is read after the subscribers ran, so it
- * shows what the hosted-download service refused, and provisioning that failed
- * otherwise fails the sync with the error it met.
- */
 export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<InstanceLicense> {
   const { licensing } = deps
   const { registration, key } = await registeredKey(deps, licensing.cloud, now)
@@ -62,10 +45,6 @@ export async function syncLicense(deps: LicenseDeps, now = Date.now()): Promise<
   return getLicense(deps)
 }
 
-/**
- * Asks the hosted-download service at `endpoint` to attach nodes to the hosted downloader, as
- * this instance (ADR 0011, ADR 0014). Acquisition, which owns the downloader, calls it.
- */
 export async function attachHostedDownload(
   deps: Pick<LicenseDeps, 'siteSettings' | 'licensing'>,
   endpoint: string,
@@ -81,10 +60,6 @@ export async function attachHostedDownload(
   })
 }
 
-/**
- * Keeps what the hosted-download service last refused, or null once it attached or hosted
- * download ended, for the license to show. Acquisition, which asks the service, says which.
- */
 export async function noteHostedRefusal(
   deps: Pick<LicenseDeps, 'siteSettings'>,
   refusal: HostedRefusal | null,
@@ -95,17 +70,11 @@ export async function noteHostedRefusal(
   await saveRegistration(deps, { hostedRefusal: refusal }, now)
 }
 
-/** Why provisioning hosted download failed, other than the cloud refusing it, as the license keeps it. */
 export interface HostedFailureRecord {
   reason: HostedFailure
   message: string
 }
 
-/**
- * Keeps why provisioning the hosted node failed other than by a refusal, or null once it attached
- * or hosted download ended, for the license to show and the next sync to answer with.
- * Acquisition, which provisions it, says which.
- */
 export async function noteHostedFailure(
   deps: Pick<LicenseDeps, 'siteSettings'>,
   error: unknown,
@@ -126,7 +95,6 @@ function hostedFailureOf(error: unknown): HostedFailureRecord {
   return { reason: 'attach-failed', message }
 }
 
-/** The error provisioning met, as the sync that ran it answers with it. */
 function hostedFailureError({ reason, message }: HostedFailureRecord): Error {
   if (reason === 'cloud-unavailable') return new CloudUnavailableError(message)
   if (reason === 'cloud-unauthorized') return new CloudUnauthorizedError(message)
@@ -134,11 +102,6 @@ function hostedFailureError({ reason, message }: HostedFailureRecord): Error {
   return new Error(message)
 }
 
-/**
- * Starts a claim of this instance by a cloud account (ADR 0011): the administrator approves the
- * returned code in the cloud, and the next sync shows the account. When the instance already
- * belongs to an account, it syncs so the account shows, and the refusal is rethrown.
- */
 export async function startClaim(deps: LicenseDeps, now = Date.now()): Promise<InstanceClaim> {
   const { licensing } = deps
   const { registration, key } = await registeredKey(deps, licensing.cloud, now)
@@ -152,7 +115,6 @@ export async function startClaim(deps: LicenseDeps, now = Date.now()): Promise<I
     }
   } catch (error) {
     if (error instanceof CloudRefusedError && error.reason === 'instance-claimed') {
-      // Best effort: the account shows once a sync lands; the refusal is what the caller needs.
       await syncLicense(deps, now).catch(() => undefined)
     }
     throw error
@@ -169,11 +131,6 @@ const UNREGISTERED: CloudRegistration = {
   syncedAt: null,
 }
 
-/**
- * The instance's registration with the key it signs requests with, for a transport that proves
- * itself to the cloud. A key sealed under another instance secret is left out, so its requests
- * go unsigned rather than fail.
- */
 export async function readInstanceIdentity(
   deps: Pick<LicenseDeps, 'siteSettings'>,
 ): Promise<(CloudRegistration & { privateJwk?: JsonWebKey }) | null> {
@@ -187,7 +144,6 @@ export async function readInstanceIdentity(
   }
 }
 
-/** The instance key and registration, created on first use; another request racing this one gets the same pair. */
 async function registeredKey(deps: LicenseDeps, cloud: Cloud, now: number) {
   const stored = await deps.siteSettings.getMany(['cloud_registration', 'cloud_registration_key'])
   const key = stored.cloud_registration_key ?? (await createKey(deps, cloud, now))
@@ -200,7 +156,6 @@ async function createKey(deps: LicenseDeps, cloud: Cloud, now: number): Promise<
   return deps.siteSettings.getOrInsert('cloud_registration_key', await cloud.generateKey(), now)
 }
 
-/** Changes the stored registration; the caller holds the one it read at the start of the sync. */
 async function saveRegistration(
   deps: Pick<LicenseDeps, 'siteSettings'>,
   patch: Partial<CloudRegistration>,
@@ -210,7 +165,6 @@ async function saveRegistration(
   await deps.siteSettings.set('cloud_registration', { ...current, ...patch }, now)
 }
 
-/** Calls the cloud, registering first when the key is not registered yet or the cloud no longer knows it. */
 async function withRegistration<T>(
   deps: LicenseDeps,
   licensing: Licensing,

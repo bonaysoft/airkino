@@ -62,7 +62,6 @@ function track(id: string, albumKey: string, number: number, title: string): Lib
 
 const okTracks = [track('t1', okKey, 1, 'Airbag'), track('t2', okKey, 2, 'Paranoid Android')]
 
-/** The MusicBrainz album resource the catalogue answers for an album page. */
 function catalogAlbum(mbid: string, title: string, tracks: Array<[string, string | null]>) {
   const edition = {
     mediaKey: `musicbrainz:release:${mbid}`,
@@ -171,12 +170,10 @@ afterEach(() => vi.restoreAllMocks())
 const THOM_ID = '8ed2e0b3-aa4c-4e13-bec3-dc7393ed4d6b'
 const AIRBAG = 'd1000000-0000-4000-8000-0000000000a1'
 
-/** A release of Radiohead's discography, as the artist resource lists it. */
 function release(mbid: string, title: string, year: string, kind: Record<string, unknown> = {}) {
   return { ...catalogAlbum(mbid, title, []), releaseYear: year, appearance: false, listenCount: null, ...kind }
 }
 
-/** Radiohead's discography: studio albums, a single, a live album, a compilation, and an appearance. */
 const artistReleases = [
   release(KID_A, 'Kid A', '2000', { listenCount: 15086135 }),
   release(OK, 'OK Computer', '1997', { listenCount: 24379986 }),
@@ -195,7 +192,6 @@ const artistReleases = [
   }),
 ]
 
-/** The drive holds OK Computer and Kid A by Radiohead; the member liked nothing yet. */
 function serveLibrary(likedSongs: MusicCollectionDetails['tracks'] = []) {
   const liked = [...likedSongs]
   const likes: string[] = []
@@ -362,7 +358,6 @@ describe('Music', () => {
     expect(await screen.findByText(/1997 · 3 songs · 11 min · FLAC 16-bit \/ 44\.1 kHz/)).toBeInTheDocument()
     const tracks = screen.getByRole('region', { name: 'Track list' })
     expect(within(tracks).getAllByText('FLAC')).toHaveLength(2)
-    // The track the drive does not hold cannot play.
     expect(within(tracks).queryByRole('button', { name: 'Play Subterranean Homesick Alien' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Shuffle' })).toBeInTheDocument()
     expect(await screen.findByRole('region', { name: 'More by Radiohead' })).toBeInTheDocument()
@@ -409,7 +404,6 @@ describe('Music', () => {
     expect(within(bar).getByText('Airbag')).toBeInTheDocument()
     await waitFor(() => expect(played).toEqual(['https://airkino.test/api/music-library/tracks/t1/stream']))
 
-    // Another page: the bar and its song stay, and the audio is not reloaded.
     await act(() => router.navigate('/music?view=artists'))
     await screen.findByRole('region', { name: 'Artists' })
     const still = screen.getByRole('region', { name: 'Now playing' })
@@ -442,7 +436,6 @@ describe('Music', () => {
 
     const tracks = await screen.findByRole('region', { name: 'Track list' })
     await within(tracks).findByText('Paranoid Android')
-    // The second track's save.
     fireEvent.click(within(tracks).getAllByRole('button', { name: 'Save' })[1])
     await waitFor(() => expect(likes).toEqual(['musicbrainz:recording:t2']))
 
@@ -458,7 +451,6 @@ describe('Music', () => {
     serveLibrary()
     const asked: unknown[] = []
     server.use(
-      // The library holds OK Computer, whose Airbag is the artist's top song.
       http.get('/api/music-library/page-state/:key', () =>
         HttpResponse.json({
           request: null,
@@ -489,7 +481,6 @@ describe('Music', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
     expect(screen.getByText(/Group · GB · 1991–/)).toBeInTheDocument()
 
-    // Top songs, in ListenBrainz's order, with their covers: a held one plays, the others offer Request.
     const top = screen.getByRole('region', { name: 'Top songs' })
     expect(within(top).getAllByRole('listitem')).toHaveLength(5)
     expect(within(top).getByRole('link', { name: 'Airbag' })).toHaveAttribute('href', `/music/songs/${AIRBAG}`)
@@ -511,7 +502,6 @@ describe('Music', () => {
         .map((title) => title.textContent),
     ).toEqual(['OK Computer', 'Kid A'])
 
-    // The discography by kind, in order, each release once; a kind with none is left out.
     const discography = await screen.findByRole('region', { name: 'Discography' })
     const sections = within(discography)
       .getAllByRole('region')
@@ -525,12 +515,10 @@ describe('Music', () => {
     expect(
       within(within(discography).getByRole('region', { name: 'Appears on' })).getByText(/Various Artists/),
     ).toBeInTheDocument()
-    // An album Deezer has no cover for shows the Cover Art Archive one AirMeta suggests.
     expect(
       albums.querySelector('img[src="https://coverartarchive.org/release-group/the-bends/front-250"]'),
     ).not.toBeNull()
 
-    // Narrowed to what the library lacks, the held albums leave and kinds left empty go with them.
     fireEvent.click(within(discography).getByRole('button', { name: /^Missing/ }))
     expect(within(discography).queryByRole('link', { name: 'OK Computer' })).toBeNull()
     expect(within(discography).getAllByRole('link', { name: 'The Bends' })).not.toHaveLength(0)
@@ -541,7 +529,6 @@ describe('Music', () => {
         .map((section) => section.getAttribute('aria-label')),
     ).toEqual(['Albums'])
 
-    // A release's row in the list shows its tracks and how many of them the library holds.
     fireEvent.click(within(discography).getByRole('button', { name: 'List' }))
     fireEvent.click(within(discography).getByRole('button', { name: 'Show the tracks of OK Computer' }))
     expect(await within(discography).findByText('Paranoid Android')).toBeInTheDocument()
@@ -618,7 +605,6 @@ describe('Music', () => {
   it('lists playlists synced from Netease in Saved [spec: music/synced-playlists]', async () => {
     serveLibrary()
     const { router } = renderApp('/music/saved?view=playlists', { role: 'user' })
-    // After renderApp, which serves no collections by default.
     server.use(
       http.get('/api/library/music/collections', ({ request }) =>
         HttpResponse.json({
@@ -634,7 +620,6 @@ describe('Music', () => {
     expect(link).toHaveAttribute('href', '/library/music/playlists/np-1')
     expect(within(lists).getByText('30 songs · saltbo')).toBeInTheDocument()
 
-    // Mine → Playlists lists it as a music playlist too.
     server.use(http.get('/api/playlists', () => HttpResponse.json({ items: [] })))
     await act(() => router.navigate('/playlists?kind=music'))
     const mine = await screen.findByRole('region', { name: 'Playlists' })
@@ -705,7 +690,6 @@ describe('Music', () => {
     )
 
     expect(await screen.findByText('Not on MusicBrainz')).toBeInTheDocument()
-    // Only the matched, not yet requested song offers Get it; the requested one shows its stage.
     const getButtons = screen.getAllByRole('button', { name: 'Request' })
     expect(getButtons).toHaveLength(1)
     expect(screen.getByText('Arriving')).toBeInTheDocument()
@@ -787,7 +771,6 @@ describe('Music', () => {
         "The administrator hasn't set up a music source for this service yet, so it can't be downloaded.",
       ),
     ).toBeInTheDocument()
-    // No technical detail reaches the member.
     expect(screen.queryByText(/netease\./)).not.toBeInTheDocument()
   })
 
@@ -877,18 +860,15 @@ describe('Music', () => {
     expect(await screen.findByText('Karma Police')).toBeInTheDocument()
     expect(screen.getByText('Radiohead · OK Computer')).toBeInTheDocument()
 
-    // The artist shows their photo and the song its album's cover; a song without one keeps the placeholder.
     const picture = (text: string) =>
       screen.getByText(text).closest('[cmdk-item]')?.querySelector('span[aria-hidden="true"] img')?.getAttribute('src')
     expect(picture('Artist · Group · GB')).toBe('https://cdn/radiohead.jpg')
     expect(picture('Karma Police')).toBe('https://cdn/ok-computer.jpg')
     expect(picture('Unfiled Demo')).toBeUndefined()
 
-    // A song's Get it requests its recording.
     fireEvent.click(screen.getByRole('button', { name: 'Get Karma Police' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: recording }]))
 
-    // The artist page offers Follow, where being told of new albums is the default.
     await act(() => router.navigate(`/music/artists/${RADIOHEAD_ID}`))
     const follow = await screen.findByRole('button', { name: 'Follow' })
     await waitFor(() => expect(follow).toBeEnabled())
@@ -928,12 +908,10 @@ describe('Music', () => {
     renderApp(`/music/artists/${RADIOHEAD_ID}`, { role: 'user' })
 
     const button = await screen.findByRole('button', { name: 'Following' })
-    // Opening the page clears the follow's new albums.
     await waitFor(() => expect(writes).toEqual([{ seen: RADIOHEAD }]))
     fireEvent.click(button)
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Request new albums' }))
     await waitFor(() => expect(writes.at(-1)).toEqual({ change: { mode: 'auto' } }))
-    // Nothing asks how far back: the earlier albums are requested from the page's Request.
     expect(screen.queryByRole('menuitemradio', { name: 'Earlier ones too' })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop following' }))
     await waitFor(() => expect(writes.at(-1)).toEqual({ unfollow: RADIOHEAD }))
@@ -1021,7 +999,6 @@ function cardTitles(region: HTMLElement): string[] {
     .filter(Boolean)
 }
 
-/** Deezer charts: each entry is named after its chart and genre; OK Computer tops the albums. */
 function serveCharts() {
   const asked: URL[] = []
   server.use(
@@ -1029,7 +1006,6 @@ function serveCharts() {
       const url = new URL(request.url)
       asked.push(url)
       const genre = url.searchParams.get('country') ?? url.searchParams.get('genre') ?? '0'
-      // kworb.net cannot be read for Korea, so its songs come from Apple Music.
       if (params.chart === 'songs-spotify' && genre === 'kr') return HttpResponse.json({}, { status: 502 })
       if (params.chart === 'songs-spotify') {
         const moving = (title: string, standing: Record<string, unknown>) =>
@@ -1067,11 +1043,6 @@ function serveCharts() {
   return asked
 }
 
-/**
- * Installs a controllable IntersectionObserver for Music → Discover tests. When `autoIntersect` is
- * true, every observed element immediately intersects (simulating a member browsing the full page);
- * otherwise only elements revealed via `reveal(node)` intersect.
- */
 function stubRailObserver({ autoIntersect }: { autoIntersect: boolean }) {
   const callbacks = new Map<Element, IntersectionObserverCallback>()
   const original = window.IntersectionObserver
@@ -1146,7 +1117,6 @@ describe('Music → Discover', () => {
       expect(screen.getByText('From Deezer')).toBeInTheDocument()
       const top = screen.getByRole('region', { name: 'Top albums' })
       await waitFor(() => expect(cardTitles(top)).toEqual(['OK Computer', 'In Rainbows']))
-      // The drive holds OK Computer: it opens directly and says so; In Rainbows opens by its Deezer id.
       expect(within(top).getByRole('link', { name: 'OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
       expect(within(top).getByText('Radiohead · In library')).toBeInTheDocument()
       expect(within(top).getByRole('link', { name: 'In Rainbows' })).toHaveAttribute('href', '/music/albums/deezer-2')
@@ -1166,7 +1136,6 @@ describe('Music → Discover', () => {
         ).toBe(true),
       )
 
-      // Each kind shows its own charts by genre.
       fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
       await waitFor(() => expect(router.state.location.search).toBe('?kind=artists'))
       expect(await screen.findByRole('region', { name: 'Top artists' })).toBeInTheDocument()
@@ -1202,7 +1171,6 @@ describe('Music → Discover', () => {
       const pop = screen.getByRole('region', { name: 'Pop' })
       const rock = screen.getByRole('region', { name: 'Rock' })
 
-      // Only the above-the-fold rails intersect on mount.
       act(() => {
         observer.reveal(newReleases.parentElement as Element)
         observer.reveal(localSongs.parentElement as Element)
@@ -1210,14 +1178,12 @@ describe('Music → Discover', () => {
       await waitFor(() => expect(cardTitles(newReleases)).toEqual(['albums-new 0']))
       await waitFor(() => expect(cardTitles(localSongs)).toEqual(['songs-spotify us', 'Falling', 'Debut']))
 
-      // Below-the-fold rails have not requested their entries yet.
       expect(
         asked.map((url) => `${url.pathname}?${url.searchParams.get('genre') ?? url.searchParams.get('country') ?? ''}`),
       ).toEqual(['/api/charts/albums-new/entries?', '/api/charts/songs-spotify/entries?us'])
       expect(within(pop).queryByText('albums-top 132')).toBeNull()
       expect(within(topSongs).queryByText('songs-top 0')).toBeNull()
 
-      // Scrolling Pop into view fetches only Pop; Rock remains unrequested.
       act(() => {
         observer.reveal(pop.parentElement as Element)
       })
@@ -1270,14 +1236,12 @@ describe('Music → Discover', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Country or region' }))
       fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Japan' }))
       await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&region=jp'))
-      // Japan's songs are Spotify's daily chart, with how each song moved.
       expect(await screen.findByText('songs-spotify jp')).toBeInTheDocument()
       expect(screen.getByText('Radiohead · ▲3')).toBeInTheDocument()
       expect(screen.getByText('Radiohead · ▼2')).toBeInTheDocument()
       expect(screen.getByText('Radiohead · New')).toBeInTheDocument()
       expect(screen.getByText('From Spotify')).toBeInTheDocument()
 
-      // Korea's Spotify chart cannot be read here, so its songs come from Apple Music.
       fireEvent.click(screen.getByRole('button', { name: 'Country or region' }))
       fireEvent.click(await screen.findByRole('menuitemradio', { name: 'South Korea' }))
       expect(await screen.findByText('songs-country kr')).toBeInTheDocument()
@@ -1285,13 +1249,11 @@ describe('Music → Discover', () => {
       expect(asked.some((url) => url.pathname === '/api/charts/songs-country/entries')).toBe(true)
       expect(screen.queryByRole('region', { name: 'Top songs' })).toBeNull()
 
-      // A genre and a country do not combine: choosing one drops the other.
       fireEvent.click(screen.getByRole('button', { name: 'Genre' }))
       fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Pop' }))
       await waitFor(() => expect(router.state.location.search).toBe('?kind=songs&genre=pop'))
       expect(await screen.findByText('songs-top 132')).toBeInTheDocument()
 
-      // Apple has no chart of artists.
       fireEvent.click(screen.getByRole('button', { name: 'Artists' }))
       await waitFor(() => expect(router.state.location.search).toBe('?kind=artists&genre=pop'))
       expect(screen.queryByRole('button', { name: 'Country or region' })).toBeNull()
@@ -1344,7 +1306,6 @@ describe('Music → Discover', () => {
       )
       first.unmount()
 
-      // Korea's Spotify chart cannot be read here: the rail shows Apple Music's and says so.
       languages.mockReturnValue(['ko-KR'])
       renderApp('/music/discover?kind=songs', { role: 'user' })
       const korea = await screen.findByRole('region', { name: 'Top songs in South Korea · Apple Music' })
@@ -1374,7 +1335,6 @@ describe('Music addresses', () => {
   const paranoidKey = `musicbrainz:recording:${PARANOID}`
   const luckyKey = `musicbrainz:recording:${LUCKY}`
 
-  /** MusicBrainz knows Paranoid Android and Lucky, both filed under OK Computer. */
   function serveSongs() {
     const asked: unknown[] = []
     server.use(
@@ -1481,7 +1441,6 @@ describe('Music addresses', () => {
     expect(href('OK Computer')).toBe(`/music/albums/${OK}`)
     expect(href('Radiohead')).toBe(`/music/artists/${RADIOHEAD_ID}`)
 
-    // Opening a song reads its page and looks nothing up by name.
     requested.length = 0
     fireEvent.click(within(grid).getByRole('link', { name: 'Paranoid Android' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${PARANOID}`))
@@ -1516,7 +1475,6 @@ describe('Music addresses', () => {
       }),
     )
 
-    // Music › Songs: a song opens its page and its album the album's.
     const { router } = renderApp('/music?view=songs', { role: 'user' })
     const songs = await screen.findByRole('region', { name: 'Songs' })
     expect(await within(songs).findByRole('link', { name: 'Paranoid Android' })).toHaveAttribute(
@@ -1525,12 +1483,10 @@ describe('Music addresses', () => {
     )
     expect(within(songs).getByRole('link', { name: 'OK Computer' })).toHaveAttribute('href', `/music/albums/${OK}`)
 
-    // An album lists its songs by their pages.
     await act(() => router.navigate(`/music/albums/${OK}`))
     const tracks = await screen.findByRole('region', { name: 'Track list' })
     expect(await within(tracks).findByRole('link', { name: 'Lucky' })).toHaveAttribute('href', `/music/songs/${LUCKY}`)
 
-    // A song page: its artist, the album it is filed under with that album's cover, and its length.
     await act(() => router.navigate(`/music/songs/${PARANOID}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'Paranoid Android' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Radiohead' })).toHaveAttribute('href', `/music/artists/${RADIOHEAD_ID}`)
@@ -1540,7 +1496,6 @@ describe('Music addresses', () => {
     expect(cover.querySelector('img')).toHaveAttribute('src', 'https://covers.test/ok-front.jpg')
     expect(screen.getByText(/6:27/)).toBeInTheDocument()
 
-    // The library holds it, so it plays, and the player opens it at its page.
     fireEvent.click(await screen.findByRole('button', { name: 'Play' }))
     await waitFor(() => expect(played).toEqual([okTracks[1].streamUrl]))
     const player = await screen.findByRole('region', { name: 'Now playing' })
@@ -1549,19 +1504,16 @@ describe('Music addresses', () => {
       `/music/songs/${PARANOID}`,
     )
 
-    // A song the library lacks offers Get it, which requests its recording.
     await act(() => router.navigate(`/music/songs/${LUCKY}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'Lucky' })).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: luckyKey }]))
 
-    // Search opens a song at its page.
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
     fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'lucky' } })
     fireEvent.click(await screen.findByRole('option', { name: /Radiohead · OK Computer/ }, { timeout: 3000 }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${LUCKY}`))
 
-    // Older addresses open the same page at its new address.
     await act(() => router.navigate(`/music/${encodeURIComponent(okKey)}`))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}`))
     await act(() => router.navigate(`/music/${encodeURIComponent(`musicbrainz:release:${EDITION}`)}`))
@@ -1644,7 +1596,6 @@ describe('Music addresses', () => {
       }),
     )
 
-    // Not matched: what the service calls it, that MusicBrainz does not know it, and a link to it there.
     const { router } = renderApp(`/music/songs/spotify-${SPOTIFY_ID}`, { role: 'user' })
     expect(await screen.findByRole('heading', { level: 1, name: 'Unreleased Demo' })).toBeInTheDocument()
     expect(screen.getByText('Radiohead')).toBeInTheDocument()
@@ -1654,7 +1605,6 @@ describe('Music addresses', () => {
       `https://open.spotify.com/track/${SPOTIFY_ID}`,
     )
 
-    // Matched: the same kind of address opens the MusicBrainz page at its own address.
     await act(() => router.navigate('/music/songs/deezer-3135556'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${PARANOID}`))
     await act(() => router.navigate('/music/albums/deezer-302127'))
@@ -1662,7 +1612,6 @@ describe('Music addresses', () => {
     await act(() => router.navigate('/music/artists/deezer-399'))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/music/artists/${RADIOHEAD_ID}`))
 
-    // AirMeta cannot answer: the page says it cannot be checked now.
     await act(() => router.navigate('/music/artists/applemusic-657515'))
     expect(await screen.findByText("It can't be checked right now. Try again later.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()

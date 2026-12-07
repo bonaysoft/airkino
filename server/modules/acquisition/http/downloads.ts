@@ -34,7 +34,6 @@ import type { AcquisitionEnv } from './env'
 import { localDownloadError, localDownloadRepresentation } from './local-downloads'
 import { musicDownloadProblem } from './music-downloads'
 
-/** A retry may name another downloader, such as after the hosted downloader's entitlement ended. */
 const retryBodySchema = z.object({ downloaderId: z.string().uuid().optional() })
 
 const createSchema = z
@@ -56,7 +55,6 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
   routes.get('/downloads', async (c) => {
     const parsed = listSchema.safeParse(c.req.query())
     if (!parsed.success) return problem(c, 422, 'validation-error', 'Request validation failed')
-    // `language` is accepted for older clients; a card is in the instance's language.
     const { include, language: _language, ...pagination } = parsed.data
     const userId = c.get('principal').userId
     const deps = c.get('deps')
@@ -218,7 +216,6 @@ export function registerDownloadRoutes(routes: Hono<AcquisitionEnv>) {
   })
 }
 
-/** Administrators manage any user's download; everyone else only their own. */
 function managedAs(c: Context<AcquisitionEnv>): Promise<string> {
   return managingUserId(
     c.get('deps'),
@@ -290,10 +287,6 @@ async function representation(c: Context<AcquisitionEnv>, item: DownloadRecord) 
   }
 }
 
-/**
- * The reason a download failed, as its owner may read it. Addresses are replaced, since a
- * tracker or source URL can carry a private passkey.
- */
 export function publicDownloadError(error: string): string {
   const redacted = error
     .replace(/magnet:\?\S+/giu, '<magnet>')
@@ -318,7 +311,6 @@ function cancellationRepresentation(c: Context<AcquisitionEnv>, item: DownloadRe
   }
 }
 
-/** The answer to a download just started; the requests' route that starts one for a request shares it. */
 export async function createdDownload(c: Context, item: DownloadRecord): Promise<Response> {
   const context = c as Context<AcquisitionEnv>
   context.header('Location', `${new URL(c.req.url).origin}/api/downloads/${item.id}`)
@@ -327,7 +319,6 @@ export async function createdDownload(c: Context, item: DownloadRecord): Promise
   return context.json(await representation(context, item), 201)
 }
 
-/** The problem a download's route answers an error with; the requests' download route shares it. */
 export function downloadProblem(c: Context, error: unknown): Response {
   return resourceError(c as Context<AcquisitionEnv>, error)
 }

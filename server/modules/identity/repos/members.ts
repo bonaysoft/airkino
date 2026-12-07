@@ -37,7 +37,6 @@ export function createMembersRepo(db: Db): MembersRepo {
     async list() {
       const rows = await select()
         .where(isNull(user.removedAt))
-        // Administrators first, then members in the order they were added.
         .orderBy(sql`${user.role} = 'admin' DESC`, asc(user.createdAt), asc(user.id))
       return rows.map(toRecord)
     },
@@ -65,7 +64,6 @@ export function createMembersRepo(db: Db): MembersRepo {
         .where(and(eq(user.id, userId), isNull(user.removedAt)))
         .returning({ id: user.id })
       if (rows.length !== 1) return false
-      // Signed-in browsers and Jellyfin clients stop at once; app passwords already refuse a disabled user.
       await db.delete(session).where(eq(session.userId, userId))
       const passwords = db.select({ id: appPasswords.id }).from(appPasswords).where(eq(appPasswords.userId, userId))
       await db
@@ -82,8 +80,6 @@ export function createMembersRepo(db: Db): MembersRepo {
         .where(and(isNotNull(user.removedAt), lt(user.removedAt, new Date(before))))
       if (!due.length) return []
       const ids = due.map((row) => row.id)
-      // Every table of identity cascades; the rows other modules keep without a foreign key to
-      // users go on `member.removed`.
       await db.delete(user).where(inArray(user.id, ids))
       return ids
     },

@@ -14,10 +14,8 @@ import type { Accounts, AuthenticatedUser, Mailer, UserSettings } from '../ports
 
 type Db = ReturnType<typeof createDb>
 
-/** Consecutive failed password sign-ins for one email before it is locked. */
 export const LOCKOUT_FAILURES = 5
 export const LOCKOUT_MS = 5 * 60_000
-/** How long a password-reset link stays valid. */
 export const RESET_LINK_SECONDS = 30 * 60
 
 export function createAccounts(
@@ -59,8 +57,6 @@ export function createAccounts(
       const passwordHash = await context.password.hash(input.password)
       const now = Date.now()
       const id = generateUuidV7(now)
-      // One transaction: the user is inserted only into an empty table, and its password only
-      // when that insert happened, so two concurrent first visits cannot both become administrator.
       const d1 = db.$client
       const [claimed] = await d1.batch([
         d1
@@ -111,12 +107,10 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
     databaseHooks: {
       user: {
         create: {
-          // A member an administrator adds starts with a password the administrator chose.
           async before(data, ctx) {
             if (ctx?.path !== '/admin/create-user') return
             return { data: { ...data, mustChangePassword: true } }
           },
-          // Their requests start at once until the administrator turns auto-approval off.
           async after(created, ctx) {
             if (ctx?.path !== '/admin/create-user') return
             await userSettings.set(
@@ -149,8 +143,6 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
           }
         : {}),
     },
-    // Brute force is stopped per email by the lockout below; the per-isolate memory limiter
-    // would only make sign-in flaky on Workers.
     rateLimit: { enabled: false },
     advanced: {
       cookiePrefix: 'airkino',
@@ -165,7 +157,6 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === '/admin/set-user-password') {
-          // A password an administrator reset is again one the member must replace.
           if (!isAPIError(ctx.context.returned) && typeof ctx.body?.userId === 'string') {
             await db.update(user).set({ mustChangePassword: true }).where(eq(user.id, ctx.body.userId))
           }
@@ -175,7 +166,6 @@ function createAuth(db: Db, config: AppConfig, mailer: Mailer | undefined, userS
         const email = lockoutKey(ctx.body?.email)
         if (!email) return
         const returned = ctx.context.returned
-        // The fifth failure still answers "invalid email or password"; the lock refuses the next attempts.
         if (isAPIError(returned)) {
           if (returned.statusCode === 401) await lockouts.recordFailure(email, Date.now())
           return
@@ -216,14 +206,12 @@ function createLockouts(db: Db) {
       return Boolean(lockedUntil && lockedUntil.getTime() > now)
     },
 
-    /** Counts a failure; the fifth in a row locks the email. */
     async recordFailure(email: string, now: number) {
       const rows = await db
         .insert(signInLockouts)
         .values({ email, failures: 1, createdAt: new Date(now), updatedAt: new Date(now) })
         .onConflictDoUpdate({
           target: signInLockouts.email,
-          // A cleared run starts again from its first failure.
           set: {
             failures: sql`CASE WHEN ${signInLockouts.deletedAt} IS NULL THEN ${signInLockouts.failures} + 1 ELSE 1 END`,
             lockedUntil: sql`CASE WHEN ${signInLockouts.deletedAt} IS NULL THEN ${signInLockouts.lockedUntil} ELSE NULL END`,

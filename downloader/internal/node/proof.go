@@ -11,9 +11,6 @@ import (
 	"time"
 )
 
-// Proof signs a DPoP proof (RFC 9449 §4.2) for one request: htm is the
-// method, and htu the URL without query or fragment, with a ws/wss scheme
-// written as http/https (ADR 0007).
 func (k *Key) Proof(method, target string, now time.Time) (string, error) {
 	htu, err := proofTarget(target)
 	if err != nil {

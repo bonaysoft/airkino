@@ -62,7 +62,6 @@ export async function getPersonCredits(id: number, language: string): Promise<Me
   return { person, credits: credits ?? [] }
 }
 
-/** People whose name matches, most popular first. */
 export async function searchPeople(queryValue: string, language: string): Promise<PersonSearchItem[]> {
   const response = await apiRequest<{ items: PersonSearchItem[] }>(
     `/api/catalog/people${query({ q: queryValue, language })}`,

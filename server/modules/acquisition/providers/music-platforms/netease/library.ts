@@ -10,13 +10,8 @@ import type { NeteaseAlbum, NeteasePlaylist, NeteaseProfile, NeteaseSong } from 
 
 const RELEASE_REQUEST_INTERVAL_MS = 250
 
-/** How many profiles a nickname search returns. */
 const PROFILE_SEARCH_LIMIT = 10
 
-/**
- * Profiles a NetEase profile link (web or mobile), a numeric user id, or a nickname names.
- * A link or an id names one profile; a nickname is searched.
- */
 export async function findProfile(credentials: string[], input: string): Promise<MusicPlatformProfile[]> {
   const query = parseProfileQuery(input)
   if (!query) return []
@@ -42,7 +37,6 @@ export function parseProfileQuery(input: string): ProfileQuery | null {
   const url = parseUrl(value)
   if (!url) return { type: 'nickname', nickname: value }
   if (!NETEASE_HOST.test(url.hostname)) return null
-  // The web player keeps its route after `#`, as in `https://music.163.com/#/user/home?id=1`.
   const route = url.hash.startsWith('#/') ? new URL(url.hash.slice(1), url.origin) : url
   const userId = route.searchParams.get('id')
   return PROFILE_PATHS.includes(route.pathname) && userId && /^\d+$/.test(userId) ? { type: 'user', userId } : null
@@ -73,7 +67,6 @@ async function searchProfiles(credentials: string[], nickname: string): Promise<
   return (response.body.result?.userprofiles ?? []).map(toProfile).filter((item) => item !== null)
 }
 
-/** A profile's public playlists, its own and those it follows. */
 export async function listPlaylists(credentials: string[], profileId: string): Promise<ImportedMusicPlaylist[]> {
   if (!/^\d+$/.test(profileId)) throw new Error('Netease profile id is invalid.')
   const playlists: ImportedMusicPlaylist[] = []
@@ -110,10 +103,8 @@ export async function listTracks(credentials: string[], playlistId: string): Pro
   return tracks
 }
 
-/** How many songs a search reads; the song asked for is nearly always among the first. */
 const SONG_SEARCH_LIMIT = 30
 
-/** Netease's song search (`type` 1), in Netease's order of relevance. */
 export async function searchSongs(credentials: string[], query: string): Promise<ImportedMusicTrack[]> {
   const response = await eapiRequest<{ code?: number; message?: string; result?: { songs?: NeteaseSong[] } }>(
     '/api/cloudsearch/pc',

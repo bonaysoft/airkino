@@ -18,7 +18,6 @@ const testEnv = {
 
 afterEach(() => vi.unstubAllGlobals())
 
-/** An S3 endpoint that holds the given object keys. */
 function stubS3(keys: Set<string>) {
   const originalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -83,7 +82,6 @@ async function createStorage() {
   return { admin, storageId: ((await res.json()) as { id: string }).id }
 }
 
-/** Files a film or episode under its own TMDB title, known by this IMDb id. */
 async function indexFile(
   storageId: string,
   input: { imdbId: string; mediaType: 'movie' | 'series'; season?: number; episode?: number; fileName: string },
@@ -112,7 +110,6 @@ describe('the Stremio addon', () => {
     const link = await installLink(user.cookie)
     expect(link.manifestUrl).toMatch(/^https:\/\/airkino\.test\/stremio\/[A-Za-z0-9_-]{43}\/manifest\.json$/)
     expect(link.installUrl).toBe(link.manifestUrl.replace('https://', 'stremio://'))
-    // The link stays the same until it is reset.
     expect((await installLink(user.cookie)).manifestUrl).toBe(link.manifestUrl)
 
     const preflight = await request(link.manifestUrl, {
@@ -157,7 +154,6 @@ describe('the Stremio addon', () => {
     expect(((await episode.json()) as { streams: unknown[] }).streams).toHaveLength(1)
     const otherEpisode = await request(`${base}/stream/series/${showId}:1:3.json`)
     expect(otherEpisode.status).toBe(200)
-    // No TMDB source is configured here, so an uncached episode has nothing to offer.
     expect(await otherEpisode.json()).toEqual({ streams: [] })
 
     const unknown = await request(`/stremio/${'x'.repeat(43)}/manifest.json`)
@@ -185,7 +181,6 @@ describe('the Stremio addon', () => {
     expect(decodeURIComponent(location.pathname)).toBe(`/media/${objectKey}`)
     expect(location.searchParams.get('X-Amz-Expires')).toBe('3600')
 
-    // Another user's addon cannot replay this user's link.
     const other = await signIn('stremio-cached-other')
     const otherBase = (await installLink(other.cookie)).manifestUrl.replace(/\/manifest\.json$/, '')
     const replayed = await request(`${otherBase}/play/${(cached?.url as string).split('/').pop()}`)
@@ -193,13 +188,11 @@ describe('the Stremio addon', () => {
     const tampered = await request(`${(cached?.url as string).slice(0, -2)}xx`)
     expect(tampered.status).toBe(404)
 
-    // The player's next range requests of the file reuse the link without asking the storage again.
     held.clear()
     const again = await request(cached?.url as string, { headers: { Range: 'bytes=1000-' } })
     expect(again.status).toBe(302)
     expect(again.headers.get('Location')).toBe(play.headers.get('Location'))
 
-    // A file no longer in its storage says so.
     const goneImdbId = uniqueImdbId()
     await indexFile(storageId, { imdbId: goneImdbId, mediaType: 'movie', fileName: 'Gone (2010).mkv' })
     const goneStreams = (await (await request(`${base}/stream/movie/${goneImdbId}.json`)).json()) as {
@@ -225,7 +218,6 @@ describe('the Stremio addon', () => {
     expect(await rejected.json()).toMatchObject({ title: 'The Stremio link is invalid or has been reset' })
     expect((await request(old.manifestUrl.replace('manifest.json', 'stream/movie/tt1.json'))).status).toBe(401)
     expect((await request(fresh.manifestUrl)).status).toBe(200)
-    // Only its hash is stored.
     const token = fresh.manifestUrl.split('/').at(-2) as string
     const stored = await env.DB.prepare(
       "SELECT * FROM app_passwords WHERE kind = 'stremio' AND user_id = ? AND deleted_at IS NULL",
@@ -296,7 +288,6 @@ describe('the Stremio addon', () => {
   })
 })
 
-/** A stream download that is running, as startStreamingDownload leaves it once its agent took it. */
 async function insertRunningStream(userId: string, downloaderId: string, infoHash: string) {
   const deps = createDeps(testEnv)
   const now = new Date().toISOString()

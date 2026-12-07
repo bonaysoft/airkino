@@ -110,7 +110,6 @@ export function createInboxRepo(db: Db): InboxRepo {
 
     async purge(before, keep) {
       await db.delete(inboxMessages).where(lt(inboxMessages.createdAt, before))
-      // Beyond each member's newest `keep`: from the first message past them, everything older goes.
       const crowded = await db
         .select({ userId: inboxMessages.userId })
         .from(inboxMessages)

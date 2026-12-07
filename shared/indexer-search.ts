@@ -15,7 +15,6 @@ export interface ReleaseMatchCriteria {
   imdbId?: string | null
   tmdbId?: number | null
   tvdbId?: number | null
-  /** One season of a series: searches name the season and keep only releases for it. */
   seasonNumber?: number | null
 }
 
@@ -102,7 +101,6 @@ export function buildTitleSearches(input: ReleaseMatchCriteria): ReleaseTitleSea
   return searches.length > 0 ? searches : [{ ...input, titleKind: 'original' }]
 }
 
-/** Release titles name a season (`Title S02`) rather than the series' first-air year. */
 function titleSearchQuery(title: string, input: ReleaseMatchCriteria): string {
   if (input.seasonNumber != null) return `${title} ${seasonSearchToken(input.seasonNumber)}`
   return [title, input.year].filter(Boolean).join(' ')

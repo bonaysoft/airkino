@@ -1,4 +1,3 @@
-// Builds the storage module over D1. Only `server/composition.ts` and the API tests import this file.
 import type { createDb } from '@server/db/client'
 import type { SecretSealer } from '@server/modules/platform'
 import { storageGateways } from './gateways/storages'
@@ -17,7 +16,6 @@ export function createStorage(db: ReturnType<typeof createDb>, sealer: SecretSea
     storageGateways,
     storedFileProxy,
     storedFileAccessCache: createStoredFileAccessCache({
-      // The DOM lib's CacheStorage hides the Workers one's `default` cache.
       cache: typeof caches === 'undefined' ? undefined : (caches as unknown as { default: Cache }).default,
       sealer,
     }),

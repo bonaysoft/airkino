@@ -1,7 +1,3 @@
-// Songs as items of the catalog: a music service's song is a virtual Audio item keyed by its id
-// there (`<platform>-track`), under a virtual MusicAlbum for the service's album; a MusicBrainz
-// song is a track item of its album. What MusicBrainz says a service's song is sits in
-// `song_matches`, so the song is held once the album track it was matched to is.
 import { jfMediaItemExternalIds, jfMediaItems, songMatches } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { buildMediaKey, buildMusicBrainzMediaKey, parseMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
@@ -18,7 +14,6 @@ const liveMatch = isNull(songMatches.deletedAt)
 export function createSongsRepo(db: Db): SongsRepo {
   const catalog = new MediaCatalog(db)
 
-  /** The songs of these items, in the order given; an item that is no song is left out. */
   const load = async (itemIds: readonly string[]): Promise<SongRecord[]> => {
     const items = new Map<string, MediaItemRow>()
     for (const chunk of chunks([...new Set(itemIds)])) {
@@ -229,7 +224,6 @@ function toAlbum(album: MediaItemRow, provider: string, externalId: string, trac
   }
 }
 
-/** Every outside id of these items. */
 async function externalIds(
   db: Db,
   itemIds: readonly string[],
@@ -250,7 +244,6 @@ async function externalIds(
   return out
 }
 
-/** The MusicBrainz recordings of these ids the library holds a track of. */
 async function heldRecordingsOf(db: Db, mbids: readonly string[]): Promise<Set<string>> {
   const held = new Set<string>()
   for (const chunk of chunks([...new Set(mbids)])) {

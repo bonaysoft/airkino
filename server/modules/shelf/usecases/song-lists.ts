@@ -1,20 +1,13 @@
-// Members' lists of songs: their liked songs and the lists a synced playlist fills, each a playlist
-// of the catalog (`jf_custom_lists`) whose entries may be songs the library does not hold. The
-// library keeps the lists and their songs; which list follows a playlist on a music service, and
-// whether it requests what it gains, is the subscriptions' to say, and the pages merge the two.
-
 import type { SongInput } from '@server/modules/library'
 import type { MusicTrackRequest } from '@shared/types/requests'
 import type { MusicCollectionSummary, MusicFavoriteTrackInput, MusicLibraryTrack } from '@shared/types/shelf'
 import type { ListEntry, SongList } from '../ports'
 import type { ShelfDeps } from './deps'
 
-/** How the liked songs list is addressed beside synced playlists. */
 export const LIKED_SONGS = { provider: 'airkino', externalId: 'favorite-songs', title: 'Favorite Songs' } as const
 
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
 
-/** A song as a music service describes it. */
 export interface ServiceSong {
   provider: string
   externalId: string
@@ -33,7 +26,6 @@ export interface ServiceSong {
   } | null
 }
 
-/** A service's song, as the songs repo records it. */
 export function songInput(track: ServiceSong, refreshed = false): SongInput {
   return {
     provider: track.provider,
@@ -57,7 +49,6 @@ export function songInput(track: ServiceSong, refreshed = false): SongInput {
   }
 }
 
-/** The playlist on a music service a list follows, as the page shows it. */
 export interface ListSource {
   provider: string
   externalId: string
@@ -65,27 +56,21 @@ export interface ListSource {
   description: string | null
   coverUrl: string | null
   ownerName: string | null
-  /** Epoch ms. */
   remoteUpdatedAt: number | null
-  /** When the list was last synced from it, epoch ms. */
   syncedAt: number | null
 }
 
-/** Whether a song can be fetched, as the music source of its service answered. */
 export interface SongFetchState {
   status: MusicLibraryTrack['downloadStatus']
   reason: MusicLibraryTrack['downloadReason']
   providerCode: string | null
-  /** Epoch ms; null when the source gave no answer. */
   checkedAt: number | null
 }
 
-/** The member's lists of songs, newest first, with how many songs each has. */
 export function listSongLists(deps: ShelfDeps, userId: string): Promise<Array<SongList & { songCount: number }>> {
   return deps.songListsRepo.list(userId)
 }
 
-/** A member's list with its songs in order; null when the list is not theirs. */
 export async function readSongList(
   deps: ShelfDeps,
   userId: string,
@@ -96,7 +81,6 @@ export async function readSongList(
   return { list, entries: await deps.songListsRepo.entries(listId) }
 }
 
-/** A list as the music pages list it: the member's liked songs, or the playlist it follows. */
 export function songListSummary(list: SongList, songCount: number, source: ListSource | null): MusicCollectionSummary {
   const common = {
     id: list.id,
@@ -133,7 +117,6 @@ export function songListSummary(list: SongList, songCount: number, source: ListS
   }
 }
 
-/** A song as a list shows it, with whether it can be fetched and the member's request for it. */
 export function songListTrack(
   entry: ListEntry,
   position: number,
@@ -178,7 +161,6 @@ export function songListTrack(
   }
 }
 
-/** Deletes a member's list of songs; false when it is not theirs. */
 export async function deleteSongList(deps: ShelfDeps, userId: string, listId: string): Promise<boolean> {
   const list = await deps.songListsRepo.get(userId, listId)
   if (!list) return false
@@ -186,7 +168,6 @@ export async function deleteSongList(deps: ShelfDeps, userId: string, listId: st
   return true
 }
 
-/** Likes a song or unlikes it: one entry of the member's liked songs. Returns the liked songs' list id. */
 export async function setFavoriteSong(
   deps: ShelfDeps,
   userId: string,
@@ -209,10 +190,6 @@ export async function removeFavoriteSong(deps: ShelfDeps, userId: string, mediaK
   await deps.songListsRepo.remove(liked.id, song.id)
 }
 
-/**
- * The item of a song a member likes: a MusicBrainz recording's track of its album, or the
- * service's song, recorded as the service describes it.
- */
 export async function songItem(
   deps: ShelfDeps,
   track: Pick<MusicFavoriteTrackInput, 'mediaKey'> & Partial<MusicFavoriteTrackInput>,

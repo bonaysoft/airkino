@@ -122,7 +122,6 @@ describe('connecting Trakt', () => {
       interval: 5,
       connector: null,
     })
-    // The device code is stored encrypted and never returned.
     expect(JSON.stringify(login)).not.toContain('device-secret')
     expect(attempts.get(login.id)?.stateEncrypted).not.toContain('device-secret')
 
@@ -146,7 +145,6 @@ describe('connecting Trakt', () => {
       accessToken: 'access-1',
     })
     expect(syncs).toEqual(['connector-trakt'])
-    // Checking again reads the stored result.
     await expect(checkTraktLogin(deps, env, 'user-1', login.id)).resolves.toMatchObject({ status: 'connected' })
   })
 

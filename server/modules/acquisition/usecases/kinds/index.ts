@@ -1,5 +1,3 @@
-// The acquisition faces of the media kinds, and the questions answered by asking each in turn.
-
 import { getAirkinoDownloadResourceDirectory, parseAirkinoDownloadResourceType } from '@shared/download-metadata'
 import type { ArchiveSubject } from '../../domain/archive-layout'
 import type { DownloadRecord } from '../../ports'
@@ -10,10 +8,6 @@ export type { AcquisitionKind, AcquisitionKindDeps, SearchPlan, SearchWanted, Ti
 export { createMusicAcquisitionKind } from './music'
 export { createVideoAcquisitionKind, type VideoAcquisitionKind } from './video'
 
-/**
- * How a download's files are laid out: as its kind lays out its works, or, for a download of no
- * kind (or whose work the kind cannot name), kept by their own names in its category's folder.
- */
 export async function archiveSubject(
   kinds: readonly AcquisitionKind[],
   deps: AcquisitionKindDeps,

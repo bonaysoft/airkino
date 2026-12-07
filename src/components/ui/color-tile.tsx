@@ -2,7 +2,6 @@ import type { LucideIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
 
-/** A coloured tile (a `genre-*` hue) with a name and a large motif tilted off its corner. */
 export function ColorTile({ tile, Icon, name, to }: { tile: string; Icon: LucideIcon; name: string; to: string }) {
   return (
     <Link
@@ -13,7 +12,6 @@ export function ColorTile({ tile, Icon, name, to }: { tile: string; Icon: Lucide
         tile,
       )}
     >
-      {/* A sheen from the top-left and a shade toward the motif give the flat hue some depth. */}
       <span
         aria-hidden="true"
         className="absolute inset-0 -z-10 bg-[radial-gradient(120%_90%_at_0%_0%,color-mix(in_srgb,var(--ink)_22%,transparent),transparent_60%),linear-gradient(160deg,transparent_40%,color-mix(in_srgb,var(--shade)_30%,transparent))]"

@@ -139,8 +139,6 @@ describe('S3 SigV4 storage gateway', () => {
       expiresInSeconds: 600,
     })
 
-    // Independently compute expected AWS SigV4 signature with code-point ordering
-    // (uppercase X-Amz-* keys must precede lowercase partNumber and uploadId).
     const { createHash, createHmac } = await import('node:crypto')
     const canonicalQuery = [
       'X-Amz-Algorithm=AWS4-HMAC-SHA256',

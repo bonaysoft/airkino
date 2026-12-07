@@ -18,11 +18,6 @@ function toMatch(body: IdsAnswer | null): MusicIdMatch | undefined {
   return { musicbrainz, title: text(body.title), artist: text(body.artist) }
 }
 
-/**
- * AirMeta's `GET /v1/ids/{source}/{type}/{id}`, read through its batch endpoint: which MusicBrainz
- * recording, release group and artist a Deezer, Spotify or Apple Music item is. A title and artist,
- * when given, help AirMeta match an item it has not seen.
- */
 export function createAirMetaMusicIds(cloud: Pick<MetadataCloud, 'batch'>): MusicIdMap {
   return {
     async match(queries: MusicIdQuery[], options) {

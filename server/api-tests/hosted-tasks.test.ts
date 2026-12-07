@@ -9,11 +9,6 @@ import { createFakeCloud, type FakeCloud, type FakeNodeFrame } from '../../scrip
 import { type NodeKey, nodeKey, nodeProof } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 
-// Hosted downloads go through the cloud's queue and are claimed by hosted nodes (ADR 0014).
-// Stood in for: the cloud, by its test double at the suite's CLOUD_ORIGIN, which the
-// DownloaderHub reaches too; each hosted node, by a node key with an instance session and a
-// channel to the double.
-
 const ORIGIN = 'https://airkino.test'
 const CLOUD = (env as { CLOUD_ORIGIN?: string }).CLOUD_ORIGIN as string
 const ACCOUNT = { id: 'acc_tasks', name: 'Tasks household' }
@@ -45,7 +40,6 @@ async function signIn(role: 'admin' | 'user' = 'admin') {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** Messages a WebSocket received, and a way to wait for one. */
 function inbox(ws: WebSocket) {
   const messages: Array<Record<string, unknown>> = []
   ws.addEventListener('message', (event) => messages.push(JSON.parse(String(event.data))))
@@ -63,16 +57,11 @@ interface HostedNode {
   key: NodeKey
   ws: WebSocket
   hub: ReturnType<typeof inbox>
-  /** What the cloud sent the node over its channel. */
   frames: FakeNodeFrame[]
   channel: ReturnType<FakeCloud['connectNode']>
   claim(downloadId: string): Promise<Record<string, unknown>>
 }
 
-/**
- * An instance connected to an account whose hosted download allows LIMIT tasks at once, with the
- * cloud's double standing in, and the hosted downloader that sync provisions.
- */
 async function hostedInstance() {
   const cloud = createFakeCloud({ origin: CLOUD })
   const originalFetch = globalThis.fetch
@@ -80,7 +69,6 @@ async function hostedInstance() {
     const request = new Request(input, init)
     return new URL(request.url).origin === CLOUD ? cloud.handle(request) : originalFetch(input, init)
   })
-  // Each test starts from an instance without hosted nodes.
   await env.DB.prepare('UPDATE downloader_nodes SET deleted_at = ? WHERE deleted_at IS NULL').bind(Date.now()).run()
   const admin = await signIn()
   const sync = async () => {
@@ -124,10 +112,6 @@ async function hostedInstance() {
 
 type Instance = Awaited<ReturnType<typeof hostedInstance>>
 
-/**
- * A hosted node joins the instance with the newest join code the cloud holds, as the cloud's
- * join.request has it do, opens its session and its channel to the cloud.
- */
 async function joinHostedNode(instance: Instance, name: string, joinCode?: string): Promise<HostedNode> {
   const code = joinCode ?? instance.cloud.attachments.get(instance.attachmentId)?.joinCode
   expect(code).toMatch(/^akj_/u)
@@ -224,21 +208,18 @@ describe('hosted tasks in the cloud queue', () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
 
-    // The first download is started by the cloud at once; its node claims it.
     const first = await createDownload(instance)
     expect(first).toMatchObject({ status: 'submitted' })
     expect(first).not.toHaveProperty('queueReason')
     expect(started(node, first.id)).toBe(true)
     expect(await node.claim(first.id)).toMatchObject({ type: 'task.assign', downloadId: first.id })
 
-    // The account is at its limit: another download is accepted and waits, with the reason.
     const second = await createDownload(instance)
     expect(second).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
     expect(await readDownload(instance, second.id)).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
     expect(started(node, second.id)).toBe(false)
     expect(node.hub.messages.some((message) => message.downloadId === second.id)).toBe(false)
 
-    // The first one ends; the cloud starts the waiting one, the node claims it and it runs.
     node.channel.receive({
       type: 'usage.report',
       attachmentId: instance.attachmentId,
@@ -259,11 +240,9 @@ describe('hosted tasks in the cloud queue', () => {
 
   it('refuses a claim from a node not joined to the hosted downloader, and for a withdrawn or moved download [spec: hosted/claim-checks]', async () => {
     const instance = await hostedInstance()
-    // No hosted node is connected to the cloud: the download waits in its queue.
     const waiting = await createDownload(instance)
     expect(waiting).toMatchObject({ status: 'queued', queueReason: 'pool-full' })
 
-    // A self-hosted node claims it through its own downloader.
     const own = await apiFetch('/api/downloaders', {
       method: 'POST',
       cookie: instance.admin.cookie,
@@ -295,7 +274,6 @@ describe('hosted tasks in the cloud queue', () => {
       reason: 'not-hosted-node',
     })
 
-    // The user cancels it while it waits, which withdraws it from the queue; a hosted node then claims it.
     const canceled = await apiFetch(`/api/downloads/${waiting.id}/cancellation`, {
       method: 'PUT',
       cookie: instance.admin.cookie,
@@ -309,7 +287,6 @@ describe('hosted tasks in the cloud queue', () => {
       reason: 'not-waiting',
     })
 
-    // And one that was moved to another downloader.
     const moved = await createDownload(instance, ownId)
     expect(await node.claim(moved.id)).toEqual({ type: 'task.refused', downloadId: moved.id, reason: 'not-waiting' })
     expect(node.hub.messages.some((message) => message.type === 'task.assign')).toBe(false)
@@ -323,12 +300,10 @@ describe('hosted tasks in the cloud queue', () => {
     const first = await joinHostedNode(instance, 'node-a')
     const codes = () => instance.cloud.attachmentRequests.filter((request) => request.joinCode).length
 
-    // One node is wanted and joined: a sync asks for no other.
     const before = codes()
     await instance.sync()
     expect(codes()).toBe(before)
 
-    // The cloud wants two: the sync hands it another code, which it sends a node not yet joined.
     instance.cloud.setNodesWanted(instance.instanceId, 2)
     const frames: FakeNodeFrame[] = []
     const channel = instance.cloud.connectNode('node-b', (frame) => frames.push(frame))
@@ -352,10 +327,8 @@ describe('hosted tasks in the cloud queue', () => {
       channel,
       ...(await openSession(instance.downloaderId, key)),
     }
-    // Both nodes hold sessions on the one hosted downloader.
     expect(instance.cloud.attachments.get(instance.attachmentId)?.nodes).toEqual(['node-a', 'node-b'])
 
-    // The cloud starts the download on the first node; it is that node's, not the other's.
     instance.cloud.setHostedLimits(ACCOUNT.id, { 'hosted_download.concurrent_tasks': 2 })
     const download = await createDownload(instance)
     expect(started(first, download.id)).toBe(true)
@@ -367,7 +340,6 @@ describe('hosted tasks in the cloud queue', () => {
       reason: 'not-waiting',
     })
 
-    // Its stream reads go to that node alone.
     first.ws.send(
       JSON.stringify({
         type: 'task.metadata',
@@ -400,7 +372,6 @@ describe('hosted tasks in the cloud queue', () => {
     expect((await read).status).toBe(206)
     expect(second.hub.messages.some((message) => message.type === 'stream.want')).toBe(false)
 
-    // Progress from the other node does not move it.
     second.ws.send(JSON.stringify({ type: 'task.failed', downloadId: download.id, error: 'not mine' }))
     first.ws.send(
       JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 16, totalBytes: 16 }),
@@ -418,12 +389,10 @@ describe('hosted tasks in the cloud queue', () => {
     node.ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 4, totalBytes: 16 }))
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('running')
 
-    // The node goes away: its channel to the cloud ends what it ran, and its instance session closes.
     node.channel.close()
     expect(instance.cloud.tasks.has(`${instance.attachmentId}:${download.id}`)).toBe(false)
     node.ws.close(1001, 'gone')
 
-    // The instance submits the download again; with no node left it waits in the queue.
     await expect
       .poll(() => instance.cloud.tasks.get(`${instance.attachmentId}:${download.id}`)?.status, { timeout: 5_000 })
       .toBe('queued')
@@ -431,7 +400,6 @@ describe('hosted tasks in the cloud queue', () => {
       .poll(async () => readDownload(instance, download.id), { timeout: 5_000 })
       .toMatchObject({ status: 'queued', queueReason: 'pool-full' })
 
-    // Another node joins; the cloud starts it there, and that node claims it.
     instance.cloud.setNodesWanted(instance.instanceId, 2)
     await instance.sync()
     const replacement = await joinHostedNode(instance, 'node-c')
@@ -443,7 +411,6 @@ describe('hosted tasks in the cloud queue', () => {
   it('submits a live stream to the cloud queue rather than refusing it, and a player retry reuses it [spec: stremio/no-local-quota-guess]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
-    // The hosted downloader already runs as many downloads as the account may.
     const running = await createDownload(instance)
     expect(await node.claim(running.id)).toMatchObject({ type: 'task.assign' })
 
@@ -469,14 +436,12 @@ describe('hosted tasks in the cloud queue', () => {
         { filesWaitMs: 50, filesPollMs: 10 },
       )
 
-    // Not refused: the stream's download is accepted and waits in the cloud's queue.
     await expect(play()).rejects.toBeInstanceOf(StreamQueuedError)
     const attempts = await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${infoHash}:`)
     expect(attempts).toHaveLength(1)
     expect(attempts[0]).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
     expect(instance.cloud.tasks.get(`${instance.attachmentId}:${attempts[0]?.id}`)).toMatchObject({ status: 'queued' })
 
-    // The player retries: the waiting download is reused, and no other attempt starts.
     await expect(play()).rejects.toBeInstanceOf(StreamQueuedError)
     expect(
       await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${infoHash}:`),
@@ -485,7 +450,6 @@ describe('hosted tasks in the cloud queue', () => {
   })
 })
 
-/** A self-hosted node downloader, joined with a key; its session opens when `open` is called. */
 async function ownNode(instance: Instance, description = `Own node ${crypto.randomUUID().slice(0, 6)}`) {
   const created = await apiFetch('/api/downloaders', {
     method: 'POST',
@@ -528,12 +492,10 @@ describe('routing, pause and resume', () => {
     const start = (hash: string) =>
       startStreamingDownload(deps, ordered, actor, `auto:${crypto.randomUUID()}`, { infoHash: hash.repeat(40) })
 
-    // The hosted downloader comes first: the cloud starts the first download and the hosted node claims it.
     const started = await start('d')
     expect(started).toMatchObject({ downloaderId: instance.downloaderId, status: 'submitted', isAutoRouted: true })
     expect(await hostedNode.claim(started.id)).toMatchObject({ type: 'task.assign' })
 
-    // The account is at its limit, and the self-hosted node is offline: the next one waits in the cloud's queue.
     const waiting = await start('e')
     expect(waiting).toMatchObject({
       downloaderId: instance.downloaderId,
@@ -542,7 +504,6 @@ describe('routing, pause and resume', () => {
     })
     expect(instance.cloud.tasks.get(`${instance.attachmentId}:${waiting.id}`)).toMatchObject({ status: 'queued' })
 
-    // The self-hosted node comes online: the waiting download is withdrawn from the queue and moves to it.
     const ownSession = await own.open()
     const assigned = await ownSession.hub.next(
       (message) => message.type === 'task.assign' && message.downloadId === waiting.id,
@@ -550,15 +511,12 @@ describe('routing, pause and resume', () => {
     expect(assigned).toMatchObject({ downloadId: waiting.id })
     await expect.poll(async () => (await readDownload(instance, waiting.id)).downloaderId).toBe(own.id)
     expect(instance.cloud.tasks.has(`${instance.attachmentId}:${waiting.id}`)).toBe(false)
-    // A hosted node the cloud started it on before the move is refused.
     expect(await hostedNode.claim(waiting.id)).toMatchObject({ type: 'task.refused', reason: 'not-waiting' })
 
-    // With the hosted downloader still busy, a new automatic download moves at once.
     const next = await start('f')
     expect(next).toMatchObject({ downloaderId: own.id, status: 'submitted' })
     expect(instance.cloud.tasks.has(`${instance.attachmentId}:${next.id}`)).toBe(false)
 
-    // The download that had started stays where it is.
     expect(await readDownload(instance, started.id)).toMatchObject({ downloaderId: instance.downloaderId })
     hostedNode.ws.close(1000, 'done')
     ownSession.ws.close(1000, 'done')
@@ -578,7 +536,6 @@ describe('routing, pause and resume', () => {
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('running')
     expect(await readDownload(instance, download.id)).toMatchObject({ managementSupported: true })
 
-    // Pausing sends task.pause to its node; once the node confirms, it shows as paused with what it downloaded.
     expect((await setSuspension(instance, download.id, 'PUT')).status).toBe(201)
     await session.hub.next((message) => message.type === 'task.pause' && message.downloadId === download.id)
     expect(await readDownload(instance, download.id)).toMatchObject({ status: 'pausing' })
@@ -591,7 +548,6 @@ describe('routing, pause and resume', () => {
       progress: { downloadedBytes: 8, totalBytes: 16, downloadBps: 0 },
     })
 
-    // Resuming sends the node the task again, with a fresh upload token; it continues from what it kept.
     expect((await setSuspension(instance, download.id, 'DELETE')).status).toBe(204)
     const again = await session.hub.next(
       (message) => message.type === 'task.assign' && message.downloadId === download.id && message !== first,
@@ -603,7 +559,6 @@ describe('routing, pause and resume', () => {
     )
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('running')
 
-    // Paused again, it is kept within the pause limit and canceled once it has been paused longer.
     expect((await setSuspension(instance, download.id, 'PUT')).status).toBe(201)
     session.ws.send(JSON.stringify({ type: 'task.paused', downloadId: download.id }))
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('paused')
@@ -626,7 +581,6 @@ describe('routing, pause and resume', () => {
     node.ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 8, totalBytes: 16 }))
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('running')
 
-    // The pause goes to its node, which stops it, tells the cloud its place is free, and confirms.
     expect((await setSuspension(instance, download.id, 'PUT')).status).toBe(201)
     await node.hub.next((message) => message.type === 'task.pause' && message.downloadId === download.id)
     node.channel.receive({
@@ -638,12 +592,10 @@ describe('routing, pause and resume', () => {
     node.ws.send(JSON.stringify({ type: 'task.paused', downloadId: download.id }))
     await expect.poll(async () => (await readDownload(instance, download.id)).status).toBe('paused')
 
-    // Its place went to another download.
     const other = await createDownload(instance)
     expect(other).toMatchObject({ status: 'submitted' })
     expect(await node.claim(other.id)).toMatchObject({ type: 'task.assign' })
 
-    // Resumed, it waits in the cloud's queue for its turn, pinned to the node that holds its data.
     expect((await setSuspension(instance, download.id, 'DELETE')).status).toBe(204)
     expect(await readDownload(instance, download.id)).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
     expect(instance.cloud.tasks.get(`${instance.attachmentId}:${download.id}`)).toMatchObject({
@@ -651,7 +603,6 @@ describe('routing, pause and resume', () => {
       resume: true,
     })
 
-    // The other one ends; the cloud starts it on the same node, which continues it with a fresh assignment.
     node.channel.receive({
       type: 'usage.report',
       attachmentId: instance.attachmentId,
@@ -679,7 +630,6 @@ describe('routing, pause and resume', () => {
   it('queues a started download again when its node cannot reach the instance yet, and starts it once the node can claim it [spec: hosted/release-requeues]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
-    // The node restarts: its channel to the cloud comes back before its session with the instance.
     node.channel.close()
     node.ws.close(1001, 'restarting')
     const frames: FakeNodeFrame[] = []
@@ -695,11 +645,9 @@ describe('routing, pause and resume', () => {
       downloadId: download.id,
       reason: 'instance_unreachable',
     })
-    // It waits in the queue again, at its old place; the release itself starts nothing.
     expect(instance.cloud.tasks.get(`${instance.attachmentId}:${download.id}`)).toMatchObject({ status: 'queued' })
     expect(frames.filter(startFrame)).toHaveLength(1)
 
-    // The node reaches the instance; the cloud's next pass starts the download again, and the node claims it.
     const session = await openSession(instance.downloaderId, node.key)
     await expect.poll(() => frames.filter(startFrame).length, { timeout: 5_000 }).toBe(2)
     expect(await session.claim(download.id)).toMatchObject({ type: 'task.assign', downloadId: download.id })
@@ -741,7 +689,6 @@ describe('Stremio streams on the downloaders', () => {
     const attempts = (userId: string, hash: string) =>
       deps.downloadsRepo.listByIdempotencyPrefix(userId, `stremio:${hash}:`)
 
-    // Another user streams a film too.
     const other = await signIn('user')
     const othersHash = '7'.repeat(40)
     await expect(play(liveTicket(other.userId, othersHash))).rejects.toMatchObject({ reason: 'piece-timeout' })
@@ -749,7 +696,6 @@ describe('Stremio streams on the downloaders', () => {
     await session.hub.next((message) => message.type === 'task.assign' && message.downloadId === othersDownload?.id)
     await running(othersDownload?.id as string)
 
-    // The user streams one release while it downloads.
     const first = '8'.repeat(40)
     await expect(play(liveTicket(instance.admin.userId, first))).rejects.toMatchObject({ reason: 'piece-timeout' })
     const [firstDownload] = await attempts(instance.admin.userId, first)
@@ -758,7 +704,6 @@ describe('Stremio streams on the downloaders', () => {
     )
     await running(firstDownload?.id as string)
 
-    // They pick another release: the earlier download is paused, not canceled.
     const second = '9'.repeat(40)
     await expect(play(liveTicket(instance.admin.userId, second))).rejects.toMatchObject({ reason: 'piece-timeout' })
     const [secondDownload] = await attempts(instance.admin.userId, second)
@@ -770,11 +715,9 @@ describe('Stremio streams on the downloaders', () => {
     await expect.poll(async () => (await readDownload(instance, firstDownload?.id as string)).status).toBe('paused')
     expect(session.hub.messages.filter((message) => message.type === 'task.cancel')).toEqual([])
 
-    // Another user's downloads are untouched.
     expect(session.hub.messages.some((m) => m.type === 'task.pause' && m.downloadId === othersDownload?.id)).toBe(false)
     expect((await deps.downloadsRepo.get(other.userId, othersDownload?.id as string))?.status).toBe('running')
 
-    // They pick the first release again: its download resumes, with a fresh assignment, instead of starting over.
     await expect(play(liveTicket(instance.admin.userId, first))).rejects.toMatchObject({ reason: 'piece-timeout' })
     const again = await session.hub.next(
       (message) =>
@@ -783,7 +726,6 @@ describe('Stremio streams on the downloaders', () => {
     expect(again.uploadToken).not.toBe(firstAssign.uploadToken)
     expect(await attempts(instance.admin.userId, first)).toHaveLength(1)
     await running(firstDownload?.id as string)
-    // And the release they left is the one paused now.
     await session.hub.next((message) => message.type === 'task.pause' && message.downloadId === secondDownload?.id)
     expect((await deps.downloadsRepo.get(other.userId, othersDownload?.id as string))?.status).toBe('running')
     session.ws.close(1000, 'done')
@@ -792,7 +734,6 @@ describe('Stremio streams on the downloaders', () => {
   it('answers a stream waiting in the cloud queue as queued, and the retry reuses its download [spec: stremio/queued-stream]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
-    // The hosted downloader's queue holds the stream's download: the account's one place is taken.
     const busy = await createDownload(instance)
     expect(await node.claim(busy.id)).toMatchObject({ type: 'task.assign' })
     const deps = createDeps(env)
@@ -812,7 +753,6 @@ describe('Stremio streams on the downloaders', () => {
     const [download] = await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${hash}:`)
     expect(download).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
 
-    // The retry reuses the same download.
     await expect(play()).rejects.toBeInstanceOf(StreamQueuedError)
     expect(await deps.downloadsRepo.listByIdempotencyPrefix(instance.admin.userId, `stremio:${hash}:`)).toEqual([
       expect.objectContaining({ id: download?.id }),

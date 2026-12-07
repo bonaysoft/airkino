@@ -166,7 +166,6 @@ describe('scan matches', () => {
     await expect(skipScanFile(deps, 'missing')).rejects.toBeInstanceOf(ResourceNotFoundError)
     await expect(scanFileCandidates(deps, 'file-1')).rejects.toBeInstanceOf(ResourceConflictError)
 
-    // Another administrator resolved it between the read and the write.
     rows.set('file-1', scanFile())
     vi.mocked(repo.resolve).mockResolvedValue(false)
     await expect(skipScanFile(deps, 'file-1')).rejects.toBeInstanceOf(ResourceConflictError)

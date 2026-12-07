@@ -6,21 +6,12 @@ const STREAM_DATA = { type: 'video', headers: {}, metadata: {}, media: {} } as c
 const FIRST_AUDIO_TRACK = 1
 const NO_SUBTITLE = -1
 
-/** A playback failure as `HTMLMediaElement.error` reports one. */
 class MpvError {
   readonly code = 4
   constructor(readonly message: string) {}
 }
 
-/**
- * The web player's media in Jellyfin Desktop: mpv plays and draws the video under the page, and
- * this stands in for the `<video>` element the player would otherwise drive. It is attached to an
- * empty `<video>` element that keeps the subtitle tracks, which the player draws as it does in a
- * browser, timed by mpv's clock. Its events are dispatched on that element, so the player and the
- * element's own React handlers both hear them.
- */
 export class MpvMedia extends HTMLVideoAdapter {
-  /** mpv is the engine, out of reach of the page except through `api.player`. */
   readonly engine = null
   #player: DesktopPlayer | null = null
   #src = ''
@@ -34,7 +25,6 @@ export class MpvMedia extends HTMLVideoAdapter {
   #muted = false
   #rate = 1
   #error: MpvError | null = null
-  /** Where to start, when a time is set before mpv has loaded the file. */
   #startAt = 0
   #disconnect: Array<() => void> = []
 
@@ -162,7 +152,6 @@ export class MpvMedia extends HTMLVideoAdapter {
     this.#emit('ratechange')
   }
 
-  /** mpv draws the video in the window, so there is no picture to put in picture in picture. */
   override requestPictureInPicture(): Promise<unknown> {
     return Promise.reject(new DOMException('mpv draws the video in the window.', 'NotSupportedError'))
   }
@@ -170,7 +159,6 @@ export class MpvMedia extends HTMLVideoAdapter {
   #load(): void {
     const player = this.#player
     if (!player) return
-    // The file's first audio track, and none of its subtitles: the page draws the stored ones.
     player.load(
       this.#src,
       { startMilliseconds: Math.round(this.#startAt * 1000), autoplay: true },
@@ -244,15 +232,10 @@ export class MpvMedia extends HTMLVideoAdapter {
     this.#emit('loadeddata')
   }
 
-  /**
-   * The player shows the subtitle the member picks, drawn by the page. A pick (or turning them
-   * off) also turns off the subtitles mpv shows from the file, so two never show at once.
-   */
   #onTextTrackChange = () => {
     this.#player?.setSubtitleStream(-1)
   }
 
-  /** mpv outlives the page: reloading or leaving it would otherwise keep the video playing. */
   #onPageHide = () => {
     this.#player?.stop()
     this.#player?.setVideoRectangle(-1, 0, 0, 0)

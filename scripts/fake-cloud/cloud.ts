@@ -1,18 +1,8 @@
-// A test double of the cloud (ADR 0008 Contract 4 and 5, as ADR 0011 and ADR 0014 amend them):
-// instance registration, claims by an account, license sync, hosted-download attachments and the
-// hosted task queue, each authenticated by a DPoP proof (RFC 9449) of the instance key alone. An
-// instance belongs to no account and holds no license until the double says so. An account holds
-// the free allowance of hosted download while it owns an instance. Hosted nodes connect through
-// `connectNode`: the double asks them to join attachments and starts queued tasks on them, one
-// account at most `hosted_download.concurrent_tasks` at a time. It uses only Web APIs and jose, so
-// the api tests serve it as their outbound fetch and `serve.ts` runs it locally.
-
 import { base64url, calculateJwkThumbprint, decodeProtectedHeader, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose'
 
 export interface FakeCloudOptions {
   origin: string
   clock?: () => number
-  /** How long after a node releases a task the next scheduling pass runs; the release itself starts nothing. */
   schedulingDelayMs?: number
 }
 
@@ -34,7 +24,6 @@ export interface RecordedAttachment {
   joinCode?: string
 }
 
-/** A license as the double holds it: it names the edition and unlocks features. */
 export interface FakeLicense {
   id: string
   edition: string
@@ -57,7 +46,6 @@ interface Claim {
   expiresAt: number
 }
 
-/** A frame the double sends to a node over its channel. */
 export type FakeNodeFrame = Record<string, unknown> & { type: string }
 
 interface Attachment {
@@ -66,7 +54,6 @@ interface Attachment {
   instanceUrl: string
   joinUrl: string
   downloaderId: string
-  /** The newest join code the instance handed over, until a node joins with it. */
   joinCode?: string
   nodes: string[]
 }
@@ -75,27 +62,22 @@ export interface FakeTask {
   attachmentId: string
   downloadId: string
   accountId: string
-  /** queued: waits for its turn; starting: a node was told to claim it; running; paused: its data stays on `nodeId`. */
   status: 'queued' | 'starting' | 'running' | 'paused'
   reason?: 'account-limit' | 'pool-full'
   nodeId?: string
-  /** Set while a paused task waits to resume on `nodeId`. */
   resume?: boolean
-  /** Set while a task the cloud started is a resume of a paused one. */
   resumed?: boolean
   arrival: number
 }
 
 interface NodeChannel {
   send(frame: FakeNodeFrame): void
-  /** The attachments this session listed in its latest node.hello or joined on it: the only ones it is started on. */
   serves: Set<string>
 }
 
 const PROOF_SKEW_SECONDS = 60
 const CLAIM_TTL_SECONDS = 900
 const HOSTED_DOWNLOAD = 'hosted_download'
-/** The free allowance of hosted download every account holds while it owns an instance. */
 export const FREE_HOSTED_LIMITS = {
   'hosted_download.bytes_per_month': 107374182400,
   'hosted_download.concurrent_tasks': 2,
@@ -107,14 +89,11 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
   const seenProofs = new Set<string>()
   const attachmentRequests: RecordedAttachment[] = []
   const attachments = new Map<string, Attachment>()
-  /** How many nodes each instance's attachment wants; one unless a test says otherwise. */
   const nodesWanted = new Map<string, number>()
   const channels = new Map<string, NodeChannel>()
   const tasks = new Map<string, FakeTask>()
   let arrivals = 0
-  /** Accounts whose hosted-download allowance is replaced: by other limits, or by none at all. */
   const hostedLimits = new Map<string, Record<string, number> | null>()
-  /** Accounts whose allowance is used up for the month. */
   const exhausted = new Set<string>()
   const signingKey = generateKeyPair('EdDSA', { crv: 'Ed25519' })
   const serviceEndpoint = `${origin}/v1/hosted-download`
@@ -130,7 +109,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     return instance
   }
 
-  /** Verifies the request's DPoP proof and returns its key's thumbprint, or a problem response. */
   async function verifyProof(request: Request): Promise<string | Response> {
     const proof = request.headers.get('DPoP')
     if (!proof) return problem(401, 'invalid-dpop-proof', 'A DPoP proof is required.')
@@ -163,7 +141,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     }
   }
 
-  /** The services the instance's account may use, with their effective limits. */
   function servicesOf(instance: Instance) {
     if (!instance.account) return []
     const limits = limitsOf(instance.account.id)
@@ -208,7 +185,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     }
   }
 
-  /** The dashboard pages the cloud names for an instance, as Keel builds them. */
   function linksOf(instance: Instance) {
     return {
       manage: `${origin}/instances`,
@@ -237,7 +213,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     }
   }
 
-  /** Asks a connected node not yet joined to the attachment to join it with the newest code. */
   function requestJoins(attachment: Attachment) {
     if (!attachment.joinCode) return
     if (attachment.nodes.length >= (nodesWanted.get(attachment.instanceId) ?? 1)) return
@@ -253,7 +228,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     })
   }
 
-  /** Starts waiting tasks in arrival order while their account and the attachment's nodes have room. */
   function pump() {
     const waiting = [...tasks.values()]
       .filter((task) => task.status === 'queued' || (task.status === 'paused' && task.resume))
@@ -285,12 +259,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     pump()
   }
 
-  /**
-   * A started task its node did not run (ADR 0014 "Node → cloud"). One the instance refused leaves
-   * the queue, or, for a resume, goes back to paused with its data. One the node could not claim
-   * for its own reasons waits again at its old place: a fresh task loses its node, a resume stays
-   * pinned to it. The release starts nothing; the next scheduling pass does.
-   */
   function releaseTask(task: FakeTask, reason: unknown) {
     const resumed = task.resumed === true
     if (reason === 'refused') {
@@ -304,10 +272,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     setTimeout(pump, schedulingDelayMs)
   }
 
-  /**
-   * Connects a hosted node's channel, as the node's session object in the cloud does, and
-   * returns what the node sends on it. Closing it ends the tasks it was starting or running.
-   */
   function connectNode(nodeId: string, send: (frame: FakeNodeFrame) => void) {
     const channel: NodeChannel = { send, serves: new Set() }
     channels.set(nodeId, channel)
@@ -365,12 +329,10 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     }
   }
 
-  /** Gives the instance to the account, as approving its claim in the cloud does. */
   function connect(instanceId: string, account: FakeAccount) {
     instanceOf(instanceId).account = account
   }
 
-  /** Approves a pending claim by its user code, giving the instance to the account. */
   function approveClaim(userCode: string, account: FakeAccount) {
     const claim = claims.get(userCode)
     if (!claim || claim.expiresAt < clock()) throw new Error(`No pending claim ${userCode}`)
@@ -590,14 +552,11 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     attachments,
     tasks,
     connectNode,
-    /** Runs a scheduling pass now, as the cloud does after a release. */
     schedule: pump,
-    /** Sets how many nodes the instance's attachment wants. */
     setNodesWanted(instanceId: string, count: number) {
       nodesWanted.set(instanceId, count)
       for (const attachment of attachments.values()) if (attachment.instanceId === instanceId) requestJoins(attachment)
     },
-    /** Marks a node as joined to the attachment, as its join.result does. */
     joinNode(attachmentId: string, nodeId: string) {
       const attachment = attachments.get(attachmentId)
       if (!attachment) throw new Error(`No attachment ${attachmentId}`)
@@ -608,23 +567,18 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
     },
     connect,
     approveClaim,
-    /** The user codes of the claims still waiting for approval. */
     pendingClaims: () => [...claims.keys()],
-    /** Takes the instance away from its account, as releasing it in the cloud does. */
     release(instanceId: string) {
       instanceOf(instanceId).account = null
     },
-    /** Replaces the account's hosted-download allowance; null takes the service away. */
     setHostedLimits(accountId: string, limits: Record<string, number> | null) {
       hostedLimits.set(accountId, limits)
       pump()
     },
-    /** Marks the account's allowance as used up for the month, or no longer. */
     exhaust(accountId: string, used = true) {
       if (used) exhausted.add(accountId)
       else exhausted.delete(accountId)
     },
-    /** Grants (or replaces) the instance's license, as buying Pro in the cloud does. */
     grant(instanceId: string, entitlements: string[] = ['pro'], extras: Partial<Omit<FakeLicense, 'id' | 'entitlements'>> = {}) {
       const instance = instanceOf(instanceId)
       instance.license = {
@@ -634,7 +588,6 @@ export function createFakeCloud({ origin, clock = Date.now, schedulingDelayMs = 
         entitlements,
       }
     },
-    /** Takes the instance's license away. */
     revoke(instanceId: string) {
       instanceOf(instanceId).license = null
     },

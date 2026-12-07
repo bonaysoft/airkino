@@ -43,7 +43,6 @@ const favoriteTrackSchema = z.object({
   }),
 })
 
-/** A member's liked songs, from a song's page. */
 export function registerFavoriteSongRoutes(routes: Hono<ShelfEnv>) {
   routes.put(
     '/library/music/favorites/tracks/:mediaKey',

@@ -1,7 +1,3 @@
-// The music library (R16, IA D5 and G7): albums the library holds, filed by the music kind as an
-// album request's download, or a connector song matched to MusicBrainz, is archived, and listed as
-// Music → Library. Each held or saved album's cover is read again on a schedule, by the shelf.
-
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
 import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } from '@shared/types/library'
@@ -12,9 +8,6 @@ export interface MusicLibraryLinks {
   trackStream(trackId: string): string
 }
 
-// ─── Listing ────────────────────────────────────────────────────────────────
-
-/** Every album the drive holds, newest addition first. */
 export async function listLibraryAlbums(deps: LibraryDeps): Promise<LibraryAlbum[]> {
   return groupAlbums(await deps.musicLibraryRepo.listTracks())
 }
@@ -40,7 +33,6 @@ export async function listLibraryArtists(deps: LibraryDeps): Promise<LibraryArti
   return [...artists.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** The albums the drive holds by an artist, with their held tracks, from one read of the drive. */
 export async function listArtistLibrary(
   deps: LibraryDeps,
   links: MusicLibraryLinks,
@@ -52,7 +44,6 @@ export async function listArtistLibrary(
   return { albums, tracks: mine.map((row) => toTrack(row, links)) }
 }
 
-/** Every track the drive holds, newest album first and in track order. */
 export async function listLibraryTracks(
   deps: LibraryDeps,
   links: MusicLibraryLinks,
@@ -62,7 +53,6 @@ export async function listLibraryTracks(
   return rows.map((row) => toTrack(row, links))
 }
 
-/** An album the drive holds, with its tracks in order; null when the drive holds none of it. */
 export async function getLibraryAlbum(
   deps: LibraryDeps,
   albumKey: string,
@@ -74,7 +64,6 @@ export async function getLibraryAlbum(
   return { album: grouped, tracks: rows.map((row) => toTrack(row, links)) }
 }
 
-/** Opens an indexed track for the browser's audio player. */
 export async function openLibraryTrack(
   deps: LibraryDeps,
   credentialsSecret: string,

@@ -13,7 +13,6 @@ import { createSiteSettings } from './usecases/site-settings'
 
 const SECRET_KEYS: ReadonlySet<SiteSettingKey> = new Set(SECRET_SITE_SETTING_KEYS)
 
-/** Site setting rows kept in memory, behaving like the D1 repository. */
 export function createMemorySiteSettingsRepo(): SiteSettingsRepo & { rows: Map<SiteSettingKey, SiteSettingRow> } {
   const rows = new Map<SiteSettingKey, SiteSettingRow>()
   return {
@@ -40,13 +39,11 @@ export function createMemorySiteSettingsRepo(): SiteSettingsRepo & { rows: Map<S
   }
 }
 
-/** A sealer that marks what it sealed without encrypting it. */
 export const plainSealer: SecretSealer = {
   seal: async (value) => `sealed:${JSON.stringify(value)}`,
   open: async (envelope) => JSON.parse(envelope.replace(/^sealed:/u, '')),
 }
 
-/** The typed site settings over memory, holding `initial`. */
 export function createMemorySiteSettings(initial: Partial<SiteSettingValues> = {}): SiteSettings {
   const repo = createMemorySiteSettingsRepo()
   for (const [key, value] of Object.entries(initial) as Array<[SiteSettingKey, unknown]>) {
@@ -61,7 +58,6 @@ export function createMemorySiteSettings(initial: Partial<SiteSettingValues> = {
   return createSiteSettings(repo, plainSealer)
 }
 
-/** Jobs kept in memory, behaving like the D1 repository. */
 export function createMemoryJobsRepo(): JobsRepo & { rows: Map<string, Job> } {
   const rows = new Map<string, Job>()
   const unfinished = (job: Job) => job.status === 'queued' || job.status === 'running'
@@ -172,7 +168,6 @@ export function createMemoryJobsRepo(): JobsRepo & { rows: Map<string, Job> } {
   }
 }
 
-/** A job queue that remembers what it was sent instead of waking anyone. */
 export function createMemoryJobQueue(): JobQueue & { sent: Array<{ jobId: string; delaySeconds?: number }> } {
   const sent: Array<{ jobId: string; delaySeconds?: number }> = []
   return {
@@ -183,7 +178,6 @@ export function createMemoryJobQueue(): JobQueue & { sent: Array<{ jobId: string
   }
 }
 
-/** Leases kept in memory, behaving like the D1 repository. */
 export function createMemoryLeases(): Leases & { rows: Map<string, { owner: string; expiresAt: number }> } {
   const rows = new Map<string, { owner: string; expiresAt: number }>()
   return {

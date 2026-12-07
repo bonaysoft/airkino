@@ -119,7 +119,6 @@ export function useLibraryTitles(
   })
 }
 
-/** The drive's newest additions, with the episodes a series gained (Home's Recently added). */
 export function useRecentLibraryTitles(language: string, limit = 20) {
   return useQuery({
     queryKey: queryKeys.library.recentTitles(limit, language),

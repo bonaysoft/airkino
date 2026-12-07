@@ -23,7 +23,6 @@ type testHandler struct {
 	cancels  chan protocol.TaskControl
 	aborts   chan protocol.TaskControl
 	wants    chan protocol.StreamWant
-	// controls receives task.pause, task.resume and task.refused.
 	controls chan protocol.TaskControl
 }
 
@@ -69,7 +68,6 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 		defer conn.Close(websocket.StatusNormalClosure, "")
 
 		ctx := r.Context()
-		// Expect worker.hello first.
 		_, data, err := conn.Read(ctx)
 		if err != nil {
 			return
@@ -86,7 +84,6 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 		})
 		_ = conn.Write(ctx, websocket.MessageText, welcome)
 
-		// Dispatch task.assign, task.cancel, task.abort.
 		assign, _ := json.Marshal(protocol.TaskAssign{
 			Type:        protocol.TypeTaskAssign,
 			DownloadID:  "task-1",
@@ -252,7 +249,6 @@ func TestClientConnectsHelloPingPongAndTaskSignaling(t *testing.T) {
 		t.Fatal("timed out waiting for task.metadata on hub")
 	}
 
-	// Wait for at least one ping/pong cycle.
 	poll.Require(t, 2*time.Second, "at least one ping frame", func() bool { return pingCount.Load() > 0 })
 
 	cancel()
@@ -273,7 +269,7 @@ func TestClientExponentialBackoffReconnect(t *testing.T) {
 		}
 		defer conn.Close(websocket.StatusNormalClosure, "")
 		ctx := r.Context()
-		_, _, _ = conn.Read(ctx) // worker.hello
+		_, _, _ = conn.Read(ctx)
 		welcome, _ := json.Marshal(protocol.HubWelcome{
 			Type:         protocol.TypeHubWelcome,
 			DownloaderID: "dl-reconnect",

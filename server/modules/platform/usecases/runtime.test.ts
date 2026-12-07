@@ -13,7 +13,6 @@ import {
 import { createSecretSealer } from './secret-sealer'
 import { createSiteSettings } from './site-settings'
 
-/** The rows in memory, sealed with the credentials secret `resolveRuntime` derives. */
 function memoryRepo() {
   const siteSettingsRepo = createMemorySiteSettingsRepo()
   let credentialsSecret = ''
@@ -134,7 +133,6 @@ describe('updateInstanceSettings', () => {
       },
       NOW,
     )
-    // The downloader order is acquisition's to save; the runtime reads it with the rest.
     await store.deps.siteSettings.set('downloader_order', [ORDER_B, ORDER_A], NOW)
     const trakt = store.row('trakt_app')
     expect(trakt?.value).toBeNull()
@@ -156,19 +154,16 @@ describe('updateInstanceSettings', () => {
       },
     })
 
-    // A pause limit out of range is refused before anything is written.
     for (const change of [{ pauseLimitMinutes: 0 }, { pauseLimitMinutes: 1441 }]) {
       await expect(updateInstanceSettings(store.deps, ctx, change, NOW)).rejects.toBeInstanceOf(
         InvalidInstanceSettingError,
       )
     }
-    // The store refuses a value that is not its key's type, so a stored order is always a list.
     await expect(
       store.deps.siteSettings.set('downloader_order', { a: 1 } as unknown as string[], NOW),
     ).rejects.toThrow()
     expect((await readSettings(store.deps)).settings.downloaderOrder).toEqual([ORDER_B, ORDER_A])
 
-    // A new client ID alone keeps the saved secret; null clears the app and the sender.
     await updateInstanceSettings(store.deps, ctx, { trakt: { clientId: 'client-2' } }, NOW)
     expect((await readSettings(store.deps)).settings.trakt).toEqual({
       clientId: 'client-2',

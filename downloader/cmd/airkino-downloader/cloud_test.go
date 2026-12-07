@@ -36,14 +36,12 @@ const (
 	servicePath      = "/v1/hosted-download"
 )
 
-// frame is a JSON frame as a fake server received it.
 type frame map[string]any
 
 func (f frame) str(name string) string { s, _ := f[name].(string); return s }
 func (f frame) num(name string) int64  { n, _ := f[name].(float64); return int64(n) }
 func (f frame) flag(name string) bool  { b, _ := f[name].(bool); return b }
 
-// recorder keeps the frames a fake server received, in order.
 type recorder struct {
 	mu     sync.Mutex
 	frames []frame
@@ -59,7 +57,6 @@ func (r *recorder) add(data []byte) {
 	r.mu.Unlock()
 }
 
-// wait returns the first frame that matches, waiting for it.
 func (r *recorder) wait(t *testing.T, what string, match func(frame) bool) frame {
 	t.Helper()
 	var found frame
@@ -89,25 +86,15 @@ func (r *recorder) all(match func(frame) bool) []frame {
 	return out
 }
 
-// fakeTask is a download the fake instance assigns.
 type fakeTask struct {
-	id      string
-	content []byte
-	// magnet, when set, is the task's source instead of the instance's
-	// HTTP source.
-	magnet string
-	// refuseClaim, when set, is the reason the instance refuses a claim.
+	id          string
+	content     []byte
+	magnet      string
 	refuseClaim string
-	// chunkDelay paces the source, so the task runs for a while.
-	chunkDelay time.Duration
-	// holdUpload keeps the storage upload open until the node gives it up.
-	holdUpload bool
+	chunkDelay  time.Duration
+	holdUpload  bool
 }
 
-// fakeInstance is an Airkino instance: join, downloader session, sources,
-// manifest, upload sessions and a storage. It answers a hosted node's claims;
-// with assignOnConnect it assigns every task as a session opens, as it does
-// to a self-hosted node.
 type fakeInstance struct {
 	t     *testing.T
 	srv   *httptest.Server
@@ -116,14 +103,11 @@ type fakeInstance struct {
 
 	assignOnConnect bool
 
-	frames recorder
-	// released ends every held upload when the test ends.
+	frames   recorder
 	released chan struct{}
 
-	mu        sync.Mutex
-	joinedKey string
-	// conn is the open session, nil while there is none; offline refuses
-	// new sessions with 503.
+	mu            sync.Mutex
+	joinedKey     string
 	conn          *websocket.Conn
 	connCtx       context.Context
 	offline       bool
@@ -213,7 +197,7 @@ func (inst *fakeInstance) session(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.CloseNow()
 	ctx := r.Context()
-	if _, _, err := conn.Read(ctx); err != nil { // worker.hello
+	if _, _, err := conn.Read(ctx); err != nil {
 		return
 	}
 	send := func(msg any) {
@@ -253,7 +237,6 @@ func (inst *fakeInstance) session(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// answerClaim is the instance's answer to a hosted node's claim.
 func (inst *fakeInstance) answerClaim(id string) any {
 	task := inst.tasks[id]
 	inst.mu.Lock()
@@ -287,7 +270,6 @@ func (inst *fakeInstance) assignment(id string) protocol.TaskAssign {
 	}
 }
 
-// waitSession waits until the node's session is open.
 func (inst *fakeInstance) waitSession(t *testing.T) {
 	t.Helper()
 	waitUntil(t, "the node's session is open", func() bool {
@@ -295,7 +277,6 @@ func (inst *fakeInstance) waitSession(t *testing.T) {
 	})
 }
 
-// send writes a frame on the node's open session.
 func (inst *fakeInstance) send(t *testing.T, msg any) {
 	t.Helper()
 	inst.mu.Lock()
@@ -310,7 +291,6 @@ func (inst *fakeInstance) send(t *testing.T, msg any) {
 	}
 }
 
-// goOffline closes the node's session and refuses new ones.
 func (inst *fakeInstance) goOffline() {
 	inst.mu.Lock()
 	inst.offline = true
@@ -399,7 +379,6 @@ func (inst *fakeInstance) state(check func(inst *fakeInstance) bool) bool {
 	return check(inst)
 }
 
-// fakeService is the hosted-download service's node channel.
 type fakeService struct {
 	t      *testing.T
 	srv    *httptest.Server
@@ -471,7 +450,6 @@ func (s *fakeService) session(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// waitHello waits for the n-th node.hello and returns it.
 func (s *fakeService) waitHello(t *testing.T, n int) protocol.NodeHello {
 	t.Helper()
 	waitUntil(t, fmt.Sprintf("node.hello #%d", n), func() bool {
@@ -498,7 +476,6 @@ func (s *fakeService) send(t *testing.T, msg any) {
 	}
 }
 
-// drop closes the node's channel, so it reconnects.
 func (s *fakeService) drop() {
 	s.mu.Lock()
 	conn := s.current
@@ -536,8 +513,6 @@ type runningNode struct {
 	attachments *node.Attachments
 }
 
-// startNode runs the node as `airkino-downloader` does, with fast intervals,
-// and stops it when the test ends.
 func startNode(t *testing.T, service *fakeService, extra func(*nodeConfig)) *runningNode {
 	t.Helper()
 	cfg := nodeConfig{
@@ -596,8 +571,6 @@ func startNode(t *testing.T, service *fakeService, extra func(*nodeConfig)) *run
 	return &runningNode{cfg: cfg, attachments: node.OpenAttachments(cfg.StateDir)}
 }
 
-// joinThroughService has the service ask the node to join the instance and
-// returns the join.result.
 func joinThroughService(t *testing.T, service *fakeService, inst *fakeInstance, requestID, joinCode string) frame {
 	t.Helper()
 	service.send(t, protocol.JoinRequest{
@@ -613,8 +586,6 @@ func joinThroughService(t *testing.T, service *fakeService, inst *fakeInstance, 
 	})
 }
 
-// startTask has the service start a hosted task on the node, once the node's
-// session with the instance is open.
 func startTask(t *testing.T, service *fakeService, inst *fakeInstance, downloadID string, resume bool) {
 	t.Helper()
 	inst.waitSession(t)
@@ -657,8 +628,6 @@ func TestCloudJoinRequestJoinsTheInstanceAndServesItsDownloads(t *testing.T) {
 		t.Fatalf("saved attachment = %+v ok=%v err=%v, want a cloud attachment att-1", saved, ok, err)
 	}
 
-	// The node serves the instance it joined: the download the service
-	// starts reaches the instance's storage.
 	startTask(t, service, inst, "dl-join", false)
 	waitUntil(t, "the instance's download is archived", func() bool {
 		return inst.state(func(i *fakeInstance) bool { return i.completed["dl-join"] })
@@ -671,7 +640,6 @@ func TestCloudJoinRequestJoinsTheInstanceAndServesItsDownloads(t *testing.T) {
 		t.Fatalf("final usage.report = %v, want %d bytes down and up", final, len(content))
 	}
 
-	// After a reconnect, node.hello lists the attachment the service made.
 	service.drop()
 	hello := service.waitHello(t, 2)
 	want := protocol.CloudAttachment{AttachmentID: "att-1", InstanceURL: inst.srv.URL, DownloaderID: testDownloaderID}
@@ -697,7 +665,6 @@ func TestCloudServiceMetersTasksAndAbortsOne(t *testing.T) {
 	startTask(t, service, inst, "dl-meter", false)
 	startTask(t, service, inst, "dl-abort", false)
 
-	// Usage arrives while the task runs, and once more when it ends.
 	running := service.frames.wait(t, "a usage.report while dl-meter runs", func(f frame) bool {
 		return usageOf("dl-meter", false)(f) && f.num("downloadedBytes") > 0 && f.num("downloadedBytes") < int64(len(metered))
 	})
@@ -716,7 +683,6 @@ func TestCloudServiceMetersTasksAndAbortsOne(t *testing.T) {
 		last = f.num("downloadedBytes")
 	}
 
-	// The service aborts the other task while its upload is open.
 	waitUntil(t, "dl-abort is uploading", func() bool {
 		return inst.state(func(i *fakeInstance) bool { return i.uploadStarted["dl-abort"] })
 	})
@@ -801,7 +767,6 @@ func TestRevokedCloudAttachmentIsReported(t *testing.T) {
 	})
 }
 
-// recordingTransport records the host of every HTTP request the process makes.
 type recordingTransport struct {
 	next  http.RoundTripper
 	mu    sync.Mutex

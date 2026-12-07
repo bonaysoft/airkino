@@ -46,25 +46,19 @@ interface ResultRow {
   title: string
   meta: string
   imageUrl: string | null
-  /** A poster is 2:3, an album cover square, a person's portrait round. */
   shape: 'poster' | 'square' | 'round'
-  /** Whether the library holds it, for films and series. */
   held?: boolean
-  /** What a chooser hands over; null for a result that cannot be requested, such as a person. */
   item: PickedItem | null
   open: () => void
-  /** A one-click Get it beside the row, for a song. */
   get?: PickedItem
 }
 
-/** A catalog item chosen in the palette's pick mode. */
 export interface PickedItem {
   mediaKey: string
   kind: RequestKind
   title: string
 }
 
-/** Turns the palette into a chooser: picking a result hands it over instead of opening it. */
 export interface SearchPalettePick {
   onPick: (item: PickedItem) => void
 }
@@ -73,7 +67,6 @@ export function shortcutLabel() {
   return /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K'
 }
 
-/** The ⌘K palette: one search over film & TV, music and books, plus page jumps. */
 export function SearchPalette({
   open,
   onOpenChange,
@@ -112,7 +105,6 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const create = useCreateRequest()
   const typed = value.trim()
   const query = useDelayedValue(typed, QUERY_DELAY_MS)
-  // Results show only once they answer what is typed, so Enter never opens a stale row.
   const settled = query === typed
   const results = useGlobalSearch(settled ? query : '', getTmdbLanguage(i18n.language), searchScope, scope)
   const shownRows = <T,>(items: T[]) => (scope === 'all' ? items.slice(0, SEARCH_PREVIEW_LIMIT) : items)
@@ -192,7 +184,6 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
   const failed = (group: SearchGroup) => settled && results[group].failed
   const pending = !settled || visibleGroups.some((group) => results[group].pending)
   const hasResults = matchedPages.length > 0 || visibleGroups.some((group) => rows[group].length > 0)
-  // cmdk keeps a selection that has left the list, so the palette owns it and falls back to the first option.
   const optionValues = typed
     ? [
         ...matchedPages.map(pageValue),
@@ -423,7 +414,6 @@ function ResultItem({
             row.shape === 'round' && 'size-11 rounded-full',
           )}
         >
-          {/* Some image hosts refuse an image asked for from another site's page. */}
           {row.imageUrl ? (
             <img src={row.imageUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
           ) : null}
@@ -469,7 +459,6 @@ function PaletteItem({
   icon: ReactNode
   title: string
   meta?: string
-  /** A status on the right, in place of the Enter hint. */
   state?: ReactNode
   actionLabel: string
 }) {

@@ -102,7 +102,6 @@ async function fixture(
   options: {
     search?: (query: string) => Promise<ImportedMusicTrack[]>
     held?: string[]
-    /** Songs downloading for the request, by their source track's media key and the recording it was matched to. */
     coming?: Record<string, string>
     sources?: Array<Partial<MusicSourceRecord>>
     known?: { recordingKey: string | null }
@@ -110,7 +109,6 @@ async function fixture(
 ) {
   const credentialsEncrypted = await encryptConnectorCredentials(SECRET, ['MUSIC_U=x'])
   const searchSongs = vi.fn(options.search ?? (async () => [neteaseSong('1', 'Paranoid Android')]))
-  // The repository lists live sources in their order.
   const sources = (options.sources ?? [{ id: 's-netease' }])
     .map((item) => ({
       platform: 'netease',
@@ -195,7 +193,6 @@ async function fixture(
       ),
       findAlbum: vi.fn(async () => null),
     },
-    // A member's own NetEase sign-in: never read to fetch audio.
     connectorsRepo: { listEnabled: vi.fn(async () => []), findByKind: vi.fn(), get: vi.fn() },
     musicSourcesRepo: {
       list: vi.fn(async () => sources),
@@ -229,7 +226,6 @@ async function fixture(
       }),
     },
   } as unknown as Deps
-  /** A run of fulfilment over the request for this work: what the generic flow hands a kind. */
   const run = (mediaKey: string, now: number, interval: number) => {
     const requested = request(mediaKey)
     return {
@@ -272,7 +268,6 @@ describe('song requests [spec: music/song-from-source]', () => {
       }),
       expect.any(Number),
     )
-    // The download fetches for the request.
     expect(vi.mocked(startSourceSongDownload).mock.calls[0]?.[2]).toMatchObject({ requestId: 'request-1' })
     expect(run.note).toHaveBeenCalledWith(expect.objectContaining({ nextSearchAt: null }))
   })
@@ -289,7 +284,6 @@ describe('song requests [spec: music/song-from-source]', () => {
     await fulfilSongRequest(f.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))
     const tried = vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)
     expect(tried).toEqual(['s-first', 's-second'])
-    // The song is fetched with the source's account, never a member's own sign-in.
     expect(f.open).toHaveBeenCalledWith(['MUSIC_U=x'])
     expect(f.deps.connectorsRepo.listEnabled).not.toHaveBeenCalled()
     expect(f.deps.connectorsRepo.findByKind).not.toHaveBeenCalled()
@@ -309,14 +303,12 @@ describe('song requests [spec: music/song-from-source]', () => {
     })
     expect(f.searchSongs).not.toHaveBeenCalled()
 
-    // A source whose last check failed is still a source.
     const failing = await fixture({ sources: [{ id: 's-error', status: 'error' }] })
     await fulfilSongRequest(failing.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))
     expect(vi.mocked(startSourceSongDownload).mock.calls.map(([, , input]) => input.source.source.id)).toEqual([
       's-error',
     ])
 
-    // Sealed with another secret: the source waits for the administrator, and the next one is searched.
     vi.mocked(startSourceSongDownload).mockClear()
     const unreadable = await fixture({
       sources: [
@@ -341,7 +333,6 @@ describe('song requests [spec: music/song-from-source]', () => {
       expect.any(Number),
     )
 
-    // A sign-in stored in a form Airkino does not know is an error, not a source to pass over.
     const malformed = await fixture({ sources: [{ id: 's-bad', credentialsEncrypted: 'v0.bad' }] })
     await expect(fulfilSongRequest(malformed.run(`musicbrainz:recording:${REC}`, NOW, 3_600_000))).rejects.toThrow(
       'unsupported format',
@@ -436,7 +427,6 @@ describe('albums no indexer has [spec: music/album-from-source]', () => {
       search: async (query) => (query.startsWith('Airbag') ? [neteaseSong('2', 'Airbag', 284_000)] : []),
     })
     const step = 30 * 60 * 1000
-    // Paranoid Android is served nowhere; Airbag is tried in this run as well, and first in the next.
     const first = await fulfilAlbumFromSources(f.run(`musicbrainz:release-group:${RG}`, 0, 1))
     expect(first).toEqual({ kind: 'started', downloadIds: [`download-request:request-1:song:${REC2}:0`] })
     vi.mocked(startSourceSongDownload).mockClear()

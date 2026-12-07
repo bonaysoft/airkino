@@ -48,7 +48,6 @@ describe('library resources', () => {
   it('saves, watches, un-watches, and deletes a resource end to end', async () => {
     const cookie = await setupAdmin()
     const resource = { mediaKey: 'tmdb:movie:550', kind: 'movie' }
-    // Saving a film the library does not hold names its item as TMDB has it.
     await addTmdbSource()
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
       const url = new URL(input instanceof Request ? input.url : input)
@@ -105,7 +104,6 @@ describe('library resources', () => {
       readingCard: { kind: 'book', title: 'Original saved title', coverUrl: 'https://covers.test/book.jpg' },
     })
     expect((await request(path, { method: 'DELETE', cookie })).status).toBe(200)
-    // The item keeps its card; the refresher, not a page, reads it again.
     const again = await save('Another page title')
     expect(await again.json()).toMatchObject({ readingCard: { title: 'Original saved title' } })
     const states = await request('/api/library/states', { cookie })
@@ -239,7 +237,6 @@ describe('admin-managed connectors', () => {
     expect(created.status).toBe(201)
     const item = (await created.json()) as { id: string } & Record<string, unknown>
     expect(item).toMatchObject({ kind: 'tmdb', enabled: true, healthStatus: 'unknown' })
-    // Summaries never leak credentials.
     expect(item).not.toHaveProperty('credentials')
 
     const details = await request(`/api/media-sources/${item.id}`, { cookie })
@@ -381,13 +378,11 @@ describe('admin-managed connectors', () => {
       }),
     })
     expect(enabledKnaben.status).toBe(201)
-    // Demote the signed-in user; the session stays valid but loses the role.
     await env.DB.prepare("UPDATE users SET role = 'user'").run()
 
     expect((await request('/api/media-sources', { cookie })).status).toBe(403)
     expect((await request('/api/indexers', { cookie })).status).toBe(403)
     expect((await request('/api/music-sources', { cookie })).status).toBe(403)
-    // Indexer search stays available to regular users via the configured Knaben indexer.
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Response.json({ hits: [] })),

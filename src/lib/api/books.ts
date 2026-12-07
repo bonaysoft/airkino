@@ -31,7 +31,6 @@ export async function discoverBooks(input: BookDiscoveryInput) {
   )
 }
 
-/** The Douban book lists AirMeta keeps warm: the Top 250 and new books (新书速递). */
 export type DoubanBookChart = 'top250' | 'new'
 
 export async function readDoubanBookChart(chart: DoubanBookChart, input: { page: number; pageSize: number }) {
@@ -46,7 +45,6 @@ export async function getBookDetails(mediaKey: string, language?: string) {
   )
 }
 
-/** An author page (`OL23919A` or `douban-<id>`), with the biography in the reader's language when one is known. */
 export async function getBookAuthor(id: string, language?: string) {
   return apiRequest<BookAuthorDetails>(
     `/api/catalog/book-authors/${encodeURIComponent(id)}${query({ language })}`,
@@ -54,7 +52,6 @@ export async function getBookAuthor(id: string, language?: string) {
   )
 }
 
-/** A page of an author's works, by their id. */
 export async function listBookAuthorWorks(
   id: string,
   input: { page: number; pageSize?: number; includeHeld?: boolean },

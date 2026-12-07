@@ -37,7 +37,6 @@ export async function getIndexerHealth(deps: Deps, id: string): Promise<IndexerH
     : null
 }
 
-/** The indexers Community's limit counts (ADR 0010), by name. */
 export async function countedIndexers(deps: Pick<Deps, 'indexersRepo'>): Promise<string[]> {
   return (await deps.indexersRepo.list()).map((item) => item.description || item.kind)
 }
@@ -162,12 +161,10 @@ function toDetails(record: IndexerRecord): IndexerDetails {
   }
 }
 
-/** How long probe and search records are kept. */
 export const INDEXER_CHECK_RETENTION_MS = 8 * 24 * 3_600_000
 const HISTORY_MS = 24 * 3_600_000
 const WEEK_MS = 7 * 24 * 3_600_000
 
-/** Probes every enabled indexer and records the outcome (the scheduled health check). */
 export async function probeEnabledIndexers(deps: Deps, now = Date.now()): Promise<void> {
   const rows = await deps.indexersRepo.listEnabled()
   await Promise.all(
@@ -179,7 +176,6 @@ export async function probeEnabledIndexers(deps: Deps, now = Date.now()): Promis
   await deps.indexerChecksRepo?.deleteBefore(now - INDEXER_CHECK_RETENTION_MS)
 }
 
-/** Every indexer's probes of the last day and its fulfilment searches of the last week. */
 export async function listIndexerActivity(deps: Deps, now: number): Promise<IndexerActivity[]> {
   const [indexers, checks, found] = await Promise.all([
     deps.indexersRepo.list(),
@@ -215,10 +211,6 @@ export async function listIndexerActivity(deps: Deps, now: number): Promise<Inde
   })
 }
 
-/**
- * Searches the enabled indexers meant for `mediaKind`, in priority order, and stops at the
- * first whose releases yield a choice. Every search is recorded for the indexer's stats.
- */
 export async function searchIndexersInPriority<T>(
   deps: Deps,
   mediaKind: IndexerMediaKind,

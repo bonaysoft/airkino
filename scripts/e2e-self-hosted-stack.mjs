@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * Full-chain self-hosted container E2E verification:
- *   Local Knaben test source -> Airkino (Vite + Workers + D1 + DownloaderHub DO)
- *   -> Real `downloader/` Docker container (BitTorrent engine + organizer + multipart uploader)
- *   -> Airkino `/api/downloads/{downloadId}/uploads` -> direct PUT to MinIO (S3)
- *   -> `PUT .../completion` -> Airkino reports `completed` + SHA-256 object integrity verified.
- *
- * Requirements: Docker daemon running, Node.js >= 24, pnpm.
- * Usage: node scripts/e2e-self-hosted-stack.mjs
- */
 
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
@@ -25,8 +15,8 @@ const MINIO_SECRET_KEY = 'airkino-e2e-minio-secret-key'
 const MINIO_BUCKET = 'airkino-media'
 const MINIO_REGION = 'us-east-1'
 const STORAGE_PREFIX = 'e2e-library'
-const PART_SIZE_BYTES = 5 * 1024 * 1024 // 5 MiB (S3/MinIO minimum non-final part size)
-const PAYLOAD_BYTES = 6 * 1024 * 1024 + 131_072 // ~6.125 MiB -> exercises 2-part multipart upload
+const PART_SIZE_BYTES = 5 * 1024 * 1024
+const PAYLOAD_BYTES = 6 * 1024 * 1024 + 131_072
 const RAW_FILE_NAME = 'Big.Buck.Bunny.2008.1080p.WEB-DL.mkv'
 
 const runId = `${process.pid}-${Date.now()}`
@@ -49,18 +39,15 @@ async function main() {
   const minioEndpoint = `http://minio.localtest.me:${minioPort}`
   const sourceBaseUrl = `http://source.localtest.me:${sourcePort}`
 
-  // Deterministic binary payload + real BEP-19 WebSeed .torrent so the agent downloads and piece-verifies locally.
   const payload = createDeterministicPayload(PAYLOAD_BYTES)
   const expectedSha256 = sha256Hex(payload)
   const webSeedUrl = `${sourceBaseUrl}/files/${encodeURIComponent(RAW_FILE_NAME)}`
   const { torrentBytes, infoHash: expectedInfoHash } = buildWebSeedTorrent(RAW_FILE_NAME, payload, webSeedUrl)
   log(`Generated test media payload (${payload.length} bytes, sha256=${expectedSha256}, infoHash=${expectedInfoHash})`)
 
-  // 1. Build real downloader/ Docker image.
   log(`Building real downloader/ Docker image (${DOWNLOADER_IMAGE})...`)
   runSync('docker', ['build', '-t', DOWNLOADER_IMAGE, 'downloader'])
 
-  // 2. Start ephemeral MinIO container.
   log(`Starting MinIO container (${minioContainer}) on port ${minioPort}...`)
   runSync('docker', [
     'run',
@@ -82,7 +69,6 @@ async function main() {
   await createMinioBucket(minioEndpoint, MINIO_BUCKET)
   log(`MinIO ready and bucket "${MINIO_BUCKET}" created.`)
 
-  // 3. Start local test source (Knaben-compatible search API + HTTP media payload server).
   const sourceHits = { knabenSearches: 0, fileDownloads: 0 }
   sourceServer = createHttpServer(async (req, res) => {
     const url = new URL(req.url ?? '/', sourceBaseUrl)
@@ -155,7 +141,6 @@ async function main() {
   })
   log(`Local Knaben + media test source listening on ${sourceBaseUrl}`)
 
-  // 4. Start the isolated Airkino Worker (wrangler dev + local D1 + DownloaderHub DO).
   const e2eVars = {
     PUBLIC_APP_ORIGIN: appOrigin,
     AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
@@ -202,11 +187,9 @@ async function main() {
   }
   log('Airkino server is healthy.')
 
-  // 5. Create the fresh instance's administrator, which signs it in.
   const cookieHeader = await setUpAdministrator(appOrigin)
   log('Created and signed in as the e2e administrator.')
 
-  // 6. Add the local Knaben test source.
   const knaben = await apiJson(appOrigin, cookieHeader, 'POST', '/api/indexers', {
     kind: 'knaben',
     endpoint: `${sourceBaseUrl}/knaben`,
@@ -217,7 +200,6 @@ async function main() {
   assert(knaben.status === 201, `POST /api/indexers failed: ${knaben.status}`)
   log('Added the local Knaben test source.')
 
-  // 7. Create MinIO S3 storage and probe health.
   const createStorageRes = await apiJson(appOrigin, cookieHeader, 'POST', '/api/storages', {
     name: 'Local MinIO E2E',
     kind: 's3',
@@ -239,7 +221,6 @@ async function main() {
   assert(storageHealth.status === 200 && storageHealth.body.status === 'online', `MinIO storage health check failed: ${JSON.stringify(storageHealth.body)}`)
   log(`Created and verified S3 storage (${storageId}, online).`)
 
-  // 8. Create airkino_agent downloader and issue a one-time join code.
   const createDownloaderRes = await apiJson(appOrigin, cookieHeader, 'POST', '/api/downloaders', {
     description: 'Docker E2E Airkino Agent',
     kind: 'airkino_agent',
@@ -256,7 +237,6 @@ async function main() {
   assert(joinCode && instanceUrl, `Expected joinCode and instanceUrl, got ${JSON.stringify(joinCodeRes.body)}`)
   log(`Created airkino_agent downloader (${downloaderId}) and issued a join code.`)
 
-  // 9. Start real downloader/ Docker container, which joins with the join token and dials DownloaderHub DO.
   log(`Starting real downloader/ container (${downloaderContainer})...`)
   runSync('docker', [
     'run',
@@ -287,7 +267,6 @@ async function main() {
   )
   log('Real downloader/ container connected over WS and DownloaderHub reports online.')
 
-  // 10. Search torrents via Knaben -> resolve torrent detail -> obtain resourceRef.
   const searchRes = await apiJson(appOrigin, cookieHeader, 'GET', '/api/torrents?q=Big+Buck+Bunny')
   assert(searchRes.status === 200, `GET /api/torrents failed: ${searchRes.status} ${JSON.stringify(searchRes.body)}`)
   assert(searchRes.body.items.length >= 1, 'Expected at least 1 torrent candidate from Knaben test source')
@@ -299,7 +278,6 @@ async function main() {
   const resourceRef = detailRes.body.resourceRef
   log(`Searched Knaben test source and resolved candidate "${candidate.title}".`)
 
-  // 11. Submit download targeting airkino_agent + MinIO S3 storage.
   const createDownloadRes = await apiJson(
     appOrigin,
     cookieHeader,
@@ -316,7 +294,6 @@ async function main() {
   const downloadId = createDownloadRes.body.id
   log(`Dispatched download (${downloadId}) through DownloaderHub DO to container.`)
 
-  // 12. Wait for real downloader/ container to download via its BitTorrent engine, organize, multipart-upload to MinIO, and complete.
   let finalDownload = null
   await waitUntil(
     async () => {
@@ -342,7 +319,6 @@ async function main() {
   )
   assert(sourceHits.fileDownloads >= 1, 'Expected the container to fetch payload from local test source')
 
-  // 13. Read the assembled object directly from MinIO and verify byte length + SHA-256 integrity.
   const objectKey = finalDownload.result.objectId
   const downloadedObj = await getMinioObject(minioEndpoint, MINIO_BUCKET, objectKey)
   const actualSha256 = sha256Hex(downloadedObj)
@@ -352,7 +328,6 @@ async function main() {
   )
   assert(actualSha256 === expectedSha256, `MinIO object SHA-256 mismatch: expected ${expectedSha256}, got ${actualSha256}`)
 
-  // 14. Verify downloader container logs show organized upload & completion.
   const containerLogs = spawnSync('docker', ['logs', downloaderContainer], { encoding: 'utf8' }).stdout
   assert(containerLogs.includes('uploading organized media'), 'Expected downloader container to run media organizer')
   assert(containerLogs.includes('task completed'), 'Expected downloader container to log task completion')

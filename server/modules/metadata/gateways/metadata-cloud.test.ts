@@ -86,7 +86,6 @@ describe('AirMeta', () => {
     await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
     await expect(cloud.providers()).resolves.toEqual(['tmdb', 'musicbrainz'])
     expect(fetch).toHaveBeenCalledTimes(3)
-    // Nothing was kept for a cached reader of the same origin.
     const cached = createMetadataCloud(
       'https://metadata.airkino.test',
       vi.fn(async () => Response.json({ providers: [] })),

@@ -3,7 +3,6 @@ import { problem, type RequestEnv } from '@server/kernel/http'
 import type { Context } from 'hono'
 import { ArchivedFileError, type ArchivedFileStream } from '../usecases/stored-files'
 
-/** A player's response to an archived file: a redirect to its link, or its bytes through the Worker. */
 export function respondWithArchivedFile<E extends RequestEnv>(c: Context<E>, stream: ArchivedFileStream): Response {
   if (stream.kind === 'redirect') {
     c.header('Cache-Control', 'private, no-store')
@@ -14,7 +13,6 @@ export function respondWithArchivedFile<E extends RequestEnv>(c: Context<E>, str
   return new Response(stream.response.body, { status: stream.response.status, headers })
 }
 
-/** The problem a player gets when a file could not be opened; other errors are thrown on. */
 export function archivedFileError<E extends RequestEnv>(c: Context<E>, error: unknown): Response {
   if (error instanceof ArchivedFileError) {
     if (error.reason === 'file-not-found') return problem(c, 404, 'not-found', error.message)

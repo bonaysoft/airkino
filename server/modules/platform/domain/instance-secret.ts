@@ -1,10 +1,7 @@
-/** The shortest instance secret accepted, whether set as AIRKINO_SECRET or generated. */
 export const MIN_INSTANCE_SECRET_LENGTH = 32
 
-/** What each secret derived from the instance secret is used for; the label keeps them independent. */
 export type DerivedSecretPurpose = 'better-auth' | 'connector-credentials' | 'download-resource-ref'
 
-/** A new random instance secret: 32 random bytes, hex-encoded. */
 export function generateInstanceSecret(): string {
   return toHex(crypto.getRandomValues(new Uint8Array(32)))
 }
@@ -15,7 +12,6 @@ export function validateInstanceSecret(secret: string): void {
   }
 }
 
-/** HMAC-SHA256(instance secret, purpose), hex-encoded: one independent 64-character secret per purpose. */
 export async function deriveSecret(instanceSecret: string, purpose: DerivedSecretPurpose): Promise<string> {
   const encoder = new TextEncoder()
   const key = await crypto.subtle.importKey(

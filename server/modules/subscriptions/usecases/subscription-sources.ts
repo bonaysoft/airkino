@@ -1,9 +1,3 @@
-// What each source of a subscription lists now (ADR 0024): an artist's albums and EPs, an
-// author's books, a series' aired seasons, an outside list's films and series, a connected
-// account's titles, a synced playlist's songs. A source only reads; subscription-check.ts decides
-// what to mark, tell of or request. Each work is put in the catalog from what the source read,
-// without reading its card again.
-
 import type { Env } from '@server/env'
 import {
   albumKey,
@@ -33,63 +27,38 @@ import type { Deps } from './deps'
 import { airedSeasons, readSeries } from './subscriptions'
 import { readTraktTitles } from './trakt'
 
-/** How often a followed artist, author or series is read. */
 export const SUBSCRIPTION_CHECK_MS = 24 * 60 * 60 * 1000
-/** A subscription with more works to request than one check makes continues this soon. */
 export const CONTINUE_MS = 30 * 60 * 1000
 
-/** A work a source lists now. */
 export interface SubscribedWork {
-  /** Its item in the catalog. */
   itemId: string
-  /** How a message about it shows it. */
   title: string
-  /** A series' season. */
   seasonNumber: number | null
-  /** What requesting it asks for; null for a work that cannot be requested (a song not matched yet). */
   request: RequestTarget | null
-  /** The items that, held, mean it need not be requested; the requested item by default. */
   heldKeys?: CatalogKey[]
-  /** How the source marks it on the member's list (a list's saved and watched titles); null when it marks nothing. */
   mark: { status: ImportedStatus; resource: { mediaKey: string; kind: 'movie' | 'tv' } } | null
-  /** When the source says it was marked, which chooses what of a long backlog is requested. */
   at: string | null
-  /** Whether it is new to the subscription: what came out since it began. */
   isNew(subscription: SubscriptionRecord): boolean
 }
 
-/** What a source lists now. */
 export interface SourceRead {
   works: SubscribedWork[]
-  /** Whether every work it lists was read; only then are works it no longer lists forgotten. */
   complete: boolean
-  /** Entries no work could be found for. */
   unmatched: number
-  /** Films AirMeta is still matching, or could not be asked about. */
   pending?: number
-  /** Its name as read now, when it has one (a list's). */
   title?: string
 }
 
-/** One kind of source: how it is read, and the few ways its works are taken. */
 export interface SubscriptionSourceReader {
-  /** The works it lists now, read once for all these subscriptions to it; null when it cannot be read now. */
   read(deps: Deps, env: Env | null, subscriptions: SubscriptionRecord[], now: number): Promise<SourceRead | null>
-  /** How many requests one check makes; the rest continue at a later check. */
   requestsPerCheck: number
-  /** A first check requests a long backlog by its recent marks only (chooseImportRequests). */
   requestsRecentBacklog: boolean
-  /** Works it no longer lists are forgotten, so one listed again is new again. */
   forgetsDropped: boolean
-  /** It tells the member of each new work it requested (an author's new book). */
   tellsOfRequests: boolean
-  /** When it is read next, by the scheduled check; null when its connector's sync reads it. */
   nextCheckAt(subscription: SubscriptionRecord, now: number, more: boolean): number | null
 }
 
-/** How many songs one check of a playlist requests (each looks its album up on MusicBrainz). */
 export const SONGS_REQUESTED_PER_CHECK = 50
-/** How many works one check of a follow requests. */
 const REQUESTS_PER_FOLLOW_CHECK = 20
 
 const FREQUENCY_MS: Record<ImportListFrequency, number> = {
@@ -97,7 +66,6 @@ const FREQUENCY_MS: Record<ImportListFrequency, number> = {
   weekly: 7 * 24 * 60 * 60 * 1000,
 }
 
-/** A follow is read once a day, sooner while it has works left to request. */
 const followTiming = (_subscription: SubscriptionRecord, now: number, more: boolean) =>
   more ? now + CONTINUE_MS : now + SUBSCRIPTION_CHECK_MS
 
@@ -108,7 +76,6 @@ const follow = {
   nextCheckAt: followTiming,
 } as const
 
-/** An outside list or a connected account: titles saved or watched, a long backlog requested by its recent marks. */
 const titles = {
   requestsPerCheck: Number.POSITIVE_INFINITY,
   requestsRecentBacklog: true,
@@ -128,7 +95,6 @@ export const SUBSCRIPTION_SOURCE_READERS: Record<SubscriptionSource, Subscriptio
   account: {
     ...titles,
     read: (deps, env, [subscription]) => (subscription ? readAccount(deps, env, subscription) : Promise.resolve(null)),
-    // Read when its connector syncs.
     nextCheckAt: () => null,
   },
   playlist: {
@@ -137,17 +103,10 @@ export const SUBSCRIPTION_SOURCE_READERS: Record<SubscriptionSource, Subscriptio
     forgetsDropped: false,
     tellsOfRequests: false,
     read: (deps, _env, [subscription]) => (subscription ? readPlaylist(deps, subscription) : Promise.resolve(null)),
-    // Read after each sync of its connector and each matching run.
     nextCheckAt: () => null,
   },
 }
 
-// ─── Follows ─────────────────────────────────────────────────────────────────
-
-/**
- * An artist's own studio albums and EPs, never singles, live albums, compilations or the releases
- * another artist leads. One out from the day of the follow is new.
- */
 async function readArtist(deps: Deps, _env: Env | null, subscriptions: SubscriptionRecord[]): Promise<SourceRead> {
   const [first] = subscriptions
   const artistMbid = first ? parseMusicBrainzArtistKey(first.sourceKey) : null
@@ -187,10 +146,6 @@ async function readArtist(deps: Deps, _env: Env | null, subscriptions: Subscript
   return { works, complete: true, unmatched: 0 }
 }
 
-/**
- * An author's works, newest first. A work first published in the year of the follow or later
- * that was not out at its first check is new; every one is read for a follow that takes every book.
- */
 async function readAuthor(
   deps: Deps,
   _env: Env | null,
@@ -200,7 +155,6 @@ async function readAuthor(
   const authorId = first ? bookAuthorIdFromKey(first.sourceKey) : null
   if (!authorId) return { works: [], complete: true, unmatched: 0 }
   const every = subscriptions.some((subscription) => subscription.action === 'request' && subscription.scope === 'all')
-  // Null while Douban Book is off for a Douban author.
   const books = await readAuthorWorks(deps, authorId, every ? 'all' : 'new')
   if (!books) return null
   const works: SubscribedWork[] = []
@@ -217,7 +171,6 @@ async function readAuthor(
       itemId: await deps.mediaKinds.book.library.itemOf(deps, book.mediaKey, { card }),
       title: book.title,
       seasonNumber: null,
-      // A book is asked for whole; held in either format, it is not asked for again.
       request: { mediaKey: book.mediaKey },
       heldKeys: [ebook, audiobook],
       mark: null,
@@ -231,7 +184,6 @@ async function readAuthor(
   return { works, complete: true, unmatched: 0 }
 }
 
-/** A series' seasons (specials aside) that have begun airing; one that began after the follow is new. */
 async function readSeriesSeasons(
   deps: Deps,
   _env: Env | null,
@@ -279,16 +231,11 @@ async function readSeriesSeasons(
   return { works, complete: true, unmatched: 0 }
 }
 
-// ─── Lists and connected accounts ───────────────────────────────────────────
-
-/** A film or series a list or an account lists, by TMDB id. */
 export interface ListedTitle extends TmdbTitleRef {
   status: ImportedStatus
-  /** When the source says it was added or watched. */
   at: string | null
 }
 
-/** A public list on Letterboxd, TMDB or MDBList: its films and series, saved. */
 async function readList(deps: Deps, subscription: SubscriptionRecord): Promise<SourceRead> {
   const ref = parseListKey(subscription.sourceKey)
   if (!ref) throw new Error('This list cannot be read.')
@@ -326,7 +273,6 @@ async function fetchList(
   return { title: found.name, entries: found.items.map((item) => ({ type: 'tmdb', ...item })) }
 }
 
-/** A list subscription's key: `<provider>:<id on the site>`. */
 export function listKey(provider: ImportListProvider, externalId: string): string {
   return `${provider}:${externalId}`
 }
@@ -338,7 +284,6 @@ export function parseListKey(key: string): { provider: ImportListProvider; exter
   return { provider, externalId: key.slice(at + 1) }
 }
 
-/** A connected account's titles: Douban's wish and collect lists, or Trakt's watchlist, lists and history. */
 async function readAccount(deps: Deps, env: Env | null, subscription: SubscriptionRecord): Promise<SourceRead> {
   const connector = subscription.connectorId
     ? await deps.connectorsRepo.get(subscription.userId, subscription.connectorId)
@@ -368,15 +313,8 @@ async function readAccount(deps: Deps, env: Env | null, subscription: Subscripti
   }
 }
 
-/** The catalog's second id of a Douban subject or a Letterboxd film. */
 const FILM_ID_PROVIDERS = { douban: PROVIDERS.doubanFilm, letterboxd: PROVIDERS.letterboxdFilm } as const
 
-/**
- * Douban and Letterboxd films by TMDB id. A film matched before is found by its id on its item,
- * in D1; AirMeta is asked only for the rest, and each film it matches keeps the id on its item,
- * so a list read again asks it for none of them. A miss has no item and is asked again on a
- * later read (AirMeta keeps the miss); a film AirMeta is still matching is pending.
- */
 async function matchFilms(
   deps: Deps,
   queries: Array<{ source: 'douban' | 'letterboxd'; id: string }>,
@@ -416,14 +354,12 @@ async function matchFilms(
   return { get: (ref) => found.get(ref), unmatched, pending }
 }
 
-/** A film's or series' item, put in the catalog with its card when it does not know it. */
 function titleItem(deps: Deps, title: TmdbTitleRef): Promise<string> {
   const mediaKey = buildTmdbMediaKey(title.kind, title.tmdbId)
   const key = title.kind === 'movie' ? movieKey(title.tmdbId) : seriesKey(title.tmdbId)
   return itemFor(deps, key, async () => [await deps.mediaKinds.video.library.itemOf(deps, mediaKey)])
 }
 
-/** The works of listed titles, each put in the catalog once; a series is asked for from its first season. */
 async function titleWorks(deps: Deps, listed: ListedTitle[]): Promise<{ works: SubscribedWork[] }> {
   const works: SubscribedWork[] = []
   for (const title of listed) {
@@ -435,7 +371,6 @@ async function titleWorks(deps: Deps, listed: ListedTitle[]): Promise<{ works: S
       title: mediaKey,
       seasonNumber: null,
       request: { mediaKey, ...(title.kind === 'tv' ? { seasonNumber: 1 } : {}) },
-      // Held when the library has any of a series' episodes, or the film.
       heldKeys: [key],
       mark: { status: title.status, resource: { mediaKey, kind: title.kind } },
       at: title.at,
@@ -445,9 +380,6 @@ async function titleWorks(deps: Deps, listed: ListedTitle[]): Promise<{ works: S
   return { works }
 }
 
-// ─── Synced playlists ───────────────────────────────────────────────────────
-
-/** A synced playlist's songs; one matched to MusicBrainz is requested on its recording and album. */
 async function readPlaylist(deps: Deps, subscription: SubscriptionRecord): Promise<SourceRead> {
   if (!subscription.listId) return { works: [], complete: true, unmatched: 0 }
   const entries = await deps.songListsRepo.entries(subscription.listId)
@@ -470,9 +402,6 @@ async function readPlaylist(deps: Deps, subscription: SubscriptionRecord): Promi
   return { works, complete: true, unmatched }
 }
 
-// ─── Shared ─────────────────────────────────────────────────────────────────
-
-/** The item a key names, described from what the source read when the catalog does not know it. */
 async function itemFor(deps: Deps, key: CatalogKey, describe: () => Promise<string[]>): Promise<string> {
   const known = await deps.libraryCatalog.find(key)
   if (known) return known

@@ -39,13 +39,11 @@ describe('TMDB genre lists', () => {
 
   it('reads each list once per address, kind and language, even when many results ask at once', async () => {
     const { genreReads } = stub()
-    // One provider per request's dependencies; its callers share a read under way.
     const provider = createTmdbMediaProvider()
     const items = await Promise.all(
       Array.from({ length: 12 }, (_, index) => provider.summary(airmeta, 'movie', index + 1)),
     )
     expect(items.every((item) => item.genres?.includes('Drama'))).toBe(true)
-    // A later request in the same isolate reads the remembered list.
     await createTmdbMediaProvider().summary(airmeta, 'movie', 99)
     expect(genreReads().map((url) => `${url.pathname}?${url.searchParams}`)).toEqual([
       '/v1/tmdb/genre/movie/list?language=en-US',
@@ -451,13 +449,11 @@ describe('TMDB request boundaries', () => {
     expect(details.directorId).toBe(137427)
     expect(details.logoUrl).toMatch(/\/w500\/zh\.png$/)
     expect(details.posterUrl).toMatch(/poster-zh\.jpg$/)
-    // Core leaves collection and director films for the extras request.
     expect(details.collection).toBeNull()
     expect(details.directorFilms).toEqual([])
     expect(fetch.mock.calls.some(([input]) => input.toString().includes('/collection/'))).toBe(false)
     expect(fetch.mock.calls.some(([input]) => input.toString().includes('/movie_credits'))).toBe(false)
 
-    // Extras reads collection and director films using the remembered core facts (no second movie read).
     const movieReadsBeforeExtras = fetch.mock.calls.filter(([input]) =>
       input.toString().includes('/movie/693134'),
     ).length
@@ -469,10 +465,8 @@ describe('TMDB request boundaries', () => {
     expect(extras.collection?.parts.map((part) => part.id)).toEqual([438631, 693134, 1170608])
     expect(extras.directorFilms.map((film) => film.id)).toEqual([335984, 329865])
 
-    // The title's facts come from the same remembered read; once forgotten, they are read again.
     const facts = await createTmdbMediaProvider().titleFacts(source, 'movie', 693134)
     expect(facts).toMatchObject({ id: 693134, collectionId: 726871, directorId: 137427 })
-    // The details read carried the film's release dates, so a film made from it needs no schedule read.
     expect(facts.releases).toEqual([
       { date: '2024-03-01', release: 'theatrical' },
       { date: '2024-04-16', release: 'digital' },
@@ -488,12 +482,10 @@ describe('TMDB request boundaries', () => {
       movieReadsBeforeExtras + 1,
     )
 
-    // Without localized art, the original-language (here English) logo and poster win.
     const original = await tmdbMediaProvider.details({ ...source, localizedArtwork: false }, 'movie', 693134, 'US')
     expect(original.logoUrl).toMatch(/\/w500\/en\.png$/)
     expect(original.posterUrl).toMatch(/\/w342\/poster-en\.jpg$/)
 
-    // The extras are optional: when they cannot be read, the extras still arrive with empty rows.
     resetTmdbTitleCoreMemo()
     fetch.mockImplementation(async (input: string | URL) => {
       const url = input.toString()
@@ -605,21 +597,17 @@ describe('TMDB request boundaries', () => {
     vi.stubGlobal('fetch', fetch)
     const source = { baseUrl: 'https://api.themoviedb.org/3', auth: { apiKey: 'tmdb-key' }, language: 'zh-CN' }
 
-    // Core renders immediately with TMDB's English logo and does not call /images.
     const details = await tmdbMediaProvider.details(source, 'tv', 209867, 'US')
     expect(details.logoUrl).toMatch(/\/w500\/en\.png$/)
     expect(fetch.mock.calls.some(([input]) => input.toString().includes('/images'))).toBe(false)
 
-    // Extras fetches the original-language logo fallback without re-reading /tv/209867.
     const extras = await tmdbMediaProvider.titleExtras(source, 'tv', 209867)
     expect(extras.logoUrl).toMatch(/\/w500\/ja\.png$/)
 
-    // A cold isolate (empty memo) still resolves extras in a self-contained call.
     resetTmdbTitleCoreMemo()
     const coldExtras = await tmdbMediaProvider.titleExtras(source, 'tv', 209867)
     expect(coldExtras.logoUrl).toMatch(/\/w500\/ja\.png$/)
 
-    // A logo in the display language needs no /images request.
     resetTmdbTitleCoreMemo()
     fetch.mockClear()
     fetch.mockImplementation(async (input: string | URL) => {
@@ -636,7 +624,6 @@ describe('TMDB request boundaries', () => {
     expect((await tmdbMediaProvider.titleExtras(source, 'tv', 209867)).logoUrl).toBeNull()
     expect(fetch.mock.calls.some(([input]) => input.toString().includes('/images'))).toBe(false)
 
-    // When the extra /images request fails, core's English logo stays.
     resetTmdbTitleCoreMemo()
     fetch.mockImplementation(async (input: string | URL) => {
       const url = new URL(input.toString())
@@ -836,7 +823,6 @@ describe('TMDB release schedule', () => {
     expect(url.toString()).toBe(
       'https://api.themoviedb.org/3/movie/101?language=zh-CN&append_to_response=release_dates',
     )
-    // A Worker-to-Worker fetch is not cached by cf.cacheTtl; AirMeta caches itself.
     expect(init.cf).toBeUndefined()
   })
 
@@ -1060,7 +1046,6 @@ describe('TMDB release schedule', () => {
       { kind: 'tv', id: 201, range: december },
       ...Array.from({ length: 50 }, (_, index) => ({ kind: 'movie' as const, id: 101 + index, range: december })),
     ])
-    // The next batch and the season round both stop once AirMeta reports busy.
     expect(batch).toHaveBeenCalledTimes(1)
     expect(results?.[0]?.status).toBe('rejected')
     expect((results?.[0] as PromiseRejectedResult).reason).toBeInstanceOf(MetadataBusyError)

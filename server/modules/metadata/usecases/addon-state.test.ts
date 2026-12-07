@@ -14,7 +14,6 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-/** The use cases and routes of the layers not yet cut into modules, and of every module. */
 function useCasesAndRoutes(): string[] {
   const modules = readdirSync(join(SERVER, 'modules'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -44,8 +43,6 @@ const record = (id: MetadataAddonRecord['id'], enabled: boolean): MetadataAddonR
 
 describe('outside sources are seen on Admin › Metadata › Sources before they are read', () => {
   it('reads where AirMeta serves each provider only through the add-on state [spec: admin/metadata-source-before-use]', () => {
-    // Every other use case asks `addonSources` / `enabledAddons`, which honour the administrator's
-    // switch; reading AirMeta's providers directly would skip it.
     const allowed = new Set(['modules/metadata/usecases/addon-state.ts', 'modules/metadata/usecases/sources.ts'])
     const files = useCasesAndRoutes()
     expect(files.length).toBeGreaterThan(100)
@@ -68,7 +65,6 @@ describe('add-on state', () => {
 
   it('keeps a source that needs no credentials on while it can be read, with no switch, and the rest switchable', () => {
     expect(toAddon('airmeta', undefined, true)).toMatchObject({ enabled: true, available: true, switchable: false })
-    // A choice stored before the switch went away does not turn it off.
     expect(isOn('airmeta', record('airmeta', false), true)).toBe(true)
     expect(toAddon('airmeta', undefined, false)).toMatchObject({ enabled: false, available: false })
     expect(toAddon('fanart', record('fanart', false), true)).toMatchObject({ enabled: true, switchable: false })

@@ -1,4 +1,3 @@
-// The subscriptions routes, each group its own app so `app.ts` mounts it where it registered it before.
 import { Hono } from 'hono'
 import { registerConnectorRoutes, registerMusicSourceSignInRoutes } from './connectors'
 import type { SubscriptionsEnv } from './env'

@@ -1,10 +1,3 @@
-// Automatic fulfilment of requests (IA D1, G12 and G14). An approved request is handed to the
-// kind of work it asks for, which searches the enabled indexers or the music sources and starts
-// what the fulfilment rules choose for the requester. A request completes once the library holds
-// what it asks for; a completed one may still look for more (an upgrade, a missing format).
-// Nothing here branches on the kind of work: each kind's steps are in its requests face
-// (`server/modules/requests/usecases/kinds`).
-
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import type { SearchPlan } from '@server/modules/acquisition'
@@ -38,9 +31,7 @@ import { type RequestActor, RequestForbiddenError, RequestStateConflictError } f
 
 export type { FulfilmentOutcome } from './kinds'
 
-/** How many due requests one scheduled run searches; the rest wait for the next run. */
 export const DUE_BATCH = 20
-/** A download that could not start is tried again sooner than a missing release. */
 const START_RETRY_MS = 3_600_000
 const ACTIVE_DOWNLOAD = new Set(['queued', 'submitting', 'submitted', 'submissionUnknown', 'running'])
 
@@ -50,9 +41,6 @@ export interface RequestFulfilmentMessage {
   traceparent?: string
 }
 
-// ─── Rules ──────────────────────────────────────────────────────────────────
-
-/** The instance's rules, with defaults for anything never saved. */
 export async function getFulfilmentRules(deps: Deps): Promise<FulfilmentRules> {
   const saved = await deps.siteSettings.get('fulfilment_rules')
   return {
@@ -63,16 +51,12 @@ export async function getFulfilmentRules(deps: Deps): Promise<FulfilmentRules> {
 }
 
 export async function saveFulfilmentRules(deps: Deps, rules: FulfilmentRules): Promise<FulfilmentRules> {
-  // Upgrading automatically is Pro (ADR 0010): turning it on needs Pro; turning it off never does.
   if (rules.video.upgrade && !(await getFulfilmentRules(deps)).video.upgrade)
     await assertProFeature(deps, 'autoUpgrade')
   await deps.siteSettings.set('fulfilment_rules', rules, Date.now())
   return getFulfilmentRules(deps)
 }
 
-// ─── Searching ──────────────────────────────────────────────────────────────
-
-/** Every release the indexers find for a request, for the administrator's manual pick. */
 export async function searchRequestReleases(
   deps: Deps,
   actor: RequestActor,
@@ -83,7 +67,6 @@ export async function searchRequestReleases(
   const plans = await kindOfRequest(deps.mediaKinds.request, request).requestPlans(deps, request)
   const [first] = plans
   if (!first) throw new RequestStateConflictError('This request is fetched from the music sources, not as a release.')
-  // `choose` never accepts, so every indexer is searched and every release comes back.
   const outcome = await searchIndexersInPriority(
     deps,
     first.mediaKind,
@@ -99,11 +82,6 @@ export interface RulesPreview {
   releases: IndexerSearchItem[]
 }
 
-/**
- * What a rules preview is computed against (Indexing → Rules): the newest request of the
- * kind, or the well-known work the kind previews with (a film for video), and every release the
- * indexers find for it.
- */
 export async function previewCandidates(deps: Deps, kind: IndexerMediaKind): Promise<RulesPreview> {
   const { acquisition, request } = deps.mediaKinds[kind]
   const { requestKind, mediaKey: fallbackKey } = request.preview
@@ -124,9 +102,6 @@ export async function previewCandidates(deps: Deps, kind: IndexerMediaKind): Pro
   }
 }
 
-// ─── Fulfilling ─────────────────────────────────────────────────────────────
-
-/** Asks for a request to be fulfilled in the background, or right away when there is no queue. */
 export async function scheduleFulfilment(deps: Deps, env: Env, requestId: string): Promise<void> {
   if (deps.requestFulfilmentQueue) {
     await deps.requestFulfilmentQueue.enqueue({ requestId })
@@ -135,11 +110,6 @@ export async function scheduleFulfilment(deps: Deps, env: Env, requestId: string
   await fulfilRequest(deps, env, requestId)
 }
 
-/**
- * Looks at what a request still needs. An approved request the library already holds is
- * completed; otherwise its kind fetches what it lacks. A completed one looks for more when its
- * kind says so.
- */
 export async function fulfilRequest(
   deps: Deps,
   env: Env,
@@ -161,7 +131,6 @@ export async function fulfilRequest(
   }
 }
 
-/** Searches every due request: waiting ones, followed seasons, upgrades and missing formats. */
 export async function fulfilDueRequests(deps: Deps, env: Env, now = Date.now()): Promise<void> {
   for (const request of await deps.requestsRepo.listDue(now, DUE_BATCH)) {
     try {
@@ -175,7 +144,6 @@ export async function fulfilDueRequests(deps: Deps, env: Env, now = Date.now()):
           message: error instanceof Error ? error.message : String(error),
         }),
       )
-      // Push the request back so one broken request cannot hold up the batch forever.
       await deps.requestsRepo.setFulfilment(
         request.id,
         {
@@ -190,17 +158,6 @@ export async function fulfilDueRequests(deps: Deps, env: Env, now = Date.now()):
   }
 }
 
-/**
- * A download that fetches for a request completed (`download.completed`): the request completes
- * when the library now holds what it asks for, and its requester is told; otherwise it is looked
- * at again at the next scheduled run (a season with episodes still to come, an album with songs
- * still missing). A completed request looks for more on its kind's schedule. The library filed the
- * download's files before it completed, by the order of `composition.ts`; a filing that is retried
- * completes the request when it lands (`completeRequestOfFiledFile`).
- *
- * Safe to run twice: only an approved request completes, so its requester is told once, and a
- * second episode notice joins the first in its waiting message.
- */
 export async function settleRequestForDownload(
   deps: Deps,
   download: { requestId: string | null; releaseTitle: string | null },
@@ -233,12 +190,6 @@ export async function settleRequestForDownload(
   }
 }
 
-/**
- * The library filed a file a download archived (`file.filed`). When the download already
- * completed, the filing was retried after it, so the request it fetches for completes now if the
- * library holds what it asks for; a filing before the download completed leaves the request to
- * `download.completed`. Safe to run twice: only an approved request completes, and once.
- */
 export async function completeRequestOfFiledFile(deps: Deps, filed: { downloadId: string | null }): Promise<void> {
   if (!filed.downloadId) return
   const download = await deps.downloadsRepo.findById(filed.downloadId)
@@ -249,7 +200,6 @@ export async function completeRequestOfFiledFile(deps: Deps, filed: { downloadId
   await run.completeIfHeld()
 }
 
-/** An administrator fulfils a request with a release they picked. */
 export async function fulfilWithRelease(
   deps: Deps,
   env: Env,
@@ -299,7 +249,6 @@ export async function fulfilWithRelease(
   return liveRequest(deps, requestId)
 }
 
-/** The requester (or an administrator) asks for an immediate search of a waiting request. */
 export async function retryFulfilment(
   deps: Deps,
   env: Env,
@@ -322,9 +271,6 @@ export async function retryFulfilment(
   return liveRequest(deps, requestId)
 }
 
-// ─── One run ────────────────────────────────────────────────────────────────
-
-/** A request under the instance's rules, with the steps that look at it without fetching. */
 async function createView(deps: Deps, request: RequestRecord, now: number): Promise<RequestView & { forget(): void }> {
   const rules = await getFulfilmentRules(deps)
   const kind = kindOfRequest(deps.mediaKinds.request, request)
@@ -363,14 +309,12 @@ async function createView(deps: Deps, request: RequestRecord, now: number): Prom
   }
   return {
     ...view,
-    // A download this look started is among the request's downloads next time they are read.
     forget() {
       downloads = null
     },
   }
 }
 
-/** The steps every kind fetches a request by, over this request and these rules. */
 async function createRun(deps: Deps, env: Env, request: RequestRecord, now: number): Promise<FulfilmentRun> {
   const view = await createView(deps, request, now)
   const { rules } = view
@@ -388,7 +332,6 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
       let found: Found | null = null
       for (const plan of plans) {
         const next = await search(plan)
-        // A later format is taken only when it has a release, or the indexers stopped answering.
         if (!found || next.outcome.choice || !next.outcome.answered) found = next
         if (next.outcome.choice || !next.outcome.answered) break
       }
@@ -427,7 +370,6 @@ async function createRun(deps: Deps, env: Env, request: RequestRecord, now: numb
   return run
 }
 
-/** Starts a release's download for the requester, fetching for the request; it plays while it downloads. */
 async function startRelease(
   deps: Deps,
   run: FulfilmentRun,
@@ -479,14 +421,12 @@ async function settle(
     },
     now,
   )
-  // The administrators hear once that a request needs a release picked by hand, not on every retry.
   if (needsHand(outcome) && before !== outcome.message) {
     await notifyRequest(deps, 'fulfilment-failed', request)
   }
   return outcome
 }
 
-/** Fulfilment that will not succeed on its own: no release passes the rules, or one cannot start. */
 function needsHand(outcome: { kind: 'waiting' | 'failed'; message: FulfilmentMessage }): boolean {
   return outcome.kind === 'failed' || outcome.message === 'no-release'
 }

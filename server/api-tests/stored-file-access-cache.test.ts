@@ -10,7 +10,6 @@ describe('the stored file access cache on the Workers runtime', () => {
     const key = `storage-1\u0000${crypto.randomUUID()}.mkv`
     const access = { kind: 'redirect' as const, location: 'https://cdn.test/signed' }
     await createStoredFileAccessCache({ cache, sealer, memory: new Map() }).put(key, access, 600)
-    // A new isolate starts with empty memory: only the data center's cache can answer it.
     expect(await createStoredFileAccessCache({ cache, sealer, memory: new Map() }).get(key)).toEqual(access)
   })
 })

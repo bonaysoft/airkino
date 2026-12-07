@@ -21,54 +21,42 @@ import { MusicSongPage } from '@/routes/music-song'
 import { MusicReleaseSearchPage } from '@/routes/release-search'
 import { primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 
-// Albums, songs and artists each have one address by their MusicBrainz id: /music/albums/<release
-// group>, /music/songs/<recording>, /music/artists/<artist>. Music MusicBrainz does not know yet
-// opens by its service's id instead (/music/songs/spotify-<id>), which goes on to the MusicBrainz
-// address once AirMeta has matched it.
-
 type MusicPageKind = 'albums' | 'songs' | 'artists'
 
 const SOURCE_TYPES: Record<MusicPageKind, MusicIdType> = { albums: 'album', songs: 'track', artists: 'artist' }
 const SOURCE_NAMES: Record<MusicIdSource, string> = { deezer: 'Deezer', spotify: 'Spotify', applemusic: 'Apple Music' }
 
-/** `/music/albums/:id`: an album by its release group, or by a music service's id. */
 export function MusicAlbumAddress() {
   const { id = '' } = useParams()
   if (isMusicBrainzId(id)) return <MusicAlbumPage key={id} mediaKey={buildMusicBrainzMediaKey('release-group', id)} />
   return <MusicSourceAddress kind="albums" value={id} />
 }
 
-/** `/music/albums/:id/releases`: the release search for an album. */
 export function MusicAlbumReleasesAddress() {
   const { id = '' } = useParams()
   if (!isMusicBrainzId(id)) return <MusicNotFound />
   return <MusicReleaseSearchPage key={id} mediaKey={buildMusicBrainzMediaKey('release-group', id)} />
 }
 
-/** `/music/songs/:id`: a song by its recording, or by a music service's id. */
 export function MusicSongAddress() {
   const { id = '' } = useParams()
   if (isMusicBrainzId(id)) return <MusicSongPage key={id} mediaKey={buildMusicBrainzMediaKey('recording', id)} />
   return <MusicSourceAddress kind="songs" value={id} />
 }
 
-/** `/music/artists/:id`: an artist by their MusicBrainz id, or by a music service's id. */
 export function MusicArtistAddress() {
   const { id = '' } = useParams()
   if (isMusicBrainzId(id)) return <MusicArtistPage key={id} artistKey={`musicbrainz:artist:${id}`} />
-  // The older form, `/music/artists/musicbrainz:artist:<mbid>`.
   if (parseMusicBrainzArtistKey(id)) return <Navigate to={artistPath(id)} replace />
   return <MusicSourceAddress kind="artists" value={id} />
 }
 
-/** `/music/editions/:id`: an album's edition opens the album it belongs to. */
 export function MusicEditionAddress() {
   const { id = '' } = useParams()
   if (!isMusicBrainzId(id)) return <MusicNotFound />
   return <EditionRedirect mediaKey={buildMusicBrainzMediaKey('release', id)} />
 }
 
-/** `/music/:key`: the older album address by its MusicBrainz key, which opens the album at its address. */
 export function LegacyMusicAlbumAddress() {
   const { key = '' } = useParams()
   const parts = parseMusicBrainzMediaKey(key)
@@ -77,14 +65,12 @@ export function LegacyMusicAlbumAddress() {
   return <MusicNotFound />
 }
 
-/** `/music/:key/releases`: the older release search address. */
 export function LegacyMusicReleasesAddress() {
   const { key = '' } = useParams()
   if (parseMusicBrainzMediaKey(key)?.resourceType !== 'release-group') return <MusicNotFound />
   return <Navigate to={`${albumPath(key)}/releases`} replace />
 }
 
-/** Goes from an album's edition to its album, once MusicBrainz says which album that is. */
 function EditionRedirect({ mediaKey }: { mediaKey: string }) {
   const details = useMusicAlbumDetails(mediaKey)
   const album = details.data?.mediaKey === mediaKey ? details.data : null
@@ -99,7 +85,6 @@ function MusicSourceAddress({ kind, value }: { kind: MusicPageKind; value: strin
   return <MusicSourcePage key={value} kind={kind} source={ref.source} id={ref.id} />
 }
 
-/** Where a matched item's MusicBrainz page is; null while MusicBrainz does not know it. */
 function matchedPath(kind: MusicPageKind, item: MusicSourceItem): string | null {
   const ids = item.musicbrainz
   if (kind === 'songs') return songPath(ids?.recording)
@@ -107,11 +92,6 @@ function matchedPath(kind: MusicPageKind, item: MusicSourceItem): string | null 
   return ids?.artist ? artistPath(ids.artist) : null
 }
 
-/**
- * A Deezer, Spotify or Apple Music item by its id there. Matched, it opens its MusicBrainz page;
- * otherwise it shows what the service calls it, that MusicBrainz does not know it yet, and a link
- * to it on the service.
- */
 function MusicSourcePage({ kind, source, id }: { kind: MusicPageKind; source: MusicIdSource; id: string }) {
   const { t } = useTranslation()
   const item = useMusicSourceItem(source, SOURCE_TYPES[kind], id)

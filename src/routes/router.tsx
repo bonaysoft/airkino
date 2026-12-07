@@ -87,7 +87,6 @@ export const appRoutes: RouteObject[] = [
             handle: pageHeaderRoute,
             element: <FilmsSavedPage />,
           },
-          // The old catalogue and saved pages now live under Films & Series.
           {
             path: 'movies',
             element: <Navigate to="/films/discover?kind=movie" replace />,
@@ -148,7 +147,6 @@ export const appRoutes: RouteObject[] = [
             handle: pageHeaderRoute,
             element: <MusicEditionAddress />,
           },
-          // The older addresses by MusicBrainz key, `/music/musicbrainz:release-group:<mbid>`.
           {
             path: 'music/:key',
             handle: pageHeaderRoute,
@@ -218,12 +216,10 @@ export const appRoutes: RouteObject[] = [
             path: 'library/media',
             element: <Navigate to="/films/saved" replace />,
           },
-          // Saved books are Books → Saved now.
           {
             path: 'library/books',
             element: <Navigate to="/books/saved" replace />,
           },
-          // Liked albums and synced playlists are Music → Saved now.
           {
             path: 'library/music',
             element: <Navigate to="/music/saved?view=playlists" replace />,
@@ -398,7 +394,6 @@ export const appRoutes: RouteObject[] = [
 
 export const router = createBrowserRouter(appRoutes)
 
-/** The old season page now lives in the series page's season tabs. */
 function SeasonRedirect() {
   const { id, seasonNumber } = useParams()
   return <Navigate to={`/series/${id}?s=${seasonNumber}`} replace />

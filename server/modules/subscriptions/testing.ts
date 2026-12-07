@@ -1,4 +1,3 @@
-// In-memory subscriptions for unit tests, kept to the repository's rules.
 import type {
   ConnectorRecord,
   ConnectorsRepo,
@@ -9,13 +8,10 @@ import type {
 } from './ports'
 
 export interface MemorySubscriptionsRepo extends SubscriptionsRepo {
-  /** Every subscription, ended ones included. */
   rows: SubscriptionRecord[]
-  /** What each subscription handled, by subscription id and item id. */
   handled: Map<string, Map<string, SubscriptionItemRecord>>
 }
 
-/** A subscription with the defaults a test leaves out. */
 export function subscriptionRecord(
   input: Pick<SubscriptionRecord, 'userId' | 'source' | 'sourceKey'> & Partial<SubscriptionRecord>,
 ): SubscriptionRecord {
@@ -41,7 +37,6 @@ export function subscriptionRecord(
   }
 }
 
-/** `admins` are the members whose subscriptions are due as an administrator's. */
 export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new Set()): MemorySubscriptionsRepo {
   const rows: SubscriptionRecord[] = []
   const handled = new Map<string, Map<string, SubscriptionItemRecord>>()
@@ -76,7 +71,6 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
     async listForConnector(connectorId) {
       return rows.filter((row) => row.connectorId === connectorId).map(copy)
     },
-    /** Knows no parts of works: a work is kept when a live subscription names it itself. */
     async keptItems(itemIds) {
       return new Set(
         itemIds.filter((itemId) =>
@@ -169,11 +163,9 @@ export function createMemorySubscriptionsRepo(admins: ReadonlySet<string> = new 
 }
 
 export interface MemoryConnectorsRepo extends ConnectorsRepo {
-  /** Every connector, by id. */
   rows: Map<string, ConnectorRecord>
 }
 
-/** A connector with the defaults a test leaves out. */
 export function connectorRecord(
   input: Pick<ConnectorRecord, 'userId' | 'kind'> & Partial<ConnectorRecord>,
 ): ConnectorRecord {
@@ -196,7 +188,6 @@ export function connectorRecord(
   }
 }
 
-/** In-memory connectors, kept to the repository's rules: one per member and kind. */
 export function createMemoryConnectorsRepo(seed: readonly ConnectorRecord[] = []): MemoryConnectorsRepo {
   const rows = new Map(seed.map((row) => [row.id, { ...row }]))
   const copy = (row: ConnectorRecord): ConnectorRecord => ({ ...row, playlists: [...row.playlists] })

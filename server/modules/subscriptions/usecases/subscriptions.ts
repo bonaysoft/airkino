@@ -1,8 +1,3 @@
-// A member's follows (ADR 0022): an artist, an author or a series, each a subscription whose
-// source is the subject. A follow tells the member of new works (`notify`, the default) or
-// requests them as the member (`auto`); the check that does so is subscription-check.ts. Ending a
-// follow withdraws the requests it made that have not started downloading.
-
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import {
@@ -27,12 +22,10 @@ import type {
 import type { SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
 
-/** The follow cannot be made as asked: not a followable subject, or a setting it does not take. */
 export class SubscriptionInvalidError extends Error {}
 
 const SUBJECTS: readonly SubscriptionSubject[] = ['artist', 'author', 'series']
 
-/** What a media key names, when it can be followed. */
 export function subscriptionSubject(subjectKey: string): SubscriptionSubject | null {
   if (musicRequestTarget(subjectKey) === 'artist') return 'artist'
   if (bookAuthorIdFromKey(subjectKey)) return 'author'
@@ -40,7 +33,6 @@ export function subscriptionSubject(subjectKey: string): SubscriptionSubject | n
   return null
 }
 
-/** How a followed subject is shown: its item in the catalog. */
 interface SubjectView {
   title: string
   imageUrl: string | null
@@ -62,7 +54,6 @@ function toSubscription(record: SubscriptionRecord, view: SubjectView | undefine
   }
 }
 
-/** Follows as the API gives them, each shown by its subject's item. */
 async function toSubscriptions(deps: Deps, records: SubscriptionRecord[]): Promise<Subscription[]> {
   const views = await deps.libraryCatalog.views(records.flatMap((record) => (record.itemId ? [record.itemId] : [])))
   return records.map((record) => toSubscription(record, record.itemId ? views.get(record.itemId) : undefined))
@@ -76,7 +67,6 @@ export async function listSubscriptions(
   return toSubscriptions(deps, await deps.subscriptionsRepo.listForUser(userId, subject ? [subject] : SUBJECTS))
 }
 
-/** The member's follow of a subject; null when they do not follow it. */
 export async function getSubscription(deps: Deps, userId: string, subjectKey: string): Promise<Subscription | null> {
   const record = await findFollow(deps, userId, subjectKey)
   return record ? ((await toSubscriptions(deps, [record]))[0] ?? null) : null
@@ -87,10 +77,6 @@ async function findFollow(deps: Deps, userId: string, subjectKey: string): Promi
   return subject ? deps.subscriptionsRepo.find(userId, subject, subjectKey) : null
 }
 
-/**
- * Follows a subject, or changes how a followed one is followed. The subject is put in the catalog
- * as it shows now; the check reads its works at its next run.
- */
 export async function followSubject(
   deps: Deps,
   userId: string,
@@ -127,14 +113,12 @@ export async function followSubject(
   return (await toSubscriptions(deps, [record]))[0] as Subscription
 }
 
-/** The followed artist, author or series as an item of the catalog, described as its page shows it. */
 async function subjectItem(
   deps: Deps,
   subject: SubscriptionSubject,
   subjectKey: string,
   language?: string,
 ): Promise<string> {
-  // A followed series is an item, whose episodes are recorded for the calendar.
   if (subject === 'series') return followSeries(deps, subjectKey)
   let key: CatalogKey
   let card: () => Promise<{ title: string; imageUrl: string | null }>
@@ -166,7 +150,6 @@ async function subjectItem(
   return ids.at(-1) as string
 }
 
-/** Changes a live follow's mode, scope or formats. */
 export async function changeSubscription(
   deps: Deps,
   userId: string,
@@ -181,7 +164,6 @@ export async function changeSubscription(
     current.id,
     {
       ...settings,
-      // Turning requests on reads the subject at the next run.
       ...(settings.action === 'request' && current.action !== 'request' ? { nextCheckAt: now } : {}),
     },
     now,
@@ -190,10 +172,6 @@ export async function changeSubscription(
   return (await toSubscriptions(deps, [updated]))[0] as Subscription
 }
 
-/**
- * Ends a follow. Its requests that have not started downloading are withdrawn; those
- * downloading or done stay. Returns the ids withdrawn.
- */
 export async function unfollowSubject(
   deps: Deps,
   userId: string,
@@ -207,7 +185,6 @@ export async function unfollowSubject(
   return withdrawn
 }
 
-/** The member looked at the subject: its new works are no longer new to them. */
 export async function markSubscriptionSeen(deps: Deps, userId: string, subjectKey: string): Promise<void> {
   const current = await findFollow(deps, userId, subjectKey)
   if (!current) throw new ResourceNotFoundError('It is not followed.')
@@ -216,7 +193,6 @@ export async function markSubscriptionSeen(deps: Deps, userId: string, subjectKe
 
 type FollowSettings = Pick<SubscriptionRecord, 'action' | 'scope' | 'bookFormats'>
 
-/** The settings a follow takes, from what is asked and, when it is followed already, what it has. */
 function followSettings(
   subject: SubscriptionSubject,
   input: SubscriptionInput,
@@ -234,7 +210,6 @@ function followSettings(
   }
 }
 
-/** A series' title and poster from its item, which this makes when needed, and its seasons. */
 export async function readSeries(
   deps: Deps,
   subjectKey: string,
@@ -249,7 +224,6 @@ export async function readSeries(
   return { display: { title: summary.title, imageUrl: summary.posterUrl }, seasons }
 }
 
-/** The season numbers (specials aside) that have begun airing by `now`, in order. */
 export function airedSeasons(seasons: readonly MediaSeasonSummary[], now: number): number[] {
   const today = new Date(now).toISOString().slice(0, 10)
   return seasons

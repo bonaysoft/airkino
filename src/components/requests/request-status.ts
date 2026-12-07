@@ -14,7 +14,6 @@ dayjs.extend(relativeTime)
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-/** Where the requested item's page lives. */
 export function requestHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 'seasonNumber'>): string {
   if (request.kind === 'movie' || request.kind === 'tv') {
     const tmdbId = parseTmdbMediaKey(request.mediaKey)?.tmdbId
@@ -30,13 +29,11 @@ export function requestHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 
   return albumPath(request.mediaKey)
 }
 
-/** Where Play goes: the web player for a film, otherwise the item's page where its episodes or tracks play. */
 export function requestPlayHref(request: Pick<RequestSummary, 'kind' | 'mediaKey' | 'seasonNumber'>): string {
   if (request.kind === 'movie') return `/watch/movie/${parseTmdbMediaKey(request.mediaKey)?.tmdbId}`
   return requestHref(request)
 }
 
-/** `Severance · Season 2`, or the title alone. */
 export function requestScope(request: Pick<RequestSummary, 'seasonNumber' | 'kind'>, t: Translate): string | null {
   return request.kind === 'tv' && request.seasonNumber !== null
     ? t('requestSeasonNumber', { number: request.seasonNumber })
@@ -47,23 +44,17 @@ export function dateLocale(language: string): string {
   return language.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en'
 }
 
-/** A day the member reads: today, or `Nov 12`. */
 function shortDay(value: string, language: string, t: Translate): string {
   const day = dayjs(value).locale(dateLocale(language))
   if (day.isSame(dayjs(), 'day')) return t('requestToday')
   return day.format(t('requestDayFormat'))
 }
 
-/** How often a waiting request is searched again, as the member reads it. */
 export function retryLabel(nextSearchAt: string | null, t: Translate): string | null {
   if (!nextSearchAt) return null
   return t('requestRetryAt', { time: dayjs(nextSearchAt).format('HH:mm') })
 }
 
-/**
- * The one status line a request shows (UX.md): where it stands in plain words, with the
- * percentage while it downloads. Never machinery for members.
- */
 export function requestLine(request: RequestSummary, t: Translate, language: string): string {
   switch (request.stage) {
     case 'pending':
@@ -89,7 +80,6 @@ export function requestLine(request: RequestSummary, t: Translate, language: str
   }
 }
 
-/** Why automatic fulfilment could not start, for administrators. */
 export function fulfilmentReason(request: RequestSummary, t: Translate): string {
   if (request.download?.status === 'failed') return t('fulfilmentDownloadFailed')
   return t(`fulfilment_${request.fulfilmentMessage ?? 'no-release'}`)
@@ -99,17 +89,12 @@ export function isAlert(request: RequestSummary): boolean {
   return request.stage === 'failed' || request.stage === 'rejected'
 }
 
-/**
- * Why a request was refused for the member's weekly quota, with when another fits; null for
- * any other failure.
- */
 export function quotaRefusal(error: unknown, t: Translate, language: string): string | null {
   if (!(error instanceof ApiError) || error.problemType !== 'request-quota-exceeded') return null
   const { kind, limit, retryAt } = (error.problem ?? {}) as Partial<RequestQuotaProblem>
   return quotaUsedUp(kind ?? 'movie', limit ?? 0, retryAt ?? null, t, language)
 }
 
-/** That the weekly quota of a kind is used up, and when the next request fits (none for a quota of 0). */
 export function quotaUsedUp(
   kind: RequestKind,
   limit: number,

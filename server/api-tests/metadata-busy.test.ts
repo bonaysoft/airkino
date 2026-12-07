@@ -159,7 +159,6 @@ describe('a busy metadata service [spec: title/metadata-busy]', () => {
       retryAfter: 900,
     })
     expect(reads).toEqual(['/v1/tmdb/movie/603'])
-    // Background work leaves AirMeta alone until then.
     const until = await env.DB.prepare(`SELECT value FROM site_settings WHERE key = 'metadata_busy_until'`).first<{
       value: string
     }>()

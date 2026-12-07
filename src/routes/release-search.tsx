@@ -154,7 +154,6 @@ function ReleaseSearchPageLayout({
   const [searchParams] = useSearchParams()
   const requestId = searchParams.get('request') ?? undefined
   const queryClient = useQueryClient()
-  // A download started here changes the request; refresh the request list when leaving.
   useEffect(() => {
     if (!requestId) return
     return () => void queryClient.invalidateQueries({ queryKey: queryKeys.requests.root })

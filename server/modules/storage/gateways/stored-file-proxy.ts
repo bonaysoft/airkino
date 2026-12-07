@@ -2,7 +2,6 @@ import type { StoredFileProxy } from '../ports'
 
 const RESPONSE_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'etag', 'last-modified']
 
-/** Streams a stored file's bytes through the Worker, passing the player's Range on and the storage's answer back. */
 export function createStoredFileProxy(
   fetchImpl: typeof fetch = (input, init) => globalThis.fetch(input, init),
 ): StoredFileProxy {

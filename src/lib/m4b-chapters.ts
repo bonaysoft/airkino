@@ -1,22 +1,13 @@
-// Chapters of an M4B audiobook, read in the browser from the file's Nero chapter list
-// (`moov/udta/chpl`), which audiobook tools and ffmpeg write. Only atom headers and the chapter
-// list are fetched, with byte ranges, so a large file is never downloaded to read them.
-
 export interface FileChapter {
   title: string
-  /** Seconds from the start of the file. */
   start: number
 }
 
-/** Reads `length` bytes from `offset`; null when the file ends before or the server ignores ranges. */
 export type RangeReader = (offset: number, length: number) => Promise<Uint8Array | null>
 
-/** How many atoms are read before giving up on a file that is not laid out as expected. */
 const MAX_ATOMS = 64
-/** The Nero list counts time in 100-nanosecond units. */
 const CHPL_UNITS_PER_SECOND = 10_000_000
 
-/** The chapters a file names; an empty list when it names none or cannot be read. */
 export async function readM4bChapters(read: RangeReader): Promise<FileChapter[]> {
   try {
     const moov = await findAtom(read, 0, Number.POSITIVE_INFINITY, 'moov')
@@ -32,7 +23,6 @@ export async function readM4bChapters(read: RangeReader): Promise<FileChapter[]>
   }
 }
 
-/** Parses a `chpl` atom's body: version, flags, (a reserved word in version 1), count, then each chapter. */
 export function parseChpl(body: Uint8Array): FileChapter[] {
   const view = new DataView(body.buffer, body.byteOffset, body.byteLength)
   let offset = 4
@@ -83,7 +73,6 @@ async function findAtom(read: RangeReader, from: number, to: number, type: strin
   return null
 }
 
-/** A reader over HTTP byte ranges, with the session cookie; it refuses a server that sends the whole file. */
 export function httpRangeReader(url: string): RangeReader {
   return async (offset, length) => {
     const response = await fetch(url, {

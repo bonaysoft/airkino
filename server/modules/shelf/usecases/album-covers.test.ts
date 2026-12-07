@@ -96,7 +96,6 @@ describe('held album cover refresh', () => {
 
   it('refreshes the cover of a saved album no file holds, on its own catalog item', async () => {
     const { deps, listAlbumsDueForCover, updateAlbumCover } = fixture()
-    // A saved album is a virtual item of the catalog, due for its cover like a held one.
     listAlbumsDueForCover.mockResolvedValueOnce([{ itemId: 'saved', albumKey: ALBUM_KEY }])
     await backfillMusicArtwork(deps, 100)
     expect(updateAlbumCover).toHaveBeenCalledExactlyOnceWith('saved', 'https://cover/250')
@@ -108,7 +107,6 @@ describe('held album cover refresh', () => {
     read.mockResolvedValueOnce({ ...album({ preferredRelease: null }), degraded: false })
     read.mockRejectedValueOnce(new Error('upstream unavailable'))
     for (let i = 0; i < 3; i++) await backfillMusicArtwork(deps, 100)
-    // The read is recorded, so the album waits a day before it is tried again.
     expect(updateAlbumCover.mock.calls).toEqual(Array.from({ length: 3 }, () => ['held', null]))
   })
 
@@ -124,7 +122,6 @@ describe('held album cover refresh', () => {
     read.mockRejectedValueOnce(new MetadataBusyError(30))
     await backfillMusicArtwork(deps, 100)
     expect(raise).toHaveBeenCalledWith('metadata_busy_until', 30_100, 100)
-    // A busy read leaves the album due, and the rest wait for the cooldown.
     expect(updateAlbumCover).not.toHaveBeenCalled()
     expect(read).toHaveBeenCalledOnce()
   })

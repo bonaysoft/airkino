@@ -41,7 +41,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(listed.status).toBe(200)
     expect(await listed.json()).toEqual({ items: [] })
 
-    // 2. Searching reaches no upstream and reports that no indexer is enabled.
     const untouched = vi.fn(async () => Response.json({ hits: [] }))
     vi.stubGlobal('fetch', untouched)
     const notConfigured = await request('/api/torrents?q=Dune+Part+Two', { cookie })
@@ -60,7 +59,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     const knaben = (await created.json()) as { id: string }
     expect(knaben).toMatchObject({ kind: 'knaben', enabled: true, endpoint: directEndpoint, builtIn: false })
 
-    // 4. Searches are now served by Knaben at that address.
     const knabenFetch = vi.fn(async (input: string | URL) => {
       expect(input.toString()).toBe(directEndpoint)
       return Response.json({
@@ -85,7 +83,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     })
     expect(knabenFetch).toHaveBeenCalledTimes(1)
 
-    // Pro permits a second indexer to handle searches when Knaben rate-limits.
     await seedProLicense()
     const createdProwlarr = await request('/api/indexers', {
       method: 'POST',
@@ -233,7 +230,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       vi.fn(async () => new Response('unavailable', { status: 503 })),
     )
 
-    // 1. Default runtime config reports proxy connection and unavailable while AirMeta cannot be reached.
     const initialConfig = await request('/api/config', { cookie })
     expect(initialConfig.status).toBe(200)
     expect(initialConfig.headers.get('cache-control')).toBe('private, no-store')
@@ -248,7 +244,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
     })
 
-    // 2. Create a TMDB source in proxy connection: health probe reports offline while AirMeta cannot be reached.
     const createdProxy = await request('/api/media-sources', {
       method: 'POST',
       cookie,
@@ -269,7 +264,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
     expect(proxyHealth.status).toBe(200)
     expect(await proxyHealth.json()).toMatchObject({ status: 'offline' })
 
-    // 3. Switch the TMDB source to direct connection with a user-provided API key.
     const switchedDirect = await request(`/api/media-sources/${proxyItem.id}`, {
       method: 'PATCH',
       cookie,
@@ -295,7 +289,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       openlibrary: { connection: 'direct', proxyAvailable: false, configured: true },
     })
 
-    // 4. Catalog search in direct connection calls api.themoviedb.org/3 with Bearer token.
     const tmdbFetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
       const url = input.toString()
       expect(url.startsWith('https://api.themoviedb.org/3/')).toBe(true)
@@ -394,7 +387,6 @@ describe('Knaben indexer and TMDB dual-connection configuration', () => {
       }),
     )
 
-    // The cloud lists TMDB but not MusicBrainz, so only TMDB offers the proxy connection.
     const config = await request('/api/config', { cookie, env: cloudEnv })
     expect(await config.json()).toEqual({
       tmdb: { connection: 'proxy', proxyAvailable: true, configured: true, language: 'en-US' },

@@ -76,7 +76,6 @@ export async function removeLibraryResource(input: LibraryResourceInput) {
   )
 }
 
-/** The member's playlists of songs: the ones they sync from a music connector and their liked songs. */
 export async function listMusicCollections() {
   return apiRequest<{ items: MusicCollectionSummary[] }>(
     '/api/library/music/collections',
@@ -84,7 +83,6 @@ export async function listMusicCollections() {
   )
 }
 
-/** Every album or book the member saved, newest first, read a page at a time. */
 export async function listSavedWorks(kind: 'music' | 'book'): Promise<LibraryMediaItem[]> {
   const saved: LibraryMediaItem[] = []
   for (let page = 1; ; page += 1) {
@@ -137,7 +135,6 @@ export async function setFavoriteSong(track: MusicFavoriteTrackInput, selected: 
   )
 }
 
-/** Every film and series the drive holds, filtered and ordered (the Films & Series Library tab). */
 export function getLibraryTitles(input: {
   kind: LibraryTitleKind
   genre?: string
@@ -150,7 +147,6 @@ export function getLibraryTitles(input: {
   )
 }
 
-/** The drive's newest additions, with the episodes a series gained (Home's Recently added). */
 export function getRecentLibraryTitles(limit: number, language: string): Promise<RecentLibraryTitles> {
   return apiRequest<RecentLibraryTitles>(
     `/api/library/recent-titles${query({ limit, language })}`,

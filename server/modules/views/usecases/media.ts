@@ -94,7 +94,6 @@ export async function listSeriesSeasons(
   return deps.mediaProvider.seasons(source, id)
 }
 
-/** List items show their original titles when the display language is each title's own. */
 function inDisplayLanguage(source: SourceTarget, items: MediaSearchItem[]): MediaSearchItem[] {
   if (!source.originalLanguage) return items
   return items.map((item) => ({ ...item, title: item.originalTitle || item.title }))

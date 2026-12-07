@@ -36,7 +36,6 @@ export interface ReleaseSearchOutcome {
 
 export interface MediaReleaseSearchOptions {
   exhaustive?: boolean
-  /** Stops the search: no further step starts, running ones are aborted, and the search rejects. */
   signal?: AbortSignal
 }
 

@@ -41,7 +41,6 @@ export function createIndexerChecksRepo(db: Db): IndexerChecksRepo {
       }))
     },
 
-    /** Purges checks older than a week's history needs. */
     async deleteBefore(before) {
       await db.delete(indexerChecks).where(lt(indexerChecks.checkedAt, before))
     },

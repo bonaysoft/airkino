@@ -50,7 +50,6 @@ func (f fakeEngine) Release(sourceType, downloadID, dir string, archived bool) {
 	_ = os.RemoveAll(dir)
 }
 
-// Pause keeps the task's directory, as the real engines do.
 func (f fakeEngine) Pause(sourceType, downloadID, _ string) {
 	f.mu.Lock()
 	*f.releases = append(*f.releases, release{sourceType: sourceType, downloadID: downloadID, paused: true})
@@ -71,7 +70,6 @@ func (f fakeEngine) Download(ctx context.Context, req engine.DownloadRequest, cb
 	return f.fn(ctx, req, cb)
 }
 
-// fakeUploader is Airkino keeping the .mkv files of a manifest.
 type fakeUploader struct {
 	mu       sync.Mutex
 	manifest []protocol.ManifestFile

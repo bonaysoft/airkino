@@ -33,10 +33,6 @@ const SAVED_VIEWS = ['books', 'authors'] as const
 type BookSort = (typeof SORTS)[number]
 type StateFilter = (typeof STATE_FILTERS)[number]
 
-/**
- * Books → Library (books.html): what the drive holds. A book held as an ebook and an audiobook
- * is one book; its line names both and where the member is in the one they used last.
- */
 export function BooksLibraryPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -137,7 +133,6 @@ export function BooksLibraryPage() {
   )
 }
 
-/** `Ebook · Audiobook · Read 42%`: the formats held, then where the member is. */
 export function libraryLine(
   book: LibraryBook,
   only: BookFormat | null,
@@ -170,7 +165,6 @@ function sortBooks(books: LibraryBook[], sort: BookSort): LibraryBook[] {
   return copy.sort((a, b) => b.addedAt.localeCompare(a.addedAt))
 }
 
-/** Books → Saved: the books the member bookmarked, held or not, or the authors they follow. */
 export function BooksSavedPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -269,7 +263,6 @@ function SavedBooks({ saved, loading }: { saved: LibraryStateItem[]; loading: bo
   )
 }
 
-/** A saved book the drive does not hold, marked so, with its item's card. */
 function SavedBookPoster({ item }: { item: LibraryStateItem }) {
   const { t } = useTranslation()
   const { mediaKey, readingCard } = item

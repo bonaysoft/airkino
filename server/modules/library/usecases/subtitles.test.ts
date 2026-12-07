@@ -92,7 +92,6 @@ async function setup(
     stored?: Array<{ language: string; displayTitle: string }>
   } = {},
 ) {
-  // Pro, as the last license sync left it: these tests exercise what Community limits (ADR 0010).
   const siteSettingsRepo = createMemorySiteSettingsRepo()
   const siteSettings = createSiteSettings(
     siteSettingsRepo,
@@ -336,7 +335,6 @@ describe('subtitle search', () => {
     expect(fetched[0]).toMatchObject({ syncScale: 1, syncOffsetMs: -3000 })
     expect(fetched[0].content).toContain('00:00:10,000 --> 00:00:12,000\nline 0')
 
-    // With automatic timing off, the subtitle is kept as it came.
     const off = await setup({
       stored: [{ language: 'eng', displayTitle: 'English' }],
       candidates: [candidate({ ref: 'late' })],
@@ -459,7 +457,6 @@ describe('subtitle settings', () => {
     expect(on).toMatchObject({ id: 'opensubtitles', enabled: true, configured: true, username: 'me', status: null })
     const record = sources.find((item) => item.id === 'opensubtitles')
     expect(record?.credentials).toEqual({ apiKey: 'k', username: 'me', password: 'plain-text-password' })
-    // Turning it off keeps the credentials.
     await expect(updateSubtitleSource(deps, 'opensubtitles', { enabled: false })).resolves.toMatchObject({
       enabled: false,
       configured: true,

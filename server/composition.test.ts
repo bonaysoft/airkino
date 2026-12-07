@@ -20,7 +20,6 @@ import { testMediaKinds } from '@server/test-support/media-kinds'
 import { describe, expect, it, vi } from 'vitest'
 import { type AppDeps, eventSubscribers } from './composition'
 
-// Who is told, and how often, is what these tests read.
 vi.mock('@server/modules/notifications', async (original) => ({
   ...(await original<typeof import('@server/modules/notifications')>()),
   notify: vi.fn(async () => undefined),
@@ -43,10 +42,6 @@ const archived: ArchivedFile = {
   category: null,
 }
 
-/**
- * The modules the subscribers stand on, in memory: an approved request for a film, the download
- * that fetched it, finished, and a storage that cannot find the file the first `failures` times.
- */
 async function setup(failures = 0) {
   const libraryCatalog = createMemoryLibraryCatalog()
   const requestsRepo = createMemoryRequestsRepo(libraryCatalog)
@@ -76,7 +71,6 @@ async function setup(failures = 0) {
     if (left-- > 0) throw new TypeError('The storage did not answer.')
     return objectKey
   })
-  // The film's library face, which places the download's file on the requested item.
   const filmKind = {
     owns: () => true,
     locate: async () => ({ collection: 'movies', items: [{ key: named.key, card: { title: 'Fight Club' } }] }),
@@ -112,7 +106,6 @@ async function setup(failures = 0) {
     () => subscribers,
     () => NOW,
   )
-  /** Runs every subscriber kept for a retry, as the job runner would. */
   const retry = async () => {
     for (const job of [...jobsRepo.rows.values()].filter((row: Job) => row.kind === 'event_delivery')) {
       await eventDeliveryHandler(subscribers)(job)
@@ -127,7 +120,6 @@ async function setup(failures = 0) {
   return { deps, jobsRepo, locateUpload, retry, told, request }
 }
 
-/** What acquisition publishes as a download finishes: its file archived, then the download completed. */
 async function finish(deps: AppDeps) {
   await deps.events.publish(downloadArchived({ ...archived, category: null }))
   await deps.events.publish(
@@ -165,7 +157,6 @@ describe('event subscribers (ADR 0025)', () => {
     vi.mocked(notify).mockClear()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    // Given an approved request whose download finished, and filing its file fails the first time.
     const t = await setup(1)
     await finish(t.deps)
     expect(await t.request()).toMatchObject({ status: 'approved' })
@@ -177,13 +168,11 @@ describe('event subscribers (ADR 0025)', () => {
       }),
     ])
 
-    // When the filing is retried and succeeds, the request is completed and its requester told once.
     await t.retry()
     expect(t.locateUpload).toHaveBeenCalledTimes(2)
     expect(await t.request()).toMatchObject({ status: 'completed' })
     expect(t.told()).toEqual([expect.objectContaining({ requesterId: 'mum' })])
 
-    // A retry that runs again files the same file and tells nobody twice.
     await t.retry()
     expect(await t.request()).toMatchObject({ status: 'completed' })
     expect(t.told()).toHaveLength(1)

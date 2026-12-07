@@ -61,19 +61,16 @@ describe('useDownloadTasks with the live connection', () => {
     await waitFor(() => expect(result.current.data?.pages[0].items[0].status).toBe('running'))
     const disconnect = connectLive(client, 'ws://airkino.test/api/live')
 
-    // Open: one catch-up read, then nothing however long the task runs.
     await act(async () => sockets[0].open())
     await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(2))
     await act(async () => vi.advanceTimersByTimeAsync(20_000))
     expect(listDownloadTasks).toHaveBeenCalledTimes(2)
 
-    // Down: one catch-up read, then the old five-second polling.
     await act(async () => sockets[0].drop())
     await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(3))
     await act(async () => vi.advanceTimersByTimeAsync(5_000))
     await waitFor(() => expect(listDownloadTasks).toHaveBeenCalledTimes(4))
 
-    // Back: the reconnect stops the polling again.
     await act(async () => vi.advanceTimersByTimeAsync(1_000))
     await act(async () => sockets[1].open())
     const afterReconnect = vi.mocked(listDownloadTasks).mock.calls.length
@@ -83,7 +80,6 @@ describe('useDownloadTasks with the live connection', () => {
   })
 })
 
-/** Stands in for the browser's WebSocket; each `new WebSocket` is kept in order. */
 function stubWebSocket() {
   const sockets: FakeSocket[] = []
   class FakeSocket extends EventTarget {

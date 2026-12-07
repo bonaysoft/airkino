@@ -1,14 +1,6 @@
-/**
- * Finding a Chinese subtitle for a library video (IA D10): which candidate to take, how to fit
- * its timings to the version in the library, and when to look again.
- */
-
 import type { SubtitleLanguage, SubtitlePreferences } from '@shared/types/library'
 
-// ─── Cues ───────────────────────────────────────────────────────────────────
-
 export interface Cue {
-  /** Milliseconds from the start of the video. */
   start: number
   end: number
   text: string
@@ -17,7 +9,6 @@ export interface Cue {
 const SRT_TIME = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/
 const SRT_LINE = /^\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})/
 
-/** The cues of a SubRip, WebVTT or ASS/SSA subtitle, in order. */
 export function parseCues(text: string, format: string): Cue[] {
   const body = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
   const cues = format === 'ass' || format === 'ssa' ? parseAssCues(body) : parseSrtCues(body)
@@ -90,7 +81,6 @@ function assMillis(value: string | undefined): number | null {
   return ((Number(h) * 60 + Number(m)) * 60 + Number(s)) * 1000 + Number(f.padEnd(3, '0').slice(0, 3))
 }
 
-/** Cues as a SubRip file. */
 export function formatSrt(cues: readonly Cue[]): string {
   return `${cues.map((cue, index) => `${index + 1}\n${srtTime(cue.start)} --> ${srtTime(cue.end)}\n${cue.text}`).join('\n\n')}\n`
 }
@@ -115,10 +105,6 @@ function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
-/**
- * Rewrites every timestamp of a subtitle through `map`, keeping the rest of the file (styles,
- * positions, numbering) as it was.
- */
 export function retimeSubtitle(text: string, format: string, map: (millis: number) => number): string {
   if (format === 'ass' || format === 'ssa') {
     return text.replace(
@@ -143,28 +129,16 @@ export function retimeSubtitle(text: string, format: string, map: (millis: numbe
   )
 }
 
-// ─── Fitting the timings to the library's version ───────────────────────────
-
 export interface SyncFit {
-  /** Each time is multiplied by scale, then shifted by offsetMs. */
   scale: number
   offsetMs: number
 }
 
-/** The frame-rate conversions releases differ by: 23.976 ↔ 24 ↔ 25 fps. */
 const FRAME_RATE_SCALES = [1, 25 / 23.976, 23.976 / 25, 24 / 23.976, 23.976 / 24, 25 / 24, 24 / 25]
 const BIN_MS = 250
 const MAX_SHIFT_MS = 90_000
-/** Below this share of speech overlapping the reference, the fit is no better than chance. */
 const MIN_OVERLAP = 0.55
 
-/**
- * Fits a subtitle's timings to a reference with the right timings for the library's version: a
- * subtitle released with that version, or one matched to its exact file. Tries the frame-rate
- * conversions and shifts of up to 90 s, and keeps the one where the two subtitles speak at the
- * same moments most. Without a reference, only a frame-rate conversion the video's runtime makes
- * plain is applied. Returns null when no change is needed or none can be told.
- */
 export function fitSubtitleTimings(
   cues: readonly Cue[],
   reference: readonly Cue[] | null,
@@ -173,7 +147,6 @@ export function fitSubtitleTimings(
   if (cues.length < 10) return null
   if (reference && reference.length >= 10) return fitToReference(cues, reference)
   if (!runtimeMs) return null
-  // A subtitle running well past the end of the video was timed for a slower frame rate.
   const last = cues[cues.length - 1].end
   if (last <= runtimeMs * 1.02) return null
   const scale = FRAME_RATE_SCALES.filter((candidate) => candidate < 1).find(
@@ -196,7 +169,6 @@ function fitToReference(cues: readonly Cue[], reference: readonly Cue[]): SyncFi
   const spoken = (from: number, to: number) =>
     targetPrefix[Math.min(bins, Math.max(0, to))] - targetPrefix[Math.min(bins, Math.max(0, from))]
   for (const scale of FRAME_RATE_SCALES) {
-    // Each cue as the bins it covers; overlapping cues are merged so speech counts once.
     const spans: Array<[number, number]> = []
     for (const cue of cues) {
       const from = Math.floor((cue.start * scale) / BIN_MS)
@@ -210,7 +182,6 @@ function fitToReference(cues: readonly Cue[], reference: readonly Cue[]): SyncFi
     for (let shift = -maxShift; shift <= maxShift; shift++) {
       let score = 0
       for (const [from, to] of spans) score += spoken(from + shift, to + shift)
-      // Ties keep the smaller change: no conversion before a conversion, a small shift before a large one.
       const better =
         !best ||
         score > best.score ||
@@ -228,25 +199,15 @@ export function applySyncFit(text: string, format: string, fit: SyncFit): string
   return retimeSubtitle(text, format, (millis) => Math.max(0, millis * fit.scale + fit.offsetMs))
 }
 
-// ─── Choosing among candidates ──────────────────────────────────────────────
-
 export interface SubtitleCandidateInfo {
   language: SubtitleLanguage
   bilingual: boolean
-  /** The release the subtitle was timed for, when the site says. */
   releaseName: string | null
-  /** The site matched it to this exact file (OpenSubtitles' movie hash). */
   exactMatch: boolean
   downloads: number
-  /** Marked by the site or its users as machine translated. */
   machineTranslated: boolean
 }
 
-/**
- * Orders candidates best first, dropping the ones the preferences do not want. The preferred
- * Chinese comes first, then the fallback; bilingual first when preferred; then the one timed
- * for the library's own release, then the most downloaded. Machine translations go last.
- */
 export function rankChineseCandidates<T extends SubtitleCandidateInfo>(
   candidates: readonly T[],
   preferences: Pick<SubtitlePreferences, 'primaryLanguage' | 'fallbackLanguage' | 'preferBilingual'>,
@@ -265,7 +226,6 @@ export function rankChineseCandidates<T extends SubtitleCandidateInfo>(
   return scored.map((entry) => entry.candidate)
 }
 
-/** The English candidates, best first: timed for the release first, then the most downloaded. */
 export function rankEnglishCandidates<T extends SubtitleCandidateInfo>(
   candidates: readonly T[],
   fileName: string,
@@ -298,7 +258,6 @@ function candidateKey(
 
 const RELEASE_NOISE = new Set(['mkv', 'mp4', 'avi', 'srt', 'ass', 'ssa', 'chs', 'cht', 'eng', 'zh', 'en', 'the', 'a'])
 
-/** How much of the library file's release a subtitle's release name shares, 0–100. */
 export function releaseSimilarity(releaseName: string | null, fileName: string): number {
   if (!releaseName) return 0
   const tokens = (value: string) =>
@@ -316,7 +275,6 @@ export function releaseSimilarity(releaseName: string | null, fileName: string):
   return Math.round((shared / file.size) * 100)
 }
 
-/** A subtitle site's language tag as one Airkino looks for, or null. */
 export function subtitleLanguageOf(tag: string): SubtitleLanguage | null {
   const value = tag.toLowerCase()
   if (['zh-cn', 'zh-hans', 'chs', 'zh', 'chi', 'zho', 'sc', 'langchs'].includes(value)) return 'zh-Hans'
@@ -325,33 +283,23 @@ export function subtitleLanguageOf(tag: string): SubtitleLanguage | null {
   return null
 }
 
-// ─── Chinese already there ──────────────────────────────────────────────────
-
 const EMBEDDED_CHINESE = [
   /(?:^|[^a-z])(?:chs|cht|chi|chinese)(?:[^a-z]|$)/i,
   /简繁|简中|繁中|简体|繁体|简英|繁英|中字|中英|双语|内封|内嵌|官中|国配/,
   /(?:^|[^a-z])(?:gb|big5)(?:[^a-z]|$)/i,
 ]
 
-/** Whether a release name says the video carries a Chinese subtitle muxed in. */
 export function releaseCarriesChinese(name: string): boolean {
   return EMBEDDED_CHINESE.some((pattern) => pattern.test(name))
 }
 
-/** Whether a subtitle stored beside a video (language code and title from its file name) is Chinese. */
 export function isChineseSubtitle(language: string, displayTitle: string): boolean {
   return ['chi', 'zho', 'zh'].includes(language.toLowerCase()) || /中文|简体|繁體|繁体/.test(displayTitle)
 }
 
-// ─── When to look again ─────────────────────────────────────────────────────
-
 const DAY_MS = 24 * 60 * 60 * 1000
 const RETRY_INTERVAL_MS = { daily: DAY_MS, weekly: 7 * DAY_MS } as const
 
-/**
- * When a video still without a Chinese subtitle is looked for next, or null once it has been
- * looked for as long as the preferences say (retryDays 0 looks for good).
- */
 export function nextSubtitleSearch(
   preferences: Pick<SubtitlePreferences, 'retryInterval' | 'retryDays'>,
   firstSearchedAt: number,
@@ -362,40 +310,26 @@ export function nextSubtitleSearch(
   return next <= firstSearchedAt + preferences.retryDays * DAY_MS ? next : null
 }
 
-// ─── Decoding downloaded files ──────────────────────────────────────────────
-
-/**
- * A downloaded subtitle's text. Chinese subtitle sites still serve GBK and Big5 files, and some
- * UTF-16; UTF-8 is tried first and the rest are told apart by which decodes cleanly.
- */
 export function decodeSubtitleBytes(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2))
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2))
   for (const encoding of ['utf-8', 'gb18030', 'big5']) {
     try {
       return new TextDecoder(encoding, { fatal: true }).decode(bytes).replace(/^﻿/, '')
-    } catch {
-      // Not this encoding; try the next.
-    }
+    } catch {}
   }
   return new TextDecoder('utf-8').decode(bytes)
 }
 
-/** The subtitle format a file name's extension names, or null for one Airkino cannot serve. */
 export function subtitleFormatOf(fileName: string): 'srt' | 'vtt' | 'ass' | 'ssa' | null {
   const extension = fileName.toLowerCase().match(/\.([a-z0-9]+)(?:$|\?)/)?.[1]
   return extension === 'srt' || extension === 'vtt' || extension === 'ass' || extension === 'ssa' ? extension : null
 }
 
-/** How a fetched subtitle is labelled in players. */
 export function fetchedSubtitleLabel(language: SubtitleLanguage, bilingual: boolean, machine: boolean): string {
   const name = language === 'zh-Hans' ? '简体中文' : language === 'zh-Hant' ? '繁體中文' : 'English'
   const label = bilingual ? `${name} / English` : name
   return machine ? `${label}（机翻）` : label
 }
 
-/**
- * The storage id fetched subtitles are listed under in the built-in Jellyfin catalog. No storage
- * has it: their text is in the database, and the media server reads it from there.
- */
 export const FETCHED_SUBTITLE_STORAGE_ID = 'airkino-subtitles'

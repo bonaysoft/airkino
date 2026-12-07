@@ -2,7 +2,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-/** A square icon button of the reader's top bar. */
 export function ReaderIconButton({
   label,
   pressed,
@@ -27,7 +26,6 @@ export function ReaderIconButton({
   )
 }
 
-/** The arrow at one side of the page that turns it. */
 export function PageButton({ side, label, onClick }: { side: 'prev' | 'next'; label: string; onClick: () => void }) {
   const Icon = side === 'prev' ? ChevronLeft : ChevronRight
   return (
