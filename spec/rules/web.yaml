@@ -1,0 +1,41 @@
+- id: airkino/players-on-videojs
+  level: error
+  source: adr:0015
+  message: Both web players run on Video.js 10.
+  scope: {include: ["package.json"]}
+  check: {engine: grep, pattern: "\"@videojs/react\":", require: true}
+
+- id: airkino/player-keyboard-is-airkinos
+  level: error
+  source: adr:0015
+  message: The player's keys are Airkino's, handled for the whole window, not Video.js Hotkey.
+  scope: {include: ["src/**/*.ts", "src/**/*.tsx"], exclude: [$tests]}
+  check: {engine: grep, pattern: "\\bHotkey\\b"}
+
+- id: airkino/web-player-on-videojs-store
+  level: warning
+  source: adr:0015
+  message: Does the full-screen player read media state only from the Video.js store and draw Airkino's own controls, the download dialog use the packaged VideoSkin in Airkino's colours, gestures use Video.js Gesture, labels follow the app's language, and sources stay progressive files?
+  scope: {include: ["src/components/player/**/*.tsx", "src/components/player/**/*.ts", "src/routes/watch.tsx", "src/components/downloads/**/*.tsx"], exclude: [$tests]}
+  check: {engine: judge}
+
+- id: airkino/live-hub-hibernates
+  level: error
+  source: adr:0027
+  message: The LiveHub accepts each tab's WebSocket with the Hibernation API and answers ping without waking.
+  scope: {include: ["server/durable-objects/live-hub.ts"]}
+  check: {engine: grep, pattern: "setWebSocketAutoResponse", require: true}
+
+- id: airkino/live-events-follow-writes
+  level: warning
+  source: adr:0027
+  message: Does a module's repository announce a write to the LiveHub after it succeeds, without failing the write, sending numbers only for progress (at most every five seconds, and not while no browser listens) and otherwise what changed, with ids and byte counts but never titles or paths?
+  scope: {include: ["server/modules/*/usecases/live-events.ts", "server/modules/platform/gateways/live-hub.ts", "server/durable-objects/live-hub.ts"], exclude: [$tests]}
+  check: {engine: judge}
+
+- id: airkino/pages-poll-only-while-live-is-down
+  level: warning
+  source: adr:0027
+  message: Does a page poll only while the live connection is down, and read its data once when the connection opens or closes?
+  scope: {include: ["src/lib/live.ts", "src/lib/query-client.ts", "src/routes/**/*.tsx"], exclude: [$tests]}
+  check: {engine: judge}

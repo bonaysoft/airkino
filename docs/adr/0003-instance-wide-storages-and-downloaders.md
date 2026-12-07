@@ -10,11 +10,11 @@ Storages and downloaders were owned by each user: every row carried a `user_id`,
 
 ## Decision
 
-- `storages` and `downloaders` have no owner. Creating, changing, deleting, probing, and issuing agent tokens require the administrator role; DPoP agent principals are never administrators.
-- The instance has exactly one default storage. A download without an explicit storage goes to it.
-- Any signed-in user can read a minimal view of enabled storages and downloaders (id, name or description, kind, state) so they can submit downloads. Endpoints, credentials and configuration are returned to administrators only.
-- `DownloaderHub` applies agent events to the downloads of every user that run on that downloader.
-- Regular users who want media an administrator has not downloaded use Requests (pending → approved → completed, or rejected); an administrator fulfils an approved request with a download linked to it.
+- `storages` and `downloaders` have no owner. Creating, changing, deleting and probing them, and issuing join codes, require the administrator role. [rule: airkino/storages-and-downloaders-are-instance-wide]
+- The instance has exactly one default storage. A download without an explicit storage goes to it. [rule: airkino/storages-and-downloaders-are-instance-wide]
+- Any signed-in user can read a minimal view of enabled storages and downloaders (id, name or description, kind, state) so they can submit downloads. Endpoints, credentials and configuration are returned to administrators only. [rule: airkino/storages-and-downloaders-are-instance-wide]
+- `DownloaderHub` applies agent events to the downloads of every user that run on that downloader. [rule: airkino/storages-and-downloaders-are-instance-wide]
+- Regular users who want media an administrator has not downloaded use Requests; an administrator fulfils an approved request with a download linked to it. [rule: airkino/requests-are-the-librarys]
 
 ## Migration
 

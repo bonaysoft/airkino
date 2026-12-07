@@ -17,62 +17,16 @@ The owner settled how an Airkino site gets each part (2026-12-02):
 
 ## Decision
 
-1. **An administrator connects the instance to a cloud account by a claim.** Admin › License starts the claim; the instance calls the cloud with its key and shows the user code and the approval link the cloud returns. The administrator signs in on the cloud and approves it. The instance does not poll the claim: its next sync returns the account. While the claim is shown, the page syncs every few seconds so the account appears once approved. Releasing or moving the instance is done on the cloud; the next sync shows the change.
-2. **Hosted download follows the sync's top-level `services`, not the license.** While `services` lists `hosted_download`, the instance provisions the hosted downloader as ADR 0008 describes; when it is gone, the downloader ends the same way. An unclaimed instance has no services, so it has no hosted download whatever its license says.
-3. **The allowance shown is the account's.** The hosted-download card shows the monthly bytes (`hosted_download.bytes_per_month`) and the concurrent tasks (`hosted_download.concurrent_tasks`) from `services[].limits`; a missing limit is unlimited. The instance still meters its own hosted traffic to show what it used, and no longer reports it: The cloud counts usage from its nodes, per account.
-4. **A refused attachment is a state, not a failed sync.** `403 account-required` and `403 quota-exhausted` from the attachment API are saved with the registration and shown on the hosted-download card; the next sync that attaches clears them. The downloader stays as it is, because the cloud aborts the node's tasks itself.
-5. **Pro is still the `pro` entitlement of the synced license** (ADR 0010 decision 1). It arrives by a sync once Pro is bought for, or granted to, the instance on the cloud. There is no licence code. Admin › License links to `PRO_PURCHASE_URL` and the hosted-download card to `HOSTED_DOWNLOAD_PURCHASE_URL` when they are set, and to the cloud's dashboard to manage the connection.
+1. **An administrator connects the instance to a cloud account by a claim.** Admin › License starts the claim; the instance calls the cloud with its key and shows the user code and the approval link the cloud returns. The administrator signs in on the cloud and approves it. The instance does not poll the claim: its next sync returns the account. While the claim is shown, the page syncs every few seconds so the account appears once approved. Releasing or moving the instance is done on the cloud; the next sync shows the change. [rule: airkino/instance-joins-account-by-claim]
+2. **Hosted download follows the sync's top-level `services`, not the license.** While `services` lists `hosted_download`, the instance provisions the hosted downloader as ADR 0008 describes; when it is gone, the downloader ends the same way. An unclaimed instance has no services, so it has no hosted download whatever its license says. [rule: airkino/hosted-download-follows-the-account]
+3. **The allowance shown is the account's.** The hosted-download card shows the monthly bytes (`hosted_download.bytes_per_month`) and the concurrent tasks (`hosted_download.concurrent_tasks`) from `services[].limits`; a missing limit is unlimited. The instance still meters its own hosted traffic to show what it used, and no longer reports it: The cloud counts usage from its nodes, per account. [rule: airkino/hosted-download-follows-the-account]
+4. **A refused attachment is a state, not a failed sync.** `403 account-required` and `403 quota-exhausted` from the attachment API are saved with the registration and shown on the hosted-download card; the next sync that attaches clears them. The downloader stays as it is, because the cloud aborts the node's tasks itself. [rule: airkino/hosted-download-follows-the-account]
+5. **Pro is still the `pro` entitlement of the synced license** (ADR 0010 decision 1). It arrives by a sync once Pro is bought for, or granted to, the instance on the cloud. There is no licence code. Admin › License links to the cloud's pages to buy Pro and hosted download and to manage the connection ([ADR 0012](0012-cloud-origin-is-built-in.md)). [rule: airkino/pro-is-the-licence-entitlement]
 
-## Contract changes to ADR 0008 Contract 5
-
-All calls carry a `DPoP` proof by the instance key and no `Authorization`, as before.
-
-### Claim
-
-`POST {CLOUD_URL}/v1/instances/claims` with body `{}` returns `201`:
-
-```json
-{
-  "userCode": "WDJB-MJHT",
-  "verificationUri": "https://cloud.example/claim",
-  "verificationUriComplete": "https://cloud.example/claim?code=WDJB-MJHT",
-  "expiresIn": 900
-}
-```
-
-It returns `409 instance-claimed` when the instance already belongs to an account; the instance then syncs to learn which. An unregistered key returns `401`, and the instance registers and retries, as for a sync.
-
-### License sync
-
-The body is `{ "instanceUrl", "version" }`; `usage` is no longer sent. The response gains two fields, and `license` keeps its ADR 0008 shape:
-
-```json
-{
-  "instanceId": "ins_...",
-  "account": { "id": "acc_...", "name": "Saltbo" },
-  "services": [
-    {
-      "key": "hosted_download",
-      "endpoint": "https://cloud.example/v1/hosted-download",
-      "limits": { "hosted_download.bytes_per_month": 107374182400, "hosted_download.concurrent_tasks": 2 }
-    }
-  ],
-  "license": null
-}
-```
-
-`account` is `null` and `services` is `[]` while the instance is unclaimed.
-
-### Attachments (Contract 4)
-
-`403 entitlement-required` no longer exists. The attachment API answers `403 account-required` when the instance belongs to no account, and `403 quota-exhausted` when the account's allowance is zero or used up for the month.
-
-### Removed
-
-`POST {CLOUD_URL}/v1/license/activations` and the problem types `invalid-license-code` and `license-code-used`.
+The claim call, the sync's `account` and `services`, and the attachment API's `account-required` and `quota-exhausted` refusals are defined by `server/modules/platform/gateways/cloud.ts` and the cloud's own repository. The licence activation call is gone.
 
 ## Consequences
 
 - Every instance, licensed or not, needs a connected account for hosted download. A Pro instance that is not connected stays Pro, because Pro is the license, not a cloud service.
 - The administrator sees one account and one allowance, shared with the account's other instances, in place of a per-instance licence code.
-- Airkino's API loses `POST /api/license/activations` and gains `POST /api/license/claims`; `GET /api/license` and `GET /api/edition` carry the account and the services.
+- Airkino's API loses licence activation and gains the claim; the license and edition answers carry the account and the services.

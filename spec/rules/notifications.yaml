@@ -1,0 +1,13 @@
+- id: airkino/inbox-takes-every-notification
+  level: warning
+  source: adr:0026
+  message: Does notify() write the inbox of whom the event concerns before any channel, keep the event and its payload rather than text, stay within 90 days and 500 messages a member, and tell only what someone waits for or must act on?
+  scope: {include: ["server/modules/notifications/**/*.ts"], exclude: [$tests]}
+  check: {engine: judge}
+
+- id: airkino/top-bar-holds-only-the-inbox
+  level: warning
+  source: adr:0026
+  message: Is the bell in the top bar the inbox and nothing else there, with a release search ending when its dialog closes?
+  scope: {include: ["src/components/app-shell/**/*.tsx", "src/components/release-search-*.tsx", "src/lib/release-search*.ts"], exclude: [$tests]}
+  check: {engine: judge}

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Supersedes: in ADR 0002, `task.assign`'s `targetFolder` and `mediaMeta` and the agent-created upload session (`POST /api/downloads/{downloadId}/uploads`)
+- Supersedes: in ADR 0002, `task.assign`'s `targetFolder` and `mediaMeta` and the upload session the agent created
 
 ## Context
 
@@ -14,14 +14,14 @@ What a file is, which title it belongs to, and where the library keeps it are de
 
 Airkino decides which files of a download are archived and the storage path of each. The agent only fetches bytes, reports what it fetched, and sends each file to the upload session Airkino opened for it.
 
-- `task.assign` carries `manifestUrl` (`{origin}/api/downloads/{downloadId}/manifest`) and no `targetFolder` or `mediaMeta`.
-- When a download finishes, the agent reports every file with `PUT /api/downloads/{downloadId}/manifest`: `{ files: [{ path, sizeBytes, fileIdx? }] }`, where `path` is the file's path inside the download. It applies no filter of its own.
-- Airkino keeps the media files and leaves samples, extras and other kinds of files out. It lays each kept file out from the download's title (looked up on TMDB, the release title when the lookup fails), opens its upload session, and answers `{ files: [{ sourcePath, upload }] }`. The download completes once all of them are uploaded. Reporting the same files again returns the same sessions, so an agent that restarts resumes them.
-- Object keys are `<storage prefix>/<path>`, laid out as:
+- `task.assign` carries the download's manifest address and no `targetFolder` or `mediaMeta`. [rule: airkino/node-gets-no-layout]
+- When a download finishes, the agent reports every file of it in a manifest, each with its path inside the download and its size. It applies no filter of its own. [rule: airkino/instance-decides-archive-layout]
+- Airkino keeps the media files and leaves samples, extras and other kinds of files out. It lays each kept file out from the download's title (looked up on TMDB, the release title when the lookup fails), opens its upload session, and answers with the session of each file. The download completes once all of them are uploaded. Reporting the same files again returns the same sessions, so an agent that restarts resumes them. [rule: airkino/instance-decides-archive-layout]
+- Object keys are `<storage prefix>/<path>`, laid out as follows. [rule: airkino/instance-decides-archive-layout]
   - film: `Movies/<Title> (<Year>) [tmdbid-<id>]/<Title> (<Year>).<ext>`
   - episode: `Series/<Title> (<Year>) [tmdbid-<id>]/Season <NN>/<Title> (<Year>) - S<NN>E<NN>.<ext>`
   - anything else: `<category folder>/<release or album folder>/<path inside the release>`
-- Every storage writes a file at its object key and finds it there. Google Drive and ZPan create the missing folders.
+- Every storage writes a file at its object key and finds it there. Google Drive and ZPan create the missing folders. [rule: airkino/instance-decides-archive-layout]
 
 ## Consequences
 

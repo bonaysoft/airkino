@@ -7,7 +7,7 @@
 - Decision owners: ZME maintainers
 - Release impact: breaking authentication and Resource API migration
 
-## Outcome and release baseline
+## Context
 
 ZME must authenticate people only through one deployment-configured, standards-compliant OIDC provider and must never become an account, password, registration, or identity-provider service. A DPoP client representing the same `iss`/`sub` must resolve to the same local ZME authorization projection and complete media search, release selection, and downloader submission with least-privilege access.
 

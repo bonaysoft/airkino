@@ -13,13 +13,13 @@ The candidates were Video.js 10, Vidstack, Media Chrome, Plyr, ArtPlayer, and hl
 
 ## Decision
 
-1. **Both web players use Video.js 10 (`@videojs/react`).** A store created by `createPlayer` with `videoFeatures` holds the media state and provides the actions. Airkino code no longer reads that state from the `<video>` element.
-2. **The full-screen player keeps Airkino's own controls.** They read state with `usePlayer` and act through the store's actions. The `Container` is the full-screen target and tracks pointer activity for hiding the controls. The scrub bar, the frame preview, the intro and credits markers, the amber buffered stretches, the tracks panel, and the subtitle lines drawn above the control bar stay Airkino's. Video.js renders nothing visible in this player.
-3. **The keyboard stays Airkino's.** The keys are a scenario (`playback/keyboard`) and are handled for the whole window, so the player does not use Video.js `Hotkey`.
-4. **The download dialog uses the packaged `VideoSkin`**, coloured with Airkino's brand tokens through the skin's `--media-*` properties.
-5. **Video.js's labels follow the app's language.** Both players sit in its `I18nProvider` with the language set in i18next.
-6. **Pointer gestures are Video.js `Gesture`s**, and a double-tap seek is marked by its `SeekIndicator`. What each gesture does is in `spec/playback.feature`.
-7. **Sources stay progressive files.** Airkino serves no HLS or DASH today. When it does, the media component changes, for example to `HlsVideo`, and the controls stay as they are.
+1. **Both web players use Video.js 10 (`@videojs/react`).** A store created by `createPlayer` with `videoFeatures` holds the media state and provides the actions. Airkino code no longer reads that state from the `<video>` element. [rule: airkino/players-on-videojs] [rule: airkino/web-player-on-videojs-store]
+2. **The full-screen player keeps Airkino's own controls.** They read state with `usePlayer` and act through the store's actions. The `Container` is the full-screen target and tracks pointer activity for hiding the controls. The scrub bar, the frame preview, the intro and credits markers, the amber buffered stretches, the tracks panel, and the subtitle lines drawn above the control bar stay Airkino's. Video.js renders nothing visible in this player. [rule: airkino/web-player-on-videojs-store]
+3. **The keyboard stays Airkino's.** The keys are a scenario (`playback/keyboard`) and are handled for the whole window, so the player does not use Video.js `Hotkey`. [rule: airkino/player-keyboard-is-airkinos]
+4. **The download dialog uses the packaged `VideoSkin`**, coloured with Airkino's brand tokens through the skin's `--media-*` properties. [rule: airkino/web-player-on-videojs-store]
+5. **Video.js's labels follow the app's language.** Both players sit in its `I18nProvider` with the language set in i18next. [rule: airkino/web-player-on-videojs-store]
+6. **Pointer gestures are Video.js `Gesture`s**, and a double-tap seek is marked by its `SeekIndicator`. What each gesture does is in `spec/features/playback.feature`. [rule: airkino/web-player-on-videojs-store]
+7. **Sources stay progressive files.** Airkino serves no HLS or DASH today. When it does, the media component changes, for example to `HlsVideo`, and the controls stay as they are. [rule: airkino/web-player-on-videojs-store]
 
 ## Consequences
 
