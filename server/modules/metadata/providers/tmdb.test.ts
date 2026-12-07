@@ -586,7 +586,7 @@ describe('TMDB request boundaries', () => {
     expect(url.searchParams.has('append_to_response')).toBe(false)
   })
 
-  it('falls back to the original-language logo in extras when none is in the display language [spec: home/hero-logo-language]', async () => {
+  it('falls back to the original-language logo in extras when none is in the display language', async () => {
     const fetch = vi.fn(async (input: string | URL) => {
       const url = new URL(input.toString())
       if (url.pathname.includes('/genre/')) return Response.json({ genres: [] })

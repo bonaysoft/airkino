@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bookAddress, bookKeyFromAddress, isBookMediaKey, toIsbn13 } from './book-address'
 
 describe('book addresses', () => {
-  it('name a book by its clean id, with no provider prefix [spec: books/clean-address]', () => {
+  it('name a book by its clean id, with no provider prefix', () => {
     expect(bookKeyFromAddress('OL27448W')).toBe('openlibrary:work:OL27448W')
     expect(bookKeyFromAddress('9787536692930')).toBe('isbn:book:9787536692930')
     expect(bookKeyFromAddress('7536692935')).toBe('isbn:book:9787536692930')

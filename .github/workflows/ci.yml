@@ -122,7 +122,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Coverage report
-        run: pnpm test:coverage --reporter=default --reporter=blob --outputFile.blob=reports/blob-unit.json --reporter=junit --outputFile.junit=reports/vitest-junit-unit.xml
+        run: pnpm test --project unit --coverage --reporter=default --reporter=blob --outputFile.blob=reports/blob-unit.json --reporter=junit --outputFile.junit=reports/vitest-junit-unit.xml
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

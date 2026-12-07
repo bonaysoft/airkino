@@ -129,7 +129,7 @@ describe('local download source HTTP contract', () => {
     expect((await fixture('other-user', musicDeps).create('music-track:netease:track:123')).status).toBe(404)
   })
 
-  it('answers that no music source is set up when the service has none [spec: music/playlist-song-download-source]', async () => {
+  it('answers that no music source is set up when the service has none', async () => {
     const track = { id: 'track-1', provider: 'netease', externalId: '123', mediaKey: 'netease:track:123' }
     const f = fixture('user-1', {
       ...listedSong(track),

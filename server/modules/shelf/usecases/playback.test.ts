@@ -68,7 +68,7 @@ function fakeDeps(options: {
 }
 
 describe('web playback', () => {
-  it('reads the place and markers from the shared play state [spec: playback/resume]', async () => {
+  it('reads the place and markers from the shared play state', async () => {
     const { deps, states } = fakeDeps({
       segments: [
         { type: 'intro', startTicks: 30 * TICKS_PER_SECOND, endTicks: 90 * TICKS_PER_SECOND },
@@ -154,7 +154,7 @@ describe('web playback', () => {
     })
   })
 
-  it('saves where the web player is, and marks the film watched past nine tenths [spec: playback/progress-rules]', async () => {
+  it('saves where the web player is, and marks the film watched past nine tenths', async () => {
     const { deps, states } = fakeDeps({})
 
     await expect(

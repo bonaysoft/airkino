@@ -13,7 +13,7 @@ function refusal(problem: Record<string, unknown>) {
 }
 
 describe('quotaRefusal', () => {
-  it('words a used-up weekly quota with when another request fits [spec: users/weekly-quota]', () => {
+  it('words a used-up weekly quota with when another request fits', () => {
     expect(quotaRefusal(refusal({ kind: 'movie', limit: 3, retryAt: '2026-12-05T08:30:00Z' }), t, 'en')).toMatch(
       /^requestQuotaUsed\{"what":"requestQuotaKind_movie","limit":3,"unit":"requestQuotaUnit_movie","date":"Dec 5, \d\d:30"\}$/,
     )

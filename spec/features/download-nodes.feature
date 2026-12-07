@@ -21,7 +21,7 @@ Feature: Download nodes
     Then it is refused, while a fresh proof from the joined key opens it
     And joining again with a new code replaces the key and closes the old key's session
 
-  @nodes/legacy-agent-migration @api
+  @nodes/legacy-agent-migration @unit
   Scenario: An agent set up with an agent token moves to its own key on upgrade
     Given a downloader whose agent connects with an agent token issued before the upgrade
     When the instance is upgraded
@@ -35,26 +35,26 @@ Feature: Download nodes
     When they try to issue an agent token for a downloader
     Then no such operation exists and a join code is offered instead
 
-  @nodes/many-instances @e2e
+  @nodes/many-instances @unit
   Scenario: One node serves two instances at once
     Given one node process joined to two Airkino instances
     When each instance assigns it a download
     Then both downloads run at the same time and each finishes on its own instance and storage
 
-  @nodes/cloud-join-request @e2e
+  @nodes/cloud-join-request @unit
   Scenario: A node connected to the hosted-download service joins an instance on request
     Given a node configured with a cloud URL and node token
     When the service sends it a join request carrying an instance's join code
     Then the node joins that instance, reports the result to the service, and serves that instance's downloads
 
-  @nodes/cloud-usage-and-abort @e2e
+  @nodes/cloud-usage-and-abort @unit
   Scenario: The hosted-download service meters a node's tasks and can abort one
     Given a node attached to an instance through the service, running a download
     Then it reports the task's downloaded and uploaded bytes to the service while it runs and once more when it ends
     When the account runs out of monthly bytes or loses the service, and the service aborts the task with reason quota_exceeded
     Then the node stops the task and the instance shows the download canceled with reason quota_exceeded
 
-  @nodes/cloud-start-claim @e2e
+  @nodes/cloud-start-claim @unit
   Scenario: A hosted node runs only the tasks the hosted-download service starts
     Given a node connected to the hosted-download service and joined to an instance's hosted downloader
     When the instance assigns it a download directly
@@ -63,7 +63,7 @@ Feature: Download nodes
     Then the node claims it from the instance and downloads it
     And when the instance refuses a claim, the node tells the service that the task did not run
 
-  @nodes/pause-keeps-data @e2e
+  @nodes/pause-keeps-data @unit
   Scenario: A paused task keeps its data and resumes where it stopped
     Given a node downloading a torrent for an instance
     When the instance pauses the download
@@ -71,7 +71,7 @@ Feature: Download nodes
     When the download is resumed
     Then it continues without downloading again what it already has
 
-  @nodes/no-cloud-without-config @e2e
+  @nodes/no-cloud-without-config @unit
   Scenario: A node without cloud configuration never contacts a cloud
     Given a node with no cloud URL
     When it runs and serves downloads

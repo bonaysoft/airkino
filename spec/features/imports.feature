@@ -2,40 +2,40 @@ Feature: Imports
   Members bring what they want to watch from other services into Airkino (Settings › Imports).
   Each source either only saves new titles or also requests them.
 
-  @imports/douban-match-once @usecase
+  @imports/douban-match-once @unit
   Scenario: A Douban sync looks up only entries it has not matched before
     Given a Douban library whose entries were matched in an earlier sync
     When it syncs again with no new entries
     Then no title is looked up again
     And the library stays as it was
 
-  @imports/douban-new-entries @usecase
+  @imports/douban-new-entries @unit
   Scenario: New Douban entries are matched on the next sync
     Given a Douban library synced before
     When new entries appear
     Then only the new entries are looked up
 
-  @imports/pending-matches @usecase
+  @imports/pending-matches @unit
   Scenario: Films still being matched are counted and looked up again soon
     Given a followed list some of whose films AirMeta is still matching
     When it syncs
     Then the films already matched are saved, and the result says how many are still being matched
     And the list is checked again within the hour, asking only about those films
 
-  @imports/match-source-away @usecase
+  @imports/match-source-away @unit
   Scenario: A sync that cannot reach the matcher fails and keeps what it had
     Given a followed list synced before, with films still to be matched
     When it syncs while AirMeta cannot be reached
     Then the sync fails with the reason, and the list keeps the films and the count it had
 
-  @imports/match-answered-in-part @usecase
+  @imports/match-answered-in-part @unit
   Scenario: A sync that the matcher answers only in part keeps the films it matched
     Given a followed list with more films than AirMeta matches in one reply
     When it syncs and AirMeta leaves some of its replies unanswered
     Then the films it matched are saved, and the rest are counted as still being matched
     And the list is checked again within the hour, asking only about those films
 
-  @imports/trakt-sync @api
+  @imports/trakt-sync @unit
   Scenario: Connecting Trakt brings its watchlist, lists and history into the library
     Given an instance with a Trakt app
     When a member connects Trakt by entering the code it shows on trakt.tv
@@ -43,7 +43,7 @@ Feature: Imports
     And the sync saves their watchlist and list titles, and marks what they watched as watched
     And under "request new titles" the new wanted titles are requested
 
-  @imports/list-link-sync @api
+  @imports/list-link-sync @unit
   Scenario: A followed list link syncs on its schedule and requests new titles
     Given a member who pastes a public Letterboxd, TMDB or MDBList list link
     When the list syncs, at once and then daily or weekly
@@ -51,7 +51,7 @@ Feature: Imports
     And when its policy is to request, titles new to the list are requested once
     And an IMDb list link is not read; the member is told to import it through MDBList
 
-  @imports/first-import-requests-recent @domain
+  @imports/first-import-requests-recent @unit
   Scenario: A first import requests a short wanted list whole and a long one by its recent marks
     Given a source whose policy is to request, synced for the first time
     When it lists at most ten wanted titles the library does not hold

@@ -268,7 +268,7 @@ describe('admin-managed connectors', () => {
     expect((await request(`/api/media-sources/${item.id}`, { cookie })).status).toBe(404)
   })
 
-  it('lets an administrator add only the Airkino downloader and issues it a join code [spec: downloads/only-airkino-downloader]', async () => {
+  it('lets an administrator add only the Airkino downloader and issues it a join code', async () => {
     const cookie = await setupAdmin()
     for (const kind of ['qbittorrent', 'transmission', 'aria2', 'zpan', 'airkino_cloud']) {
       const refused = await request('/api/downloaders', {
@@ -329,7 +329,7 @@ describe('admin-managed connectors', () => {
     expect(deleted.status).toBe(204)
   })
 
-  it('lets only administrators see and change music sources [spec: music/sources-admin]', async () => {
+  it('lets only administrators see and change music sources', async () => {
     const cookie = await setupAdmin()
     expect(await (await request('/api/music-sources', { cookie })).json()).toEqual({ items: [] })
     expect(await (await request('/api/music-source-platforms', { cookie })).json()).toEqual({

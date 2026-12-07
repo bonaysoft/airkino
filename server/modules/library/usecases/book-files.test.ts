@@ -312,7 +312,7 @@ describe('book index', () => {
     )
   })
 
-  it('serves an ebook the reader opens through the Worker, and redirects downloads and audiobooks [spec: books/read-in-browser]', async () => {
+  it('serves an ebook the reader opens through the Worker, and redirects downloads and audiobooks', async () => {
     const { deps, file } = fakeDeps()
     const proxied = new Response('epub bytes', { status: 206 })
     const proxy = vi.fn(async () => proxied)
@@ -341,7 +341,7 @@ describe('book index', () => {
     expect(proxy).toHaveBeenCalledOnce()
   })
 
-  it('lists the formats the browser reader opens first, each with its kind [spec: books/read-in-browser]', async () => {
+  it('lists the formats the browser reader opens first, each with its kind', async () => {
     const { deps, file } = fakeDeps()
     for (const name of ['book.djvu', 'book.pdf', 'book.cbz', 'book.azw3', 'book.epub', 'book.mobi']) {
       await file(archived({ objectKey: `Ebooks/x/${name}`, fileName: name }))

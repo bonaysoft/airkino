@@ -16,7 +16,7 @@ Feature: Music
     Then the Library tab shows the albums as square covers with a count
     And Artists lists each artist, and Songs lists every track, the choice kept in the address
 
-  @music/album-auto-library @api
+  @music/album-auto-library @unit
   Scenario: An album that is got is downloaded and filed in the library
     Given a member asked for an album and the request is approved
     When its release downloads
@@ -67,7 +67,7 @@ Feature: Music
     And each release is listed once, with how many of its tracks the library holds
     And the list can be narrowed to the releases held or missing, and opening a release's row shows its tracks
 
-  @music/charts-through-airmeta @usecase
+  @music/charts-through-airmeta @unit
   Scenario: ListenBrainz charts are available through AirMeta
     Given AirMeta serves the composed ListenBrainz chart
     When a member opens a ListenBrainz chart
@@ -79,7 +79,7 @@ Feature: Music
     When a member opens the artist page
     Then it shows the artist's Deezer photo, their wide fanart.tv photo across the top, and a short biography with a link to the full Wikipedia article
 
-  @music/artist-discography @api
+  @music/artist-discography @unit
   Scenario: An artist page loads the whole discography and covers together
     Given AirMeta knows the artist's whole official discography
     When a member opens the artist page
@@ -87,14 +87,14 @@ Feature: Music
     And a missing cover uses Cover Art Archive and then the album placeholder
     And a busy response from AirMeta shows the metadata busy error
 
-  @music/artist-top-songs @api
+  @music/artist-top-songs @unit
   Scenario: An artist page lists the artist's most listened songs
     Given AirMeta ranks the artist's songs by listens
     When a member opens the artist page
     Then it lists the top songs in that order with their covers, each opening its song page and offering Request
     And when AirMeta cannot rank them, the page leaves the list out without an error
 
-  @music/artist-essential-albums @usecase
+  @music/artist-essential-albums @unit
   Scenario: Essential albums are the artist's most listened studio albums
     Given the artist's own studio albums, some counted by ListenBrainz
     When the artist page is shown
@@ -109,7 +109,7 @@ Feature: Music
     When they open the musician's page
     Then it lists the bands they play in
 
-  @music/artist-photo-deezer-first @usecase
+  @music/artist-photo-deezer-first @unit
   Scenario: The artist page uses AirMeta's composed portrait
     Given AirMeta has composed a portrait from Deezer or fanart.tv
     When the member opens the artist page
@@ -135,7 +135,7 @@ Feature: Music
     When they open Saved → Playlists
     Then each playlist is listed with its song count and owner, and opens its track list
 
-  @music/playlist-songs-matched @usecase
+  @music/playlist-songs-matched @unit
   Scenario: Songs of a synced playlist are matched to MusicBrainz
     Given a member whose Netease playlists are synced
     When their songs are matched
@@ -143,7 +143,7 @@ Feature: Music
     And a live, instrumental or remixed version is only tied to the same kind of version
     And a song MusicBrainz does not know is marked as not found, and is looked up again a week later
 
-  @music/playlist-auto-download-matched @usecase
+  @music/playlist-auto-download-matched @unit
   Scenario: Automatic requests of a playlist request only the songs matched to MusicBrainz
     Given a synced playlist with songs that are matched and songs that are not
     When the member turns on automatic requests
@@ -151,7 +151,7 @@ Feature: Music
     And the others are counted as not matched and are not requested
     And a song that is matched later is requested the next time the playlist is checked
 
-  @music/song-requested @usecase
+  @music/song-requested @unit
   Scenario: A song is got by requesting its MusicBrainz recording
     Given a song on MusicBrainz, found by search, on an album page or in a synced playlist
     When a member chooses Request
@@ -165,7 +165,7 @@ Feature: Music
     Then the source is listed with its account, its health, its priority and whether it is on
     And a member who is not an administrator cannot see or change music sources
 
-  @music/song-from-source @usecase
+  @music/song-from-source @unit
   Scenario: A song request is fetched from the music sources
     Given an approved request for a song
     When it is fulfilled
@@ -174,14 +174,14 @@ Feature: Music
     And a song the library holds completes the request at once, and one no source has waits and is searched again
     And a member's own NetEase link is never used to fetch audio
 
-  @music/album-from-source @usecase
+  @music/album-from-source @unit
   Scenario: An album no indexer has is fetched song by song from the music sources
     Given an approved request for an album that no indexer lists
     When it is fulfilled
     Then each song of the album the library does not hold is fetched from the music sources, a few at a time
     And the request is completed once the library holds every song of the album
 
-  @music/source-availability @usecase
+  @music/source-availability @unit
   Scenario: Whether a song can be fetched is checked once for the whole instance
     Given a music source that is on
     When the songs of synced playlists are checked
@@ -195,7 +195,7 @@ Feature: Music
     Then the file comes through the NetEase music source
     And without one the member is told the administrator has not set up a music source
 
-  @music/artist-follow @usecase
+  @music/artist-follow @unit
   Scenario: Following an artist tells of their new albums, or requests them
     Given a member follows an artist, to be told of new albums (the default) or to have them requested
     When the follow is checked, once a day
@@ -206,7 +206,7 @@ Feature: Music
     And when the member's weekly quota is used up, the rest are requested at a later check
     And the follow's requests mark nothing on the member's list
 
-  @music/artist-unfollow @api
+  @music/artist-unfollow @unit
   Scenario: Unfollowing an artist withdraws the follow's requests that are not downloading
     Given an automatic artist follow whose requests wait for approval, wait for a release, download or are done
     When the member unfollows the artist
@@ -222,7 +222,7 @@ Feature: Music
     And an artist page offers Follow, and a song offers Request
     And each artist shows their photo and each song the cover of its album, where one is known
 
-  @music/playlist-song-in-library @api
+  @music/playlist-song-in-library @unit
   Scenario: A song downloaded from a connector is filed in the library on its MusicBrainz album
     Given a connector song tied to a MusicBrainz recording and album
     When it downloads from Netease
@@ -253,28 +253,28 @@ Feature: Music
     Then each genre is a tile in a colour of its own, with its name and a picture of it
     And clicking a tile opens the grid of that genre
 
-  @music/charts-from-deezer @usecase
+  @music/charts-from-deezer @unit
   Scenario: Music charts come from Deezer through AirMeta
     Given AirMeta serves Deezer's charts
     When a member opens a music chart
     Then the albums, songs or artists of that genre are read from Deezer through AirMeta, with Deezer's own covers and photos
     And the top artists are Deezer's artist chart
 
-  @music/genre-artists-from-songs @usecase
+  @music/genre-artists-from-songs @unit
   Scenario: Discover shows the Deezer artist chart for the selected genre
     Given AirMeta serves Deezer's artist charts
     When a member looks at the artists of a genre on Music Discover
     Then they see the artists in chart order with the photos Deezer supplies
     And each artist links to their MusicBrainz page when matched, or their Deezer page
 
-  @music/charts-by-country @usecase
+  @music/charts-by-country @unit
   Scenario: A country's music chart comes from Apple Music through AirMeta
     Given AirMeta lists Apple Music
     When a member picks a country on Music Discover
     Then the most played albums or songs in that country are read from Apple Music through AirMeta, with Apple's own artwork
     And Apple Music is listed on Admin › Metadata › Sources, always on while AirMeta serves it
 
-  @music/charts-spotify-by-country @usecase
+  @music/charts-spotify-by-country @unit
   Scenario: A country's song chart is Spotify's daily chart from kworb.net, with how songs move
     Given AirMeta serves the composed Spotify chart
     When a member picks a country Spotify charts and looks at songs
@@ -292,7 +292,7 @@ Feature: Music
     Then each entry links to its song, album or artist page by its MusicBrainz id, with nothing looked up when it is opened
     And an entry AirMeta has not matched links to its address by its source's id
 
-  @music/pages-read-airmeta-at-once @usecase
+  @music/pages-read-airmeta-at-once @unit
   Scenario: Album and artist pages read MusicBrainz through AirMeta without waiting their turn
     Given MusicBrainz is read through AirMeta, which keeps MusicBrainz's pace for every instance
     When a member opens an album or an artist page
@@ -322,14 +322,14 @@ Feature: Music
     Then the page shows its title and artist, says MusicBrainz does not know it yet, and links to it at its source
     And once AirMeta has matched it, the same address opens the MusicBrainz page at its own address
 
-  @music/artwork-kept @usecase
+  @music/artwork-kept @unit
   Scenario: The music library reads covers from its albums
     Given the background refresher has found a held album's cover
     When a member opens their music library
     Then the cover shows without asking the metadata service
 
 
-  @music/followed-artist-quiet @usecase
+  @music/followed-artist-quiet @unit
   Scenario: Checking a followed artist uses the covers already in the album list
     Given an artist with albums available to request
     When the instance checks the artist for new albums

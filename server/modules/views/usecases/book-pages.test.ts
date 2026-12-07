@@ -116,7 +116,7 @@ describe('composed books', () => {
     expect(url().searchParams.has('exclude')).toBe(false)
   })
 
-  it('uses the composed canonical address and edition facts [spec: books/clean-address, books/edition-facts]', async () => {
+  it('uses the composed canonical address and edition facts [spec: books/edition-facts]', async () => {
     const isbn = '9780140328721'
     const { deps, fetcher, url } = fixture(
       bookWork({

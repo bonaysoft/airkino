@@ -1,16 +1,17 @@
 features: spec/features
 tests: ["**/*.test.ts", "**/*.test.tsx", "e2e/**/*.spec.ts", "downloader/**/*_test.go"]
 layers:
-  domain: ["server/**/domain/**/*.test.ts", "shared/**/*.test.ts"]
   api: ["server/api-tests/**"]
-  usecase: ["server/**/*.test.ts", "downloader/**/*_test.go"]
+  unit: ["server/**/*.test.ts", "shared/**/*.test.ts", "downloader/**/*_test.go"]
   web: ["src/**/*.test.ts", "src/**/*.test.tsx"]
   e2e: ["e2e/**"]
 pyramid:
-  order: [[domain, usecase, api, e2e], [web, e2e]]
+  order: [[unit, api, e2e], [web, e2e]]
   anchored: [e2e]
   # Vitest writes reports/vitest-junit*.xml (one per CI job) and Playwright reports/e2e-junit.xml.
-  # The limits come from a full local run on 2026-12-07: slowest case per layer domain 0.02s,
-  # usecase 0.14s (p99), api 1.35s, web 1.77s (p99) and e2e 31s.
+  # The limits come from a full local run on 2026-12-07: slowest case per layer unit 0.14s (p99), api 1.35s, web 1.77s (p99) and e2e 31s.
   reports: ["reports/vitest-junit*.xml", "reports/e2e-junit.xml"]
-  seconds: {domain: 0.1, usecase: 0.5, api: 2, web: 2, e2e: 40}
+  seconds: {unit: 0.5, api: 2, web: 2, e2e: 40}
+waivers:
+  - rule: testing/no-coverage-target
+    reason: the project declares 55% statement coverage of server/ and shared/, and 90% of each unit module's changed lines (CONTRIBUTING.md, Gates)

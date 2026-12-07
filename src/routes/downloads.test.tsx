@@ -74,7 +74,7 @@ function serveDownloads() {
 }
 
 describe('playing a download', () => {
-  it('offers Play on a running torrent and plays its largest file in the browser player [spec: downloads/stream-while-downloading]', async () => {
+  it('offers Play on a running torrent and plays its largest file in the browser player', async () => {
     serveDownloads()
     const { router } = renderApp('/downloads')
 
@@ -134,7 +134,7 @@ describe('a download that failed', () => {
 })
 
 describe('a hosted download waiting in the cloud queue', () => {
-  it('says it is queued and why, in the reader’s language [spec: hosted/queued-in-cloud]', async () => {
+  it('says it is queued and why, in the reader’s language', async () => {
     server.use(
       http.get('/api/downloads', () =>
         HttpResponse.json({
@@ -167,7 +167,7 @@ describe('a hosted download waiting in the cloud queue', () => {
 })
 
 describe('pausing a download', () => {
-  it('pauses a running download and resumes a paused one [spec: downloads/pause-resume]', async () => {
+  it('pauses a running download and resumes a paused one', async () => {
     let item = download('Sintel', { managementSupported: true })
     const calls: string[] = []
     server.use(

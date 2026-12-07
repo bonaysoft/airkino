@@ -114,7 +114,7 @@ async function waitFor<T>(predicate: () => Promise<T | null>): Promise<T> {
 }
 
 describe('download nodes', () => {
-  it('joins a node with a join code, opens its session with a proof and reports it online [spec: nodes/join-with-code, downloads/airkino-agent-session-health]', async () => {
+  it('joins a node with a join code, opens its session with a proof and reports it online [spec: downloads/airkino-agent-session-health]', async () => {
     const cookie = await createAdmin()
     const downloaderId = await createDownloader(cookie)
     const key = await nodeKey()

@@ -495,7 +495,7 @@ describe('catalog resources and parent relationships', () => {
     expect((await request(`/api/catalog/albums/${editionKey}`)).status).toBe(422)
   })
 
-  it('links an album to its preferred edition on request, reading only the album [spec: music/album-page-tracks-after]', async () => {
+  it('links an album to its preferred edition on request, reading only the album', async () => {
     const { request, deps } = fixture()
     const resource = await (await request(`/api/catalog/albums/${albumKey}?edition=link`)).json()
     expect(resource).toMatchObject({
@@ -524,7 +524,7 @@ describe('catalog resources and parent relationships', () => {
     })
   })
 
-  it('names the album a recording is filed under, at its own address [spec: music/pages-by-musicbrainz-id]', async () => {
+  it('names the album a recording is filed under, at its own address', async () => {
     const { request } = fixture()
     const resource = (await (await request(`/api/catalog/recordings/${recordingKey}`)).json()) as { album: unknown }
     expect(resource.album).toMatchObject({
@@ -534,7 +534,7 @@ describe('catalog resources and parent relationships', () => {
     })
   })
 
-  it('answers a music service item with the MusicBrainz ids AirMeta matched it to [spec: music/not-yet-in-musicbrainz]', async () => {
+  it('answers a music service item with the MusicBrainz ids AirMeta matched it to', async () => {
     const { request, deps } = fixture()
     const matched = await request('/api/catalog/music-source-items/deezer/track/3135556')
     expect(matched.status).toBe(200)

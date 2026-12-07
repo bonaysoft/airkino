@@ -47,13 +47,13 @@ Feature: Calendar
     When AirMeta and TMDB cannot be reached
     Then the calendar still shows every date it keeps, and the refresher reads them again later
 
-  @calendar/unavailable-title @usecase
+  @calendar/unavailable-title @unit
   Scenario: A title the metadata provider cannot return does not break the others
     Given the refresher reads several titles, one of which the provider can no longer return
     When it runs
     Then the other titles are read, and the failed one keeps its last known dates
 
-  @calendar/status @usecase
+  @calendar/status @unit
   Scenario: Each date says whether it is in the library or will be fetched
     Given a user who saved a film the library holds, and follows a series they never saved
     And the library holds one aired episode of that series
@@ -62,37 +62,37 @@ Feature: Calendar
     And the series' other episodes appear, marked as fetched once they air
     And a title whose save mark they removed is not shown
 
-  @calendar/air-time @usecase
+  @calendar/air-time @unit
   Scenario: An episode shows the time it airs
     Given a followed series whose coming episodes' air times TVmaze knows
     When the refresher reads the series
     Then each coming episode keeps the time it airs, read in one TVmaze request for the series
 
-  @calendar/air-time-unknown @usecase
+  @calendar/air-time-unknown @unit
   Scenario: An episode whose air time is unknown still appears on its date
     Given a series TVmaze does not know, or AirMeta does not list TVmaze or cannot be reached
     When the user opens the calendar
     Then the episode appears on its air date without a time
 
-  @calendar/air-time-cached @usecase
+  @calendar/air-time-cached @unit
   Scenario: Kept air times are shown without calling TVmaze
     Given episodes whose air times the instance keeps
     When a member opens the calendar
     Then the times are shown without calling TVmaze
 
-  @calendar/refresh-warm @usecase
+  @calendar/refresh-warm @unit
   Scenario: The card refresher records the dates the calendar shows
     Given saved films and followed or saved series
     When the scheduled refresher reads them
     Then each film keeps its release date, and each series its episodes around today, virtual until held
 
-  @calendar/failed-title-backoff @usecase
+  @calendar/failed-title-backoff @unit
   Scenario: A title whose card could not be read is not read again at once
     Given a title the provider could not return
     When the refresher runs again before its retry time
     Then the title is not read again
 
-  @calendar/one-refresh @usecase
+  @calendar/one-refresh @unit
   Scenario: One refresher pass runs at a time
     Given a refresher pass is running
     When another pass starts

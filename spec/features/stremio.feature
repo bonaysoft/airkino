@@ -15,14 +15,14 @@ Feature: Stremio addon
     When Stremio asks for its streams and picks "Cached"
     Then it is redirected to a direct link from the storage
 
-  @stremio/cached-stream-reread @usecase
+  @stremio/cached-stream-reread @unit
   Scenario: A cached title starts without asking the storage for every read
     Given Stremio has just started playing a cached film
     When its player reads the start, the end and other parts of the file before the first frame
     Then every read after the first is redirected to the same link without asking the storage again
     And a file the storage no longer holds, and that nobody opened in the last few minutes, still says it is missing
 
-  @stremio/cached-with-alternatives @usecase
+  @stremio/cached-with-alternatives @unit
   Scenario: A cached title still offers its other releases
     Given the media index holds one release of the film
     When Stremio asks for its streams
@@ -34,13 +34,13 @@ Feature: Stremio addon
     When Stremio picks "Stream while downloading"
     Then playback starts and can be seeked, and once the download finishes the film is in the media index and the Jellyfin library
 
-  @stremio/release-rules @usecase
+  @stremio/release-rules @unit
   Scenario: Live candidates follow the fulfilment rules and indexer priority
     Given the media index does not hold the film and the instance has fulfilment rules
     When Stremio asks for its streams
     Then only releases of that title that pass the rules are offered, searched and ranked as automatic fulfilment searches and ranks them, so the first stream is the release a request would get
 
-  @stremio/active-download @usecase
+  @stremio/active-download @unit
   Scenario: An in-progress download is offered first and reused
     Given the film is already downloading on an Airkino downloader
     When Stremio asks for its streams and picks it
@@ -64,13 +64,13 @@ Feature: Stremio addon
     When they start another one
     Then it is refused with the reason
 
-  @stremio/no-local-quota-guess @api
+  @stremio/no-local-quota-guess @unit
   Scenario: A live stream is not refused by a local guess of hosted capacity
     Given the hosted downloader already runs as many downloads as the account's concurrent task limit
     When Stremio picks a live stream that is not downloading yet
     Then the download is submitted to the cloud's queue rather than refused, and a player retry reuses it instead of starting another
 
-  @stremio/switch-release @api
+  @stremio/switch-release @unit
   Scenario: Picking another release pauses the user's earlier stream
     Given a user is streaming one release of a film while it downloads
     When they pick another release in Stremio
@@ -78,7 +78,7 @@ Feature: Stremio addon
     When they pick the first release again
     Then its download resumes instead of starting over
 
-  @stremio/queued-stream @api
+  @stremio/queued-stream @unit
   Scenario: A stream waiting for its turn tells the player to retry
     Given the hosted downloader's queue holds the stream's download
     When Stremio asks for the stream before a node has started it

@@ -66,7 +66,7 @@ describe('http wiring', () => {
     expect(response.status).toBe(404)
   })
 
-  it('answers the sign-in backdrops without a session, and with none when the catalog is unreachable [spec: auth/sign-in-backdrop]', async () => {
+  it('answers the sign-in backdrops without a session, and with none when the catalog is unreachable', async () => {
     const response = await request('/auth/backdrops?language=en-US')
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')

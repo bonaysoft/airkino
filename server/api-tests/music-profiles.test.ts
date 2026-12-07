@@ -66,7 +66,7 @@ describe('music profile links', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
-  it('links a NetEase profile by link, id or nickname with no sign-in, and syncs its public playlists [spec: imports/music-profile-link]', async () => {
+  it('links a NetEase profile by link, id or nickname with no sign-in, and syncs its public playlists', async () => {
     const providers = (await (await api('/api/connectors/providers', member)).json()) as {
       items: Array<{ kind: string; authModes: string[] }>
     }
@@ -163,7 +163,7 @@ describe('music profile links', () => {
     })
   })
 
-  it('no longer lets a member sign in to a music service [spec: imports/music-profile-link]', async () => {
+  it('no longer lets a member sign in to a music service', async () => {
     const started = await api('/api/connector-login-attempts', member, {
       method: 'POST',
       body: JSON.stringify({ kind: 'netease', method: 'qr', input: {} }),

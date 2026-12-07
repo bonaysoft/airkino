@@ -88,7 +88,7 @@ function fixture(
   return { deps, update, opened, save, clear, availability }
 }
 
-describe('music sources [spec: music/sources-admin]', () => {
+describe('music sources', () => {
   it('offers the services that download songs with an account, and lists sources with their health', async () => {
     const f = fixture(await sourceRecord({ healthCheckedAt: Date.parse('2026-12-04T01:00:00.000Z') }))
     expect(listMusicSourcePlatforms(f.deps)).toEqual([{ platform: 'netease', authModes: ['qr', 'sms'] }])

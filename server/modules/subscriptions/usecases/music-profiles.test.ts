@@ -90,7 +90,7 @@ function linked(values: Partial<ConnectorRecord>): ConnectorRecord {
   }
 }
 
-describe('music profiles [spec: imports/music-profile-link]', () => {
+describe('music profiles', () => {
   it('finds profiles by link, id or nickname anonymously when the service has no music source', async () => {
     const f = fixture({ profiles: [MEMBER, { ...MEMBER, externalAccountId: '2', displayName: 'Listener 2' }] })
     await expect(findMusicProfiles(f.deps, env, 'netease', 'Listener')).resolves.toEqual([

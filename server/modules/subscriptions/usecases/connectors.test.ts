@@ -347,7 +347,7 @@ describe('syncConnector', () => {
     expect(await f.deps.siteSettings.get('metadata_busy_until')).toEqual(expect.any(Number))
   })
 
-  it('never asks a linked profile to sign in, and says when the profile no longer exists [spec: imports/music-profile-link]', async () => {
+  it('never asks a linked profile to sign in, and says when the profile no longer exists', async () => {
     const opened: unknown[] = []
     const listPlaylists = vi.fn()
     let findProfile = async (): Promise<unknown[]> => {
@@ -381,7 +381,7 @@ describe('syncConnector', () => {
     await expect(syncConnector(f.deps, env, 'user-1', 'connector-1')).rejects.toThrow('Connector was not found.')
   })
 
-  it('synchronizes tracks only for selected Netease playlists, without member credentials [spec: imports/music-profile-link]', async () => {
+  it('synchronizes tracks only for selected Netease playlists, without member credentials', async () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const secret = 'test-connector-secret-with-32-chars!'
     const remotePlaylists = ['remote-1', 'remote-2', 'remote-3'].map((externalId, index) => ({

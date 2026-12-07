@@ -17,7 +17,7 @@ Feature: Films & Series
     Then the Library tab lists every title with a count
     And choosing Films, Series or Anime lists only that kind, and the choice is kept in the address
 
-  @films/library-anime @domain
+  @films/library-anime @unit
   Scenario: Anime is animation, apart from films and series
     Given titles whose genres include Animation in any of the catalog's languages
     When the library is filtered by kind

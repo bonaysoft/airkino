@@ -15,7 +15,7 @@ It deliberately does not ship or enable any torrent site by default, does not ho
 
 - One `.feature` file per capability in `spec/features/` (`auth.feature`, `library.feature`, …).
 - Each scenario carries two tags: the **id** `@<capability>/<slug>` and the **layer**
-  that proves it (`@domain` / `@usecase` / `@web` / `@api` / `@e2e`):
+  that proves it (`@unit` / `@web` / `@api` / `@e2e`):
 
   ```gherkin
   @library/save-resource @web
@@ -27,7 +27,7 @@ It deliberately does not ship or enable any torrent site by default, does not ho
 
 - The id never changes once written (rename = new id).
 - Verify each scenario at the **cheapest layer that can prove it** — most land in
-  usecase/web/api; reserve `@e2e` for genuinely cross-stack, hermetic journeys.
+  unit/web/api; reserve `@e2e` for genuinely cross-stack, hermetic journeys.
   BDD-lite must not turn every scenario into a slow E2E.
 
 ## Traceability

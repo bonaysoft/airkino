@@ -45,7 +45,7 @@ function depsWith(trending: () => Promise<MediaSearchItem[]>, logos: Record<numb
 }
 
 describe('sign-in backdrops', () => {
-  it('takes the first four trending titles that have a backdrop, with their logos [spec: auth/sign-in-backdrop]', async () => {
+  it('takes the first four trending titles that have a backdrop, with their logos', async () => {
     const trending = [
       item(1, 'https://img.test/1.jpg'),
       item(2, null),

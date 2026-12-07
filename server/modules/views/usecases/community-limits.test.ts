@@ -246,7 +246,7 @@ describe('Pro-only features [spec: editions/pro-features]', () => {
   })
 })
 
-describe('edition summary [spec: editions/license-page]', () => {
+describe('edition summary', () => {
   it('shows the licence details, the account and no limits on Pro', async () => {
     const { deps } = setup({ license: proLicense, account: ACCOUNT })
     const summary = await summaryOf(deps)
@@ -304,7 +304,7 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
     expect(fakes.hostedUsageRepo.add).not.toHaveBeenCalled()
   })
 
-  it('reports usage against the account’s allowance and concurrent tasks [spec: editions/hosted-usage-card]', async () => {
+  it('reports usage against the account’s allowance and concurrent tasks', async () => {
     const { deps, usage } = setup({ account: ACCOUNT, services: [hostedService], hostedRefusal: 'quota-exhausted' })
     usage.set('2026-12', { period: '2026-12', downloadedBytes: 100 * 1024 ** 3, uploadedBytes: 86 * 1024 ** 3 })
     const { hostedDownload } = await summaryOf(deps)

@@ -55,7 +55,7 @@ describe('sign-in', () => {
     expect(screen.getByText('No account? Ask the administrator of this library.')).toBeInTheDocument()
   })
 
-  it('tells a removed member why they cannot sign in [spec: users/remove]', async () => {
+  it('tells a removed member why they cannot sign in', async () => {
     server.use(
       http.post('/auth/sign-in/email', () =>
         HttpResponse.json({ code: 'BANNED_USER', message: 'You have been banned' }, { status: 403 }),

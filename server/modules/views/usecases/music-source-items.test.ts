@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getMusicSourceItem } from './music-source-items'
 
 describe('a music service item by its id there', () => {
-  it('gives what AirMeta knows, with its page on the service [spec: music/not-yet-in-musicbrainz]', async () => {
+  it('gives what AirMeta knows, with its page on the service', async () => {
     const match = vi.fn(async () => [{ musicbrainz: null, title: 'Demo', artist: 'Radiohead' }])
     await expect(
       getMusicSourceItem({ musicIds: { match } }, 'spotify', 'track', '6LgJvl0Xdtc73RJ1mmpotq'),

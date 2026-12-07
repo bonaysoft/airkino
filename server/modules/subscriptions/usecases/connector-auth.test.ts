@@ -28,7 +28,7 @@ function fakePlatform(auth: Omit<MusicPlatformAuth, 'modes'>): MusicPlatform {
   }
 }
 
-describe('music source sign-in [spec: music/sources-admin]', () => {
+describe('music source sign-in', () => {
   const qr = {
     type: 'qr' as const,
     url: 'https://fake.test/qr',
@@ -185,7 +185,7 @@ describe('connector authentication state machine', () => {
     expect(continued).toHaveBeenCalledOnce()
   })
 
-  it('offers members a profile link on a music service, never its sign-in [spec: imports/music-profile-link]', () => {
+  it('offers members a profile link on a music service, never its sign-in', () => {
     const platform = fakePlatform({
       start: async () => ({ status: 'expired' }),
       continue: async () => ({ status: 'expired' }),

@@ -19,7 +19,7 @@ Feature: Collections
     Then smart collections show a mosaic of their first posters and say they are automatic
     And a film series shows its poster and how many of its parts the library holds, and opens its page
 
-  @collections/parts-in-order @usecase
+  @collections/parts-in-order @unit
   Scenario: A film series' page lists every part in order with what the library holds
     Given a TMDB film series of three parts, one in the library, one released and one not released yet
     When a member opens the series' page

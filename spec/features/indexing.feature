@@ -2,20 +2,20 @@ Feature: Indexing
   Administrators decide where releases are searched (indexers) and which release fulfils a
   request (rules), one paragraph per media kind.
 
-  @indexing/rules-pick @domain
+  @indexing/rules-pick @unit
   Scenario: The rules choose the best acceptable release
     Given releases of different tiers, seeders, sizes and names
     When the rules choose for a film, a season, an album and a book
     Then the first wanted tier with an acceptable release wins, and within a tier the one a browser can play comes first
     And releases with too few seeders, too large, of an unwanted tier or with an excluded word are never chosen
 
-  @indexing/release-of-title @domain
+  @indexing/release-of-title @unit
   Scenario: Only a release of the wanted title is chosen
     Given releases that name the film, the same name in another year, another film and a collection
     When the rules choose for the film
     Then only a release whose reported id is the film's, or that names one of its titles and its year (or one either side), is chosen
 
-  @indexing/search-english-first @usecase
+  @indexing/search-english-first @unit
   Scenario: A film or episode is searched by its English title first
     Given an instance that reads metadata in Chinese
     When a request or Stremio searches for a film or an episode
@@ -64,13 +64,13 @@ Feature: Indexing
     Then there is only one "Add indexer" button, in the top bar
     And there is no duplicate "Indexers" heading below the top bar so content starts immediately under it
 
-  @indexing/indexer-activity @usecase
+  @indexing/indexer-activity @unit
   Scenario: Health probes and searches are recorded per indexer
     Given enabled indexers, one failing
     When they are probed and searched for a request
     Then each probe and search is kept, with the failing one marked since it started failing
 
-  @indexing/torznab @usecase
+  @indexing/torznab @unit
   Scenario: Jackett and Torznab indexers are searched over Torznab
     Given a Torznab endpoint answering an RSS feed
     When it is searched

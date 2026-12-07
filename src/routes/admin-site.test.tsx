@@ -82,7 +82,7 @@ function serveEdition(initial: EditionSummary) {
 }
 
 describe('Admin › Site', () => {
-  it('orders the downloaders for automatic downloads and sets the pause limit [spec: downloads/routing-order, downloads/pause-limit]', async () => {
+  it('orders the downloaders for automatic downloads and sets the pause limit', async () => {
     serveEdition(editionSummary())
     const patches = serveSettings(defaults)
     const hosted = { id: 'hosted-1', kind: 'airkino_cloud', description: null, enabled: true }

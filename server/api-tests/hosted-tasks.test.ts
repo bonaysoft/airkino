@@ -564,7 +564,7 @@ describe('routing, pause and resume', () => {
     ownSession.ws.close(1000, 'done')
   })
 
-  it('pauses a self-hosted download keeping its data, resumes it with a fresh assignment, and cancels it past the pause limit [spec: downloads/pause-resume, downloads/pause-limit]', async () => {
+  it('pauses a self-hosted download keeping its data, resumes it with a fresh assignment, and cancels it past the pause limit [spec: downloads/pause-limit]', async () => {
     const instance = await hostedInstance()
     const own = await ownNode(instance)
     const session = await own.open()
@@ -617,7 +617,7 @@ describe('routing, pause and resume', () => {
     session.ws.close(1000, 'done')
   })
 
-  it('pauses a hosted download, freeing its place, and resumes it through the cloud on the same node once its turn comes [spec: downloads/pause-resume]', async () => {
+  it('pauses a hosted download, freeing its place, and resumes it through the cloud on the same node once its turn comes', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
     const download = await createDownload(instance)

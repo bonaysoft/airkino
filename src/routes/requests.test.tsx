@@ -425,7 +425,7 @@ describe('requests', () => {
   })
 })
 
-it('a season request opens the release search on that season [spec: requests/fulfil]', async () => {
+it('a season request opens the release search on that season', async () => {
   const queries: string[] = []
   serveRequests([]).as('admin')
   server.use(
