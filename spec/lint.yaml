@@ -1,0 +1,11 @@
+features: spec/features
+tests: ["**/*.test.ts", "**/*.test.tsx", "e2e/**/*.spec.ts", "downloader/**/*_test.go"]
+layers:
+  domain: ["server/**/domain/**/*.test.ts", "shared/**/*.test.ts"]
+  api: ["server/api-tests/**"]
+  usecase: ["server/**/*.test.ts", "downloader/**/*_test.go"]
+  web: ["src/**/*.test.ts", "src/**/*.test.tsx"]
+  e2e: ["e2e/**"]
+pyramid:
+  order: [[domain, usecase, api, e2e], [web, e2e]]
+  anchored: [e2e]

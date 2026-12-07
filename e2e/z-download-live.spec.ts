@@ -1,7 +1,7 @@
 import { expect, test, type WebSocket, type WebSocketRoute } from '@playwright/test'
 import { signIn } from './support/auth'
 
-test('pushed progress and changes update the Downloads page, which does not poll while connected [spec: downloads/live-task-monitoring]', async ({
+test('pushed progress and changes update the Downloads page, which does not poll while connected [spec: downloads/live-task-monitoring, downloads/live-change-reconciles, downloads/live-no-polling]', async ({
   page,
 }) => {
   await signIn(page)

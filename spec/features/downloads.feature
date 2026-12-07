@@ -7,13 +7,13 @@ Feature: Download monitoring
     When the server pushes the task's new downloaded bytes and download speed
     Then the card shows them without a request to the API, a navigation or a manual refresh
 
-  @downloads/live-task-monitoring @e2e
+  @downloads/live-change-reconciles @e2e
   Scenario: A pushed change reconciles the task collection
     Given the Downloads page is connected to the live connection
     When the server pushes that a task changed, such as reaching a terminal state
     Then the page reads the task list again once and shows the new state
 
-  @downloads/live-task-monitoring @e2e
+  @downloads/live-no-polling @e2e
   Scenario: Nothing polls while the live connection is open
     Given the Downloads page shows a running task and its live connection is open
     When no change is pushed
@@ -71,7 +71,7 @@ Feature: Download monitoring
     When the regular user submits a download
     Then the download is accepted and runs on the shared downloader
 
-  @downloads/only-airkino-downloader @api @web
+  @downloads/only-airkino-downloader @web
   Scenario: Administrators can only add the Airkino downloader
     Given a signed-in administrator
     When they create a downloader
@@ -115,12 +115,17 @@ Feature: Download monitoring
     When the storage finishes the file
     Then the download is completed, and the player goes on from the archived file instead of waiting on the node
 
-  @downloads/retry-failed @web @usecase
+  @downloads/retry-failed @web
   Scenario: A failed download shows why and can run again
     Given a download that failed while uploading to its storage
     When the user opens the Downloads page
     Then its card shows the reason it failed, with Retry and Remove
-    And Retry runs it again as a new download with the same release, downloader and storage, which takes over the request it fulfils, and the failed one is removed
+
+  @downloads/retry-takes-over @usecase
+  Scenario: Retrying a failed download runs it again in its place
+    Given a download that failed
+    When the user retries it
+    Then it runs again as a new download with the same release, downloader and storage, which takes over the request it fulfils, and the failed one is removed
 
   @downloads/routing-order @api
   Scenario: Automatic downloads follow the administrator's downloader order
@@ -130,7 +135,7 @@ Feature: Download monitoring
     And while it waits in the cloud's queue and the self-hosted node is online, it moves to the self-hosted node
     And a download that has already started stays where it is
 
-  @downloads/pause-resume @api @e2e
+  @downloads/pause-resume @e2e
   Scenario: A user pauses a download and resumes it later
     Given a download running on an Airkino node
     When the user pauses it

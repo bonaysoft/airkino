@@ -14,12 +14,17 @@ Feature: Admin connectors
     When a regular user submits a download
     Then the regular user can choose that downloader and the download goes to the default storage
 
-  @admin/storage-write-requires-admin @api @web
+  @admin/storage-write-requires-admin @api
   Scenario: Only administrators manage storages and downloaders
     Given an authenticated regular user
     When they try to create, change, delete or probe a storage or a downloader
     Then each request is refused as forbidden
-    And the System group with Downloaders and Storages is not shown to them
+
+  @admin/system-group-admin-only @web
+  Scenario: Regular users do not see the System group
+    Given an authenticated regular user
+    When they open the app
+    Then the System group with Downloaders and Storages is not shown to them
 
   @admin/knaben-opt-in @api
   Scenario: Knaben is available after an administrator adds it
@@ -270,7 +275,7 @@ Feature: Admin connectors
     And they can cancel a running or queued download, and retry a failed one or pick another release for its request
     And a running download of a film or episode they can stream offers to watch it while it downloads
 
-  @admin/background-tasks @api @e2e
+  @admin/background-tasks @e2e
   Scenario: Administrators monitor and run a scheduled task
     Given an administrator and a regular member
     When the administrator opens Background tasks

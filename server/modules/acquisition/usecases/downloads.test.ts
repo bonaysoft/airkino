@@ -196,7 +196,7 @@ describe('unified download management', () => {
     expect(create).not.toHaveBeenCalled()
   })
 
-  it('retries a failed download as a new download that takes over its request [spec: downloads/retry-failed]', async () => {
+  it('retries a failed download as a new download that takes over its request [spec: downloads/retry-takes-over]', async () => {
     const failed: DownloadRecord = {
       ...download(),
       storageId: 'storage-1',
@@ -252,7 +252,7 @@ describe('unified download management', () => {
     await expect(retryDownload(deps, env, failed.userId, retried.id)).rejects.toThrow('Only a failed or canceled')
   })
 
-  it('retries only a release download whose downloader and storage are still enabled [spec: downloads/retry-failed]', async () => {
+  it('retries only a release download whose downloader and storage are still enabled [spec: downloads/retry-takes-over]', async () => {
     const failed: DownloadRecord = { ...download(), storageId: 'storage-1', status: 'failed' }
     const env = testEnv('download-retry-test-secret')
     const depsWith = (overrides: object) =>
