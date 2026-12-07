@@ -16,7 +16,7 @@ import type { XeapiPublicKey } from './types'
 export const NETEASE_BASE = 'https://music.163.com'
 const NETEASE_INTERFACE_BASE = 'https://interface.music.163.com'
 const XEAPI_BASE = 'https://interface3.music.163.com'
-const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+export const MAX_XEAPI_RESPONSE_BYTES = 8 * 1024 * 1024
 
 export async function weapiRequest<T>(path: string, data: Record<string, unknown>, cookies: string[]) {
   const payload = await encryptWeapi({ ...data, csrf_token: readCookie(cookies, '__csrf') ?? '' })
@@ -187,7 +187,7 @@ async function xeapiRequest<T>(
   })
   if (!response.ok) throw new Error(`Netease request failed: ${response.status}`)
   return {
-    body: JSON.parse(decryptXeapiResponse(await readBoundedBody(response, MAX_RESPONSE_BYTES))) as T,
+    body: JSON.parse(decryptXeapiResponse(await readBoundedBody(response, MAX_XEAPI_RESPONSE_BYTES))) as T,
     cookies: readResponseCookies(response.headers),
   }
 }
