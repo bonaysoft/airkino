@@ -9,7 +9,18 @@ import type { CollectionRecord } from '../ports'
 import type { ShelfDeps } from './deps'
 
 const SOURCE_ORDER: CollectionSource[] = ['smart', 'tmdb', 'manual']
-const SMART_ORDER = ['smart-top-rated', 'smart-recent-added']
+const TOP_RATED_ID = 'smart-top-rated'
+const SMART_ORDER = [TOP_RATED_ID, 'smart-recent-added']
+const EMPTY_TOP_RATED: CollectionDetails = {
+  id: TOP_RATED_ID,
+  name: 'Top rated',
+  source: 'smart',
+  tmdbCollectionId: null,
+  overview: null,
+  posterUrl: null,
+  backdropUrl: null,
+  parts: [],
+}
 
 export async function listCollections(deps: ShelfDeps, window: PageWindow): Promise<PageOf<CollectionSummary>> {
   const lists = await deps.collectionsRepo.list()
@@ -52,6 +63,7 @@ export async function listCollections(deps: ShelfDeps, window: PageWindow): Prom
 
 export async function getCollection(deps: ShelfDeps, id: string, language?: string): Promise<CollectionDetails> {
   const list = await deps.collectionsRepo.get(id)
+  if (!list && id === TOP_RATED_ID) return EMPTY_TOP_RATED
   if (!list) throw new ResourceNotFoundError('Collection not found.')
   if (list.tmdbCollectionId !== null) {
     const fromTmdb = await readTmdbCollection(deps, list.tmdbCollectionId, language, list)

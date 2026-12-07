@@ -212,6 +212,19 @@ describe('collections', () => {
     expect((await getCollection(depsWith({ stored, tmdb: null }).deps, 'boxset')).parts).toHaveLength(1)
   })
 
+  it('returns the empty built-in Top rated collection before it is stored', async () => {
+    await expect(getCollection(depsWith({ stored: null }).deps, 'smart-top-rated')).resolves.toEqual({
+      id: 'smart-top-rated',
+      name: 'Top rated',
+      source: 'smart',
+      tmdbCollectionId: null,
+      overview: null,
+      posterUrl: null,
+      backdropUrl: null,
+      parts: [],
+    })
+  })
+
   it('lists a smart collection in its own order, all in the library', async () => {
     const stored = {
       ...list({ id: 'smart-top-rated', source: 'smart', tmdbCollectionId: null, name: 'Top rated' }),
