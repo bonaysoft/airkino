@@ -46,6 +46,7 @@ All of these must pass; CI runs them. Run them locally before opening a PR:
 | --- | --- |
 | `pnpm lint` | Biome (lint + format). |
 | `pnpm lint:arch` | dependency-cruiser architecture boundaries. |
+| `bstack-lint` | the bstack handbook's rules and `spec/` over what the branch changed; the pre-commit hook runs it, and CI runs it with `--base` set to the PR's base. |
 | `pnpm typecheck` | `tsc` for both server and web. |
 | `pnpm openapi:lint && pnpm openapi:diff` | strict OpenAPI validation and reviewed semantic-signature drift. |
 | `pnpm quality:inventory` | Gherkin/native-test traceability, evidence paths, and static skip/focus audit. |
@@ -103,7 +104,7 @@ remain as applied history; `migrations/meta/` is drizzle's baseline snapshot.
 
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/)
   with a scope, e.g. `feat(library): …`, `refactor(server): …`, `test(api): …`,
-  `chore(infra): …`. `husky` + `lint-staged` format staged files on commit.
+  `chore(infra): …`. The `husky` pre-commit hook formats staged files with `lint-staged` and runs `bstack-lint`.
 - **Style** is enforced by Biome — don't fight the formatter.
 - **Design** changes should respect the system documented in [DESIGN.md](DESIGN.md).
 

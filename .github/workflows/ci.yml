@@ -25,6 +25,10 @@ permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # testing@1: the full suite finishes in about three minutes, so independent
   # parts run as parallel jobs and the slowest one sets the time.
@@ -46,14 +50,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: bstack-lint
+        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE"
+        env:
+          BSTACK_COMMIT: 47e9a7fefaa3ad4e3712a3ed9a32cd7b23fbbd48
+
       - name: Lint
         run: pnpm lint
 
       - name: Architecture boundaries
         run: pnpm lint:arch
-
-      - name: Typecheck
-        run: pnpm typecheck
 
       - name: OpenAPI contract lint
         run: pnpm openapi:lint
@@ -79,8 +87,25 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # The unit coverage gates run beside the static checks: together in one job
-  # they made it the slowest of the run.
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+  # The unit project runs once, here: its coverage gates read this run, and its
+  # blob report joins the test shards' in the inventory job.
   coverage:
     runs-on: ubuntu-latest
     env:
@@ -100,10 +125,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Coverage report
-        run: pnpm test:coverage
+        run: pnpm test:coverage --reporter=default --reporter=blob --outputFile.blob=reports/blob-unit.json
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-blob-unit
+          path: reports/blob-unit.json
+          overwrite: true
+          retention-days: 1
 
       - name: Changed architecture coverage threshold
-        run: pnpm test:coverage:task
+        run: |
+          node --test scripts/changed-coverage-lines.test.mjs
+          pnpm exec tsx scripts/check-changed-unit-coverage.ts
 
   # The vitest suite runs in shards; each uploads a blob report, and the
   # inventory job merges them into the one report the quality inventory reads.
@@ -123,8 +158,8 @@ jobs:
           - { name: api 3/5, blob: api-3, args: --project api --shard=3/5 }
           - { name: api 4/5, blob: api-4, args: --project api --shard=4/5 }
           - { name: api 5/5, blob: api-5, args: --project api --shard=5/5 }
-          - { name: unit+web 1/2, blob: unit-web-1, args: --project unit --project web --shard=1/2 }
-          - { name: unit+web 2/2, blob: unit-web-2, args: --project unit --project web --shard=2/2 }
+          - { name: web 1/2, blob: web-1, args: --project web --shard=1/2 }
+          - { name: web 2/2, blob: web-2, args: --project web --shard=2/2 }
     steps:
       - uses: actions/checkout@v4
 
@@ -149,7 +184,7 @@ jobs:
           retention-days: 1
 
   inventory:
-    needs: test
+    needs: [test, coverage]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
@@ -329,7 +364,7 @@ jobs:
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, coverage, test, inventory, downloader, e2e]
+    needs: [static, typecheck, coverage, test, inventory, downloader, e2e]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

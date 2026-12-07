@@ -120,6 +120,8 @@ and `metadata-cloud.test.ts` when a provider has no row (spec
 
 - `pnpm lint` — Biome.
 - `pnpm lint:arch` — dependency-cruiser architecture boundaries.
+- `bstack-lint` — the bstack handbook's rules over the branch's changes, run by the
+  pre-commit hook (the pinned command is in `.husky/pre-commit`) and by CI.
 - `pnpm typecheck` — tsc (server + web).
 - `pnpm test` — vitest `unit` (node) + `api` (workerd + real D1) projects.
 - `pnpm build` — vite/Workers build.
