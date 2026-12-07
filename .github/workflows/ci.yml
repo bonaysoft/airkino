@@ -346,12 +346,124 @@ jobs:
             test-results/
             reports/
 
-  # The static job runs bstack-lint before any suite has written a JUnit
-  # report; this job runs its slow-case rule once every report is on disk. It
-  # needs no node_modules, so it starts as soon as the last suite ends.
-  slow-cases:
-    name: slow cases
-    needs: [test, coverage, e2e]
+  # testing@6: each change mutates the lines it changed. Stryker mutates only what the vitest unit project
+  # tests: the api project runs in workerd, which Stryker cannot instrument, so stryker.config.mjs leaves out
+  # the code only it reaches (routes, repos, the Workers entry, durable objects). Each mutant runs against
+  # its own module's tests, the layer that owns its rules, which keeps the run within the budget. Run with
+  # node, the config prints the changed ranges it keeps, so a change that leaves none skips the install.
+  # The reports job reads the report.
+  mutation-ts:
+    name: mutation (ts)
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - id: scope
+        name: Changed lines the unit project tests
+        run: |
+          ranges=$(uvx --from "git+https://github.com/saltbo/bstack@${b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT}#subdirectory=lint" bstack-lint --mutate --base "$COVERAGE_DIFF_BASE")
+          echo "lines=$(MUTATE_LINES="$ranges" node stryker.config.mjs)" >> "$GITHUB_OUTPUT"
+        env:
+          b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+
+      - if: steps.scope.outputs.lines != ''
+        uses: pnpm/action-setup@v4
+
+      - if: steps.scope.outputs.lines != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - if: steps.scope.outputs.lines != ''
+        run: pnpm install --frozen-lockfile
+
+      - if: steps.scope.outputs.lines != ''
+        name: Stryker
+        run: pnpm exec stryker run
+        env:
+          MUTATE_LINES: ${{ steps.scope.outputs.lines }}
+
+      - if: steps.scope.outputs.lines != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-ts
+          path: reports/mutation/stryker.json
+          overwrite: true
+          retention-days: 1
+
+  # gremlins runs git diff from the module's directory, so diff.relative makes the paths it compares
+  # relative to the module, as its own are.
+  mutation-go:
+    name: mutation (go)
+    runs-on: ubuntu-latest
+    env:
+      COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      GREMLINS_VERSION: v0.6.0
+    defaults:
+      run:
+        working-directory: downloader
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: scope
+        name: Changed Go sources
+        run: |
+          if git diff --quiet "$COVERAGE_DIFF_BASE" -- . ':(exclude)*_test.go'; then
+            echo "changed=" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.scope.outputs.changed
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: downloader/go.mod
+          cache: false
+
+      - if: steps.scope.outputs.changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/go/bin/gremlins
+          key: go-mutation-${{ runner.os }}-${{ env.GREMLINS_VERSION }}-${{ hashFiles('downloader/go.sum') }}-${{ hashFiles('downloader/**/*.go') }}
+          restore-keys: go-mutation-${{ runner.os }}-${{ env.GREMLINS_VERSION }}-${{ hashFiles('downloader/go.sum') }}-
+
+      - if: steps.scope.outputs.changed
+        run: test -x ~/go/bin/gremlins || go install "github.com/go-gremlins/gremlins/cmd/gremlins@${GREMLINS_VERSION}"
+
+      - if: steps.scope.outputs.changed
+        name: gremlins
+        run: ~/go/bin/gremlins unleash --diff "$COVERAGE_DIFF_BASE" --timeout-coefficient 30 --output ../reports/mutation/gremlins.json
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: diff.relative
+          GIT_CONFIG_VALUE_0: true
+
+      - if: steps.scope.outputs.changed
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-go
+          path: reports/mutation/gremlins.json
+          overwrite: true
+          retention-days: 1
+
+  # The static job runs bstack-lint before any suite has written a report; this job runs the rules that
+  # read them once every report is on disk: JUnit timings for slow cases and mutation reports for
+  # surviving mutants. It needs no node_modules, so it starts as soon as the last suite ends.
+  reports:
+    name: test reports
+    needs: [test, coverage, e2e, mutation-ts, mutation-go]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
@@ -367,19 +479,25 @@ jobs:
           path: reports
           merge-multiple: true
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-*
+          path: reports/mutation
+          merge-multiple: true
+
       - uses: astral-sh/setup-uv@v10.4.2
 
-      - name: Cases within their layer's time
-        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE" --rule testing/case-within-its-time
+      - name: Cases within their layer's time, and no surviving mutant on a changed line
+        run: uvx --from "git+https://github.com/saltbo/bstack@${b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE" --rule testing/case-within-its-time --rule testing/mutant-survives
         env:
-          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
+          b713a28c921b830f80b9d09c2e780ccc56348a84_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
 
   # Time from the first job's start to the last job's end, so runner queueing
   # before the run does not count, but a job waiting on another does. A rerun
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, typecheck, coverage, test, inventory, downloader, e2e, slow-cases]
+    needs: [static, typecheck, coverage, test, inventory, downloader, e2e, mutation-ts, mutation-go, reports]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

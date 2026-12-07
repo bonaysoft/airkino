@@ -13,3 +13,4 @@ blob-report
 playwright/.cache
 reports
 .vitest-attachments
+.stryker-tmp

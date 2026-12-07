@@ -1,0 +1,121 @@
+name: Mutation
+
+# testing@6: once a week a full mutation run on trunk, with every mutant tested against every test that
+# covers it (disableBail, perTest coverage), so bstack-lint --all can list the tests that fail on no
+# mutant and the tests that add nothing. Stryker runs one shard per unit of stryker.config.mjs.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation
+  cancel-in-progress: true
+
+jobs:
+  units:
+    runs-on: ubuntu-latest
+    outputs:
+      units: ${{ steps.list.outputs.units }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: list
+        run: |
+          units=$( { ls -d server/modules/*/; ls -d server/*/ | grep -vE '^server/(api-tests|db|durable-objects|openapi|modules|test-support)/$'; echo shared/; } \
+            | sed 's#/$##' | jq -Rnc '[inputs]')
+          echo "units=$units" >> "$GITHUB_OUTPUT"
+
+  stryker:
+    name: stryker (${{ matrix.unit }})
+    needs: units
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        unit: ${{ fromJSON(needs.units.outputs.units) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Stryker
+        run: pnpm exec stryker run
+        env:
+          MUTATE_UNIT: ${{ matrix.unit }}
+
+      - id: name
+        run: echo "artifact=mutation-$(echo '${{ matrix.unit }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: reports/mutation/*.json
+          retention-days: 30
+
+  gremlins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GREMLINS_VERSION: v0.6.0
+    defaults:
+      run:
+        working-directory: downloader
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: downloader/go.mod
+          cache: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/go/bin/gremlins
+          key: go-mutation-${{ runner.os }}-${{ env.GREMLINS_VERSION }}-${{ hashFiles('downloader/go.sum') }}-${{ hashFiles('downloader/**/*.go') }}
+          restore-keys: go-mutation-${{ runner.os }}-${{ env.GREMLINS_VERSION }}-${{ hashFiles('downloader/go.sum') }}-
+
+      - run: test -x ~/go/bin/gremlins || go install "github.com/go-gremlins/gremlins/cmd/gremlins@${GREMLINS_VERSION}"
+
+      - name: gremlins
+        run: ~/go/bin/gremlins unleash --timeout-coefficient 30 --output ../reports/mutation/gremlins.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutation-downloader
+          path: reports/mutation/gremlins.json
+          retention-days: 30
+
+  report:
+    needs: [stryker, gremlins]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutation-*
+          path: reports/mutation
+          merge-multiple: true
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Tests that check nothing or add nothing, and surviving mutants
+        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --all --rule testing/test-checks-nothing --rule testing/test-adds-nothing --rule testing/mutant-survives
+        env:
+          BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
