@@ -170,7 +170,7 @@ describe('hosted download', () => {
     expect(synced.license).toBeUndefined()
 
     const [registration] = [...h.cloud.instances.values()]
-    expect(registration).toMatchObject({ productLine: 'airkino', instanceUrl: ORIGIN, version: expect.any(String) })
+    expect(registration).toMatchObject({ productLine: 'airtrove', instanceUrl: ORIGIN, version: expect.any(String) })
     expect(h.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
       'POST /v1/instances',
       'POST /v1/license/sync',

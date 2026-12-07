@@ -34,7 +34,7 @@ const SERVICE = 'https://cloud.test/v1/hosted-download'
 const MANAGE_URL = 'https://cloud.test/instances'
 const CLOUD_LINKS = {
   manage: MANAGE_URL,
-  editions: { pro: 'https://cloud.test/licenses?buy=1&productLine=airkino&edition=pro&instance=ins_1' },
+  editions: { pro: 'https://cloud.test/licenses?buy=1&productLine=airtrove&edition=pro&instance=ins_1' },
   services: { hosted_download: 'https://cloud.test/cloud-services?service=hosted_download' },
 }
 const ACCOUNT: CloudAccount = { id: 'acc_1', name: 'Saltbo' }

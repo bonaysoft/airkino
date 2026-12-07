@@ -20,7 +20,7 @@ describe('The cloud gateway', () => {
     expect(key.privateJwk).toMatchObject({ kty: 'OKP', crv: 'Ed25519', d: expect.any(String) })
 
     const { instanceId } = await cloud.register(key, INPUT)
-    expect(fake.instances.get(instanceId)).toMatchObject({ keyThumbprint: key.thumbprint, productLine: 'airkino' })
+    expect(fake.instances.get(instanceId)).toMatchObject({ keyThumbprint: key.thumbprint, productLine: 'airtrove' })
     expect(await cloud.register(key, INPUT)).toEqual({ instanceId })
     expect(await cloud.sync(key, INPUT)).toEqual({
       instanceId,
@@ -193,10 +193,10 @@ describe('The cloud gateway', () => {
     expect((await cloud.sync(key, INPUT)).links).toEqual({
       manage: `${ORIGIN}/instances`,
       editions: {
-        plus: `${ORIGIN}/products/airkino?edition=plus&instance=${instanceId}#editions`,
-        pro: `${ORIGIN}/products/airkino?edition=pro&instance=${instanceId}#editions`,
+        plus: `${ORIGIN}/products/airtrove?edition=plus&instance=${instanceId}#editions`,
+        pro: `${ORIGIN}/products/airtrove?edition=pro&instance=${instanceId}#editions`,
       },
-      services: { hosted_download: `${ORIGIN}/products/airkino?instance=${instanceId}#service-hosted_download` },
+      services: { hosted_download: `${ORIGIN}/products/airtrove?instance=${instanceId}#service-hosted_download` },
     })
 
     const odd = createCloud(ORIGIN, async () =>

@@ -11,7 +11,7 @@ import {
   type InstanceKey,
 } from '../ports'
 
-const PRODUCT_LINE = 'airkino'
+const PRODUCT_LINE = 'airtrove'
 
 export const CLOUD_ORIGIN = 'https://cloud.tftt.cc'
 
