@@ -127,6 +127,8 @@ async function setup(
       },
       listOnNode: async (nodeId: string, statuses: readonly string[]) =>
         [...rows.values()].filter((row) => row.downloaderNodeId === nodeId && statuses.includes(row.status)),
+      listAssigned: async (downloaderId: string, statuses: readonly string[]) =>
+        [...rows.values()].filter((row) => row.downloaderId === downloaderId && statuses.includes(row.status)),
       update: async (_userId: string, id: string, at: string, patch: Partial<DownloadRecord>) => {
         const row = rows.get(id)
         if (!row || row.updatedAt !== at) return null
@@ -366,13 +368,28 @@ describe('a lost hosted node', () => {
     expect(stale.cloud.submitTask).not.toHaveBeenCalled()
   })
 
-  it('does nothing for a node downloader or a disabled hosted one', async () => {
+  it('clears a disconnected self-hosted node’s running speed without submitting to the cloud', async () => {
     const own = await setup({
       downloader: downloader({ kind: 'agent' }),
-      downloads: [download({ status: 'running', downloaderNodeId: 'node-a' })],
+      downloads: [
+        download({ status: 'running', downloadBps: 10, storageUploadBps: 4 }),
+        download({ id: 'd2', status: 'pausing', suspensionCreatedAt: '2026-12-01T00:00:00Z' }),
+        download({ id: 'd3', status: 'resuming' }),
+      ],
     })
     await requeueNodeDownloads(own.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })
-    expect(own.rows.get('d1')).toMatchObject({ status: 'running' })
+    expect(own.rows.get('d2')).toMatchObject({ status: 'paused', suspensionCreatedAt: '2026-12-01T00:00:00Z' })
+    expect(own.rows.get('d3')).toMatchObject({ status: 'submitted' })
+    expect(own.rows.get('d1')).toMatchObject({
+      status: 'submitted',
+      stage: null,
+      downloadBps: 0,
+      storageUploadBps: 0,
+    })
+    expect(own.cloud.submitTask).not.toHaveBeenCalled()
+  })
+
+  it('does nothing for a disabled hosted downloader', async () => {
     const disabled = await setup({ downloader: downloader({ enabled: false }) })
     await requeueNodeDownloads(disabled.deps, env, { downloaderId: 'hosted-1', nodeId: 'node-a' })
     expect(disabled.cloud.submitTask).not.toHaveBeenCalled()

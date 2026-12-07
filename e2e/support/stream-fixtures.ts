@@ -63,7 +63,7 @@ export async function addS3Storage(api: APIRequestContext, origin: string, name:
   return ((await response.json()) as { id: string }).id
 }
 
-export async function joinNode(api: APIRequestContext, rig: Rig, name: string): Promise<string> {
+export async function joinNode(api: APIRequestContext, rig: Rig, name: string) {
   const downloader = await api.post('/api/downloaders', {
     data: { description: name, kind: 'agent', credentials: {}, options: {}, enabled: true },
   })
@@ -80,23 +80,17 @@ export async function joinNode(api: APIRequestContext, rig: Rig, name: string): 
       timeout: 60_000,
     })
     .toBe('online')
-  return downloaderId
+  return { downloaderId, node }
 }
 
-export async function prepareNodeDownloads(
-  page: Page,
-  stack: Stack,
-  rig: Rig,
-  outsideOrigin: string,
-  name: string,
-): Promise<{ api: APIRequestContext; downloaderId: string; storageId: string }> {
+export async function prepareNodeDownloads(page: Page, stack: Stack, rig: Rig, outsideOrigin: string, name: string) {
   await ensurePro(page, stack.cloud)
   const api = page.request
   const indexerId = await addKnabenIndexer(api, `${outsideOrigin}/knaben`)
   rig.defer(() => api.delete(`/api/indexers/${indexerId}`))
   const storageId = await addS3Storage(api, outsideOrigin, `${name} S3`)
-  const downloaderId = await joinNode(api, rig, `${name} node`)
-  return { api, downloaderId, storageId }
+  const joined = await joinNode(api, rig, `${name} node`)
+  return { api, storageId, ...joined }
 }
 
 export async function downloadTorrent(api: APIRequestContext, downloaderId: string): Promise<string> {

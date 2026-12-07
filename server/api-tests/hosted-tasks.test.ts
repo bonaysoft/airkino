@@ -627,6 +627,43 @@ describe('routing, pause and resume', () => {
     node.ws.close(1000, 'done')
   })
 
+  it('clears stale speed and redispatches a running download when its node reconnects [spec: downloads/tasks/reconnect]', async () => {
+    const instance = await hostedInstance()
+    const own = await ownNode(instance)
+    const session = await own.open()
+    const download = await createDownload(instance, own.id)
+    const matches = (message: Record<string, unknown>) =>
+      message.type === 'task.assign' && message.downloadId === download.id
+    await session.hub.next(matches)
+    session.ws.send(
+      JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 8, downloadBps: 9000 }),
+    )
+    await expect
+      .poll(async () => readDownload(instance, download.id))
+      .toMatchObject({
+        status: 'running',
+        progress: { downloadBps: 9000 },
+      })
+
+    session.ws.close(1001, 'restarting')
+    await expect
+      .poll(async () => readDownload(instance, download.id))
+      .toMatchObject({
+        status: 'submitted',
+        progress: { downloadedBytes: 8, downloadBps: 0, storageUploadBps: 0 },
+      })
+    const again = await own.open()
+    await again.hub.next(matches)
+    again.ws.send(JSON.stringify({ type: 'task.progress', downloadId: download.id, downloadedBytes: 12 }))
+    await expect
+      .poll(async () => readDownload(instance, download.id))
+      .toMatchObject({
+        status: 'running',
+        progress: { downloadedBytes: 12 },
+      })
+    again.ws.close(1000, 'done')
+  })
+
   it('queues a started download again when its node cannot reach the instance yet, and starts it once the node can claim it [spec: downloads/hosted/waits-again-without-node]', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')

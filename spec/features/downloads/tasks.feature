@@ -23,6 +23,20 @@ Feature: Download tasks
     Then each episode is stored under the series' title and year, in its season's folder, named by its episode
     And the download completes only once both are stored
 
+  @downloads/tasks/reconnect @api
+  Scenario: A download returns to its node after the node restarts
+    Given a download running on a node
+    When the node goes away
+    Then the download keeps its recorded progress and shows no transfer speed
+    When the node returns
+    Then it receives the download again
+
+  @downloads/tasks/reconnect-finishes @e2e
+  Scenario: A download can finish after the node restarts
+    Given a download that has started transferring on a node
+    When the node restarts
+    Then the download finishes and is archived to storage
+
   @downloads/tasks/live-progress @web
   Scenario: A running download's progress updates as it happens
     Given the Downloads page shows a running download
