@@ -169,6 +169,23 @@ describe('a hosted download waiting in the cloud queue', () => {
 })
 
 describe('pausing a download', () => {
+  it('can cancel a download paused while its node is away [spec: downloads/tasks/cancel-paused]', async () => {
+    let item = download('Sintel', { status: 'paused', managementSupported: true })
+    server.use(
+      http.get('/api/downloads', () =>
+        HttpResponse.json({ items: [item], pagination: { page: 1, pageSize: 20, totalItems: 1, totalPages: 1 } }),
+      ),
+      http.put('/api/downloads/Sintel/cancellation', () => {
+        item = download('Sintel', { status: 'canceled', stage: null })
+        return HttpResponse.json({ downloadId: 'Sintel' }, { status: 201 })
+      }),
+    )
+    renderApp('/downloads')
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Cancel$/u }))
+    expect(await screen.findByRole('button', { name: 'Retry downloading Sintel' })).toBeInTheDocument()
+  })
+
   it('pauses a running download and resumes a paused one', async () => {
     let item = download('Sintel', { managementSupported: true })
     const calls: string[] = []

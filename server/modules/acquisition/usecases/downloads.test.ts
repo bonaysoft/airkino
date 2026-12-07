@@ -317,6 +317,24 @@ describe('unified download management', () => {
     )
   })
 
+  it('settles a pause locally when the node cannot receive it', async () => {
+    const t = pauseFixture(download())
+    t.pauseTask.mockResolvedValue({ delivered: false })
+    const paused = await suspendDownload(t.deps, 'user-1', 'download-1')
+    expect(paused).toBe(t.current())
+    expect(paused).toMatchObject({ status: 'paused', downloadBps: 0, storageUploadBps: 0 })
+  })
+
+  it('keeps a cancellation that wins the race with an offline pause', async () => {
+    const t = pauseFixture(download())
+    t.pauseTask.mockImplementation(async () => {
+      t.set({ status: 'canceled' })
+      t.deps.downloadsRepo.update = async () => null
+      return { delivered: false }
+    })
+    expect(await suspendDownload(t.deps, 'user-1', 'download-1')).toMatchObject({ status: 'canceled' })
+  })
+
   it('cancels the downloads paused longer than the pause limit [spec: downloads/tasks/pause-limit]', async () => {
     const t = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
     const listPausedBefore = vi.fn(async (before: string) =>
