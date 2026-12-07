@@ -1,6 +1,6 @@
 # Accounts
 
-People sign in to Airkino's own accounts, built on [Better Auth](https://better-auth.com): an email and password, or a passkey. There is no self-registration. The first visitor of a fresh instance creates its administrator, and the administrator adds everyone else from Admin › Users with an initial password the member replaces at their first sign-in. The product behavior is specified in [`spec/auth.feature`](../spec/auth.feature).
+People sign in to Airkino's own accounts, built on [Better Auth](https://better-auth.com): an email and password, or a passkey. There is no self-registration. The first visitor of a fresh instance creates its administrator, and the administrator adds everyone else from Admin › Users with an initial password the member replaces at their first sign-in. The product behavior is specified in [`spec/features/auth.feature`](../spec/features/auth.feature).
 
 `/api` accepts only these accounts' sessions ([ADR 0013](adr/0013-the-api-accepts-only-account-sessions.md)).
 

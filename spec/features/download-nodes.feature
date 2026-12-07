@@ -1,7 +1,7 @@
 Feature: Download nodes
   A download node has its own key and joins an Airkino instance with a one-time join code.
 
-  @nodes/join-with-code @api @e2e
+  @nodes/join-with-code @e2e
   Scenario: A self-hosted node joins with a join code and downloads
     Given an administrator adds a downloader and receives a join token
     When a node started with that join token joins the instance

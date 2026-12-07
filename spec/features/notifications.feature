@@ -38,7 +38,7 @@ Feature: Notifications
     When an administrator declines it with a reason
     Then a "Request declined" notification with the reason is sent to the member's channel
 
-  @notifications/matrix-unchecked @usecase @api
+  @notifications/matrix-unchecked @api
   Scenario: An event unchecked in the matrix is no longer sent
     Given a channel that gets "New request"
     When an administrator unchecks "New request" for that channel
@@ -52,7 +52,7 @@ Feature: Notifications
     Then the request carries X-Airkino-Timestamp and X-Airkino-Signature
     And the signature is the HMAC-SHA256 of "timestamp.body" with the secret, which the receiver can recompute
 
-  @notifications/credentials-encrypted @usecase @api
+  @notifications/credentials-encrypted @api
   Scenario: Channel credentials are stored encrypted and shown masked
     Given an administrator who added a channel with a credential (a bot token, a key, a webhook URL or signing secret)
     When the channel is saved and read back
@@ -93,7 +93,7 @@ Feature: Notifications
     When they bind one under Settings › Notifications and choose the events
     Then the channel and the chosen events show there, with "Send a test" and "Unbind"
 
-  @notifications/inbox-every-event @usecase @api
+  @notifications/inbox-every-event @api
   Scenario: Every notification reaches the inbox of whom it concerns
     Given a member with no channel bound, and two administrators
     When an event concerning the member happens, and an event for administrators happens

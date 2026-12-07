@@ -359,6 +359,35 @@ describe('Home in the reader’s language', () => {
     expect(asked).toEqual(['zh-CN'])
     expect(catalogReads).toEqual([])
   })
+
+  it('builds the stage, Continue watching and Recently added from their lists, reading no title details', async () => {
+    const poorThings = media(792307, 'Poor Things')
+    serveHome({ continueWatching: [duneFilm], recent: [recent(poorThings, new Date().toISOString())] })
+    const reads: string[] = []
+    server.use(
+      http.get('/api/playback/continue-watching', () => {
+        reads.push('continue-watching')
+        return HttpResponse.json({ items: [duneFilm] } satisfies ContinueWatching)
+      }),
+      http.get('/api/library/recent-titles', () => {
+        reads.push('recent-titles')
+        return HttpResponse.json({
+          items: [recent(poorThings, new Date().toISOString())],
+        } satisfies RecentLibraryTitles)
+      }),
+      http.get('/api/catalog/:resource/:id', ({ request }) => {
+        reads.push(new URL(request.url).pathname)
+        return HttpResponse.json(null, { status: 500 })
+      }),
+    )
+    renderApp('/', { role: 'user' })
+
+    expect(await screen.findByRole('region', { name: 'Dune: Part Two' })).toBeInTheDocument()
+    const row = await screen.findByRole('region', { name: 'Continue watching' })
+    expect(within(row).getByText('Dune: Part Two')).toBeInTheDocument()
+    expect(await screen.findByText('Poor Things')).toBeInTheDocument()
+    expect(reads.sort()).toEqual(['continue-watching', 'recent-titles'])
+  })
 })
 
 describe('Recently added line', () => {

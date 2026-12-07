@@ -1,1 +1,2 @@
 pnpm exec lint-staged
+uvx --from "git+https://github.com/saltbo/bstack@47e9a7fefaa3ad4e3712a3ed9a32cd7b23fbbd48#subdirectory=lint" bstack-lint

@@ -285,7 +285,7 @@ function stremioLink(token: string) {
 }
 
 describe('system pages for regular users', () => {
-  it('hides Downloaders and Storages and refuses their pages [spec: admin/storage-write-requires-admin]', async () => {
+  it('hides Downloaders and Storages and refuses their pages [spec: admin/system-group-admin-only]', async () => {
     // The refused pages send the user home; give the home page empty answers.
     server.use(http.get('/api/*', () => HttpResponse.json({ items: [] })))
 

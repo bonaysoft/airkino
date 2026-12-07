@@ -1,8 +1,7 @@
-import { expect, test } from '@playwright/test'
-import { signIn } from './support/auth'
+import { expect, test } from './support/test'
 
 test('an administrator runs a task and sees its result [spec: admin/background-tasks]', async ({ page }) => {
-  await signIn(page)
+  await page.goto('/')
   await page.getByRole('link', { name: 'Background tasks' }).click()
   await expect(page.getByRole('heading', { name: 'Background tasks' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'System operations' })).toBeVisible()

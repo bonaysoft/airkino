@@ -71,7 +71,7 @@ Feature: Music
   Scenario: ListenBrainz charts are available through AirMeta
     Given AirMeta serves the composed ListenBrainz chart
     When a member opens a ListenBrainz chart
-    Then Airkino reads the composed chart from AirMeta's /v1/charts endpoint
+    Then Airkino reads the chart AirMeta composes
 
   @music/artist-profile @api
   Scenario: An artist page shows the artist's photo, a wide photo and their biography
@@ -338,7 +338,7 @@ Feature: Music
 
   @music/charts-from-snapshot @api
   Scenario: A chart opens with entries and artwork from AirMeta
-    Given AirMeta serves the chart through /v1/charts
+    Given AirMeta serves the composed chart
     When a member opens a page of the chart
     Then Airkino reads the entries and artwork in one request to AirMeta
     And Airkino keeps no local copy of the chart

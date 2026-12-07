@@ -23,12 +23,8 @@ function foliateWithoutPdf(): Plugin {
   }
 }
 
-const appPort = Number(process.env.E2E_APP_PORT ?? 7171)
-const e2eAppOrigin = `http://localhost:${appPort}`
-
 export default defineConfig(({ command }) => {
   const isVitest = process.env.VITEST === 'true'
-  const isE2e = Boolean(process.env.E2E_PERSIST)
 
   return {
     build: {
@@ -47,25 +43,7 @@ export default defineConfig(({ command }) => {
       foliateWithoutPdf(),
       react(),
       tailwindcss(),
-      // E2E_PERSIST isolates the local D1/state from the default dev store so
-      // end-to-end runs never clobber `pnpm dev` data.
-      !isVitest &&
-        cloudflare(
-          isE2e
-            ? {
-                persistState: { path: process.env.E2E_PERSIST as string },
-                config: {
-                  services: [],
-                  vars: {
-                    PUBLIC_APP_ORIGIN: e2eAppOrigin,
-                    AIRKINO_SECRET: 'e2e-instance-secret-at-least-32-characters',
-                  },
-                },
-              }
-            : command === 'serve'
-              ? { config: { services: [] } }
-              : undefined,
-        ),
+      !isVitest && cloudflare(command === 'serve' ? { config: { services: [] } } : undefined),
     ].filter(Boolean),
     resolve: {
       alias: {
@@ -75,8 +53,7 @@ export default defineConfig(({ command }) => {
       },
     },
     server: {
-      port: appPort,
-      allowedHosts: process.env.E2E_BASE_URL ? true : undefined,
+      port: 7171,
       // Test reports are written while `pnpm dev` runs; reloading the page for each one is noise.
       watch: { ignored: ['**/coverage/**', '**/playwright-report/**', '**/test-results/**'] },
     },

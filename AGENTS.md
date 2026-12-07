@@ -2,7 +2,7 @@
 
 ## Local Verification
 
-- `pnpm e2e` runs on an empty store: `e2e/auth.spec.ts` creates the administrator through the first-run screen, and other specs sign in as it through `e2e/support/auth.ts`.
+- `pnpm test:e2e` builds the app and gives each Playwright worker an instance of its own (`e2e/support/stack.ts`): the built Worker on an empty D1 and its own ports. The worker creates the administrator through the API, and every spec starts signed in as it, except `e2e/auth.spec.ts`, which takes a fresh instance to walk first-run setup.
 - For interactive local checks, a fresh `pnpm dev` store opens on the create-administrator screen; add members from Admin › Users.
 
 ## Handbook

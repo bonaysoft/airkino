@@ -25,6 +25,10 @@ permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # testing@1: the full suite finishes in about three minutes, so independent
   # parts run as parallel jobs and the slowest one sets the time.
@@ -46,14 +50,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: bstack-lint
+        run: uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --base "$COVERAGE_DIFF_BASE"
+        env:
+          BSTACK_COMMIT: 47e9a7fefaa3ad4e3712a3ed9a32cd7b23fbbd48
+
       - name: Lint
         run: pnpm lint
 
       - name: Architecture boundaries
         run: pnpm lint:arch
-
-      - name: Typecheck
-        run: pnpm typecheck
 
       - name: OpenAPI contract lint
         run: pnpm openapi:lint
@@ -79,8 +87,25 @@ jobs:
       - name: Build
         run: pnpm build
 
-  # The unit coverage gates run beside the static checks: together in one job
-  # they made it the slowest of the run.
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+  # The unit project runs once, here: its coverage gates read this run, and its
+  # blob report joins the test shards' in the inventory job.
   coverage:
     runs-on: ubuntu-latest
     env:
@@ -100,10 +125,20 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Coverage report
-        run: pnpm test:coverage
+        run: pnpm test:coverage --reporter=default --reporter=blob --outputFile.blob=reports/blob-unit.json
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-blob-unit
+          path: reports/blob-unit.json
+          overwrite: true
+          retention-days: 1
 
       - name: Changed architecture coverage threshold
-        run: pnpm test:coverage:task
+        run: |
+          node --test scripts/changed-coverage-lines.test.mjs
+          pnpm exec tsx scripts/check-changed-unit-coverage.ts
 
   # The vitest suite runs in shards; each uploads a blob report, and the
   # inventory job merges them into the one report the quality inventory reads.
@@ -123,8 +158,9 @@ jobs:
           - { name: api 3/5, blob: api-3, args: --project api --shard=3/5 }
           - { name: api 4/5, blob: api-4, args: --project api --shard=4/5 }
           - { name: api 5/5, blob: api-5, args: --project api --shard=5/5 }
-          - { name: unit+web 1/2, blob: unit-web-1, args: --project unit --project web --shard=1/2 }
-          - { name: unit+web 2/2, blob: unit-web-2, args: --project unit --project web --shard=2/2 }
+          - { name: web 1/2, blob: web-1, args: --project web --shard=1/2 }
+          - { name: web 2/2, blob: web-2, args: --project web --shard=2/2 }
+          - { name: browser, blob: browser, args: --project browser, browser: true }
     steps:
       - uses: actions/checkout@v4
 
@@ -136,6 +172,19 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+
+      - if: matrix.browser
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - if: matrix.browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - if: matrix.browser
+        run: pnpm exec playwright install chromium
 
       - name: Test
         run: pnpm exec vitest run ${{ matrix.args }} --reporter=default --reporter=blob --outputFile.blob=reports/blob-${{ matrix.blob }}.json
@@ -149,7 +198,7 @@ jobs:
           retention-days: 1
 
   inventory:
-    needs: test
+    needs: [test, coverage]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
@@ -217,38 +266,10 @@ jobs:
       - name: Test
         run: go test -race ./...
 
-  # The suite runs as groups of about equal length. A group names its spec
-  # files (E2E_ONLY); the catch-all group runs every other file (E2E_EXCLUDE),
-  # so a new spec always runs, and each group's report is checked for exactly
-  # the files it owns. The groups whose specs run the downloader node and seed
-  # video (e2e/support/stream-fixtures.ts) set up Go and ffmpeg, which costs
-  # them about 15s, so they hold fewer specs.
   e2e:
-    name: e2e (${{ matrix.group }})
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - group: reader
-            only: book-reader
-          - group: search
-            only: search-mobile,language
-          - group: streaming
-            only: stream-while-downloading,z-download-live
-            go: true
-          - group: live
-            only: stremio-live-stream,book-address
-            go: true
-          - group: nodes
-            only: download-nodes,hosted-download,music-album
-            go: true
-          - group: rest
-            exclude: book-reader,search-mobile,language,stream-while-downloading,z-download-live,stremio-live-stream,book-address,download-nodes,hosted-download,music-album
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-      E2E_ONLY: ${{ matrix.only }}
-      E2E_EXCLUDE: ${{ matrix.exclude }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -263,8 +284,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The runner image already has Chrome's system libraries; only the
-      # browser build is fetched, and it is cached per Playwright version.
       - id: playwright
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
@@ -275,17 +294,12 @@ jobs:
 
       - run: pnpm exec playwright install chromium
 
-      # The streaming E2E builds the real node and a loopback seeder from
-      # downloader/. Their build cache is the e2e jobs' own: the downloader
-      # job's cache holds -race builds, which a plain go build cannot reuse.
-      - if: matrix.go
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@v5
         with:
           go-version-file: downloader/go.mod
           cache: false
 
-      - if: matrix.go
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: |
             ~/.cache/go-build
@@ -293,43 +307,42 @@ jobs:
           key: go-e2e-${{ runner.os }}-${{ hashFiles('downloader/go.sum') }}-${{ hashFiles('downloader/**/*.go') }}
           restore-keys: go-e2e-${{ runner.os }}-${{ hashFiles('downloader/go.sum') }}-
 
-      # Restored entries are marked used, as in the downloader job.
-      - if: matrix.go
-        run: find ~/.cache/go-build -type f -exec touch {} +
+      - run: find ~/.cache/go-build -type f -exec touch {} +
 
-      # The specs generate the video they seed with ffmpeg: a static build,
-      # cached, instead of apt's package and its dependencies.
-      - if: matrix.go
-        id: ffmpeg
+      - id: ffmpeg
         uses: actions/cache@v4
         with:
           path: ~/.local/ffmpeg
           key: ffmpeg-btbn-n8.1-linux64-gpl
 
-      - if: matrix.go && steps.ffmpeg.outputs.cache-hit != 'true'
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/.local/ffmpeg
           curl -fsSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz \
             | tar -xJ -C ~/.local/ffmpeg --strip-components=2 --wildcards '*/bin/ffmpeg'
 
-      - if: matrix.go
-        run: echo "$HOME/.local/ffmpeg" >> "$GITHUB_PATH"
+      - run: echo "$HOME/.local/ffmpeg" >> "$GITHUB_PATH"
 
-      - name: E2E (real stack)
-        run: pnpm e2e:ci
+      - name: E2E
+        run: pnpm test:e2e
+
+      - name: Playwright report covers every spec
+        run: pnpm exec tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json
 
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-${{ matrix.group }}
-          path: test-results/
+          name: playwright
+          path: |
+            test-results/
+            reports/
 
   # Time from the first job's start to the last job's end, so runner queueing
   # before the run does not count, but a job waiting on another does. A rerun
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, coverage, test, inventory, downloader, e2e]
+    needs: [static, typecheck, coverage, test, inventory, downloader, e2e]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

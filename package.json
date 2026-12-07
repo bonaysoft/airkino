@@ -17,16 +17,14 @@
     "db:check": "drizzle-kit check",
     "accounts:issue-passwords": "tsx scripts/issue-initial-passwords.ts",
     "secrets:rekey": "tsx scripts/rekey-instance-secret.ts",
-    "typecheck": "tsc --noEmit -p server/tsconfig.json && tsc --noEmit -p src/tsconfig.json",
+    "typecheck": "tsc --noEmit -p server/tsconfig.json && tsc --noEmit -p src/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json",
     "test": "vitest run",
     "test:ci": "mkdir -p reports && vitest run --reporter=default --reporter=json --outputFile=reports/vitest.json && tsx scripts/verify-quality-inventory.ts --vitest-report=reports/vitest.json",
     "test:coverage": "vitest run --project unit --coverage",
     "test:coverage:task": "node --test scripts/changed-coverage-lines.test.mjs && vitest run --project unit --coverage --coverage.thresholds.statements=0 && tsx scripts/check-changed-unit-coverage.ts",
     "test:music-tags": "node scripts/verify-music-tags.mjs",
     "test:watch": "vitest",
-    "e2e": "node scripts/run-e2e.mjs",
-    "e2e:ci": "mkdir -p reports && PLAYWRIGHT_JSON_OUTPUT_NAME=reports/playwright.json node scripts/run-e2e.mjs --reporter=line,json && tsx scripts/verify-quality-inventory.ts --playwright-report=reports/playwright.json",
-    "e2e:server": "vite dev --port \"$E2E_APP_PORT\"",
+    "test:e2e": "vite build && playwright test",
     "lint": "biome check .",
     "lint:arch": "depcruise server/ shared/ src/ --config .dependency-cruiser.cjs",
     "openapi:lint": "tsx scripts/lint-openapi.ts",
@@ -92,6 +90,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@types/ws": "^8.18.2",
+    "@vitest/browser-playwright": "4.1.8",
     "@vitest/coverage-v8": "^4.1.8",
     "dependency-cruiser": "^17.4.3",
     "drizzle-kit": "^0.31.10",
@@ -100,6 +99,7 @@
     "lint-staged": "^17.6.3",
     "msw": "^2.14.6",
     "music-metadata": "11.14.0",
+    "playwright": "1.64.1",
     "tailwindcss": "^4.2.4",
     "tsx": "4.20.6",
     "typescript": "^6.0.3",
@@ -118,7 +118,8 @@
       "workerd"
     ],
     "patchedDependencies": {
-      "taglib-wasm@1.5.2": "patches/taglib-wasm@1.5.2.patch"
+      "taglib-wasm@1.5.2": "patches/taglib-wasm@1.5.2.patch",
+      "foliate-js@0.0.0": "patches/foliate-js@0.0.0.patch"
     }
   },
   "volta": {

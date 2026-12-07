@@ -46,12 +46,13 @@ All of these must pass; CI runs them. Run them locally before opening a PR:
 | --- | --- |
 | `pnpm lint` | Biome (lint + format). |
 | `pnpm lint:arch` | dependency-cruiser architecture boundaries. |
+| `bstack-lint` | the bstack handbook's rules and `spec/` over what the branch changed; the pre-commit hook runs it, and CI runs it with `--base` set to the PR's base. |
 | `pnpm typecheck` | `tsc` for both server and web. |
 | `pnpm openapi:lint && pnpm openapi:diff` | strict OpenAPI validation and reviewed semantic-signature drift. |
 | `pnpm quality:inventory` | Gherkin/native-test traceability, evidence paths, and static skip/focus audit. |
 | `pnpm test:ci` | Vitest `unit`, `web`, and `api` projects plus reconciliation of the native JSON report and every discovered test file. |
 | `pnpm test:coverage && pnpm test:coverage:task` | repository baseline regression and 90% changed-executable-line threshold across every task-owned Unit module. |
-| `pnpm e2e:ci` | real Chromium first run, password and passkey sign-in, sessions, members, and critical UI behavior plus reconciliation of the Playwright JSON report. |
+| `pnpm test:e2e` | the built app in real Chromium, one instance per Playwright worker: first run, sign-in, downloads through a real node, streaming and the reader. |
 | `pnpm build` | Vite / Workers production build. |
 
 Quick fixes: `pnpm lint:fix` (Biome autofix) and `pnpm format`.
@@ -64,10 +65,8 @@ Tests run on three tiers:
   `pnpm test:coverage`.
 - **API** — run in `workerd` against a real local D1 (`vitest --project api`), so
   routes and repos are exercised end-to-end against SQLite.
-- **E2E** — Playwright (`pnpm e2e`) drives the real stack (SPA + Worker + isolated
-  D1). The store starts empty on each run: `e2e/auth.spec.ts` sorts first and
-  creates the administrator through the first-run screen, and every other spec
-  signs in as it through `e2e/support/auth.ts`.
+- **E2E** — Playwright (`pnpm test:e2e`) drives the built app (SPA + Worker), with
+  an instance of its own for each worker; see [AGENTS.md](AGENTS.md).
 
 The `:ci` variants retain the native runner output and then mechanically reconcile totals, failures, pending/skipped/flaky results, and discovered test-file inventory. Generated reports are ignored under `reports/`.
 
@@ -103,7 +102,7 @@ remain as applied history; `migrations/meta/` is drizzle's baseline snapshot.
 
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/)
   with a scope, e.g. `feat(library): …`, `refactor(server): …`, `test(api): …`,
-  `chore(infra): …`. `husky` + `lint-staged` format staged files on commit.
+  `chore(infra): …`. The `husky` pre-commit hook formats staged files with `lint-staged` and runs `bstack-lint`.
 - **Style** is enforced by Biome — don't fight the formatter.
 - **Design** changes should respect the system documented in [DESIGN.md](DESIGN.md).
 

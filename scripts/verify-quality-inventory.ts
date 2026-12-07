@@ -48,12 +48,9 @@ if (!/compatibility_flags\s*=\s*\[[^\]]*"global_fetch_strictly_public"/s.test(wo
   fail('Worker compatibility must permit public fetches to services on the same Cloudflare zone, such as the cloud.')
 }
 
-const e2eRunner = readFileSync(join(root, 'scripts/run-e2e.mjs'), 'utf8')
+const e2eStack = readFileSync(join(root, 'e2e/support/stack.ts'), 'utf8')
 for (const variable of ['PUBLIC_APP_ORIGIN', 'AIRKINO_SECRET']) {
-  if (!new RegExp(`\\b${variable}:`).test(e2eRunner)) fail(`The hermetic E2E runner must override ${variable}.`)
-}
-if (!/CLOUDFLARE_ENV:\s*cloudflareEnv/.test(e2eRunner) || !/\.dev\.vars\.\$\{cloudflareEnv\}/.test(e2eRunner)) {
-  fail('The hermetic E2E runner must isolate Cloudflare dev vars from deployment configuration.')
+  if (!new RegExp(`\\b${variable}:`).test(e2eStack)) fail(`The hermetic E2E stack must override ${variable}.`)
 }
 const ciWorkflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')
 if (/cp\s+\.dev\.vars\.example\s+\.dev\.vars/.test(ciWorkflow)) {
@@ -124,16 +121,9 @@ function verifyPlaywrightReport(reportPath: string) {
   if (unexpected !== 0 || flaky !== 0 || skipped !== 0 || expected === 0) {
     fail(`Playwright report is not clean: ${expected} expected, ${unexpected} unexpected, ${flaky} flaky, ${skipped} skipped.`)
   }
-  // A CI group runs the files E2E_ONLY names, or every file E2E_EXCLUDE does not.
-  const only = specNames('E2E_ONLY')
-  const exclude = specNames('E2E_EXCLUDE')
   const expectedFiles = testFiles
     .filter((path) => path.startsWith(join(root, 'e2e')))
     .map((path) => relative(root, path))
-    .filter((path) => {
-      const name = path.replace(/^e2e\//, '').replace(/\.spec\.ts$/, '')
-      return (only.size === 0 || only.has(name)) && !exclude.has(name)
-    })
     .sort()
   const reportedFiles = [...new Set(report.suites.flatMap(playwrightFiles))].sort()
   if (JSON.stringify(reportedFiles) !== JSON.stringify(expectedFiles)) {
@@ -260,11 +250,3 @@ function fail(message: string): never {
   process.exit(1)
 }
 
-function specNames(variable: string): Set<string> {
-  return new Set(
-    (process.env[variable] ?? '')
-      .split(',')
-      .map((spec) => spec.trim())
-      .filter(Boolean),
-  )
-}
