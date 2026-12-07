@@ -1,6 +1,7 @@
 import { NOTIFICATION_EVENTS } from '@shared/types/notifications'
 import { describe, expect, it } from 'vitest'
 import {
+  inboxLink,
   isMemberEvent,
   maskSecret,
   maskSecrets,
@@ -191,5 +192,40 @@ describe('channel credentials', () => {
       botToken: 'new',
       chatId: '',
     })
+  })
+})
+
+describe('the page an inbox message opens', () => {
+  it('opens the page each event is about, for whom it is about', () => {
+    const links = Object.fromEntries(NOTIFICATION_EVENTS.map((event) => [event, inboxLink(event, {}, false)]))
+    expect(links).toEqual({
+      'request-pending': '/admin/requests',
+      'request-approved': '/requests',
+      'request-completed': '/requests',
+      'request-rejected': '/requests',
+      'new-episode': '/requests',
+      'new-book': '/books/saved',
+      'new-works': '/music/saved',
+      'list-sync-finished': '/settings#imports',
+      'connector-expired': '/settings#imports',
+      'fulfilment-failed': '/admin/requests',
+      'download-failed': '/requests',
+      health: '/admin/downloaders',
+      'storage-scan-finished': '/admin/storages',
+      'metadata-refresh-finished': '/admin/media-sources',
+      'background-task-failed': '/admin/background-tasks',
+    })
+    expect(inboxLink('download-failed', {}, true)).toBe('/admin/downloaders')
+    expect(inboxLink('new-works', { followed: 'series' }, false)).toBe('/films/saved')
+    expect(inboxLink('new-works', { followed: 'author' }, false)).toBe('/books/saved')
+    expect(inboxLink('health', { subject: { kind: 'storage', name: 'NAS' } }, true)).toBe('/admin/storages')
+    expect(inboxLink('health', { subject: { kind: 'indexer', name: 'Knaben' } }, true)).toBe('/admin/indexers')
+  })
+
+  it('says how a sync went, or why it failed, in either language', () => {
+    expect(renderNotification('list-sync-finished', { title: 'Top', reason: 'down' }, 'zh').text).toBe(
+      '「Top」同步失败：down',
+    )
+    expect(renderNotification('list-sync-finished', { reason: 'down' }, 'en').title).toBe('Sync failed')
   })
 })

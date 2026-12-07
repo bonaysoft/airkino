@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { createMemorySiteSettings } from '@server/modules/platform'
+import { describe, expect, it, vi } from 'vitest'
 import { memoryInbox } from '../testing'
 import { type InboxDeps, listInbox, purgeInbox, tellInbox } from './inbox'
+import { notify } from './notifications'
 
 const members = [
   { id: 'admin-1', role: 'admin' as const },
@@ -83,6 +85,21 @@ describe('the inbox', () => {
     await tellInbox(context, input, 2)
     expect(context.inboxRepo.rows.filter((row) => row.userId === 'alice')).toHaveLength(1)
     expect(context.published).toHaveLength(1)
+  })
+
+  it('still routes to channels when the inbox cannot be written', async () => {
+    const context = deps()
+    context.inboxRepo.add = async () => {
+      throw new Error('D1 is away')
+    }
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const routed = vi.fn(async () => [])
+    await notify(
+      { ...context, siteSettings: createMemorySiteSettings(), notificationsRepo: { listChannels: routed } } as never,
+      { event: 'health', payload: { subject: { kind: 'node', name: 'Living room' } } },
+    )
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('notification.inbox.failed'))
+    expect(routed).toHaveBeenCalled()
   })
 
   it('purges messages older than 90 days and beyond each member’s newest 500 [spec: notifications/inbox-retention]', async () => {
