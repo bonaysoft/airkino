@@ -1,10 +1,12 @@
 import { expect, type Page } from '@playwright/test'
-import { startFakeCloudServer } from '../../scripts/fake-cloud/server'
+import { fakeCloudListeners } from '../../scripts/fake-cloud/server'
+import type { HeldPort } from './held-port'
 
-export async function ensurePro(page: Page, cloudPort: number) {
+export async function ensurePro(page: Page, cloud: HeldPort) {
   const edition = (await (await page.request.get('/api/edition')).json()) as { edition: string }
   if (edition.edition === 'pro') return
-  const fake = await startFakeCloudServer(cloudPort)
+  const fake = fakeCloudListeners(`http://localhost:${cloud.port}`)
+  const release = cloud.lend(fake.request, fake.upgrade)
   try {
     const registered = await page.request.post('/api/license/syncs')
     expect(registered.status(), await registered.text()).toBe(200)
@@ -14,6 +16,7 @@ export async function ensurePro(page: Page, cloudPort: number) {
     expect(synced.status(), await synced.text()).toBe(200)
     expect(await synced.json()).toMatchObject({ license: { entitlements: ['pro'] } })
   } finally {
-    await fake.close()
+    fake.close()
+    await release()
   }
 }

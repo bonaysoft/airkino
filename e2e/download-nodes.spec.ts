@@ -110,7 +110,7 @@ test('the join command an administrator copies joins a node, which shows online 
   stack,
   rig,
 }) => {
-  await ensurePro(page, stack.cloudPort)
+  await ensurePro(page, stack.cloud)
   await page.goto('/admin/downloaders')
   await page.getByRole('link', { name: 'Add node' }).click()
   const panel = page.getByRole('region', { name: 'Add node' })

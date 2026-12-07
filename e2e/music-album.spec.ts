@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { statSync } from 'node:fs'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import type { Socket } from 'node:net'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import type { HeldPort } from './support/held-port'
 import { expect, prepareNodeDownloads, type Rig, type Seeder, seed, test, type Video } from './support/stream-fixtures'
 
 const RELEASE_GROUP = 'b1392450-e666-3926-a536-22c65f834433'
@@ -34,24 +34,20 @@ interface OutsideServices {
   close: () => Promise<void>
 }
 
-async function startOutsideServices(rig: Rig, port: number, track: Video, seeder: Seeder): Promise<OutsideServices> {
-  const sockets = new Set<Socket>()
+async function startOutsideServices(
+  rig: Rig,
+  outside: HeldPort,
+  track: Video,
+  seeder: Seeder,
+): Promise<OutsideServices> {
   const parts = new Map<string, Map<number, Buffer>>()
   const state: OutsideServices = {
-    origin: `http://outside.localtest.me:${port}`,
+    origin: `http://outside.localtest.me:${outside.port}`,
     searched: [],
     objects: new Map(),
-    close: async () => {
-      for (const socket of sockets) socket.destroy()
-      await new Promise<void>((done) => server.close(() => done()))
-    },
+    close: () => release(),
   }
-  const server: Server = createServer((req, res) => void handle(req, res).catch(() => res.destroy()))
-  server.on('connection', (socket) => {
-    sockets.add(socket)
-    socket.on('close', () => sockets.delete(socket))
-  })
-  await new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
+  const release = outside.lend((req, res) => void handle(req, res).catch(() => res.destroy()))
   rig.defer(state.close)
   return state
 
@@ -221,7 +217,7 @@ test('a member gets an album, it downloads into the library and plays in the min
 }) => {
   const track = makeTrack(rig.workDir, TRACK_FILE, TRACK_SECONDS)
   const seeder = await seed(rig, track, 64 * 1024, 8 * 1024 * 1024)
-  const outside = await startOutsideServices(rig, stack.outsidePort, track, seeder)
+  const outside = await startOutsideServices(rig, stack.outside, track, seeder)
   const { api } = await prepareNodeDownloads(page, stack, rig, outside.origin, 'Music E2E')
 
   await page.goto(`/music/albums/${RELEASE_GROUP}`)

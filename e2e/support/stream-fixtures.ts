@@ -90,7 +90,7 @@ export async function prepareNodeDownloads(
   outsideOrigin: string,
   name: string,
 ): Promise<{ api: APIRequestContext; downloaderId: string; storageId: string }> {
-  await ensurePro(page, stack.cloudPort)
+  await ensurePro(page, stack.cloud)
   const api = page.request
   const indexerId = await addKnabenIndexer(api, `${outsideOrigin}/knaben`)
   rig.defer(() => api.delete(`/api/indexers/${indexerId}`))

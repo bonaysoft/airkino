@@ -1,6 +1,6 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import type { Socket } from 'node:net'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { APIRequestContext } from '@playwright/test'
+import type { HeldPort } from './support/held-port'
 import {
   expect,
   makeVideo,
@@ -44,23 +44,19 @@ interface OutsideServices {
   close: () => Promise<void>
 }
 
-async function startOutsideServices(rig: Rig, port: number, video: Video, seeder: Seeder): Promise<OutsideServices> {
-  const sockets = new Set<Socket>()
+async function startOutsideServices(
+  rig: Rig,
+  outside: HeldPort,
+  video: Video,
+  seeder: Seeder,
+): Promise<OutsideServices> {
   const state: OutsideServices = {
-    origin: `http://outside.localtest.me:${port}`,
+    origin: `http://outside.localtest.me:${outside.port}`,
     searched: [],
     completedUploads: 0,
-    close: async () => {
-      for (const socket of sockets) socket.destroy()
-      await new Promise<void>((done) => server.close(() => done()))
-    },
+    close: () => release(),
   }
-  const server: Server = createServer((req, res) => void handle(req, res).catch(() => res.destroy()))
-  server.on('connection', (socket) => {
-    sockets.add(socket)
-    socket.on('close', () => sockets.delete(socket))
-  })
-  await new Promise<void>((done) => server.listen(port, '127.0.0.1', done))
+  const release = outside.lend((req, res) => void handle(req, res).catch(() => res.destroy()))
   rig.defer(state.close)
   return state
 
@@ -143,7 +139,7 @@ test('Stremio streams an uncached film while it downloads; once archived it is i
 }) => {
   const video = makeVideo(rig.workDir, VIDEO_NAME, VIDEO_SECONDS)
   const seeder = await seed(rig, video, PIECE_LENGTH)
-  const outside = await startOutsideServices(rig, stack.outsidePort, video, seeder)
+  const outside = await startOutsideServices(rig, stack.outside, video, seeder)
   const { api } = await prepareNodeDownloads(page, stack, rig, outside.origin, 'Stremio E2E')
 
   await page.goto('/settings')

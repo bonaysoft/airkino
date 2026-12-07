@@ -5,14 +5,15 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { readD1Migrations } from '@cloudflare/vitest-pool-workers'
 import { getPlatformProxy } from 'wrangler'
+import { type HeldPort, holdPort } from './held-port'
 
 export const E2E_INSTANCE_SECRET = 'e2e-instance-secret-at-least-32-characters'
 
 export interface Stack {
   origin: string
-  outsidePort: number
+  outside: HeldPort
   outsideOrigin: string
-  cloudPort: number
+  cloud: HeldPort
   persist: string
   dir: string
   stop: () => Promise<void>
@@ -21,9 +22,10 @@ export interface Stack {
 export async function startStack(): Promise<Stack> {
   const dir = mkdtempSync(join(tmpdir(), 'airkino-e2e-'))
   const persist = join(dir, 'state')
-  const [appPort, outsidePort, cloudPort] = [await availablePort(), await availablePort(), await availablePort()]
+  const appPort = await availablePort()
+  const [outside, cloud] = [await holdPort(), await holdPort()]
   const origin = `http://localhost:${appPort}`
-  const outsideOrigin = `http://outside.localtest.me:${outsidePort}`
+  const outsideOrigin = `http://outside.localtest.me:${outside.port}`
   const envFile = join(dir, '.env')
   writeFileSync(
     envFile,
@@ -32,7 +34,7 @@ export async function startStack(): Promise<Stack> {
       AIRKINO_SECRET: E2E_INSTANCE_SECRET,
       AIRMETA_ORIGIN: outsideOrigin,
       AIRMETA_LISTING_CACHE: 'off',
-      CLOUD_ORIGIN: `http://localhost:${cloudPort}`,
+      CLOUD_ORIGIN: `http://localhost:${cloud.port}`,
     })
       .map(([name, value]) => `${name}=${value}\n`)
       .join(''),
@@ -76,6 +78,7 @@ export async function startStack(): Promise<Stack> {
   server.stderr?.on('data', keep)
   const stop = async () => {
     await terminate(server)
+    await Promise.all([outside.close(), cloud.close()])
     keepEvidence(dir, appPort)
     rmSync(dir, { recursive: true, force: true })
   }
@@ -85,7 +88,7 @@ export async function startStack(): Promise<Stack> {
     await stop()
     throw error
   }
-  return { origin, outsidePort, outsideOrigin, cloudPort, persist, dir, stop }
+  return { origin, outside, outsideOrigin, cloud, persist, dir, stop }
 }
 
 async function prepareDatabase(persist: string) {
