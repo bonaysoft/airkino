@@ -191,6 +191,7 @@ export interface MetadataReadOptions {
   signal?: AbortSignal
   /** Collect a busy response in the caller instead of recording this read on its own. */
   onBusy?: (retryAfterSeconds: number) => void
+  timeoutMs?: number
 }
 
 /** AirMeta, the metadata mirror for proxy connections. */
@@ -249,11 +250,7 @@ export interface FilmIdQuery {
 
 /** AirMeta's map of Douban and Letterboxd films to TMDB films and series. */
 export interface FilmIdMap {
-  /**
-   * Each film's TMDB title, in order: null where AirMeta knows of none, undefined where it has no
-   * answer yet (it matches the film in the background) or could not answer. Throws when AirMeta
-   * cannot be reached.
-   */
+  /** [spec: imports/match-answered-in-part] [spec: imports/match-source-away] */
   match(queries: FilmIdQuery[], options?: MetadataReadOptions): Promise<(TmdbTitleRef | null | undefined)[]>
 }
 

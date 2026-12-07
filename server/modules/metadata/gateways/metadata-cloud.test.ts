@@ -143,6 +143,20 @@ describe('AirMeta', () => {
     expect(answers[99]).toEqual({ status: 429, body: null, unanswered: true, retryAfterSeconds: 60 })
     expect(answers[100]).toEqual({ status: 502, body: null, unanswered: true })
   })
+
+  it('gives up on a batch after the time its caller allows, leaving its reads unanswered', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fetch = vi.fn(
+      (_url: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+        ),
+    )
+    const cloud = createMetadataCloud('https://metadata.airkino.test', fetch)
+    await expect(cloud.batch([{ provider: 'ids', path: 'douban/film/1' }], { timeoutMs: 20 })).resolves.toEqual([
+      { status: 502, body: null, unanswered: true },
+    ])
+  })
 })
 
 describe('AirMeta saying it is busy', () => {

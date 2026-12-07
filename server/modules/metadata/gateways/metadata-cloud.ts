@@ -89,7 +89,7 @@ export function createMetadataCloud(
       return listingRead
     },
     batch: async (reads, options) => {
-      const results = await readBatches(origin, fetchImpl, reads, options?.signal)
+      const results = await readBatches(origin, fetchImpl, reads, options?.signal, options?.timeoutMs)
       const busySeconds = results.reduce((max, result) => Math.max(max, result.retryAfterSeconds ?? 0), 0)
       options?.signal?.throwIfAborted()
       if (busySeconds > 0) await reportBusy(options?.onBusy ?? onBusy, busySeconds)
@@ -117,12 +117,13 @@ async function readBatches(
   fetchImpl: typeof fetch,
   reads: MetadataRead[],
   signal?: AbortSignal,
+  timeoutMs = BATCH_TIMEOUT_MS,
 ): Promise<MetadataReadResult[]> {
   const chunks: MetadataRead[][] = []
   for (let start = 0; start < reads.length; start += BATCH_LIMIT) chunks.push(reads.slice(start, start + BATCH_LIMIT))
   const answers = await Promise.all(
     chunks.map((chunk) =>
-      readBatch(origin, fetchImpl, chunk, signal).catch((error: unknown) => {
+      readBatch(origin, fetchImpl, chunk, timeoutMs, signal).catch((error: unknown) => {
         if (!signal?.aborted) console.warn(`AirMeta batch failed: ${String(error)}`)
         if (error instanceof BatchRefused) {
           return chunk.map(
@@ -154,15 +155,14 @@ async function readBatch(
   origin: string,
   fetchImpl: typeof fetch,
   reads: MetadataRead[],
+  timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<MetadataReadResult[]> {
   const response = await fetchImpl(`${origin}/v1/batch`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ requests: reads.map((read) => ({ path: `/v1/${read.provider}/${read.path}` })) }),
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(BATCH_TIMEOUT_MS)])
-      : AbortSignal.timeout(BATCH_TIMEOUT_MS),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
   })
   const fromAirMeta = !response.url || new URL(response.url).origin === origin
   if (!response.ok) {
