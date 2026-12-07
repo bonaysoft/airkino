@@ -6,7 +6,8 @@ Airkino's own interaction rules. Every page follows them. The visual system is i
 
 - The sidebar holds content first, then **Mine**, then **Admin**, which only administrators see. The [navigation scenarios](spec/navigation.feature) define the menu order. Settings opens from the user at the bottom of the sidebar.
 - Each content kind has the same three tabs in the top bar: **Library** (what is in the drive), **Discover** (the catalogue), **Saved** (want to watch / watched, liked, and what the member follows). Admin pages with more than one view use tabs in the top bar the same way.
-- Search is the ⌘K palette, reachable from every page. Activity is a pill in the top bar that appears only while something is in flight; it opens a panel that links to My requests.
+- Search is the ⌘K palette, reachable from every page. The bell in the top bar opens the member's inbox, where every notification that concerns them arrives ([ADR 0026](docs/adr/0026-the-inbox-takes-the-bell.md)); how a download is going is read on My requests, not in the top bar.
+- A search for releases runs in its own dialog, shows its progress and results there, and ends when the dialog closes.
 - Pages have no headline or description block under the top bar. The title lives in the top bar; content starts immediately.
 - A settings page is rows grouped under short section headings. Each row names the setting and explains it on the left, and shows its current value and action on the right; editing opens inline beneath the row. A value that is not set reads as muted text, so nothing that is not a control looks like one.
 

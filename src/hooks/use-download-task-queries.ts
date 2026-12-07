@@ -64,18 +64,6 @@ function overviewQuery(status: DownloadStatusFilterOption) {
 const needsPolling = (page: DownloadPage | undefined) =>
   !isLiveConnected() && Boolean(page?.items.some((task) => task.pollingRequired))
 
-/**
- * How many downloads are running, for the top bar. It shares the downloads page's running
- * count, so both views make one request, and it polls only while a running task needs it and the live connection is down.
- */
-export function useRunningDownloadCount(intervalMs: number) {
-  const running = useQuery({
-    ...overviewQuery('running'),
-    refetchInterval: (query) => (needsPolling(query.state.data) ? intervalMs : false),
-  })
-  return running.data?.total ?? 0
-}
-
 /** The running downloads with their speed, for Admin › Overview; polls only while one needs it and the live connection is down. */
 export function useRunningDownloads() {
   return useQuery({

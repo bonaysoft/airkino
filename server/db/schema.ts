@@ -1250,6 +1250,36 @@ export const notificationDeliveries = sqliteTable(
   ],
 )
 
+// Each member's inbox: every notification that concerns them (ADR 0026), whatever channels they
+// bound. The payload is rendered when it is read, in the reader's language; new episodes of one
+// season update one unread message under its group key. Kept 90 days, at most 500 per member.
+export const inboxMessages = sqliteTable(
+  'inbox_messages',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    event: text('event', { enum: NOTIFICATION_EVENTS }).notNull(),
+    payload: text('payload', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    link: text('link'),
+    groupKey: text('group_key'),
+    readAt: integer('read_at'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (table) => [
+    check('inbox_messages_event_check', oneOf(table.event, NOTIFICATION_EVENTS)),
+    // Serves inboxRepo.list (newest first by id, a UUIDv7) and the user_id foreign key.
+    index('inbox_messages_user_idx').on(table.userId, table.id),
+    // Serves inboxRepo.countUnread, markAllRead and findUnreadGroup.
+    index('inbox_messages_unread_idx').on(table.userId, table.readAt, table.groupKey),
+    // Serves inboxRepo.purge by age.
+    index('inbox_messages_created_idx').on(table.createdAt),
+  ],
+)
+
 /** Passages each member marked in an ebook file, and the notes they wrote on them. */
 export const bookAnnotations = sqliteTable(
   'book_annotations',

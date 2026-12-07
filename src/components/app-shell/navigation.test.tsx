@@ -1,7 +1,8 @@
+import type { InboxMessage } from '@shared/types/notifications'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { server } from '@/test/msw'
+import { openLive, server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 import { isNavigationItemActive, navigationGroups } from './navigation'
 
@@ -52,29 +53,65 @@ describe('app navigation', () => {
     expect(activeItems(menu)).toEqual(['Request approvals'])
   })
 
-  it('shows the activity pill only while a download runs, and it opens the activity panel, which links to My requests [spec: navigation/activity]', async () => {
-    let running = 0
+  it('the bell in the top bar opens the inbox [spec: notifications/inbox-bell]', async () => {
+    const live: Array<(data: string) => void> = []
+    server.use(openLive(({ client }) => live.push((data) => client.send(data))))
+    const messages = [
+      inboxMessage({ id: 'm3', title: 'Request ready', text: 'Dune is in the library.', link: '/requests' }),
+      inboxMessage({ id: 'm2', title: 'New episodes', text: 'Severance season 2 episode 3 arrived.' }),
+      inboxMessage({ id: 'm1', title: 'Request declined', text: 'Old.', read: true }),
+    ]
+    const reads: string[] = []
     server.use(
-      http.get('/api/downloads', () =>
+      http.get('/api/me/inbox/messages', () =>
         HttpResponse.json({
-          items: [],
-          pagination: { page: 1, pageSize: 1, totalItems: running, totalPages: running ? running : 0 },
+          items: messages,
+          unreadCount: messages.filter((message) => !message.read).length,
+          nextCursor: null,
         }),
       ),
+      http.patch('/api/me/inbox/messages/:id', ({ params }) => {
+        reads.push(String(params.id))
+        const message = messages.find((item) => item.id === params.id)
+        if (message) message.read = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.post('/api/me/inbox/reads', () => {
+        reads.push('all')
+        for (const message of messages) message.read = true
+        return new HttpResponse(null, { status: 204 })
+      }),
     )
-    const first = renderApp('/books/saved', { role: 'user' })
-    await screen.findByRole('heading', { level: 1, name: 'Books' })
-    expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull()
-    first.unmount()
+    const { router } = renderApp('/books/saved', { role: 'user' })
 
-    running = 2
-    renderApp('/books/saved', { role: 'user' })
-    const pill = await screen.findByRole('button', { name: 'Activity: 2 downloading' })
-    expect(pill).toHaveTextContent('2 downloading')
-    fireEvent.click(pill)
-    // The pill opens the activity panel, which lists the downloads and links to My requests.
-    const panel = await screen.findByRole('region', { name: 'Activity' })
-    expect(within(panel).getByRole('link', { name: 'See my requests' })).toHaveAttribute('href', '/requests')
+    const bell = await screen.findByRole('button', { name: 'Inbox: 2 unread' })
+    expect(bell.closest('header')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Activity/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /search task/i })).toBeNull()
+    fireEvent.click(bell)
+    const panel = await screen.findByRole('region', { name: 'Inbox' })
+    const rows = within(within(panel).getByRole('list')).getAllByRole('button')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^Unread Request ready/),
+      expect.stringMatching(/^Unread New episodes/),
+      expect.stringMatching(/^Request declined/),
+    ])
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Request ready/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/requests'))
+    await waitFor(() => expect(reads).toEqual(['m3']))
+    expect(await screen.findByRole('button', { name: 'Inbox: 1 unread' })).toBeInTheDocument()
+
+    // A message that arrives while the page is open raises the count without a reload.
+    messages.unshift(inboxMessage({ id: 'm4', title: 'New request', text: 'Someone asked for Alien.' }))
+    await waitFor(() => expect(live.length).toBeGreaterThan(0))
+    for (const send of live) send(JSON.stringify({ type: 'inbox.changed' }))
+    expect(await screen.findByRole('button', { name: 'Inbox: 2 unread' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inbox: 2 unread' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark all read' }))
+    expect(await screen.findByRole('button', { name: 'Inbox' })).toBeInTheDocument()
+    expect(reads).toContain('all')
   })
 
   it("sends old Library addresses to each kind's Saved tab and keeps one highlighted rail entry [spec: navigation/library-tabs]", async () => {
@@ -236,3 +273,13 @@ describe('the user menu', () => {
     expect(window.localStorage.getItem('airkino.theme')).toBe('light')
   })
 })
+
+function inboxMessage(input: Partial<InboxMessage> & Pick<InboxMessage, 'id' | 'title' | 'text'>): InboxMessage {
+  return {
+    event: 'request-completed',
+    link: null,
+    read: false,
+    createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    ...input,
+  }
+}

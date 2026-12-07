@@ -66,6 +66,7 @@ const tasks = {
       'purge-expired-release-searches',
       'purge-finished-jobs',
       'purge-expired-leases',
+      'purge-inbox',
     ],
   },
   'maintain-download-queue': {

@@ -33,9 +33,11 @@ import {
   splitChannelConfig,
 } from '../domain/notifications'
 import type { NotificationChannelRecord, NotificationDeliveryRecord, Notifications, NotificationsRepo } from '../ports'
+import { type InboxDeps, tellInbox } from './inbox'
+import { nameBasedId } from './name-based-id'
 
 /** What the notification use cases need: the module's own ports, the routes setting and the sealer. */
-export type NotificationDeps = Notifications & { siteSettings: SiteSettings; secretSealer?: SecretSealer }
+export type NotificationDeps = Notifications & InboxDeps & { siteSettings: SiteSettings; secretSealer?: SecretSealer }
 
 export { NotificationConfigError }
 
@@ -322,11 +324,17 @@ export interface NotificationInput {
 }
 
 /**
- * Tells every channel the matrix routes this event to: the administrators' channels, and the
- * requester's own channel when the event concerns them and they want it. Never throws: a
- * notification that cannot be queued is logged, and what caused it carries on.
+ * Puts the notification in the inbox of whom it concerns, then tells every channel the matrix
+ * routes this event to: the administrators' channels, and the requester's own channel when the
+ * event concerns them and they want it. Never throws: a notification that cannot be stored or
+ * queued is logged, and what caused it carries on.
  */
 export async function notify(deps: NotificationDeps, input: NotificationInput, now = Date.now()): Promise<void> {
+  try {
+    await tellInbox(deps, input, now)
+  } catch (error) {
+    logFailure('notification.inbox.failed', input.event, error)
+  }
   const repo = deps.notificationsRepo
   if (!repo) return
   try {
@@ -334,15 +342,19 @@ export async function notify(deps: NotificationDeps, input: NotificationInput, n
       await enqueueDelivery(deps, repo, channel, input, now)
     }
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: 'notification.enqueue.failed',
-        notification: input.event,
-        errorClass: error instanceof Error ? error.name : 'UnknownError',
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    )
+    logFailure('notification.enqueue.failed', input.event, error)
   }
+}
+
+function logFailure(event: string, notification: NotificationEvent, error: unknown) {
+  console.error(
+    JSON.stringify({
+      event,
+      notification,
+      errorClass: error instanceof Error ? error.name : 'UnknownError',
+      message: error instanceof Error ? error.message : String(error),
+    }),
+  )
 }
 
 async function recipients(
@@ -376,7 +388,7 @@ async function enqueueDelivery(
   }
   const delay = input.groupKey ? NEW_EPISODE_WINDOW_MS : 0
   const delivery: NotificationDeliveryRecord = {
-    id: input.onceKey ? await onceDeliveryId(channel.id, input.onceKey) : generateUuidV7(now),
+    id: input.onceKey ? await nameBasedId(channel.id, input.onceKey) : generateUuidV7(now),
     channelId: channel.id,
     event: input.event,
     groupKey: input.groupKey ?? null,
@@ -391,15 +403,6 @@ async function enqueueDelivery(
   if (!(await repo.createDelivery(delivery))) return
   if (deps.notificationQueue) await deps.notificationQueue.enqueue(delivery.id, delay / 1000)
   else if (!delay) await deliverNotification(deps, delivery.id, now)
-}
-
-/** The id a channel's delivery of a once-keyed notification has, the same each time it is told. */
-async function onceDeliveryId(channelId: string, key: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${channelId}\n${key}`))
-  const hex = [...new Uint8Array(digest).slice(0, 16)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  // Shaped as a UUID (version 8, a name-based one), as every delivery id is.
-  const variant = ((Number.parseInt(hex[16] ?? '0', 16) & 0x3) | 0x8).toString(16)
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
 /**

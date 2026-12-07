@@ -61,6 +61,8 @@ export interface NotificationPayload {
   works?: string[]
   /** Where in Airkino the notification is about, as a full URL. */
   link?: string | null
+  /** The Airkino page an inbox message opens, as a path, when it is more precise than the event's. */
+  page?: string | null
 }
 
 export class NotificationConfigError extends Error {}
@@ -337,5 +339,46 @@ function enHealth(subject: NotificationPayload['subject']): NotificationMessage 
   return {
     title: 'Node offline',
     text: `Node "${name}" was offline for ${HEALTH_FAILURE_THRESHOLD} checks in a row. New tasks go to other nodes.`,
+  }
+}
+
+// ─── Inbox ─────────────────────────────────────────────────────────────────
+
+/** An inbox keeps messages this long, and at most INBOX_KEEP of them per member. */
+export const INBOX_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
+export const INBOX_KEEP = 500
+
+/** Events that concern members but that administrators are also told of in their inboxes. */
+const ADMIN_INBOX_MEMBER_EVENTS: readonly NotificationEvent[] = ['download-failed']
+
+/** Whether administrators' inboxes get the event. */
+export function tellsAdministrators(event: NotificationEvent): boolean {
+  return !isMemberEvent(event) || ADMIN_INBOX_MEMBER_EVENTS.includes(event)
+}
+
+/** The Airkino page an inbox message opens, for a member or for an administrator. */
+export function inboxLink(event: NotificationEvent, payload: NotificationPayload, admin: boolean): string | null {
+  if (payload.page) return payload.page
+  switch (event) {
+    case 'request-pending':
+    case 'fulfilment-failed':
+      return '/admin/requests'
+    case 'request-completed':
+    case 'request-rejected':
+    case 'new-episode':
+      return '/requests'
+    case 'download-failed':
+      return admin ? '/admin/downloaders' : '/requests'
+    case 'new-book':
+      return '/books/saved'
+    case 'new-works':
+      if (payload.followed === 'series') return '/films/saved'
+      return payload.followed === 'author' ? '/books/saved' : '/music/saved'
+    case 'health':
+      if (payload.subject?.kind === 'storage') return '/admin/storages'
+      if (payload.subject?.kind === 'indexer') return '/admin/indexers'
+      return '/admin/downloaders'
+    case 'scan-unidentified':
+      return '/admin/storages'
   }
 }

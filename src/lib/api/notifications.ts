@@ -1,14 +1,16 @@
 import type {
+  InboxPage,
   MemberNotificationInput,
   MemberNotificationSettings,
   NotificationChannel,
   NotificationChannelInput,
   NotificationEvent,
+  NotificationLanguage,
   NotificationRoutes,
   NotificationTestResult,
   NotificationWebhookSecret,
 } from '@shared/types/notifications'
-import { apiRequest, jsonBody, mergePatch } from './client'
+import { apiRequest, jsonBody, mergePatch, query } from './client'
 
 export async function listNotificationChannels() {
   return apiRequest<{ items: NotificationChannel[] }>(
@@ -81,4 +83,21 @@ export async function getMemberNotificationWebhookSecret() {
     '/api/me/notification-channel/webhook-secret',
     'Failed to load the signing secret.',
   )
+}
+
+export async function listInboxMessages(input: { before?: string | null; language: NotificationLanguage }) {
+  return apiRequest<InboxPage>(
+    `/api/me/inbox/messages${query({ before: input.before ?? undefined, language: input.language })}`,
+    'Failed to load your messages.',
+  )
+}
+
+export async function markInboxMessageRead(id: string) {
+  return apiRequest<void>(`/api/me/inbox/messages/${id}`, 'Failed to mark the message read.', {
+    ...mergePatch({ read: true }),
+  })
+}
+
+export async function markInboxRead() {
+  return apiRequest<void>('/api/me/inbox/reads', 'Failed to mark your messages read.', { method: 'POST' })
 }

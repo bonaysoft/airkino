@@ -17,13 +17,6 @@ Feature: Navigation
     And with a mouse, hovering it shows an arrow on each side that has more to see, and clicking one scrolls about a window's width
     And on a touch screen it shows no arrows and is swiped
 
-  @navigation/activity @web
-  Scenario: The top bar shows activity only while something downloads
-    Given a member with no running download
-    When they open a page
-    Then the top bar shows no activity indicator
-    And once a download runs, the indicator says how many are downloading and opens the activity panel, which links to My requests
-
   @navigation/library-tabs @web
   Scenario: Saved collections live under each media kind
     Given a user with an old Library link

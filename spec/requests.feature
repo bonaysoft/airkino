@@ -100,13 +100,6 @@ Feature: Requests
     When the requester cancels it
     Then the download is cancelled and the request is withdrawn
 
-  @requests/activity @web
-  Scenario: The activity panel shows what is in flight and links to My requests
-    Given a member with a request downloading and one waiting for a release
-    When they open the activity indicator in the top bar
-    Then the panel lists the download with its progress, Play now and Cancel, and the waiting request with Retry now
-    And it links to My requests
-
   @requests/season-airs @usecase
   Scenario: A season request fetches episodes as they air and completes when the season ends
     Given a season request with aired episodes that are not in the library

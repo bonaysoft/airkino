@@ -113,3 +113,4 @@ export type LiveEvent =
   | { type: 'request.changed' }
   | { type: 'storage-scan.changed'; id: string }
   | { type: 'downloader.changed'; id: string }
+  | { type: 'inbox.changed' }

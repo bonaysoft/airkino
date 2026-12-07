@@ -130,3 +130,25 @@ export interface NotificationTestResult {
   ok: boolean
   error: string | null
 }
+
+// ─── Inbox ──────────────────────────────────────────────────────────────────
+
+/** One message in a member's inbox, written in the language they read Airkino in. */
+export interface InboxMessage {
+  id: string
+  event: NotificationEvent
+  title: string
+  text: string
+  /** The Airkino page the message is about, as a path, or null. */
+  link: string | null
+  read: boolean
+  createdAt: string
+}
+
+/** A page of the inbox, newest first, with how many messages are unread in all. */
+export interface InboxPage {
+  items: InboxMessage[]
+  unreadCount: number
+  /** Pass as `before` to read the next, older page; null on the last page. */
+  nextCursor: string | null
+}

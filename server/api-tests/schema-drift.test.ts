@@ -51,6 +51,7 @@ const OWN_TABLES = [
   // notifications
   'notification_channels',
   'notification_deliveries',
+  'inbox_messages',
 ]
 
 // Better Auth's own tables keep its schema (database@1).

@@ -1,5 +1,5 @@
-import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
+import { InboxBell } from '@/components/app-shell/inbox-bell'
 
 export function TopbarActions() {
-  return <ActivityIndicator />
+  return <InboxBell />
 }
