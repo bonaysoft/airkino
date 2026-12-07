@@ -267,7 +267,7 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
     case 'background-task-failed':
       return {
         title: '后台任务失败',
-        text: `手动运行的后台任务「${payload.task ?? ''}」失败了${payload.steps?.length ? `（${payload.steps.join('、')}）` : ''}。`,
+        text: `手动运行的后台任务失败了${payload.steps?.length ? `，${payload.steps.length} 个步骤出错` : ''}，详情见后台任务页。`,
       }
   }
 }
@@ -368,7 +368,7 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
     case 'background-task-failed':
       return {
         title: 'Background task failed',
-        text: `The background task "${payload.task ?? ''}" you ran by hand failed${payload.steps?.length ? ` (${payload.steps.join(', ')})` : ''}.`,
+        text: `A background task run by hand failed${payload.steps?.length ? `: ${payload.steps.length === 1 ? '1 step' : `${payload.steps.length} steps`} went wrong` : ''}. See Background tasks.`,
       }
   }
 }

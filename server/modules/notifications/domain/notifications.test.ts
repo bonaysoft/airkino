@@ -140,7 +140,7 @@ describe('notification messages', () => {
     expect(renderNotification('connector-expired', { title: 'Trakt · alice' }, 'zh').title).toBe('账号需要重新连接')
     expect(
       renderNotification('background-task-failed', { task: 'match-music', steps: ['match-music'] }, 'en').text,
-    ).toBe('The background task "match-music" you ran by hand failed (match-music).')
+    ).toBe('A background task run by hand failed: 1 step went wrong. See Background tasks.')
   })
 })
 
