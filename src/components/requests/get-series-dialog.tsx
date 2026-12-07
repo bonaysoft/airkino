@@ -14,10 +14,9 @@ import { useMediaDetails } from '@/hooks/use-media-queries'
 import { useCreateSeasonRequests, useRequestPolicy } from '@/hooks/use-request-queries'
 import { useFollow, useSubscriptionOf } from '@/hooks/use-subscription-queries'
 import { getTmdbLanguage } from '@/i18n'
-import { ApiError } from '@/lib/api'
 import { hasAired, isAiring, localToday, openSeasonRequest } from '@/lib/series'
 import { cn } from '@/lib/utils'
-import { quotaRefusal, quotaUsedUp } from './request-status'
+import { quotaRefusal, quotaUsedUp, requestFailureMessage } from './request-status'
 
 export interface GetSeriesTarget {
   mediaKey: string
@@ -113,14 +112,7 @@ function GetSeriesForm({ target, onDone }: { target: GetSeriesTarget; onDone: ()
   }
 
   function failureReason(error: unknown): string {
-    return (
-      quotaRefusal(error, t, i18n.language) ??
-      (error instanceof ApiError && error.status === 409
-        ? t('requestAlreadyOpen')
-        : error instanceof Error
-          ? error.message
-          : t('requestSubmitFailed'))
-    )
+    return requestFailureMessage(error, t, i18n.language)
   }
 
   return (

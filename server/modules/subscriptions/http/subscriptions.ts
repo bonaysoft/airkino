@@ -106,8 +106,17 @@ function subscriptionError(c: Context<SubscriptionsEnv>, error: unknown): Respon
   if (error instanceof ResourceConflictError) {
     return problem(c, 409, 'subscription-conflict', 'This cannot be followed now', error.message)
   }
-  if ((error instanceof BookProviderError || error instanceof MusicProviderError) && error.status === 404) {
-    return problem(c, 404, 'not-found', 'Resource not found', 'The followed subject was not found.')
+  if (error instanceof BookProviderError || error instanceof MusicProviderError) {
+    if (error.status === 404) {
+      return problem(c, 404, 'not-found', 'Resource not found', 'The followed subject was not found.')
+    }
+    return problem(
+      c,
+      502,
+      'upstream-unavailable',
+      'The metadata service is unavailable',
+      'Could not read details right now; try again shortly.',
+    )
   }
   throw error
 }

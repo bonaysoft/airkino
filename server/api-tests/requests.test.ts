@@ -766,4 +766,107 @@ describe('requests API', () => {
     expect((await api(`/api/requests/${asked.id}/cancellation`, alice, { method: 'PUT' })).status).toBe(404)
     agent.close(1000, 'done')
   })
+
+  it('reports upstream metadata read failures as unavailable instead of 500 when requesting or following [spec: requests/metadata-unavailable]', async () => {
+    const airmeta = 'https://airmeta-down.app.test'
+    const downEnv = { ...testEnv, AIRMETA_ORIGIN: airmeta, AIRMETA_LISTING_CACHE: 'off' }
+    let musicStatus = 502
+    let bookStatus = 502
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(input instanceof Request ? input.url : input.toString())
+        if (url.origin === airmeta && url.pathname === '/api/mirrors/providers') {
+          return json({ providers: [{ id: 'musicbrainz' }, { id: 'openlibrary' }, { id: 'doubanbook' }] })
+        }
+        if (
+          url.origin === airmeta &&
+          (url.pathname.startsWith('/api/music/recordings/') || url.pathname.startsWith('/api/music/artists/'))
+        ) {
+          return new Response(null, { status: musicStatus })
+        }
+        if (url.origin === airmeta && url.pathname.startsWith('/api/book/')) {
+          return new Response(null, { status: bookStatus })
+        }
+        return new Response(null, { status: 404 })
+      }),
+    )
+
+    const song = await api(
+      '/api/requests',
+      alice,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mediaKey: 'musicbrainz:recording:11111111-1111-1111-1111-111111111111' }),
+      },
+      downEnv,
+    )
+    expect(song.status).toBe(502)
+    expect(await song.json()).toMatchObject({
+      type: expect.stringContaining('/problems/upstream-unavailable'),
+      detail: expect.stringContaining('try again'),
+    })
+
+    const book = await api(
+      '/api/requests',
+      alice,
+      { method: 'POST', body: JSON.stringify({ mediaKey: 'openlibrary:work:OL45804W' }) },
+      downEnv,
+    )
+    expect(book.status).toBe(502)
+    expect(await book.json()).toMatchObject({
+      type: expect.stringContaining('/problems/upstream-unavailable'),
+      detail: expect.stringContaining('try again'),
+    })
+
+    const artist = await api(
+      '/api/subscriptions/musicbrainz%3Aartist%3Aa74b1b7f-71a5-4011-9441-d0b5e4122711',
+      alice,
+      { method: 'PUT', body: JSON.stringify({ mode: 'notify' }) },
+      downEnv,
+    )
+    expect(artist.status).toBe(502)
+    expect(await artist.json()).toMatchObject({
+      type: expect.stringContaining('/problems/upstream-unavailable'),
+      detail: expect.stringContaining('try again'),
+    })
+
+    const author = await api(
+      '/api/subscriptions/openlibrary%3Aauthor%3AOL31353A',
+      alice,
+      { method: 'PUT', body: JSON.stringify({ mode: 'notify' }) },
+      downEnv,
+    )
+    expect(author.status).toBe(502)
+    expect(await author.json()).toMatchObject({
+      type: expect.stringContaining('/problems/upstream-unavailable'),
+      detail: expect.stringContaining('try again'),
+    })
+
+    musicStatus = 404
+    bookStatus = 404
+    expect(
+      (
+        await api(
+          '/api/requests',
+          alice,
+          {
+            method: 'POST',
+            body: JSON.stringify({ mediaKey: 'musicbrainz:recording:11111111-1111-1111-1111-111111111111' }),
+          },
+          downEnv,
+        )
+      ).status,
+    ).toBe(404)
+    expect(
+      (
+        await api(
+          '/api/subscriptions/openlibrary%3Aauthor%3AOL31353A',
+          alice,
+          { method: 'PUT', body: JSON.stringify({ mode: 'notify' }) },
+          downEnv,
+        )
+      ).status,
+    ).toBe(404)
+  })
 })

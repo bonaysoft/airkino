@@ -95,6 +95,20 @@ export function quotaRefusal(error: unknown, t: Translate, language: string): st
   return quotaUsedUp(kind ?? 'movie', limit ?? 0, retryAt ?? null, t, language)
 }
 
+export function isMetadataUnavailableError(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.problemType === 'upstream-unavailable' || error.problemType === 'metadata-busy')
+  )
+}
+
+export function requestFailureMessage(error: unknown, t: Translate, language: string): string {
+  const quota = quotaRefusal(error, t, language)
+  if (quota) return quota
+  if (error instanceof ApiError && error.status === 409) return t('requestAlreadyOpen')
+  if (isMetadataUnavailableError(error)) return t('requestMetadataUnavailable')
+  return error instanceof Error ? error.message : t('requestSubmitFailed')
+}
+
 export function quotaUsedUp(
   kind: RequestKind,
   limit: number,

@@ -141,3 +141,9 @@ Feature: Requests
     When another member requests that film again, opens its page, or opens season 3 of that series
     Then the refusal and the waiting hint say the work is already requested and waiting, without claiming the request was theirs
     And season 3 shows its own state rather than season 1's waiting status, while season 1 shows waiting for approval
+
+  @requests/metadata-unavailable @api
+  Scenario: Requesting or following a work whose details cannot be read tells the member to try again
+    Given the metadata service cannot read a song's, album's, book's, artist's or author's details right now
+    When a member requests that work or follows that artist or author
+    Then they are told details could not be read and to try again shortly

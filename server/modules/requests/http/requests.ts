@@ -308,8 +308,17 @@ function requestError(c: Context<RequestsEnv>, error: unknown): Response {
     return problem(c, 409, 'request-state-conflict', 'The request is not in a state that allows this', error.message)
   }
   if (error instanceof ResourceNotFoundError) return problem(c, 404, 'not-found', 'Resource not found', error.message)
-  if ((error instanceof BookProviderError || error instanceof MusicProviderError) && error.status === 404) {
-    return problem(c, 404, 'not-found', 'Resource not found', 'The requested item was not found.')
+  if (error instanceof BookProviderError || error instanceof MusicProviderError) {
+    if (error.status === 404) {
+      return problem(c, 404, 'not-found', 'Resource not found', 'The requested item was not found.')
+    }
+    return problem(
+      c,
+      502,
+      'upstream-unavailable',
+      'The metadata service is unavailable',
+      'Could not read details right now; try again shortly.',
+    )
   }
   throw error
 }

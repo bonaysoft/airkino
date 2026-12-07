@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 import { type NavigationItem, visibleNavigationGroups } from '@/components/app-shell/navigation'
 import { bookPath } from '@/components/books/book-format'
 import { albumPath, artistPath, songPath } from '@/components/music/music-format'
-import { quotaRefusal } from '@/components/requests/request-status'
+import { requestFailureMessage } from '@/components/requests/request-status'
 import {
   Command,
   CommandDialog,
@@ -33,7 +33,6 @@ import { useAuth } from '@/contexts/auth'
 import { useGlobalSearch } from '@/hooks/use-global-search'
 import { useCreateRequest } from '@/hooks/use-request-queries'
 import { getTmdbLanguage } from '@/i18n'
-import { ApiError } from '@/lib/api'
 import { departmentLabel } from '@/lib/people'
 import { readRecentSearches, rememberRecentSearch } from '@/lib/recent-searches'
 import { cn } from '@/lib/utils'
@@ -128,15 +127,7 @@ function SearchPaletteContent({ onClose, pick }: { onClose: () => void; pick: Se
         { mediaKey: item.mediaKey },
         {
           onSuccess: () => toast.success(t('requestSubmitted', { title: item.title })),
-          onError: (error) =>
-            toast.error(
-              quotaRefusal(error, t, i18n.language) ??
-                (error instanceof ApiError && error.status === 409
-                  ? t('requestAlreadyOpen')
-                  : error instanceof Error
-                    ? error.message
-                    : t('requestSubmitFailed')),
-            ),
+          onError: (error) => toast.error(requestFailureMessage(error, t, i18n.language)),
         },
       ),
     )
