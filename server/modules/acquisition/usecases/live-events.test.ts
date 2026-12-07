@@ -62,7 +62,6 @@ function repo(): DownloadsRepo {
   return withLiveDownloads(inner, live)
 }
 
-/** What the DownloaderHub does with one node frame: read the download, then write it. */
 async function report(patch: Partial<DownloadRecord>) {
   const downloads = repo()
   const current = await downloads.getAssigned('downloader-1', 'download-1')

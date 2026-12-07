@@ -1,7 +1,3 @@
-// Music in the library: MusicBrainz albums, filed as a track (Audio) of its album (MusicAlbum)
-// under the album's artist (MusicArtist). Filing an album's first file lists all its tracks, the
-// rest virtual until their files arrive, so an album is held once each of its tracks is.
-
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import { buildMusicBrainzMediaKey, parseMusicBrainzArtistKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types/metadata'
@@ -14,7 +10,6 @@ type Deps = LibraryKindDeps
 
 const TICKS_PER_MS = 10_000
 
-/** An album, as the catalog knows it or as MusicBrainz describes it. */
 export interface CatalogAlbum {
   releaseGroupMbid: string
   title: string
@@ -24,34 +19,22 @@ export interface CatalogAlbum {
   coverUrl: string | null
   genres: string[]
   tracks: AlbumTrack[]
-  /** The edition a request named, kept as a second id of the album. */
   releaseMbid: string | null
-  /** The catalog already knows the album and its tracks. */
   known: boolean
 }
 
-/** The music kind's library face, with what its acquisition and request faces read of an album. */
 export interface MusicLibraryKind extends LibraryKind {
-  /**
-   * The album a media key names. An album the catalog knows with its tracks is read from it, so
-   * the files of one download do not each ask MusicBrainz again.
-   */
   album(deps: Deps, mediaKey: string, read?: MusicAlbumDetails & { degraded: boolean }): Promise<CatalogAlbum>
-  /** Puts an album in the catalog with each of its tracks; returns the album's item. */
   describeAlbum(deps: Deps, album: CatalogAlbum): Promise<string>
-  /** Puts a song in the catalog as the track an album lists it as; null when the album does not list it. */
   describeTrackOn(deps: Deps, albumKey: string, recordingKey: string): Promise<string | null>
-  /** A MusicBrainz song's details. */
   recording(deps: Deps, recordingKey: string): Promise<MusicRecordingDetails>
 }
 
-/** Whether a media key is a MusicBrainz album or album edition. */
 export function isAlbumKey(mediaKey: string): boolean {
   const key = parseMusicBrainzMediaKey(mediaKey)
   return key?.resourceType === 'release-group' || key?.resourceType === 'release'
 }
 
-/** The cover a complete album record gives; undefined for a degraded one. */
 export function completeAlbumCover(album: MusicAlbumDetails & { degraded: boolean }): string | null | undefined {
   if (album.degraded || !album.preferredRelease) return undefined
   return album.coverArt.frontUrl ?? album.coverArt.frontThumbnailUrl
@@ -118,14 +101,12 @@ export function createMusicLibraryKind(
       return this.describeAlbum(deps, await albumOf(deps, mediaKey, options?.read?.album))
     },
 
-    // An album's cover has a refresher of its own (`refreshAlbumCovers`); the listing reads no other card.
     async refresh() {},
 
     album: albumOf,
 
     async describeAlbum(deps, album) {
       const [first] = album.tracks
-      // An album is described with its tracks, so a track of it a member likes is already known.
       const placement = first ? albumPlacement(album, first) : { items: albumNodes(album) }
       const ids = await deps.libraryCatalog.describe({ collection: 'music', ...placement })
       return ids[albumNodes(album).length - 1] as string
@@ -146,10 +127,6 @@ export function createMusicLibraryKind(
   }
 }
 
-/**
- * The item of a MusicBrainz song: the track of its album, so it is held once the album's file for
- * it is; a song MusicBrainz files on no album is an item of its own.
- */
 async function describeSong(
   deps: Deps,
   recordingKey: string,
@@ -175,7 +152,6 @@ async function describeSong(
   }
   const album = await albumOf(buildMusicBrainzMediaKey('release-group', song.album.releaseGroupMbid))
   const listed = album.tracks.find((track) => track.recordingKey === recordingKey)
-  // A recording the album's edition does not list goes on the album by its own title.
   const placed = listed ?? {
     discNumber: 1,
     trackNumber: null,
@@ -187,10 +163,6 @@ async function describeSong(
   return ids.at(-1) as string
 }
 
-/**
- * The items a track of an album goes under, and the album's other tracks beside it; an album the
- * catalog already knows is not described again.
- */
 function albumPlacement(
   album: CatalogAlbum,
   placed: Pick<AlbumTrack, 'discNumber' | 'title' | 'recordingKey' | 'durationMs'> & { trackNumber: number | null },
@@ -204,7 +176,6 @@ function albumPlacement(
   return { items, siblings }
 }
 
-/** The album's artist, when MusicBrainz names one, and the album; a known album is not described again. */
 function albumNodes(album: CatalogAlbum): CatalogNode[] {
   const albumNode: CatalogNode = {
     key: albumKey(album.releaseGroupMbid),
@@ -233,7 +204,6 @@ function albumNodes(album: CatalogAlbum): CatalogNode[] {
   ]
 }
 
-/** A track's item: by its place on the album, or by its own title when the album lists no such track. */
 function trackNode(
   album: CatalogAlbum,
   track: Pick<AlbumTrack, 'discNumber' | 'title' | 'recordingKey' | 'durationMs'> & { trackNumber: number | null },
@@ -255,7 +225,6 @@ function trackNode(
   }
 }
 
-/** The album a download's file goes on, and for a connector song the recording it is. */
 async function musicFileTarget(
   deps: Deps,
   mediaKey: string,
@@ -266,7 +235,6 @@ async function musicFileTarget(
   return { albumKey: track.musicbrainz.albumKey, recordingKey: track.musicbrainz.recordingKey }
 }
 
-/** The album a media key names, from the catalog when it knows the album with its tracks. */
 async function readAlbum(
   deps: Deps,
   reads: Pick<LibraryKindReads, 'musicAlbum'>,

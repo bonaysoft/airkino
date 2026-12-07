@@ -42,7 +42,6 @@ async function signIn(role: 'admin' | 'user' = 'user'): Promise<string> {
 describe('title core and extras split', () => {
   it('reads TMDB once per movie in core (plus memoised genres), and loads collection, director films and add-ons only in extras', async () => {
     const cookie = await signIn('admin')
-    // Turn on OMDb and fanart through AirMeta so we prove core skips them while extras calls them.
     const airmetaReads: string[] = []
     vi.stubGlobal(
       'fetch',
@@ -127,7 +126,6 @@ describe('title core and extras split', () => {
       }),
     )
 
-    // Core resolves the proxy, then reads one movie and its genres.
     const core = await request('/api/catalog/movies/693134?language=en-US', cookie)
     expect(core.status).toBe(200)
     const coreBody = (await core.json()) as Record<string, unknown>
@@ -145,13 +143,11 @@ describe('title core and extras split', () => {
       '/v1/tmdb/genre/movie/list',
     ])
 
-    // A second movie in the same language reuses the memoised genre list: 1 AirMeta read total.
     airmetaReads.length = 0
     const second = await request('/api/catalog/movies/438631?language=en-US', cookie)
     expect(second.status).toBe(200)
     expect(airmetaReads.map((path) => path.split('?')[0])).toEqual(['/v1/tmdb/movie/438631'])
 
-    // Extras request: fetches collection, director's films and add-ons, with zero repeat /movie/693134 read.
     airmetaReads.length = 0
     const extras = await request('/api/catalog/movies/693134/extras?language=en-US', cookie)
     expect(extras.status).toBe(200)

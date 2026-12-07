@@ -5,7 +5,6 @@ import type { SubtitleRecord } from '../ports'
 import type { LibraryDeps as Deps } from './deps'
 import { getPlayerPreferences, listFileSubtitles, readSubtitleAsWebVtt, setPlayerPreferences } from './playback'
 
-// Reaching a storage is the api suite's job; here a subtitle's storage access is given.
 const storedFilePlayback = vi.hoisted(() => vi.fn())
 vi.mock('./library-files', () => ({ storedFilePlayback }))
 

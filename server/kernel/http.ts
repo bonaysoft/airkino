@@ -1,5 +1,3 @@
-// What every route stands on, whichever module serves it: who the request acts for, and how a
-// refusal is answered.
 import { readResourceConfig } from '@server/config'
 import type { Env } from '@server/env'
 import type { TraceContext } from '@server/observability/trace'
@@ -7,26 +5,22 @@ import type { Context, MiddlewareHandler } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 
-/** The signed-in member a request acts for. */
 export type Principal = {
   userId: string
   role: 'admin' | 'user'
 }
 
-/** What the request boundary and sign-in set on every request. */
 export interface RequestVariables {
   principal: Principal
   requestId: string
   trace: TraceContext
 }
 
-/** The environment of a route that needs `Deps` of its module's use cases. */
 export type RouteEnv<Deps, Variables extends object = object> = {
   Bindings: Env
   Variables: RequestVariables & Variables & { deps: Deps }
 }
 
-/** The environment every route has, whichever module serves it. */
 export type RequestEnv = { Bindings: Env; Variables: RequestVariables }
 
 export function problem<E extends RequestEnv>(
@@ -35,7 +29,6 @@ export function problem<E extends RequestEnv>(
   type: string,
   title: string,
   detail?: string,
-  /** RFC 9457 extension members, such as the numbers a client words the problem with. */
   extensions?: object,
 ) {
   const requestId = c.get('requestId') ?? crypto.randomUUID()
@@ -60,7 +53,6 @@ export function requireMergePatch<E extends RequestEnv>(c: Context<E>) {
   return problem(c, 415, 'unsupported-media-type', 'PATCH requires application/merge-patch+json')
 }
 
-/** Administrators are signed-in members with the admin role. */
 export function isAdministrator<E extends RequestEnv>(c: Context<E>): boolean {
   return c.get('principal').role === 'admin'
 }
@@ -72,7 +64,6 @@ export const requireAdminMiddleware: MiddlewareHandler<RequestEnv> = async (c, n
   await next()
 }
 
-/** The path of a resource named by a non-empty id. */
 export const idParamsSchema = z.object({
   id: z.string().trim().min(1),
 })
@@ -114,7 +105,6 @@ export function appendLink<E extends RequestEnv>(c: Context<E>, value: string): 
   c.header('Link', existing ? `${existing}, ${value}` : value)
 }
 
-/** Who titles are read for: the signed-in member, and the interface language they asked in. */
 export function readerOf(c: { get(key: 'principal'): { userId: string } }, language: string | undefined) {
   return { userId: c.get('principal').userId, language }
 }

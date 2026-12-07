@@ -1,6 +1,3 @@
-// The library's music, read from the catalog: a track file is on its Audio item, under its album
-// (MusicAlbum) under the album's artist (MusicArtist). An album's Audio items are every track its
-// release lists, held or not.
 import { jfMediaFiles, jfMediaItems, storages } from '@server/db/schema'
 import { buildMusicBrainzArtistKey, buildMusicBrainzMediaKey, parseMusicBrainzMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
@@ -16,7 +13,6 @@ const artistItem = alias(jfMediaItems, 'artist_item')
 
 const TICKS_PER_MS = 10_000
 
-/** The album item a release-group or release key names. */
 async function albumItemOf(db: Db, albumKey: string): Promise<string | null> {
   const key = parseMusicBrainzMediaKey(albumKey)
   if (!key || key.resourceType === 'recording') return null
@@ -25,7 +21,6 @@ async function albumItemOf(db: Db, albumKey: string): Promise<string | null> {
   return (await itemsByExternalIds(db, provider, [key.mbid])).get(key.mbid) ?? null
 }
 
-/** The albums of these items, with their listed tracks. */
 async function albums(db: Db, ids: readonly string[]): Promise<Map<string, MusicLibraryAlbumRecord>> {
   const out = new Map<string, MusicLibraryAlbumRecord>()
   for (const chunk of chunks([...new Set(ids)])) {
@@ -80,7 +75,6 @@ async function albums(db: Db, ids: readonly string[]): Promise<Map<string, Music
   return out
 }
 
-/** Track files on enabled storages, newest album first, then in disc and track order. */
 async function trackFiles(db: Db, filter: SQL | undefined): Promise<MusicLibraryTrackRow[]> {
   const rows = await db
     .select({

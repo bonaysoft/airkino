@@ -31,7 +31,6 @@ function work(id: string, title: string, year: number | null): BookSearchItem {
   }
 }
 
-/** A faked Open Library (works newest first) and Douban. */
 function fixture(options: { works?: BookSearchItem[]; douban?: DoubanBookHit[] | null } = {}) {
   const state = { works: options.works ?? [] }
   const authorWorks = vi.fn(
@@ -98,7 +97,6 @@ describe("a followed author's works [spec: books/author-follow]", () => {
     f.authorWorks.mockClear()
     expect(await readAuthorWorks(f.deps, 'OL31353A', 'all')).toHaveLength(200)
     expect(f.authorWorks).toHaveBeenCalledTimes(4)
-    // An author with fewer works stops at their last page.
     f.state.works = works.slice(0, 3)
     f.authorWorks.mockClear()
     expect((await readAuthorWorks(f.deps, 'OL31353A', 'all'))?.map((item) => item.title)).toEqual([

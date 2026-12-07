@@ -1,6 +1,3 @@
-// Songs fetched from the instance's music sources for a request (ADR 0016): what a run of
-// fulfilment starts when it asks for a song (`FulfilmentRun.startSong`).
-
 import type { Env } from '@server/env'
 import { matchSourceSong } from '@server/modules/metadata'
 import { buildMusicBrainzMediaKey } from '@shared/media-key'
@@ -9,11 +6,6 @@ import type { Deps } from './deps'
 import { downloadableSong, startSourceSongDownload } from './music-downloads'
 import { openMusicSources } from './music-sources'
 
-/**
- * Searches the music sources that are on, in their order, for the song, and starts downloading
- * the first song a source serves in full that matches it. Null when no source has it. A member's
- * own sign-in never fetches audio.
- */
 export async function startSongFromSources(
   deps: Deps,
   env: Env,
@@ -31,7 +23,6 @@ export async function startSongFromSources(
       found,
     )
     if (!match) continue
-    // A song already matched to another recording, by a playlist, is not that recording.
     const known = await deps.songsRepo.findByMediaKey(match.mediaKey)
     if (known?.musicbrainz.recordingKey && known.musicbrainz.recordingKey !== recordingKey) continue
     const [itemId] = await deps.songsRepo.record([
@@ -60,7 +51,6 @@ export async function startSongFromSources(
         forUserId: request.requestedByUserId,
       })
     } catch (error) {
-      // This source cannot serve the full song; another one may.
       if (error instanceof MusicResourceUnavailableError) continue
       throw error
     }

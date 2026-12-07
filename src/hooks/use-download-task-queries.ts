@@ -16,7 +16,6 @@ export type DownloadStatusFilter = 'all' | DownloadTaskStatus
 export const downloadStatusFilters = ['all', 'running', 'paused', 'completed', 'failed', 'canceled'] as const
 const pageSize = 20
 const pollIntervalMs = 5_000
-/** The API's largest page; the running page also carries the live speed. */
 const maxPageSize = 50
 
 export function useDownloadTasks(status: DownloadStatusFilter, language?: string) {
@@ -47,7 +46,6 @@ export function useDownloadTasks(status: DownloadStatusFilter, language?: string
 
 export type DownloadStatusFilterOption = (typeof downloadStatusFilters)[number]
 
-/** One cache entry per status count; the running entry also carries the live speed. */
 function overviewQuery(status: DownloadStatusFilterOption) {
   return {
     queryKey: queryKeys.downloadOverview(status),
@@ -64,7 +62,6 @@ function overviewQuery(status: DownloadStatusFilterOption) {
 const needsPolling = (page: DownloadPage | undefined) =>
   !isLiveConnected() && Boolean(page?.items.some((task) => task.pollingRequired))
 
-/** The running downloads with their speed, for Admin › Overview; polls only while one needs it and the live connection is down. */
 export function useRunningDownloads() {
   return useQuery({
     ...overviewQuery('running'),
@@ -73,18 +70,11 @@ export function useRunningDownloads() {
 }
 
 export interface DownloadOverview {
-  /** Loaded counts; a status is absent until its count arrives. */
   counts: Partial<Record<DownloadStatusFilterOption, number>>
   activeCount: number | null
   downloadBps: number | null
 }
 
-/**
- * Per-status task counts plus the running count and combined speed. They refresh
- * with the task list below them, and poll on their own only while the list does
- * not poll but a running task still needs it (for example under another filter), and only while
- * the live connection is down.
- */
 export function useDownloadOverview(list: { polling: boolean; updatedAt: number }): DownloadOverview {
   const queryClient = useQueryClient()
   const runningPage = queryClient.getQueryData<DownloadPage>(queryKeys.downloadOverview('running'))
@@ -100,8 +90,6 @@ export function useDownloadOverview(list: { polling: boolean; updatedAt: number 
   useEffect(() => {
     const previous = lastListUpdate.current
     lastListUpdate.current = list.updatedAt
-    // The first list load arrives alongside the overview's own first load. While the live
-    // connection is open, a pushed change refreshes both, and pushed progress updates both in place.
     if (previous === 0 || list.updatedAt === previous || isLiveConnected()) return
     void queryClient.invalidateQueries({ queryKey: queryKeys.downloadOverviewRoot })
   }, [list.updatedAt, queryClient])
@@ -120,7 +108,6 @@ export function useDownloadOverview(list: { polling: boolean; updatedAt: number 
   }
 }
 
-/** Removes every completed task, page by page, then refreshes the download views. */
 export function useClearCompletedDownloads() {
   const queryClient = useQueryClient()
 
@@ -140,7 +127,6 @@ export function useClearCompletedDownloads() {
   })
 }
 
-/** Runs a failed or canceled download again. */
 export function useRetryDownload() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -149,7 +135,6 @@ export function useRetryDownload() {
   })
 }
 
-/** Pauses a running download, or resumes a paused one. */
 export function usePauseDownload() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -159,7 +144,6 @@ export function usePauseDownload() {
   })
 }
 
-/** Removes a finished, failed or canceled download from the list. */
 export function useRemoveDownload() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -168,7 +152,6 @@ export function useRemoveDownload() {
   })
 }
 
-/** The playable files of a download; a running torrent lists them once its metadata arrived. */
 export function useDownloadFiles(id: string | null) {
   return useQuery({
     queryKey: queryKeys.downloadFiles(id ?? ''),

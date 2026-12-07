@@ -4,7 +4,6 @@ import { afterAll, afterEach, beforeAll } from 'vitest'
 import i18n from '@/i18n'
 import { resetLive, server } from './msw'
 
-// jsdom lacks matchMedia (used by use-mobile and some UI primitives).
 if (!window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({
@@ -19,7 +18,6 @@ if (!window.matchMedia) {
     }) as MediaQueryList
 }
 
-// jsdom lacks IntersectionObserver (used for infinite lists); nothing scrolls into view in tests.
 if (!window.IntersectionObserver) {
   window.IntersectionObserver = class {
     readonly root = null
@@ -35,7 +33,6 @@ if (!window.IntersectionObserver) {
   }
 }
 
-// jsdom lacks ResizeObserver and scrollIntoView (used by the cmdk search palette).
 if (!window.ResizeObserver) {
   window.ResizeObserver = class {
     observe() {}
@@ -52,7 +49,6 @@ afterEach(async () => {
   cleanup()
   server.resetHandlers()
   resetLive()
-  // A test that switched the interface language leaves the next one in English, as jsdom's browser is.
   window.localStorage.removeItem('airkino.language')
   if (i18n.language !== 'en-US') await i18n.changeLanguage('en-US')
 })

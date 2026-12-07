@@ -118,7 +118,6 @@ export function createDownloadUploadsRepo(db: Db): DownloadUploadsRepo {
         })
         .from(downloadUploads)
         .innerJoin(downloads, eq(downloads.id, downloadUploads.downloadId))
-        // A file removed from the library keeps its row, so it is not filed again.
         .leftJoin(
           jfMediaFiles,
           and(

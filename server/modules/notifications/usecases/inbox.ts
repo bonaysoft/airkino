@@ -1,6 +1,3 @@
-// Each member's inbox (ADR 0026): every notification that concerns them lands there, whatever
-// channels they bound and whatever the event × channel matrix says, and is read from the bell in
-// the top bar.
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { Identity } from '@server/modules/identity'
@@ -20,13 +17,11 @@ import {
 import type { InboxMessageRecord, Notifications } from '../ports'
 import { nameBasedId } from './name-based-id'
 
-/** What the inbox needs: its repository, the members (to find the administrators) and the LiveHub. */
 export type InboxDeps = Pick<Notifications, 'inboxRepo'> & {
   membersRepo?: Pick<Identity['membersRepo'], 'list'>
   liveEvents?: LiveEventsGateway
 }
 
-/** What the inbox is told: the event, what it is about, the member it concerns. */
 export interface InboxInput {
   event: NotificationEvent
   payload: NotificationPayload
@@ -35,11 +30,6 @@ export interface InboxInput {
   onceKey?: string
 }
 
-/**
- * Puts the notification in the inbox of each member it concerns: a member event in the member's,
- * an administrators' event in every administrator's. Tells their open pages, and no one else's,
- * that their inbox changed.
- */
 export async function tellInbox(deps: InboxDeps, input: InboxInput, now = Date.now()): Promise<void> {
   const repo = deps.inboxRepo
   if (!repo) return
@@ -72,7 +62,6 @@ export async function tellInbox(deps: InboxDeps, input: InboxInput, now = Date.n
     })
     if (added) told.push(userId)
   }
-  // Only the pages of whom it told read their inbox again.
   if (told.length > 0 && deps.liveEvents) {
     await publishLive(deps.liveEvents, { type: 'inbox.changed' }, { members: told }, now)
   }
@@ -80,7 +69,6 @@ export async function tellInbox(deps: InboxDeps, input: InboxInput, now = Date.n
 
 const PAGE_DEFAULT = 20
 
-/** A page of the member's inbox, newest first, written in `language`. */
 export async function listInbox(
   deps: InboxDeps,
   userId: string,
@@ -109,13 +97,11 @@ export async function markInboxRead(deps: InboxDeps, userId: string, now = Date.
   await deps.inboxRepo?.markAllRead(userId, now)
 }
 
-/** Drops messages older than 90 days, and each member's beyond their newest 500. */
 export async function purgeInbox(deps: InboxDeps, now = Date.now()): Promise<void> {
   await deps.inboxRepo?.purge(now - INBOX_RETENTION_MS, INBOX_KEEP)
 }
 
 function toMessage(record: InboxMessageRecord, language: NotificationLanguage): InboxMessage {
-  // The link is the inbox's own path; the channels' full URL is not repeated in the text.
   const { title, text } = renderNotification(record.event, { ...record.payload, link: null }, language)
   return {
     id: record.id,

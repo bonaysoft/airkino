@@ -6,16 +6,9 @@ export interface ResourceConfig {
 }
 
 export interface AppConfig extends ResourceConfig {
-  /** AIRMETA_ORIGIN: tests only, to stand AirMeta in; deployments always read the built-in origin. */
   metadataOrigin?: string
-  /**
-   * AIRMETA_LISTING_CACHE=off: tests only, so a stand-in AirMeta's providers count from its first
-   * read, not after a listing an earlier test left cached expires.
-   */
   metadataListingCache?: false
-  /** CLOUD_ORIGIN: tests only, to stand the cloud in; deployments always use the built-in origin. */
   cloudOrigin?: string
-  /** authSecret: signs account session cookies. */
   authSecret: string
 }
 
@@ -30,7 +23,6 @@ export function readResourceConfig(env: Pick<Env, 'PUBLIC_APP_ORIGIN'>): Resourc
   return { appOrigin, resourceUrl: `${appOrigin}/api` }
 }
 
-/** A site origin as an administrator or a request gives it; throws when it is not a usable origin. */
 export function parseSiteOrigin(value: string): string {
   return parseOrigin(value.trim(), 'The site origin')
 }

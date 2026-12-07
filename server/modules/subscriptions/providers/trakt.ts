@@ -1,6 +1,3 @@
-// Trakt's API (https://trakt.docs.apiary.io) with the instance's Trakt app. Members sign in with
-// the OAuth device flow, so the instance needs no redirect URL.
-
 import type { TraktDeviceCode, TraktDevicePoll, TraktGateway, TraktItem, TraktLibrary, TraktTokens } from '../ports'
 
 const TRAKT_API = 'https://api.trakt.tv'
@@ -80,7 +77,6 @@ export function createTraktGateway(config: TraktAppConfig, fetcher: typeof fetch
         client_secret: config.clientSecret,
       })
       if (response.ok) return { status: 'authorized', tokens: toTokens((await response.json()) as TraktTokenResponse) }
-      // 400 pending, 429 slow down, 418 denied, 404/409/410 not usable any more.
       if (response.status === 400) return { status: 'pending' }
       if (response.status === 429) return { status: 'slow_down' }
       if (response.status === 418) return { status: 'denied' }
@@ -148,7 +144,6 @@ export function createTraktGateway(config: TraktAppConfig, fetcher: typeof fetch
   }
 }
 
-/** A series counts as watched once every aired episode is. */
 function showComplete(entry: TraktEntry): boolean {
   const aired = entry.show?.aired_episodes ?? 0
   const watched = (entry.seasons ?? [])

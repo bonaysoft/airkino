@@ -1,4 +1,3 @@
-/** Music charts served by Music → Discover. */
 export const MUSIC_CHART_IDS = [
   'albums-top',
   'songs-top',
@@ -11,10 +10,6 @@ export const MUSIC_CHART_IDS = [
 
 export type MusicChartId = (typeof MUSIC_CHART_IDS)[number]
 
-/**
- * The Deezer genres Music → Discover browses, by Deezer's genre id. The key names the genre in
- * the app's copy; 0 is every genre.
- */
 export const MUSIC_CHART_GENRES = [
   { id: 132, key: 'pop' },
   { id: 116, key: 'hip-hop' },
@@ -40,10 +35,6 @@ export type MusicChartGenreKey = (typeof MUSIC_CHART_GENRES)[number]['key']
 
 export const MUSIC_CHART_GENRE_IDS: readonly number[] = MUSIC_CHART_GENRES.map((genre) => genre.id)
 
-/**
- * The countries Music → Discover shows Apple Music's charts for, by the storefront's two-letter
- * code. The app names each one in the reader's language.
- */
 export const MUSIC_CHART_COUNTRIES = [
   'cn',
   'tw',
@@ -69,12 +60,10 @@ export const MUSIC_CHART_COUNTRIES = [
 
 export type MusicChartCountry = (typeof MUSIC_CHART_COUNTRIES)[number]
 
-/** The countries among them that Spotify charts, read from kworb.net; Spotify is not in mainland China. */
 export const SPOTIFY_CHART_COUNTRIES: readonly MusicChartCountry[] = MUSIC_CHART_COUNTRIES.filter(
   (country) => country !== 'cn',
 )
 
-/** The genres each view shows a rail of. */
 export const MUSIC_DISCOVER_RAIL_GENRES: Record<'all' | 'albums' | 'songs' | 'artists', readonly MusicChartGenreKey[]> =
   {
     all: ['pop', 'hip-hop', 'rock', 'rnb'],

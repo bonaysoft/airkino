@@ -1,4 +1,3 @@
-// In-memory requests for unit tests: the rows, and the downloads that fetch for them.
 import type { LibraryCatalog } from '@server/modules/library'
 import type { RequestDownloadRecord, RequestRow, RequestRows, RequestsRepo } from './ports'
 import { createRequestsRepo } from './usecases/requests-repo'
@@ -9,9 +8,7 @@ type StoredRow = Omit<RequestRow, 'download'> & { deletedAt: number | null }
 
 export interface MemoryRequestRows extends RequestRows {
   rows: Map<string, StoredRow>
-  /** Downloads that fetch for requests, by download id. */
   downloads: Map<string, RequestDownloadRecord & { requestId: string; createdAt: number; forUserId?: string | null }>
-  /** Records a download fetching for a request; a later one is its newest. */
   addDownload(
     requestId: string,
     download: Partial<RequestDownloadRecord> & { id: string; forUserId?: string | null },
@@ -186,7 +183,6 @@ export function createMemoryRequestRows(): MemoryRequestRows {
   }
 }
 
-/** Requests over in-memory rows, reading their items from a catalog. */
 export function createMemoryRequestsRepo(
   items: Pick<LibraryCatalog, 'views' | 'itemIdsOf'>,
 ): RequestsRepo & { store: MemoryRequestRows } {

@@ -8,10 +8,8 @@ export interface LibraryResourceIdentity {
   tmdbId: number | null
 }
 
-/** Normalizes the two accepted library inputs into one identity, validating media keys. */
 export function toLibraryResource(input: LibraryMediaInput | LibraryResourceInput): LibraryResourceIdentity {
   if ('mediaKey' in input) {
-    // A song is music too: saving one likes it.
     const kind = musicRequestTarget(input.mediaKey) ? 'music' : getMediaKeyLibraryKind(input.mediaKey)
     if (!kind) throw new Error(`Invalid library media key: ${input.mediaKey}`)
     if (kind !== input.kind) throw new Error(`Library kind does not match media key: ${input.mediaKey}`)

@@ -13,7 +13,6 @@ import { seedProLicense } from './pro-license'
 import { insertRequest, requestedItemId } from './request-rows'
 import { sessionCookie, sessionInsert } from './sessions'
 
-// These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 afterEach(() => vi.unstubAllGlobals())
@@ -43,7 +42,6 @@ async function signIn(name: string, role: 'user' | 'admin'): Promise<Session> {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** Captures what the notifier sends, answering each service like it accepted the message. */
 function captureFetch(answer: (url: string) => Response = () => Response.json({ ok: true })) {
   const calls: Array<{ url: string; body: unknown }> = []
   vi.stubGlobal(

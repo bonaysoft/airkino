@@ -25,7 +25,6 @@ function item(mediaKey: string, title: string, extra: Partial<BookSearchItem> = 
   }
 }
 
-/** The drive holds 三体 by its Open Library work, half read. */
 const held: LibraryBook = {
   mediaKey: 'openlibrary:work:OL17267881W',
   title: '三体',
@@ -52,7 +51,6 @@ const page = (items: BookSearchItem[], pageSize: number) => ({
   pagination: { page: 1, pageSize, totalItems: items.length, totalPages: 1 },
 })
 
-/** Each list names its books after itself; Douban's Top 250 lists 三体, which the drive holds. */
 function serveLists() {
   const asked: URL[] = []
   const trending = [
@@ -138,7 +136,6 @@ describe('Books → Discover', () => {
       '/books/discover?chart=trending',
     )
 
-    // Douban's books open at their clean Douban address at once; the one the drive holds says where the member is.
     const top = screen.getByRole('region', { name: 'Douban Book Top 250' })
     await waitFor(() =>
       expect(within(top).getByRole('link', { name: /中国历代政治得失/ })).toHaveAttribute(
@@ -183,7 +180,6 @@ describe('Books → Discover', () => {
     expect(screen.queryByRole('region', { name: 'Trending on Open Library' })).toBeNull()
     expect(asked.some((url) => url.searchParams.get('subject') === 'history')).toBe(true)
 
-    // A chart replaces the subject.
     fireEvent.click(screen.getByRole('button', { name: 'Chart' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Douban Book Top 250' }))
     await waitFor(() => expect(router.state.location.search).toBe('?chart=douban-top250'))
@@ -194,7 +190,6 @@ describe('Books → Discover', () => {
     )
     expect(screen.getByText('From Douban Book')).toBeInTheDocument()
 
-    // Trending books by period and language.
     fireEvent.click(screen.getByRole('button', { name: /^Chart/ }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Trending on Open Library' }))
     await waitFor(() => expect(router.state.location.search).toBe('?chart=trending'))

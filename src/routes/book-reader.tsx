@@ -10,15 +10,8 @@ import { EmptyList } from '@/components/title/films-chrome'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibraryBook, useSaveBookProgress } from '@/hooks/use-book-queries'
 
-/** How long the reader waits after a page turn before saving the member's place. */
 const SAVE_AFTER_MS = 1_500
 
-/**
- * Reading a held ebook in the browser (book.html: "Read in the browser", the default). EPUB, MOBI,
- * AZW3, FB2 and CBZ open in the foliate-js reader (contents, search, footnotes, reading settings)
- * and PDF page by page; either goes back to where the member stopped, and
- * every page turn is saved as their place in the ebook. DjVu and other formats can only be downloaded.
- */
 export function BookReaderPage() {
   const { t } = useTranslation()
   const { key: address = '' } = useParams()
@@ -41,7 +34,6 @@ export function BookReaderPage() {
   const [place, setPlace] = useState<ReaderPlace | null>(null)
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
 
-  // A page turn is saved once the member pauses on a page, and when they leave the reader.
   const pending = useRef<ReaderPlace | null>(null)
   const flush = useCallback(() => {
     const next = pending.current

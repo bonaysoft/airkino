@@ -2,7 +2,6 @@ import type { LibraryAlbum, LibraryAlbumDetails, LibraryArtist, LibraryTrack } f
 import type { MusicArtistDetails } from '@shared/types/metadata'
 import { ApiError, apiRequest } from './client'
 
-/** Music → Library: the albums the drive holds, newest first. */
 export async function listLibraryAlbums(): Promise<LibraryAlbum[]> {
   return (await apiRequest<{ items: LibraryAlbum[] }>('/api/music-library/albums', 'Failed to load the music library.'))
     .items
@@ -17,7 +16,6 @@ export async function listLibraryTracks(): Promise<LibraryTrack[]> {
   return (await apiRequest<{ items: LibraryTrack[] }>('/api/music-library/tracks', 'Failed to load the songs.')).items
 }
 
-/** An album's tracks in the drive; null when the drive holds none of it. */
 export async function getLibraryAlbum(albumKey: string): Promise<LibraryAlbumDetails | null> {
   try {
     return await apiRequest<LibraryAlbumDetails>(
@@ -30,7 +28,6 @@ export async function getLibraryAlbum(albumKey: string): Promise<LibraryAlbumDet
   }
 }
 
-/** A MusicBrainz artist with their albums. */
 export async function getMusicArtist(artistKey: string): Promise<MusicArtistDetails> {
   return apiRequest<MusicArtistDetails>(
     `/api/catalog/artists/${encodeURIComponent(artistKey)}`,

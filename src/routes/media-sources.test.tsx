@@ -230,7 +230,6 @@ describe('MediaSourcesPage', () => {
     expect(within(tmdb).getByText(/Just read through the AirMeta proxy · English/)).toBeInTheDocument()
     expect(within(tmdb).getByText(/· 120 ms/)).toBeInTheDocument()
 
-    // Reading TMDB directly needs a key, so Save waits for one.
     fireEvent.click(within(tmdb).getByRole('button', { name: 'How TMDB is read: Proxy' }))
     const dialog = await screen.findByRole('dialog', { name: 'Where TMDB is read from' })
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Direct/ }))
@@ -268,7 +267,6 @@ describe('MediaSourcesPage', () => {
     const omdb = await screen.findByRole('article', { name: 'OMDb' })
     expect(await within(omdb).findByRole('button', { name: 'How OMDb is read: Not set up' })).toBeInTheDocument()
     expect(within(omdb).getByText('Off')).toBeInTheDocument()
-    // Turning it on without a key asks for the key; nothing is saved yet.
     fireEvent.click(within(omdb).getByRole('switch', { name: 'Turn on OMDb' }))
     const dialog = await screen.findByRole('dialog', { name: 'OMDb API key' })
     expect(saved).toEqual([])
@@ -373,7 +371,6 @@ describe('MediaSourcesPage', () => {
     expect(within(assrt).getByText('Working')).toBeInTheDocument()
     const opensubtitles = screen.getByRole('article', { name: 'OpenSubtitles' })
     expect(within(opensubtitles).getByText('Off')).toBeInTheDocument()
-    // Turning it on without credentials asks for them; nothing is saved yet.
     fireEvent.click(within(opensubtitles).getByRole('switch', { name: 'Turn on OpenSubtitles' }))
     const credentials = await screen.findByRole('dialog', { name: 'OpenSubtitles credentials' })
     expect(sourcePatches).toEqual([])

@@ -22,7 +22,6 @@ import { completeZpanAuthorization, startZpanAuthorization, ZpanAuthorizationErr
 const SECRET = '0123456789abcdef0123456789abcdef'
 const REDIRECT_URI = 'https://airkino.test/api/storages/zpan/callback'
 
-/** A ZPan that registers a new client and issues a new refresh token on every authorization. */
 function fakeZpanOAuth(): ZpanOAuth {
   let authorizations = 0
   return {
@@ -42,7 +41,6 @@ function fakeZpanOAuth(): ZpanOAuth {
   }
 }
 
-/** Runs the ZPan authorization the storage form runs, and returns what it submits. */
 async function authorizeZpan(deps: Deps, endpoint: string): Promise<string> {
   const started = await startZpanAuthorization(deps, SECRET, { endpoint, redirectUri: REDIRECT_URI })
   const completed = await completeZpanAuthorization(deps, SECRET, {
@@ -232,21 +230,17 @@ describe('storages usecases', () => {
     })
     expect(created.capacityBytes).toBe(1_000_000_000_000)
 
-    // Omitting capacityBytes preserves the existing value.
     const renamed = await updateStorage(deps, SECRET, created.id, created.updatedAt, { name: 'Renamed Capped S3' })
     expect(renamed?.capacityBytes).toBe(1_000_000_000_000)
 
-    // Updating capacityBytes replaces it.
     const resized = await updateStorage(deps, SECRET, created.id, renamed!.updatedAt, {
       capacityBytes: 2_000_000_000_000,
     })
     expect(resized?.capacityBytes).toBe(2_000_000_000_000)
 
-    // Passing null clears it back to unset.
     const cleared = await updateStorage(deps, SECRET, created.id, resized!.updatedAt, { capacityBytes: null })
     expect(cleared?.capacityBytes).toBeNull()
 
-    // Non-positive or non-integer values are rejected.
     await expect(
       createStorage(deps, SECRET, {
         name: 'Invalid S3',
@@ -262,7 +256,6 @@ describe('storages usecases', () => {
       updateStorage(deps, SECRET, created.id, cleared!.updatedAt, { capacityBytes: -100 }),
     ).rejects.toBeInstanceOf(StorageValidationError)
 
-    // Non-S3 kinds reject non-null capacityBytes on create and update.
     await expect(
       createStorage(deps, SECRET, {
         name: 'GDrive with limit',
@@ -391,7 +384,6 @@ describe('storages usecases', () => {
       refreshToken: 'refresh-1',
     })
 
-    // A session rotated the refresh token meanwhile; renaming must not write the old one back.
     const rotated = (await stored()) as Record<string, string>
     await deps.storagesRepo?.saveCredentials(
       created.id,
@@ -415,7 +407,6 @@ describe('storages usecases', () => {
       refreshToken: 'refresh-2',
     })
 
-    // An authorization for one ZPan cannot be saved on another.
     await expect(
       updateStorage(deps, SECRET, created.id, reauthorized?.updatedAt ?? 0, {
         credentials: { authorization: await authorizeZpan(deps, 'https://drive.zpan.space') },

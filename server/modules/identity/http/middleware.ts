@@ -15,10 +15,6 @@ export const requireAuthMiddleware: MiddlewareHandler<IdentityEnv> = async (c, n
   await next()
 }
 
-/**
- * With no site origin saved, the first signed-in administrator's origin becomes the site origin.
- * An anonymous request never saves one, so a stray hostname cannot claim the instance.
- */
 async function adoptRequestOrigin(c: Context<IdentityEnv>) {
   if (c.env.siteOriginSource !== 'request' || !c.env.PUBLIC_APP_ORIGIN) return
   c.env.PUBLIC_APP_ORIGIN = await adoptSiteOrigin(c.get('deps'), c.env.PUBLIC_APP_ORIGIN, Date.now())

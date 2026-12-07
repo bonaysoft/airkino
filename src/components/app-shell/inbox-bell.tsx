@@ -7,13 +7,8 @@ import { useInbox, useInboxActions } from '@/hooks/use-inbox'
 import { usePageTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
-/**
- * The top bar's bell (DESIGN.md, Top bar): the member's inbox. It shows how many messages are
- * unread and opens the inbox panel, newest first, where a message opens the page it is about.
- */
 export function InboxBell({ className }: { className?: string }) {
   const { t } = useTranslation()
-  // The bell can sit on a dark artwork stage; its panel follows the page.
   const pageTheme = usePageTheme()
   const inbox = useInbox()
   const { markRead, markAllRead } = useInboxActions()

@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/test'
 
-// DESIGN.md token values the checks read back from computed styles.
 const LIGHT_GROUND = 'rgb(255, 255, 255)'
 const DARK_GROUND = 'rgb(12, 11, 10)'
 const DARK_INK = 'rgb(243, 239, 233)'
@@ -14,7 +13,6 @@ test('the chosen appearance is applied before the app runs, and follows the devi
 }) => {
   await page.goto('/')
 
-  // Following the system: a light device gets the light page.
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/settings')
   await expect(page.getByRole('radio', { name: 'System' })).toBeChecked()
@@ -22,7 +20,6 @@ test('the chosen appearance is applied before the app runs, and follows the devi
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect.poll(() => background(page)).toBe(DARK_GROUND)
 
-  // Pick Light on a dark device, then reload with the app's code held back: the page is already light.
   await page.getByText('Light', { exact: true }).click()
   await expect.poll(() => background(page)).toBe(LIGHT_GROUND)
   await page.route('**/src/main.tsx', (route) => route.abort())
@@ -30,7 +27,6 @@ test('the chosen appearance is applied before the app runs, and follows the devi
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light')
   await page.unroute('**/src/main.tsx')
 
-  // A full load has the theme in place by the time the body exists, before anything can paint.
   await page.addInitScript(() => {
     const observer = new MutationObserver(() => {
       if (!document.body) return
@@ -43,7 +39,6 @@ test('the chosen appearance is applied before the app runs, and follows the devi
   expect(await page.evaluate(() => (window as unknown as { themeAtBody?: string }).themeAtBody)).toBe('light')
   await expect.poll(() => background(page)).toBe(LIGHT_GROUND)
 
-  // Back to the default.
   await page.getByText('System', { exact: true }).click()
   await expect.poll(() => background(page)).toBe(DARK_GROUND)
 })
@@ -67,7 +62,6 @@ test('artwork regions keep their dark scrim and light text in the light appearan
       .evaluate((element) => getComputedStyle(element).color),
   ).toBe(DARK_INK)
 
-  // The sign-in page sits on artwork too.
   await page.context().clearCookies()
   await page.goto('/login')
   const signInPage = page.locator('[data-theme="dark"]').filter({ has: page.getByRole('heading', { level: 1 }) })

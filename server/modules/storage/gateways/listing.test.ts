@@ -8,7 +8,6 @@ import { createZpanStorageGateway } from './zpan'
 
 type Route = (url: URL, init: RequestInit | undefined) => Response | undefined
 
-/** A fetch that answers from the first route that matches, and records every request. */
 function fakeFetch(...routes: Route[]) {
   const calls: Array<{ url: URL; init?: RequestInit }> = []
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -257,7 +256,6 @@ describe('OneDrive listing and links', () => {
         key: 'B.mkv',
         name: 'B.mkv',
         sizeBytes: 6,
-        // OneDrive's video facet: picture size, length and codecs.
         media: {
           width: 1920,
           height: 800,
@@ -357,7 +355,6 @@ describe('Google Drive listing', () => {
         key: 'Movies/A.mkv',
         name: 'A.mkv',
         sizeBytes: 5,
-        // Drive reports a processed video's picture size and length, not its codecs.
         media: {
           width: 1920,
           height: 800,

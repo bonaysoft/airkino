@@ -8,7 +8,6 @@ import { seedProLicense } from './pro-license'
 import { insertRequest, requestedItemId } from './request-rows'
 import { sessionCookie, sessionInsert } from './sessions'
 
-// These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 const testEnv = {
@@ -133,7 +132,6 @@ describe('Admin › Downloads (node tasks)', () => {
       title: 'The.Zone.of.Interest.720p',
       error: 'No peers for magnet:?xt=urn:btih:secret&tr=https://tracker.example/passkey',
     })
-    // An old download outside the 7-day window does not count towards this week.
     await insertDownload({
       userId: mum.userId,
       downloaderId: nas,
@@ -144,11 +142,9 @@ describe('Admin › Downloads (node tasks)', () => {
       updatedAt: '2020-01-01T00:00:00.000Z',
       completedAt: '2020-01-01T00:00:00.000Z',
     })
-    // Mum asked for the completed film; the administrator's download fulfils her request.
     const requestId = crypto.randomUUID()
     const itemId = await requestedItemId('tmdb:movie:792307', '可怜的东西', 'https://image.test/poor.jpg')
     await insertRequest({ id: requestId, userId: mum.userId, itemId, status: 'completed' }).run()
-    // A download started from a request keeps the member it is for (ADR 0025).
     await env.DB.prepare('UPDATE downloads SET request_id = ?, for_user_id = ?, indexer_id = ? WHERE id = ?')
       .bind(requestId, mum.userId, indexerId, done)
       .run()
@@ -220,8 +216,6 @@ describe('Admin › Downloads (node tasks)', () => {
     const admin = await signIn('Admin', 'admin')
     const mum = await signIn('妈妈', 'user')
     const downloaderId = await createDownloader(admin, 'NAS')
-    // The administrator's downloads: one for mum's live request, one for a request she withdraws,
-    // and one for no request.
     const fetchFor = async (title: string, mediaKey: string) => {
       const requestId = crypto.randomUUID()
       await insertRequest({
@@ -249,21 +243,18 @@ describe('Admin › Downloads (node tasks)', () => {
     expect(await requested(admin.userId)).toEqual([own])
     expect((await files(withdrawn.id)).status).not.toBe(404)
 
-    // Withdrawn, its download fetches for who started it, as if it had no request.
     expect((await api(`/api/requests/${withdrawn.requestId}`, mum, { method: 'DELETE' })).status).toBe(204)
     expect((await files(withdrawn.id)).status).toBe(404)
     expect((await files(live.id)).status).not.toBe(404)
     expect(await requested(mum.userId)).toEqual([live.id])
     expect(await requested(admin.userId)).toEqual([withdrawn.id, own].sort())
 
-    // A withdrawal acquisition did not hear of (its delivery lost) is told again by the due-request check.
     await env.DB.prepare('UPDATE downloads SET for_user_id = ? WHERE id = ?').bind(mum.userId, withdrawn.id).run()
     expect((await files(withdrawn.id)).status).not.toBe(404)
     expect(await retellWithdrawals(createDeps(testEnv))).toBe(1)
     expect((await files(withdrawn.id)).status).toBe(404)
     expect(await retellWithdrawals(createDeps(testEnv))).toBe(0)
 
-    // Retried, it still fetches for nobody else.
     const retried = await api(`/api/downloads/${withdrawn.id}/retries`, admin, { method: 'POST', body: '{}' })
     expect(retried.status).toBeLessThan(300)
     const retry = ((await retried.json()) as { id: string }).id

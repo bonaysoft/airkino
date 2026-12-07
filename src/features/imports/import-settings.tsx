@@ -54,7 +54,6 @@ const PROVIDER_NAMES: Record<ImportListProvider, string> = {
   mdblist: 'MDBList',
 }
 
-/** IMDb is not read (its API forbids public use); its lists come in through MDBList. */
 const IMDB_LINK = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[a-z0-9-]+\.)*imdb\.com(?:[/:?#]|$)/i
 
 const primaryButtonClassName = cn(
@@ -62,10 +61,6 @@ const primaryButtonClassName = cn(
   'bg-brand text-brand-ink hover:bg-brand hover:brightness-105',
 )
 
-/**
- * Settings › Imports (settings.html): Douban, NetEase Cloud Music, Trakt and list links. Film
- * sources choose whether new titles are only saved or requested too.
- */
 export function ImportSettings() {
   const queryClient = useQueryClient()
   const connectors = useQuery({
@@ -99,17 +94,14 @@ export function ImportSettings() {
   )
 }
 
-/** A source's square badge: its glyph, as in the prototype (豆, 网, Trakt). */
 function Glyph({ children, small }: { children: ReactNode; small?: boolean }) {
   return <b className={cn('font-bold', small ? 'text-[13px]' : 'text-[15px]')}>{children}</b>
 }
 
-/** The green dot before a connected source's status. */
 function ConnectedDot() {
   return <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-ready" />
 }
 
-/** Sync now and Disconnect for a connected source. */
 function useConnectorActions(connector: ConnectorSummary | null, onChanged: () => Promise<unknown>) {
   const { t } = useTranslation()
   const sync = useMutation({
@@ -146,12 +138,10 @@ function useConnectorActions(connector: ConnectorSummary | null, onChanged: () =
   return { buttons, setPolicy: (value: ImportPolicy) => policy.mutate(value), policyPending: policy.isPending }
 }
 
-/** Films of the account's last sync AirMeta was still matching. */
 function pendingMatches(connector: ConnectorSummary): number {
   return connector.lastResult?.capability === 'library.import' ? connector.lastResult.pending : 0
 }
 
-/** "Connected · 128 wanted · 412 watched · synced 2 hours ago". */
 function FilmConnectorStatus({ connector, name }: { connector: ConnectorSummary; name?: string }) {
   const { t, i18n } = useTranslation()
   if (connector.status === 'reauth_required') return <span className="text-danger">{t('importReconnectNeeded')}</span>
@@ -173,7 +163,6 @@ function FilmConnectorStatus({ connector, name }: { connector: ConnectorSummary;
   )
 }
 
-/** The `.field` look of the prototype ("Wanted: Save only"), a native menu to change it. */
 function PolicySelect({
   label,
   value,
@@ -347,7 +336,6 @@ function MusicRow({
       }
     >
       {connector ? (
-        // A music service links a public profile: it never needs signing in again.
         <>
           {connector.avatarUrl ? (
             <img
@@ -416,7 +404,6 @@ function TraktRow({
   )
 }
 
-/** Trakt's device sign-in: show the code, open trakt.tv/activate, and check back until it says yes. */
 function TraktConnectDialog({ available, onConnected }: { available: boolean; onConnected: () => Promise<unknown> }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -516,7 +503,6 @@ function policyKey(policy: ImportPolicy) {
   return policy === 'save' ? 'importPolicySave' : 'importPolicyRequest'
 }
 
-/** Radio choices in the segmented look the settings page uses. */
 function ChoiceGroup<T extends string>({
   legend,
   name,
@@ -609,8 +595,6 @@ function AddListDialog() {
       toast.success(t('listAdded'))
     },
     onError: (error) => {
-      // Community syncs one list across the library (ADR 0010). Only administrators see Pro;
-      // a member is told the library is full.
       const found = proRequirementOf(error)
       if (found && session.data?.user?.role === 'admin') {
         setOpen(false)
@@ -674,7 +658,6 @@ function AddListDialog() {
   )
 }
 
-/** One followed list: "Letterboxd · Best of the 2020s", how it syncs and what it holds. */
 function ImportListRow({ list }: { list: ImportListSummary }) {
   const { t } = useTranslation()
   const status = list.lastError

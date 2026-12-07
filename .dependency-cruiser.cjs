@@ -1,10 +1,3 @@
-/**
- * The server's modules and the modules each one uses (ADR 0025): a module imports only the modules
- * it names here, and only through their index.ts. A module it does not use it tells by publishing
- * an event. The uses form no cycle; loading this file fails when they do.
- *
- * This is ADR 0025's table, with no exception: views uses every module and no module uses views.
- */
 const USES = {
   platform: [],
   identity: ['platform'],
@@ -57,13 +50,6 @@ function assertNoCycle(uses) {
   for (const name of Object.keys(uses)) visit(name, [])
 }
 
-/**
- * What may live in server/ outside a module, named one by one: the kernel every module stands on,
- * the database schema, the runtime's environment and configuration, tracing, and the Workers entry
- * (the composition, the app that mounts each module's routes, the worker, its jobs and Durable
- * Objects, the Jellyfin server it mounts, and the OpenAPI document of the whole API). Tests and
- * their helpers are exempt. Everything else is business code and belongs to a module.
- */
 const OUTSIDE_MODULES = [
   '^server/kernel/',
   '^server/db/',
@@ -76,11 +62,9 @@ const OUTSIDE_MODULES = [
   '^server/worker-configuration\\.d\\.ts$',
 ]
 
-/** The Workers entry: what assembles the modules and mounts them. No module imports it. */
 const ENTRY =
   '^server/(composition|app|worker|job-handlers|background-task-actions|jellyfin|jellyfin-web-notice)\\.ts$|^server/(durable-objects|openapi|api-tests|test-support)/'
 
-/** One rule per module: it may import no module it does not use. */
 const moduleUsesRules = MODULES.flatMap((name) => {
   const forbidden = MODULES.filter((other) => other !== name && !USES[name].includes(other))
   return forbidden.length
@@ -96,7 +80,6 @@ const moduleUsesRules = MODULES.flatMap((name) => {
     : []
 })
 
-/** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
     {
@@ -247,7 +230,6 @@ module.exports = {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    // Tests are exempt; so is generated code (openapi-ts clients etc.).
     exclude: { path: ['\\.(test|spec)\\.[jt]sx?$', '\\.gen\\.[jt]s$'] },
     tsConfig: { fileName: 'tsconfig.depcruise.json' },
     tsPreCompilationDeps: true,

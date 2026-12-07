@@ -116,7 +116,6 @@ async function toBookDetailsFromEdition(
   }
 }
 
-/** The work's first few subjects: Open Library lists many, most of them catalogue noise. */
 function workSubjects(work: OpenLibraryWorkResponse | null): string[] {
   return uniqueStrings((work?.subjects ?? []).filter((subject) => !subject.includes(':'))).slice(0, 5)
 }
@@ -135,7 +134,6 @@ async function listWorkEditions(
   return payload.entries ?? []
 }
 
-/** A work's authors, each with their Open Library id; two records with one name stay two authors. */
 async function listAuthors(
   base: string,
   keys: Array<string | undefined>,

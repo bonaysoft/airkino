@@ -1,20 +1,11 @@
-// The calendar reads the catalog (ADR 0024): a saved film's releases are dated on its item's card,
-// and the episodes of the series a member saved or follows are items with their air dates,
-// virtual until held, which the card refresher records. It reads nothing outside D1.
-
 import { imageUrl, isAnimation, seriesKey } from '@server/modules/library'
 import { buildCalendarEntries, episodeKey, type ScheduledTitle } from '@server/modules/metadata'
 import { buildTmdbMediaKey, parseTmdbMediaKey } from '@shared/media-key'
 import type { CalendarEntry, CalendarRange } from '@shared/types/metadata'
 import type { Deps } from './deps'
 
-/** The most followed series one calendar reads. */
 const MAX_FOLLOWED_SERIES = 500
 
-/**
- * The release and air dates of the member's saved films and series and the series they follow,
- * each marked with whether the library already holds it, or will fetch it once it airs.
- */
 export async function listCalendarEntries(
   deps: Deps,
   userId: string,

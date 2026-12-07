@@ -3,10 +3,6 @@ import { and, count, desc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm
 import type { InProgressRecord, PlayStateRecord, PlayStateRepo } from '../ports'
 import { CHUNK, type Db, iso, itemByTmdbId, itemTmdbId, liveItem } from './jf'
 
-/**
- * The play state of the built-in Jellyfin server (airfin-core's `jf_user_playback`), read and
- * written by the web player so Jellyfin clients and the web share one position and watched mark.
- */
 export function createPlayStateRepo(db: Db): PlayStateRepo {
   const findSeries = async (tmdbId: number) => {
     const id = await itemByTmdbId(db, 'tv', tmdbId)
@@ -95,7 +91,6 @@ export function createPlayStateRepo(db: Db): PlayStateRepo {
     },
 
     async saveStates(userId, states) {
-      // Nine values a row, so a batch stays within D1's bound-parameter limit.
       for (let start = 0; start < states.length; start += 10) {
         await db
           .insert(jfUserPlayback)

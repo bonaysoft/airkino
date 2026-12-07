@@ -3,7 +3,6 @@ import type { UserSettings } from '../ports'
 
 type AccountDeps = { userSettings: UserSettings }
 
-/** The interface language a member chose for their account; null follows each browser's language. */
 export async function getInterfaceLanguage(deps: AccountDeps, userId: string): Promise<InterfaceLanguagePreference> {
   return { language: await deps.userSettings.get(userId, 'interface_language') }
 }

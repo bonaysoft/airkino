@@ -8,7 +8,6 @@ const languageQuerySchema = z.object({ language: z.string().trim().min(2).option
 const collectionParamsSchema = z.object({ collectionId: z.string().trim().min(1).max(200) })
 const tmdbCollectionParamsSchema = z.object({ tmdbCollectionId: z.coerce.number().int().positive() })
 
-/** Collections (Jellyfin BoxSets): TMDB film series, smart collections, and ones made in a client. */
 export function registerCollectionRoutes(routes: Hono<ShelfEnv>) {
   routes.get('/collections', async (c) => {
     c.header('Cache-Control', 'private, no-store')

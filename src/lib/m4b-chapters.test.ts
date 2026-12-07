@@ -66,7 +66,6 @@ describe('M4B chapters', () => {
       { title: 'Prologue', start: 0 },
       { title: '红岸之一', start: 754 },
     ])
-    // The audio itself is never read.
     expect(reads.every(([, length]) => length < 4096)).toBe(true)
   })
 

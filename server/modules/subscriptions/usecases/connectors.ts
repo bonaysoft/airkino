@@ -47,13 +47,8 @@ const CONNECTOR_DEFINITIONS = {
   trakt: { authModes: ['device'], capabilities: ['library.import'] },
 } as const
 
-/** Film and series importers: they take a request policy, music connectors do not. */
 const FILM_CONNECTORS = new Set(['douban', 'trakt'])
 
-/**
- * What a film connector does with newly added titles: its account subscription's action, or, before
- * its first sync made one, the policy it was saved with; only saving them until the member chooses.
- */
 export function connectorPolicy(
   record: Pick<ConnectorRecord, 'kind' | 'settings'>,
   account: Pick<SubscriptionRecord, 'action'> | null = null,
@@ -64,10 +59,6 @@ export function connectorPolicy(
   return (IMPORT_POLICIES as readonly string[]).includes(value ?? '') ? (value as ImportPolicy) : 'save'
 }
 
-/**
- * A film connector's account subscription, the lists of the account it reads: made at its first
- * sync, or when its policy is first chosen.
- */
 async function accountSubscription(
   deps: Deps,
   connector: ConnectorRecord,
@@ -80,7 +71,6 @@ async function accountSubscription(
     if (own.action === action) return own
     return (await deps.subscriptionsRepo.update(own.id, { action }, Date.now())) ?? own
   }
-  // One left by a connector the member removed and connected again starts over.
   if (current) await deps.subscriptionsRepo.remove(current.id)
   const now = Date.now()
   const created = await deps.subscriptionsRepo.create({
@@ -177,7 +167,6 @@ export async function updateConnector(
 export async function deleteConnector(deps: Deps, userId: string, id: string) {
   const current = await deps.connectorsRepo.get(userId, id)
   if (!current) return false
-  // The playlists it synced go with it, and its subscriptions; the songs stay in the catalog for other lists.
   const subscriptions = await deps.subscriptionsRepo.listForConnector(id)
   const deleted = await deps.connectorsRepo.delete(userId, id, current.updatedAt)
   if (!deleted && (await deps.connectorsRepo.get(userId, id))) throw new StaleWriteError()
@@ -213,15 +202,12 @@ export async function syncConnector(
       null,
       error instanceof MusicProfileGoneError ? MUSIC_PROFILE_GONE : 'Connector synchronization failed.',
     )
-    // Credentials that no longer open are as good as a lost sign-in: the member signs in again. Only
-    // Trakt signs in; Douban and music services read a public profile.
     if (
       connector.kind === 'trakt' &&
       connector.status !== 'reauth_required' &&
       (error instanceof ConnectorCredentialsUnreadableError || /expired|session|login/i.test(providerMessage))
     ) {
       await deps.connectorsRepo.updateState(userId, connector.id, { status: 'reauth_required' })
-      // Told once: the next syncs find it already waiting to be connected again.
       await notify(deps, {
         event: 'connector-expired',
         requesterId: userId,
@@ -232,7 +218,6 @@ export async function syncConnector(
   }
 }
 
-/** What a subscription check job of a connected account is told: whose connector, and the request it was made from. */
 export interface ConnectorSyncPayload {
   userId: string
   connectorId: string
@@ -240,10 +225,6 @@ export interface ConnectorSyncPayload {
 }
 type ConnectorSyncJob = Job<ConnectorSyncPayload, never, ConnectorSyncResult>
 
-/**
- * Queues a sync of the connector. The same idempotency key for the same connector returns the
- * job it made the first time, finished or not, and wakes it again while it is still queued.
- */
 export async function enqueueConnectorSync(
   deps: Deps,
   userId: string,
@@ -286,7 +267,6 @@ export async function getConnectorSyncJob(
   return sync.payload.userId === userId && sync.payload.connectorId ? toConnectorSyncJobSummary(sync) : null
 }
 
-/** Syncs a connected account for its job. AirMeta saying it is busy is thrown, for the caller to wait it out. */
 export async function runConnectorSyncJob(deps: Deps, env: Env, job: Job): Promise<JobOutcome> {
   const { userId, connectorId } = (job as ConnectorSyncJob).payload
   const connector = await deps.connectorsRepo.get(userId, connectorId)
@@ -356,7 +336,6 @@ export async function listConnectorPlaylists(
   return connector.playlists.map((playlist) => toPlaylistSummary(connector, playlist, chosen.get(playlist.externalId)))
 }
 
-/** A service's playlist as the connector's page lists it, chosen or not. */
 function toPlaylistSummary(
   connector: ConnectorRecord,
   playlist: ConnectorRecord['playlists'][number],
@@ -449,10 +428,6 @@ export async function getConnectorPlaylistSelection(deps: Deps, userId: string, 
   }
 }
 
-/**
- * A chosen playlist gets a list of the member's and a subscription that syncs it, which the next
- * sync fills; one no longer chosen loses both, and stops requesting its songs.
- */
 async function choosePlaylists(deps: Deps, connector: ConnectorRecord, chosen: Set<string>): Promise<void> {
   const current = new Map(
     (await deps.subscriptionsRepo.listForConnector(connector.id)).flatMap((subscription) =>
@@ -513,15 +488,12 @@ function toConnectorSyncJobSummary(job: ConnectorSyncJob): ConnectorSyncJobSumma
 }
 
 export class ConnectorNotFoundError extends Error {}
-/** Only film connectors (Douban, Trakt) take a request policy. */
 export class ConnectorPolicyUnsupportedError extends Error {}
 export class ConnectorSyncIdempotencyConflictError extends Error {}
 export class ConnectorSyncQueueError extends Error {}
-/** The music profile a member linked no longer exists on its service. */
 class MusicProfileGoneError extends Error {}
 const MUSIC_PROFILE_GONE = 'This profile no longer exists. Link your profile again.'
 
-/** Reads a film connector's account through its subscription: its titles saved, watched and requested. */
 async function syncAccount(deps: Deps, env: Env, connector: ConnectorRecord): Promise<LibraryImportSyncResult> {
   const account = await accountSubscription(deps, connector)
   const outcome = await checkSubscription(deps, env, account)
@@ -554,7 +526,6 @@ async function syncMusicPlaylists(
   await deps.connectorsRepo.setPlaylists(
     connector.id,
     remotePlaylists.map((remote) => ({
-      // A playlist listed before keeps its id, by which the member chose it.
       id: connector.playlists.find((known) => known.externalId === remote.externalId)?.id ?? crypto.randomUUID(),
       externalId: remote.externalId,
       title: remote.title,
@@ -571,7 +542,6 @@ async function syncMusicPlaylists(
     if (subscription.source !== 'playlist' || !subscription.listId) continue
     const remote = listed.get(playlistExternalId(subscription.sourceKey))
     if (!remote) {
-      // The service no longer lists it: its list and subscription go.
       await deps.subscriptionsRepo.remove(subscription.id)
       await deps.songListsRepo.delete(subscription.listId)
       continue
@@ -596,9 +566,7 @@ async function syncMusicPlaylists(
     if (list && list.name !== title) await deps.songListsRepo.rename(listId, title)
     if (subscription.title !== title) await deps.subscriptionsRepo.update(subscription.id, { title }, Date.now())
   }
-  // Whether each song can be fetched is checked with the music source of the service, once for every member.
   await refreshMusicSourceAvailability(deps, env, platform.id)
-  // Each playlist is checked once its songs are in: one with automatic requests requests the new ones.
   for (const { subscription } of chosen) await checkSubscription(deps, env, subscription)
   return {
     capability: 'music.playlists.read',
@@ -608,10 +576,6 @@ async function syncMusicPlaylists(
   }
 }
 
-/**
- * The songs to record, each with its album as the service describes it: an album read within
- * the last month is not read again, unless the member asked to refresh.
- */
 async function withAlbums(
   deps: Deps,
   platform: MusicPlatform,
@@ -696,7 +660,6 @@ function normalizeDoubanProfileId(value: string): string {
   return decodeURIComponent(match?.[1] ?? trimmed)
 }
 
-/** How a connected account is named in a message: its service and the account's own name. */
 function connectorName(connector: Pick<ConnectorRecord, 'kind' | 'displayName'>): string {
   const service = connector.kind.charAt(0).toUpperCase() + connector.kind.slice(1)
   return connector.displayName ? `${service} · ${connector.displayName}` : service

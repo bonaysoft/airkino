@@ -1,7 +1,3 @@
-// Films and series asked for: a film by its item, a series one season at a time. A season is
-// fetched as one pack when it has ended, otherwise episode by episode as they air; a completed
-// film may be upgraded to a better release.
-
 import { readEpisode } from '@server/kernel/domain/media-file'
 import type { AcquisitionKind } from '@server/modules/acquisition'
 import { describeSeason, type LibraryKind, movieKey, seasonKey } from '@server/modules/library'
@@ -13,10 +9,8 @@ import { RequestItemInvalidError } from '../../errors'
 import { ACTIVE_DOWNLOAD, fetchOnce } from './fetch'
 import type { FulfilmentOutcome, FulfilmentRun, RequestKind } from './kind'
 
-/** How many newly aired episodes of one season start in one run. */
 const EPISODES_PER_RUN = 4
 
-/** The film the video preview uses until the instance has a film request of its own. */
 export const VIDEO_PREVIEW_SAMPLE = buildTmdbMediaKey('movie', 467244)
 
 export function createVideoRequestKind(library: LibraryKind, acquisition: AcquisitionKind): RequestKind {
@@ -65,7 +59,6 @@ export function createVideoRequestKind(library: LibraryKind, acquisition: Acquis
 
     async followUp(run) {
       const { request, rules, now } = run
-      // Upgrades run only on Pro, even when they were turned on before the licence ended.
       if (!(await isPro(run.deps)) || (await this.followUpAt(run)) === null) {
         await run.note({ fulfilment: null, fulfilmentMessage: null, lastSearchedAt: now, nextSearchAt: null })
         return { kind: 'skipped' }
@@ -99,18 +92,12 @@ export function createVideoRequestKind(library: LibraryKind, acquisition: Acquis
   }
 }
 
-/**
- * A season request (ADR 0022): a finished season with nothing held is fetched as one pack when
- * the rules find one, otherwise its aired episodes one by one, newly aired ones as they appear.
- * It completes once the library holds every episode, which it can only once the season has ended.
- */
 async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): Promise<FulfilmentOutcome> {
   const { deps, request, now, interval } = run
   const tmdb = parseTmdbMediaKey(request.mediaKey)
   if (!tmdb || request.seasonNumber === null) return { kind: 'skipped' }
   const seasonNumber = request.seasonNumber
   const season = await deps.mediaProvider.season(await resolveSourceTarget(deps, 'tmdb'), tmdb.tmdbId, seasonNumber)
-  // Episodes TMDB lists since the last run join the season, so it is not held without them.
   await describeSeason(deps, tmdb.tmdbId, seasonNumber, season)
   if (await run.completeIfHeld()) return { kind: 'skipped' }
   const today = new Date(now).toISOString().slice(0, 10)
@@ -129,7 +116,6 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
   const inFlight = downloads.filter((download) => ACTIVE_DOWNLOAD.has(download.status))
   const searched = { lastSearchedAt: now, nextSearchAt: now + interval, nextAirDate }
   if (inFlight.some((download) => !readEpisode(download.spec.title ?? ''))) {
-    // A season pack is downloading; it brings every episode.
     await run.note({ fulfilment: null, fulfilmentMessage: null, ...searched })
     return { kind: 'skipped' }
   }
@@ -145,7 +131,6 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
     return nothingYet ? { kind: 'waiting', message: 'not-aired' } : { kind: 'skipped' }
   }
 
-  // A finished season with nothing held is fetched as one pack when the rules find one.
   if (missing.length === season.episodes.length && !nextAirDate) {
     const found = await run.search(await acquisition.searchPlan(deps, request, { bookFormat: 'ebook' }))
     if (found.outcome.choice) {
@@ -177,7 +162,6 @@ async function fulfilSeason(acquisition: AcquisitionKind, run: FulfilmentRun): P
   return fetchedBefore ? { kind: 'skipped' } : { kind: 'waiting', message: 'no-release' }
 }
 
-/** The tiers above `current`, up to the ceiling, best first. */
 function upgradeTiers(rules: FulfilmentRules, current: VideoTier | null): FulfilmentRules['video']['tiers'] {
   const order = ['2160p-hdr', '2160p', '1080p', '720p'] as const
   const ceiling = order.indexOf(rules.video.upgradeCeiling)

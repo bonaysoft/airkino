@@ -9,12 +9,10 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { ApiError, getEdition } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-/** The edition and its usage, for administrators. */
 export function useEdition() {
   return useQuery({ queryKey: queryKeys.edition, queryFn: getEdition })
 }
 
-/** The requirement a `pro-required` problem names, or null for any other error. */
 export function proRequirementOf(error: unknown): ProRequirement | null {
   if (!(error instanceof ApiError) || error.status !== 403 || error.problemType !== PRO_REQUIRED_PROBLEM) return null
   const { limit, feature } = error.problem ?? {}
@@ -23,18 +21,11 @@ export function proRequirementOf(error: unknown): ProRequirement | null {
   return null
 }
 
-/**
- * Community's limits as an administrator meets them (ADR 0010): buttons look as usual, and only
- * an action that would pass a limit, or use a Pro feature, opens a dialog that explains it needs
- * Pro. The check runs before the action from the edition's usage, and again from the server's
- * `pro-required` answer when the usage was not loaded or had changed.
- */
 export function useProGate() {
   const edition = useEdition()
   const [requirement, setRequirement] = useState<ProRequirement | null>(null)
   const data = edition.data
 
-  /** True when one more item fits; otherwise explains that it needs Pro. */
   const allowsMore = useCallback(
     (limit: EditionLimit) => {
       const item = data?.usage.find((entry) => entry.limit === limit)
@@ -47,7 +38,6 @@ export function useProGate() {
     [data],
   )
 
-  /** True on Pro (or while the edition is unknown); otherwise explains that the feature needs Pro. */
   const allowsFeature = useCallback(
     (feature: ProFeature) => {
       if (data?.edition === 'community') {
@@ -59,7 +49,6 @@ export function useProGate() {
     [data],
   )
 
-  /** Explains a `pro-required` answer; false for any other error, which the caller reports. */
   const explains = useCallback(
     (error: unknown) => {
       const found = proRequirementOf(error)
@@ -82,7 +71,6 @@ function requirementKey(requirement: ProRequirement): string {
   return requirement.kind === 'limit' ? `proLimit_${requirement.limit}` : `proFeature_${requirement.feature}`
 }
 
-/** The dialog that explains an action needs Pro (shell.js `needPro`), linking to the License page. */
 export function ProRequiredDialog({
   requirement,
   onClose,

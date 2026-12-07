@@ -1,7 +1,3 @@
-// The match workspace (G19): video files a storage scan could not identify wait here until an
-// administrator matches each to a TMDB title, which files it in the library, or skips it, after
-// which no scan offers it again.
-
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type { StorageScanFileCandidate, StorageScanFileMatch } from '@shared/types/library'
@@ -9,7 +5,6 @@ import { rankScanCandidates } from '../domain/scan-match'
 import type { StorageScanFileRecord } from '../ports'
 import { fileStoredObject, type StorageScanDeps } from './files'
 
-/** The most unidentified files the workspace lists at once. */
 export const UNIDENTIFIED_FILES_LIMIT = 200
 
 export function listUnidentifiedFiles(
@@ -19,7 +14,6 @@ export function listUnidentifiedFiles(
   return deps.unidentifiedFilesRepo.list({ status: 'unidentified', ...input, limit: UNIDENTIFIED_FILES_LIMIT })
 }
 
-/** The system's guesses for a file: a TMDB search for the title its name gives, ranked. */
 export async function scanFileCandidates(deps: StorageScanDeps, id: string): Promise<StorageScanFileCandidate[]> {
   const file = await requireUnidentified(deps, id)
   if (!file.guess.title.trim()) return []
@@ -28,7 +22,6 @@ export async function scanFileCandidates(deps: StorageScanDeps, id: string): Pro
   return rankScanCandidates(file.guess, file.collectionType, results)
 }
 
-/** Matches an unidentified file to a TMDB title, which files it in the library as that title. */
 export async function matchScanFile(
   deps: StorageScanDeps,
   id: string,
@@ -47,7 +40,6 @@ export async function matchScanFile(
   return { ...file, status: 'matched', match, updatedAt: now }
 }
 
-/** Skips a file: it leaves the workspace, and later scans do not offer it again. */
 export async function skipScanFile(
   deps: StorageScanDeps,
   id: string,

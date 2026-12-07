@@ -56,7 +56,6 @@ describe('refileUnfiledUploads', () => {
       }),
       expect.objectContaining({ name: 'download.archived', payload: expect.not.objectContaining({ uploadId: 'b' }) }),
     ])
-    // The lease is let go, so the next run may hand what is still unfiled.
     expect(await t.leases.acquire('backfill-library-files', 'next', Date.now(), Date.now() + 60_000)).toBe(true)
     info.mockRestore()
   })
@@ -81,7 +80,6 @@ describe('refileUnfiledUploads', () => {
     const t = setup([upload('a'), upload('b'), upload('c')])
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
-    // The library's filing, as it meets AirMeta busy: it holds the cooldown and throws.
     const filed: string[] = []
     const jobsRepo = createMemoryJobsRepo()
     t.deps.events = createEvents(
@@ -108,7 +106,6 @@ describe('refileUnfiledUploads', () => {
     const [job] = [...jobsRepo.rows.values()]
     expect(job?.runAfter).toBeGreaterThanOrEqual(NOW + 120_000)
     expect(await t.siteSettings.get('metadata_busy_until')).toBe(job?.runAfter)
-    // The next run hands nothing while the cooldown holds.
     expect(await refileUnfiledUploads(t.deps, Date.now())).toEqual({ published: 0 })
     error.mockRestore()
   })

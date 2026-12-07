@@ -27,7 +27,6 @@ function detail(member: MemberSummary): MemberDetail {
   return { ...member, monthWatched: 0, recentRequests: [], devices: [] }
 }
 
-/** The members API over a mutable list; returns what the page sent. */
 function serveMembers(members: MemberSummary[]) {
   const sent: Array<{ method: string; id: string; body?: unknown }> = []
   const find = (id: string) => members.find((member) => member.id === id) as MemberSummary
@@ -135,7 +134,6 @@ describe('Users', () => {
                 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
               lastSeenAt: new Date().toISOString(),
             },
-            // A second session of the same browser on the same device is the same device.
             {
               kind: 'browser',
               userAgent:
@@ -153,7 +151,6 @@ describe('Users', () => {
     expect(mama).toHaveTextContent('Auto-approve')
     expect(mama).toHaveTextContent('Watching Shōgun S2E3')
     expect(mama).toHaveTextContent('Active just now')
-    // What they watch shows as a 26×39 portrait poster.
     expect(mama.querySelector('img')).toHaveAttribute('src', 'https://image.tmdb.org/t/p/w92/shogun.jpg')
     expect(mama.querySelector('img')).toHaveClass('h-[39px]', 'w-[26px]')
     expect(mama).toHaveTextContent('6 requests')

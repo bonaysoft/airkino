@@ -33,7 +33,6 @@ dayjs.extend(relativeTime)
 
 type SignInComponent = ComponentType<{ api: MusicSignInApi; active: boolean; onConnected: () => Promise<void> }>
 
-/** How each music service signs an account in. */
 const SIGN_INS: Record<string, SignInComponent> = { netease: NeteaseSignIn }
 
 function signInApi(platform: string): MusicSignInApi {
@@ -62,10 +61,6 @@ function usePlatformTitle() {
   }
 }
 
-/**
- * Admin › Indexers › Music sources: the music service accounts the administrator signs in once,
- * which fetch every song a request or a member's Download takes from that service.
- */
 export function MusicSourcesTab({ addOpen, setAddOpen }: { addOpen: boolean; setAddOpen: (open: boolean) => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -256,7 +251,6 @@ function MusicSourceRow({
   )
 }
 
-/** Choose a music service, then sign in to its paid account. */
 function AddMusicSourceDialog({
   open,
   platform,
@@ -264,7 +258,6 @@ function AddMusicSourceDialog({
   onConnected,
 }: {
   open: boolean
-  /** Skips choosing a service, to sign a source in again. */
   platform: string | null
   onOpenChange: (open: boolean) => void
   onConnected: () => Promise<void>

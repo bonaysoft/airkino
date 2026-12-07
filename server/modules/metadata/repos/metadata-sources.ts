@@ -27,10 +27,6 @@ type Row = typeof metadataSources.$inferSelect
 const live = isNull(metadataSources.deletedAt)
 const primary = and(eq(metadataSources.role, 'primary'), live)
 
-/**
- * The three kinds of source `metadata_sources` holds, each behind its own port. Credentials are
- * sealed on the way in and opened on the way out, so nothing above this file sees the envelope.
- */
 export function createMetadataSourcesRepos(
   db: Db,
   sealer: SecretSealer,
@@ -192,7 +188,6 @@ function createMetadataSettingsRepo(db: Db, sealer: SecretSealer): MetadataSetti
   }
 }
 
-/** The predicate of the partial unique index that holds add-ons and subtitle sites to one live row each. */
 const singleLive = sql`${metadataSources.role} <> 'primary' AND ${metadataSources.deletedAt} IS NULL`
 
 const SUBTITLE_STATUS = { online: 'ok', offline: 'error', quota: 'quota', unknown: null } as const

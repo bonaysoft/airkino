@@ -42,7 +42,6 @@ export const downloadSourceContentGateway: DownloadSourceContentGateway = {
           bytes.set(chunk, offset)
           offset += chunk.byteLength
         }
-        // Torrent metadata is a bencoded dictionary; never serve an upstream login/error page as a torrent.
         if (bytes[0] !== 100 || bytes[length - 1] !== 101) throw new Error('Invalid torrent file.')
         return bytes
       }

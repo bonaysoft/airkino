@@ -15,7 +15,6 @@ import type { ConnectorHealthPatch, DownloaderNodeRecord, DownloaderRecord, Down
 type Db = ReturnType<typeof createDb>
 
 export function createDownloadersRepo(db: Db): DownloadersRepo {
-  /** The rows as records, each with its live nodes. */
   async function withNodes(rows: Downloader[]): Promise<DownloaderRecord[]> {
     if (rows.length === 0) return []
     const nodes = await db
@@ -124,7 +123,6 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
     },
 
     async delete(id, expectedUpdatedAt) {
-      // A removed downloader's nodes and unused join codes go with it, as they did when it was a hard delete.
       const now = Date.now()
       const rows = await db
         .update(downloaders)
@@ -223,7 +221,6 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
     },
 
     async bindNode({ joinCodeId, downloaderId, node, replace, now }) {
-      // Consuming the code is the guard: only the join that consumed it binds its node.
       const consumed = await db
         .update(downloaderJoinCodes)
         .set({ usedAt: now, updatedAt: now })
@@ -402,12 +399,10 @@ function live() {
   return isNull(downloaders.deletedAt)
 }
 
-/** The live hosted downloader; there is at most one. */
 function hostedKind() {
   return and(eq(downloaders.kind, HOSTED_DOWNLOADER_KIND), live())
 }
 
-/** The next revision: now, or just after the one it replaces when the clock has not moved on. */
 function nextUpdatedAt(expectedUpdatedAt: string) {
   return Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)
 }

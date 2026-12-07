@@ -5,7 +5,6 @@ import { jellyfinWebNotice } from './jellyfin-web-notice'
 
 export const JELLYFIN_BASE_PATH = '/jellyfin'
 
-/** The built-in Jellyfin Server API that Jellyfin clients connect to at `<origin>/jellyfin`. */
 export const jellyfinApp = createJellyfinApp({
   basePath: JELLYFIN_BASE_PATH,
   resolveDeps: (c) => createJellyfinDeps(c.env as Env),
@@ -17,12 +16,6 @@ export function isJellyfinPath(pathname: string): boolean {
 
 const JELLYFIN_WEB_PATH = `${JELLYFIN_BASE_PATH}/web/`
 
-/**
- * Jellyfin Desktop sends HEAD to the server address, follows its redirects and takes the path
- * before `/web` as the server, then opens what is there. The server address and `/jellyfin/web`
- * lead to `/jellyfin/web/`, where Airkino says it has no Jellyfin web app. Every other path under
- * `/jellyfin` returns null and stays with the Jellyfin server.
- */
 export function jellyfinWebResponse(request: Request): Response | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null
   const url = new URL(request.url)

@@ -41,10 +41,6 @@ import { cn } from '@/lib/utils'
 const ACTIVE_REQUESTS = { group: 'active' } as const
 const DISCOVERY_CARD_CLASS = 'w-[148px] flex-none snap-start sm:w-[168px]'
 
-/**
- * Home (home.html): the stage is what to watch next, then Continue watching, My requests on the
- * way, Recently added, Top rated from the library and discovery charts. Empty rows are left out.
- */
 export function HomePage() {
   const { i18n, t } = useTranslation()
   const { user } = useAuth()
@@ -52,7 +48,6 @@ export function HomePage() {
   const continueWatching = useContinueWatching(language)
   const recent = useRecentLibraryTitles(language)
   const requests = useRequests(ACTIVE_REQUESTS, user.id)
-  // Top rated is the smart collection the system keeps (airfin-core's smart collections).
   const topRatedCollection = useCollection({ id: TOP_RATED_COLLECTION }, getTmdbLanguage(i18n.language))
   const trending = useTrendingMedia(getTmdbLanguage(i18n.language))
   const albumChart = useMusicChart('albums-top', { pageSize: 20 })
@@ -189,9 +184,6 @@ export function HomePage() {
   )
 }
 
-// ─── Stage ──────────────────────────────────────────────────────────────────
-
-/** The film or episode to pick up again, the most recently played one. */
 function ContinueStage({ item }: { item: ContinueWatchingItem }) {
   const { t } = useTranslation()
   const episodeTitle = item.episodeTitle
@@ -227,7 +219,6 @@ function ContinueStage({ item }: { item: ContinueWatchingItem }) {
   )
 }
 
-/** With nothing to resume, the stage shows the drive's newest addition. */
 function AddedStage({ title }: { title: RecentLibraryTitle }) {
   const { t } = useTranslation()
   const isMovie = title.kind === 'movie'
@@ -268,7 +259,6 @@ function DetailsLink({ to }: { to: string }) {
   )
 }
 
-/** The full-bleed stage: backdrop, the title's logo art (or its name), and what follows. */
 function Stage({
   logoUrl,
   title,
@@ -318,7 +308,6 @@ function Stage({
   )
 }
 
-/** The catalog's backdrops come at w780 or w1280; the stage wants the original. */
 function stageImage(url: string): string {
   return url.replace(/\/t\/p\/w\d+\//, '/t/p/original/')
 }
@@ -345,8 +334,6 @@ function StageSkeleton() {
   )
 }
 
-// ─── Rows ───────────────────────────────────────────────────────────────────
-
 function HomeSection({
   title,
   note,
@@ -370,7 +357,6 @@ function HomeSection({
   )
 }
 
-/** A section whose items scroll sideways and snap. */
 function HomeRow({
   title,
   note,
@@ -401,10 +387,6 @@ function RowLink({ to, children }: { to: string; children: ReactNode }) {
   )
 }
 
-/**
- * A landscape card: the card opens the title's page, and its play button resumes in the player
- * where the member stopped.
- */
 function ContinueCard({ item }: { item: ContinueWatchingItem }) {
   const { t } = useTranslation()
   const art = item.backdropUrl ?? item.stillUrl
@@ -444,7 +426,6 @@ function ContinueCard({ item }: { item: ContinueWatchingItem }) {
         <b className="mt-2.5 block truncate font-semibold text-[14px] text-ink">{item.title}</b>
         {line ? <span className="mt-0.5 block truncate text-[13px] text-ink-3 tabular-nums">{line}</span> : null}
       </Link>
-      {/* Laid over the art, a sibling of the card's link (links do not nest); it lifts with the card. */}
       <div
         data-theme="dark"
         className="pointer-events-none absolute inset-x-0 top-0 aspect-video transition-transform duration-400 ease-out-quint group-hover/item:-translate-y-[3px]"

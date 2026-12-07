@@ -66,7 +66,6 @@ const pageQuery = z
   })
   .strict()
 
-/** Admin › Metadata › Subtitles: what to look for, where, and how far the library is covered. */
 export function registerSubtitleRoutes(routes: Hono<LibraryEnv>) {
   routes.get('/metadata/subtitles/preferences', async (c) => c.json(await getSubtitlePreferences(c.get('deps'))))
 

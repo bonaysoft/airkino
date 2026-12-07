@@ -68,7 +68,6 @@ function tokensRepo() {
 function fixture(
   input: {
     files?: MediaFileRecord[]
-    /** The torrents the files' downloads came from. */
     archivedHashes?: string[]
     releases?: Partial<IndexerSearchItem>[]
     indexers?: Array<{
@@ -116,7 +115,6 @@ function fixture(
         : {},
     ),
     mediaFilesRepo: { list: vi.fn(async () => ({ items: input.files ?? [], total: input.files?.length ?? 0 })) },
-    // The title a stream search is for gets its item first, which keeps its card.
     itemCards: memoryItemCards(
       found
         ? [
@@ -207,7 +205,6 @@ describe('the Stremio addon token', () => {
     expect(await authenticateStremioToken(deps, token)).toBeNull()
     expect(await authenticateStremioToken(deps, reset)).toBe('user-1')
     expect(await authenticateStremioToken(deps, 'short')).toBeNull()
-    // Only the hash is stored.
     const stored = (deps.appPasswordsRepo as unknown as ReturnType<typeof tokensRepo>).rows.get('user-1')
     expect(JSON.stringify(stored)).not.toContain(reset)
   })
@@ -353,16 +350,12 @@ describe('the streams of a title', () => {
           kind: 'knaben',
           mediaKinds: ['video'],
           releases: [
-            // Excluded word, low seeders, and unwanted tier are filtered out even with high seeders.
             { title: 'Sintel 2010 1080p CAM', infoHash: '1'.repeat(40), seeders: 500 },
             { title: 'Sintel 2010 720p WEB-DL', infoHash: '2'.repeat(40), seeders: 400 },
             { title: 'Sintel 2010 1080p WEB-DL', infoHash: '3'.repeat(40), seeders: 2 },
-            // A release of another title is never offered, however well it scores.
             { title: 'Sintel Returns 2024 2160p HDR WEB-DL', infoHash: 'e'.repeat(40), seeders: 900 },
-            // Within 1080p, a browser-playable x264 goes first, as Stremio Web plays in a browser.
             { title: 'Sintel 2010 1080p WEB-DL x264 AAC', infoHash: HASH_A, seeders: 10 },
             { title: 'Sintel 2010 1080p WEB-DL x265', infoHash: HASH_B, seeders: 30 },
-            // Higher tier wins regardless of seeders.
             { title: 'Sintel 2010 2160p HDR WEB-DL x265', infoHash: HASH_C, seeders: 8 },
           ],
         },
@@ -381,7 +374,6 @@ describe('the streams of a title', () => {
       ),
     )
     expect(hashes).toEqual([HASH_C, HASH_A, HASH_B])
-    // Only the primary video indexer was queried; music-only and lower-priority secondary were skipped.
     expect(search).toHaveBeenCalledTimes(1)
     expect(search).toHaveBeenCalledWith({ id: 'primary' }, expect.anything())
   })
@@ -422,7 +414,6 @@ describe('the streams of a title', () => {
     await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
       reason: 'piece-timeout',
     })
-    // Reused the existing download without creating a second one.
     expect(f.downloads).toHaveLength(1)
     expect(f.assignTask).not.toHaveBeenCalled()
   })
@@ -524,13 +515,11 @@ describe('streaming while downloading', () => {
       resourceKey: 'tmdb:movie:45745',
       spec: { title: 'Sintel 2010' },
     })
-    // The film's file was asked for, not the poster.
     expect(f.deps.downloaderHub?.waitForPiece).toHaveBeenCalledWith(
       'downloader-1',
       expect.objectContaining({ fileIdx: 1 }),
     )
 
-    // The same release reuses the running download.
     await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
       reason: 'piece-timeout',
     })
@@ -548,7 +537,6 @@ describe('streaming while downloading', () => {
     await expect(refused).rejects.toBeInstanceOf(LiveStreamLimitError)
     await expect(refused).rejects.toThrow('You already have 2 streams downloading')
     expect(f.downloads).toHaveLength(3)
-    // A stream already downloading is not a new one.
     await expect(
       openLiveStream(f.deps, env, secret, { ticket: { ...ticket, infoHash: HASH_B }, limit: 2 }, timing),
     ).rejects.toMatchObject({ reason: 'piece-timeout' })
@@ -563,7 +551,6 @@ describe('streaming while downloading', () => {
   })
 
   it("surfaces a running task's quota_exceeded abort, and a later play tries again", async () => {
-    // A download the cloud aborted while it ran, because the month's bytes ran out, says so.
     const aborting = fixture({
       layout: null,
       downloads: [download({ id: 'd-live', idempotencyKey: `stremio:${HASH_A}:1` })],
@@ -574,7 +561,6 @@ describe('streaming while downloading', () => {
       reason: 'quota-exceeded',
     })
 
-    // No local cooldown: the next play starts another attempt at once.
     const aborted = download({
       id: 'd1',
       idempotencyKey: `stremio:${HASH_A}:1`,
@@ -589,7 +575,6 @@ describe('streaming while downloading', () => {
   })
 
   it('submits a hosted stream to the cloud queue rather than guessing its capacity, and a retry reuses it [spec: stremio/no-local-quota-guess]', async () => {
-    // The hosted downloader already runs as many downloads as the account's concurrent task limit.
     const running = download({
       id: 'd1',
       downloaderId: 'hosted-1',
@@ -630,7 +615,6 @@ describe('streaming while downloading', () => {
       licensing: { cloud: { submitTask } },
     })
     const hostedEnv = { ...env, connectorCredentialsSecret: secret } as Env
-    // Waiting in the queue, it would move to another downloader in the order; there is none.
     Object.assign(f.deps.downloadsRepo, {
       listAutoRoutedInQueue: async () => f.downloads.filter((d) => d.status === 'queued' && d.isAutoRouted),
     })
@@ -647,7 +631,6 @@ describe('streaming while downloading', () => {
     const queued = f.downloads.find((d) => d.idempotencyKey === `stremio:${HASH_A}:1`)
     expect(queued).toMatchObject({ status: 'queued', queueReason: 'account-limit' })
 
-    // The player retries: the queued download is reused, and nothing else starts.
     await expect(openLiveStream(f.deps, hostedEnv, secret, { ticket, limit: 2 }, timing)).rejects.toBeInstanceOf(
       StreamQueuedError,
     )
@@ -661,7 +644,6 @@ describe('streaming while downloading', () => {
     const f = fixture({ downloads: [earlier, othersStream], layout: null })
     const second = { ...ticket, magnet: `magnet:?xt=urn:btih:${HASH_B}`, infoHash: HASH_B }
 
-    // Another release: it starts, and the earlier stream is paused, not canceled.
     await expect(openLiveStream(f.deps, env, secret, { ticket: second, limit: 2 }, timing)).rejects.toMatchObject({
       reason: 'piece-timeout',
     })
@@ -671,7 +653,6 @@ describe('streaming while downloading', () => {
     expect(f.pauseTask).toHaveBeenCalledExactlyOnceWith('downloader-1', 'd-a')
     expect(f.downloads.find((d) => d.id === 'd-other')).toMatchObject({ status: 'running' })
 
-    // The node confirms; picking the first release again resumes its download and pauses the other.
     Object.assign(f.downloads.find((d) => d.id === 'd-a') as DownloadRecord, { status: 'paused' })
     f.assignTask.mockClear()
     await expect(openLiveStream(f.deps, env, secret, { ticket, limit: 2 }, timing)).rejects.toMatchObject({
@@ -688,7 +669,6 @@ describe('streaming while downloading', () => {
   })
 
   it('resumes a paused release once its pause is confirmed, and leaves a concurrent resume to the request that won', async () => {
-    // Picked again while its pause is still in flight: it is resumed once the node confirms.
     const pausing = download({
       id: 'd-a',
       idempotencyKey: `stremio:${HASH_A}:1`,
@@ -710,7 +690,6 @@ describe('streaming while downloading', () => {
     expect(f.downloads[0]).toMatchObject({ status: 'resuming' })
     expect(f.assignTask).toHaveBeenCalledOnce()
 
-    // Another request of the player resumed it first.
     const raced = fixture({
       downloads: [
         download({
@@ -732,7 +711,6 @@ describe('streaming while downloading', () => {
     })
     expect(raced.assignTask).not.toHaveBeenCalled()
 
-    // A paused download whose downloader is gone cannot resume.
     const gone = fixture({
       downloads: [
         download({
@@ -813,7 +791,6 @@ describe('streaming while downloading', () => {
       expect(f.downloads).toHaveLength(1)
     }
 
-    // Once a hosted node has taken it, a download that has not found the torrent yet is a timeout.
     const claimed = fixture({
       layout: null,
       downloads: [

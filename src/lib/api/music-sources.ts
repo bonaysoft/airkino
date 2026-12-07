@@ -2,8 +2,6 @@ import type { MusicSourceHealthCheck, MusicSourcePlatformSummary, MusicSourceSum
 import type { MusicSourceSignIn } from '@shared/types/subscriptions'
 import { apiRequest, mergePatch } from './client'
 
-// Admin › Indexers › Music sources: mirrors server/http/music-sources.ts.
-
 export async function listMusicSources() {
   return apiRequest<{ items: MusicSourceSummary[] }>('/api/music-sources', 'Failed to load music sources.')
 }

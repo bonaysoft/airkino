@@ -36,7 +36,6 @@ import {
   notifyRequestEpisode,
 } from './notifications'
 
-/** The run of failed checks a node's, storage's or indexer's row keeps. */
 function memoryStreaks(): FailureStreaks {
   const runs = new Map<string, FailureStreak>()
   return {
@@ -162,7 +161,6 @@ interface Setup {
   send?: (kind: string) => Promise<void>
 }
 
-/** Stands in for AES-GCM: reversible, and visibly not the plain value. */
 const sealer = {
   async seal(value: unknown) {
     return `sealed:${btoa(JSON.stringify(value))}`
@@ -172,7 +170,6 @@ const sealer = {
   },
 }
 
-/** A stored channel's settings with its credentials opened, as the notifier gets them. */
 async function opened(channel: NotificationChannelRecord) {
   return {
     ...channel.config,
@@ -510,7 +507,6 @@ describe('sending notifications', () => {
     ])
     expect((await getMemberNotifications(deps, 'alice')).channel?.sentToday).toBe(1)
 
-    // The requester's column off, or the member not wanting the event, sends nothing.
     await setNotificationRoute(deps, 'request-completed', 'requester', false)
     await notifyRequestCompleted(deps, completed)
     await setNotificationRoute(deps, 'request-completed', 'requester', true)
@@ -534,7 +530,6 @@ describe('sending notifications', () => {
     await notifyDownloadFailed(deps, { downloadId: 'download-1', requestId: 'req-1', title, error: 'no peers' })
     await notifyDownloadFailed(deps, { downloadId: 'download-2', requestId: 'req-2', title, error: null })
     await notifyDownloadFailed(deps, { downloadId: 'download-3', requestId: null, title, error: 'x' })
-    // The same failure told again (its event delivered twice) reaches nobody a second time.
     await notifyDownloadFailed(deps, { downloadId: 'download-1', requestId: 'req-1', title, error: 'no peers' })
     expect(sent.map((item) => [item.kind, item.text])).toEqual([
       ['bark', 'Dune failed to download: no peers'],
@@ -556,7 +551,6 @@ describe('sending notifications', () => {
       for (const episode of [3, 5, 4]) {
         await notifyRequestEpisode(deps, followed, `Dune.S01E0${episode}.1080p`)
       }
-      // A season pack, or a download for a film, is not a new episode.
       await notifyRequestEpisode(deps, followed, 'Dune.S01.1080p')
       await notifyRequestEpisode(deps, request(), 'Dune.S01E01.1080p')
     } finally {
@@ -707,7 +701,6 @@ describe('health notifications', () => {
     await checkInstanceHealth(full, 'secret')
     expect(sent).toHaveLength(3)
 
-    // Recovered, then failing three times more: told again.
     Object.assign(state, { indexer: 'online', node: true, used: 100 })
     await checkInstanceHealth(full, 'secret')
     state.indexer = 'offline'

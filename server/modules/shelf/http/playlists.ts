@@ -37,7 +37,6 @@ const playlistParamsSchema = z.object({ playlistId: z.string().trim().min(1).max
 const entryParamsSchema = playlistParamsSchema.extend({ entryId: z.string().trim().min(1).max(200) })
 const entryPatchSchema = z.object({ position: z.number().int().min(0) }).strict()
 
-/** Personal playlists, the same lists every Jellyfin client shows. */
 export function registerPlaylistRoutes(routes: Hono<ShelfEnv>) {
   routes.get('/playlists', async (c) => {
     c.header('Cache-Control', 'private, no-store')

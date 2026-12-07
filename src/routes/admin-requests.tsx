@@ -41,10 +41,6 @@ import { cn, formatBytes } from '@/lib/utils'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-/**
- * Request approvals (admin-requests.html): requests awaiting approval, requests automatic
- * fulfilment could not satisfy (with manual release search as the override), and every request.
- */
 export function AdminRequestsPage() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -226,7 +222,6 @@ function ApprovalRow({
 
 const qualityFilters = ['all', '2160p', '1080p'] as const
 
-/** Pick a release by hand for a request automatic fulfilment could not satisfy. */
 export function PickReleaseDialog({ request, onClose }: { request: RequestSummary | null; onClose: () => void }) {
   const { t } = useTranslation()
   const releases = useRequestReleases(request?.id ?? null)
@@ -236,7 +231,6 @@ export function PickReleaseDialog({ request, onClose }: { request: RequestSummar
     const items = (releases.data ?? []).filter((release) => quality === 'all' || release.quality === quality)
     return [...items].sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0))
   }, [releases.data, quality])
-  // The release the rules would choose is highlighted (admin-requests.html).
   const recommended = useMemo(
     () =>
       (releases.data ?? []).filter((release) => release.accepted).sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0))[0]

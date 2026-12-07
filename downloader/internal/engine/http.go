@@ -16,26 +16,20 @@ import (
 	"time"
 )
 
-// Ported from zpan's httpdl downloader (cmd/pkg/downloaders/httpdl).
-
 const defaultHTTPFileName = "download"
 
-// HTTPConfig configures the HTTP engine.
 type HTTPConfig struct {
 	Client           *http.Client
 	ProgressInterval time.Duration
 	NowFn            func() time.Time
 }
 
-// HTTPEngine downloads a direct link into the task directory. A file left by
-// an earlier attempt is resumed with a Range request where the server allows.
 type HTTPEngine struct {
 	client           *http.Client
 	progressInterval time.Duration
 	nowFn            func() time.Time
 }
 
-// NewHTTP creates the HTTP engine.
 func NewHTTP(cfg HTTPConfig) *HTTPEngine {
 	client := cfg.Client
 	if client == nil {
@@ -52,7 +46,6 @@ func NewHTTP(cfg HTTPConfig) *HTTPEngine {
 	return &HTTPEngine{client: client, progressInterval: interval, nowFn: nowFn}
 }
 
-// Download fetches req.URI into req.Dir.
 func (h *HTTPEngine) Download(ctx context.Context, req DownloadRequest, cb Callbacks) (*DownloadResult, error) {
 	source, err := httpURL(req.URI)
 	if err != nil {
@@ -91,8 +84,6 @@ func (h *HTTPEngine) Download(ctx context.Context, req DownloadRequest, cb Callb
 	if !appendExisting {
 		existing = 0
 		name = fileNameFor(resp, source)
-		// A resumable file of another name, or one the server would not resume,
-		// is replaced.
 		if err := clearDir(req.Dir); err != nil {
 			return nil, err
 		}
@@ -144,18 +135,14 @@ func (h *HTTPEngine) finish(target string, downloaded int64, cb Callbacks) (*Dow
 	}, nil
 }
 
-// Release removes the task directory.
 func (h *HTTPEngine) Release(_ string, dir string, _ bool) {
 	if dir != "" {
 		_ = os.RemoveAll(dir)
 	}
 }
 
-// Pause keeps the task directory; Download resumes the file in it with a
-// Range request.
 func (h *HTTPEngine) Pause(string, string) {}
 
-// Close implements Engine; the HTTP engine holds nothing between tasks.
 func (h *HTTPEngine) Close() error { return nil }
 
 type httpProgress struct {
@@ -194,8 +181,6 @@ func httpURL(raw string) (*url.URL, error) {
 	return parsed, nil
 }
 
-// fileNameFor names the download after the response's Content-Disposition,
-// else the last segment of the URL path.
 func fileNameFor(resp *http.Response, source *url.URL) string {
 	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil {
 		if name := safeFileName(params["filename"]); name != "" {
@@ -220,8 +205,6 @@ func safeFileName(name string) string {
 	return name
 }
 
-// existingDownload is the size and name of the file an earlier attempt left
-// in the task directory, if it left exactly one.
 func existingDownload(dir string) (int64, string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 || !entries[0].Type().IsRegular() {

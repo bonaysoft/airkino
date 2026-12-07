@@ -1,6 +1,3 @@
-// Members' lists of songs in airfin-core's `jf_custom_lists` (kind Playlist), the rows the built-in
-// Jellyfin server's playlists are: a member's liked songs, and each playlist they sync from a music
-// service. An entry may be a virtual item, which Jellyfin clients are not shown until it is held.
 import { jfCustomListItems, jfCustomLists } from '@server/db/schema'
 import type { SongsRepo } from '@server/modules/library'
 import { generateId } from '@tftt/airfin-core'
@@ -9,7 +6,6 @@ import { likedSongsListId } from '../domain/liked-songs'
 import type { SongListsRepo } from '../ports'
 import { chunks, type Db } from './jf'
 
-// D1 limits a statement to 100 bound parameters; an entry row binds six.
 const INSERT_CHUNK = 15
 const LIKED_SONGS = 'Liked songs'
 

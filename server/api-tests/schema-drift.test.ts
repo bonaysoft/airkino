@@ -3,13 +3,10 @@ import * as schema from '@server/db/schema'
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { describe, expect, it } from 'vitest'
 
-// The tables Airkino owns, by module, as ADR 0024 lists them.
 const OWN_TABLES = [
-  // platform
   'site_settings',
   'jobs',
   'leases',
-  // identity
   'users',
   'sessions',
   'accounts',
@@ -19,17 +16,13 @@ const OWN_TABLES = [
   'app_passwords',
   'app_password_sessions',
   'user_settings',
-  // metadata
   'metadata_sources',
-  // storage
   'storages',
-  // library
   'unidentified_files',
   'fetched_subtitles',
   'subtitle_searches',
   'book_annotations',
   'song_matches',
-  // acquisition
   'indexers',
   'indexer_checks',
   'music_sources',
@@ -41,20 +34,16 @@ const OWN_TABLES = [
   'downloads',
   'download_uploads',
   'hosted_download_usage',
-  // requests
   'requests',
-  // subscriptions
   'subscriptions',
   'subscription_items',
   'connectors',
   'connector_login_attempts',
-  // notifications
   'notification_channels',
   'notification_deliveries',
   'inbox_messages',
 ]
 
-// Better Auth's own tables keep its schema (database@1).
 const LIBRARY_TABLES = new Set(['users', 'sessions', 'accounts', 'verifications', 'passkeys'])
 
 const drizzleTables = Object.values(schema)

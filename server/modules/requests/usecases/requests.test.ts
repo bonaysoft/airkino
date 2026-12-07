@@ -67,11 +67,9 @@ describe('requests', () => {
       limit: 0,
       retryAt: null,
     })
-    // A season is another kind, and a withdrawn request no longer counts.
     await expect(createRequest(deps, alice, { mediaKey: 'tmdb:tv:1', seasonNumber: 1 })).resolves.toBeTruthy()
     await withdrawRequest(deps, alice, first.id)
     await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })).resolves.toMatchObject({ status: 'pending' })
-    // Others' quotas are their own; administrators have none.
     await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:3' })).resolves.toMatchObject({ status: 'approved' })
     await expect(createRequest(deps, admin, { mediaKey: 'tmdb:movie:4' })).resolves.toMatchObject({
       status: 'approved',
@@ -117,7 +115,6 @@ describe('requests', () => {
       retryAt: new Date(season.createdAt + 7 * 24 * 60 * 60 * 1000).toISOString(),
     })
     expect(film.status).toBe('approved')
-    // Administrators have no quota; a member nobody set a policy for is approved by an administrator.
     await expect(getOwnRequestPolicy(deps, admin, Date.now())).resolves.toEqual({ autoApprove: true, weeklyQuotas: {} })
     deps.userSettings = createMemoryUserSettings()
     await expect(getOwnRequestPolicy(deps, alice, Date.now())).resolves.toEqual({
@@ -144,12 +141,10 @@ describe('requests', () => {
     await expect(createRequest(deps, alice, { mediaKey: 'tmdb:movie:438631' })).rejects.toBeInstanceOf(
       RequestAlreadyOpenError,
     )
-    // The request is the library's: another member cannot open a second one, and is shown the open one (ADR 0022)...
     await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).rejects.toMatchObject({
       constructor: RequestAlreadyOpenError,
       openRequestId: created.id,
     })
-    // ...until it closes.
     await withdrawRequest(deps, alice, created.id)
     await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:438631' })).resolves.toMatchObject({
       requestedByUserId: 'bob',
@@ -194,7 +189,6 @@ describe('requests', () => {
       mediaKey: 'openlibrary:work:OL27448W',
       bookFormat: 'audiobook',
     })
-    // Each is its own item, so each has its own open request.
     expect(new Set([season, album, song, book, audiobook].map((request) => request.itemId)).size).toBe(5)
 
     await expect(createRequest(deps, alice, { mediaKey: 'tmdb:tv:81723' })).rejects.toBeInstanceOf(
@@ -245,7 +239,6 @@ describe('requests', () => {
 
     await expect(approveRequest(deps, alice, first.id)).rejects.toBeInstanceOf(RequestForbiddenError)
     expect((await approveRequest(deps, admin, first.id)).status).toBe('approved')
-    // Approving again is a no-op; rejecting an approved request is not allowed.
     expect((await approveRequest(deps, admin, first.id)).status).toBe('approved')
     await expect(rejectRequest(deps, admin, first.id, null)).rejects.toBeInstanceOf(RequestStateConflictError)
 
@@ -261,18 +254,15 @@ describe('requests', () => {
     const { deps, requestsRepo } = createDeps()
     const asked = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
     const cancel = vi.fn(async () => undefined)
-    // Not downloading yet: nothing to cancel.
     await expect(cancelRequest(deps, alice, asked.id, cancel)).rejects.toBeInstanceOf(RequestStateConflictError)
     await approveRequest(deps, admin, asked.id)
     requestsRepo.store.addDownload(asked.id, { id: 'download-1', userId: 'admin', status: 'running' })
     await expect(cancelRequest(deps, bob, asked.id, cancel)).rejects.toBeInstanceOf(ResourceNotFoundError)
-    // An administrator's download is stopped for the requester as well.
     await cancelRequest(deps, alice, asked.id, cancel)
     expect(cancel).toHaveBeenCalledWith('admin', 'download-1')
     expect(await requestsRepo.get(asked.id)).toBeNull()
     expect(deps.events.publish).toHaveBeenCalledWith({ name: 'request.withdrawn', payload: { requestId: asked.id } })
 
-    // A download that already ended is not cancelled again, and a lost race is a conflict.
     const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
     await approveRequest(deps, admin, again.id)
     requestsRepo.store.addDownload(again.id, { id: 'download-2', userId: 'alice', status: 'failed' })
@@ -312,17 +302,13 @@ describe('requests', () => {
     await expect(withdrawRequest(deps, admin, pending.id)).rejects.toBeInstanceOf(RequestForbiddenError)
     await withdrawRequest(deps, alice, pending.id)
     expect((await listRequests(deps, alice, { page: 1, pageSize: 20 })).total).toBe(0)
-    // Withdrawn, the item can be requested again.
     const again = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
 
     await approveRequest(deps, admin, again.id)
-    // Approved but downloading: it is cancelled, not withdrawn.
     requestsRepo.store.addDownload(again.id, { id: 'download-1', status: 'running' })
     await expect(withdrawRequest(deps, alice, again.id)).rejects.toBeInstanceOf(RequestStateConflictError)
-    // Approved and still waiting for a release: the requester can withdraw it.
     requestsRepo.store.downloads.delete('download-1')
     await withdrawRequest(deps, alice, again.id)
-    // The downloads that fetched for each no longer fetch for its requester.
     expect(vi.mocked(deps.events.publish).mock.calls).toEqual([
       [{ name: 'request.withdrawn', payload: { requestId: pending.id } }],
       [{ name: 'request.withdrawn', payload: { requestId: again.id } }],

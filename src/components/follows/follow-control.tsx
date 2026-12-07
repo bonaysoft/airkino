@@ -25,23 +25,13 @@ import { useChangeFollow, useFollow, useUnfollow } from '@/hooks/use-subscriptio
 import { cn } from '@/lib/utils'
 import { ActionSibling, primaryClassName, quietClassName } from '@/routes/title-page'
 
-/**
- * How the control looks: the pill beside an artist's or author's name, the 52px icon beside a
- * series' primary action, or the small chip under a follow on Saved.
- */
 export type FollowControlLook = 'pill' | 'icon' | 'chip'
 
-/** What a follow is set to; a new follow tells of new works until the member picks otherwise. */
 interface FollowChoice {
   mode: SubscriptionMode
   scope: SubscriptionScope
 }
 
-/**
- * Follow (ADR 0022; 关注 for an artist or author, 追更 for a series). It opens a choice between
- * being told of new works, the default, and having them requested; once followed, the same menu
- * changes that choice or stops the follow.
- */
 export function FollowControl({
   subject,
   subjectKey,
@@ -52,7 +42,6 @@ export function FollowControl({
   subject: SubscriptionSubject
   subjectKey: string
   name: string
-  /** The member's live follow; undefined while it is read. */
   follow: Subscription | null | undefined
   look: FollowControlLook
 }) {
@@ -108,7 +97,6 @@ export function FollowControl({
   )
 }
 
-/** A new follow's choice, kept until the member confirms with Follow. */
 function NewFollowChoices({
   subject,
   onFollow,
@@ -136,7 +124,6 @@ function NewFollowChoices({
   )
 }
 
-/** Told of new works or have them requested. */
 function FollowChoices({
   subject,
   choice,
@@ -166,7 +153,6 @@ function FollowChoices({
   )
 }
 
-/** The button the control shows: what it does while not followed, and that it is followed once it is. */
 function FollowTrigger({
   look,
   subject,
@@ -228,7 +214,6 @@ function FollowTrigger({
   )
 }
 
-/** What a follow does, in a line: `Requests new books`, or how many new works it has. */
 export function followLine(follow: Subscription, t: TFunction): string {
   if (follow.mode === 'notify') {
     return follow.newCount > 0 ? t('followNewWorks', { count: follow.newCount }) : t('followNoNewWorks')
@@ -241,7 +226,6 @@ function choiceOf(follow: Subscription): FollowChoice {
   return { mode: follow.mode, scope: follow.scope ?? 'new' }
 }
 
-/** What a new follow sends. An author's new books are got whole, every format. Earlier works are requested from the page. */
 function inputOf(subject: SubscriptionSubject, choice: FollowChoice): SubscriptionInput {
   if (choice.mode === 'notify') return { mode: 'notify' }
   if (subject === 'series') return { mode: 'auto' }

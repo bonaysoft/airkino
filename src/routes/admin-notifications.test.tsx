@@ -111,7 +111,6 @@ describe('AdminNotificationsPage', () => {
     ).toEqual(['Event', 'Airkino admins', 'Webhook', 'The requester'])
     const cell = await within(table).findByRole('checkbox', { name: 'New request → Airkino admins' })
     expect(cell).toBeChecked()
-    // Administrator events have no requester cell.
     expect(within(table).queryByRole('checkbox', { name: /New request → The requester/ })).toBeNull()
     expect(within(table).getByRole('checkbox', { name: 'Request ready → The requester' })).toBeChecked()
 

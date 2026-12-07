@@ -9,10 +9,6 @@ import { libraryTrackFavorite, useFavoriteSongs } from '@/hooks/use-music-querie
 import { cn } from '@/lib/utils'
 import { albumPath, formatClock, songPath } from './music-format'
 
-/**
- * The persistent mini player (music.html): it sits at the bottom of every page while a song is
- * loaded, so playback carries on as the member moves around the app.
- */
 export function MiniPlayer() {
   const { t } = useTranslation()
   const player = useMusicPlayer()
@@ -100,7 +96,6 @@ export function MiniPlayer() {
           <X className="size-[18px]" />
         </SquareButton>
       </div>
-      {/* On a phone the progress is a hairline along the bar's bottom edge. */}
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-4 bottom-1 h-0.5 overflow-hidden rounded-full bg-glass md:hidden"

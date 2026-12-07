@@ -5,24 +5,11 @@ import { adminButtonClass, adminButtonLightClass, adminCardClass } from '@/compo
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
-/*
- * The row every source in Admin › Metadata is shown as (metadata and subtitle sources alike):
- * who it is, what it just answered with, its state, the button that opens its settings, and
- * its switch; and the dialog its settings open in.
- */
-
-/** A key field: the typed key is spaced like a secret, its placeholder reads as words. */
 export const keyInputClass =
   'h-9 w-full min-w-0 rounded-[9px] border border-line bg-ground px-3 font-medium text-[14px] text-ink outline-none placeholder:text-ink-3 focus-visible:border-ink-3 [&:not(:placeholder-shown)]:tracking-[.06em]'
 
-/** The row's columns: who, the sample, state and controls; they line up down the list. */
 export const sourceColumns = 'lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)_minmax(0,320px)]'
 
-/**
- * A source as one row, like the other admin object cards: who it is on the left, the item it
- * just answered with in the middle, its state and controls on the right; its settings open in
- * a dialog.
- */
 export function SourceCardShell({
   icon,
   name,
@@ -60,7 +47,6 @@ export function SourceCardShell({
   )
 }
 
-/** A dialog laid out like the other admin dialogs: title and words, a body, then its buttons. */
 export function SourceDialog({
   open,
   title,
@@ -118,7 +104,6 @@ export function SourceDialog({
   )
 }
 
-/** Where to get a key, as a link that opens the provider's page. */
 export function KeySiteLink({ site }: { site: string }) {
   const { t } = useTranslation()
   return (
@@ -134,18 +119,10 @@ export function KeySiteLink({ site }: { site: string }) {
   )
 }
 
-/**
- * How a source is read. Every source, primary or extra, is read one of these ways: through
- * AirMeta, with the administrator's own key, or straight from the provider's public API.
- */
 export type ReadWay = 'airmeta' | 'key' | 'direct'
 
 const READ_WAY_ICONS: Record<ReadWay, ReactNode> = { airmeta: <Cloud />, key: <KeyRound />, direct: <Link2 /> }
 
-/**
- * The right of every source row: the button that names how it is read and opens its settings,
- * then its switch, in a fixed slot so buttons and switches line up down the list.
- */
 export function SourceControls({
   name,
   way,
@@ -154,7 +131,6 @@ export function SourceControls({
   onOpen,
 }: {
   name: string
-  /** How it is read now; null when it needs a key that is not stored yet. */
   way: ReadWay | null
   configurable: boolean
   toggle?: ReactNode

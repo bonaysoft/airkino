@@ -1,15 +1,12 @@
 import type { DownloaderJoinCode } from '@shared/types/acquisition'
 
-/** The download node's image (downloader/docker-compose.yml). */
 export const NODE_IMAGE = 'ghcr.io/bonaysoft/airkino-agent:latest'
 const CONTAINER = 'airkino-downloader'
 const VOLUME = 'airkino-downloader-data'
 
-/** The ways Add node offers to run a node (admin-nodes.html `?join=1`). */
 export const NODE_INSTALL_METHODS = ['docker', 'compose', 'synology', 'binary'] as const
 export type NodeInstallMethod = (typeof NODE_INSTALL_METHODS)[number]
 
-/** The join token a node takes: `<instanceUrl>#<joinCode>`. */
 export function buildJoinToken(joinCode: DownloaderJoinCode): string {
   return `${joinCode.instanceUrl}#${joinCode.joinCode}`
 }
@@ -18,7 +15,6 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`
 }
 
-/** The command, or compose file, that starts a node joining with the token. */
 export function buildNodeInstallCommand(method: NodeInstallMethod, joinToken: string): string {
   switch (method) {
     case 'docker':
@@ -54,7 +50,6 @@ export function buildNodeDockerRunCommand(joinToken: string): string {
   ].join('\n')
 }
 
-/** Updates a node started by Add node to the latest image; its key stays in the volume, so it need not join again. */
 export function buildNodeUpdateCommand(): string {
   return [
     '# Docker Compose / 群晖',
@@ -65,7 +60,6 @@ export function buildNodeUpdateCommand(): string {
   ].join('\n')
 }
 
-/** Compares two `x.y.z` agent versions; a missing part counts as 0. */
 export function compareVersions(a: string, b: string): number {
   const parts = (value: string) =>
     value

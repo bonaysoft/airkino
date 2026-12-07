@@ -23,32 +23,19 @@ export interface NavigationItem {
   labelKey: string
   icon: LucideIcon
   to: string
-  /** Paths under any of these prefixes highlight the item; defaults to the path of `to`. */
   matchPrefixes?: string[]
-  /** Only the path of `to` itself highlights the item, not the paths under it. */
   exact?: boolean
-  /**
-   * A query parameter that tells two items on one path apart, for administrators only:
-   * the item is active when the parameter has this value (null: when it is absent).
-   */
   matchSearch?: { key: string; value: string | null }
-  /** A live count shown beside the label: pending requests, for administrators only. */
   badge?: 'pendingRequests'
 }
 
 export interface NavigationGroup {
   id: 'content' | 'mine' | 'admin'
-  /** Content comes first and carries no label (DESIGN.md, navigation rail). */
   labelKey: string | null
   adminOnly: boolean
   items: NavigationItem[]
 }
 
-/**
- * The rail from the redesign's information architecture. Pages the redesign has not built yet
- * point at the existing page that does that job today.
- */
-/** Where an administrator lands after creating a fresh instance. */
 export const ADMIN_OVERVIEW_PATH = '/admin'
 
 export const navigationGroups: NavigationGroup[] = [
@@ -64,7 +51,6 @@ export const navigationGroups: NavigationGroup[] = [
         to: '/films',
         matchPrefixes: ['/films', '/movies', '/series', '/animations', '/library/media', '/people', '/collections'],
       },
-      // Imported music playlists and albums are Music's saved collections, not Mine → Playlists.
       { labelKey: 'navMusic', icon: Music, to: '/music', matchPrefixes: ['/music', '/library/music'] },
       { labelKey: 'navBooks', icon: BookOpen, to: '/books', matchPrefixes: ['/books'] },
     ],

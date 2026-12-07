@@ -3,13 +3,11 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 
-/** One place a search found: where to go, and the words around the match. */
 export interface SearchMatch {
   target: string
   excerpt: { pre: string; match: string; post: string }
 }
 
-/** What a search reports as it goes: how far it has got, or the matches in one chapter or page. */
 export type SearchEvent = { progress: number } | { label: string; matches: SearchMatch[] }
 
 interface SearchGroup {
@@ -20,21 +18,17 @@ interface SearchGroup {
 interface ReaderSearchProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Runs a search of the whole book; null until the book has opened. */
   search: ((query: string) => AsyncIterable<SearchEvent>) | null
-  /** Takes the last search's marks out of the text. */
   onClear?: () => void
   onPick: (target: string) => void
 }
 
-/** Searches the whole book and lists the matches by chapter or page. */
 export function ReaderSearch({ open, onOpenChange, search: runSearch, onClear, onPick }: ReaderSearchProps) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [searched, setSearched] = useState<string | null>(null)
   const [groups, setGroups] = useState<SearchGroup[]>([])
   const [progress, setProgress] = useState<number | null>(null)
-  // Each search gets a number, so the results of one the member replaced stop arriving.
   const run = useRef(0)
 
   useEffect(

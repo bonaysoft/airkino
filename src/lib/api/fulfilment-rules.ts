@@ -19,7 +19,6 @@ export interface RulesPreview {
   releases: IndexerSearchItem[]
 }
 
-/** A sample title and every release found for it; the page applies the rules to them. */
 export function getRulesPreview(kind: 'video' | 'music' | 'book') {
   return apiRequest<RulesPreview>(`/api/fulfilment-rules/preview?kind=${kind}`, 'Failed to load the preview.')
 }

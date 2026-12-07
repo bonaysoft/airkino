@@ -12,7 +12,6 @@ import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { quotaRefusal } from './request-status'
 
-/** Something a user can ask for. A series without a season opens Get it's season picker first. */
 export interface RequestTarget {
   mediaKey: string
   kind: RequestKind
@@ -21,14 +20,8 @@ export interface RequestTarget {
 }
 
 interface RequestComposerValue {
-  /**
-   * Requests a target. With `inline`, a refusal for the member's weekly quota is kept for the
-   * control that made it to show (see `refusalFor`) instead of a toast.
-   */
   requestItem: (target: RequestTarget, options?: { inline?: boolean; onSuccess?: () => void }) => void
-  /** Why the last inline request for this target was refused for the weekly quota, if it was. */
   refusalFor: (target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>) => string | null
-  /** Opens the search palette to pick what to request. */
   openRequestPicker: () => void
   pending: boolean
 }
@@ -115,7 +108,6 @@ function targetKey(target: Pick<RequestTarget, 'mediaKey' | 'seasonNumber'>): st
   return `${target.mediaKey}#${target.seasonNumber ?? ''}`
 }
 
-/** A refusal shown beside the control that made the request (UX.md: errors appear where the user acted). */
 export function RequestRefusal({ message, className }: { message: string | null; className?: string }) {
   if (!message) return null
   return (
@@ -131,7 +123,6 @@ export function useRequestComposer() {
   return context
 }
 
-/** The "Request" action on a detail page. */
 export function RequestButton({
   target,
   className,

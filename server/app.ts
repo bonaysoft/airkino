@@ -84,7 +84,6 @@ import {
 } from './modules/views'
 import { publicContractRoutes } from './openapi/routes'
 
-/** Every route is given the deps `composition.ts` assembles from the modules. */
 type AppEnv = RouteEnv<AppDeps, { user: AuthenticatedUser }>
 
 const app = new Hono<AppEnv>()
@@ -95,9 +94,7 @@ const withDependencies: MiddlewareHandler<AppEnv> = async (c, next) => {
   let execution: { waitUntil(promise: Promise<unknown>): void } | undefined
   try {
     execution = c.executionCtx
-  } catch {
-    // Direct HTTP tests also call the app without a Worker execution context.
-  }
+  } catch {}
   c.set('deps', createDeps(c.env, c.get('trace'), execution && ((work) => execution.waitUntil(work()))))
   await next()
 }
@@ -166,7 +163,6 @@ routes.route('/', licenseRoutes)
 routes.route('/', editionRoutes)
 routes.route('/', instanceSettingsRoutes)
 routes.route('/', storageRoutes)
-// A download for a request goes through the requests, which check it; any other to acquisition.
 routes.route('/', requestDownloadRoutes)
 routes.route('/', downloadRoutes)
 routes.route('/', nodeTaskRoutes)

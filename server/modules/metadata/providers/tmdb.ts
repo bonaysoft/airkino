@@ -246,14 +246,12 @@ interface TmdbGenreResponse {
 }
 
 export const TMDB_API_BASE = 'https://api.themoviedb.org/3'
-// TMDB's genre lists change about once a year; each isolate reads one per address, kind and language a day.
 const GENRES_TTL_MS = 24 * 60 * 60 * 1000
 const ANIMATION_GENRE_ID = 16
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p'
 const TMDB_WEB_BASE = 'https://www.themoviedb.org'
 const DEFAULT_WATCH_REGION = 'US'
 
-// The genre-list reads one provider (one request's dependencies) has under way, by list.
 const GENRE_READS = Symbol('genreReads')
 type GenreReads = Map<string, Promise<MediaGenre[]>>
 
@@ -474,7 +472,6 @@ export async function discoverMedia(source: TmdbClientTarget, input: MediaDiscov
   if (input.genreId) url.searchParams.set('with_genres', String(input.genreId))
   if (input.originCountry) url.searchParams.set('with_origin_country', input.originCountry)
   if (input.ratingGte) url.searchParams.set('vote_average.gte', String(input.ratingGte))
-  // A rating chart needs enough votes to mean anything; a newest chart shows what is out.
   if (input.sortBy === 'vote_average.desc') url.searchParams.set('vote_count.gte', '200')
   if (input.sortBy === 'primary_release_date.desc' || input.sortBy === 'first_air_date.desc') {
     const today = new Date().toISOString().slice(0, 10)
@@ -492,17 +489,12 @@ interface GenreListEntry {
   expiresAt: number
 }
 
-// Reference data kept in isolate memory. Only the lists are shared between requests: a read under
-// way is shared only by the callers of the request that started it, since a Worker cannot wait on
-// another request's I/O.
 const genreLists = new Map<string, GenreListEntry>()
 
-/** Forgets every remembered genre list; for tests. */
 export function resetTmdbGenreLists() {
   genreLists.clear()
 }
 
-/** TMDB's genres for a kind in a language, read at most once a day per address, kind and language. */
 export async function listMediaGenres(
   source: TmdbClientTarget,
   kind: MediaKind,
@@ -516,7 +508,6 @@ export async function listMediaGenres(
   const reads = target[GENRE_READS]
   const pending = reads?.get(key)
   if (pending) return pending
-  // A failed read is not remembered: the next caller asks again.
   const read = readMediaGenres(target, kind, language)
     .then((genres) => {
       genreLists.set(key, { genres, expiresAt: now() + GENRES_TTL_MS })
@@ -539,8 +530,6 @@ async function readMediaGenres(target: TmdbClientTarget, kind: MediaKind, langua
     .map((genre) => ({ id: genre.id, name: genre.name }))
 }
 
-// Short-lived core facts kept in isolate memory so a title page's follow-up /extras request
-// reuses them without reading TMDB's title details a second time.
 const TITLE_CORE_TTL_MS = 5 * 60 * 1000
 const TITLE_CORE_MAX_ENTRIES = 200
 interface TitleCoreEntry {
@@ -549,7 +538,6 @@ interface TitleCoreEntry {
 }
 const titleCoreMemo = new Map<string, TitleCoreEntry>()
 
-/** Forgets remembered title core facts; for tests. */
 export function resetTmdbTitleCoreMemo() {
   titleCoreMemo.clear()
 }
@@ -602,7 +590,6 @@ export async function getMediaDetails(
   )
   url.searchParams.set('include_image_language', `${language.slice(0, 2)},en,null`)
 
-  // The genre list is read only once the title was, and only when recommendations/similar need it.
   const response = await fetchTmdb(target, url)
   const payload = (await response.json()) as TmdbDetailsResponse
   const needsGenres = Boolean(payload.recommendations?.results?.length || payload.similar?.results?.length)
@@ -626,11 +613,6 @@ export async function getMediaDetails(
   return details
 }
 
-/**
- * Slower per-title reads served separately after core: collection, director's other films, and
- * original-language logo fallback. Reuses core facts remembered in isolate memory when present,
- * falling back to one lightweight TMDB read on a cold isolate or direct /extras call.
- */
 export async function getTitleExtras(
   source: TmdbClientTarget & Pick<SourceTarget, 'localizedArtwork' | 'originalLanguage'>,
   kind: MediaKind,
@@ -661,7 +643,6 @@ export async function getTitleExtras(
   return { facts, collection, directorFilms, logoUrl }
 }
 
-/** A title's core facts: the ones its details read remembered, else one lightweight read. */
 export async function getTitleFacts(
   source: TmdbClientTarget & Pick<SourceTarget, 'localizedArtwork' | 'originalLanguage'>,
   kind: MediaKind,
@@ -724,7 +705,6 @@ async function getMovieCollection(
   return { id: collection.id, name: collection.name, parts: collection.parts.map((part) => part.media) }
 }
 
-/** A TMDB film series with every part, oldest first (parts without a date last). */
 export async function getCollection(
   source: TmdbClientTarget,
   id: number,
@@ -802,10 +782,8 @@ export async function getImdbId(source: TmdbClientTarget, kind: MediaKind, id: n
   return payload.imdb_id?.trim() || null
 }
 
-/** TMDB lists go up to a few thousand titles; 50 pages of 20 is plenty. */
 const LIST_MAX_PAGES = 50
 
-/** A public TMDB list, every page, or null when TMDB knows no such list. */
 export async function getList(
   source: TmdbClientTarget,
   id: string,
@@ -850,10 +828,6 @@ interface TmdbFindResult {
   first_air_date?: string
 }
 
-/**
- * The film or series TMDB knows by an IMDb id, titled in English, since that is
- * what release names use.
- */
 export async function findByImdbId(source: TmdbClientTarget, imdbId: string): Promise<ImdbTitle | null> {
   const target = toTarget(source)
   const url = new URL(`${target.baseUrl}/find/${encodeURIComponent(imdbId)}`)
@@ -926,7 +900,6 @@ export async function getPersonCredits(
   url.searchParams.set('language', language)
   url.searchParams.set('append_to_response', 'combined_credits')
 
-  // Read the person first so a busy AirMeta is asked once, then only the genre lists their credits use.
   const response = await fetchTmdb(target, url)
   const payload = (await response.json()) as TmdbPersonResponse
 
@@ -967,10 +940,8 @@ export async function getPersonCredits(
   }
 }
 
-/** The crew job a person page lists besides the cast: directing. */
 const PERSON_DIRECTOR_JOB = 'Director'
 
-/** One kind of a person's credits, most popular first, each title once (TMDB lists a series per episode). */
 function personCreditsOf<T extends TmdbSearchResult>(
   items: T[],
   kind: PersonCredit['kind'],
@@ -991,7 +962,6 @@ function personCreditsOf<T extends TmdbSearchResult>(
   return credits
 }
 
-/** People whose name matches, most popular first (TMDB's own order). */
 export async function searchPeople(
   source: TmdbClientTarget,
   query: string,
@@ -1151,7 +1121,6 @@ async function runSequentialBatches(cloud: MetadataCloud, reads: Array<{ provide
   return answers
 }
 
-// The AirMeta batch saves Worker subrequests while both connections share the same reads and parsing.
 function tmdbReads(target: TmdbClientTarget, cloud?: MetadataCloud): TmdbReads {
   const mirror = cloud?.baseUrl('tmdb')
   if (cloud && mirror && !target.auth?.apiKey && normalizeBaseUrl(target.baseUrl) === normalizeBaseUrl(mirror)) {
@@ -1312,10 +1281,6 @@ const MOVIE_RELEASE_TYPES: Record<number, CalendarMovieRelease> = {
   5: 'physical',
 }
 
-/**
- * The earliest theatrical, digital and physical release in the default region.
- * A film TMDB has no regional dates for is placed on its primary release date.
- */
 function toMovieReleases(payload: TmdbDetailsResponse): MediaSchedule['releases'] {
   const region = payload.release_dates?.results?.find((item) => item.iso_3166_1 === DEFAULT_WATCH_REGION)
   if (!region) {
@@ -1333,10 +1298,6 @@ function toMovieReleases(payload: TmdbDetailsResponse): MediaSchedule['releases'
   return [...earliest].map(([release, date]) => ({ date, release }))
 }
 
-/**
- * The regular seasons whose episodes can fall in the range: a season runs from
- * its first air date until the next dated season starts. Specials are left out.
- */
 export function seasonsOverlapping(seasons: TmdbSeason[], range: CalendarRange): number[] {
   const dated = seasons
     .filter((season): season is TmdbSeason & { season_number: number; air_date: string } =>
@@ -1487,7 +1448,6 @@ function toMediaDetails(
     watch: toWatchInfo(item['watch/providers'], watchRegion, watchClickouts),
     videos: toMediaVideos(item.videos?.results ?? []),
     images: toMediaImages(item.images),
-    // The display language's logo, else the original language's, else English.
     logoUrl: pickLogo(item.images?.logos ?? [], logoLanguages(language, item.original_language, localizedArtwork)),
     collection: null,
     directorFilms: [],
@@ -1544,7 +1504,6 @@ function coreFactsOf(
     directorId: details.directorId,
     logoUrl: details.logoUrl,
     hasPreferredLogo,
-    // The details read asks for a film's release dates, so a film made from it needs no other read.
     ...(kind === 'movie' && payload.release_dates ? { releases: toMovieReleases(payload) } : {}),
   }
 }
@@ -1785,7 +1744,6 @@ function getCrewIds(crew: TmdbCredit[] | undefined, jobs: string[]): number[] {
     .map((credit) => credit.id)
 }
 
-/** The best-rated poster in the title's original language, else English or without words. */
 function pickUnlocalizedPoster(item: TmdbDetailsResponse): string | null {
   const original = item.original_language
   const rank = (poster: TmdbImage) =>
@@ -1796,11 +1754,6 @@ function pickUnlocalizedPoster(item: TmdbDetailsResponse): string | null {
   return best ? `${TMDB_IMAGE_BASE}/w342${best.file_path}` : null
 }
 
-/** The title's logo art, in the reader's language when TMDB has it, else English, else any. */
-/**
- * The languages a title logo is chosen in, best first: the display language (when localized art
- * is on), then the title's original language, then English.
- */
 function logoLanguages(language: string, originalLanguage: string | undefined, localizedArtwork = true): string[] {
   const wanted = [localizedArtwork ? language.slice(0, 2) : null, originalLanguage, 'en']
   return [...new Set(wanted.filter((code): code is string => Boolean(code)))]
@@ -1821,12 +1774,6 @@ function pickLogo(logos: TmdbImage[], languages: string[]): string | null {
   return best ? `${TMDB_IMAGE_BASE}/w500${best.file_path}` : null
 }
 
-/**
- * The details request reads logos in the display language, English and none. When none of them is
- * in the preferred language and the title was made in another language, extras reads its
- * original-language logos so a Japanese film shown in Chinese falls back to its Japanese logo, not
- * an English one.
- */
 async function fetchOriginalLanguageLogo(
   target: TmdbClientTarget,
   endpoint: 'movie' | 'tv',
@@ -1871,10 +1818,6 @@ function formatRuntime(minutes: number): string {
   return `${hours}h ${remainingMinutes}m`
 }
 
-/**
- * TMDB for one request's dependencies: its callers share the genre-list reads under way, so a page
- * of results asks for each list once.
- */
 export function createTmdbMediaProvider(
   metadataCloud?: MetadataCloud,
   metadataOrigin?: MetadataDestination,

@@ -1,9 +1,3 @@
-// The library module (ADR 0024, ADR 0025): the catalog of items and the files that make an item
-// held, the storage scans that file what a storage holds and the files they could not identify,
-// the storages' usage and subtitles. It writes airfin-core's jf_ tables but those of a member's
-// state, which are the shelf's. It files what a download archived on `download.archived` and
-// publishes `file.filed`.
-
 export {
   albumKey,
   artistKey,

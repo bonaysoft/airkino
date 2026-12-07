@@ -27,7 +27,6 @@ test('an administrator runs a task and sees its result [spec: admin/background-t
   await page.reload()
   await expect(status).toBeVisible()
 
-  // Each run is kept, so a second run joins the first in the task's recent runs.
   await task.getByRole('button', { name: 'Run now: Check service health' }).click()
   await expect(task.getByRole('button', { name: 'Run now: Check service health' })).toBeEnabled({ timeout: 15_000 })
   await task.getByText('Recent runs').click()

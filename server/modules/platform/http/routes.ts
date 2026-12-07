@@ -1,4 +1,3 @@
-// The platform routes, each group its own app so `app.ts` mounts it where it registered it before.
 import { Hono } from 'hono'
 import { registerBackgroundTaskRoutes } from './background-tasks'
 import type { PlatformEnv } from './env'

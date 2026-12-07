@@ -1,12 +1,3 @@
-// Streaming a download while it downloads (ADR 0004).
-//
-// A player's Range request is answered from verified torrent pieces the agent
-// uploads into the stream buffer. A piece that is not there yet is asked for
-// through the downloader's hub, which has the agent fetch it (and what follows
-// it) first and wakes the request once it is stored. Once the download is
-// archived, its pieces are deleted and playback is a redirect to a short-lived
-// link of the archived file.
-
 import type { Env } from '@server/env'
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { hashSecret } from '@server/modules/identity'
@@ -32,18 +23,9 @@ import { type DownloadUploadTokenClaims, UploadTokenScopeMismatchError } from '.
 
 const MiB = 1024 * 1024
 
-/** How far past a player's position the agent fetches and uploads pieces. */
 export const STREAM_READAHEAD_BYTES = 32 * MiB
-/** How long a response waits for one piece before it gives up. */
 export const STREAM_PIECE_WAIT_MS = 60_000
-/**
- * How often a response waiting for a piece asks the agent for it again. The
- * agent keeps only the few positions asked for most recently, and forgets one
- * nobody asked for again, so a player reading at several positions at once
- * keeps each of them.
- */
 export const STREAM_WANT_REFRESH_MS = 5_000
-/** How long a response waits for a new torrent's metadata. */
 export const STREAM_LAYOUT_WAIT_MS = 60_000
 const STREAM_LAYOUT_POLL_MS = 1_000
 
@@ -64,7 +46,6 @@ export class DownloadStreamError extends Error {
   constructor(
     readonly reason: DownloadStreamErrorReason,
     message: string,
-    /** The file's size, for a range it cannot satisfy. */
     readonly size?: number,
   ) {
     super(message)
@@ -79,9 +60,6 @@ export interface StreamTiming {
   layoutPollMs?: number
 }
 
-// ─── The agent's side ───────────────────────────────────────────────────────
-
-/** Stores one verified piece the agent uploads and wakes the responses waiting for it. */
 export async function storeStreamPiece(
   deps: Deps,
   claims: DownloadUploadTokenClaims,
@@ -102,8 +80,6 @@ export async function storeStreamPiece(
     throw new DownloadStreamError('invalid-piece', `Piece ${input.piece} is ${expected} bytes, not ${input.length}.`)
   }
   await deps.streamBuffer.putPiece(download.id, input.piece, input.body, input.length)
-  // The download may have been archived or canceled while the piece was
-  // stored, after its pieces were deleted: then this one goes too.
   const current = await deps.downloadsRepo.getAssigned(claims.downloaderId, download.id)
   if (!current || !ACTIVE_STATUSES.includes(current.status)) {
     await releaseDownloadStream(deps, download)
@@ -112,7 +88,6 @@ export async function storeStreamPiece(
   await hub.pieceStored(download.downloaderId, download.id, input.piece)
 }
 
-/** Deletes the download's buffered pieces and ends the responses still waiting for them. */
 export async function releaseDownloadStream(
   deps: Deps,
   download: Pick<DownloadRecord, 'id' | 'downloaderId'>,
@@ -121,15 +96,12 @@ export async function releaseDownloadStream(
   await deps.downloaderHub?.releaseStream(download.downloaderId, download.id)
 }
 
-// ─── The player's side ──────────────────────────────────────────────────────
-
 export interface StreamableFile {
   fileIdx: number
   path: string
   sizeBytes: number
 }
 
-/** The video files of a download a player can open, while it runs or once it is archived. */
 export async function listStreamableFiles(deps: Deps, viewer: Viewer, downloadId: string): Promise<StreamableFile[]> {
   const download = await viewableDownload(deps, viewer, downloadId)
   if (download.status === 'completed') {
@@ -155,16 +127,9 @@ export type DownloadStream =
       partial: boolean
       contentType: string
       body: ReadableStream<Uint8Array>
-      /** Settles when the body is complete, the player went away, or reading failed. */
       done: Promise<void>
     }
 
-/**
- * Opens bytes of a download's file for a player. A running torrent download is
- * read from the stream buffer, waiting for pieces as the agent uploads them; an
- * archived one is a redirect to a short-lived link of its archived file, or, on a
- * storage without links, its bytes read through the Worker.
- */
 export async function openDownloadStream(
   deps: Deps,
   credentialsSecret: string,
@@ -192,16 +157,12 @@ export async function openDownloadStream(
   const readerId = crypto.randomUUID()
   let gone = false
   const waitForPiece = (piece: number) => ensurePiece(deps, download, file, layout, piece, timing, readerId, () => gone)
-  // The first piece is waited for before the response starts, so a piece that
-  // never arrives is a clear error instead of a body that breaks off.
   const [first] = slices
   if (first) await waitForPiece(first.piece)
 
   const length = range.end - range.start + 1
   const { readable, writable } = new FixedLengthStream(length)
   const writer = writable.getWriter()
-  // Rejects once the player stops reading (it seeked or closed), so a response
-  // waiting for a piece gives up at once instead of after the wait limit.
   const playerLeft = writer.closed.then(
     () => new Promise<never>(() => undefined),
     () => Promise.reject(new PlayerLeftError()),
@@ -217,7 +178,6 @@ export async function openDownloadStream(
       }
       await writer.close()
     } catch (error) {
-      // A player going away is how playback works: every seek drops a response.
       if (error instanceof PlayerLeftError) return
       console.error(
         JSON.stringify({
@@ -248,7 +208,6 @@ class PlayerLeftError extends Error {
   }
 }
 
-/** The bytes of one slice from the buffer, waiting for its piece when it is not there yet. */
 async function readSlice(
   deps: Deps,
   downloadId: string,
@@ -263,10 +222,6 @@ async function readSlice(
   return late
 }
 
-/**
- * Copies a piece's bytes to the player. A failed write means the player went
- * away; a failed read is the buffer's fault and is thrown as it is.
- */
 async function copyTo(body: ReadableStream<Uint8Array>, writer: WritableStreamDefaultWriter<Uint8Array>) {
   const reader = body.getReader()
   for (;;) {
@@ -292,11 +247,8 @@ async function ensurePiece(
   left: () => boolean,
 ): Promise<void> {
   if (await deps.streamBuffer.hasPiece(download.id, piece)) return
-  // Ask from the start of the piece, so the agent's readahead covers it whole.
   const offset = Math.max(0, piece * layout.pieceLength - file.offset)
   const deadline = Date.now() + (timing.pieceWaitMs ?? STREAM_PIECE_WAIT_MS)
-  // Each wait asks the agent for the piece; asking again while the player
-  // waits keeps the position among the few the agent fetches.
   for (;;) {
     const remaining = deadline - Date.now()
     const result = await requireHub(deps).waitForPiece(download.downloaderId, {
@@ -346,33 +298,19 @@ async function archivedFileStream(
   })
 }
 
-// ─── Starting a stream ──────────────────────────────────────────────────────
-
 export interface StartStreamInput {
-  /** A magnet link, or the torrent's BitTorrent v1 info hash. */
   magnet?: string
   infoHash?: string
-  /** The file the agent fetches first; without it, the first player request says. */
   fileIdx?: number
   title?: string
   storageId?: string
-  /** The title the finished download is indexed under, such as `tmdb:movie:550`. */
   mediaKey?: string
-  /** What the download is for, such as `airkino:audiobook`, which decides where its files go. */
   category?: string
-  /** The request it fetches for, and its requester. */
   requestId?: string
   forUserId?: string
-  /** The indexer automatic fulfilment found the release on. */
   indexerId?: string | null
 }
 
-/**
- * Starts downloading a torrent to stream one of its files: the download runs
- * on an Airkino downloader the user can use, its agent fetches the file's
- * beginning first, and it is archived and indexed when it finishes like any
- * other download. The same idempotency key returns the same download.
- */
 export async function startStreamingDownload(
   deps: Deps,
   env: Env,
@@ -426,17 +364,11 @@ export async function startStreamingDownload(
     downloader,
     ...(input.fileIdx === undefined ? {} : { stream: { fileIdx: input.fileIdx } }),
   })
-  // Waiting in the cloud's queue, it moves to the next downloader in the order that is online.
   if (started.status !== 'queued') return started
   const [moved] = await rerouteQueuedDownloads(deps, env, started.id)
   return moved ?? started
 }
 
-/**
- * The first enabled Airkino downloader in the administrator's order whose node is connected.
- * Hosted capacity is the cloud's to count (ADR 0014): a hosted download waits in its queue
- * rather than being refused here.
- */
 async function pickDownloader(deps: Deps, env: Env): Promise<DownloaderRecord> {
   requireHub(deps)
   try {
@@ -467,11 +399,6 @@ function infoHashOf(magnet: string): string {
   return match[1].toLowerCase()
 }
 
-/**
- * A download the viewer may play: their own, any for an administrator, or one that
- * fulfils a request of theirs (domain/availability.ts `mayOpenDownload`). Any other
- * download is reported as not found, so its existence does not leak.
- */
 async function viewableDownload(deps: Deps, viewer: Viewer, downloadId: string): Promise<DownloadRecord> {
   const own = await deps.downloadsRepo.get(viewer.userId, downloadId)
   if (own) return own

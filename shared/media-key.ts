@@ -2,7 +2,6 @@ import type { LibraryKind, MediaKind } from './types/common'
 
 const MUSICBRAINZ_MBID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Whether a value is a MusicBrainz id (a UUID). */
 export function isMusicBrainzId(value: string): boolean {
   return MUSICBRAINZ_MBID_PATTERN.test(value)
 }
@@ -51,7 +50,6 @@ export function parseMusicBrainzMediaKey(
   return { resourceType: parts.resourceType, mbid: parts.id }
 }
 
-/** A MusicBrainz artist, `musicbrainz:artist:<mbid>`. */
 export function buildMusicBrainzArtistKey(mbid: string): string {
   return buildMediaKey({ provider: 'musicbrainz', resourceType: 'artist', id: mbid })
 }
@@ -73,7 +71,6 @@ export function parseTmdbMediaKey(value: string): { kind: MediaKind; tmdbId: num
   return { kind: parts.resourceType, tmdbId }
 }
 
-/** What a music request asks for: an album, a song or an artist to follow; null for anything else. */
 export function musicRequestTarget(value: string): 'album' | 'song' | 'artist' | null {
   const musicBrainz = parseMusicBrainzMediaKey(value)
   if (musicBrainz?.resourceType === 'release-group' || musicBrainz?.resourceType === 'release') return 'album'

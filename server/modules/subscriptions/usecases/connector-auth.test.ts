@@ -58,7 +58,6 @@ describe('music source sign-in', () => {
     expect(f.record()?.purpose).toBe('music_source')
     expect(f.enqueue).toHaveBeenCalledWith({ userId: 'admin-1', attemptId: started.attempt.id }, 2)
 
-    // The server's poll finishes the sign-in.
     await processConnectorLoginPoll(f.deps, env, {
       type: 'connector_login_poll',
       userId: 'admin-1',

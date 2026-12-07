@@ -8,7 +8,6 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const CLOUD = 'https://cloud.test'
-/** Stands the cloud double in for the built-in origin (CLOUD_ORIGIN is a test-only variable). */
 const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
 const SECRET = env.connectorCredentialsSecret
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
@@ -21,7 +20,6 @@ interface CloudCall {
 
 interface Harness {
   cloud: FakeCloud
-  /** Every request the instance sent to the cloud. */
   calls: CloudCall[]
   env: Cloudflare.Env
 }
@@ -121,7 +119,6 @@ function closed(ws: WebSocket): Promise<number> {
   })
 }
 
-/** Registers the instance, connects it to an account in the cloud, and syncs again: the free allowance gives it hosted download. */
 async function provision(h: Harness, cookie: string) {
   const anonymous = await syncLicense(h, cookie)
   expect(anonymous.instanceId).toMatch(/^ins_/u)
@@ -133,10 +130,8 @@ async function provision(h: Harness, cookie: string) {
 }
 
 describe('hosted download', () => {
-  // First in the file: the instance has no hosted downloader yet.
   it('registers with the built-in cloud, links to its pages, and survives it being unreachable [spec: hosted/built-in-cloud]', async () => {
     const { cookie } = await createAdmin()
-    // No CLOUD_ORIGIN of its own: the test environment's stand-in for the built-in origin.
     const cloud = (env as { CLOUD_ORIGIN?: string }).CLOUD_ORIGIN as string
     const calls: string[] = []
     const originalFetch = globalThis.fetch
@@ -158,7 +153,6 @@ describe('hosted download', () => {
     expect(calls).toEqual([`${cloud}/v1/instances`])
     expect(await hostedDownloader(testEnv, cookie)).toBeNull()
     const license = await apiFetch(testEnv, '/api/license', { cookie })
-    // Registered but not synced: the cloud has named no pages yet, so none show.
     expect(await license.json()).toEqual({ manageUrl: null, services: [] })
     const edition = await apiFetch(testEnv, '/api/edition', { cookie })
     expect(await edition.json()).toMatchObject({ manageUrl: null, proPurchaseUrl: null, hostedPurchaseUrl: null })
@@ -175,7 +169,6 @@ describe('hosted download', () => {
     })
     expect(synced.license).toBeUndefined()
 
-    // Registered anonymously, with its own key, and every call proved that key alone.
     const [registration] = [...h.cloud.instances.values()]
     expect(registration).toMatchObject({ productLine: 'airkino', instanceUrl: ORIGIN, version: expect.any(String) })
     expect(h.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
@@ -189,7 +182,6 @@ describe('hosted download', () => {
       expect(call.headers.get('DPoP')).toBeTruthy()
     }
 
-    // An enabled hosted downloader that administrators see but cannot change.
     const hosted = await hostedDownloader(h.env, cookie)
     expect(hosted).toMatchObject({ enabled: true, node: null, attachment: { status: 'pending' } })
     const id = hosted?.id as string
@@ -211,7 +203,6 @@ describe('hosted download', () => {
     expect(create.status).toBe(422)
     expect(await hostedDownloader(h.env, cookie)).toMatchObject({ id, enabled: true })
 
-    // The attachment names the downloader, the join URL and a one-hour join code that a node can use.
     expect(h.cloud.attachmentRequests).toHaveLength(1)
     const [attachment] = h.cloud.attachmentRequests
     expect(attachment).toMatchObject({
@@ -238,7 +229,6 @@ describe('hosted download', () => {
     expect(joined.status).toBe(201)
     h.cloud.joinNode(attachment?.attachmentId as string, 'official-1')
 
-    // Once the node the cloud wants is joined, a sync only confirms the attachment.
     await syncLicense(h, cookie)
     expect(h.cloud.attachmentRequests).toHaveLength(2)
     expect(h.cloud.attachmentRequests[1]).not.toHaveProperty('joinCode')
@@ -257,7 +247,6 @@ describe('hosted download', () => {
     const hosted = (await hostedDownloader(h.env, cookie)) as DownloaderView
     const sessionUrl = `${ORIGIN}/api/downloaders/${hosted.id}/session`
 
-    // A node joined with the submitted code and is connected.
     const node = await nodeKey()
     const joinCode = h.cloud.attachmentRequests.at(-1)?.joinCode
     const joined = await apiFetch(h.env, '/api/downloaders/joins', {
@@ -274,7 +263,6 @@ describe('hosted download', () => {
     ws.accept()
     const sessionClosed = closed(ws)
 
-    // A download running on it, and one that already finished.
     const now = Date.now()
     const running = crypto.randomUUID()
     const finished = crypto.randomUUID()
@@ -285,7 +273,6 @@ describe('hosted download', () => {
       ).bind(id, userId, `key-${id}`, hosted.id, status, now, now)
     await env.DB.batch([insert(running, 'running'), insert(finished, 'completed')])
 
-    // The instance is released in the cloud; it syncs without calling the service.
     const registration = [...h.cloud.instances.values()][0]
     h.cloud.release(registration?.instanceId as string)
     const attachmentsBefore = h.cloud.attachmentRequests.length
@@ -294,7 +281,6 @@ describe('hosted download', () => {
     expect(synced.services).toEqual([])
     expect(h.cloud.attachmentRequests).toHaveLength(attachmentsBefore)
 
-    // The downloader is disabled and forgets its node; the node's session is closed and refused.
     expect(await sessionClosed).toBe(4401)
     expect(await hostedDownloader(h.env, cookie)).toMatchObject({ id: hosted.id, enabled: false, node: null })
     const refused = await apiFetch(h.env, `/api/downloaders/${hosted.id}/session`, {
@@ -309,7 +295,6 @@ describe('hosted download', () => {
         .first('n'),
     ).toBe(0)
 
-    // The running download failed with entitlement_ended; the finished one is untouched.
     const failed = (await (await apiFetch(h.env, `/api/downloads/${running}`, { cookie })).json()) as {
       status: string
       error: string
@@ -318,7 +303,6 @@ describe('hosted download', () => {
     const done = (await (await apiFetch(h.env, `/api/downloads/${finished}`, { cookie })).json()) as { status: string }
     expect(done.status).toBe('completed')
 
-    // It can be retried on another downloader.
     const other = await apiFetch(h.env, '/api/downloaders', {
       method: 'POST',
       cookie,
@@ -346,7 +330,6 @@ describe('hosted download', () => {
     await provision(h, cookie)
     const attached = h.cloud.attachmentRequests.length
 
-    // The account's allowance is used up for the month: Cloud refuses the attachment.
     h.cloud.exhaust(ACCOUNT.id)
     const refused = await syncLicense(h, cookie)
     expect(refused).toMatchObject({ account: ACCOUNT, hostedRefusal: 'quota-exhausted' })
@@ -365,7 +348,6 @@ describe('hosted download', () => {
     const h = withCloud()
     const { cookie } = await createAdmin()
     await provision(h, cookie)
-    // The hosted-download service cannot be reached; everything else of the cloud answers.
     const cloudFetch = globalThis.fetch
     let down = true
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -389,7 +371,6 @@ describe('hosted download', () => {
     const edition = await apiFetch(h.env, '/api/edition', { cookie })
     expect(await edition.json()).toMatchObject({ hostedDownload: { failure: 'cloud-unavailable', refusal: null } })
 
-    // The kept retry has nothing left to do once a sync attaches.
     const kept = await env.DB.prepare(
       `SELECT COUNT(*) AS n FROM jobs WHERE kind = 'event_delivery' AND status = 'queued'`,
     ).first('n')

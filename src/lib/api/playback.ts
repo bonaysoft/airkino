@@ -2,7 +2,6 @@ import type { ExternalSubtitle, PlayerPreferences } from '@shared/types/library'
 import type { ContinueWatching, PlaybackReport, PlaybackState, SeriesPlayback } from '@shared/types/shelf'
 import { apiRequest, query } from './client'
 
-/** A film, or one episode of a series, by its TMDB ids. */
 export type PlaybackTitle =
   | { kind: 'movie'; tmdbId: number }
   | { kind: 'episode'; tmdbId: number; seasonNumber: number; episodeNumber: number }
@@ -14,12 +13,10 @@ function playbackPath(title: PlaybackTitle): string {
   )}/episodes/${encodeURIComponent(title.episodeNumber)}`
 }
 
-/** Where the signed-in member is in a film or episode; Jellyfin clients share it. */
 export function getPlayback(title: PlaybackTitle): Promise<PlaybackState> {
   return apiRequest<PlaybackState>(playbackPath(title), 'Failed to load where you were.')
 }
 
-/** What the signed-in member watched of a series, and the episode it goes on with. */
 export function getSeriesPlayback(tmdbId: number): Promise<SeriesPlayback> {
   return apiRequest<SeriesPlayback>(
     `/api/playback/series/${encodeURIComponent(tmdbId)}`,
@@ -39,7 +36,6 @@ export function reportPlayback(
   })
 }
 
-/** Films and episodes the member stopped partway through, most recently played first. */
 export function getContinueWatching(limit: number, language: string): Promise<ContinueWatching> {
   return apiRequest<ContinueWatching>(
     `/api/playback/continue-watching${query({ limit, language })}`,
@@ -47,7 +43,6 @@ export function getContinueWatching(limit: number, language: string): Promise<Co
   )
 }
 
-/** Subtitles stored next to a file, as WebVTT tracks. */
 export async function listFileSubtitles(fileId: string): Promise<ExternalSubtitle[]> {
   const response = await apiRequest<{ items: ExternalSubtitle[] }>(
     `/api/media-files/${encodeURIComponent(fileId)}/subtitles`,

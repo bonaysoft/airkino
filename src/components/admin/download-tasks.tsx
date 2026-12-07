@@ -54,10 +54,6 @@ export interface TaskFilters {
 
 const GROUPS: Array<DownloadTaskGroup | null> = [null, 'active', 'queued', 'completed', 'failed']
 
-/**
- * Admin › Downloads › Tasks (admin-nodes.html `?tab=tasks`): every user's downloads, filtered by
- * state, node and requester, with the chosen one's torrent, transfer, storage and actions.
- */
 export function TasksTab({
   filters,
   onChange,

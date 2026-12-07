@@ -33,7 +33,6 @@ describe('recently added', () => {
       episode(1399, 1, 1, day),
       episode(1399, 2, 1, 39 * day),
       episode(1399, 2, 2, 40 * day),
-      // Arrived whole.
       episode(126308, 1, 1, 20 * day),
     ])
     const deps = {

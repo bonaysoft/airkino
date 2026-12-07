@@ -2,7 +2,6 @@ import type { UserSettingKey, UserSettingValues } from '@shared/settings'
 import type { UserSettings, UserSettingsRepo } from './ports'
 import { createUserSettings } from './usecases/user-settings'
 
-/** Member setting rows kept in memory, behaving like the D1 repository, holding each member's `initial` values. */
 export function createMemoryUserSettingsRepo(
   initial: Record<string, Partial<UserSettingValues>> = {},
 ): UserSettingsRepo {
@@ -29,7 +28,6 @@ export function createMemoryUserSettingsRepo(
   }
 }
 
-/** The typed member settings over memory, holding each member's `initial` values by user id. */
 export function createMemoryUserSettings(initial: Record<string, Partial<UserSettingValues>> = {}): UserSettings {
   return createUserSettings(createMemoryUserSettingsRepo(initial))
 }

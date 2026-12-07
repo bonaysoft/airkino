@@ -78,7 +78,6 @@ interface ReleaseSearchSurfaceProps {
   className?: string
   mobileFiltersOpen?: boolean
   onMobileFiltersOpenChange?: (open: boolean) => void
-  /** The approved request a download from this search fulfils. */
   requestId?: string
 }
 
@@ -109,7 +108,6 @@ export function ReleaseSearchDialog({
   onSearch: () => void
   canSearchMore?: boolean
   onSearchMore?: () => void
-  /** The approved request a download from this search fulfils. */
   requestId?: string
 }) {
   const isDesktop = useIsDesktop()

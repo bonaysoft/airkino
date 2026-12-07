@@ -1,5 +1,3 @@
-// What the requests use cases are given (ADR 0024): the module's own requests, the modules it
-// stands on, and what `composition.ts` passes in.
 import type { AcquisitionDeps } from '@server/modules/acquisition'
 import type { Identity } from '@server/modules/identity'
 import type { Notifications } from '@server/modules/notifications'
@@ -14,8 +12,6 @@ export type Deps = Platform &
   ShelfDeps &
   AcquisitionDeps & {
     requestsRepo: RequestsRepo
-    /** Each media kind's library, acquisition and requests faces (ADR 0024, decision 9). */
     mediaKinds: MediaKinds
-    /** Starts automatic fulfilment of a request in the background. */
     requestFulfilmentQueue?: { enqueue(input: { requestId: string }, delaySeconds?: number): Promise<void> }
   }

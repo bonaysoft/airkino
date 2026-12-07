@@ -1,10 +1,7 @@
-// An album's and a song's details: AirMeta's composed MusicBrainz read when it serves the key,
-// the music provider otherwise.
 import { parseMusicBrainzMediaKey } from '@shared/media-key'
 import type { Metadata } from '../ports'
 import { resolveMusicTargets, type SourceDeps } from './sources'
 
-/** What reading an album's or a song's details needs: the metadata sources and the settings that choose them. */
 export type MusicReadDeps = SourceDeps & Pick<Metadata, 'musicDetail' | 'musicProvider'>
 
 export async function readMusicAlbum(deps: MusicReadDeps, mediaKey: string) {

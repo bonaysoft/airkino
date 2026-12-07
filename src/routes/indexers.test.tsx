@@ -297,24 +297,19 @@ describe('Indexing', () => {
     renderApp('/admin/indexers?tab=rules')
 
     const preview = await screen.findByRole('region', { name: 'Preview' })
-    // 4K HDR is first, but 14.8 GB is over the default 8 GB an episode, so 1080p wins;
-    // within 1080p the release a browser plays (H.264, AAC) comes first.
     expect(preview).toHaveTextContent('With these rules, The Zone of Interest would get')
     expect(preview).toHaveTextContent('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264')
 
-    // Raising the size limit lets the 4K HDR release through, at once.
     fireEvent.change(screen.getByRole('combobox', { name: 'Largest episode' }), { target: { value: '15' } })
     await waitFor(() =>
       expect(preview).toHaveTextContent('The.Zone.of.Interest.2023.2160p.WEB-DL.DDP5.1.DV.HDR.H.265-FLUX'),
     )
     expect(preview).toHaveTextContent('4K HDR · WEB-DL')
 
-    // Not preferring what a browser plays lets seeders decide within 1080p.
     fireEvent.change(screen.getByRole('combobox', { name: 'First choice' }), { target: { value: '1080p' } })
     fireEvent.change(screen.getByRole('combobox', { name: 'Within a tier' }), { target: { value: 'no' } })
     await waitFor(() => expect(preview).toHaveTextContent('The.Zone.of.Interest.2023.1080p.WEB-DL.AAC.H.264'))
 
-    // Each change is saved.
     await waitFor(() => expect(saved.at(-1)?.video).toMatchObject({ maxSizeGb: 15, preferBrowserPlayable: false }))
     expect(saved.at(-1)?.video.tiers[0]).toBe('1080p')
   })

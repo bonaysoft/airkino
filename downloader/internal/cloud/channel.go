@@ -1,8 +1,3 @@
-// Package cloud keeps the node's channel to the hosted-download service
-// (ADR 0008, Contract 3, as ADR 0014 amends it). The service asks the node to
-// join instances, starts their hosted tasks, which the node then claims from
-// the instance, meters the bytes of those tasks and can abort one; task data
-// never passes through it.
 package cloud
 
 import (
@@ -34,11 +29,9 @@ const (
 	defaultMaxBackoff     = 60 * time.Second
 	writeTimeout          = 15 * time.Second
 	joinTimeout           = 60 * time.Second
-	// outboxLimit bounds the frames kept for delivery while disconnected.
-	outboxLimit = 4096
+	outboxLimit           = 4096
 )
 
-// Sessions is what the channel uses of the node's sessions.
 type Sessions interface {
 	Claim(ctx context.Context, attachmentID, downloadID string) error
 	Usage() []sessions.TaskUsage
@@ -47,19 +40,14 @@ type Sessions interface {
 	Nudge()
 }
 
-// Config configures the channel. Without URL and Token a node has none.
 type Config struct {
-	// URL is the hosted-download service endpoint (CLOUD_URL), e.g.
-	// https://cloud.example/v1/hosted-download.
-	URL string
-	// Token is the node token the service issued (NODE_TOKEN).
+	URL         string
 	Token       string
 	Key         *node.Key
 	Attachments *node.Attachments
 	NodeInfo    node.NodeInfo
-	// HTTPClient dials the channel and posts joins; nil uses the default.
-	HTTPClient *http.Client
-	Logger     *slog.Logger
+	HTTPClient  *http.Client
+	Logger      *slog.Logger
 
 	UsageInterval  time.Duration
 	PingInterval   time.Duration
@@ -68,15 +56,13 @@ type Config struct {
 	MaxBackoff     time.Duration
 }
 
-// Channel is the node's connection to the hosted-download service.
 type Channel struct {
 	cfg        Config
 	sessionURL string
 	logger     *slog.Logger
 
-	mu     sync.Mutex
-	outbox [][]byte
-	// reported holds the last usage sent for each running task.
+	mu       sync.Mutex
+	outbox   [][]byte
 	reported map[taskKey]runner.Usage
 	kick     chan struct{}
 	writeMu  sync.Mutex
@@ -85,8 +71,6 @@ type Channel struct {
 
 type taskKey struct{ attachmentID, downloadID string }
 
-// ParseConfig reads CLOUD_URL and NODE_TOKEN. Neither set means no channel,
-// reported as ok=false; only one of them set is an error.
 func ParseConfig(cloudURL, nodeToken string) (Config, bool, error) {
 	cloudURL, nodeToken = strings.TrimSpace(cloudURL), strings.TrimSpace(nodeToken)
 	if cloudURL == "" && nodeToken == "" {
@@ -102,7 +86,6 @@ func ParseConfig(cloudURL, nodeToken string) (Config, bool, error) {
 	return Config{URL: strings.TrimRight(cloudURL, "/"), Token: nodeToken}, true, nil
 }
 
-// New creates the channel.
 func New(cfg Config) (*Channel, error) {
 	if cfg.URL == "" || cfg.Token == "" {
 		return nil, errors.New("URL and Token are required")
@@ -140,8 +123,6 @@ func New(cfg Config) (*Channel, error) {
 	}, nil
 }
 
-// Revoked reports attachment.revoked for a cloud attachment whose instance
-// refused its session; other attachments are none of the service's business.
 func (c *Channel) Revoked(attachment node.Attachment, status int) {
 	if attachment.Source != node.SourceCloud || attachment.AttachmentID == "" {
 		return
@@ -149,9 +130,6 @@ func (c *Channel) Revoked(attachment node.Attachment, status int) {
 	c.deliver(protocol.AttachmentRevoked{Type: protocol.TypeAttachmentRevoked, AttachmentID: attachment.AttachmentID, Status: status})
 }
 
-// TaskEnded reports a cloud attachment's task that stopped: a paused one
-// with a usage.report in state paused, which frees its place, and an ended
-// one with its final usage.report.
 func (c *Channel) TaskEnded(attachment node.Attachment, end runner.TaskEnd) {
 	if attachment.Source != node.SourceCloud || attachment.AttachmentID == "" {
 		return
@@ -166,7 +144,6 @@ func (c *Channel) TaskEnded(attachment node.Attachment, end runner.TaskEnd) {
 	c.deliver(report)
 }
 
-// Released tells the service that a task it started did not run.
 func (c *Channel) Released(attachment node.Attachment, downloadID, reason string) {
 	if attachment.Source != node.SourceCloud || attachment.AttachmentID == "" {
 		return
@@ -179,8 +156,6 @@ func (c *Channel) release(attachmentID, downloadID, reason string) {
 	c.deliver(protocol.TaskReleased{Type: protocol.TypeTaskReleased, AttachmentID: attachmentID, DownloadID: downloadID, Reason: reason})
 }
 
-// start claims a task the service started from the attachment's instance,
-// and releases it at once when the claim cannot reach the instance.
 func (c *Channel) start(ctx context.Context, msg protocol.TaskStart, nodeSessions Sessions) {
 	c.logger.Info("task started by the hosted-download service", "attachmentId", msg.AttachmentID, "downloadId", msg.DownloadID, "resume", msg.Resume)
 	err := nodeSessions.Claim(ctx, msg.AttachmentID, msg.DownloadID)
@@ -194,8 +169,6 @@ func (c *Channel) start(ctx context.Context, msg protocol.TaskStart, nodeSession
 	}
 }
 
-// Run keeps the channel open, reconnecting with backoff, until ctx is
-// canceled.
 func (c *Channel) Run(ctx context.Context, sessions Sessions) error {
 	defer c.joins.Wait()
 	backoff := c.cfg.InitialBackoff
@@ -343,7 +316,6 @@ func (c *Channel) runOnce(ctx context.Context, sessions Sessions) (bool, error) 
 	}
 }
 
-// hello lists the attachments that came from the service.
 func (c *Channel) hello() ([]byte, error) {
 	items, err := c.cfg.Attachments.List()
 	if err != nil {
@@ -364,7 +336,6 @@ func (c *Channel) hello() ([]byte, error) {
 	})
 }
 
-// join joins the instance a join.request names and answers join.result.
 func (c *Channel) join(ctx context.Context, req protocol.JoinRequest, sessions Sessions) {
 	log := c.logger.With("attachmentId", req.AttachmentID, "instance", req.InstanceURL)
 	result := protocol.JoinResult{Type: protocol.TypeJoinResult, RequestID: req.RequestID, AttachmentID: req.AttachmentID}
@@ -386,8 +357,6 @@ func (c *Channel) join(ctx context.Context, req protocol.JoinRequest, sessions S
 	c.deliver(result)
 }
 
-// deliver queues a frame that must reach the service, even across a
-// reconnect, and sends it as soon as the channel is open.
 func (c *Channel) deliver(msg any) {
 	data, err := json.Marshal(msg)
 	if err != nil {
@@ -407,8 +376,6 @@ func (c *Channel) deliver(msg any) {
 	}
 }
 
-// send flushes queued frames as they come and reports the usage of running
-// cloud tasks that moved bytes, every UsageInterval.
 func (c *Channel) send(ctx context.Context, conn *websocket.Conn, sessions Sessions) error {
 	ticker := time.NewTicker(c.cfg.UsageInterval)
 	defer ticker.Stop()
@@ -478,7 +445,6 @@ func (c *Channel) reportUsage(ctx context.Context, conn *websocket.Conn, session
 	return nil
 }
 
-// forgetEnded drops the last report of every task that no longer runs.
 func (c *Channel) forgetEnded(running []sessions.TaskUsage) {
 	keep := make(map[taskKey]bool, len(running))
 	for _, task := range running {

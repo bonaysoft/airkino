@@ -1,10 +1,5 @@
-// Placing an archived audio file on its album's track list (R16, IA D5). An album request
-// downloads a release; each audio file it brings is matched to a track of the MusicBrainz
-// album by its name, and by its number when the name says nothing.
-
 const AUDIO_EXTENSIONS = new Set(['flac', 'mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'alac', 'ape', 'wv', 'dsf'])
 
-/** A track of the album the file is matched against. */
 export interface AlbumTrack {
   discNumber: number
   trackNumber: number
@@ -13,7 +8,6 @@ export interface AlbumTrack {
   durationMs: number | null
 }
 
-/** Where an audio file sits on its album. */
 export interface MusicFilePlacement {
   discNumber: number
   trackNumber: number | null
@@ -23,13 +17,11 @@ export interface MusicFilePlacement {
   format: string
 }
 
-/** A lossless file's resolution, as its release names it: `24bit-96kHz`, `16-44.1`. */
 export interface AudioResolution {
   bitDepth: number | null
   sampleRateHz: number | null
 }
 
-/** Formats whose files carry a bit depth and sample rate worth naming (not lossy codecs). */
 const LOSSLESS_FORMATS = new Set(['flac', 'alac', 'm4a', 'wav', 'ape', 'wv', 'dsf'])
 
 const BIT_DEPTH = '(16|24|32)'
@@ -41,10 +33,6 @@ const PAIR = new RegExp(
 const BITS = new RegExp(`(?<![\\d.])${BIT_DEPTH}[\\s_-]?bits?(?![a-z])`, 'i')
 const RATE = new RegExp(`(?<![\\d.])${SAMPLE_RATE_KHZ}[\\s_-]?khz(?![a-z])`, 'i')
 
-/**
- * The bit depth and sample rate a lossless file's release names, read from the release title
- * and then the file's folders. A lossy file, or one whose release names neither, has none.
- */
 export function readAudioResolution(format: string, ...names: Array<string | null>): AudioResolution {
   const none = { bitDepth: null, sampleRateHz: null }
   if (!LOSSLESS_FORMATS.has(format)) return none
@@ -70,15 +58,10 @@ export function isAudioFile(fileName: string, contentType: string | null): boole
   return AUDIO_EXTENSIONS.has(extensionOf(fileName))
 }
 
-/** The file's format as players name it: its extension, in lower case. */
 export function audioFormat(fileName: string): string {
   return extensionOf(fileName) || 'audio'
 }
 
-/**
- * The disc and track a file's path names: `1-03 Title`, `103 Title` with a disc folder,
- * `CD2/03 - Title`, `03. Title`, `Artist - 03 - Title` or `Track 03`.
- */
 export function readTrackPosition(path: string): { discNumber: number | null; trackNumber: number } | null {
   const segments = path.replaceAll('\\', '/').split('/')
   const name = stem(segments.at(-1) ?? '')
@@ -97,7 +80,6 @@ export function readTrackPosition(path: string): { discNumber: number | null; tr
   return null
 }
 
-/** The track's own name in a file name, without its number, artist prefix or extension. */
 export function readTrackTitle(fileName: string): string {
   const name = stem(fileName.replaceAll('\\', '/').split('/').at(-1) ?? '')
     .replace(/_/g, ' ')
@@ -109,11 +91,6 @@ export function readTrackTitle(fileName: string): string {
   return name
 }
 
-/**
- * Matches a file to one of the album's tracks: by its title first (so a file numbered
- * differently from the edition still finds its track), then by its disc and number.
- * A file that matches nothing keeps its own name and number.
- */
 export function placeAudioFile(path: string, tracks: readonly AlbumTrack[]): MusicFilePlacement {
   const fileName = path.replaceAll('\\', '/').split('/').at(-1) ?? path
   const position = readTrackPosition(path)

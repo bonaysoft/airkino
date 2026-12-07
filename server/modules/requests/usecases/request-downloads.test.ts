@@ -10,7 +10,6 @@ import type { Deps } from './deps'
 import { startDownloadForRequest } from './request-downloads'
 import { approveRequest, createRequest } from './requests'
 
-// Acquisition starts the download and reads the release a reference names; the requests decide.
 vi.mock('@server/modules/acquisition', async (original) => ({
   ...(await original<typeof import('@server/modules/acquisition')>()),
   createDownload: vi.fn(async (_deps, _env, _actor, _key, input) => ({ id: 'download-1', ...input })),

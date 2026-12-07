@@ -44,7 +44,6 @@ describe('metadata_sources in D1', () => {
     const proxied = { kind: 'tmdb' as const, credentials: {}, options: { connection: 'proxy' }, enabled: true }
     const updated = await mediaSourcesRepo.update(created.id, proxied, created.updatedAt)
     expect(updated).toMatchObject({ credentials: {}, options: { connection: 'proxy' } })
-    // A second writer holding the version it first read does not overwrite the first.
     expect(await mediaSourcesRepo.update(created.id, proxied, created.updatedAt)).toBeNull()
     expect(await mediaSourcesRepo.delete(created.id, created.updatedAt)).toBe(false)
 
@@ -125,7 +124,6 @@ describe('failure streaks in D1', () => {
     expect(await streaks.recordHealthCheck('streak-indexer', false)).toEqual({ failures: 3, alerted: true })
     expect(await streaks.recordHealthCheck('streak-indexer', true)).toEqual({ failures: 0, alerted: false })
     expect(await streaks.recordHealthCheck('gone', false)).toBeNull()
-    // The administrator's edits are guarded by updated_at; a health check leaves it alone.
     const row = await env.DB.prepare("SELECT updated_at FROM indexers WHERE id = 'streak-indexer'").first()
     expect(row).toEqual({ updated_at: at })
   })

@@ -2,8 +2,6 @@ import type { MusicDownloadQuality } from './types/acquisition'
 import type { MediaKind } from './types/common'
 
 const airkinoCategoryPrefix = 'airkino:'
-// Categories written before the rename from ZME. Downloads in D1 are migrated, but tasks
-// already labelled in external downloaders (such as ZPan) still carry this prefix.
 const legacyCategoryPrefix = 'zme:'
 export const DEFAULT_MUSIC_DOWNLOAD_QUALITY: MusicDownloadQuality = 'hires'
 

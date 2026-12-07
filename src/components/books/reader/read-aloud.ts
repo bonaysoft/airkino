@@ -1,6 +1,5 @@
 import type { FoliateView } from 'foliate-js/view.js'
 
-/** One sentence of a block, and the mark foliate-js put before it (none before the first words, sometimes). */
 export interface SpokenSentence {
   mark: string | null
   text: string
@@ -9,7 +8,6 @@ export interface SpokenSentence {
 const SSML_NS = 'http://www.w3.org/2001/10/synthesis'
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
-/** A block of SSML as the sentences to speak, in order, with the language it is in. */
 export function ssmlToSentences(ssml: string): { lang: string | null; sentences: SpokenSentence[] } {
   const doc = new DOMParser().parseFromString(ssml, 'application/xml')
   const root = doc.documentElement
@@ -37,7 +35,6 @@ export function ssmlToSentences(ssml: string): { lang: string | null; sentences:
 
 export type ReadAloudState = 'idle' | 'playing' | 'paused'
 
-/** The browser's speech, or null where it has none. */
 export function speechOf(scope: typeof globalThis = globalThis): SpeechSynthesis | null {
   return 'speechSynthesis' in scope && typeof scope.SpeechSynthesisUtterance === 'function'
     ? scope.speechSynthesis
@@ -46,7 +43,6 @@ export function speechOf(scope: typeof globalThis = globalThis): SpeechSynthesis
 
 const HIGHLIGHT_NAME = 'airkino-read-aloud'
 
-/** The CSS rule that paints the sentence being read, for the book's own pages. */
 export function readAloudStyle(color: string): string {
   return `::highlight(${HIGHLIGHT_NAME}) { background-color: color-mix(in srgb, ${color} 45%, transparent); }`
 }
@@ -56,17 +52,11 @@ type HighlightWindow = Window & {
   CSS?: { highlights?: Map<string, unknown> }
 }
 
-/**
- * Reads the book aloud with the browser's speech, sentence by sentence, from where the member is:
- * each sentence is marked in the text as it is read and brought on screen, and at the end of a
- * section the next one is opened and read on.
- */
 export class ReadAloud {
   #view: FoliateView
   #speech: SpeechSynthesis
   #onState: (state: ReadAloudState) => void
   #rate = 1
-  // Each run of speech gets a number; what a stopped run still reports is ignored.
   #run = 0
   #state: ReadAloudState = 'idle'
   #painted: HighlightWindow | null = null
@@ -81,12 +71,10 @@ export class ReadAloud {
     return this.#state
   }
 
-  /** The new pace takes effect from the next sentence. */
   setRate(rate: number) {
     this.#rate = rate
   }
 
-  /** Starts from the first sentence on screen, or goes on from where it paused. */
   async play() {
     if (this.#state === 'paused' && this.#view.tts) return this.#speak(this.#view.tts.resume())
     await this.#ready()
@@ -103,12 +91,10 @@ export class ReadAloud {
     this.#setState('paused')
   }
 
-  /** The next or previous block, read at once. */
   async skip(direction: 1 | -1) {
     if (this.#state === 'idle') await this.#ready()
     const tts = this.#view.tts
     if (!tts) return
-    // Back from the first block starts it again.
     return this.#speak(direction > 0 ? tts.next() : (tts.prev() ?? tts.start()))
   }
 
@@ -143,14 +129,12 @@ export class ReadAloud {
         }
       }
       utterance.onerror = (event) => {
-        // A cancel is how a pause or a skip stops the voice; any other error ends the reading.
         if (run === this.#run && event.error !== 'canceled' && event.error !== 'interrupted') this.stop()
       }
       this.#speech.speak(utterance)
     })
   }
 
-  /** At the end of a section the next one opens and is read from its start; after the last, reading stops. */
   async #nextSection(run: number) {
     const renderer = this.#view.renderer
     const before = renderer.getContents?.()[0]?.index
@@ -162,7 +146,6 @@ export class ReadAloud {
     return this.#speak(this.#view.tts?.start())
   }
 
-  /** Marks the sentence being read, in the theme's colour where the browser can, and brings it on screen. */
   #highlight(range: Range) {
     const container = range.startContainer
     const win = (container.ownerDocument ?? (container as Document)).defaultView as HighlightWindow | null

@@ -50,16 +50,9 @@ import { cn } from '@/lib/utils'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-/** How often the nodes refresh while a join code waits for its node. */
 const JOIN_POLL_MS = 3_000
-/** How often the nodes' figures refresh while something downloads. */
 const ACTIVITY_POLL_MS = 10_000
 
-/**
- * Admin › Downloads › Nodes (admin-nodes.html): the hosted download, then the instance's own
- * nodes with what each is doing, and Add node opened in place (`?join=1`, or `?join=<id>` for a
- * downloader whose node has not joined yet).
- */
 export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinChange: (join: string | null) => void }) {
   const { t } = useTranslation()
   const first = useDownloaders()
@@ -67,7 +60,6 @@ export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinCh
   const downloaders = useDownloaders(join ? JOIN_POLL_MS : busy ? ACTIVITY_POLL_MS : false)
   const running = useRunningNodeTasks()
   const [editing, setEditing] = useState<DownloaderSummary | null>(null)
-  // The downloader Add node waits on shows in the panel, not as a card of its own.
   const [joiningId, setJoiningId] = useState<string | null>(null)
   const gate = useProGate()
   const items = downloaders.data ?? []
@@ -79,7 +71,6 @@ export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinCh
     .filter((version): version is string => version !== null)
     .sort(compareVersions)
     .at(-1)
-  // New work goes to the first enabled online node (download-streams.ts `pickDownloader`).
   const takesOver = (node: DownloaderSummary) =>
     items.find((item) => item.id !== node.id && item.enabled && item.healthStatus === 'online') ?? null
 
@@ -98,7 +89,6 @@ export function NodesTab({ join, onJoinChange }: { join: string | null; onJoinCh
           <Link
             to="?join=1"
             className={adminButtonLightClass}
-            // Adding past Community's node limit explains that it needs Pro instead (ADR 0010).
             onClick={(event) => {
               if (!gate.allowsMore('downloadNodes')) event.preventDefault()
             }}
@@ -162,7 +152,6 @@ function useLicense() {
   return { license, sync }
 }
 
-/** The hosted downloader the cloud account provides; only the license sync adds, changes or removes it (ADR 0011). */
 function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDownloadTask[] }) {
   const { t, i18n } = useTranslation()
   const { license, sync } = useLicense()
@@ -241,7 +230,6 @@ function HostedCard({ node, tasks }: { node: DownloaderSummary; tasks: AdminDown
   )
 }
 
-/** This instance's hosted traffic this month against the account's monthly allowance (admin-nodes.html `?hosted=on`). */
 function HostedUsage({ usage }: { usage: HostedDownloadUsage }) {
   const { t, i18n } = useTranslation()
   const allowance = usage.allowanceBytes
@@ -269,7 +257,6 @@ function HostedUsage({ usage }: { usage: HostedDownloadUsage }) {
   )
 }
 
-/** A UTC calendar day as it is named, whatever the reader's time zone: a month resets on its first day. */
 function calendarDay(value: string) {
   return dayjs(value.slice(0, 10))
 }
@@ -280,14 +267,12 @@ function shortDay(value: string, language: string, t: Translate): string {
 
 const ATTACHMENT_ERRORS = ['no-node-available', 'attachment-revoked'] as const
 
-/** Why the cloud has not assigned a node, while the downloader is enabled and offline; unknown codes read as `other`. */
 function hostedAttachmentError(node: DownloaderSummary): string | null {
   if (!node.enabled || node.healthStatus === 'online' || node.attachment?.status !== 'failed') return null
   const error = node.attachment.error
   return ATTACHMENT_ERRORS.find((known) => known === error) ?? 'other'
 }
 
-/** Online wins: a joined node works whatever the cloud last said of its attachment. */
 function hostedTone(node: DownloaderSummary): 'ok' | 'warn' | 'off' {
   if (!node.enabled) return 'off'
   if (node.healthStatus === 'online') return 'ok'
@@ -305,7 +290,6 @@ function hostedStatus(node: DownloaderSummary, t: Translate): string {
   return t(`overviewNode_${node.healthStatus}`)
 }
 
-/** The offer of the hosted download, while the cloud account provides none; 开通 explains how to get it. */
 function HostedPlan() {
   const { t } = useTranslation()
   const { license, sync } = useLicense()
@@ -328,7 +312,6 @@ function HostedPlan() {
             </button>
           </>
         ) : (
-          // Without a cloud account there is nothing to start yet: connecting is the one step.
           <Link to="/admin/site" className={adminButtonClass}>
             {t('cloudAccountConnect')}
           </Link>
@@ -339,10 +322,6 @@ function HostedPlan() {
   )
 }
 
-/**
- * How to start hosted download: connect a cloud account for the free allowance, buy a plan, or
- * get Pro, which adds to it. The account's services come with the next sync, which brings the hosted node in.
- */
 function HostedOfferDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   const edition = useEdition()
@@ -557,11 +536,6 @@ function useRemoveNode() {
   }
 }
 
-/**
- * Add node, opened in place: a new downloader and its one-time join code (or a code for a
- * downloader whose node has not joined), the command for each way to run a node, and a wait
- * that ends when the node joins.
- */
 function JoinPanel({
   target,
   nodes,
@@ -573,7 +547,6 @@ function JoinPanel({
   nodes: DownloaderSummary[]
   onIssued: (downloaderId: string) => void
   onClose: () => void
-  /** Explains a `pro-required` answer; true when it did. */
   onProRequired: (error: unknown) => boolean
 }) {
   const { t } = useTranslation()
@@ -585,7 +558,6 @@ function JoinPanel({
   const [error, setError] = useState<string | null>(null)
   const started = useRef(false)
   const announced = useRef(false)
-  // Read when the code is issued, so a re-render's new callbacks never restart the effect.
   const refusal = useRef({ onProRequired, onClose })
   refusal.current = { onProRequired, onClose }
 
@@ -594,7 +566,6 @@ function JoinPanel({
     started.current = true
     void (async () => {
       try {
-        // A reload of `?join=1` reuses the downloader it made, while no node has joined it.
         const pending = target === '1' ? await unjoinedPending() : null
         const created =
           target === '1' && !pending
@@ -629,7 +600,6 @@ function JoinPanel({
   }, [joined, onClose, t])
 
   async function cancel() {
-    // A downloader made for this code and never joined is nothing but clutter.
     if (issued?.created && !joined) {
       await deleteDownloader(issued.downloaderId).catch(() => undefined)
       writePending(null)
@@ -695,12 +665,9 @@ function writePending(id: string | null) {
   try {
     if (id) window.sessionStorage.setItem(PENDING_NODE_KEY, id)
     else window.sessionStorage.removeItem(PENDING_NODE_KEY)
-  } catch {
-    // Without storage a reload makes a new downloader; canceling still removes it.
-  }
+  } catch {}
 }
 
-/** The downloader an earlier `?join=1` in this tab made, if it still exists with no node. */
 async function unjoinedPending(): Promise<string | null> {
   let id: string | null = null
   try {
@@ -737,7 +704,6 @@ function CommandBlock({ command, className }: { command: string; className?: str
   )
 }
 
-/** Renames, switches off or removes a node. */
 function EditNodeDialog({ node, onClose }: { node: DownloaderSummary | null; onClose: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()

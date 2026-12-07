@@ -25,7 +25,6 @@ const fileParamsSchema = z.object({
   fileIdx: z.coerce.number().int().min(0),
 })
 
-/** Pieces the agent uploads with its task-scoped upload token. */
 export function registerStreamPieceRoutes(routes: Hono<AcquisitionEnv>) {
   routes.put('/downloads/:downloadId/stream-pieces/:piece', async (c) => {
     const params = pieceParamsSchema.safeParse(c.req.param())
@@ -46,7 +45,6 @@ export function registerStreamPieceRoutes(routes: Hono<AcquisitionEnv>) {
   })
 }
 
-/** What a signed-in user plays. */
 export function registerDownloadStreamRoutes(routes: Hono<AcquisitionEnv>) {
   routes.get('/downloads/:downloadId/files', async (c) => {
     const params = downloadParamsSchema.safeParse(c.req.param())
@@ -80,7 +78,6 @@ export function registerDownloadStreamRoutes(routes: Hono<AcquisitionEnv>) {
   })
 }
 
-/** A player's response: a redirect to an archived file, or the requested bytes. */
 export function respondWithStream<E extends RequestEnv>(c: Context<E>, stream: DownloadStream): Response {
   if (stream.kind !== 'bytes') return respondWithArchivedFile(c, stream)
   c.executionCtx.waitUntil(stream.done)
@@ -122,7 +119,6 @@ export function streamError<E extends RequestEnv>(c: Context<E>, error: unknown)
   return archivedFileError(c, error)
 }
 
-/** The signed-in person as the playback rules see them. */
 export function viewer<E extends RequestEnv>(c: Context<E>): Viewer {
   return { userId: c.get('principal').userId, isAdmin: isAdministrator(c) }
 }

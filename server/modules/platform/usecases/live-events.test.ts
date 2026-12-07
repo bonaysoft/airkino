@@ -22,7 +22,6 @@ describe('live events', () => {
     const jobsRepo = withLiveJobs(createMemoryJobsRepo(), live)
     const { job: scan } = await enqueueJob({ jobsRepo }, { kind: 'storage_scan', payload: {} }, 0)
     await jobsRepo.claim(scan.id, 'worker', 1, 60_000)
-    // A write that did not happen, and a job that is no scan, say nothing.
     await jobsRepo.finish(scan.id, 'someone-else', { status: 'succeeded', result: null, error: null, now: 2 })
     await enqueueJob({ jobsRepo }, { kind: 'background_task', payload: {} }, 0)
     await jobsRepo.finish(scan.id, 'worker', { status: 'succeeded', result: null, error: null, now: 2 })

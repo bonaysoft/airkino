@@ -1,8 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest'
 
-// Page code, without tests, the test helpers, and the vendored shadcn/ui primitives
-// (generated; they already speak the token aliases).
 const sources: Record<string, string> = import.meta.glob<string>(
   ['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}', '!/src/test/**', '!/src/components/ui/**'],
   { query: '?raw', import: 'default', eager: true },

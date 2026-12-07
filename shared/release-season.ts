@@ -1,8 +1,3 @@
-/**
- * Season coverage read from a release title. A title names its seasons as
- * `S02`, `S02E05`, `S01-S03`, `S01-03`, `Season 2`, `Seasons 1-3` or `第2季`.
- * A title that names no season says nothing about coverage, so it covers none.
- */
 export function releaseSeasons(title: string): number[] {
   const seasons = new Set<number>()
   const add = (from: number, to = from) => {
@@ -24,12 +19,10 @@ export function releaseSeasons(title: string): number[] {
   return [...seasons].sort((left, right) => left - right)
 }
 
-/** Whether the release title says it contains `season`. */
 export function releaseCoversSeason(title: string, season: number): boolean {
   return releaseSeasons(title).includes(season)
 }
 
-/** The season token appended to a search for one season, e.g. `S02`. */
 export function seasonSearchToken(season: number): string {
   return `S${String(season).padStart(2, '0')}`
 }

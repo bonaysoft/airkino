@@ -5,7 +5,6 @@ import { fulfilRequest } from '@server/modules/requests/usecases/request-fulfilm
 import worker from '@server/worker'
 import { describe, expect, it, vi } from 'vitest'
 
-// The environment is used as given, without the D1-backed resolution.
 vi.mock('@server/composition', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@server/composition')>()),
   resolveRuntimeEnv: async (env: Env) => env,

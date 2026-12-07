@@ -40,7 +40,6 @@ import { libraryLine } from '@/routes/books'
 const CHARTS = ['trending', 'douban-top250', 'douban-new'] as const
 type BookChart = (typeof CHARTS)[number]
 const PERIODS = ['daily', 'weekly', 'monthly', 'yearly'] as const
-/** The Open Library subjects AirMeta keeps warm, each a tile in its own hue. */
 const SUBJECTS: Record<string, { tile: string; Icon: LucideIcon }> = {
   fiction: { tile: 'bg-genre-alternative', Icon: Feather },
   science_fiction: { tile: 'bg-genre-electro', Icon: Rocket },
@@ -52,21 +51,16 @@ const SUBJECTS: Record<string, { tile: string; Icon: LucideIcon }> = {
   business: { tile: 'bg-genre-jazz', Icon: Briefcase },
 }
 const SUBJECT_KEYS = Object.keys(SUBJECTS)
-/** The subjects shown as rails under the charts. */
 const RAIL_SUBJECTS = BOOK_DISCOVER_SUBJECTS
-/** The languages Open Library's trending books can be narrowed to, by their MARC codes. */
 const LANGUAGES: Record<string, string> = { chi: 'zh', eng: 'en', jpn: 'ja', fre: 'fr', ger: 'de', spa: 'es' }
-/** The page size AirMeta keeps Open Library's lists warm at. */
 const PAGE_SIZE = 24
 const CARD_WIDTH = 'w-[148px] flex-none snap-start sm:w-[168px]'
 
-/** Where a list of books comes from: Open Library's trending books or a subject, or a Douban list. */
 type BookList =
   | { kind: 'trending'; period: BookTrendingPeriod }
   | { kind: 'subject'; subject: string }
   | { kind: 'douban'; chart: DoubanBookChart }
 
-/** Whether the browser's first language is Chinese, whose readers see Douban's lists first. */
 export function readsChinese(languages: readonly string[]): boolean {
   const first = languages[0]
   if (!first) return false
@@ -77,13 +71,6 @@ export function readsChinese(languages: readonly string[]): boolean {
   }
 }
 
-/**
- * Books → Discover, laid out like Films & Series and Music: Open Library's trending books, Douban's
- * new books and Top 250 (first for a reader in Chinese), what the member is reading and each
- * subject as rails; choosing a chart, a subject or a language turns them into one grid. Every
- * filter lives in the URL. An entry opens its clean address straight away; a book the drive holds
- * says so.
- */
 export function BooksDiscoverPage() {
   const { t, i18n } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -91,7 +78,6 @@ export function BooksDiscoverPage() {
   const subject = pick(params.get('subject'), ['', ...SUBJECT_KEYS], '')
   const chart: BookChart | '' = subject ? '' : pick(params.get('chart'), ['', ...CHARTS], '')
   const period = pick(params.get('period'), PERIODS, 'weekly')
-  // Only Open Library's trending books name their languages; Douban's lists are all in Chinese.
   const trending = !subject && (chart === '' || chart === 'trending')
   const language = trending ? pick(params.get('lang'), ['', ...Object.keys(LANGUAGES)], '') : ''
   const grid = Boolean(subject || chart || language)
@@ -103,7 +89,6 @@ export function BooksDiscoverPage() {
         const next = new URLSearchParams(current)
         if (value && value !== fallback) next.set(key, value)
         else next.delete(key)
-        // A chart and a subject do not combine; a language narrows only the trending books.
         if (key === 'chart' && value) next.delete('subject')
         if (key === 'subject' && value) next.delete('chart')
         if ((key === 'chart' && value && value !== 'trending') || (key === 'subject' && value)) {
@@ -176,7 +161,6 @@ export function BooksDiscoverPage() {
 interface Shelf {
   key: string
   title: string
-  /** Where "All" goes: the same list as a grid. */
   more: string
 }
 
@@ -237,7 +221,6 @@ function DiscoverRails() {
   )
 }
 
-/** Every subject as a tile that opens its books. */
 function SubjectTiles() {
   const { t } = useTranslation()
   return (
@@ -255,7 +238,6 @@ function SubjectTiles() {
   )
 }
 
-/** The books the member has started and not finished, the latest read first. */
 function ReadingNowRail({ books }: { books: LibraryBook[] }) {
   const { t } = useTranslation()
   const reading = books
@@ -296,7 +278,6 @@ function ReadingNowRail({ books }: { books: LibraryBook[] }) {
 const lastRead = (book: LibraryBook) =>
   book.progress.reduce((max, item) => (item.updatedAt > max ? item.updatedAt : max), '')
 
-/** One page after another of a list of books, from Open Library or Douban. */
 function useBookList(list: BookList) {
   const openLibrary = useBookSearch(
     '',
@@ -395,7 +376,6 @@ function BookListGrid({ list, language }: { list: BookList; language: string }) 
   )
 }
 
-/** A search for books, from the search box. */
 function BookSearchResults({ query }: { query: string }) {
   const { t } = useTranslation()
   const held = useHeldBooks()
@@ -439,10 +419,6 @@ interface HeldBooks {
   find: (item: BookSearchItem) => LibraryBook | undefined
 }
 
-/**
- * The drive's books, to say which listed books it holds: by the book's key, or for a Douban entry,
- * which goes by its Douban id until it is opened, by its title and author.
- */
 function useHeldBooks(): HeldBooks {
   const library = useLibraryBooks()
   return heldBooks(library.data ?? [])
@@ -463,7 +439,6 @@ function heldBooks(books: LibraryBook[]): HeldBooks {
   }
 }
 
-/** A listed book: it opens its clean address at once; one the drive holds shows where the member is. */
 function DiscoverPoster({ item, held }: { item: BookSearchItem; held: HeldBooks }) {
   const { t } = useTranslation()
   const own = held.find(item)

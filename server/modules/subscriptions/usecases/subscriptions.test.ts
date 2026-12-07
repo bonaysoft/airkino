@@ -25,7 +25,6 @@ vi.mock('@server/modules/metadata', async (original) => ({
 vi.mock('./item-cards', () => ({
   titleCard: vi.fn(async () => ({ title: 'Severance', posterUrl: 'https://img.test/severance.jpg' })),
 }))
-// Following a series makes its item with its card and records its episodes, as followSeries does.
 const seriesItem = vi.hoisted(() => ({
   followSeries: vi.fn(async (deps: Deps, _subjectKey: string) => {
     const ids = await deps.libraryCatalog.describe({
@@ -148,7 +147,6 @@ describe('following', () => {
 
   it('refuses an author whose id names no source', async () => {
     const { deps } = setup()
-    // Open Library's key shape, but not an author id this instance reads.
     await expect(followSubject(deps, 'alice', 'doubanbook:author:not-an-id', {})).rejects.toBeInstanceOf(
       SubscriptionInvalidError,
     )
@@ -164,7 +162,6 @@ describe('following', () => {
       title: 'Severance',
       imageUrl: 'https://img.test/severance.jpg',
     })
-    // The series is an item, with the episodes the calendar shows.
     expect(seriesItem.followSeries).toHaveBeenCalledWith(deps, SERIES)
     expect(airedSeasons((await seasons()) as MediaSeasonSummary[], NOW)).toEqual([1, 2])
     expect(airedSeasons([], NOW)).toEqual([])
@@ -190,10 +187,8 @@ describe('following', () => {
       changeSubscription(deps, 'alice', ARTIST, { mode: 'auto', scope: 'all' }, NOW + 5),
     ).resolves.toMatchObject({ mode: 'auto', scope: 'all', title: 'Radiohead' })
     expect(subscriptions.rows[0]?.nextCheckAt).toBe(NOW + 5)
-    // Already requesting: the check keeps its turn.
     await changeSubscription(deps, 'alice', ARTIST, { scope: 'new' }, NOW + 6)
     expect(subscriptions.rows[0]).toMatchObject({ scope: 'new', nextCheckAt: NOW + 5 })
-    // Back to telling: the scope goes with the requests.
     await expect(changeSubscription(deps, 'alice', ARTIST, { mode: 'notify' })).resolves.toMatchObject({
       mode: 'notify',
       scope: null,
@@ -244,7 +239,6 @@ describe('following', () => {
     const follow = await followSubject(deps, 'alice', ARTIST, { mode: 'auto' }, 'en', NOW)
     await expect(unfollowSubject(deps, 'alice', ARTIST, NOW + 1)).resolves.toEqual(['pending-request'])
     expect(withdrawForSubscription).toHaveBeenCalledWith(follow.id, NOW + 1)
-    // The downloads that fetched for it no longer fetch for its requester.
     expect(deps.events.publish).toHaveBeenCalledWith({
       name: 'request.withdrawn',
       payload: { requestId: 'pending-request' },

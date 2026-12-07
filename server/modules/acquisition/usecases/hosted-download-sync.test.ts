@@ -153,7 +153,6 @@ function setup(
     downloaderHub: { closeSessions: vi.fn(async () => {}) },
     streamBuffer: { deleteDownload: vi.fn(async () => {}) },
   }
-  // As `composition.ts` lists it: acquisition follows the license a sync publishes.
   const jobsRepo = createMemoryJobsRepo()
   const events = createEvents(
     { jobsRepo, jobQueue: createMemoryJobQueue() },
@@ -191,7 +190,6 @@ describe('license sync', () => {
       instanceUrl: 'https://airkino.test',
       version: '1.0.0',
     })
-    // A license alone grants no cloud service (ADR 0011).
     expect(t.fakes.downloadersRepo.ensureHosted).not.toHaveBeenCalled()
     expect(t.cloud.attach).not.toHaveBeenCalled()
   })
@@ -215,7 +213,6 @@ describe('license sync', () => {
     })
     expect(t.hosted()?.attachment).toEqual({ attachmentId: 'att_1', status: 'pending' })
 
-    // With a bound node the sync only confirms the attachment, and the cloud is not re-registered.
     const node = {
       id: 'node-1',
       publicKey: { kty: 'OKP' as const, crv: 'Ed25519' as const, x: 'n' },
@@ -260,7 +257,6 @@ describe('license sync', () => {
     expect(t.cloud.attach.mock.calls[1]?.[2]).toMatchObject({ joinCode: expect.stringMatching(/^akj_/u) })
     expect(t.fakes.downloadersRepo.issueJoinCode).toHaveBeenCalledOnce()
 
-    // Once as many are joined as wanted, the sync only confirms the attachment.
     t.cloud.attach.mockResolvedValueOnce({ attachmentId: 'att_1', status: 'joined', nodes: ['a', 'b'], nodesWanted: 2 })
     await syncLicense(t.deps, NOW)
     expect(t.cloud.attach).toHaveBeenCalledTimes(3)
@@ -297,7 +293,6 @@ describe('license sync', () => {
     t.cloud.attach.mockRejectedValueOnce(new CloudRefusedError('quota-exhausted', 'used up'))
     const refused = await syncLicense(t.deps, NOW)
     expect(refused.hostedRefusal).toBe('quota-exhausted')
-    // The downloader stays: Cloud aborts the node's tasks itself.
     expect(t.hosted()?.enabled).toBe(true)
     expect(t.fakes.downloadersRepo.revokeHosted).not.toHaveBeenCalled()
 
@@ -313,21 +308,18 @@ describe('license sync', () => {
     t.cloud.attach.mockRejectedValueOnce(new Error('boom'))
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     await expect(syncLicense(t.deps, NOW)).rejects.toThrow('boom')
-    // The license shows why, the edition too, and the subscriber is kept to run again.
     expect(await getLicense(t.deps)).toMatchObject({ account: ACCOUNT, hostedFailure: 'attach-failed' })
     expect((await getLicense(t.deps)).hostedRefusal).toBeUndefined()
     const [job] = [...t.jobsRepo.rows.values()]
     expect(job).toMatchObject({ kind: 'event_delivery', status: 'queued' })
     expect((job?.payload as EventDelivery).event).toEqual(licenseSynced({ hostedDownloadEndpoint: SERVICE }))
 
-    // The cloud's own errors fail it as they would any call to it.
     t.cloud.attach.mockRejectedValueOnce(new CloudUnavailableError('down'))
     await expect(syncLicense(t.deps, NOW)).rejects.toBeInstanceOf(CloudUnavailableError)
     expect((await getLicense(t.deps)).hostedFailure).toBe('cloud-unavailable')
     t.cloud.attach.mockRejectedValueOnce(new CloudRefusedError('instance-claimed', 'taken'))
     await expect(syncLicense(t.deps, NOW)).rejects.toMatchObject({ reason: 'instance-claimed' })
 
-    // The next sync that attaches clears it.
     expect((await syncLicense(t.deps, NOW)).hostedFailure).toBeUndefined()
     error.mockRestore()
   })

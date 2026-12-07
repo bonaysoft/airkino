@@ -31,7 +31,6 @@ export function musicLibraryLinks(c: { req: { url: string } }): MusicLibraryLink
   return { trackStream: (trackId) => `${api}/music-library/tracks/${trackId}/stream` }
 }
 
-/** Music → Library: the albums, artists and tracks the drive holds, and playing a track. */
 export function registerMusicLibraryRoutes(routes: Hono<LibraryEnv>) {
   routes.get('/music-library/albums', async (c) => c.json({ items: await listLibraryAlbums(c.get('deps')) }))
   routes.get('/music-library/artists', async (c) => c.json({ items: await listLibraryArtists(c.get('deps')) }))

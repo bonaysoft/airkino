@@ -1,26 +1,15 @@
-// Imports (settings.html › Imports): which public list a link names, and what one sync does
-// with each title a source lists. Pure rules; the use cases fetch and write.
-
 import type { ImportListProvider } from '@shared/types/subscriptions'
 
-/** A list link reduced to the list it names. */
 export interface ImportListRef {
   provider: ImportListProvider
-  /** The list's id on its site: `user/slug` (Letterboxd, MDBList) or a number (TMDB). */
   externalId: string
-  /** The canonical address of the list's page. */
   url: string
 }
 
-/**
- * The public list a link points at, or null when it is not a list on Letterboxd, TMDB or MDBList.
- * A Letterboxd watchlist counts as a list.
- */
 export function parseImportListUrl(input: string): ImportListRef | null {
   const raw = input.trim()
   let url: URL
   try {
-    // People paste links without the scheme too.
     url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`)
   } catch {
     return null
@@ -59,39 +48,21 @@ export function parseImportListUrl(input: string): ImportListRef | null {
   return null
 }
 
-/**
- * Whether a link is on IMDb. Airkino does not read IMDb (its API forbids public and commercial
- * use), so such a link is answered with the way through MDBList instead of a plain refusal.
- */
 export function isImdbLink(input: string): boolean {
   return /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[a-z0-9-]+\.)*imdb\.com(?:[/:?#]|$)/i.test(input.trim())
 }
 
-/** How a source lists a title: wanted (watchlist, want-to-watch, a list) or watched. */
 export type ImportedStatus = 'saved' | 'watched'
 
-/** How many wanted titles a first import requests on its own; past it, only recent ones are. */
 export const IMPORT_FIRST_REQUESTS = 10
-/** How recently a title must have been marked wanted for a sync to request it on its own. */
 export const IMPORT_RECENT_MS = 30 * 24 * 60 * 60 * 1000
 
-/** A wanted title a sync may request: when it was marked, and whether an earlier sync chose it already. */
 export interface ImportRequestCandidate {
   mediaKey: string
-  /** When the source says it was marked wanted; null when it does not say. */
   at: string | null
-  /** Chosen by an earlier sync and held back by the quota, so it is asked for again. */
   retry: boolean
 }
 
-/**
- * Which wanted titles a sync requests, so an import of a long backlog does not spend the quota on
- * titles marked years ago. A first import requests every wanted title when there are at most ten,
- * and otherwise the ten marked most recently within the last thirty days. A later sync requests
- * the titles marked within the last thirty days, and those its source gives no date for (a list
- * adds them as it goes); an older title is one a source matched late, not one newly wanted. A
- * title an earlier sync chose is always asked for again.
- */
 export function chooseImportRequests(
   candidates: readonly ImportRequestCandidate[],
   firstSync: boolean,

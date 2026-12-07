@@ -1,7 +1,3 @@
-// Connecting Trakt with the OAuth device flow: the member enters a short code on trakt.tv, and
-// the settings page checks back until Trakt says yes. The device code and the tokens are kept
-// encrypted with the connector credentials secret; the API never returns them.
-
 import type { Env } from '@server/env'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError } from '@server/kernel/errors'
@@ -19,7 +15,6 @@ import { requireTrakt } from './trakt'
 
 type DeviceChallenge = Extract<ConnectorAuthChallenge, { type: 'device' }>
 
-/** Starts a Trakt sign-in; the member enters the returned code at the returned address. */
 export async function startTraktLogin(deps: Deps, env: Env, userId: string): Promise<TraktDeviceLogin> {
   const trakt = requireTrakt(deps)
   validateConnectorCredentialsSecret(env.connectorCredentialsSecret)
@@ -49,10 +44,6 @@ export async function startTraktLogin(deps: Deps, env: Env, userId: string): Pro
   return toLogin(record, challenge, 'pending', null)
 }
 
-/**
- * Asks Trakt once whether the member has entered the code. On yes the connector is saved with
- * the encrypted tokens and its first sync is queued.
- */
 export async function checkTraktLogin(
   deps: Deps,
   env: Env,
@@ -86,7 +77,6 @@ export async function checkTraktLogin(
     return toLogin(attempt, slower, 'pending', null)
   }
   if (poll.status !== 'authorized') {
-    // Another check may have used the code a moment ago; its result stands.
     const latest = await deps.connectorLoginAttemptsRepo.get(userId, attempt.id)
     if (latest?.status === 'connected')
       return toLogin(latest, challenge, 'connected', await savedConnector(deps, userId))

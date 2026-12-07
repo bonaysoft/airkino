@@ -1,5 +1,3 @@
-// The calendar reads films' release dates and episodes' air dates from the catalog's items, which
-// the card refresher keeps (ADR 0024); opening it reads no outside source.
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
@@ -38,7 +36,6 @@ async function signIn(id: string, role: 'admin' | 'user'): Promise<string> {
   return await sessionCookie(token)
 }
 
-/** A member saves a film whose card says the day it comes out. */
 async function saveFilm(userId: string, tmdbId: number, premiereDate: string) {
   const itemId = await markTitle({ userId, mediaType: 'movie', tmdbId, title: `Film ${tmdbId}` })
   await testLibrary().libraryCatalog.refreshCard(movieKey(tmdbId), {
@@ -48,7 +45,6 @@ async function saveFilm(userId: string, tmdbId: number, premiereDate: string) {
   return itemId
 }
 
-/** A member follows a series: its item, and the follow. */
 async function followSeries(userId: string, tmdbId: number) {
   const [itemId] = await testLibrary().libraryCatalog.describe({
     collection: 'tvshows',
@@ -75,7 +71,6 @@ async function followSeries(userId: string, tmdbId: number) {
 type ScheduledEpisode = { date: string; season: number; episode: number; finale?: boolean }
 type ScheduledRelease = { date: string; release: 'theatrical' | 'digital' | 'physical' }
 
-/** The card refresher's pass over the given items, with TMDB answering as `schedule` says. */
 async function refresh(itemIds: string[], episodes: ScheduledEpisode[], releases: ScheduledRelease[] = []) {
   await addTmdbSource()
   const deps = createDeps(env)
@@ -274,7 +269,6 @@ describe('library calendar', () => {
        VALUES ('calendar-storage', 'Calendar', 's3', 'https://s3.test', 'media', 'encrypted', 1, 1)`,
     ).run()
     await fileVideo({ storageId: 'calendar-storage', tmdbId: 1100, mediaType: 'movie', fileName: 'film.mkv' })
-    // Every outside read fails: AirMeta and TMDB are away.
     const fetch = vi.fn(async () => {
       throw new Error('offline')
     })
@@ -292,7 +286,6 @@ describe('library calendar', () => {
     const november = await request('/api/library/calendar-entries?from=2026-11-01&to=2026-11-30', { cookie })
     expect(await november.json()).toMatchObject({ items: [{ tmdbId: 1001, date: '2026-11-01', status: 'available' }] })
 
-    // Saved shows every card from the items, with no read per entry.
     const saved = await request('/api/library/items?kind=movie&page=1&pageSize=100', { cookie })
     expect(saved.status).toBe(200)
     const page = (await saved.json()) as {

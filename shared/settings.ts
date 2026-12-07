@@ -1,6 +1,3 @@
-// Every setting the instance keeps, by key. A site setting is one row of `site_settings` and a
-// member's setting one row of `user_settings`; the value is JSON of the type given here, and the
-// server checks it against the schema on the way in and on the way out.
 import { z } from 'zod'
 import { type FulfilmentRules, fulfilmentRulesSchema } from './fulfilment-rules'
 import { INTERFACE_LANGUAGES, type InterfaceLanguage } from './types/identity'
@@ -24,43 +21,34 @@ import type { WeeklyQuotas } from './types/requests'
 export const MAX_STREMIO_LIVE_STREAM_LIMIT = 20
 export const MAX_PAUSE_LIMIT_MINUTES = 24 * 60
 
-/** The instance's Trakt app, which members connect their Trakt accounts through. */
 export interface TraktApp {
   clientId: string
   clientSecret: string
 }
 
-/** One cell of the notification matrix that somebody set; `target` is a channel id or `requester`. */
 export interface NotificationRoute {
   event: NotificationEvent
   target: string
   enabled: boolean
 }
 
-/**
- * The cloud's dashboard pages for this instance, named by stable keys: where its account
- * manages instances, where to buy each edition of Airkino for it, and each cloud service's page.
- */
 export interface CloudLinks {
   manage: string
   editions: Record<string, string>
   services: Record<string, string>
 }
 
-/** The cloud account an instance belongs to. */
 export interface CloudAccount {
   id: string
   name: string
 }
 
-/** A cloud service the instance's account may use, with its effective limits; a missing limit is unlimited. */
 export interface CloudService {
   key: string
   endpoint: string
   limits: Record<string, number>
 }
 
-/** A license as the cloud's license sync returns it. It names the edition and unlocks features; it no longer grants cloud services. */
 export interface CloudLicense {
   id: string
   edition: string
@@ -68,63 +56,39 @@ export interface CloudLicense {
   entitlements: string[]
   limits: Record<string, number>
   refreshAfter?: string
-  /** The cloud's signed statement of the license, for offline feature checks; it authenticates nothing. */
   certificate?: string
 }
 
-/** What the last sync with the cloud returned for this instance (ADR 0011). */
 export interface CloudRegistration {
-  /** The cloud's id for the instance; null until it has registered. */
   instanceId: string | null
-  /** The license the last sync returned; null for an instance without one. */
   license: CloudLicense | null
-  /** The account the last sync said the instance belongs to; null while unclaimed. */
   account: CloudAccount | null
-  /** The cloud services the account may use, as the last sync returned them. */
   services: CloudService[]
-  /** The cloud's pages for this instance, as the last sync returned them. */
   links: CloudLinks | null
-  /** Why the cloud last refused the hosted-download attachment; null once it attaches. */
   hostedRefusal: HostedRefusal | null
-  /** Why provisioning the hosted node last failed, other than a refusal, with the cloud's words. */
   hostedFailure?: { reason: HostedFailure; message: string } | null
   syncedAt: number | null
 }
 
-/** The Ed25519 key this instance proves itself to the cloud with. */
 export interface CloudRegistrationKey {
   privateJwk: JsonWebKey
   thumbprint: string
 }
 
 export interface SiteSettingValues {
-  /**
-   * The secret every other secret is derived from, generated when no AIRKINO_SECRET is set. It is
-   * the one secret kept in the clear: the key that seals the others cannot seal itself.
-   */
   instance_secret: string
   site_origin: string
-  /** The address mail is sent from. */
   mail_from: string
   trakt_app: TraktApp
   music_auto_tagging: boolean
-  /** How many streams one member can have downloading for Stremio at once. */
   stremio_live_stream_limit: number
-  /** Downloader ids, first choice first, for automatic downloads (ADR 0014). */
   downloader_order: string[]
-  /** Minutes a download may stay paused before it is canceled. */
   pause_limit_minutes: number
-  /** Until when (epoch ms) background work leaves AirMeta alone after it said it was busy. */
   metadata_busy_until: number
-  /**
-   * The last work the sweep of works nothing needs read, where its next run goes on; absent once
-   * it reached the newest, so the next run starts again from the oldest.
-   */
   item_sweep_after: { itemId: string; createdAt: number }
   fulfilment_rules: FulfilmentRules
   metadata_preferences: MetadataPreferences
   subtitle_preferences: SubtitlePreferences
-  /** The API key machine translation of subtitles is called with. */
   subtitle_translation_key: string
   notification_routes: NotificationRoute[]
   cloud_registration: CloudRegistration
@@ -133,7 +97,6 @@ export interface SiteSettingValues {
 
 export type SiteSettingKey = keyof SiteSettingValues
 
-/** The site settings whose values are secrets: they are stored encrypted, never as plain JSON. */
 export const SECRET_SITE_SETTING_KEYS = [
   'trakt_app',
   'subtitle_translation_key',
@@ -214,21 +177,14 @@ export const siteSettingSchemas: { [K in SiteSettingKey]: z.ZodType<SiteSettingV
 
 export const SITE_SETTING_KEYS = Object.keys(siteSettingSchemas) as [SiteSettingKey, ...SiteSettingKey[]]
 
-/**
- * A member's request policy: whether their requests are approved without an administrator, and
- * how many of each kind they may make in seven days.
- */
 export interface RequestPolicy {
   autoApprove: boolean
   weeklyQuotas: WeeklyQuotas
 }
 
 export interface UserSettingValues {
-  /** The interface language the member chose for their account; unset follows the browser. */
   interface_language: InterfaceLanguage
-  /** The member's own display language for titles; unset takes the instance's. */
   metadata_language: MetadataLanguage
-  /** What Play does on a title page. */
   default_player: PlayerKind
   request_policy: RequestPolicy
 }

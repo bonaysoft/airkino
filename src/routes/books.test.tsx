@@ -11,10 +11,8 @@ import { renderApp } from '@/test/render-app'
 const KEY = 'openlibrary:work:OL17267881W'
 const path = '/books/OL17267881W'
 
-/** foliate-js, as far as the reader drives it: it opens at the place it is given and reports page turns. */
 const foliate = vi.hoisted(() => ({
   opened: [] as Array<string | null | undefined>,
-  /** A saved place foliate-js cannot find in the file. */
   missing: null as string | null,
   view: null as HTMLElement | null,
   goRight: vi.fn(async () => undefined),
@@ -174,7 +172,6 @@ const darkForest: BookAnnotation = {
   updatedAt: '2026-12-02T00:00:00.000Z',
 }
 
-/** The drive holds the book as an EPUB and a two-part MP3 audiobook; saves are recorded. */
 function serveBook(progress: BookProgress[] = [reading, listening], highlights: BookAnnotation[] = []) {
   const saves: Array<{ format: string; body: Record<string, unknown> }> = []
   const annotationCalls: Array<{ method: string; id?: string; body?: Record<string, unknown> }> = []
@@ -344,13 +341,11 @@ describe('books', () => {
     const more = await screen.findByRole('region', { name: 'More by Liu Cixin' })
     expect(asked).toContain('OL7044246A')
     const posters = await within(more).findAllByRole('link', { name: /Dark Forest|Ball Lightning/ })
-    // The book itself is left out; a held work says so, the others show their year.
     expect(posters.map((poster) => poster.textContent)).toEqual([
       'The Dark ForestLiu CixinIn library',
       'Ball LightningLiu Cixin2004',
     ])
 
-    // The author's name under the title opens their page, by their id.
     const heading = screen.getByRole('heading', { level: 1, name: 'The Three-Body Problem' })
     fireEvent.click(within(heading.parentElement as HTMLElement).getByRole('link', { name: 'Liu Cixin' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/authors/OL7044246A'))
@@ -410,7 +405,6 @@ describe('books', () => {
       }),
     )
     const { router } = renderApp('/books/authors/douban-4561353', { role: 'user' })
-    // The Douban address moves to the Open Library author it maps to.
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/authors/OL7044246A'))
     expect(await screen.findByRole('heading', { level: 1, name: '刘慈欣' })).toBeInTheDocument()
     expect(screen.getByText('1963– · Cixin Liu')).toBeInTheDocument()
@@ -420,7 +414,6 @@ describe('books', () => {
       'https://en.wikipedia.org/wiki/Liu_Cixin',
     )
     const works = await screen.findByRole('region', { name: 'Books' })
-    // Each work says whether the library holds it; the held ones come first.
     await waitFor(() =>
       expect(
         within(works)
@@ -436,7 +429,6 @@ describe('books', () => {
         .map((link) => link.textContent),
     ).toEqual(['Ball Lightning2008'])
 
-    // The missing works are requested together, which follows the author too.
     fireEvent.click(screen.getByRole('button', { name: 'Request' }))
     const dialog = await screen.findByRole('dialog', { name: '刘慈欣' })
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Request 1 book' }))
@@ -487,13 +479,11 @@ describe('books', () => {
     const button = await screen.findByRole('button', { name: 'Follow' })
     await waitFor(() => expect(button).toBeEnabled())
     fireEvent.click(button)
-    // Being told of new books is the default; requesting them asks how far back, and gets each book whole.
     expect(await screen.findByRole('menuitemradio', { name: 'Tell me of new books' })).toHaveAttribute(
       'aria-checked',
       'true',
     )
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Request new books' }))
-    // Nothing asks how far back or in which formats: earlier books are requested from the page.
     expect(screen.queryByRole('menuitemradio', { name: 'Earlier ones too' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitemradio', { name: 'Ebook' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Follow' }))
@@ -501,7 +491,6 @@ describe('books', () => {
       expect(asked).toEqual([{ followed: 'openlibrary:author:OL31353A', mode: 'auto', bookFormats: 'both' }]),
     )
 
-    // Once followed, Follow says so, and changes how it is followed.
     const following = await screen.findByRole('button', { name: 'Following' })
     expect(following).toHaveAttribute('title', 'Requests new works')
     fireEvent.click(following)
@@ -628,7 +617,6 @@ describe('books', () => {
     expect(styles).toContain('Georgia, serif')
     first.unmount()
 
-    // The next book opens with the same settings.
     foliate.opened.length = 0
     foliate.attributes.clear()
     renderApp(`${path}/read`, { role: 'user' })
@@ -641,12 +629,10 @@ describe('books', () => {
     const { annotationCalls } = serveBook([reading, listening], [darkForest])
     renderApp(`${path}/read`, { role: 'user' })
     await waitFor(() => expect(foliate.opened).toHaveLength(1))
-    // The saved highlight is drawn in its colour.
     await waitFor(() =>
       expect(foliate.addAnnotation).toHaveBeenCalledWith({ value: darkForest.location, color: 'blue' }),
     )
 
-    // Selecting text in the page offers the menu; a colour saves the highlight and draws it.
     const range = document.createRange()
     range.getBoundingClientRect = () => new DOMRect(100, 200, 80, 18)
     const page = Object.assign(new EventTarget(), {
@@ -684,7 +670,6 @@ describe('books', () => {
     )
     expect(screen.queryByRole('toolbar', { name: 'Highlights & notes' })).not.toBeInTheDocument()
 
-    // Tapping a highlight offers its colour, its note and its removal.
     await act(async () => {
       foliate.view?.dispatchEvent(
         new CustomEvent('show-annotation', { detail: { value: darkForest.location, index: 0, range } }),
@@ -696,7 +681,6 @@ describe('books', () => {
     await waitFor(() => expect(annotationCalls).toContainEqual({ method: 'DELETE', id: darkForest.id }))
     await waitFor(() => expect(foliate.deleteAnnotation).toHaveBeenCalledWith({ value: darkForest.location }))
 
-    // The list shows what is left; a note is written from it, and picking a highlight goes there.
     fireEvent.click(screen.getByRole('button', { name: 'Highlights & notes' }))
     const list = await screen.findByRole('list', { name: 'Highlights & notes' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(1)
@@ -770,7 +754,6 @@ describe('books', () => {
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: /Read in the browser/ })).toHaveTextContent('Default')
     expect(within(menu).getByRole('menuitem', { name: /Download EPUB/ })).toHaveTextContent('2.1 MB')
-    // Listening has its own menu.
     expect(screen.getByRole('button', { name: 'More ways to listen' })).toBeInTheDocument()
   })
 
@@ -779,27 +762,22 @@ describe('books', () => {
     renderApp(`${path}?f=audio`, { role: 'user' })
     fireEvent.click(await screen.findByRole('button', { name: 'Continue listening' }))
     const bar = await screen.findByRole('region', { name: 'Now listening' })
-    // While it plays, the primary action still reads as listening on, not as a state.
     expect(screen.getByRole('button', { name: 'Continue listening' })).toBeInTheDocument()
-    // It resumes the part the member stopped in.
     await waitFor(() => expect(played.at(-1)).toContain(`/files/${PART2}/content`))
     expect(within(bar).getByText('Three Body')).toBeInTheDocument()
     expect(within(bar).getByText(/Chapter 2 of 2/)).toBeInTheDocument()
 
-    // A chapter plays from its row.
     const chapters = screen.getByRole('region', { name: 'Chapters' })
     fireEvent.click(within(chapters).getByRole('button', { name: /The Madness Years/ }))
     await waitFor(() => expect(played.at(-1)).toContain(`/files/${PART1}/content`))
     expect(within(bar).getByText('The Madness Years')).toBeInTheDocument()
 
-    // Speed.
     fireEvent.click(within(bar).getByRole('button', { name: 'Playback speed' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: '1.5×' }))
     const audio = screen.getByTestId('music-audio') as HTMLAudioElement
     expect(audio.playbackRate).toBe(1.5)
     expect(within(bar).getByRole('button', { name: 'Playback speed' })).toHaveTextContent('1.5×')
 
-    // Sleep timer: it pauses when the time is up.
     vi.useFakeTimers({ shouldAdvanceTime: true })
     fireEvent.click(within(bar).getByRole('button', { name: 'Sleep timer' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: '15 minutes' }))
@@ -811,7 +789,6 @@ describe('books', () => {
     })
     expect(pause).toHaveBeenCalled()
     expect(within(bar).getByRole('button', { name: 'Sleep timer' })).toBeInTheDocument()
-    // Stopping saves the place in the audiobook.
     await waitFor(() => expect(saves.some((save) => save.format === 'audiobook')).toBe(true))
     expect(saves.find((save) => save.format === 'audiobook')?.body).toMatchObject({
       fileId: PART1,
@@ -825,13 +802,11 @@ describe('books', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start listening' }))
     const bar = await screen.findByRole('region', { name: 'Now listening' })
     await waitFor(() => expect(played.at(-1)).toContain(`/files/${PART1}/content`))
-    // Once it has started, the action continues it.
     expect(screen.getByRole('button', { name: 'Continue listening' })).toBeInTheDocument()
     fireEvent.click(within(bar).getByRole('button', { name: 'Sleep timer' }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'End of chapter' }))
     const pause = vi.mocked(HTMLMediaElement.prototype.pause)
     pause.mockClear()
-    // The first part ends; the next chapter starts and the timer pauses it.
     const audio = screen.getByTestId('music-audio') as HTMLAudioElement
     await act(async () => {
       audio.dispatchEvent(new Event('ended'))
@@ -864,7 +839,6 @@ describe('books', () => {
     }
     expect(asked).toEqual(expect.arrayContaining(['isbn:book:9787536692930', 'doubanbook:book:2567698']))
 
-    // An address built from the media key itself is not a book's.
     await act(async () => {
       await router.navigate(`/books/${encodeURIComponent(KEY)}`)
     })
@@ -891,7 +865,6 @@ describe('books', () => {
     const { router } = renderApp('/books/9787309188189', { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: '身体与命运' })
     expect(router.state.location.pathname).toBe('/books/9787309188189')
-    // A book is asked for whole, in no one format.
     fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     await waitFor(() => expect(asked).toEqual([{ mediaKey: lacking }]))
   })

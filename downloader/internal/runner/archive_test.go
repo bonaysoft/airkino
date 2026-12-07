@@ -30,7 +30,6 @@ const archivePartSize = 64 << 10
 
 var testModTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// archivedUpload is one upload session the fake Airkino opened.
 type archivedUpload struct {
 	sourcePath string
 	totalBytes int64
@@ -51,14 +50,10 @@ func (u *archivedUpload) bytes() []byte {
 	return out
 }
 
-// uploadAPI is Airkino for one download: it takes the manifest, archives the
-// .mkv files at a path of its own choosing, and assembles the parts it receives.
 type uploadAPI struct {
-	mu       sync.Mutex
-	manifest []protocol.ManifestFile
-	uploads  []*archivedUpload
-	// openAtFirstCompletion is how many sessions were still open when the
-	// first one completed.
+	mu                    sync.Mutex
+	manifest              []protocol.ManifestFile
+	uploads               []*archivedUpload
 	openAtFirstCompletion int
 }
 
@@ -146,7 +141,6 @@ func assertNoFailure(t *testing.T, sender *recordingSender) {
 	}
 }
 
-// lastUploadProgress is the last uploading-stage progress the runner sent.
 func lastUploadProgress(sender *recordingSender) protocol.TaskProgress {
 	var last protocol.TaskProgress
 	for _, m := range sender.msgs {
@@ -157,10 +151,8 @@ func lastUploadProgress(sender *recordingSender) protocol.TaskProgress {
 	return last
 }
 
-// TestRunnerArchivesHTTPDirectLink runs an http task through the real HTTP
-// engine, the manifest and the multipart uploader.
 func TestRunnerArchivesHTTPDirectLink(t *testing.T) {
-	payload := bytes.Repeat([]byte("sintel open movie "), 20_000) // 360000 bytes -> 6 parts
+	payload := bytes.Repeat([]byte("sintel open movie "), 20_000)
 	api := &uploadAPI{}
 	mux := http.NewServeMux()
 	srv := httptest.NewServer(mux)
@@ -200,9 +192,6 @@ func TestRunnerArchivesHTTPDirectLink(t *testing.T) {
 	}
 }
 
-// TestRunnerArchivesEveryEpisodeOfASeasonPack downloads a two-episode season
-// pack through the real BitTorrent engine (from a BEP 19 web seed) and checks
-// that both episodes are archived, each with its file index in the torrent.
 func TestRunnerArchivesEveryEpisodeOfASeasonPack(t *testing.T) {
 	seedDir := t.TempDir()
 	root := filepath.Join(seedDir, "Show.S01.1080p")

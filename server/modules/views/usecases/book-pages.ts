@@ -1,6 +1,3 @@
-// The book pages a member opens: search, the charts and discovery, an edition by its ISBN, a
-// work's editions and Douban's covers, read from the metadata module's composed books.
-
 import type { DoubanBookList, MetadataReadOptions } from '@server/modules/metadata'
 import { addonSources, getBook, isbnKey, readBookPage, resolveSourceTarget } from '@server/modules/metadata'
 import type { BookDiscoveryInput } from '@shared/types/views'

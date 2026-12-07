@@ -1,5 +1,3 @@
-// Home's Continue watching: where the member left off, from the play state Jellyfin clients share.
-
 import { imageUrl, titleCards } from '@server/modules/library'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { ContinueWatching, ContinueWatchingItem } from '@shared/types/shelf'
@@ -7,12 +5,7 @@ import { isResumable, TICKS_PER_SECOND } from '../domain/play-state'
 import type { InProgressRecord } from '../ports'
 import type { ShelfDeps } from './deps'
 
-/**
- * Films and episodes the member stopped partway through, from the play state Jellyfin clients
- * share, most recently played first. A series appears once, at the episode played last.
- */
 export async function listContinueWatching(deps: ShelfDeps, userId: string, limit: number): Promise<ContinueWatching> {
-  // Episodes of one series collapse into one entry, so read past the limit.
   const records = await deps.playStateRepo.listInProgress(userId, limit * 4)
   const seen = new Set<string>()
   const items: ContinueWatchingItem[] = []

@@ -35,7 +35,6 @@ async function createDeps() {
     { autoApprove: true, weeklyQuotas: { ...NO_WEEKLY_QUOTAS, movie: 3 } },
     now,
   )
-  // A former member's leftover policy is ignored for an administrator.
   await userSettings.set(
     'admin',
     'request_policy',
@@ -156,7 +155,6 @@ describe('members', () => {
     await expect(updateMember(deps, 'admin', 'admin', { role: 'user' }, now)).rejects.toBeInstanceOf(
       MemberSelfChangeError,
     )
-    // Sending the current role changes nothing.
     await updateMember(deps, 'admin', 'admin', { role: 'admin' }, now)
     expect(membersRepo.setRole).toHaveBeenCalledTimes(1)
   })
@@ -173,7 +171,6 @@ describe('members', () => {
 
     await expect(purgeRemovedMembers(deps, now)).resolves.toBe(2)
     expect(membersRepo.purgeRemoved).toHaveBeenCalledWith(now - 30 * DAY)
-    // The modules that keep a member's rows without a foreign key are told of each.
     expect(events.publish.mock.calls).toEqual([
       [{ name: 'member.removed', payload: { userId: 'gone-1' } }],
       [{ name: 'member.removed', payload: { userId: 'gone-2' } }],

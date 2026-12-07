@@ -1,5 +1,3 @@
-// Barrel: `@/lib/api` stays the single import surface. Modules mirror server/http/.
-
 export * from './app-passwords'
 export * from './availability'
 export * from './book-library'

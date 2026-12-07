@@ -36,12 +36,10 @@ import type { NotificationChannelRecord, NotificationDeliveryRecord, Notificatio
 import { type InboxDeps, tellInbox } from './inbox'
 import { nameBasedId } from './name-based-id'
 
-/** What the notification use cases need: the module's own ports, the routes setting and the sealer. */
 export type NotificationDeps = Notifications & InboxDeps & { siteSettings: SiteSettings; secretSealer?: SecretSealer }
 
 export { NotificationConfigError }
 
-/** A queued delivery: send notification `deliveryId` now. */
 export interface NotificationDeliveryMessage {
   type: 'notification_delivery'
   deliveryId: string
@@ -49,10 +47,8 @@ export interface NotificationDeliveryMessage {
   tracestate?: string
 }
 
-/** A delivery that failed is tried again this many times in all, five minutes apart. */
 const MAX_ATTEMPTS = 3
 const RETRY_DELAY_MS = 5 * 60 * 1000
-/** A pending delivery its queue message did not send within this long is sent by the cron. */
 const STRANDED_AFTER_MS = 10 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -61,9 +57,6 @@ function requireRepo(deps: NotificationDeps): NotificationsRepo {
   return deps.notificationsRepo
 }
 
-// ─── Admin › Notifications ─────────────────────────────────────────────────
-
-/** The channels Community's notification channel limit counts (ADR 0010), by label. */
 export async function countedNotificationChannels(
   deps: Pick<NotificationDeps, 'notificationsRepo'>,
 ): Promise<string[]> {
@@ -148,7 +141,6 @@ export async function deleteNotificationChannel(deps: NotificationDeps, id: stri
   }
 }
 
-/** Sets cells of the matrix, keeping the others as they are. */
 async function saveRoutes(deps: NotificationDeps, cells: NotificationRoute[], now: number): Promise<void> {
   const changed = new Set(cells.map((cell) => `${cell.event}|${cell.target}`))
   const kept = ((await deps.siteSettings.get('notification_routes')) ?? []).filter(
@@ -162,7 +154,6 @@ export async function testNotificationChannel(deps: NotificationDeps, id: string
   return sendTest(deps, await adminChannel(repo, id))
 }
 
-/** A webhook channel's signing secret, for setting up the receiver that checks it. */
 export async function revealNotificationWebhookSecret(
   deps: NotificationDeps,
   id: string,
@@ -170,7 +161,6 @@ export async function revealNotificationWebhookSecret(
   return webhookSecret(deps, await adminChannel(requireRepo(deps), id))
 }
 
-/** The event × channel matrix, with the defaults filled in for cells nobody set. */
 export async function getNotificationRoutes(deps: NotificationDeps): Promise<NotificationRoutes> {
   const repo = requireRepo(deps)
   const [channels, cells] = await Promise.all([repo.listChannels(), deps.siteSettings.get('notification_routes')])
@@ -184,7 +174,6 @@ export async function getNotificationRoutes(deps: NotificationDeps): Promise<Not
   }
 }
 
-/** Turns one cell of the matrix on or off. */
 export async function setNotificationRoute(
   deps: NotificationDeps,
   event: NotificationEvent,
@@ -215,8 +204,6 @@ async function adminChannel(repo: NotificationsRepo, id: string): Promise<Notifi
   return channel
 }
 
-// ─── Settings › Notifications ──────────────────────────────────────────────
-
 export async function getMemberNotifications(
   deps: NotificationDeps,
   userId: string,
@@ -231,7 +218,6 @@ export async function getMemberNotifications(
 
 const ALL_MEMBER_EVENTS: readonly MemberNotificationEvent[] = MEMBER_NOTIFICATION_EVENTS
 
-/** Binds (or rebinds) the member's own channel and the events they want on it. */
 export async function setMemberNotifications(
   deps: NotificationDeps,
   userId: string,
@@ -275,7 +261,6 @@ export async function testMemberNotifications(deps: NotificationDeps, userId: st
   return sendTest(deps, channel)
 }
 
-/** The signing secret of the member's own webhook channel. */
 export async function revealMemberWebhookSecret(
   deps: NotificationDeps,
   userId: string,
@@ -306,29 +291,14 @@ async function sendTest(deps: NotificationDeps, channel: NotificationChannelReco
   return result
 }
 
-// ─── Sending ───────────────────────────────────────────────────────────────
-
-/** Something worth telling: the event, what it is about, and the member it concerns. */
 export interface NotificationInput {
   event: NotificationEvent
   payload: NotificationPayload
-  /** The member who made the request, for the "requester" column. */
   requesterId?: string | null
-  /** new-episode: deliveries with the same key within the hour go out as one message. */
   groupKey?: string
-  /**
-   * What happened, once: a second notification with the same key is not delivered again on any
-   * channel, so whoever tells of an event may tell of it twice (an event delivered again).
-   */
   onceKey?: string
 }
 
-/**
- * Puts the notification in the inbox of whom it concerns, then tells every channel the matrix
- * routes this event to: the administrators' channels, and the requester's own channel when the
- * event concerns them and they want it. Never throws: a notification that cannot be stored or
- * queued is logged, and what caused it carries on.
- */
 export async function notify(deps: NotificationDeps, input: NotificationInput, now = Date.now()): Promise<void> {
   try {
     await tellInbox(deps, input, now)
@@ -405,10 +375,6 @@ async function enqueueDelivery(
   else if (!delay) await deliverNotification(deps, delivery.id, now)
 }
 
-/**
- * Sends one delivery. A failure is tried again five minutes later, up to three attempts; the
- * channel shows the last failure until a delivery succeeds.
- */
 export async function deliverNotification(deps: NotificationDeps, deliveryId: string, now = Date.now()): Promise<void> {
   const repo = deps.notificationsRepo
   if (!repo) return
@@ -439,7 +405,6 @@ export async function deliverNotification(deps: NotificationDeps, deliveryId: st
   if (retry) await deps.notificationQueue?.enqueue(delivery.id, RETRY_DELAY_MS / 1000)
 }
 
-/** Sends what its queue message did not: retries without a queue, and stranded deliveries. */
 export async function deliverDueNotifications(deps: NotificationDeps, now = Date.now()): Promise<void> {
   const repo = deps.notificationsRepo
   if (!repo) return
@@ -464,8 +429,6 @@ async function send(
   }
 }
 
-// ─── Shapes ────────────────────────────────────────────────────────────────
-
 function toChannel(record: NotificationChannelRecord, sentToday: number): NotificationChannel {
   return {
     id: record.id,
@@ -487,10 +450,6 @@ function requireSealer(deps: NotificationDeps): SecretSealer {
   return deps.secretSealer
 }
 
-/**
- * Checks a channel's settings and splits them for storage: the credentials sealed, with masked
- * hints to show, and the rest in the clear.
- */
 async function sealConfig(
   deps: NotificationDeps,
   kind: NotificationChannelKind,
@@ -501,7 +460,6 @@ async function sealConfig(
   return { config: plain, secretsEncrypted: sealed, secretHints: maskSecrets(secrets) }
 }
 
-/** A channel's full settings, its credentials opened: only to send through it or to change it. */
 async function openConfig(
   deps: NotificationDeps,
   channel: NotificationChannelRecord,
@@ -511,7 +469,6 @@ async function openConfig(
   return { ...channel.config, ...secrets }
 }
 
-/** A webhook keeps the secret it was given or generated; Airkino signs every delivery with it. */
 function withWebhookSecret(
   kind: NotificationChannelKind,
   config: NotificationChannelConfig,

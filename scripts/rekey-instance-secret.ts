@@ -1,14 +1,3 @@
-// One-time move from the old per-purpose secrets to the instance secret (AIRKINO_SECRET, or one
-// generated and kept in D1). Every value sealed with the old CONNECTOR_CREDENTIALS_SECRET is
-// opened and sealed again with the secret derived from the instance secret.
-//
-//   OLD_CONNECTOR_CREDENTIALS_SECRET=... pnpm secrets:rekey --remote --stored-secret
-//   OLD_CONNECTOR_CREDENTIALS_SECRET=... AIRKINO_SECRET=... pnpm secrets:rekey --remote
-//
-// --stored-secret seals with the secret kept in site_settings (created if missing), for a
-// Worker without AIRKINO_SECRET; with AIRKINO_SECRET, pass the value the Worker secret holds.
-// Run it after `pnpm db:migrate:remote`, as soon as the new Worker is deployed. Sessions are
-// signed with a new secret too, so everyone signs in again.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,14 +5,11 @@ import { join } from 'node:path'
 import { decryptConnectorPayload, encryptConnectorPayload } from '../server/modules/platform/domain/connector-credentials'
 import { deriveSecret, generateInstanceSecret, validateInstanceSecret } from '../server/modules/platform/domain/instance-secret'
 
-/** Every column sealed with the connector credentials secret. */
 const SEALED_COLUMNS = [
   ['connectors', 'credentials_encrypted'],
   ['connector_login_attempts', 'state_encrypted'],
   ['storages', 'credentials_encrypted'],
-  // Every secret site setting: the Trakt app, the translation key, the cloud registration key.
   ['site_settings', 'value_encrypted'],
-  // The keys and accounts of the outside sources on Admin › Metadata.
   ['metadata_sources', 'credentials_encrypted'],
   ['notification_channels', 'secrets_encrypted'],
 ] as const
@@ -37,8 +23,6 @@ const oldSecret = process.env.OLD_CONNECTOR_CREDENTIALS_SECRET?.trim()
 if (!oldSecret) fail('Set OLD_CONNECTOR_CREDENTIALS_SECRET to the secret the values are sealed with now.')
 
 const statements: string[] = []
-// The Worker reads AIRKINO_SECRET when it is set and the stored secret otherwise; the script must
-// seal with the same one, so the operator says which (a Worker secret cannot be read back).
 const fromEnvironment = process.env.AIRKINO_SECRET?.trim()
 const useStored = process.argv.includes('--stored-secret')
 if (Boolean(fromEnvironment) === useStored) {
@@ -48,7 +32,6 @@ if (Boolean(fromEnvironment) === useStored) {
 }
 let instanceSecret = fromEnvironment
 if (!instanceSecret) {
-  // The Worker may create the secret at any moment; keep whichever row lands first.
   wrangler([
     `INSERT INTO site_settings (key, value, created_at, updated_at) VALUES ('instance_secret', ${quote(JSON.stringify(generateInstanceSecret()))}, ${Date.now()}, ${Date.now()}) ON CONFLICT(key) DO NOTHING`,
   ])
@@ -74,7 +57,6 @@ for (const [table, column] of SEALED_COLUMNS) {
       fail(`${table}.${column} row ${row.rid} does not open with OLD_CONNECTOR_CREDENTIALS_SECRET; nothing was changed.`)
     }
     const next = await encryptConnectorPayload(newSecret, value)
-    // Only a value still as read is replaced, so a row the Worker rewrote meanwhile is left alone.
     statements.push(
       `UPDATE ${table} SET ${column} = ${quote(next)} WHERE rowid = ${row.rid} AND ${column} = ${quote(row.sealed)};`,
     )

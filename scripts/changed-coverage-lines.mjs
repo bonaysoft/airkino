@@ -1,5 +1,3 @@
-// LCOV counts a multiline statement at its first executable line. Use the
-// native statement ranges when a changed object member has no separate counter.
 export function changedExecutableLines(changedLines, lineCounts, statementMap) {
   const result = new Set()
   for (const line of changedLines) {

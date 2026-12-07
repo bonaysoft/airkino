@@ -2,7 +2,6 @@ import { hashSecret } from '@server/modules/identity'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { expect } from 'vitest'
 
-/** Sends a request to the app under test, signed in by `cookie` when given. */
 export type ApiFetch = (path: string, init?: RequestInit & { cookie?: string }) => Response | Promise<Response>
 
 export interface NodeKey {
@@ -18,17 +17,12 @@ export async function nodeKey(): Promise<NodeKey> {
   return { privateKey, publicJwk, thumbprint: await calculateJwkThumbprint(publicJwk) }
 }
 
-/** A DPoP proof by the node key for one request. */
 export function nodeProof(key: NodeKey, method: string, url: string, iat = Math.floor(Date.now() / 1000)) {
   return new SignJWT({ htm: method, htu: url, jti: crypto.randomUUID(), iat })
     .setProtectedHeader({ typ: 'dpop+jwt', alg: 'EdDSA', jwk: key.publicJwk })
     .sign(key.privateKey)
 }
 
-/**
- * Joins a new node to the downloader with a join code issued by the
- * administrator, then opens its session. Returns the session response.
- */
 export async function connectNode(
   apiFetch: ApiFetch,
   adminCookie: string,
@@ -54,10 +48,6 @@ export async function connectNode(
   })
 }
 
-/**
- * Gives the downloader an agent token as the removed token endpoint issued it
- * before node keys, and returns the token.
- */
 export async function seedLegacyAgentToken(db: D1Database, downloaderId: string): Promise<string> {
   const token = `airkino_agt_${crypto.randomUUID().replaceAll('-', '')}`
   await db

@@ -14,7 +14,6 @@ export const booksTabPaths: Record<BooksTab, string> = {
   saved: '/books/saved',
 }
 
-/** The Books top bar (books.html): Library, Discover and Saved, like Films & Series and Music. */
 export function BooksHeader({ tab }: { tab: BooksTab }) {
   const { t } = useTranslation()
   const tabs: Array<[BooksTab, string]> = [
@@ -30,7 +29,6 @@ export function BooksHeader({ tab }: { tab: BooksTab }) {
   )
 }
 
-/** A 2:3 book cover, or a quiet book glyph when the book has none. */
 export function BookCover({ url, className }: { url: string | null; className?: string }) {
   if (!url) {
     return (
@@ -43,7 +41,6 @@ export function BookCover({ url, className }: { url: string | null; className?: 
     <img
       src={url}
       alt=""
-      // Some cover hosts refuse an image asked for from another site's page.
       referrerPolicy="no-referrer"
       loading="lazy"
       className={cn('object-cover', className)}
@@ -54,10 +51,6 @@ export function BookCover({ url, className }: { url: string | null; className?: 
   )
 }
 
-/**
- * A book poster (books.html .poster): the cover with the save mark in its corner, the title, the
- * author and a line naming the formats held and where the member is.
- */
 export function BookPoster({
   to,
   mediaKey,
@@ -70,14 +63,11 @@ export function BookPoster({
 }: {
   to: string
   mediaKey: string
-  /** The author's page id; their name links there when it is known. */
   authorId?: string | null
   title: string
-  /** Left out on the author's own page, where it says nothing new. */
   author?: string | null
   coverUrl: string | null
   sub?: string | null
-  /** The sub line tells a state: the library holds the book, or is getting it. */
   subTone?: 'ready' | 'in-flight'
 }) {
   const { t } = useTranslation()

@@ -9,7 +9,6 @@ export interface ZpanCreateObjectUploadInput {
 export interface ZpanObjectEntry {
   id: string
   name: string
-  /** The parent folder path relative to the workspace root; empty for the root. */
   parent: string
   size: number
   isFolder: boolean
@@ -63,10 +62,8 @@ export interface ZpanQuota {
   used: number
 }
 
-/** Where the client gets the OAuth access token it sends as a Bearer token. */
 export interface ZpanAccessTokens {
   accessToken(): Promise<string>
-  /** Forgets the cached token after ZPan refused it. */
   invalidate(): void
 }
 
@@ -89,13 +86,11 @@ export class ZpanClient {
     await this.objectRequest('GET', '/api/objects?pageSize=1', undefined, 'ZPan storage probe failed')
   }
 
-  /** The workspace's effective storage quota and bytes used. */
   async getMyQuota(): Promise<ZpanQuota> {
     const payload = await this.objectRequest('GET', '/api/quotas/me', undefined, 'ZPan quota failed')
     return expectQuota(payload)
   }
 
-  /** One page of the live entries in a folder, or only the one named `name`. */
   async listObjects(input: { parent: string; name?: string; pageToken?: string | null }): Promise<ZpanObjectPage> {
     const params = new URLSearchParams({ parent: input.parent, pageSize: '100' })
     if (input.name) params.set('name', input.name)
@@ -104,7 +99,6 @@ export class ZpanClient {
     return expectObjectPage(payload)
   }
 
-  /** A short-lived download link for a file. */
   async getObjectDownloadUrl(objectId: string): Promise<string> {
     const payload = await this.objectRequest(
       'GET',
@@ -135,7 +129,6 @@ export class ZpanClient {
     return expectObjectMatter(payload)
   }
 
-  /** Creates a folder named `name` in `parent`. */
   async createFolder(parent: string, name: string): Promise<void> {
     await this.objectRequest(
       'POST',
@@ -200,7 +193,6 @@ export class ZpanClient {
       })
     }
     let response = await send()
-    // An access token can be revoked or expire early; one fresh token settles which it was.
     if (response.status === 401) {
       this.tokens.invalidate()
       response = await send()
@@ -346,7 +338,6 @@ function getErrorMessage(error: unknown, fallbackMessage: string) {
   return fallbackMessage
 }
 
-// ZPan wraps failures as `{ error: { code, message, status, details } }`.
 function getApiErrorMessage(value: unknown): string | null {
   if (typeof value !== 'object' || value === null || !('error' in value)) return null
   const { error } = value as { error: unknown }

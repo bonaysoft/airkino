@@ -42,7 +42,6 @@ describe('unified download management', () => {
       status: 'failed',
       completedAt: expect.any(String),
     })
-    // Whoever is told of a failure learns it from the event.
     expect(f.published).toEqual([
       {
         name: 'download.failed',
@@ -170,7 +169,6 @@ describe('unified download management', () => {
     const input = { downloaderId: 'downloader-1', resourceRef: issued.resourceRef }
     await createDownload(deps, testEnv(secret), actor, 'a', { ...input, requestId: 'request-1', forUserId: 'mum' })
     await createDownload(deps, testEnv(secret), actor, 'b', { ...input, requestId: 'request-1' })
-    // A member named without a request is not kept: a download is for someone only through a request.
     await createDownload(deps, testEnv(secret), actor, 'c', { ...input, forUserId: 'mum' })
     expect(created.map(({ requestId, forUserId }) => ({ requestId, forUserId }))).toEqual([
       { requestId: 'request-1', forUserId: 'mum' },
@@ -245,7 +243,6 @@ describe('unified download management', () => {
       storageId: 'storage-1',
     })
     expect(records.has(failed.id)).toBe(false)
-    // The new download fetches for the failed one's request.
     expect(records.get(retried.id)?.requestId).toBe('request-1')
     expect(dispatched).toEqual([retried.id])
 
@@ -286,9 +283,7 @@ describe('unified download management', () => {
     const paused = await suspendDownload(t.deps, 'user-1', 'download-1')
     expect(paused).toMatchObject({ status: 'pausing', downloadBps: 0, suspensionCreatedAt: expect.any(String) })
     expect(t.pauseTask).toHaveBeenCalledWith('downloader-1', 'download-1')
-    // Pausing again answers the same pause.
     expect(await suspendDownload(t.deps, 'user-1', 'download-1')).toBe(t.current())
-    // It cannot resume until its node confirmed the pause.
     await expect(resumeDownload(t.deps, testEnv(SECRET), 'user-1', 'download-1')).rejects.toThrow('still pausing')
 
     t.set({ status: 'paused' })
@@ -312,7 +307,6 @@ describe('unified download management', () => {
         ResourceConflictError,
       )
     }
-    // A hosted download no node claimed yet waits in the cloud's queue.
     const hosted = pauseFixture({ ...download(), status: 'submitted' }, 'airkino_cloud')
     await expect(suspendDownload(hosted.deps, 'user-1', 'download-1')).rejects.toBeInstanceOf(ResourceConflictError)
     expect(pausable({ ...download(), downloaderNodeId: 'node-a' }, 'airkino_cloud')).toBe(true)
@@ -337,7 +331,6 @@ describe('unified download management', () => {
     expect(t.current()).toMatchObject({ status: 'canceled', error: 'Paused longer than the pause limit.' })
     expect(t.cancelTask).toHaveBeenCalledWith('downloader-1', 'download-1', 'Paused longer than the pause limit.')
 
-    // One that cannot be canceled now is left for the next run.
     const stale = pauseFixture({ ...download(), status: 'paused', suspensionCreatedAt: '2026-08-05T00:00:00.000Z' })
     Object.assign(stale.deps.downloadsRepo, {
       listPausedBefore: async () => [stale.current()],
@@ -349,7 +342,6 @@ describe('unified download management', () => {
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
-/** A download kept in memory on a node downloader, with the hub calls recorded. */
 function pauseFixture(initial: DownloadRecord, kind: 'airkino_agent' | 'airkino_cloud' = 'airkino_agent') {
   let row: DownloadRecord = { ...initial, storageId: 'storage-1' }
   const downloader = { id: 'downloader-1', kind, nodes: [] }
@@ -577,11 +569,10 @@ describe('airkino_agent download dispatch and cancellation', () => {
     const canceled = await cancelDownload(deps, 'user-1', created.id)
     expect(canceled.status).toBe('canceled')
     expect(cancelTask).toHaveBeenCalledWith(agentDownloader.id, created.id, 'Canceled by user.')
-    // [spec: downloads/stream-buffer-cleanup] a canceled download's buffered pieces go at once.
+    // [spec: downloads/stream-buffer-cleanup]
     expect(deleteDownload).toHaveBeenCalledWith(created.id)
     expect(releaseStream).toHaveBeenCalledWith(agentDownloader.id, created.id)
 
-    // Missing storage throws conflict
     const noStorageDeps = {
       ...deps,
       storagesRepo: { getEnabled: async () => null, getDefault: async () => null },
@@ -593,7 +584,6 @@ describe('airkino_agent download dispatch and cancellation', () => {
       }),
     ).rejects.toThrow('An enabled storage is required')
 
-    // Missing downloaderHub marks submissionUnknown
     const noHubDeps = { ...deps, downloaderHub: undefined } as never as Deps
     stored = null
     const unknownHub = await createDownload(

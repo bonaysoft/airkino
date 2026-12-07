@@ -1,28 +1,20 @@
-// A synced playlist (ADR 0024) is a subscription whose source is a playlist of a member's music
-// connector and whose list is the member's list of its songs. How it shows (its cover, owner and
-// song count) is what the connector's last sync read of the service's playlists.
-
 import type { ConnectorPlaylist } from '@shared/types/subscriptions'
 import type { ConnectorRecord, SubscriptionRecord } from '../ports'
 import type { Deps } from './deps'
 
 export interface SyncedPlaylist extends ConnectorPlaylist {
   subscription: SubscriptionRecord
-  /** The music service (`netease`). */
   provider: string
 }
 
-/** A playlist subscription's key: `<service>:<playlist id on the service>`. */
 export function playlistKey(service: string, externalId: string): string {
   return `${service}:${externalId}`
 }
 
-/** The playlist's id on its service, from its subscription's key. */
 export function playlistExternalId(sourceKey: string): string {
   return sourceKey.slice(sourceKey.indexOf(':') + 1)
 }
 
-/** A playlist subscription as it shows, from the playlists its connector read last. */
 export function syncedPlaylist(
   subscription: SubscriptionRecord,
   connector: ConnectorRecord | undefined,
@@ -30,7 +22,6 @@ export function syncedPlaylist(
   const externalId = playlistExternalId(subscription.sourceKey)
   const listed = connector?.playlists.find((playlist) => playlist.externalId === externalId)
   return {
-    // Its id among the connector's playlists; the subscription's once the connector no longer lists it.
     id: listed?.id ?? subscription.id,
     externalId,
     title: listed?.title ?? subscription.title ?? externalId,
@@ -44,7 +35,6 @@ export function syncedPlaylist(
   }
 }
 
-/** The member's synced playlists. */
 export async function listSyncedPlaylists(deps: Deps, userId: string): Promise<SyncedPlaylist[]> {
   const [subscriptions, connectors] = await Promise.all([
     deps.subscriptionsRepo.listForUser(userId, ['playlist']),
@@ -56,7 +46,6 @@ export async function listSyncedPlaylists(deps: Deps, userId: string): Promise<S
   )
 }
 
-/** The synced playlist a member's list is; null for a list that is not one of theirs. */
 export async function syncedPlaylistOfList(deps: Deps, userId: string, listId: string): Promise<SyncedPlaylist | null> {
   const subscription = await deps.subscriptionsRepo.findByList(listId)
   if (!subscription || subscription.userId !== userId || subscription.source !== 'playlist') return null

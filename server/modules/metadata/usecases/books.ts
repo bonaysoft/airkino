@@ -11,7 +11,6 @@ import { addonSources } from './addon-state'
 import type { Deps } from './deps'
 import { resolveSourceTarget } from './sources'
 
-/** What reading a book's details needs: the metadata sources and the settings that choose them. */
 type BookReadDeps = Pick<Deps, 'siteSettings' | 'userSettings'> & Metadata
 
 export function doubanCoverPath(url: string | null): string | null {

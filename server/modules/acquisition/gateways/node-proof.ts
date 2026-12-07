@@ -2,14 +2,8 @@ import type { NodePublicKey } from '@shared/types/acquisition'
 import { calculateJwkThumbprint, decodeProtectedHeader, importJWK, jwtVerify } from 'jose'
 import { InvalidNodeProofError, type NodeProof, type NodeProofVerifier } from '../ports'
 
-/** How far a proof's `iat` may be from this clock (ADR 0007). */
 const IAT_SKEW_SECONDS = 60
 
-/**
- * Verifies a standalone DPoP proof (RFC 9449 §4.3) by an Ed25519 node key: its
- * signature by the embedded key, `htm`, `htu` (a WebSocket URL compared in its
- * http(s) form), `iat` within a minute, and a `jti`. Replay is the caller's.
- */
 export function createNodeProofVerifier(clock: () => number = Date.now): NodeProofVerifier {
   return {
     async verify(proof, request) {
@@ -64,7 +58,6 @@ function toNodePublicKey(jwk: unknown): NodePublicKey {
   return { kty: 'OKP', crv: 'Ed25519', x: key.x }
 }
 
-/** The URL without query or fragment, with ws/wss written as http/https (ADR 0007). */
 function httpTarget(raw: string): string {
   let url: URL
   try {

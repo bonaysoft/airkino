@@ -67,10 +67,8 @@ describe('continue watching', () => {
         runtimeTicks: 53 * TICKS_PER_MINUTE,
         lastPlayedAt: '2026-12-02T08:00:00Z',
       }),
-      // An earlier episode of the same series.
       record({ kind: 'episode', tmdbId: 95396, seasonNumber: 1, episodeNumber: 2 }),
       record({ tmdbId: 693134, title: 'Dune: Part Two', runtimeTicks: null }),
-      // Past nine tenths: as good as finished.
       record({ tmdbId: 550, positionTicks: 95 * TICKS_PER_MINUTE }),
       record({ tmdbId: 27205 }),
     ])

@@ -1,7 +1,3 @@
-// Signed, short-lived tickets the Stremio addon puts in the stream URLs it hands
-// out, and the derivation of a user's addon token from its stored id.
-
-/** Plays an archived file: a redirect to a fresh link from its storage. */
 export interface PlayTicket {
   kind: 'play'
   userId: string
@@ -10,18 +6,15 @@ export interface PlayTicket {
   exp: number
 }
 
-/** Streams a torrent release while it downloads, then archives and indexes it as this title. */
 export interface LiveTicket {
   kind: 'live'
   userId: string
   magnet: string
   infoHash: string
-  /** The media key the finished download is indexed under, such as `tmdb:movie:550`. */
   mediaKey: string
   title: string
   season: number | null
   episode: number | null
-  /** An already-running download to reuse instead of starting a new one. */
   downloadId?: string
   exp: number
 }
@@ -79,7 +72,6 @@ export async function verifyStremioTicket(secret: string, value: string, nowMs =
   throw new InvalidStremioTicketError()
 }
 
-/** The addon token of a stored token id; the token itself is never stored. */
 export function deriveStremioToken(secret: string, tokenId: string): Promise<string> {
   return hmac(secret, `token:${tokenId}`)
 }

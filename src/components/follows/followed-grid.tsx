@@ -8,11 +8,6 @@ import { EmptyList, PosterGridSkeleton } from '@/components/title/films-chrome'
 import { cn } from '@/lib/utils'
 import { FollowControl, followLine } from './follow-control'
 
-/**
- * A kind's follows on its Saved tab (ADR 0022): each followed artist, author or series with
- * what the follow does or how many new works it has, opening its page, which clears the count,
- * and the Follow control to change or stop it.
- */
 export function FollowedGrid({
   subject,
   query,
@@ -24,7 +19,6 @@ export function FollowedGrid({
   subject: SubscriptionSubject
   query: UseQueryResult<Subscription[]>
   label: string
-  /** The followed subject's page. */
   pathOf: (follow: Subscription) => string
   empty: string
   emptyAction?: ReactNode
@@ -67,7 +61,6 @@ export function FollowedGrid({
   )
 }
 
-/** A round photo for a person, a poster for a series, or a placeholder when it has none. */
 function FollowImage({ url, round }: { url: string | null; round: boolean }) {
   const [failed, setFailed] = useState(false)
   const frame = cn(

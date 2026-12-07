@@ -29,7 +29,6 @@ import { brandClassName, primaryClassName, TopBar } from '@/routes/title-page'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
-/** An entry's line in a queue or list: the film, or "S1 E2 · Title" under its series. */
 function entryLabel(entry: PlaylistEntry, t: Translate): string {
   if (entry.kind !== 'episode') return entry.title
   return `${entry.title} · ${t('playlistEpisode', {
@@ -39,7 +38,6 @@ function entryLabel(entry: PlaylistEntry, t: Translate): string {
   })}`
 }
 
-/** "1 小时 18 分", or whole hours ("12 小时") from ten hours up. */
 function formatDuration(seconds: number, t: Translate): string {
   const minutes = Math.max(1, Math.round(seconds / 60))
   if (minutes >= 600) return t('runtimeHours', { hours: Math.round(minutes / 60) })
@@ -57,10 +55,6 @@ function entryHref(entry: PlaylistEntry): string | null {
   return null
 }
 
-/**
- * A playlist (playlist.html): its cover and name, Play all and Shuffle, then its entries, which
- * can be dragged (or moved with the arrow keys) into a new order and removed.
- */
 export function PlaylistPage() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
@@ -213,15 +207,10 @@ interface Drag {
   startY: number
   deltaY: number
   over: number
-  /** Each row's vertical middle when the drag started. */
   middles: number[]
   height: number
 }
 
-/**
- * The entries, reordered by dragging the handle (mouse or touch) or by the arrow keys on it.
- * A move shows at once and is saved; the shared list follows in every Jellyfin client.
- */
 function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
   const { t } = useTranslation()
   const move = useMovePlaylistEntry(playlist.id)
@@ -286,7 +275,6 @@ function PlaylistEntries({ playlist }: { playlist: PlaylistDetails }) {
     setFocusAfterMove(entryId)
   }
 
-  /** How far a row shifts while another is dragged past it. */
   function shift(index: number): number {
     if (!drag || index === drag.from) return 0
     if (drag.from < index && index <= drag.over) return -drag.height

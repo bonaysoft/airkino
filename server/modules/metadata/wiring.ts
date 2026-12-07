@@ -1,6 +1,3 @@
-// Builds the metadata module over D1 and AirMeta. Only `server/composition.ts` and the API tests
-// import this file: it loads drizzle and the schema, which `index.ts` must not, because every
-// use case that reads a source imports `index.ts`.
 import type { createDb } from '@server/db/client'
 import type { SecretSealer, SiteSettings } from '@server/modules/platform'
 import { createAirMetaArtistAlbums } from './gateways/airmeta-artist-albums'
@@ -29,16 +26,12 @@ export { createMetadataSourcesRepos } from './repos/metadata-sources'
 type TransportOptions = Parameters<typeof createAirMetaTransport>
 
 export interface MetadataWiring {
-  /** AirMeta's origin, when the instance reads one other than the built-in. */
   origin?: string
-  /** The instance's registration with the cloud, which AirMeta knows it by. */
   registration: TransportOptions[1]
   signProof: TransportOptions[2]['signProof']
-  /** False reads AirMeta's provider listing on every request (the tests' fake AirMeta changes it). */
   cacheListing: boolean
 }
 
-/** AirMeta as this instance reaches it: every `/v1/` request carries the instance's identity. */
 export function createMetadataTransport({ origin, registration, signProof }: MetadataWiring): MetadataTransport {
   return createAirMetaTransport(origin ?? AIRMETA_ORIGIN, registration, { signProof })
 }

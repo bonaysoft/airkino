@@ -1,5 +1,3 @@
-// The library's books, read from the catalog: an ebook's files are on its Book item and an
-// audiobook's parts on its AudioBook item. Both items of one work carry the work's media key.
 import { jfMediaFiles, jfMediaItemExternalIds, jfMediaItems, storages } from '@server/db/schema'
 import { and, asc, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm'
 import { placeBookFile } from '../domain/book-file'
@@ -35,7 +33,6 @@ async function bookFiles(db: Db, filter: SQL | undefined): Promise<BookLibraryFi
   const seen = new Set<string>()
   return rows.flatMap(({ file, item, provider, externalId }) => {
     const book = bookOfExternalId({ provider, externalId })
-    // An item may carry two book ids (an ISBN beside its work); its file is listed once.
     if (!book || seen.has(file.id)) return []
     const placed = placeBookFile(file.remotePath, book.format)
     if (!placed) return []

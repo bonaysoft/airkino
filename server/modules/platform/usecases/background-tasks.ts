@@ -10,7 +10,6 @@ import { defineEvent } from './events'
 import { dispatchJob, enqueueJob, type JobHandler, type JobHandlers, type JobOutcome, runJob } from './jobs'
 
 export const FREQUENT_CRON = '*/30 * * * *'
-/** How many of a task's latest runs Admin › Background tasks shows. */
 const RECENT_RUNS = 5
 
 type Cadence = 'frequent' | 'maintenance'
@@ -20,7 +19,6 @@ type TaskDefinition<Step extends string> = {
   frequent?: readonly Step[]
   maintenance?: readonly Step[]
   maintenanceRunKey?: string
-  /** What "Run now" runs, when it is not the maintenance steps (or, without them, the frequent ones). */
   manual?: readonly Step[]
 }
 
@@ -40,20 +38,14 @@ const tasks = {
     canRunManually: true,
     frequent: ['search-subtitles'],
   },
-  // Every subscription, in one task (ADR 0024). A frequent pass reads the follows that are due
-  // (daily) and queues the lists due by their frequency; the maintenance pass syncs every
-  // connected account and its playlists, and takes over checks a worker left.
   'check-subscriptions': {
     area: 'discovery',
     canRunManually: true,
     frequent: ['check-subscriptions'],
     maintenance: ['recover-subscription-checks', 'sync-connectors'],
-    // The six-hourly sync runs even while a frequent pass is busy or waits out AirMeta.
     maintenanceRunKey: 'check-subscriptions:sync',
-    // Run now does both passes: take over left checks, sync the accounts, then check what is due.
     manual: ['recover-subscription-checks', 'sync-connectors', 'check-subscriptions'],
   },
-  // Notifications due to be sent, and an event's retried subscribers whose queue message was lost.
   'deliver-notifications': {
     area: 'system',
     canRunManually: false,
@@ -75,7 +67,6 @@ const tasks = {
     canRunManually: false,
     frequent: ['cancel-paused-downloads', 'reroute-downloads'],
     maintenance: ['recover-download-reconciliations'],
-    // At the six-hour boundary the recovery pass must run even if the frequent pass is busy.
     maintenanceRunKey: 'maintain-download-queue:recovery',
   },
   'repair-library-index': {
@@ -106,10 +97,6 @@ const tasks = {
   },
 } as const satisfies Record<string, TaskDefinition<string>>
 
-/**
- * The steps that read AirMeta. While it is cooling down after a 429 they are skipped, and the
- * next run picks them up; the other steps of the same task still run.
- */
 const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskStep>([
   'fulfil-requests',
   'rebuild-collections',
@@ -121,11 +108,8 @@ const METADATA_STEPS: ReadonlySet<BackgroundTaskStep> = new Set<BackgroundTaskSt
   'refresh-library-metadata',
 ])
 
-/** AirMeta's shared cooldown as the runner sees it (see modules/metadata). */
 export interface MetadataCooldownGate {
-  /** When the cooldown ends (epoch ms), or null when AirMeta may be read. */
   until(): Promise<number | null>
-  /** Holds the cooldown when `error` is AirMeta saying it is busy; tells whether it was. */
   note(error: unknown): Promise<boolean>
 }
 
@@ -138,7 +122,6 @@ const definitions = new Map<string, TaskDefinition<BackgroundTaskStep>>(Object.e
 const cadences = ['frequent', 'maintenance'] as const
 const intervals: Record<Cadence, number> = { frequent: 30, maintenance: 360 }
 
-/** What a run of a task is told: which task, on which schedule or by hand. */
 interface BackgroundTaskPayload {
   taskId: string
   mode: BackgroundTaskMode
@@ -146,7 +129,6 @@ interface BackgroundTaskPayload {
 type BackgroundTaskJob = Job<BackgroundTaskPayload, never, never>
 type JobsDeps = Pick<Platform, 'jobsRepo' | 'jobQueue'>
 
-/** A scheduled run holds the key of its pass, so the two passes of one task can run side by side. */
 function runKey(taskId: string, task: TaskDefinition<BackgroundTaskStep>, mode: BackgroundTaskMode) {
   return mode === 'maintenance' ? (task.maintenanceRunKey ?? taskId) : taskId
 }
@@ -186,7 +168,6 @@ export async function listBackgroundTasks(
 
 function currentRun(main: BackgroundTaskRun | undefined, extra: BackgroundTaskRun | undefined) {
   if (!main || !extra) return main ?? extra ?? null
-  // Keep a running pass visible while the other pass finishes.
   if (main.status === 'running' && extra.status !== 'running') return main
   if (extra.status === 'running' && main.status !== 'running') return extra
   return main.queuedAt >= extra.queuedAt ? main : extra
@@ -196,7 +177,6 @@ function toRun(job: BackgroundTaskJob): BackgroundTaskRun {
   const failure = BACKGROUND_TASK_FAILURES.find((value) => value === job.error) ?? 'execution'
   return {
     id: job.id,
-    // A run put back in the queue after it started waits for AirMeta's cooldown to end.
     status: job.status === 'queued' && job.startedAt !== null ? 'deferred' : job.status,
     trigger: job.payload.mode === 'manual' ? 'manual' : 'scheduled',
     queuedAt: job.createdAt,
@@ -206,7 +186,6 @@ function toRun(job: BackgroundTaskJob): BackgroundTaskRun {
   }
 }
 
-/** Queues a run of the task by hand, unless one is already waiting or running. */
 export async function queueBackgroundTask(deps: JobsDeps, taskId: string, now = Date.now()) {
   const task = definitions.get(taskId)
   if (!task) return { kind: 'missing' } as const
@@ -226,11 +205,6 @@ export async function queueBackgroundTask(deps: JobsDeps, taskId: string, now = 
   return { kind: 'accepted', run: toRun(job as BackgroundTaskJob) } as const
 }
 
-/**
- * Runs the tasks of one schedule, each as a job of its own, and resumes the runs that waited for
- * AirMeta's cooldown and are due. A task whose earlier run still holds its lease is left alone;
- * one whose run was interrupted is taken over once that lease expired.
- */
 export async function runCronTasks(
   deps: JobsDeps,
   handlers: JobHandlers,
@@ -251,7 +225,6 @@ export async function runCronTasks(
         { kind: 'background_task', dedupeKey: runKey(taskId, task, cadence), payload: { taskId, mode: cadence } },
         now(),
       )
-      // A run that waits for AirMeta's cooldown to end keeps its task until then.
       if (startable(job)) jobIds.add(job.id)
     }
     for (const key of [taskId, task.maintenanceRunKey]) {
@@ -262,19 +235,10 @@ export async function runCronTasks(
   }
 }
 
-/**
- * A run an administrator started by hand failed (ADR 0026): the task, the run, and the steps that failed.
- * A scheduled run that fails publishes nothing; the health alert and Admin › Background tasks tell of it.
- */
 export const backgroundTaskFailed = defineEvent<{ taskId: string; runId: string; steps: readonly string[] }>(
   'background-task.failed',
 )
 
-/**
- * Runs a background task job: each step of its task in turn, a failed step not stopping the
- * next. Steps that read AirMeta are skipped while it cools down, and a run that skipped any goes
- * back in the queue for when the cooldown ends.
- */
 export function backgroundTaskHandler(
   execute: TaskAction,
   cooldown: MetadataCooldownGate,
@@ -285,7 +249,6 @@ export function backgroundTaskHandler(
     const { taskId, mode } = (job as BackgroundTaskJob).payload
     const task = definitions.get(taskId)
     const steps = mode === 'manual' ? (task?.manual ?? task?.maintenance ?? task?.frequent) : task?.[mode]
-    // The task was removed after this run was queued.
     if (!steps) return { status: 'failed', error: 'execution' }
     const run = await executeTask(execute, cooldown, taskId, job.id, steps, mode, trace ?? continueTrace({}))
     if (mode === 'manual' && run.outcome.status === 'failed' && events) {

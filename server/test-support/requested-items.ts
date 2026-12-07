@@ -1,11 +1,7 @@
-// Requested items recorded in a memory catalog without reading their details: for tests of the
-// request flow, where the card a kind would read is beside the point. Deps given
-// `mediaKinds: plainlyRequested()` describe each requested item under its media key as its title.
 import type { MemoryLibraryCatalog } from '@server/modules/library'
 import type { MediaKinds, RequestKind } from '@server/modules/requests'
 import { testMediaKinds } from './media-kinds'
 
-/** The media kinds, with each requested item put in the catalog under its media key as its title. */
 export function plainlyRequested(kinds: MediaKinds = testMediaKinds): MediaKinds {
   const plain = (kind: RequestKind): RequestKind => ({
     ...kind,

@@ -14,7 +14,6 @@ export function createLeasesRepo(db: Db): Leases {
         .onConflictDoUpdate({
           target: leases.key,
           set: { owner, expiresAt, createdAt: now, updatedAt: now, deletedAt: null },
-          // An expired or tombstoned claim holds nothing, so it is taken over.
           setWhere: or(lte(leases.expiresAt, now), isNotNull(leases.deletedAt)),
         })
         .returning({ key: leases.key })
@@ -28,7 +27,6 @@ export function createLeasesRepo(db: Db): Leases {
         .where(and(eq(leases.key, key), eq(leases.owner, owner), gt(leases.expiresAt, now), isNull(leases.deletedAt)))
     },
 
-    // The purge is a hard delete, tombstones included.
     async purgeExpired(expiredBefore) {
       const purged = await db.delete(leases).where(lt(leases.expiresAt, expiredBefore)).returning({ key: leases.key })
       return purged.length

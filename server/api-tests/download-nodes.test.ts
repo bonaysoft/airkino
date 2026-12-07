@@ -5,7 +5,6 @@ import { type NodeKey, nodeKey, nodeProof as proof, seedLegacyAgentToken } from 
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
-// These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 const ORIGIN = 'https://airkino.test'
@@ -160,7 +159,6 @@ describe('download nodes', () => {
   it('refuses a join code that was used, expired or replaced, and binds no key [spec: nodes/join-code-single-use]', async () => {
     const cookie = await createAdmin()
 
-    // Used: the second node is refused and the first node's key stays.
     const usedDownloader = await createDownloader(cookie)
     const first = await nodeKey()
     const second = await nodeKey()
@@ -171,7 +169,6 @@ describe('download nodes', () => {
     expect(await reused.json()).toMatchObject({ type: expect.stringMatching(/\/problems\/invalid-join-code$/u) })
     expect(await getNode(cookie, usedDownloader)).toMatchObject({ keyThumbprint: first.thumbprint })
 
-    // Issued more than 24 hours ago.
     const expiredDownloader = await createDownloader(cookie)
     const expired = await issueJoinCode(cookie, expiredDownloader)
     await env.DB.prepare('UPDATE downloader_join_codes SET created_at = ?, expires_at = ? WHERE downloader_id = ?')
@@ -182,7 +179,6 @@ describe('download nodes', () => {
     expect(await late.json()).toMatchObject({ type: expect.stringMatching(/\/problems\/invalid-join-code$/u) })
     expect(await getNode(cookie, expiredDownloader)).toBeNull()
 
-    // Replaced by a newer code: only the newer one works.
     const replacedDownloader = await createDownloader(cookie)
     const older = await issueJoinCode(cookie, replacedDownloader)
     const newer = await issueJoinCode(cookie, replacedDownloader)
@@ -190,7 +186,6 @@ describe('download nodes', () => {
     expect(await getNode(cookie, replacedDownloader)).toBeNull()
     expect((await join(first, newer.joinCode)).status).toBe(201)
 
-    // Unknown code, a key other than the proof's, and a disabled downloader.
     expect((await join(first, 'akj_unknown')).status).toBe(401)
     const mismatchDownloader = await createDownloader(cookie)
     const mismatch = await join(first, (await issueJoinCode(cookie, mismatchDownloader)).joinCode, {
@@ -220,20 +215,17 @@ describe('download nodes', () => {
     const otherKey = await nodeKey()
     expect((await join(joinedKey, (await issueJoinCode(cookie, downloaderId)).joinCode)).status).toBe(201)
 
-    // Another key.
     const other = await openSession(downloaderId, await proof(otherKey, 'GET', sessionUrl(downloaderId)))
     expect(other.status).toBe(401)
     expect(other.headers.get('WWW-Authenticate')).toContain('DPoP')
     expect(await other.json()).toMatchObject({ type: expect.stringMatching(/\/problems\/invalid-node-proof$/u) })
 
-    // A proof for another URL, and a stale one.
     expect((await openSession(downloaderId, await proof(joinedKey, 'GET', `${ORIGIN}/api/downloaders`))).status).toBe(
       401,
     )
     const stale = await proof(joinedKey, 'GET', sessionUrl(downloaderId), Math.floor(Date.now() / 1000) - 120)
     expect((await openSession(downloaderId, stale)).status).toBe(401)
 
-    // A fresh proof opens it; the same proof again is a replay.
     const fresh = await proof(joinedKey, 'GET', sessionUrl(downloaderId))
     const opened = await openSession(downloaderId, fresh)
     expect(opened.status).toBe(101)
@@ -241,7 +233,6 @@ describe('download nodes', () => {
     ws.accept()
     expect((await openSession(downloaderId, fresh)).status).toBe(401)
 
-    // Disabling the downloader closes the session and refuses new ones.
     const disabledClose = closed(ws)
     await apiFetch(`/api/downloaders/${downloaderId}`, {
       method: 'PATCH',
@@ -258,7 +249,6 @@ describe('download nodes', () => {
       body: JSON.stringify({ enabled: true }),
     })
 
-    // Joining again with a new key replaces the old key and closes its session.
     const reopened = await openSession(downloaderId, await proof(joinedKey, 'GET', sessionUrl(downloaderId)))
     expect(reopened.status).toBe(101)
     const oldSession = reopened.webSocket as WebSocket
@@ -274,7 +264,6 @@ describe('download nodes', () => {
     const newSession = replaced.webSocket as WebSocket
     newSession.accept()
 
-    // Deleting the downloader closes its session.
     const deletedClose = closed(newSession)
     expect((await apiFetch(`/api/downloaders/${downloaderId}`, { method: 'DELETE', cookie })).status).toBe(204)
     expect(await deletedClose).toBe(4401)
@@ -298,7 +287,6 @@ describe('download nodes', () => {
         headers: { Upgrade: 'websocket', Authorization: `Bearer ${agentToken}` },
       })
 
-    // The old agent still connects, with a deprecation warning, and the downloader needs an agent update.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const legacy = await bearerSession()
     expect(legacy.status).toBe(101)
@@ -312,7 +300,6 @@ describe('download nodes', () => {
     expect(await view()).toMatchObject({ node: null, usesLegacyToken: true })
     legacyWs.close(1000, 'updating')
 
-    // The updated agent exchanges its token for its key; a wrong token is refused first.
     const key = await nodeKey()
     const exchange = async (token: string, exchangingKey: NodeKey = key) =>
       apiFetch('/api/downloaders/joins', {
@@ -337,7 +324,6 @@ describe('download nodes', () => {
       nodeKeyThumbprint: key.thumbprint,
     })
 
-    // It connects with its key; the token opens no session and cannot be exchanged again.
     const keyed = await openSession(downloaderId, await proof(key, 'GET', sessionUrl(downloaderId)))
     expect(keyed.status).toBe(101)
     ;(keyed.webSocket as WebSocket).accept()

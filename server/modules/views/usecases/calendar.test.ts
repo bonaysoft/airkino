@@ -127,7 +127,6 @@ describe('calendar entries', () => {
     ])
     expect(entries[0]).toMatchObject({ posterUrl: 'https://image.tmdb.org/t/p/w342/film.jpg', kind: 'movie' })
     expect(entries[3]).toMatchObject({ episodeTitle: 'Episode title 2', kind: 'series' })
-    // The calendar reads only what the instance keeps.
     expect(mediaProvider.schedule).not.toHaveBeenCalled()
     expect(mediaProvider.details).not.toHaveBeenCalled()
   })

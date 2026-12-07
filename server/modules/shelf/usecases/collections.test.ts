@@ -204,7 +204,6 @@ describe('collections', () => {
       },
     ])
 
-    // A series TMDB no longer knows still lists what the library holds of it.
     expect((await getCollection(depsWith({ stored, tmdb: null }).deps, 'boxset')).parts).toHaveLength(1)
   })
 

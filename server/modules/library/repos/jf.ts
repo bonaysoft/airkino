@@ -1,4 +1,3 @@
-// Reading airfin-core's catalog (the jf_ tables) by the outside ids Airkino addresses works by.
 import type { createDb } from '@server/db/client'
 import { jfMediaItemExternalIds, jfMediaItems } from '@server/db/schema'
 import { and, Column, eq, getTableName, inArray, is, isNull, type SQL, sql } from 'drizzle-orm'
@@ -6,7 +5,6 @@ import { PROVIDERS } from '../domain/item-keys'
 
 export type Db = ReturnType<typeof createDb>
 
-/** D1 limits a statement to 100 bound parameters. */
 export const CHUNK = 80
 
 export function chunks<T>(values: readonly T[], size = CHUNK): T[][] {
@@ -15,30 +13,22 @@ export function chunks<T>(values: readonly T[], size = CHUNK): T[][] {
   return out
 }
 
-/** A live item: not a tombstone. */
 export const liveItem = isNull(jfMediaItems.deletedAt)
 
-/**
- * A column with its table always named: drizzle leaves the table out of a single-table select,
- * where a bare `id` inside a subquery would name the subquery's own row instead.
- */
 function qualified(column: Column | SQL): SQL {
   if (!is(column, Column)) return sql`${column}`
   return sql`${sql.identifier(getTableName(column.table))}.${sql.identifier(column.name)}`
 }
 
-/** The ids subqueries read, under a name no query of the library uses. */
 const ids = sql.raw('"xid"')
 const idsFrom = sql`${jfMediaItemExternalIds} as ${ids}`
 
-/** The item's id at one provider, as a subquery over an item id column. */
 export function externalIdOf(itemId: Column | SQL, provider: string) {
   return sql<
     string | null
   >`(select ${ids}."external_id" from ${idsFrom} where ${ids}."item_id" = ${qualified(itemId)} and ${ids}."provider" = ${provider} and ${ids}."deleted_at" is null limit 1)`
 }
 
-/** A film's or a series' TMDB id, as a number, over an item id column. */
 export function tmdbIdOf(itemId: Column | SQL) {
   return sql<
     number | null
@@ -47,7 +37,6 @@ export function tmdbIdOf(itemId: Column | SQL) {
   )
 }
 
-/** The live items a provider's ids name, by id. */
 export async function itemsByExternalIds(
   db: Db,
   provider: string,
@@ -72,7 +61,6 @@ export async function itemsByExternalIds(
   return found
 }
 
-/** The item of a film (`movie`) or a series (`tv`) by its TMDB id. */
 export async function itemByTmdbId(db: Db, kind: 'movie' | 'tv', tmdbId: number): Promise<string | null> {
   const found = await itemsByExternalIds(db, kind === 'movie' ? PROVIDERS.tmdbMovie : PROVIDERS.tmdbTv, [
     String(tmdbId),
@@ -80,7 +68,6 @@ export async function itemByTmdbId(db: Db, kind: 'movie' | 'tv', tmdbId: number)
   return found.get(String(tmdbId)) ?? null
 }
 
-/** Epoch milliseconds as the ISO string the older ports carry. */
 export function iso(ms: number): string
 export function iso(ms: number | null): string | null
 export function iso(ms: number | null): string | null {

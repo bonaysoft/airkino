@@ -1,10 +1,5 @@
 import { expect } from 'vitest'
 
-/**
- * A ZPan authorization server, as the API tests' fetch stub answers it: open dynamic
- * registration, the authorization code flow with PKCE, single-use refresh tokens, and Bearer
- * access tokens on its API (saltbo/zpan#891).
- */
 export function createMockZpanOAuth(origin: string) {
   const clients = new Map<string, string>()
   const codes = new Map<string, { clientId: string; challenge: string; redirectUri: string }>()
@@ -29,17 +24,14 @@ export function createMockZpanOAuth(origin: string) {
 
   return {
     registrations,
-    /** Whether ZPan's API accepts the request's credentials. */
     authorized(request: Request): boolean {
       const header = request.headers.get('Authorization') ?? ''
       return header.startsWith('Bearer ') && accessTokens.has(header.slice('Bearer '.length))
     },
-    /** Revokes every token, as a user revoking the grant in ZPan does. */
     revokeAll() {
       refreshTokens.clear()
       accessTokens.clear()
     },
-    /** What the consent page does once the user picks a workspace: redirects back with a code. */
     approve(authorizationUrl: string): string {
       const url = new URL(authorizationUrl)
       expect(`${url.origin}${url.pathname}`).toBe(`${origin}/api/auth/oauth2/authorize`)
@@ -56,7 +48,6 @@ export function createMockZpanOAuth(origin: string) {
       callback.searchParams.set('state', url.searchParams.get('state') ?? '')
       return `${callback.pathname}${callback.search}`
     },
-    /** Answers ZPan's OAuth endpoints; undefined for everything else. */
     async handle(request: Request): Promise<Response | undefined> {
       const url = new URL(request.url)
       if (url.origin !== origin) return undefined
@@ -123,10 +114,6 @@ export function createMockZpanOAuth(origin: string) {
 
 type ApiFetch = (path: string, init?: RequestInit & { cookie?: string }) => Promise<Response> | Response
 
-/**
- * Runs the authorization the storage form runs in its popup, as an administrator, and returns the
- * sealed authorization the form submits as `credentials.authorization`.
- */
 export async function authorizeZpanStorage(
   apiFetch: ApiFetch,
   zpan: ReturnType<typeof createMockZpanOAuth>,

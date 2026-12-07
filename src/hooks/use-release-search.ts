@@ -18,19 +18,12 @@ export interface ReleaseSearchState {
   progress: ReleaseSearchProgress | null
   canSearchMore: boolean
   error: ReleaseSearchError | null
-  /** Searches again from the start. */
   search: () => void
-  /** Runs every step, past the point where the automatic search stopped early. */
   searchMore: () => void
 }
 
 const idle = { items: [], loading: true, progress: null, canSearchMore: false, error: null }
 
-/**
- * Searches the indexers for a release while the component that shows it is mounted: it starts
- * when the context arrives, reports its progress and results as they come, and is aborted when
- * the component unmounts (the dialog closes) or a new search replaces it. Nothing survives it.
- */
 export function useReleaseSearch(context: ReleaseSearchContext | null): ReleaseSearchState {
   const { t } = useTranslation()
   const [state, setState] = useState<Omit<ReleaseSearchState, 'search' | 'searchMore'>>(idle)

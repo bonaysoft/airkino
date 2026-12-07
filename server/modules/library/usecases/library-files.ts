@@ -1,7 +1,3 @@
-// Files into the library (ADR 0024): every stored object, whether a download archived it or a
-// storage scan found it, is placed by its media kind and filed in the one catalog that the web
-// app's libraries and Jellyfin clients both read.
-
 import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import { MetadataBusyError, ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { noteMetadataBusy } from '@server/modules/metadata'
@@ -19,10 +15,6 @@ import type { LibraryDeps } from './deps'
 import { fileStoredObject } from './files'
 import { kindOfDownload } from './kinds'
 
-/**
- * Files an archived file of a download. Returns null for a file the library does not hold (no
- * kind places it), or one no longer in its storage.
- */
 export async function fileArchivedFile(
   deps: LibraryDeps,
   credentialsSecret: string,
@@ -39,18 +31,8 @@ export async function fileArchivedFile(
   )
 }
 
-/**
- * The library filed a file a download archived (ADR 0025). The requests settle the request the
- * download fetches for on it, when the filing came after the download completed.
- */
 export const fileFiled = defineEvent<{ fileId: string; downloadId: string }>('file.filed')
 
-/**
- * Files a file a download archived (`download.archived`) and publishes `file.filed` when the
- * library now holds it. A failure (such as TMDB being unreachable) throws, so the filing is
- * retried from `jobs`; a busy AirMeta also holds the metadata cooldown. Safe to run twice: the
- * catalog keeps one file per stored object, and `file.filed` again finds its request settled.
- */
 export async function fileDownloadedFile(
   deps: LibraryDeps,
   credentialsSecret: string,
@@ -72,16 +54,10 @@ export async function fileDownloadedFile(
   }
 }
 
-/**
- * Takes a file out of the library: the stored object stays, and the works above it leave the
- * libraries once nothing under them is held. A removed file is not filed again by acquisition's
- * refiling of unfiled uploads.
- */
 export async function removeLibraryFile(deps: LibraryDeps, fileId: string): Promise<void> {
   if (!(await deps.libraryCatalog.removeFile(fileId))) throw new ResourceNotFoundError('Media file not found.')
 }
 
-/** Plays a file of the media index: any signed-in member may play what the drive holds. */
 export async function openIndexedFile(
   deps: LibraryDeps,
   credentialsSecret: string,
@@ -97,7 +73,6 @@ export async function openIndexedFile(
   })
 }
 
-/** How a Jellyfin client plays a stored file: a redirect to a storage link, or through the Worker. */
 export async function storedFilePlayback(
   deps: LibraryDeps,
   credentialsSecret: string,
@@ -107,7 +82,6 @@ export async function storedFilePlayback(
   const opened = await openStoredFile(deps, credentialsSecret, { storageId, objectKey: key, located: true })
   if (opened.kind === 'unsupported')
     throw new ResourceConflictError(`A ${opened.storage} storage cannot be played from.`)
-  // A located key is never asked about, so it is never missing here.
   if (opened.kind === 'missing') throw new ResourceNotFoundError('The stored file is missing.')
   return opened
 }

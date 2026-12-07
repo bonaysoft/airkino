@@ -28,12 +28,10 @@ const UPLOAD_SESSION_TTL_MS = 24 * 60 * 60 * 1000
 
 export interface DownloadManifestInput {
   downloadId: string
-  /** Every file the agent downloaded; the server decides which are archived and where. */
   files: DownloadedFile[]
   partSizeBytes?: number
 }
 
-/** An archived file of the manifest: the agent's file and the upload session the server opened for it. */
 export interface DownloadManifestEntry {
   sourcePath: string
   upload: DownloadUploadSession
@@ -43,11 +41,6 @@ export function downloadUploadEtag(record: Pick<DownloadUploadRecord, 'id' | 'up
   return `"download-upload-${record.id}-${record.updatedAt}"`
 }
 
-/**
- * Takes the files a download's agent fetched, plans where each media file goes in the
- * storage and opens an upload session for each. Submitting the same manifest again
- * returns the sessions already open, so an agent that restarts resumes them.
- */
 export async function submitDownloadManifest(
   deps: Deps,
   credentialsSecret: string,
@@ -212,7 +205,6 @@ export async function completeDownloadUpload(
   }
   const { record: storage, config } = await resolveStorageConfig(deps, credentialsSecret, upload.storageId)
   if (upload.status === 'completed') {
-    // A retry after the download could not be completed completes it now.
     await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, upload.completedAt ?? Date.now())
     return { session: toSession(upload), created: false }
   }
@@ -233,27 +225,16 @@ export async function completeDownloadUpload(
   })
   if (!updatedUpload) throw new StaleWriteError()
 
-  // Published before the download completes, so the library files it before the request settles.
   await deps.events.publish(downloadArchivedOf(archivedFile(download, updatedUpload)))
   await completeDownloadIfArchived(deps, claims.userId, download.id, storage.bucket, now)
 
   return { session: toSession(updatedUpload), created: true }
 }
 
-/** A download that ended is not completed by a late upload. */
 const ENDED_STATUSES: ReadonlyArray<DownloadRecord['status']> = ['completed', 'canceled', 'failed']
 
-/** How often completing a download is tried again after the node's progress reports moved it on. */
 const COMPLETE_ATTEMPTS = 5
 
-/**
- * Completes the download once every file it archives is uploaded: as many
- * uploads as the largest fileCount its uploads declared (one when none did).
- * The download's result is its first archived file; its sizes cover them all.
- * The node keeps reporting progress while the storage finishes a file, so the
- * download is read again for each attempt: a lost completion would leave it
- * running forever, with its player waiting on a node that let the torrent go.
- */
 async function completeDownloadIfArchived(
   deps: Deps,
   userId: string,

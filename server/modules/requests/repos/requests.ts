@@ -1,5 +1,3 @@
-// The requests table. A request's downloads name it (downloads.request_id), and it is read with
-// the newest of them.
 import type { createDb } from '@server/db/client'
 import { downloads, jfMediaItems, requests, user } from '@server/db/schema'
 import type { RejectionReason } from '@shared/fulfilment-rules'
@@ -8,11 +6,9 @@ import type { RequestDownloadRecord, RequestRow, RequestRows } from '../ports'
 
 type Db = ReturnType<typeof createDb>
 type RequestTableRow = typeof requests.$inferSelect
-/** D1 binds at most 100 parameters, and a synced playlist can hold hundreds of songs. */
 const CHUNK = 90
 const RUNNING = ['queued', 'submitting', 'submitted', 'submissionUnknown', 'running'] as const
 
-/** The newest live download that fetches for the request, as a subquery. */
 const newestDownloadId = sql`(SELECT ${downloads.id} FROM ${downloads} WHERE ${downloads.requestId} = ${requests.id} AND ${downloads.deletedAt} IS NULL ORDER BY ${downloads.createdAt} DESC LIMIT 1)`
 
 export function createRequestRows(db: Db): RequestRows {
@@ -259,11 +255,9 @@ export function createRequestRows(db: Db): RequestRows {
 
     async keptItems(itemIds) {
       const kept = new Set<string>()
-      // Each query names the chunk twice, so half the usual chunk keeps it within D1's limit.
       const size = CHUNK / 2
       for (let start = 0; start < itemIds.length; start += size) {
         const chunk = itemIds.slice(start, start + size)
-        // A request, open or not, names the work itself or anything under it.
         const named = await db
           .selectDistinct({ id: jfMediaItems.id, rootId: jfMediaItems.rootId })
           .from(requests)

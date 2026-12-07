@@ -56,7 +56,6 @@ describe('enqueueJob', () => {
     const first = await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: 'a', payload: 1 }, 1)
     const again = await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: 'a', payload: 2 }, 2)
     expect(again).toEqual({ job: first.job, created: false })
-    // Another kind and another key are other jobs, and so is a job without a key.
     expect((await enqueueJob(deps, { kind: 'subscription_check', dedupeKey: 'a', payload: 3 }, 3)).created).toBe(true)
     expect((await enqueueJob(deps, { kind: 'storage_scan', dedupeKey: 'b', payload: 4 }, 4)).created).toBe(true)
     expect((await enqueueJob(deps, { kind: 'storage_scan', payload: 5 }, 5)).created).toBe(true)
@@ -107,7 +106,6 @@ describe('runJob', () => {
       startedAt: 100,
       finishedAt: 101,
     })
-    // A finished job and an unknown one are left alone.
     await runJob(deps, job.id, handlers)
     await runJob(deps, 'missing', handlers)
     expect(scan).toHaveBeenCalledOnce()
@@ -153,7 +151,6 @@ describe('runJob', () => {
       startedAt: 10,
       finishedAt: null,
     })
-    // The next run starts from the progress, and one that says nothing of it keeps it.
     await runJob(deps, job.id, handlers, () => 20)
     expect(scan).toHaveBeenLastCalledWith(expect.objectContaining({ progress: { cursor: 'page-2' }, attempts: 1 }))
     expect(stored(job.id)).toMatchObject({ status: 'queued', runAfter: 60_000, progress: { cursor: 'page-2' } })
@@ -183,14 +180,12 @@ describe('runJob', () => {
   it('takes over a job whose holder went away, once its lease expired', async () => {
     const { deps, scan, handlers, stored } = fixture()
     const { job } = await enqueueJob(deps, { kind: 'storage_scan', payload: null }, 0)
-    // A worker takes the job and is stopped before it stores anything.
     let finishFirst!: (outcome: { status: 'succeeded'; result: string }) => void
     scan.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
     const first = runJob(deps, job.id, handlers, () => 1_000)
     await vi.waitFor(() => expect(scan).toHaveBeenCalledOnce())
     expect(stored(job.id)).toMatchObject({ status: 'running', attempts: 1, leaseExpiresAt: 1_000 + JOB_LEASE_MS })
 
-    // While the lease holds, nobody else starts the job.
     await runJob(deps, job.id, handlers, () => 1_000 + JOB_LEASE_MS)
     expect(scan).toHaveBeenCalledOnce()
 
@@ -199,7 +194,6 @@ describe('runJob', () => {
     expect(scan).toHaveBeenCalledTimes(2)
     expect(stored(job.id)).toMatchObject({ status: 'succeeded', result: 'second', attempts: 2, startedAt: 1_000 })
 
-    // What the first worker would store, had it only been slow, is dropped.
     finishFirst({ status: 'succeeded', result: 'first' })
     await first
     expect(stored(job.id)).toMatchObject({ status: 'succeeded', result: 'second' })

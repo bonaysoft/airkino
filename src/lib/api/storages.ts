@@ -6,12 +6,10 @@ export interface StorageWithEtag {
   etag: string | null
 }
 
-/** Administrators only: the full shared storages. */
 export async function listStorages() {
   return apiRequest<ApiPage<StorageSummary>>('/api/storages?page=1&pageSize=50', 'Failed to load storages.')
 }
 
-/** Any user: the enabled shared storages; downloads go to the default one. */
 export async function listStorageChoices() {
   return apiRequest<ApiPage<StorageChoice>>('/api/storages?page=1&pageSize=50', 'Failed to load storages.')
 }
@@ -69,10 +67,7 @@ async function requestWithEtag<T>(
       const payload = (await response.clone().json()) as { detail?: string; error?: string; code?: string }
       message = payload.detail || payload.error || fallbackMessage
       problem = payload as Record<string, unknown>
-    } catch {
-      // Ignore parse error.
-    }
-    // Keep the problem body, so a `pro-required` answer can be explained (ADR 0010).
+    } catch {}
     throw new ApiError(message, response.status, typeof problem?.code === 'string' ? problem.code : undefined, problem)
   }
   const item = (await response.json()) as T

@@ -28,7 +28,6 @@ function fixture() {
       album: { id: 'album', albumKey: album, artistKey: artist, genres: [], tracks: [], createdAt: 0 },
     },
   ])
-  // The member saved the alias's album and another album (a Favorite on each), and one played but not saved.
   const listMarked = vi.fn(async () => ({
     rows: [
       { mediaKey: alias, favoritedAt: 1 },
@@ -78,7 +77,6 @@ describe('music detail member state', () => {
       savedAlbumKeys: [alias],
       favoriteKeys: [song],
     })
-    // An album's request is the library's, whoever made it (ADR 0022).
     expect(f.deps.requestsRepo.listForItems).toHaveBeenCalledWith('member', [album, alias])
     expect(f.listMarked).toHaveBeenCalledWith('member', { types: ['MusicAlbum'], status: 'all' }, null)
     expect(f.entries).toHaveBeenCalledOnce()
@@ -107,7 +105,6 @@ describe('music detail member state', () => {
       heldAlbum: null,
       artistAlbums: [{ mediaKey: album }],
       savedAlbumKeys: [alias, other],
-      // The artist's held tracks, so each album row shows how much of it is held.
       tracks: [{ id: 'file', recordingKey: song, albumKey: album }],
       favoriteKeys: [],
     })

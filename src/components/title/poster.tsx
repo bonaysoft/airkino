@@ -7,15 +7,10 @@ import { ScrollRow } from '@/components/scroll-row'
 import { SaveMarkIcon, SaveMarkMenu, saveMarkLabel } from '@/components/title/save-mark'
 import { cn } from '@/lib/utils'
 
-/** Where a title's page lives. */
 export function titlePath(item: Pick<MediaSearchItem, 'kind' | 'id'>): string {
   return item.kind === 'movie' ? `/movies/${item.id}` : `/series/${item.id}`
 }
 
-/**
- * A poster (DESIGN.md, Poster): 2:3 art with the TMDB rating flush bottom-right and the save
- * mark top-right, the title and a sub line below. No other controls.
- */
 export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: string; className?: string }) {
   const { t } = useTranslation()
   return (
@@ -59,7 +54,6 @@ export function Poster({ item, sub, className }: { item: MediaSearchItem; sub?: 
   )
 }
 
-/** A section of a title page (DESIGN.md, No-Card Rule): a heading and a snapping rail. */
 export function Rail({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="px-4 pt-10 sm:px-[56px]">

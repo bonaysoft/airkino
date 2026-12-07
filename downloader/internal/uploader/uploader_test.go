@@ -23,7 +23,7 @@ import (
 func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "movie.mkv")
-	payload := bytes.Repeat([]byte("0123456789abcdef"), 4) // 64 bytes -> 4 parts of 16 bytes
+	payload := bytes.Repeat([]byte("0123456789abcdef"), 4)
 	if err := os.WriteFile(filePath, payload, 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
@@ -40,7 +40,6 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		// Create upload session: return initial grants for parts 1..2 only; part 3 and 4 require renewal.
 		case r.Method == http.MethodPut && r.URL.Path == "/api/downloads/dl-1/manifest":
 			if r.Header.Get("Authorization") != "Bearer tok-1" {
 				w.WriteHeader(http.StatusUnauthorized)
@@ -64,7 +63,6 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 				Parts: []protocol.UploadPartGrant{
 					{PartNumber: 1, URL: srv.URL + "/s3/part/1?v=1", Method: http.MethodPut, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()},
 					{PartNumber: 2, URL: srv.URL + "/s3/part/2?v=1", Method: http.MethodPut, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()},
-					// Part 3 starts with an already-revoked URL to test 403 -> renew -> retry!
 					{PartNumber: 3, URL: srv.URL + "/s3/part/3?v=expired", Method: http.MethodPut, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()},
 				},
 			})
@@ -89,12 +87,10 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 			partNum, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/s3/part/"))
 			body, _ := io.ReadAll(r.Body)
 
-			// Simulate transient 503 on first attempt of part 2.
 			if partNum == 2 && part2Attempts.Add(1) == 1 {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
-			// Simulate expired presigned URL on part 3.
 			if partNum == 3 && r.URL.Query().Get("v") == "expired" {
 				part3ExpiredHit.Store(true)
 				w.WriteHeader(http.StatusForbidden)
@@ -167,7 +163,7 @@ func TestUploaderConcurrentMultipartWithRenewalAndRetry(t *testing.T) {
 func TestUploaderSingleURLContentRangeMode(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "episode.mp4")
-	payload := []byte("0123456789abcdefghij") // 20 bytes -> 3 chunks (8, 8, 4)
+	payload := []byte("0123456789abcdefghij")
 	if err := os.WriteFile(filePath, payload, 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
@@ -194,7 +190,7 @@ func TestUploaderSingleURLContentRangeMode(t *testing.T) {
 			chunk, _ := io.ReadAll(r.Body)
 			assembled = append(assembled, chunk...)
 			if len(assembled) < len(payload) {
-				w.WriteHeader(http.StatusPermanentRedirect) // 308 Resume Incomplete
+				w.WriteHeader(http.StatusPermanentRedirect)
 				return
 			}
 			w.Header().Set("ETag", `"gdrive-final"`)
@@ -280,7 +276,7 @@ func TestUploaderSkipsOnInstantUploadHit(t *testing.T) {
 func TestUploaderContentRangeResumesFromCommittedOffsetAfterServerError(t *testing.T) {
 	dir := t.TempDir()
 	filePath := filepath.Join(dir, "movie.mp4")
-	payload := []byte("0123456789abcdefghij") // 20 bytes -> chunks of 8
+	payload := []byte("0123456789abcdefghij")
 	if err := os.WriteFile(filePath, payload, 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
@@ -307,7 +303,6 @@ func TestUploaderContentRangeResumesFromCommittedOffsetAfterServerError(t *testi
 			}
 			chunk, _ := io.ReadAll(r.Body)
 			if contentRange == "bytes 8-15/20" && !failedOnce {
-				// The storage keeps half of the chunk, then fails.
 				failedOnce = true
 				committed = append(committed, chunk[:4]...)
 				w.WriteHeader(http.StatusServiceUnavailable)
@@ -372,7 +367,7 @@ func TestUploaderContentRangeResumesFromOneDriveExpectedRanges(t *testing.T) {
 			contentRange := r.Header.Get("Content-Range")
 			requests = append(requests, contentRange)
 			if strings.HasPrefix(contentRange, "bytes */") {
-				w.WriteHeader(http.StatusBadRequest) // OneDrive has no such status query.
+				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
 			chunk, _ := io.ReadAll(r.Body)
@@ -414,8 +409,6 @@ func TestUploaderContentRangeResumesFromOneDriveExpectedRanges(t *testing.T) {
 	}
 }
 
-// upload sends a file the way the runner does: Airkino answers a one-file
-// manifest with the file's upload session, which the bytes then go to.
 func upload(u *Uploader, req UploadRequest) (*UploadResult, error) {
 	info, err := os.Stat(req.FilePath)
 	if err != nil {
@@ -431,7 +424,6 @@ func upload(u *Uploader, req UploadRequest) (*UploadResult, error) {
 	return u.Transfer(context.Background(), req, &entries[0].Upload)
 }
 
-// writeManifest answers a manifest with the one upload session Airkino opened.
 func writeManifest(w http.ResponseWriter, session protocol.UploadSession) error {
 	return json.NewEncoder(w).Encode(protocol.ManifestResponse{
 		Files: []protocol.ManifestEntry{{SourcePath: session.FileName, Upload: session}},

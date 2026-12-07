@@ -5,14 +5,9 @@ export interface MediaSessionControls {
   pause: () => void
   seekBy: (seconds: number) => void
   seekTo: (seconds: number) => void
-  /** Absent when there is no next episode. */
   next?: () => void
 }
 
-/**
- * Shows what is playing on the lock screen, in the system's media notification and on the
- * keyboard's media keys, and lets them play, pause, seek and skip to the next episode.
- */
 export function useMediaSession({
   title,
   subtitle,
@@ -35,7 +30,6 @@ export function useMediaSession({
   controls: MediaSessionControls
 }) {
   const session = typeof navigator === 'undefined' ? undefined : navigator.mediaSession
-  // Handlers read the latest controls without being re-registered on every render.
   const latest = useRef(controls)
   latest.current = controls
   const hasNext = Boolean(controls.next)
@@ -77,8 +71,6 @@ export function useMediaSession({
     if (session) session.playbackState = playing ? 'playing' : 'paused'
   }, [session, playing])
 
-  // The system moves the position on its own between updates, so it is sent every few seconds,
-  // and at once after a seek, a pause or a change of speed.
   const position = useRef(time)
   position.current = time
   const bucket = Math.floor(time / 5)
@@ -91,16 +83,12 @@ export function useMediaSession({
         playbackRate: rate,
         position: Math.min(Math.max(0, position.current), duration),
       })
-    } catch {
-      // A position past a length the browser rounds differently is refused; the next update fixes it.
-    }
+    } catch {}
   }, [session, duration, rate, bucket, playing])
 }
 
 function setHandler(session: MediaSession, action: MediaSessionAction, handler: MediaSessionActionHandler | null) {
   try {
     session.setActionHandler(action, handler)
-  } catch {
-    // Older browsers throw on actions they do not know.
-  }
+  } catch {}
 }

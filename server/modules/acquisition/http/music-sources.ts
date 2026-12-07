@@ -17,11 +17,6 @@ const musicSourcePatchSchema = z
   .strict()
   .refine((value) => value.enabled !== undefined || value.priority !== undefined)
 
-/**
- * The instance's music sources (Admin › Indexers › Music sources), administrators only: the music
- * service accounts every song is fetched with. The sign-ins that add them are connector sign-ins
- * (`server/http/connectors.ts`).
- */
 export function registerMusicSourceRoutes(routes: Hono<AcquisitionEnv>) {
   routes.get('/music-source-platforms', (c) => c.json({ items: listMusicSourcePlatforms(c.get('deps')) }))
 
@@ -51,7 +46,6 @@ export function registerMusicSourceRoutes(routes: Hono<AcquisitionEnv>) {
     return c.body(null, 204)
   })
 
-  // A health check signs in to the source's account now and records whether it still works.
   routes.post('/music-sources/:id/health-checks', zValidator('param', idParamsSchema), async (c) => {
     const check = await checkMusicSourceHealth(c.get('deps'), c.env, c.req.valid('param').id)
     return c.json(check, 201)

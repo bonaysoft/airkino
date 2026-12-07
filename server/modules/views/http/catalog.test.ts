@@ -561,7 +561,6 @@ describe('catalog resources and parent relationships', () => {
     const unreachable = await request('/api/catalog/music-source-items/applemusic/track/1440857781')
     expect(unreachable.status).toBe(502)
     expect(((await unreachable.json()) as { type: string }).type).toMatch(/upstream-unavailable$/)
-    // Neither an unknown service nor an id the service could not have is asked of AirMeta.
     expect((await request('/api/catalog/music-source-items/tidal/track/1')).status).toBe(422)
     expect((await request('/api/catalog/music-source-items/spotify/track/123')).status).toBe(422)
     expect(deps.musicIds.match).toHaveBeenCalledTimes(4)

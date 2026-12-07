@@ -72,7 +72,6 @@ import {
 import { useMediaSession } from './use-media-session'
 
 export interface NextEpisode {
-  /** "Episode 4 · Who Is Alive?" */
   label: string
   stillUrl: string | null
   href: string
@@ -87,34 +86,23 @@ export interface EpisodeEntry {
 
 interface WebPlayerProps {
   src: string
-  /**
-   * The library file `src` streams. In Jellyfin Desktop, mpv plays it from a play address, so
-   * every format plays; a download still in flight has none and plays in the page.
-   */
   fileId?: string | null
-  /** The film's or series' name. */
   title: string
-  /** For an episode: "Season 1 · Episode 3 · Half Loop". */
   subtitle?: string
   poster?: string | null
-  /** The title's logo art, the one its pages show; it stands in for the spinner while loading. */
   logo?: string | null
-  /** Where progress is saved; null for a title the media server does not track. */
   playbackTitle: PlaybackTitle | null
   playback: PlaybackState | null
   subtitles: readonly ExternalSubtitle[]
-  /** Set while the title still downloads (play while downloading). */
   live?: { progress: number | null } | null
   next?: NextEpisode | null
   episodes?: readonly EpisodeEntry[]
-  /** Where Back goes. */
   backHref: string
 }
 
 type Panel = 'tracks' | 'episodes' | 'settings' | null
 
 interface TrackChoice {
-  /** "off", or the track's id in the player's text track list. */
   key: string
   label: string
   note: string | null
@@ -135,18 +123,10 @@ const SUBTITLE_SIZE_CLASSES: Record<SubtitleSize, string> = {
   large: 'text-[clamp(22px,3vw,42px)]',
 }
 
-// Video.js holds the media state (time, buffering, volume, tracks, full screen, picture in
-// picture, idle controls); this file draws Airkino's own controls over it.
 const { Player, usePlayer } = createPlayer({ features: videoFeatures })
 
 const isSubtitleTrack = (track: MediaTextTrack) => track.kind === 'subtitles' || track.kind === 'captions'
 
-/**
- * The web player (docs/redesign/prototypes/player.html): the video fills the screen, with
- * scrubbing and a frame preview, audio and subtitle tracks (stored subtitles as WebVTT), resume
- * from the shared play state, skip intro and next episode for series, keyboard control, and play
- * while downloading. Progress is saved to the play state Jellyfin clients share.
- */
 export function WebPlayer(props: WebPlayerProps) {
   const { i18n } = useTranslation()
   return (
@@ -183,8 +163,6 @@ function PlayerSurface({
 
   const paused = usePlayer((state) => state.paused)
   const waiting = usePlayer((state) => state.waiting || (!state.canPlay && !state.error))
-  // The logo shows only while the title first loads; a stall mid-play shows the spinner, so the
-  // logo never pulses over the film itself.
   const firstLoad = usePlayer((state) => !state.canPlay)
   const failed = usePlayer((state) => state.error !== null) || mpvAddress.isError
   const time = usePlayer((state) => state.currentTime)
@@ -193,7 +171,6 @@ function PlayerSurface({
   const volume = usePlayer((state) => state.volume)
   const muted = usePlayer((state) => state.muted)
   const fullscreen = usePlayer((state) => state.isFullscreen)
-  // mpv draws in the window, so in Jellyfin Desktop there is no picture to put in picture in picture or cast.
   const pipAvailable = usePlayer((state) => state.pictureInPictureAvailability === 'available') && !mpv
   const inPictureInPicture = usePlayer((state) => state.isPictureInPicture)
   const remoteAvailable = usePlayer((state) => state.remotePlaybackAvailability === 'available') && !mpv
@@ -213,9 +190,6 @@ function PlayerSurface({
   const resumed = useRef(false)
   const pickedSubtitle = useRef(false)
 
-  // ── Preferences ─────────────────────────────────────────────────────────
-  // Read once; restored when the store has the media (its actions throw before that), then saved
-  // whenever the member changes one.
   const [preferences, setPreferences] = useState(readPlayerPreferences)
   const [restored, setRestored] = useState(false)
   useEffect(() => {
@@ -223,7 +197,6 @@ function PlayerSurface({
       if (!store.target) return false
       const saved = readPlayerPreferences()
       store.setVolume(saved.volume)
-      // After setVolume, which unmutes above zero.
       store.setMuted(saved.muted)
       store.setPlaybackRate(saved.rate)
       setRestored(true)
@@ -246,9 +219,6 @@ function PlayerSurface({
     if (restored) updatePreferences({ volume, muted, rate })
   }, [restored, volume, muted, rate, updatePreferences])
 
-  // ── Saving progress ─────────────────────────────────────────────────────
-  // The last place and length seen, kept outside React so the report on closing still has them
-  // after the media is detached.
   const position = useRef({ time: 0, duration: Number.NaN })
   useEffect(() => {
     if (mediaDuration > 0) position.current = { time, duration: mediaDuration }
@@ -285,7 +255,6 @@ function PlayerSurface({
     }
   }, [report, queryClient])
 
-  // ── Tracks ──────────────────────────────────────────────────────────────
   const subtitleTracks = useMemo(() => textTrackList.filter(isSubtitleTrack), [textTrackList])
   const textTracks = useMemo<TrackChoice[]>(
     () => [
@@ -322,7 +291,6 @@ function PlayerSurface({
     [store],
   )
 
-  // A subtitle the member picks is remembered by its language, or as "off".
   const chooseTextTrack = useCallback(
     (key: string) => {
       selectTextTrack(key)
@@ -333,8 +301,6 @@ function PlayerSurface({
     [selectTextTrack, subtitleTracks, updatePreferences],
   )
 
-  // The language the member last chose (or none, when they turned subtitles off); else the
-  // stored subtitle the file marks as default, else one in the reader's language.
   useEffect(() => {
     if (pickedSubtitle.current || subtitleTracks.length === 0) return
     pickedSubtitle.current = true
@@ -353,9 +319,6 @@ function PlayerSurface({
     if (preferred) selectTextTrack(`subtitle-${preferred.id}`)
   }, [subtitleTracks, subtitles, i18n.language, selectTextTrack, preferences.subtitleLanguage])
 
-  // The chosen subtitle's current lines, drawn above the control bar rather than under it. The
-  // browser's own rendering of the cues is hidden while the player's page is on screen, and shown
-  // where the page is not: picture in picture, and the phone's own full screen.
   const [nativeFullscreen, setNativeFullscreen] = useState(false)
   useEffect(() => {
     const element = videoRef.current
@@ -373,12 +336,8 @@ function PlayerSurface({
   const showingFilter = useCallback((track: MediaTextTrack) => track.id === textTrack, [textTrack])
   const activeCues = useActiveTextCues(showingFilter)
   const cueLines = textTrack === SUBTITLES_OFF ? [] : activeCues.map((cue) => cue.text.replace(/<[^>]+>/g, ''))
-  // Lines sit just inside the picture's bottom edge, which on an upright phone is well above the
-  // screen's, and always clear of the control bar.
   const pictureInset = usePictureBottomInset(videoRef)
 
-  // ── Controls ────────────────────────────────────────────────────────────
-  // An open panel or a failed title keeps the controls up.
   useEffect(() => {
     if (panel === null && !failed) return
     return store.requestControlsLock()
@@ -414,7 +373,6 @@ function PlayerSurface({
     navigate(next.href, { replace: true })
   }, [next, navigate, report])
 
-  // The next-episode card counts down, then plays the next episode unless it was dismissed.
   useEffect(() => {
     if (!showNext) {
       setCountdown(null)
@@ -471,8 +429,6 @@ function PlayerSurface({
           if (store.state.duration > 0) seekTo(store.state.duration * command.share)
           break
         case 'speed':
-          // The element's own rate: the store catches up a moment later, so quick presses would
-          // step from a stale speed.
           store.setPlaybackRate(
             stepRate(
               store.state.playbackRates,
@@ -505,7 +461,6 @@ function PlayerSurface({
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       const command = commandForKey(event)
       if (!command) return
-      // Space on a focused button would press it as well.
       event.preventDefault()
       runCommand(command)
     }
@@ -513,8 +468,6 @@ function PlayerSurface({
     return () => window.removeEventListener('keydown', onKey)
   }, [runCommand])
 
-  // ── Media events ────────────────────────────────────────────────────────
-  // Resume once the length is known, unless the saved place is at the very end.
   useEffect(() => {
     if (resumed.current || mediaDuration <= 0) return
     resumed.current = true
@@ -527,7 +480,6 @@ function PlayerSurface({
     if (next && !nextDismissed) goNext()
   }
 
-  // Loads the stream again and goes on from the last place seen.
   const retry = () => {
     const element = videoRef.current
     if (!element) return
@@ -578,7 +530,6 @@ function PlayerSurface({
       data-theme="dark"
       className={cn(
         'fixed inset-0 z-50 overflow-hidden text-ink',
-        // mpv-video.tsx clears the page once mpv shows the video under it.
         'bg-shade [html.mpv-video_&]:bg-transparent',
         !chromeVisible && 'cursor-none',
       )}
@@ -588,8 +539,6 @@ function PlayerSurface({
           <MpvVideo
             ref={videoRef}
             src={mpvAddress.data.url}
-            // The empty element shows the poster while mpv loads, as a browser's does, and hides
-            // once mpv shows the video under the page.
             poster={poster ?? undefined}
             aria-label={subtitle ? `${title} · ${subtitle}` : title}
             className="absolute inset-0 size-full object-contain [&::cue]:bg-transparent [&::cue]:text-transparent [html.mpv-video_&]:invisible"
@@ -612,7 +561,6 @@ function PlayerSurface({
           aria-label={subtitle ? `${title} · ${subtitle}` : title}
           className={cn(
             'absolute inset-0 size-full object-contain',
-            // WebKit also draws a dark box behind its own lines, which ::cue does not reach.
             !browserDrawsCues &&
               '[&::-webkit-media-text-track-display-backdrop]:bg-transparent [&::-webkit-media-text-track-display]:invisible [&::cue]:bg-transparent [&::cue]:text-transparent',
           )}
@@ -623,9 +571,6 @@ function PlayerSurface({
         </Video>
       )}
 
-      {/* A click plays or pauses and a double click goes full screen; on a touch screen a tap
-          shows or hides the controls, and a double tap on either side seeks. Video.js leaves
-          alone what is marked data-interactive: the bars and panels, gaps between buttons included. */}
       <Gesture type="tap" pointer="mouse" action="togglePaused" />
       <Gesture type="tap" pointer="touch" action="toggleControls" />
       <Gesture type="doubletap" pointer="mouse" action="toggleFullscreen" />
@@ -686,7 +631,6 @@ function PlayerSurface({
       ) : null}
 
       <div className={cn('transition-opacity duration-300', !chromeVisible && 'pointer-events-none opacity-0')}>
-        {/* Top bar */}
         <TopBar title={title} subtitle={subtitle} backHref={backHref}>
           {live ? (
             <span className="ml-auto inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-[7px] bg-in-flight/16 px-2.5 font-bold text-[12px] text-in-flight">
@@ -698,8 +642,6 @@ function PlayerSurface({
           ) : null}
         </TopBar>
 
-        {/* Center; while the title loads the spinner takes its place, and a failed title shows its
-            alert there, so neither sits under a button that cannot act yet. */}
         {failed || waiting ? null : (
           <div className="absolute top-1/2 left-1/2 flex w-max -translate-x-1/2 -translate-y-1/2 items-center gap-8 sm:gap-14">
             <button
@@ -733,7 +675,6 @@ function PlayerSurface({
           </div>
         )}
 
-        {/* Bottom */}
         <div data-interactive className="absolute inset-x-0 bottom-0 px-4 pb-[22px] sm:px-7">
           <ScrubBar
             src={src}
@@ -741,7 +682,6 @@ function PlayerSurface({
             share={share}
             buffered={buffered}
             live={Boolean(live)}
-            // mpv plays what the browser cannot, so the browser has no frame of it to preview.
             framePreview={!live && !mpv}
             marks={[intro?.end ?? null, nextAt ?? null]}
             onSeek={seekTo}
@@ -924,10 +864,6 @@ function PlayerSurface({
   )
 }
 
-/**
- * What the player shows before the title it will play is known: the same picture as the player
- * while it loads (poster, title bar, spinner), so opening the player shows one loading state.
- */
 export function PlayerLoading({
   title,
   subtitle,
@@ -951,7 +887,6 @@ export function PlayerLoading({
   )
 }
 
-/** The title's logo, pulsing, while it loads; the spinner when it has none or the logo fails. */
 function LoadingSpinner({ logo }: { logo?: string | null }) {
   const { t } = useTranslation()
   const [brokenLogo, setBrokenLogo] = useState<string | null>(null)
@@ -1002,7 +937,6 @@ function TopBar({
   )
 }
 
-/** Darkens the top and bottom of the picture, under the bars. */
 const scrimClassName =
   'pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--shade)_65%,transparent),color-mix(in_srgb,var(--shade)_0%,transparent)_22%,color-mix(in_srgb,var(--shade)_0%,transparent)_62%,color-mix(in_srgb,var(--shade)_80%,transparent))] transition-opacity duration-300'
 
@@ -1043,11 +977,6 @@ function ControlButton({
   )
 }
 
-/**
- * The scrub bar: played and buffered stretches (amber while the title downloads), markers for the
- * end of the opening and the start of the credits, and the time where the pointer is, with a
- * frame there when `framePreview` is on.
- */
 function ScrubBar({
   src,
   duration,
@@ -1080,8 +1009,6 @@ function ScrubBar({
     return clampShare((event.clientX - rect.left) / rect.width)
   }
 
-  // The preview frame seeks a second, silent copy of the video, a few times a second at most.
-  // While the title downloads it shows the time only, so hovering does not pull far pieces.
   useEffect(() => {
     if (hover === null || !framePreview || !duration) return
     const now = Date.now()
@@ -1126,7 +1053,6 @@ function ScrubBar({
         setDragging(false)
       }}
       onKeyDown={(event) => {
-        // The page's arrow keys seek already; keep them from scrolling.
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.preventDefault()
       }}
     >
@@ -1172,8 +1098,6 @@ function ScrubBar({
   )
 }
 
-/** Which way a double tap or key seek went, for the seek mark. */
-/** How far above the screen's bottom the fitted picture ends, kept current as either resizes. */
 function usePictureBottomInset(videoRef: RefObject<HTMLVideoElement | null>): number {
   const [inset, setInset] = useState(0)
   useEffect(() => {
@@ -1390,7 +1314,6 @@ const LANGUAGE_ALIASES: Record<string, string> = {
   spa: 'es',
 }
 
-/** Whether a track's language code (ISO 639-1 or -2) is the reader's. */
 export function matchesLanguage(code: string, readerLanguage: string): boolean {
   const normalized = code.toLowerCase().split(/[-_]/)[0] ?? ''
   const base = LANGUAGE_ALIASES[normalized] ?? normalized

@@ -43,28 +43,19 @@ import { ActionSibling, brandClassName, primaryClassName, quietClassName, TopBar
 
 const menuItemClassName = 'gap-2.5 rounded-lg px-2.5 py-2 text-[14px]'
 
-/**
- * A book (book.html): the cover-tinted header. A book is got whole: one Get it fetches every format
- * a release is found in. A held ebook reads in the browser and can be downloaded; a held audiobook
- * plays in the mini player by chapter, its chapters listed under the header.
- */
 export function BookPage() {
   const { t } = useTranslation()
   const { key: address = '' } = useParams()
   const key = bookKeyFromAddress(address) ?? ''
   const details = useBookDetails(key)
-  // An address that names no book shows nothing, not the book shown before it.
   const book = key ? (details.data ?? null) : null
   const navigate = useNavigate()
   const { search } = useLocation()
-  // An ISBN or Douban address AirMeta maps to an Open Library work goes by that work, so requests
-  // and the library see one book.
   const canonical = book && !details.isPlaceholderData && book.mediaKey !== key ? book.mediaKey : null
   useEffect(() => {
     if (canonical) navigate(`${bookPath(canonical)}${search}`, { replace: true })
   }, [canonical, navigate, search])
   const state = useBookPageState(details.isPlaceholderData ? null : (book?.mediaKey ?? null))
-  // A book is requested whole; a request of one format, from before, stands for it too.
   const requests = state.data?.requests ?? []
   const request = requests.find((item) => item.bookFormat === null) ?? requests[0] ?? null
   const held = state.data?.book && state.data.files ? { book: state.data.book, files: state.data.files } : null
@@ -87,7 +78,6 @@ export function BookPage() {
   const reading = ebook.length > 0 ? progressOf('ebook') : null
   const listened = audiobook.length > 0 ? progressOf('audiobook') : null
   const meta = [
-    // Open Library's subjects are free tags in any language, so they are left out of the header.
     book.firstPublishYear,
     book.pageCount ? t('bookPageCount', { count: book.pageCount }) : null,
     book.publisher,
@@ -95,7 +85,6 @@ export function BookPage() {
   ]
     .filter(Boolean)
     .join(' · ')
-  // Each author links to their page when the source names them by id.
   const authors = book.authorRefs?.length ? book.authorRefs : book.authors.map((name) => ({ name, id: null }))
   const lead = authors[0] ?? null
   const translators = book.translators?.length ? t('bookTranslatedBy', { names: book.translators.join(', ') }) : null
@@ -165,7 +154,6 @@ export function BookPage() {
   )
 }
 
-/** A reader score: `Douban 8.9 · 519,786 ratings`, linking to where it was given. */
 function BookRatingLine({ rating }: { rating: NonNullable<BookDetails['rating']> }) {
   const { t, i18n } = useTranslation()
   const votes = new Intl.NumberFormat(i18n.language).format(rating.votes)
@@ -190,10 +178,6 @@ function BookRatingLine({ rating }: { rating: NonNullable<BookDetails['rating']>
   )
 }
 
-/**
- * What the library holds of the book, a line per format: `Ebook · EPUB · 2.1 MB · Read 40%`,
- * `Audiobook · M4B · 412 MB · 14 files · Listened 10%`. Nothing while it holds none.
- */
 function HeldFormats({
   ebook,
   audiobook,
@@ -294,7 +278,6 @@ function BookActions({
     )
   }
 
-  // Reading leads when the library holds the ebook; listening then sits beside it, quieter.
   const read =
     ebook.length > 0 ? (
       <SplitAction
@@ -336,7 +319,6 @@ function BookActions({
         label={listened || listening ? t('bookContinueListening') : t('bookStartListening')}
         menuLabel={t('bookMoreWaysListen')}
         icon={<Headphones className="size-5 shrink-0" aria-hidden="true" />}
-        // A loaded audiobook resumes where the player is; otherwise it starts from the saved place.
         onClick={() => {
           if (!listening) playAudiobook()
           else if (!player.playing) player.toggle()
@@ -389,7 +371,6 @@ function BookActions({
           onClose={() => setSearching(null)}
         />
       ) : null}
-      {/* On a phone the main actions take their own row, with the quiet actions under it. */}
       <div className="relative mt-6 flex flex-wrap items-start gap-3">
         {read}
         {listen}
@@ -484,7 +465,6 @@ function BookActions({
   )
 }
 
-/** A main action with a menu of the other ways to it beside it: brand when it leads, quiet when another does. */
 function SplitAction({
   tone,
   label,
@@ -495,7 +475,6 @@ function SplitAction({
 }: {
   tone: 'brand' | 'quiet'
   label: string
-  /** Names the menu of the other ways: to read, or to listen. */
   menuLabel: string
   icon: ReactNode
   onClick: () => void
@@ -532,7 +511,6 @@ function SplitAction({
   )
 }
 
-/** Where the member's request for this format stands, as a quiet primary action. */
 function RequestState({ request }: { request: RequestSummary }) {
   const { t } = useTranslation()
   if (request.stage === 'downloading' || isRequestDownloadActive(request)) {
@@ -562,7 +540,6 @@ function RequestState({ request }: { request: RequestSummary }) {
   )
 }
 
-/** The audiobook's chapters (book.html .chs): the playing one is marked; a row plays from it. */
 function ChapterList({ details }: { details: LibraryBookDetails }) {
   const { t } = useTranslation()
   const player = useMusicPlayer()
@@ -622,8 +599,6 @@ function lastChapterBefore(chapters: ReturnType<typeof audiobookChapters>, part:
   return found
 }
 
-/** Other works by the author (book.html "more"), from Open Library; the ones the drive holds say so. */
-/** The author's other works, read by the author's id so that another author with the same name is not mixed in. */
 function MoreByAuthor({ author, authorId, current }: { author: string; authorId: string; current: string }) {
   const { t } = useTranslation()
   const works = useBookAuthorWorks(authorId, 12, true)

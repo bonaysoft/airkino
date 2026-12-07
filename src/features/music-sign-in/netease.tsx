@@ -12,32 +12,24 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-/** One step of a NetEase sign-in: the attempt, and whether it signed something in. */
 export interface MusicSignInStep {
   attempt: ConnectorLoginAttempt
   done: boolean
 }
 
-/**
- * Where a NetEase sign-in goes: a member's own connector (Settings › Imports) or the instance's
- * music source (Admin › Indexers › Music sources). The steps are the same.
- */
 export interface MusicSignInApi {
-  /** Tells the polls of two sign-ins apart. */
   key: string
   start(method: 'qr' | 'sms', input?: Record<string, string>): Promise<MusicSignInStep>
   get(attemptId: string): Promise<MusicSignInStep>
   submit(attemptId: string, input: Record<string, string>): Promise<MusicSignInStep>
 }
 
-/** Signs a NetEase account in with a QR code or a text message, with NetEase's extra verification. */
 export function NeteaseSignIn({
   api,
   active,
   onConnected,
 }: {
   api: MusicSignInApi
-  /** Polls only while the dialog showing it is open. */
   active: boolean
   onConnected: () => Promise<void>
 }) {

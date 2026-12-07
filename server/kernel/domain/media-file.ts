@@ -5,12 +5,9 @@ import type { MediaFileMediaType, MediaFileQuality } from '@shared/types/library
 
 const VIDEO_EXTENSIONS = new Set(['mkv', 'mp4', 'm4v', 'avi', 'mov', 'ts', 'm2ts', 'wmv', 'flv', 'webm', 'iso'])
 
-/** A file the downloader archived to a storage, with the download it came from. */
 export interface ArchivedFile {
   downloadId: string
-  /** The download's media key, such as `tmdb:movie:550` or `tmdb:tv:1399`. */
   mediaKey: string
-  /** The title of the release that was downloaded. */
   releaseTitle: string | null
   infoHash: string | null
   storageId: string
@@ -18,13 +15,10 @@ export interface ArchivedFile {
   fileName: string
   contentType: string | null
   sizeBytes: number
-  /** The file's index in its torrent, when the downloader reported it. */
   fileIdx: number | null
-  /** The download's category, such as `airkino:audiobook`, which says what a book request asked for. */
   category?: string | null
 }
 
-/** Where an archived file belongs in the media index, before its IMDb id is known. */
 export interface MediaFilePlacement {
   tmdbId: number
   mediaType: MediaFileMediaType
@@ -33,10 +27,6 @@ export interface MediaFilePlacement {
   quality: MediaFileQuality
 }
 
-/**
- * Places an archived film or episode file in the media index. Returns null for a file
- * that is not a video or a download that is not for a TMDB film or series.
- */
 export function placeArchivedFile(file: ArchivedFile): MediaFilePlacement | null {
   const media = parseTmdbMediaKey(file.mediaKey)
   if (!media || !isVideoFile(file.fileName, file.contentType)) return null
@@ -60,7 +50,6 @@ function isVideoFile(fileName: string, contentType: string | null): boolean {
   return extension !== undefined && VIDEO_EXTENSIONS.has(extension)
 }
 
-/** The season and episode a file name names, as `S01E02`, `S01 E02` or `1x02`. */
 export function readEpisode(fileName: string): { seasonNumber: number; episodeNumber: number } | null {
   const text = fileName.replace(/[._]/g, ' ')
   const match =
@@ -70,10 +59,6 @@ export function readEpisode(fileName: string): { seasonNumber: number; episodeNu
   return { seasonNumber: Number(match[1]), episodeNumber: Number(match[2]) }
 }
 
-/**
- * The absolute episode number an anime release's file name gives without a season, as in
- * `[Group] Title - 1100 [1080p].mkv`, `Title - 07v2.mkv`, `Title EP12.mkv` or `Title 第12话.mkv`.
- */
 export function readAbsoluteEpisode(fileName: string): number | null {
   const name = fileName.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/_/g, ' ')
   const match =
@@ -89,7 +74,6 @@ function onlySeason(title: string): number | null {
   return seasons.length === 1 ? seasons[0] : null
 }
 
-/** The resolution and source a stored video's file name gives. */
 export function readFileQuality(fileName: string): MediaFileQuality {
   return readQuality(null, fileName)
 }

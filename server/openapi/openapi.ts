@@ -874,7 +874,6 @@ const sessionOperations: SessionOperation[] = [
   ],
 ]
 
-/** A file of the library: airfin-core's catalog ids are UUIDv7 without dashes. */
 const libraryFileId = { type: 'string', pattern: '^[0-9a-f]{32}$' }
 
 function sessionApiPaths() {

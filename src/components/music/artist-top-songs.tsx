@@ -13,10 +13,6 @@ import { formatClock, songPath } from './music-format'
 const FIRST = 5
 const MORE = 10
 
-/**
- * The artist's most listened songs, in ListenBrainz's order: five at first, then ten, then all.
- * Each opens its song page; a song the library holds plays, and any other offers Request.
- */
 export function ArtistTopSongs({ songs, held }: { songs: MusicArtistTopTrack[]; held: LibraryTrack[] }) {
   const { t, i18n } = useTranslation()
   const player = useMusicPlayer()
@@ -92,7 +88,6 @@ export function ArtistTopSongs({ songs, held }: { songs: MusicArtistTopTrack[]; 
   )
 }
 
-/** Request for one song the library lacks: asks for its MusicBrainz recording. */
 function RequestSong({ mediaKey, title }: { mediaKey: string; title: string }) {
   const { t } = useTranslation()
   const { requestItem, pending } = useRequestComposer()

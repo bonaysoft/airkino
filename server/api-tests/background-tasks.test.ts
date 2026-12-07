@@ -52,7 +52,6 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   expect((await api(`${path}/unknown/runs`, admin, 'POST')).status).toBe(404)
   const tasks = await readTasks()
   expect(tasks).toHaveLength(12)
-  // Follows, lists, accounts and playlists are checked by one task, half-hourly and six-hourly.
   expect(tasks.find(({ id }) => id === 'check-subscriptions')).toMatchObject({
     canRunManually: true,
     area: 'discovery',
@@ -84,7 +83,6 @@ it('authorizes, deduplicates, and records manual task runs', async () => {
   expect(completed?.runs).toEqual([completed?.run])
   expect(completed?.schedules.map(({ intervalMinutes }) => intervalMinutes)).toEqual([30])
 
-  // Each run stays in the task's history.
   expect((await api(runPath, admin, 'POST')).status).toBe(202)
   expect((await readTask())?.runs.map(({ status }) => status)).toEqual(['queued', 'succeeded'])
 })
@@ -135,7 +133,6 @@ it('reports the deferred run and resumes maintenance on a frequent pass [spec: a
     failure: null,
   })
 
-  // The next frequent pass after the cooldown ended finishes the maintenance run.
   execute.mockClear()
   await runCronTasks(deps, handlers(idle), 'frequent', () => Date.now() + 61_000)
   expect(execute).toHaveBeenCalledWith('refresh-library-metadata', 'maintenance', expect.anything())
@@ -152,7 +149,6 @@ it('checks every due follow and list when an administrator runs the subscription
     .fn<(message: JobMessage) => Promise<QueueSendResponse>>()
     .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })
   const testEnv = { ...env, MEDIA_DOWNLOAD_DISPATCH: { ...env.MEDIA_DOWNLOAD_DISPATCH, send } }
-  // No upstream answers: the follow's check is recorded as failed, which still shows it was checked.
   vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   const admin = await signIn('admin')

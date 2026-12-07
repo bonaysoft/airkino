@@ -79,14 +79,9 @@ const DEFAULT_ENDPOINTS: Record<IndexerFormKind, string> = {
 const API_KEY_KINDS: readonly IndexerFormKind[] = ['prowlarr', 'torznab']
 const VIDEO_ONLY_KINDS: readonly IndexerFormKind[] = ['yts', 'subsplease']
 
-/** Probes run every 30 minutes, so a day of history is 48 ticks (admin-indexers.html). */
 const HISTORY_TICKS = 48
 const TICK_MS = 30 * 60_000
 
-/**
- * Indexing (admin-indexers.html): Indexers (health, priority, use), Music sources (the music
- * service accounts songs are fetched with) and Rules, as tabs in the top bar.
- */
 export function IndexersPage() {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
@@ -96,7 +91,6 @@ export function IndexersPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [addSourceOpen, setAddSourceOpen] = useState(false)
   const gate = useProGate()
-  // Adding past Community's indexer limit explains that it needs Pro instead (ADR 0010).
   const openCreate = (open: boolean) => {
     if (open && !gate.allowsMore('indexers')) return
     setCreateOpen(open)
@@ -161,7 +155,6 @@ function IndexersTab({
 }: {
   createOpen: boolean
   setCreateOpen: (open: boolean) => void
-  /** Explains a `pro-required` answer; true when it did. */
   onProRequired: (error: unknown) => boolean
 }) {
   const { t } = useTranslation()
@@ -622,7 +615,6 @@ function Stat({ value, label }: { value: string; label: string }) {
   )
 }
 
-/** 48 half-hour slots for the last day, oldest first: green when a probe passed, red when it failed. */
 function HealthTicks({ checks }: { checks: IndexerActivity['checks'] }) {
   const { t } = useTranslation()
   const now = Date.now()

@@ -15,7 +15,6 @@ import {
 } from '@/features/auth/auth-pages'
 import { useSession } from '@/lib/identity'
 
-/** Paths a signed-out visitor may open; everything else sends them to /login. */
 const SIGNED_OUT_PATHS = new Set(['/login', '/forgot-password', '/reset-password'])
 
 export function AuthGate() {

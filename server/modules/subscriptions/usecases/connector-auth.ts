@@ -25,21 +25,15 @@ import type { ConnectorLoginAttempt, ConnectorProviderSummary, MusicSourceSignIn
 import type { ConnectorLoginAttemptRecord } from '../ports'
 import type { Deps } from './deps'
 
-// Signing a music service's account in. Only the administrator signs one in, as the instance's
-// music source; a member links a public profile instead (see music-profiles.ts).
-
 export function listConnectorProviders(deps: Deps): ConnectorProviderSummary[] {
   return [
-    // A member links their public profile on a music service that has them.
     ...[...deps.musicPlatforms.values()]
       .filter((platform) => platform.capabilities.includes('profiles'))
       .map((platform) => ({ kind: platform.id, ...musicPlatformConnectorDefinition(platform) })),
-    // Trakt is offered only when the instance has a Trakt app.
     ...(deps.trakt ? [{ kind: 'trakt', authModes: ['device'], capabilities: ['library.import' as const] }] : []),
   ]
 }
 
-/** An administrator signs a music service's paid account in as the instance's music source. */
 export async function startMusicSourceSignIn(
   deps: Deps,
   env: Env,
@@ -256,7 +250,6 @@ function encryptTransitionState(env: Env, transition: ConnectorAuthTransition): 
     : Promise.resolve(null)
 }
 
-/** Saves the music source a finished sign-in connected. */
 async function completeLogin(
   deps: Deps,
   env: Env,

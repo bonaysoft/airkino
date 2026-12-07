@@ -1,10 +1,3 @@
-// The built-in Stremio addon (ADR 0004). Stremio asks for the streams of a film
-// or an episode by its IMDb id. What the media index holds is offered first, as
-// cached, and plays from its storage; the enabled indexers are searched too, and
-// the best other releases are offered to stream while they download on an Airkino
-// downloader. Such a download is archived and indexed when it finishes, so the
-// next request finds it cached.
-
 import type { Env } from '@server/env'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceConflictError, StaleWriteError } from '@server/kernel/errors'
@@ -47,19 +40,13 @@ import {
 } from '../domain/stremio'
 import type { Deps } from './deps'
 
-/** How many releases a title offers to stream while downloading. */
 export const LIVE_CANDIDATE_LIMIT = 5
 const FILES_WAIT_MS = 60_000
 const FILES_POLL_MS = 1_000
 
-/** How long Stremio is told to wait before asking again for a stream still waiting for a node. */
 export const STREAM_QUEUED_RETRY_SECONDS = 10
 
 const STREAM_KEY_PREFIX = 'stremio:'
-/**
- * A stream's download is active while it waits in the cloud's queue, is being started, or runs;
- * these count toward the user's live stream limit, so a paused one does not.
- */
 const ACTIVE_STATUSES: readonly DownloadStatus[] = [
   'queued',
   'submitting',
@@ -68,21 +55,16 @@ const ACTIVE_STATUSES: readonly DownloadStatus[] = [
   'running',
   'resuming',
 ]
-/** A paused stream's download keeps what it downloaded, and picking its release again resumes it. */
 const PAUSED_STATUSES: readonly DownloadStatus[] = ['pausing', 'paused']
 const USABLE_STATUSES: readonly DownloadStatus[] = [...ACTIVE_STATUSES, 'completed']
-/** The user's own attempt at a release is reused in any of these, paused ones included. */
 const REUSABLE_STATUSES: readonly DownloadStatus[] = [...USABLE_STATUSES, ...PAUSED_STATUSES]
-/** Statuses of a stream's download that runs on its node, which opening another stream pauses. */
 const RUNNING_STATUSES: readonly DownloadStatus[] = ['submitted', 'running', 'resuming']
-/** Statuses in which a download has not been taken by a node yet. */
 const AWAITING_NODE_STATUSES: readonly DownloadStatus[] = [
   'queued',
   'submitting',
   'submissionUnknown',
   ...PAUSED_STATUSES,
 ]
-/** The cloud aborts a running hosted task this way when the account's monthly bytes run out. */
 const QUOTA_EXCEEDED_ERROR = 'quota_exceeded'
 
 export class LiveStreamLimitError extends Error {
@@ -94,7 +76,6 @@ export class LiveStreamLimitError extends Error {
   }
 }
 
-/** The stream's download still waits for a node to take it; the player should ask again later. */
 export class StreamQueuedError extends Error {
   readonly retryAfterSeconds = STREAM_QUEUED_RETRY_SECONDS
   constructor() {
@@ -110,9 +91,6 @@ export class StremioFileNotFoundError extends Error {
   }
 }
 
-// ─── The user's addon token ─────────────────────────────────────────────────
-
-/** The user's addon token, created on first use. */
 export async function getStremioToken(deps: Deps, secret: string, userId: string): Promise<string> {
   const tokens = deps.appPasswordsRepo
   const existing = await tokens.getToken('stremio', userId)
@@ -120,21 +98,17 @@ export async function getStremioToken(deps: Deps, secret: string, userId: string
   const token = await deriveStremioToken(secret, record.id)
   const secretHash = await hashSecret(token)
   if (secretHash !== record.secretHash) {
-    // The signing secret changed since this row was written (for example after moving to
-    // AIRKINO_SECRET); rehash the stored row so the link shown in Settings authenticates.
     await tokens.rehashToken(record.id, secretHash, Date.now())
   }
   return token
 }
 
-/** Replaces the user's addon token; links with the old one stop working. */
 export async function resetStremioToken(deps: Deps, secret: string, userId: string): Promise<string> {
   const record = await newTokenRecord(secret, userId)
   await deps.appPasswordsRepo.replaceToken('stremio', record)
   return deriveStremioToken(secret, record.id)
 }
 
-/** The user an addon token belongs to, or null. */
 export async function authenticateStremioToken(deps: Deps, token: string): Promise<string | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null
   return deps.appPasswordsRepo.findTokenUser('stremio', await hashSecret(token))
@@ -146,8 +120,6 @@ async function newTokenRecord(secret: string, userId: string): Promise<AppTokenR
   return { id, userId, secretHash: await hashSecret(await deriveStremioToken(secret, id)), createdAt: now }
 }
 
-// ─── Streams ────────────────────────────────────────────────────────────────
-
 export interface StremioStream {
   name: string
   description: string
@@ -156,18 +128,10 @@ export interface StremioStream {
 }
 
 export interface StreamLinks {
-  /** The URL a play ticket is appended to. */
   play: string
-  /** The URL a live ticket is appended to. */
   live: string
 }
 
-/**
- * The streams of a film or episode: what the media index holds first, as cached, then the
- * user's active downloads of it and the best releases the enabled indexers find, to stream
- * while they download. A release already cached is not offered again. A title the addon
- * cannot read gets no streams.
- */
 export async function listStremioStreams(
   deps: Deps,
   ticketSecret: string,
@@ -180,7 +144,6 @@ export async function listStremioStreams(
     const live = await liveStreams(deps, ticketSecret, input.userId, title, input.links, cached.hashes)
     return [...cached.streams, ...live]
   } catch (error) {
-    // Stremio shows an empty list as "no streams"; an error page would only say less.
     console.warn(
       JSON.stringify({
         event: 'stremio.live_streams.failed',
@@ -247,10 +210,7 @@ async function liveStreams(
   const active = await activeDownloadStreams(deps, ticketSecret, viewer, title, mediaKey, found.title, links)
   const offered = new Set([...cachedHashes, ...active.hashes])
 
-  // The same plan and rules as automatic fulfilment, so the first stream is the release a
-  // request would get. Stremio Web plays in a browser, so browser-playable releases go first too.
   const rules = await getFulfilmentRules(deps)
-  // The search reads the title's card from its item; one nobody keeps is swept again later.
   const video = deps.mediaKinds.video
   await video.library.itemOf(deps, mediaKey)
   const plan = await video.acquisition.releasePlan(
@@ -383,9 +343,6 @@ async function activeDownloadStreams(
   return { streams, hashes }
 }
 
-// ─── Playing ────────────────────────────────────────────────────────────────
-
-/** Plays an archived file the media index holds, the way its storage plays files. */
 export function openCachedFile(
   deps: Deps,
   credentialsSecret: string,
@@ -399,12 +356,6 @@ export function openCachedFile(
   })
 }
 
-/**
- * Plays a release while it downloads (ADR 0014 decision 10). The user's download of the release
- * is reused while it waits, runs or is paused, or once it is archived; otherwise a new one
- * starts, unless the user already has `limit` streams downloading. The user's other streams
- * that run are paused, and a paused one played again resumes.
- */
 export async function openLiveStream(
   deps: Deps,
   env: Env,
@@ -459,10 +410,7 @@ async function streamDownload(
   }
   const active = await deps.downloadsRepo.listByIdempotencyPrefix(ticket.userId, STREAM_KEY_PREFIX, ACTIVE_STATUSES)
   if (active.length >= limit) throw new LiveStreamLimitError(limit)
-  // The title's item, which the download will be filed under, names it on the task list meanwhile.
   describeTitleSoon(deps, ticket.mediaKey)
-  // One key per attempt: concurrent requests for the same release share it, and
-  // a release whose last attempt failed can be tried again.
   return startStreamingDownload(
     deps,
     env,
@@ -472,13 +420,11 @@ async function streamDownload(
   )
 }
 
-/** A download the user may stream again: one that runs, waits or is archived, or their own paused one. */
 function reusable(download: DownloadRecord, userId: string): boolean {
   if (USABLE_STATUSES.includes(download.status)) return true
   return download.userId === userId && PAUSED_STATUSES.includes(download.status)
 }
 
-/** Pauses the user's other stream downloads that run, keeping their data; never another user's. */
 async function pauseOtherStreams(deps: Deps, userId: string, playing: DownloadRecord): Promise<void> {
   const infoHash = downloadInfoHash(playing)
   const running = await deps.downloadsRepo.listByIdempotencyPrefix(userId, STREAM_KEY_PREFIX, RUNNING_STATUSES)
@@ -487,7 +433,6 @@ async function pauseOtherStreams(deps: Deps, userId: string, playing: DownloadRe
     try {
       await suspendDownload(deps, userId, other.id)
     } catch (error) {
-      // One a node has not taken yet cannot be paused, and one that changed meanwhile is left as it is.
       if (!(error instanceof ResourceConflictError || error instanceof StaleWriteError)) throw error
     }
   }
@@ -508,17 +453,14 @@ async function waitForFile(
       return pickOrFail(await listStreamableFiles(deps, viewer, current.id), ticket)
     }
     if (current?.status === 'paused' && current.userId === viewer.userId) {
-      // Picked again: it continues from what it kept, with a fresh assignment.
       try {
         current = await resumeDownload(deps, env, viewer.userId, current.id)
       } catch (error) {
-        // A concurrent request of the player resumed it first.
         if (error instanceof StaleWriteError) continue
         throw error
       }
     }
     if (current && PAUSED_STATUSES.includes(current.status)) {
-      // Still pausing; it is resumed once its node confirms the pause.
       if (Date.now() >= deadline) throw new StreamQueuedError()
       await new Promise((resolve) => setTimeout(resolve, timing.filesPollMs ?? FILES_POLL_MS))
       continue
@@ -553,7 +495,6 @@ function pickOrFail(files: readonly TorrentFileEntry[], ticket: LiveTicket): Tor
   return file
 }
 
-/** Whether no node has taken the download yet: it waits in the cloud's queue or to be started. */
 async function awaitsNode(deps: Deps, download: DownloadRecord): Promise<boolean> {
   if (AWAITING_NODE_STATUSES.includes(download.status)) return true
   if (download.status !== 'submitted' || download.downloaderNodeId) return false

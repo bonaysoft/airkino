@@ -1,5 +1,3 @@
-// The live events of downloads and downloaders (`GET /api/live`): the repositories announce
-// their changes as they make them, wrapped in the module's wiring around the LiveHub.
 import {
   announcing,
   type LiveEventsGateway,
@@ -10,7 +8,6 @@ import {
 import type { LiveDownloadProgress } from '@shared/types/platform'
 import type { DownloadersRepo, DownloadRecord, DownloadsRepo } from '../ports'
 
-/** A download's progress goes out at most this often; a node reports every two seconds. */
 export const PROGRESS_EVENT_INTERVAL_MS = 5_000
 
 const PROGRESS_FIELDS = [
@@ -23,24 +20,15 @@ const PROGRESS_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof LiveDownloadProgress>
 const PROGRESS_PATCH_FIELDS: ReadonlySet<string> = new Set<string>([...PROGRESS_FIELDS, 'status'])
 
-/** When progress was last sent, per download, kept per isolate like the platform's listening state. */
 const progressSentAt = new Map<string, number>()
 
-/** Forgets what was sent and whether anyone listens; tests start from nothing. */
 export function resetLiveEventThrottle() {
   progressSentAt.clear()
   resetLiveListeners()
 }
 
-/**
- * Downloads that announce what changed: a report that moves only a running download's
- * progress sends its new numbers, at most every five seconds, and only while someone listens;
- * any other change says which download changed. Every member hears it, because a title's
- * availability shows downloads whoever started them.
- */
 export function withLiveDownloads(repo: DownloadsRepo, live: LiveEventsGateway | undefined): DownloadsRepo {
   if (!live) return repo
-  /** The last state of each download this repository read or wrote. */
   const seen = new Map<string, Pick<DownloadRecord, 'status'>>()
   const remember = (record: DownloadRecord | null) => {
     if (record) seen.set(record.id, { status: record.status })
@@ -105,7 +93,6 @@ export function withLiveDownloads(repo: DownloadsRepo, live: LiveEventsGateway |
   return { ...announced, ...reads }
 }
 
-/** Downloaders that tell administrators when one, or one of its nodes, changed. */
 export function withLiveDownloaders(repo: DownloadersRepo, live: LiveEventsGateway | undefined): DownloadersRepo {
   if (!live) return repo
   return announcing(

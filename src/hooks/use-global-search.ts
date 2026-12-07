@@ -3,7 +3,6 @@ import { experimental_streamedQuery, useQuery } from '@tanstack/react-query'
 import { streamSearch } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-/** Keep one stream active while the palette changes the visible group. */
 export function useGlobalSearch(
   query: string,
   language: string,
@@ -20,7 +19,6 @@ export function useGlobalSearch(
     refetchOnReconnect: false,
   })
 
-  // Music groups arrive with their artwork. Only screen results need a second pass for availability.
   const canEnrich = visibleScope === 'media'
   const preview = search.data?.find((line) => line.group === visibleScope)
   const needsEnrichment =

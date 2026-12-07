@@ -25,8 +25,6 @@ const testPieceLength = 16 << 10
 
 var testModTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// swarm is a local seeder of a two-file torrent and an HTTP server that
-// serves its .torrent file, as a torrent URL would.
 type swarm struct {
 	seeder   *torrent.Client
 	url      string
@@ -44,8 +42,6 @@ func offline(cfg *torrent.ClientConfig) {
 	cfg.ListenPort = 0
 }
 
-// newSwarm seeds Show/E01.mkv (126000 bytes, pieces 0-7) and Show/E02.mkv
-// (105000 bytes, pieces 7-14) in 16 KiB pieces.
 func newSwarm(t *testing.T) swarm {
 	t.Helper()
 	seedDir := t.TempDir()
@@ -130,8 +126,6 @@ func newTestEngine(t *testing.T, seed SeedPolicy) *TorrentEngine {
 	return e
 }
 
-// connectWhenAdded has the engine's torrent for the task connect to the
-// seeder as soon as the engine holds it.
 func connectWhenAdded(ctx context.Context, e *TorrentEngine, sw swarm, downloadID string) {
 	go func() {
 		if poll.Until(ctx, func() bool { return heldTask(e, downloadID) != nil }) {
@@ -186,7 +180,6 @@ func assertDownloaded(t *testing.T, sw swarm, dir string, res *DownloadResult, r
 		meta.PieceLength != testPieceLength || meta.PieceCount != pieces || len(meta.Files) != 2 {
 		t.Fatalf("metadata = %+v", meta)
 	}
-	// The files lie end to end in the torrent, each at its index.
 	if meta.Files[0].Index != 0 || meta.Files[0].Offset != 0 || meta.Files[1].Index != 1 ||
 		meta.Files[1].Offset != meta.Files[0].Length || meta.Files[0].Length+meta.Files[1].Length != 231000 {
 		t.Fatalf("metadata files = %+v", meta.Files)
@@ -234,8 +227,6 @@ func TestTorrentDownloadsMagnet(t *testing.T) {
 	}
 	assertDownloaded(t, sw, dir, res, rec)
 
-	// A verified piece reads back as the torrent's bytes: piece 0 opens the
-	// first file, the last piece is the short tail of the second.
 	first := rec.metadata[0].Files[0]
 	firstBytes := sw.files[filepath.Base(first.Path)]
 	piece, err := e.ReadPiece("task-m", 0)
@@ -313,7 +304,6 @@ func TestTorrentCanceledDownloadIsReleasedUnarchived(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "task-c")
 	done := make(chan error, 1)
 	go func() {
-		// No peer is ever added, so the download waits for its peers until canceled.
 		_, err := e.Download(ctx, DownloadRequest{DownloadID: "task-c", SourceType: "magnet", URI: sw.magnet, Dir: dir}, Callbacks{})
 		done <- err
 	}()
@@ -335,7 +325,6 @@ func TestTorrentHeldByAnotherTaskIsRefused(t *testing.T) {
 	defer cancel()
 	firstDir := filepath.Join(t.TempDir(), "a")
 	go func() {
-		// No peer is added, so the first task holds the torrent until canceled.
 		_, _ = e.Download(ctx, DownloadRequest{DownloadID: "instance-a/task", SourceType: "magnet", URI: sw.magnet, Dir: firstDir}, Callbacks{})
 	}()
 	poll.Require(t, 10*time.Second, "the engine holds instance-a/task", func() bool { return heldTask(e, "instance-a/task") != nil })

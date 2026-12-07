@@ -1,6 +1,5 @@
 import type { Leases } from '@server/modules/platform'
 
-/** Claims a lease for optional enrichment shared across Worker isolates. */
 export async function claimMetadataRead(
   leases: Leases | undefined,
   key: string,

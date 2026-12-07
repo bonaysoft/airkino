@@ -43,13 +43,11 @@ export async function getMusicArtistPage(deps: Deps, mediaKey: string, userId?: 
   }
 }
 
-/** A shelf the page can do without is left out when AirMeta cannot read it, unless AirMeta is busy. */
 function leaveOut(error: unknown): never[] {
   if (error instanceof MetadataBusyError) throw error
   return []
 }
 
-/** Up to six of the artist's own studio albums that ListenBrainz has counted, most listened first. */
 export function essentialAlbums(releases: MusicArtistRelease[]): MusicArtistRelease[] {
   return releases
     .filter((release) => artistReleaseKind(release) === 'album' && release.listenCount !== null)

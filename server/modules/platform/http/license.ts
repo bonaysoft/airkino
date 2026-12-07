@@ -4,10 +4,6 @@ import { CloudRefusedError, CloudUnauthorizedError, CloudUnavailableError } from
 import { getLicense, startClaim, syncLicense } from '../usecases/license'
 import type { PlatformEnv } from './env'
 
-/**
- * This instance's account, license and services from the cloud (ADR 0008, ADR 0011), for
- * administrators. The edition summary counts other modules' things, so views serves it.
- */
 export function registerLicenseRoutes(routes: Hono<PlatformEnv>) {
   routes.get('/license', requireAdminMiddleware, async (c) => {
     c.header('Cache-Control', 'private, no-store')

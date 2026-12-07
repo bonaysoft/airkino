@@ -2,10 +2,8 @@ import type { BookCardRecord, ItemCardsRepo, TitleCardRecord } from '@server/mod
 import { buildTmdbMediaKey } from '@shared/media-key'
 import type { MediaSearchItem } from '@shared/types/metadata'
 
-/** A title's card as a test gives it: a list card, or the item's fields. */
 export type TitleCardSeed = Pick<MediaSearchItem, 'kind' | 'id' | 'title'> & Partial<MediaSearchItem>
 
-/** Items' cards held in memory: the films, series and books given are the ones the catalog knows. */
 export function memoryItemCards(
   seeds: TitleCardSeed[] = [],
   books: Record<string, BookCardRecord> = {},

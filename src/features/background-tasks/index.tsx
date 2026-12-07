@@ -12,7 +12,6 @@ function isActive(task: BackgroundTask) {
   return task.run?.status === 'running' || task.run?.status === 'queued'
 }
 
-/** A run that waits for AirMeta's cooldown holds the task as one that is queued does. */
 function isUnfinished(task: BackgroundTask) {
   return isActive(task) || task.run?.status === 'deferred'
 }

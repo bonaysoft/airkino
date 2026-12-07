@@ -9,16 +9,12 @@ import {
   type NotificationLanguage,
 } from '@shared/types/notifications'
 
-/** New episodes of one season are gathered for this long and sent as one message. */
 export const NEW_EPISODE_WINDOW_MS = 60 * 60 * 1000
 
-/** A health check must fail this many times in a row before anyone is told. */
 export const HEALTH_FAILURE_THRESHOLD = 3
 
-/** A storage counts as nearly full from this share of its quota on. */
 export const STORAGE_NEARLY_FULL_RATIO = 0.9
 
-/** The events an administrator's channel gets when it is added. */
 export const DEFAULT_CHANNEL_EVENTS: readonly NotificationEvent[] = [
   'request-pending',
   'fulfilment-failed',
@@ -27,7 +23,6 @@ export const DEFAULT_CHANNEL_EVENTS: readonly NotificationEvent[] = [
   'storage-scan-finished',
 ]
 
-/** The events the requester's own channel gets until an administrator changes the matrix. */
 export const DEFAULT_REQUESTER_EVENTS: readonly MemberNotificationEvent[] = [
   'request-approved',
   'request-completed',
@@ -42,35 +37,24 @@ export function isMemberEvent(event: NotificationEvent): event is MemberNotifica
   return (MEMBER_NOTIFICATION_EVENTS as readonly string[]).includes(event)
 }
 
-/** What a notification is about; each event uses the fields it needs. */
 export interface NotificationPayload {
   title?: string
   year?: string | null
   seasonNumber?: number | null
-  /** new-episode: the episode numbers that arrived, in order. */
   episodes?: number[]
   requester?: string
   reason?: string | null
-  /** health: what failed. */
   subject?: { kind: 'node' | 'storage' | 'indexer'; name: string; percent?: number }
-  /** new-works: how many; storage-scan-finished: the storage path scanned. */
   count?: number
   path?: string
-  /** storage-scan-finished: what the scan did with the files it read. */
   scan?: { added: number; updated: number; unidentified: number; failed: number }
-  /** list-sync-finished: what a sync added to the member's lists and requested. */
   sync?: { added: number; requested: number }
-  /** background-task-failed: the task, and the steps of it that failed. */
   task?: string
   steps?: string[]
-  /** new-book: the followed author. */
   author?: string | null
-  /** new-works: what is followed, and the new works' names, in order. */
   followed?: 'artist' | 'author' | 'series'
   works?: string[]
-  /** Where in Airkino the notification is about, as a full URL. */
   link?: string | null
-  /** The Airkino page an inbox message opens, as a path, when it is more precise than the event's. */
   page?: string | null
 }
 
@@ -99,10 +83,6 @@ const ALLOWED: Record<NotificationChannelKind, (keyof NotificationChannelConfig)
 const URL_FIELDS = new Set<keyof NotificationChannelConfig>(['url', 'serverUrl'])
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-/**
- * Keeps only the fields a kind uses, trimmed, and checks the required ones are there and that
- * addresses are http(s) URLs or an email address.
- */
 export function normalizeChannelConfig(
   kind: NotificationChannelKind,
   config: NotificationChannelConfig,
@@ -132,7 +112,6 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-/** A channel's settings split into what is stored in the clear and its credentials. */
 export interface SplitChannelConfig {
   plain: NotificationChannelConfig
   secrets: NotificationChannelConfig
@@ -153,7 +132,6 @@ export function splitChannelConfig(
   return { plain, secrets }
 }
 
-/** `••••` and the last four characters: enough to recognise a credential, not to use it. */
 export function maskSecret(value: string): string {
   return `${NOTIFICATION_SECRET_MASK}${value.length > 8 ? value.slice(-4) : ''}`
 }
@@ -164,10 +142,6 @@ export function maskSecrets(secrets: NotificationChannelConfig): NotificationCha
   ) as NotificationChannelConfig
 }
 
-/**
- * The settings an update leaves: plain fields it sends replace the stored ones (an empty one
- * clears it); a credential it leaves empty, or sends back masked, keeps the stored one.
- */
 export function mergeChannelConfig(
   kind: NotificationChannelKind,
   stored: NotificationChannelConfig,
@@ -184,7 +158,6 @@ export function mergeChannelConfig(
   return result
 }
 
-/** Adds the episodes of a later new-episode notification to one still waiting to be sent. */
 export function mergeEpisodes(waiting: NotificationPayload, next: NotificationPayload): NotificationPayload {
   const episodes = [...new Set([...(waiting.episodes ?? []), ...(next.episodes ?? [])])].sort((a, b) => a - b)
   return { ...waiting, episodes }
@@ -197,7 +170,6 @@ export interface NotificationMessage {
 
 type Event = NotificationEvent | 'test'
 
-/** The message a channel sends for an event, in the channel's language. */
 export function renderNotification(
   event: Event,
   payload: NotificationPayload,
@@ -400,21 +372,15 @@ function enHealth(subject: NotificationPayload['subject']): NotificationMessage 
   }
 }
 
-// ─── Inbox ─────────────────────────────────────────────────────────────────
-
-/** An inbox keeps messages this long, and at most INBOX_KEEP of them per member. */
 export const INBOX_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
 export const INBOX_KEEP = 500
 
-/** Events that concern members but that administrators are also told of in their inboxes. */
 const ADMIN_INBOX_MEMBER_EVENTS: readonly NotificationEvent[] = ['download-failed']
 
-/** Whether administrators' inboxes get the event. */
 export function tellsAdministrators(event: NotificationEvent): boolean {
   return !isMemberEvent(event) || ADMIN_INBOX_MEMBER_EVENTS.includes(event)
 }
 
-/** The Airkino page an inbox message opens, for a member or for an administrator. */
 export function inboxLink(event: NotificationEvent, payload: NotificationPayload, admin: boolean): string | null {
   if (payload.page) return payload.page
   switch (event) {

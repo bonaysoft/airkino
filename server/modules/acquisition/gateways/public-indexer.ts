@@ -39,7 +39,6 @@ export async function readIndexerJson<T>(url: URL, source: string, schema: ZodTy
   return parsed.data
 }
 
-/** Names the query's media class when the caller sends an explicit type or categories. */
 export function supportsVideoSearch(input: IndexerSearchInput, kind: 'movie' | 'tv'): boolean {
   if (input.searchType && input.searchType !== 'search') return false
   if (input.kind && input.kind !== kind) return false

@@ -357,10 +357,6 @@ function CollectionFact({ icon, label, value }: { icon: ReactNode; label: string
   )
 }
 
-/**
- * A song the library holds says so; a matched one is got by a request for its MusicBrainz
- * recording, and a requested one shows where it stands.
- */
 function MusicTrackRequest({ track, onRequested }: { track: MusicLibraryTrack; onRequested: () => unknown }) {
   const { t } = useTranslation()
   const { requestItem, pending } = useRequestComposer()
@@ -391,7 +387,6 @@ function MusicTrackRequest({ track, onRequested }: { track: MusicLibraryTrack; o
   )
 }
 
-/** Downloads the song to this device; it does not put it in the library. */
 function MusicTrackLocalDownload({ track, supported }: { track: MusicLibraryTrack; supported: boolean }) {
   const { t } = useTranslation()
   const [submitting, setSubmitting] = useState(false)
@@ -403,7 +398,6 @@ function MusicTrackLocalDownload({ track, supported }: { track: MusicLibraryTrac
     try {
       await startLocalDownload(`music-track:${track.mediaKey}`)
     } catch (error) {
-      // No technical detail for members: only that the administrator has not set the service up.
       if (error instanceof ApiError && error.problemType === 'music-source-not-configured') {
         toast.error(t('musicSourceNotConfigured'))
         return
@@ -488,7 +482,6 @@ function formatCollectionDate(value: string, language: string) {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(value))
 }
 
-/** A synced song's title, opening its song page once it is matched to MusicBrainz. */
 function SongTitle({ title, to }: { title: string; to: string | null }) {
   return to ? (
     <Link to={to} className="hover:underline">

@@ -1,4 +1,3 @@
-// The public contract: the OpenAPI document and its reference page, served before sign-in.
 import { Scalar } from '@scalar/hono-api-reference'
 import { readResourceConfig } from '@server/config'
 import type { RequestEnv } from '@server/kernel/http'

@@ -7,7 +7,6 @@ import { fileVideo, testLibrary } from './library-fixtures'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
-// These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 afterEach(() => {
@@ -100,7 +99,6 @@ describe('Admin › Metadata', () => {
           ...off,
           connection: 'direct',
         },
-        // AirMeta cannot be reached here: the sources it alone serves are listed but cannot be turned on.
         { id: 'tvmaze', ...unserved },
         { id: 'anizip', ...unserved },
         { id: 'doubanbook', ...unserved, switchable: true },
@@ -154,7 +152,6 @@ describe('Admin › Metadata', () => {
 
     const refreshed = await request('/api/metadata/refreshes', { method: 'POST', cookie })
     expect(refreshed.status).toBe(202)
-    // Nothing in the library is stale, so the pass completes at once.
     expect(await refreshed.json()).toMatchObject({
       refreshRequestedAt: expect.any(String),
       lastRefreshedAt: expect.any(String),
@@ -200,7 +197,6 @@ describe('Admin › Metadata', () => {
       message: 'OMDb: Invalid API key!',
     })
 
-    // A Chinese reader sees Chinese until the admin sets English for everyone.
     const before = await request('/api/catalog/movies/693134?language=zh-CN', { cookie })
     expect(await before.json()).toMatchObject({ title: '沙丘2', overview: '中文简介' })
     await request('/api/metadata/preferences', { method: 'PATCH', cookie, body: JSON.stringify({ language: 'en-US' }) })
@@ -209,7 +205,6 @@ describe('Admin › Metadata', () => {
     expect(languages).toContain('zh-CN')
     expect(languages.at(-1)).toBe('en-US')
 
-    // A member's own choice comes before the instance's; clearing it goes back to the instance's.
     const own = await request('/api/me/metadata-preferences', {
       method: 'PUT',
       cookie,
@@ -313,7 +308,6 @@ describe('Admin › Metadata', () => {
     )
       .bind(storageId, now, now)
       .run()
-    // Two series, both last written on 30 November; only the first still airs.
     const day = 24 * 60 * 60 * 1000
     const written = Date.parse('2026-11-30T00:00:00.000Z')
     for (const [tmdbId, status] of [
@@ -333,7 +327,6 @@ describe('Admin › Metadata', () => {
     await env.DB.prepare('UPDATE jf_media_items SET refreshed_at = ?').bind(written).run()
 
     const { itemCards } = testLibrary()
-    // The series and its held episode, each by the series' TMDB id.
     const ours = (list: { key: CatalogKey }[]) =>
       list
         .map(({ key }) =>

@@ -99,7 +99,6 @@ describe('matchMusicTracks [spec: music/playlist-songs-matched]', () => {
     expect(checkRequestingPlaylists).toHaveBeenCalledWith(f.deps)
 
     vi.mocked(checkRequestingPlaylists).mockClear()
-    // A long playlist is requested a batch per run, so the rest come on runs with nothing to match.
     await matchMusicTracks(fixture([], async () => []).deps, NOW)
     expect(checkRequestingPlaylists).toHaveBeenCalledOnce()
   })

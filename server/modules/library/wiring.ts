@@ -1,5 +1,3 @@
-// Builds the library module over D1. Only `server/composition.ts` and the API tests import this
-// file: it loads drizzle and airfin-core, which `index.ts` must not.
 import type { createDb } from '@server/db/client'
 import type { Library } from './index'
 import { createBookLibraryRepo } from './repos/books'

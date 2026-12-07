@@ -1,11 +1,9 @@
 import type { MediaVersion, SeasonAvailability } from '@shared/types/views'
 import { canPlayInBrowser, chosenVersion } from '@/lib/title-action'
 
-/** How the web plays one episode, decided like a film's primary action. */
 export type EpisodePlay =
   | { kind: 'play'; version: MediaVersion }
   | { kind: 'playExternal'; version: MediaVersion }
-  /** Still downloading, and this member may watch it as it arrives. */
   | { kind: 'playNow'; stream: string; progress: number | null }
   | { kind: 'unavailable' }
 
@@ -27,12 +25,10 @@ export function episodePlay(
   return { kind: 'unavailable' }
 }
 
-/** Whether the web player can play an episode now (in the browser, or while it downloads). */
 export function playsOnWeb(play: EpisodePlay): boolean {
   return play.kind === 'play' || play.kind === 'playNow'
 }
 
-/** The next episode of the season the web player can play, after the given one. */
 export function nextPlayableEpisode(season: SeasonAvailability | undefined, episodeNumber: number): number | null {
   if (!season) return null
   const later = season.episodes
@@ -42,7 +38,6 @@ export function nextPlayableEpisode(season: SeasonAvailability | undefined, epis
   return later.find((number) => playsOnWeb(episodePlay(season, number))) ?? null
 }
 
-/** The web player's address for an episode. */
 export function episodeWatchPath(tmdbId: number, seasonNumber: number, episodeNumber: number): string {
   return `/watch/tv/${tmdbId}/${seasonNumber}/${episodeNumber}`
 }

@@ -13,7 +13,6 @@ import {
 
 const PRODUCT_LINE = 'airkino'
 
-/** The cloud every instance registers with (ADR 0012); tests stand one in with CLOUD_ORIGIN. */
 export const CLOUD_ORIGIN = 'https://cloud.tftt.cc'
 
 const licenseSchema = z.object({
@@ -47,12 +46,10 @@ const syncSchema = z.object({
     .object({ id: z.string().min(1), name: z.string() })
     .nullable()
     .default(null),
-  // A service this instance cannot read is left out, so a new kind of service never fails the sync.
   services: z
     .array(z.unknown())
     .default([])
     .transform((items) => items.flatMap((item) => serviceSchema.safeParse(item).data ?? [])),
-  // The cloud owns its pages; links it sends in a shape this instance cannot read are dropped.
   links: z
     .unknown()
     .optional()
@@ -81,18 +78,12 @@ const taskStateSchema = z.object({
   reason: z.enum(HOSTED_QUEUE_REASONS).optional(),
 })
 
-/** The refusals the cloud answers with, each with the status it carries. */
 const REFUSALS: Readonly<Record<CloudRefusal, number>> = {
   'account-required': 403,
   'quota-exhausted': 403,
   'instance-claimed': 409,
 }
 
-/**
- * The cloud as ADR 0008 Contract 5 and ADR 0011 define it. Every call carries a DPoP proof
- * (RFC 9449) by the instance key and no Authorization header: Cloud finds
- * the instance, its account and its license, by the proof key.
- */
 export function createCloud(origin: string, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Cloud {
   async function send(key: InstanceKey, method: 'POST' | 'DELETE', url: string, body?: unknown): Promise<unknown> {
     const headers = new Headers({
@@ -193,7 +184,6 @@ function parse<T>(schema: z.ZodType<T>, json: unknown, what: string): T {
   return parsed.data
 }
 
-/** The last path segment of a problem's `type` URI, such as `invalid-license-code`. */
 function problemCode(json: unknown): string | undefined {
   if (!json || typeof json !== 'object') return undefined
   const { type } = json as { type?: unknown }

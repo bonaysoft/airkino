@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { type MediaStatus, useLibrary } from '@/contexts/library'
 
-/** The save mark's three states as the person reads them: unsaved, want to watch, watched. */
 export function saveMarkLabel(status: MediaStatus, t: (key: string) => string): string {
   if (status === 'watched') return t('saveMarkWatched')
   if (status === 'saved') return t('saveMarkWant')
@@ -27,10 +26,6 @@ export function SaveMarkIcon({ status, className }: { status: MediaStatus; class
   return <Bookmark className={className} strokeWidth={1.8} aria-hidden="true" />
 }
 
-/**
- * The save mark menu (DESIGN.md, Poster and Play row): Want to watch / Watched, and Remove once
- * saved. It sets the same library state as everywhere else, where watched implies saved.
- */
 export function SaveMarkMenu({
   media,
   trigger,

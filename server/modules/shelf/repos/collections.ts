@@ -4,7 +4,6 @@ import { and, asc, count, eq, isNull } from 'drizzle-orm'
 import type { CollectionRecord, CollectionsRepo } from '../ports'
 import { type Db, liveItem } from './jf'
 
-/** The collections (BoxSets) of airfin-core's `jf_custom_lists`, which Jellyfin clients list too. */
 export function createCollectionsRepo(db: Db, catalogEntries: CatalogEntries): CollectionsRepo {
   const entriesOf = async (listId: string, limit?: number): Promise<CatalogEntry[]> => {
     const query = db

@@ -17,10 +17,8 @@ import { FETCHED_SUBTITLE_STORAGE_ID } from '../domain/subtitle-search'
 import type { LibraryDeps } from '../usecases/deps'
 import { storedFilePlayback } from '../usecases/library-files'
 
-/** What the built-in Jellyfin server's sign-in and storages read. */
 export type JellyfinGatewayDeps = LibraryDeps & Pick<Identity, 'appPasswordsRepo'>
 
-/** Jellyfin clients sign in with an Airkino username and one of that person's app passwords. */
 export function createJellyfinAuth(deps: JellyfinGatewayDeps): AuthAdapter {
   return {
     async authenticateByName({ username, password, client }) {
@@ -44,11 +42,6 @@ export function createJellyfinAuth(deps: JellyfinGatewayDeps): AuthAdapter {
   }
 }
 
-/**
- * Plays a library file by redirecting the client to a short-lived link from the file's storage,
- * or, for a storage without links, by streaming it through the Worker (the core forwards Range).
- * A file's remote id is its key in that storage.
- */
 export function createJellyfinStorageRegistry(deps: JellyfinGatewayDeps, credentialsSecret: string): StorageRegistry {
   return {
     get(storageId) {
@@ -74,7 +67,6 @@ export function createJellyfinStorageRegistry(deps: JellyfinGatewayDeps, credent
   }
 }
 
-/** Fetched subtitles are listed under a storage no storage has: their text is in the database. */
 function fetchedSubtitleStorage(deps: JellyfinGatewayDeps): StorageProvider {
   return {
     storageId: FETCHED_SUBTITLE_STORAGE_ID,

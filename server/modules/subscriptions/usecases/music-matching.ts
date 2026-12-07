@@ -3,13 +3,10 @@ import { buildMusicBrainzMediaKey } from '@shared/media-key'
 import type { Deps } from './deps'
 import { checkRequestingPlaylists } from './playlist-requests'
 
-/** How many songs one run looks up; MusicBrainz answers about one a second. */
 const MATCH_BATCH = 50
-/** How long a song MusicBrainz did not know waits before it is looked up again. */
 const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 type Candidates = Awaited<ReturnType<Deps['musicProvider']['findRecordings']>>
 
-/** Looks a song up once; null when MusicBrainz cannot answer, so a later run asks again. */
 async function findCandidates(
   deps: Deps,
   targets: Awaited<ReturnType<typeof resolveMusicTargets>>,
@@ -20,12 +17,6 @@ async function findCandidates(
   )
 }
 
-/**
- * Ties the connector songs in members' libraries to MusicBrainz: each song MusicBrainz knows gets
- * its recording and the album it is filed under, and one it does not know is marked as not found
- * until it is looked up again a week later. Each playlist with automatic
- * requests then requests its newly matched songs.
- */
 export async function matchMusicTracks(
   deps: Deps,
   now = new Date(),
@@ -42,7 +33,6 @@ export async function matchMusicTracks(
   let notFound = 0
   for (const track of tracks) {
     const candidates = await findCandidates(deps, targets, track)
-    // MusicBrainz cannot answer now: the rest wait for the next run, unchecked.
     if (candidates === null) break
     const match = matchRecording(
       {
@@ -67,7 +57,6 @@ export async function matchMusicTracks(
       matchedKeys.push(track.mediaKey)
     } else notFound += 1
   }
-  // A song archived before it was matched is filed under its album at the backfill's next run.
   await deps.downloadUploadsRepo?.resumeFiling(matchedKeys)
   await checkRequestingPlaylists(deps)
   return { matched: matchedIds.length, notFound }

@@ -40,7 +40,6 @@ describe('series page', () => {
       'Season 210 episodes · 6 in your library',
       'Season 3Not aired yet',
     ])
-    // The first season with episodes in the library is chosen first.
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
 
     fireEvent.click(tabs[2] as HTMLElement)
@@ -50,7 +49,6 @@ describe('series page', () => {
       screen.getByText('Follow the series to hear of its new seasons, or to have them requested.'),
     ).toBeInTheDocument()
 
-    // The old season address opens the same season in the tabs.
     await act(() => router.navigate(`/series/${SEVERANCE}/seasons/2`))
     await waitFor(() => expect(router.state.location.search).toBe('?s=2'))
     expect(await screen.findByRole('tab', { name: /Season 2/, selected: true })).toBeInTheDocument()
@@ -114,7 +112,6 @@ describe('series page', () => {
     expect(
       within(screen.getByRole('listitem', { name: 'Episode 4: Chapter 4' })).getByText('Airs 2099-01-01'),
     ).toBeInTheDocument()
-    // The series' Play starts with the first episode in the library.
     expect(screen.getByRole('link', { name: 'Play · S2 E1' })).toHaveAttribute(
       'href',
       `/watch/tv/${SEVERANCE}/2/1?file=f-1`,
@@ -133,7 +130,6 @@ describe('series page', () => {
       '/api/media-files/f-1/stream',
     )
 
-    // An episode that is neither in the library nor downloading has nothing to play.
     await act(() => first.router.navigate(`/watch/tv/${SEVERANCE}/2/3`))
     expect(await screen.findByText('This cannot play on the web yet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to the season' })).toHaveAttribute('href', `/series/${SEVERANCE}?s=2`)
@@ -172,7 +168,6 @@ describe('series page', () => {
     const row1 = await screen.findByRole('listitem', { name: 'Episode 1: Chapter 1' })
     expect(within(row1).getByText('Watched')).toBeInTheDocument()
     expect(within(row1).queryByText('1080p')).toBeNull()
-    // A watched episode still replays from its still.
     expect(within(row1).getByRole('link', { name: 'Play Episode 1: Chapter 1' })).toHaveAttribute(
       'href',
       `/watch/tv/${SEVERANCE}/1/1?file=f-1`,
@@ -208,7 +203,6 @@ describe('series page', () => {
     expect(screen.getByText('Airing')).toBeInTheDocument()
     await waitFor(() => expect(follow).toBeEnabled())
     fireEvent.click(follow)
-    // Being told of new seasons is chosen; a series has no scope to pick.
     expect(await screen.findByRole('menuitemradio', { name: 'Tell me of new seasons' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -220,15 +214,12 @@ describe('series page', () => {
     await waitFor(() => expect(following).toHaveAttribute('aria-pressed', 'true'))
     expect(following).toHaveAttribute('title', 'Requests new seasons')
 
-    // From Follow, the member changes how they follow it, then stops.
     fireEvent.click(following)
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Tell me of new seasons' }))
     await waitFor(() => expect(followWrites.at(-1)).toEqual({ change: KEY, mode: 'notify' }))
-    // The menu stays open on a change, so the member can stop from it too.
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stop following' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Follow' })).toHaveAttribute('aria-pressed', 'false'))
     expect(followWrites).toEqual([{ follow: KEY, mode: 'auto' }, { change: KEY, mode: 'notify' }, { unfollow: KEY }])
-    // Following requests no season: the follow does that as new seasons air.
     expect(requested).toEqual([])
     view.unmount()
 
@@ -294,7 +285,6 @@ describe('series page', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Request' }))
     const dialog = await screen.findByRole('dialog', { name: 'Get Severance' })
-    // Seasons 1 and 2 have aired; season 3 has not, so it is not offered.
     expect(await within(dialog).findByRole('checkbox', { name: /All 2 seasons/ })).toBeChecked()
     expect(within(dialog).getByRole('checkbox', { name: /Season 1/ })).toBeChecked()
     expect(within(dialog).queryByRole('checkbox', { name: /Season 3/ })).toBeNull()
@@ -308,7 +298,6 @@ describe('series page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Get 1 season · 9 episodes' }))
     await waitFor(() => expect(posted).toEqual([{ mediaKey: KEY, seasonNumber: 1 }]))
 
-    // The page shows the request at once, and so does My requests.
     expect(await screen.findByText('Waiting for approval')).toBeInTheDocument()
     await act(() => router.navigate('/requests'))
     expect(await screen.findByRole('link', { name: 'Severance' })).toHaveAttribute('href', `/series/${SEVERANCE}?s=1`)
@@ -370,7 +359,6 @@ describe('series page', () => {
 
     const alert = await within(dialog).findByRole('alert')
     await waitFor(() => expect(posts).toBe(2))
-    // Two seasons refused for the same reason say it once, in the reader's language.
     expect(alert.textContent).toMatch(/^You have used this week’s 1 season requests\. You can request another after/)
     expect(alert.textContent?.match(/You have used/g)).toHaveLength(1)
     expect(screen.getByRole('dialog', { name: 'Get Severance' })).toBeInTheDocument()
@@ -643,7 +631,6 @@ function version(id: string, seasonNumber: number, episodeNumber: number): Media
   }
 }
 
-/** A browser that plays H.264/AAC in MP4 and nothing else, as jsdom has no media support. */
 function browserPlaysMp4() {
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
     type === 'video/mp4; codecs="avc1.640028, mp4a.40.2"' ? 'probably' : '',

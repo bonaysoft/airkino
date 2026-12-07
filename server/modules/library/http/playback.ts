@@ -18,7 +18,6 @@ const fileParamsSchema = z.object({ fileId: libraryFileId })
 const subtitleParamsSchema = z.object({ subtitleId: z.string().min(1).max(200) })
 const preferencesSchema = z.object({ defaultPlayer: z.enum(PLAYER_KINDS) }).strict()
 
-/** The web player's subtitles and player preference; its play state is the shelf's. */
 export function registerPlaybackRoutes(routes: Hono<LibraryEnv>) {
   routes.get('/media-files/:fileId/subtitles', async (c) => {
     const params = fileParamsSchema.safeParse(c.req.param())

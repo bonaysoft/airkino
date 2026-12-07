@@ -31,11 +31,6 @@ type View = 'grid' | 'list'
 
 const skeletonKeys = ['request-skeleton-1', 'request-skeleton-2', 'request-skeleton-3', 'request-skeleton-4']
 
-/**
- * My requests (requests.html): every request the signed-in user made, across kinds, in a poster
- * or a list view. Tabs: on the way, recently added, following, not approved. Tab and view live
- * in the URL.
- */
 export function RequestsPage() {
   const { t } = useTranslation()
   const { user } = useAuth()

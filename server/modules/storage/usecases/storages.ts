@@ -59,7 +59,6 @@ export async function listStorages(
   }
 }
 
-/** The enabled storages every user may see; downloads go to the default one. */
 export async function listStorageChoices(deps: StorageDeps): Promise<StorageChoice[]> {
   const records = await requireStoragesRepo(deps).listEnabled()
   return records.map(toChoice)
@@ -76,7 +75,6 @@ export async function getStorageChoice(deps: StorageDeps, storageId: string): Pr
   return record ? toChoice(record) : null
 }
 
-/** The storages Community's limit counts (ADR 0010), by name. */
 export async function countedStorages(deps: Pick<StorageDeps, 'storagesRepo'>): Promise<string[]> {
   if (!deps.storagesRepo) return []
   const { items } = await deps.storagesRepo.list({ page: 1, pageSize: 100 })
@@ -134,8 +132,6 @@ export async function updateStorage(
   if (current.updatedAt !== expectedUpdatedAt) throw new StaleWriteError()
 
   const endpoint = patch.endpoint !== undefined ? patch.endpoint.trim().replace(/\/+$/u, '') : current.endpoint
-  // Unchanged credentials are not written back, so an edit never undoes a refresh token
-  // a ZPan session rotated meanwhile.
   let credentialsEncrypted: string | undefined
   if (current.kind === 'zpan') {
     const authorization = patch.credentials?.authorization?.trim()

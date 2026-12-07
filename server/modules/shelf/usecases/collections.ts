@@ -1,7 +1,3 @@
-// Collections (Jellyfin BoxSets kept by airfin-core): TMDB film series, smart collections and
-// ones made in a Jellyfin client. A TMDB series' page lists every part, with what the library
-// holds and what can still be got.
-
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
 import { type CatalogEntry, imageUrl } from '@server/modules/library'
 import { resolveSourceTarget } from '@server/modules/metadata'
@@ -17,7 +13,6 @@ import { collectionName, collectionPartState } from '../domain/collections'
 import type { CollectionRecord } from '../ports'
 import type { ShelfDeps } from './deps'
 
-/** Smart collections first (Top rated, then Recently added), then film series, then the rest; by name within each. */
 const SOURCE_ORDER: CollectionSource[] = ['smart', 'tmdb', 'manual']
 const SMART_ORDER = ['smart-top-rated', 'smart-recent-added']
 
@@ -52,7 +47,6 @@ export async function listCollections(deps: ShelfDeps): Promise<Collections> {
   }
 }
 
-/** A collection by its BoxSet id; a TMDB series reads its parts from TMDB when TMDB is configured. */
 export async function getCollection(deps: ShelfDeps, id: string, language?: string): Promise<CollectionDetails> {
   const list = await deps.collectionsRepo.get(id)
   if (!list) throw new ResourceNotFoundError('Collection not found.')
@@ -75,7 +69,6 @@ export async function getCollection(deps: ShelfDeps, id: string, language?: stri
   }
 }
 
-/** A TMDB film series by its TMDB collection id, whether or not the library keeps it as a BoxSet. */
 export async function getTmdbCollection(deps: ShelfDeps, tmdbCollectionId: number, language?: string) {
   const list = await deps.collectionsRepo.findByTmdbCollection(tmdbCollectionId)
   const details = await readTmdbCollection(deps, tmdbCollectionId, language, list)
@@ -93,7 +86,6 @@ async function readTmdbCollection(
   try {
     source = await resolveSourceTarget(deps, 'tmdb', language)
   } catch (error) {
-    // Without TMDB a BoxSet still lists what the library holds of it.
     if (error instanceof ResourceUnavailableError && list) return null
     throw error
   }
@@ -145,7 +137,6 @@ function entryMedia(entry: CatalogEntry): MediaSearchItem | null {
   }
 }
 
-/** Rebuilds the system's collections; the scheduled jobs call it. */
 export async function reconcileCollections(deps: ShelfDeps, options: { onlyWhenChanged: boolean }): Promise<boolean> {
   let source: Awaited<ReturnType<typeof resolveSourceTarget>> | null = null
   try {

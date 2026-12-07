@@ -1,5 +1,3 @@
-// Builds the acquisition module over D1. Only `server/composition.ts` and the API tests import
-// this file: it loads drizzle and the schema, which `index.ts` must not.
 import type { createDb } from '@server/db/client'
 import type { LiveEventsGateway } from '@server/modules/platform'
 import { createDownloaderHubGateway } from './gateways/downloader-hub'
@@ -26,10 +24,6 @@ export { createIndexersRepo } from './repos/indexers'
 export { createMusicSourcesRepo } from './repos/music-sources'
 export { createReleaseSearchesRepo } from './repos/release-searches'
 
-/**
- * The module over D1; without a hub binding, nothing reaches the downloaders' nodes. Downloads
- * and downloaders announce their changes on the LiveHub `live`, when one is bound.
- */
 export function createAcquisition(
   db: ReturnType<typeof createDb>,
   hub: Parameters<typeof createDownloaderHubGateway>[0] | undefined,

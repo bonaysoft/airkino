@@ -3,16 +3,9 @@ import type { NotifierGateway } from '../ports'
 
 const TIMEOUT_MS = 10_000
 
-/** Webhook signature headers; see `signWebhook` for how to check them. */
 export const WEBHOOK_SIGNATURE_HEADER = 'X-Airkino-Signature'
 export const WEBHOOK_TIMESTAMP_HEADER = 'X-Airkino-Timestamp'
 
-/**
- * Signs a webhook body: `sha256=` and the hex HMAC-SHA256, keyed with the channel's secret, of
- * `<timestamp>.<body>`, where timestamp is the X-Airkino-Timestamp header (Unix seconds). A
- * receiver recomputes it over the raw body, compares in constant time, and rejects an old
- * timestamp to stop replays.
- */
 export async function signWebhook(secret: string, timestamp: string, body: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -25,7 +18,6 @@ export async function signWebhook(secret: string, timestamp: string, body: strin
   return `sha256=${[...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`
 }
 
-/** Sends notifications to Telegram, Bark, WeCom, email, ntfy, Discord and signed webhooks. */
 export function createNotifier(mailer: Mailer | undefined): NotifierGateway {
   return {
     async send(channel, message, envelope) {

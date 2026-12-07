@@ -1,7 +1,6 @@
 import { classifyFile, parseVideoPath } from '@tftt/airfin-core'
 import type { ScannedFiles } from '../ports'
 
-/** What a scanned file's path says it is, as airfin-core's scanner reads Jellyfin's naming. */
 export const scannedFiles: ScannedFiles = {
   classify(path) {
     const kind = classifyFile(path)

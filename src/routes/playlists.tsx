@@ -14,16 +14,11 @@ const FILTERS = ['all', 'video', 'music'] as const
 type PlaylistFilter = (typeof FILTERS)[number]
 const SORTS = ['updated', 'name'] as const
 
-/** Music playlists hold songs; the others hold films and episodes. */
 function matches(playlist: PlaylistSummary, filter: PlaylistFilter): boolean {
   if (filter === 'all') return true
   return filter === 'music' ? playlist.audioCount > 0 : playlist.audioCount === 0
 }
 
-/**
- * Mine → Playlists (playlists.html): every playlist, the same ones Jellyfin clients show, filtered
- * by what they hold.
- */
 export function PlaylistsPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -33,8 +28,6 @@ export function PlaylistsPage() {
   const playlists = usePlaylists()
   const synced = useImportedPlaylists()
   const [creating, setCreating] = useState(false)
-  // Playlists synced from a music connector (Netease) are music playlists beside the Jellyfin ones.
-  // Those are playlists of the built-in server too, so each is listed once, as a music playlist.
   const syncedIds = new Set((synced.data ?? []).map((collection) => collection.id))
   const all = [
     ...(playlists.data?.items ?? []).filter((playlist) => !syncedIds.has(playlist.id)),
@@ -117,7 +110,6 @@ export function PlaylistsPage() {
   )
 }
 
-/** A playlist synced from a music connector, as a music playlist card that opens its track list. */
 type ListedPlaylist = PlaylistSummary & { href?: string }
 
 function syncedPlaylist(collection: MusicCollectionSummary): ListedPlaylist {

@@ -38,7 +38,6 @@ async function storageRecord(): Promise<StorageRecord> {
   }
 }
 
-/** Runs the scan's job as the queue consumer would; true when the scan has pages left. */
 async function processStorageScan(deps: Deps, scanId: string, now: () => number = Date.now): Promise<boolean> {
   const handlers = { storage_scan: (job) => runStorageScanJob(deps, SECRET, job, now) } as JobHandlers
   await runJob(deps, scanId, handlers, now)
@@ -58,7 +57,6 @@ function fakeScanFiles() {
   return { repo, rows }
 }
 
-/** Reads a guess from any video name; a `.nfo` is not a video. */
 const scannedFiles: ScannedFiles = {
   classify: (path) => (path.endsWith('.nfo') ? 'other' : 'video'),
   read: (_type, path) =>
@@ -73,10 +71,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/**
- * A scan over these pages, whose videos the video kind places by `locate`; a path with `Old` in it
- * was filed before.
- */
 async function depsWith(
   pages: Array<StoredFilePage | Error>,
   locate: LibraryKind['locate'] = vi.fn(async () => PLACEMENT),
@@ -198,7 +192,6 @@ describe('storage scans', () => {
     )
 
     expect(await processStorageScan(deps, scan.id, now)).toBe(true)
-    // The scan waits in the queue for its next page, with where it has got to.
     expect(jobsRepo.rows.get(scan.id)).toMatchObject({
       status: 'queued',
       attempts: 0,
@@ -267,7 +260,6 @@ describe('storage scans', () => {
       expect.objectContaining({ objectKey: 'Movies/Bad.mkv', reason: 'failed', error: 'TMDB down' }),
     ])
 
-    // The administrator skips one; the next scan offers only the other again.
     const mystery = scanFiles.rows.get('Movies/Mystery.mkv') as StorageScanFileRecord
     scanFiles.rows.set(mystery.objectKey, { ...mystery, status: 'skipped' })
     const again = await createStorageScan(deps, {
@@ -330,7 +322,6 @@ describe('storage scans', () => {
 
     expect(scanFiles.rows.get('Movies/Zone of Interest.mkv')).toMatchObject({ guessed: true, media })
     expect(scanFiles.rows.get('Movies/Unknown Thing.mkv')).toMatchObject({ guessed: false, media: null })
-    // A search that fails leaves the file without a guess rather than failing the scan.
     expect(scanFiles.rows.get('Movies/Down.mkv')).toMatchObject({ guessed: false })
   })
 
@@ -356,7 +347,6 @@ describe('storage scans', () => {
       { storageId: 'storage-1', path: '', collectionType: 'movies', requestedByUserId: 'admin' },
       0,
     )
-    // A delivery started the scan and its worker was stopped before it stored anything.
     expect(await jobsRepo.claim(scan.id, 'stopped-worker', 1, 1 + JOB_LEASE_MS)).not.toBeNull()
     expect(await processStorageScan(deps, scan.id, () => JOB_LEASE_MS)).toBe(false)
     expect(listFiles).not.toHaveBeenCalled()

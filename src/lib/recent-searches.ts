@@ -5,7 +5,6 @@ const LIMIT = 6
 
 const storedRecentSearches = z.object({ version: z.literal(1), queries: z.array(z.string()) })
 
-/** The queries this browser searched, newest first. */
 export function readRecentSearches(): string[] {
   const raw = window.localStorage.getItem(STORAGE_KEY)
   if (raw === null) return []

@@ -1,5 +1,3 @@
-// Files works into the library as the library itself does, through its catalog, for tests that
-// need a library to hold something.
 import { env } from 'cloudflare:test'
 import { createDb } from '@server/db/client'
 import {
@@ -20,12 +18,10 @@ export function testLibrary() {
   return createLibrary(createDb(env))
 }
 
-/** The shelf over the test library, for tests that mark what members saved and watched. */
 export function testShelf() {
   return createShelf(createDb(env), testLibrary())
 }
 
-/** Files a stored object where `placement` puts it. */
 export async function fileObject(
   placement: FilePlacement,
   object: { storageId: string; objectKey: string; fileName?: string; sizeBytes?: number },
@@ -39,7 +35,6 @@ export async function fileObject(
   })
 }
 
-/** Files a film, or an episode of a series, under its TMDB title. */
 export async function fileVideo(input: {
   storageId: string
   tmdbId: number
@@ -51,7 +46,6 @@ export async function fileVideo(input: {
   sizeBytes?: number
   imdbId?: string
   card?: Partial<CatalogCard>
-  /** When the file was filed (epoch ms), for tests that order by it. */
   createdAt?: number
 }): Promise<LibraryFileRecord & { objectKey: string }> {
   const objectKey = input.objectKey ?? `library/${crypto.randomUUID()}/${input.fileName}`
@@ -88,7 +82,6 @@ export async function fileVideo(input: {
   return { ...file, objectKey }
 }
 
-/** Writes what a source says about a title the library holds; nothing for one it does not. */
 export async function describeTitle(
   mediaType: 'movie' | 'series',
   tmdbId: number,
@@ -97,10 +90,6 @@ export async function describeTitle(
   return testLibrary().libraryCatalog.refreshCard(mediaType === 'movie' ? movieKey(tmdbId) : seriesKey(tmdbId), card)
 }
 
-/**
- * A member saves (or watches) a film or series as the web does, without reading TMDB: the title's
- * item, virtual while the library does not hold it, carries their Favourite (or Played).
- */
 export async function markTitle(input: {
   userId: string
   mediaType: 'movie' | 'series'

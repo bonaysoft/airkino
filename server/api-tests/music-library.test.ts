@@ -26,7 +26,6 @@ const testEnv = {
   MEDIA_DOWNLOAD_DISPATCH: {
     ...env.MEDIA_DOWNLOAD_DISPATCH,
     async send(message: { type?: string }, options?: QueueSendOptions) {
-      // These tests pick the album manually. Automatic fulfilment can read the same album during archiving.
       if (message.type === 'request_fulfilment') {
         return { metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } } }
       }
@@ -132,7 +131,6 @@ const composedAlbum = {
   })),
 }
 
-/** A multipart S3 endpoint, composed albums and raw MusicBrainz lookups. */
 function stubUpstreams() {
   const musicbrainzRequests: string[] = []
   const originalFetch = globalThis.fetch
@@ -216,7 +214,6 @@ function nextWsMessage(ws: WebSocket): Promise<string> {
   })
 }
 
-/** An administrator configures a default S3 storage and a connected Airkino downloader. */
 async function configureInstance() {
   const admin = await signIn('music-admin', 'admin')
   const storageRes = await apiFetch('/api/storages', {
@@ -251,10 +248,6 @@ async function configureInstance() {
   return { admin, storage, downloader, ws }
 }
 
-/**
- * A member asks for the album; once approved, the release an administrator picks downloads on
- * the Airkino downloader, which archives `files` to the storage.
- */
 async function archiveAlbum(
   instance: Awaited<ReturnType<typeof configureInstance>>,
   files: string[],
@@ -312,7 +305,6 @@ async function archiveAlbum(
   }
 }
 
-/** Takes archived files out of the library, as if filing them failed when they were archived. */
 async function unfile(objectKeys: string[]) {
   for (const key of objectKeys) await env.DB.prepare('DELETE FROM jf_media_files WHERE remote_path = ?').bind(key).run()
 }
@@ -323,7 +315,6 @@ async function read<T>(cookie: string, path: string): Promise<T> {
   return (await res.json()) as T
 }
 
-// MusicBrainz is asked at most once a second, so a test that reads an album takes a few seconds.
 describe('music library', { timeout: 30_000 }, () => {
   it('files an album download under Music and lists it by album, artist and song [spec: music/album-auto-library]', async () => {
     const { musicbrainzRequests } = stubUpstreams()
@@ -343,10 +334,8 @@ describe('music library', { timeout: 30_000 }, () => {
       'library/Music/Radiohead/OK Computer (1997)/02 - Paranoid Android.flac',
       'library/Music/Radiohead/OK Computer (1997)/03 - Exit Music (For a Film).flac',
     ])
-    // Laying the files out read the album; indexing each file reuses it instead of asking MusicBrainz again.
     expect(album.archiveLookups).toEqual([])
 
-    // The request is done once its album is in the library.
     const done = await read<{ status: string }>(album.member.cookie, `/api/requests/${album.requestId}`)
     expect(done.status).toBe('completed')
 
@@ -372,7 +361,6 @@ describe('music library', { timeout: 30_000 }, () => {
         name: 'Radiohead',
         albumCount: 1,
         trackCount: 3,
-        // The album's cover by its Cover Art Archive address; the browser shows a placeholder when there is none.
         coverUrl: `https://coverartarchive.org/release-group/${RELEASE_GROUP}/front`,
       },
     ])
@@ -393,7 +381,6 @@ describe('music library', { timeout: 30_000 }, () => {
       `https://airkino.test/api/music-library/tracks/${details.tracks[0].id}/stream`,
     )
 
-    // The track plays from the storage: a short-lived storage link.
     const stream = await apiFetch(`/api/music-library/tracks/${details.tracks[0].id}/stream`, { cookie: member.cookie })
     expect(stream.status).toBe(302)
     expect(stream.headers.get('location')).toContain(
@@ -433,7 +420,6 @@ describe('music library', { timeout: 30_000 }, () => {
   it('files a Netease song once it is matched to MusicBrainz, on its MusicBrainz track [spec: music/playlist-song-in-library, music/playlist-songs-matched]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
-    // A song the downloader fetched from Netease and archived, named the way Netease names it.
     const archived = await archiveAlbum(instance, ['Radiohead/OK Computer (1997)/07 偏执狂安卓.flac'])
     const songKey = `netease:track:${crypto.randomUUID()}`
     await env.DB.prepare(
@@ -444,7 +430,6 @@ describe('music library', { timeout: 30_000 }, () => {
     await unfile(archived.objectKeys)
 
     const member = await signIn('netease-listener', 'user')
-    // The member liked both songs: entries of their liked songs, virtual items until held.
     const deps = createDeps(testEnv)
     const unknownKey = `netease:track:${crypto.randomUUID()}`
     const liked = await deps.songListsRepo.likedSongs(member.userId)
@@ -470,7 +455,6 @@ describe('music library', { timeout: 30_000 }, () => {
     ])
     await deps.songListsRepo.replace(liked.id, itemIds)
 
-    // Not matched yet: the archived song is not in the library.
     await refileUnfiledUploads(deps)
     const before = await read<{ items: LibraryTrack[] }>(member.cookie, '/api/music-library/tracks')
     expect(before.items.filter((track) => track.title === 'Paranoid Android' && track.format === 'flac')).toEqual([])
@@ -488,7 +472,6 @@ describe('music library', { timeout: 30_000 }, () => {
       ],
       ['无人知晓', { status: 'not_found', recordingKey: null, albumKey: null }],
     ])
-    // A song not found is not looked up again within the week.
     expect(await matchMusicTracks(deps, new Date(), 500)).toEqual({ matched: 0, notFound: 0 })
 
     await refileUnfiledUploads(deps)
@@ -503,7 +486,6 @@ describe('music library', { timeout: 30_000 }, () => {
     const stream = await apiFetch(`/api/music-library/tracks/${filed?.id}/stream`, { cookie: member.cookie })
     expect(stream.status).toBe(302)
     expect(stream.headers.get('location')).toContain(MOCK_S3_ORIGIN)
-    // The liked songs say which song the library now holds.
     expect((await readLikedSongs(deps, member.userId))?.tracks.map((track) => [track.title, track.held])).toEqual([
       ['Paranoid Android', true],
       ['无人知晓', false],

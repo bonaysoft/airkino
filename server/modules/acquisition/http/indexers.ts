@@ -38,7 +38,6 @@ export function registerIndexerRoutes(routes: Hono<AcquisitionEnv>) {
     return c.json({ items })
   })
 
-  // Health history and weekly stats of every indexer (Indexing → Indexers).
   routes.get('/indexer-activity', async (c) => {
     c.header('Cache-Control', 'private, no-store')
     return c.json({ items: await listIndexerActivity(c.get('deps'), Date.now()) })

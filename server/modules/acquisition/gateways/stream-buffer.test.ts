@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createStreamBuffer } from './stream-buffer'
 
-/** An R2 bucket kept in memory, listing at most `pageSize` keys a page. */
 function memoryBucket(pageSize = 1000) {
   const objects = new Map<string, Uint8Array>()
   const bucket = {
@@ -31,7 +30,6 @@ function memoryBucket(pageSize = 1000) {
   return { bucket: bucket as unknown as R2Bucket, objects }
 }
 
-// Node has no FixedLengthStream; this one passes bytes through and checks the length.
 class TestFixedLengthStream extends TransformStream<Uint8Array, Uint8Array> {
   constructor(length: number) {
     let seen = 0

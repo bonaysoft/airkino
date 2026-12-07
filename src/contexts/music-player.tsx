@@ -1,36 +1,25 @@
 import type { LibraryTrack } from '@shared/types/library'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-/**
- * The player (music.html's mini player): one audio element for the whole signed-in app, so a
- * song or an audiobook keeps playing while the member moves between pages. It plays either a
- * queue of songs or one audiobook, never both.
- */
 export interface MusicPlayer {
   queue: LibraryTrack[]
   index: number
   current: LibraryTrack | null
-  /** The audiobook that is loaded instead of songs (book.html's mini player). */
   book: AudiobookPlayback | null
   playing: boolean
   position: number
   duration: number
   volume: number
-  /** Playback speed: 1, 1.25, 1.5… */
   rate: number
   sleep: SleepTimer
-  /** Plays these tracks from `start`; `shuffle` plays them in a random order instead. */
   play(tracks: LibraryTrack[], start?: number, options?: { shuffle?: boolean }): void
-  /** Plays an audiobook from a part and second, such as where the member stopped listening. */
   playBook(session: AudiobookSession, from?: { part: number; seconds: number }): void
   toggle(): void
   next(): void
   previous(): void
   jump(index: number): void
   seek(seconds: number): void
-  /** Moves by `delta` seconds within the current file: −15 and +30 in an audiobook. */
   skip(delta: number): void
-  /** Plays a chapter of the loaded audiobook from its start. */
   playChapter(index: number): void
   setVolume(volume: number): void
   setRate(rate: number): void
@@ -38,30 +27,25 @@ export interface MusicPlayer {
   close(): void
 }
 
-/** An audiobook as the player loads it: its parts (files) and its chapters across them. */
 export interface AudiobookSession {
   bookKey: string
   title: string
   author: string | null
   coverUrl: string | null
   parts: Array<{ fileId: string; title: string; streamUrl: string }>
-  /** In listening order. A part without inner chapters is one chapter. */
   chapters: AudiobookChapter[]
-  /** Called while it plays and when it pauses, to keep the member's place. */
   onProgress?: (progress: AudiobookProgress) => void
 }
 
 export interface AudiobookChapter {
   title: string
   part: number
-  /** Seconds into its part. */
   start: number
 }
 
 export interface AudiobookProgress {
   fileId: string
   seconds: number
-  /** 0–1 through the whole book, estimated by parts when their lengths are unknown. */
   fraction: number
   chapter: string
 }
@@ -69,7 +53,6 @@ export interface AudiobookProgress {
 export interface AudiobookPlayback {
   session: AudiobookSession
   part: number
-  /** The chapter playing now. */
   chapter: number
 }
 
@@ -80,9 +63,7 @@ export const PLAYBACK_RATES = [0.8, 1, 1.25, 1.5, 1.75, 2] as const
 
 const MusicPlayerContext = createContext<MusicPlayer | null>(null)
 
-/** A track that has played this long goes back to its start, not to the previous one. */
 const RESTART_AFTER_SECONDS = 3
-/** How often a playing audiobook's place is saved. */
 const SAVE_EVERY_MS = 15_000
 
 export function MusicPlayerProvider({ children }: { children: ReactNode }) {
@@ -97,16 +78,13 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
   const [volume, setVolumeState] = useState(1)
   const [rate, setRateState] = useState(1)
   const [sleep, setSleepState] = useState<SleepTimer>({ kind: 'off' })
-  // Bumped by play(), so choosing the track that is already loaded starts it again.
   const [loads, setLoads] = useState(0)
-  // Where a newly loaded audiobook part starts.
   const startAt = useRef(0)
   const current = session ? null : (queue[index] ?? null)
   const source = session ? (session.parts[part]?.streamUrl ?? null) : (current?.streamUrl ?? null)
   const sourceRef = useRef({ source, durationMs: current?.durationMs ?? null })
   sourceRef.current = { source, durationMs: current?.durationMs ?? null }
 
-  // A new current track or audiobook part loads and plays.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `loads` restarts the same source on purpose
   useEffect(() => {
     const element = audio.current
@@ -130,12 +108,10 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
 
   const chapter = session ? chapterAt(session.chapters, part, position) : 0
 
-  // Keep the member's place in the audiobook while it plays, and when it stops.
   const progressRef = useRef<AudiobookProgress | null>(null)
   progressRef.current = session ? progressOf(session, part, chapter, position, duration) : null
   const save = useCallback(() => {
     const progress = progressRef.current
-    // Only this book's own place: a cleanup can run after another book has loaded.
     if (!session?.onProgress || !progress) return
     if (session.parts.some((item) => item.fileId === progress.fileId)) session.onProgress(progress)
   }, [session])
@@ -148,7 +124,6 @@ export function MusicPlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [session, playing, save])
 
-  // The sleep timer pauses at its time, or at the end of the chapter that was playing.
   const sleepChapter = useRef<number | null>(null)
   useEffect(() => {
     if (sleep.kind !== 'at') return
@@ -354,7 +329,6 @@ export function useMusicPlayer(): MusicPlayer {
   return context
 }
 
-/** The chapter a second of a part falls in: the last one that starts at or before it. */
 export function chapterAt(chapters: readonly AudiobookChapter[], part: number, seconds: number): number {
   let found = 0
   for (let i = 0; i < chapters.length; i += 1) {
@@ -365,7 +339,6 @@ export function chapterAt(chapters: readonly AudiobookChapter[], part: number, s
   return found
 }
 
-/** Where the member is, for saving: the part's file and second, and a share of the whole book. */
 export function progressOf(
   session: AudiobookSession,
   part: number,

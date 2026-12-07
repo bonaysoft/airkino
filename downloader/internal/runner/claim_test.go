@@ -20,7 +20,6 @@ func (s *recordingSender) sent() []any {
 	return append([]any(nil), s.msgs...)
 }
 
-// waitSent waits for the first message that matches.
 func (s *recordingSender) waitSent(t *testing.T, what string, match func(any) bool) any {
 	t.Helper()
 	var found any
@@ -63,8 +62,6 @@ func assignOf(downloadID string) protocol.TaskAssign {
 	}
 }
 
-// pausableEngine writes part of a file and waits until it is stopped; a
-// download with Resume finishes the file it finds.
 type pausableEngine struct {
 	fakeEngine
 	started chan engine.DownloadRequest
@@ -146,11 +143,9 @@ func TestRunnerPausesATaskKeepingItsDataAndResumesIt(t *testing.T) {
 		}
 	}
 
-	// A pause of a paused task is confirmed again.
 	r.OnTaskPause(ctx, protocol.TaskControl{Type: protocol.TypeTaskPause, DownloadID: "task-1"})
 	waitCount(t, sender, control(protocol.TypeTaskPaused, "task-1"), 2)
 
-	// A self-hosted task is resumed directly, from its kept data.
 	r.OnTaskResume(ctx, protocol.TaskControl{Type: protocol.TypeTaskResume, DownloadID: "task-1"})
 	if req := <-eng.started; !req.Resume || req.Dir != filepath.Join(baseDir, "task-1") {
 		t.Fatalf("resumed download = %+v, want Resume in the kept directory", req)
@@ -215,7 +210,6 @@ func TestHostedRunnerRunsOnlyTheTasksItClaimed(t *testing.T) {
 	}
 	r.SetSender(sender)
 
-	// An assign or resume nobody claimed is refused and runs nothing.
 	r.OnTaskAssign(ctx, assignOf("task-1"))
 	r.OnTaskResume(ctx, protocol.TaskControl{Type: protocol.TypeTaskResume, DownloadID: "task-2"})
 	for _, id := range []string{"task-1", "task-2"} {
@@ -230,7 +224,6 @@ func TestHostedRunnerRunsOnlyTheTasksItClaimed(t *testing.T) {
 	default:
 	}
 
-	// A claimed task runs once the instance answers.
 	if err := r.Claim(ctx, "task-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +231,6 @@ func TestHostedRunnerRunsOnlyTheTasksItClaimed(t *testing.T) {
 	r.OnTaskAssign(ctx, assignOf("task-1"))
 	<-eng.started
 
-	// A refused claim and an unanswered one are released.
 	if err := r.Claim(ctx, "task-3"); err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +248,6 @@ func TestHostedRunnerRunsOnlyTheTasksItClaimed(t *testing.T) {
 		defer mu.Unlock()
 		t.Fatalf("released = %v, want task-3 refused and task-4 claim_timeout", released)
 	}
-	// The given-up claim no longer admits an assign.
 	r.OnTaskAssign(ctx, assignOf("task-4"))
 	sender.waitSent(t, "task.failed task-4", failed("task-4"))
 

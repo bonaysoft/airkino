@@ -1,5 +1,3 @@
-// The library's writes over airfin-core's catalog. MediaCatalog is the one way into the items and
-// files, so what Jellyfin clients are shown (the items that hold a file) stays right.
 import { jfLibraries, jfMediaFiles, jfMediaItemExternalIds, jfMediaItems } from '@server/db/schema'
 import { type ItemKey, MediaCatalog } from '@tftt/airfin-core'
 import type { MediaInfo, MediaItemRow } from '@tftt/airfin-core/schema'
@@ -23,10 +21,6 @@ import type {
 } from '../ports'
 import { chunks, type Db, itemsByExternalIds, liveItem } from './jf'
 
-/**
- * The four instance-wide libraries. Their files come from every storage, so each library's own
- * storage id names Airkino rather than one storage.
- */
 export const LIBRARIES: Record<LibraryCollection, { id: string; name: string }> = {
   movies: { id: '6a1f0c2e9b7d4e3a8c5f1b0d2e4a6c81', name: '电影' },
   tvshows: { id: '3d8b5e1a7c9f4b2d6e0a8c1f5b3d7e92', name: '剧集' },
@@ -71,7 +65,6 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
       parentIndexNumber: node.parentIndexNumber,
       externalIds: node.externalIds,
     })
-    // A card just read from its source counts as refreshed, so the refresher leaves the new item be.
     if (node.card && node.fresh && item.refreshedAt === null) {
       await db.update(jfMediaItems).set({ refreshedAt: item.createdAt }).where(eq(jfMediaItems.id, item.id))
       return { ...item, refreshedAt: item.createdAt }
@@ -79,7 +72,6 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
     return item
   }
 
-  /** The items of a placement, from the top down, with its siblings; the last one holds a file. */
   const place = async (placement: Omit<FilePlacement, 'mediaInfo'>): Promise<MediaItemRow[]> => {
     await ensureLibraries()
     const libraryId = LIBRARIES[placement.collection].id
@@ -210,7 +202,6 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
         const key = catalogKeyOf(mediaKey)
         if (!key || key.type === 'Season' || key.type === 'Episode') return []
         const named = key
-        // A book is its ebook and its audiobook, two items of one work.
         const audiobook = key.type === 'Book' ? bookKey(mediaKey, 'audiobook') : null
         return [{ mediaKey, key: named }, ...(audiobook?.type === 'AudioBook' ? [{ mediaKey, key: audiobook }] : [])]
       })
@@ -229,7 +220,6 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
         if (key.type === 'Series') series.set(itemId, mediaKey)
         else ids.set(mediaKey, [...(ids.get(mediaKey) ?? []), itemId])
       }
-      // A series is requested a season at a time, so its key names its seasons.
       for (const chunk of chunks([...series.keys()])) {
         const seasons = await db
           .select({ id: jfMediaItems.id, parentId: jfMediaItems.parentId })
@@ -251,7 +241,6 @@ export function createLibraryCatalog(db: Db): LibraryCatalog & { catalog: MediaC
   }
 }
 
-/** How items are shown, with a season's series read for its title, key and poster. */
 async function itemViews(db: Db, ids: readonly string[]): Promise<Map<string, CatalogItemView>> {
   const items = await itemsById(db, ids)
   const seriesIds = [...items.values()].flatMap((item) =>
@@ -282,7 +271,6 @@ async function itemViews(db: Db, ids: readonly string[]): Promise<Map<string, Ca
 async function itemsById(db: Db, ids: readonly string[]): Promise<Map<string, MediaItemRow>> {
   const found = new Map<string, MediaItemRow>()
   for (const chunk of chunks([...new Set(ids)])) {
-    // A tombstoned item is still shown as it was, as what a request asked for.
     const rows = await db.select().from(jfMediaItems).where(inArray(jfMediaItems.id, chunk))
     for (const row of rows) found.set(row.id, row)
   }
@@ -306,7 +294,6 @@ async function externalIdsOf(db: Db, itemIds: readonly string[]): Promise<Map<st
   return found
 }
 
-/** A card's poster as a URL: a TMDB path is read at TMDB's poster size. */
 function imageUrl(path: string): string {
   return /^https?:\/\//.test(path) ? path : `https://image.tmdb.org/t/p/w342${path.startsWith('/') ? path : `/${path}`}`
 }
@@ -328,7 +315,6 @@ export function toFileRecord(row: typeof jfMediaFiles.$inferSelect, itemType: Me
   }
 }
 
-/** An item's card fields as the readers use them. */
 export function cardOf(item: Pick<MediaItemRow, 'details'>) {
   const details = item.details ?? {}
   return {

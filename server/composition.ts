@@ -97,21 +97,8 @@ import {
 import type { ViewsDeps } from './modules/views'
 import { type TraceContext, traceCarrier } from './observability/trace'
 
-/**
- * What every route and job is given: the deps of the module that uses every other, what the
- * platform routes are passed of the modules after the platform, and the events.
- */
 export type AppDeps = ViewsDeps & PlatformRouteDeps & { events: Events }
 
-/**
- * Who reacts to each event, in the order they run (ADR 0025, decision 5): the only place a
- * publisher and its subscribers meet. A subscriber is listed with `on(event, name, handle)`.
- * `credentialsSecret` opens the storages a filed file is in.
- *
- * Acquisition publishes `download.archived` for each file before `download.completed`, so the
- * library has filed what a download brought before the requests settle its request; a filing that
- * fails is retried from `jobs`, and its `file.filed` completes the request then.
- */
 export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string): EventSubscribers {
   return [
     on(licenseSynced, 'acquisition.follow-license', (synced) => followLicense(deps, synced)),
@@ -140,7 +127,6 @@ export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string)
   ]
 }
 
-/** The reads the library and acquisition faces are given: a book's, an album's and a song's details, and a title's card. */
 const mediaKindReads: LibraryKindReads & { titleCard: TitleCardRead } = {
   book: (deps, mediaKey) => getBook(deps, mediaKey),
   musicAlbum: readMusicAlbum,
@@ -148,10 +134,6 @@ const mediaKindReads: LibraryKindReads & { titleCard: TitleCardRead } = {
   titleCard,
 }
 
-/**
- * The media kinds (ADR 0025, decision 10): each kind's library face, then its acquisition face
- * over it, then its requests face over both.
- */
 export function assembleMediaKinds(): MediaKinds {
   const videoAcquisition = createVideoAcquisitionKind(videoLibraryKind, mediaKindReads.titleCard)
   const video = {
@@ -184,11 +166,6 @@ export function assembleMediaKinds(): MediaKinds {
   }
 }
 
-/**
- * The environment with the secrets, the site origin and the Admin › Instance settings filled in
- * from D1 (see the platform module's runtime). `requestOrigin` is the origin a request came in on,
- * which names the site when nothing else does.
- */
 export async function resolveRuntimeEnv(env: RawEnv, requestOrigin?: string): Promise<Env> {
   const runtime = await resolveRuntime(
     { siteSettingsRepo: createSiteSettingsRepo(createDb(env)) },
@@ -214,7 +191,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
   const db = createDb(env)
   const config = readConfig(env)
   const cloudOrigin = config.cloudOrigin ?? CLOUD_ORIGIN
-  // The LiveHub open pages listen to; each module announces its own changes on it.
   const live = env.LIVE_HUB ? createLiveHubGateway(env.LIVE_HUB) : undefined
   const platform = createPlatform(
     db,
@@ -308,7 +284,6 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
   return deps
 }
 
-/** How this instance reaches AirMeta: at the configured origin, as the registered instance. */
 function metadataWiring(
   config: ReturnType<typeof readConfig>,
   registration: Parameters<typeof createMetadataTransport>[0]['registration'],
@@ -321,14 +296,12 @@ function metadataWiring(
   }
 }
 
-/** The secret storage credentials are encrypted with. */
 export function storageCredentialsSecret(env: Env): string {
   const secret = env.connectorCredentialsSecret?.trim() ?? ''
   validateConnectorCredentialsSecret(secret)
   return secret
 }
 
-/** What the built-in Jellyfin server needs for one request. */
 export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
   const deps = createDeps(env)
   const cache = new MemoryCache()
@@ -343,8 +316,6 @@ export async function createJellyfinDeps(env: Env): Promise<JellyfinDeps> {
   }
 }
 
-// TMDB is optional to the Jellyfin server: without a source it serves the libraries and only
-// skips person details and TMDB-based plugins.
 async function jellyfinTmdbClient(
   deps: ReturnType<typeof createDeps>,
   cache: MemoryCache,
@@ -365,7 +336,6 @@ async function jellyfinTmdbClient(
   }
 }
 
-/** A stable Jellyfin server id for this instance, derived from its origin. */
 async function jellyfinServerId(env: Env): Promise<string> {
   const { appOrigin } = readResourceConfig(env)
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(appOrigin)))

@@ -58,7 +58,6 @@ const song: SongRecord = {
 }
 const track = downloadableSong(song)
 
-/** The song, in a list of `member`'s, and where the source's answers go. */
 function songDeps(save: (...args: never[]) => Promise<void> = async () => undefined, member = 'user-1') {
   return {
     songsRepo: {
@@ -89,7 +88,6 @@ const musicSource: MusicSourceRecord = {
   updatedAt: 0,
 }
 
-/** The NetEase source, open with its account, as fulfilment hands it over. */
 function openSource(resolve: (...args: never[]) => unknown) {
   const platform = musicPlatforms(resolve).get('netease') as never as { open(credentials: unknown): never }
   return {
@@ -146,7 +144,6 @@ describe('music downloads', () => {
       idempotencyKey: 'request:r1:1',
     })
 
-    // Fetched with the source's account, and the key fetches through the source.
     expect(
       resolve.mock.calls.every(([credentials]) => (credentials as string[])[0] === 'MUSIC_U=instance-account'),
     ).toBe(true)
@@ -203,7 +200,6 @@ describe('music downloads', () => {
     await expect(startSourceSongDownload(deps, runEnv, unserved)).rejects.toBeInstanceOf(MusicResourceUnavailableError)
     expect(availability).toHaveBeenLastCalledWith('source-1', [expect.objectContaining({ status: 'unavailable' })])
 
-    // The service says the account is signed out: the source waits for the administrator.
     lookups = 0
     const signedOut = {
       ...input,
@@ -343,7 +339,6 @@ describe('music downloads', () => {
       filename: '01-03 Track Name.mp3',
     })
     expect(resolve).toHaveBeenCalledWith(['MUSIC_U=instance-account'], { trackId: '123', quality: 'exhigh' })
-    // Signed for another song, or altered, it is no address Airkino gave.
     await expect(resolveMusicTrackDownload(deps, env, 'track-2', key)).rejects.toMatchObject({ status: 401 })
     await expect(resolveMusicTrackDownload(deps, env, 'track-1', key.replace('exhigh', 'hires'))).rejects.toMatchObject(
       {

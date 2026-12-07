@@ -1,10 +1,3 @@
-// Subtitles for the library (IA D10, G23): each indexed film and episode gets a Chinese subtitle
-// on its own. A video is searched soon after it is indexed and again at the chosen interval while
-// it has none; a found subtitle's timings are fitted to the library's version; without one, an
-// English subtitle can be machine translated, marked as such and replaced once a human one turns
-// up. Fetched subtitles reach Jellyfin clients as external subtitles and the web player as text
-// tracks.
-
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceConflictError } from '@server/kernel/errors'
 import type { SubtitleSourceCredentials, SubtitleSourceRecord } from '@server/modules/metadata'
@@ -50,21 +43,12 @@ import { storedFilePlayback } from './library-files'
 import { imageUrl } from './title-cards'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-/**
- * Videos searched per run of the 30-minute cron. assrt.net allows 20 calls a minute and a video
- * takes up to four (two searches, the details, the file).
- */
 const SEARCH_BATCH = 4
-/** Machine translations per run: a film is a few dozen calls to the translation API. */
 const TRANSLATIONS_PER_RUN = 1
 const LINK_BATCH = 50
 const MISSING_SAMPLE = 8
-/** A release-timed reference shares at least this much of the library file's release name. */
 const SAME_RELEASE = 80
 
-// ─── Preferences and sources ────────────────────────────────────────────────
-
-/** Chinese first: Simplified, then Traditional, plus English; bilingual first; retried daily for 30 days. */
 export const DEFAULT_SUBTITLE_PREFERENCES: SubtitlePreferences = {
   primaryLanguage: 'zh-Hans',
   fallbackLanguage: 'zh-Hant',
@@ -89,7 +73,6 @@ export async function updateSubtitlePreferences(
   const current = await getSubtitlePreferences(deps)
   const { translation: translationPatch, ...rest } = patch
   const next: SubtitlePreferences = { ...current, ...rest, translation: { ...current.translation } }
-  /** The new key; null clears the stored one, undefined keeps it. */
   let apiKey: string | null | undefined
   if (next.fallbackLanguage === next.primaryLanguage) next.fallbackLanguage = null
   if (translationPatch) {
@@ -102,10 +85,8 @@ export async function updateSubtitlePreferences(
     }
     if (translationPatch.enabled !== undefined) next.translation.enabled = translationPatch.enabled
   }
-  // Machine translation is Pro (ADR 0010): turning it on needs Pro; turning it off never does.
   if (next.translation.enabled && !current.translation.enabled)
     await assertProFeature(deps, 'machineTranslatedSubtitles')
-  // The hint is kept with the key, so it tells whether a key is stored.
   if (next.translation.enabled && (!next.translation.baseUrl || !next.translation.keyHint)) {
     throw new ResourceConflictError('Machine translation needs the API address and key before it can be turned on.')
   }
@@ -130,7 +111,6 @@ function toSource(
   foundThisWeek: number,
   now: number,
 ): SubtitleSource {
-  // A quota that has come back reads as working again.
   const quotaOver = record?.status === 'quota' && record.resetAt !== null && Date.parse(record.resetAt) <= now
   return {
     id,
@@ -178,7 +158,6 @@ export async function updateSubtitleSource(
     id,
     enabled,
     credentials: credentials?.apiKey ? credentials : null,
-    // New credentials get a fresh start.
     status: changed ? null : (current?.status ?? null),
     message: changed ? null : (current?.message ?? null),
     resetAt: changed ? null : (current?.resetAt ?? null),
@@ -187,8 +166,6 @@ export async function updateSubtitleSource(
   const counts = await deps.fetchedSubtitlesRepo.countSince(Date.now() - 7 * DAY_MS)
   return toSource(id, record, counts[id] ?? 0, Date.now())
 }
-
-// ─── Coverage ───────────────────────────────────────────────────────────────
 
 export async function getSubtitleCoverage(deps: LibraryDeps, now = Date.now()): Promise<SubtitleCoverage> {
   const [counts, missing] = await Promise.all([
@@ -216,7 +193,6 @@ export async function listMissingSubtitles(
     items: result.items.map(({ searched, nextSearchAt, posterPath, ...item }) => ({
       ...item,
       posterUrl: imageUrl(posterPath, 'w92'),
-      // A video not searched yet is searched on the next run.
       nextSearchAt: searched
         ? nextSearchAt === null
           ? null
@@ -226,12 +202,9 @@ export async function listMissingSubtitles(
   }
 }
 
-/** Looks again, on the next runs, for every video still without a Chinese subtitle. */
 export async function searchMissingSubtitlesAgain(deps: LibraryDeps, now = Date.now()): Promise<{ queued: number }> {
   return { queued: await deps.fetchedSubtitlesRepo.requeueMissing(now) }
 }
-
-// ─── The search ─────────────────────────────────────────────────────────────
 
 interface EnabledSource {
   id: SubtitleSourceId
@@ -244,16 +217,11 @@ interface RunContext {
   now: number
   preferences: SubtitlePreferences
   sources: EnabledSource[]
-  /** Sources out of quota or failing during this run are not asked again in it. */
   resting: Set<SubtitleSourceId>
   translation: SubtitleTranslationConfig | null
   translationsLeft: number
 }
 
-/**
- * One run of the subtitle search (the 30-minute cron): links fetched subtitles into the built-in
- * catalog, then searches the videos never searched yet and those whose next search is due.
- */
 export async function searchSubtitles(
   deps: LibraryDeps,
   secret: string,
@@ -262,7 +230,6 @@ export async function searchSubtitles(
   const linked = await linkFetchedSubtitles(deps)
   const preferences = await getSubtitlePreferences(deps)
   const sources = await enabledSources(deps, now)
-  // Machine translation runs only on Pro, even when it was turned on before the licence ended.
   const translation = (await isPro(deps)) ? await translationConfig(deps, preferences) : null
   const targets = await deps.fetchedSubtitlesRepo.listDue(now, SEARCH_BATCH)
   const context: RunContext = {
@@ -290,7 +257,6 @@ export async function searchSubtitles(
       await saveMissing(context, target)
     }
   }
-  // What this run fetched shows in players now rather than on the next run.
   return { searched: targets.length, linked: linked + (targets.length ? await linkFetchedSubtitles(deps) : 0) }
 }
 
@@ -309,7 +275,6 @@ async function enabledSources(deps: LibraryDeps, now: number): Promise<EnabledSo
     if (record.status === 'quota' && record.resetAt && Date.parse(record.resetAt) > now) continue
     sources.push({ id: record.id, credentials: record.credentials })
   }
-  // assrt.net first: its subtitles are mostly Chinese, and its calls cost no daily quota.
   return sources.sort((a, b) => SUBTITLE_SOURCE_IDS.indexOf(a.id) - SUBTITLE_SOURCE_IDS.indexOf(b.id))
 }
 
@@ -345,7 +310,6 @@ async function searchVideo(context: RunContext, target: SubtitleSearchTarget): P
   const known = new Set(fetched.map((subtitle) => `${subtitle.origin}:${subtitle.sourceRef}`))
   const fresh = candidates.filter((candidate) => !known.has(`${candidate.source}:${candidate.ref}`))
 
-  // English: wanted on its own, as the timing reference, and as the source of a translation.
   let english = await englishSubtitle(context, target, fetched, fresh)
 
   const reference = await timingReference(context, target, stored, english)
@@ -354,7 +318,6 @@ async function searchVideo(context: RunContext, target: SubtitleSearchTarget): P
     if (!subtitle) continue
     const record = fitted(context, target, subtitle, reference, candidate)
     await deps.fetchedSubtitlesRepo.add(record)
-    // A human subtitle replaces the machine translation.
     await deps.fetchedSubtitlesRepo.remove(fetched.filter((item) => item.origin === 'machine').map((item) => item.id))
     return saveFound(context, target, 'fetched')
   }
@@ -396,7 +359,6 @@ async function searchSources(context: RunContext, query: SubtitleQuery): Promise
   return found
 }
 
-/** Calls a source, recording how it went; null when it is out of quota or failed. */
 async function askSource<T>(context: RunContext, id: SubtitleSourceId, run: () => Promise<T>): Promise<T | null> {
   try {
     const result = await run()
@@ -408,7 +370,6 @@ async function askSource<T>(context: RunContext, id: SubtitleSourceId, run: () =
     await context.deps.subtitleSettingsRepo.setSourceStatus(id, {
       status: quota ? 'quota' : 'error',
       message: error instanceof Error ? error.message : String(error),
-      // Without a time from the site, a used-up quota is tried again in an hour.
       resetAt: quota ? (error.resetAt ?? new Date(context.now + 60 * 60 * 1000).toISOString()) : null,
     })
     return null
@@ -438,7 +399,6 @@ async function downloadCandidate(
   return cues.length ? { candidate, format, content, cues } : null
 }
 
-/** The English subtitle the video has, fetching the best one when it has none. */
 async function englishSubtitle(
   context: RunContext,
   target: SubtitleSearchTarget,
@@ -450,7 +410,6 @@ async function englishSubtitle(
     const record = await context.deps.fetchedSubtitlesRepo.get(existing.id)
     return record ? { cues: parseCues(record.content, record.format), releaseName: record.releaseName } : null
   }
-  // Fetched only when it is wanted, or needed for a translation.
   if (!context.preferences.extraLanguage && !context.translation) return null
   for (const candidate of rankEnglishCandidates(candidates, target.file.fileName).slice(0, 1)) {
     const subtitle = await downloadCandidate(context, candidate)
@@ -461,7 +420,6 @@ async function englishSubtitle(
   return null
 }
 
-/** An English subtitle stored with the release, for translation. */
 async function storedEnglish(
   context: RunContext,
   stored: Awaited<ReturnType<LibraryDeps['subtitlesRepo']['listForFile']>>,
@@ -472,10 +430,6 @@ async function storedEnglish(
   return cues?.length ? { cues, releaseName: null } : null
 }
 
-/**
- * Timings known to fit the library's version: a subtitle stored with the release, or an English
- * one timed for the same release.
- */
 async function timingReference(
   context: RunContext,
   target: SubtitleSearchTarget,
@@ -509,7 +463,6 @@ async function readStoredCues(
   }
 }
 
-/** The record to store, its timings fitted to the video when that is turned on. */
 function fitted(
   context: RunContext,
   target: SubtitleSearchTarget,

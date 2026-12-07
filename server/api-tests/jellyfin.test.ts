@@ -18,7 +18,6 @@ import { connectNode } from './node-session'
 import { seedProLicense } from './pro-license'
 import { sessionCookie, sessionInsert } from './sessions'
 
-// These tests exercise what Community limits, so they run on Pro (ADR 0010).
 beforeEach(seedProLicense)
 
 const CREDENTIALS_SECRET = env.connectorCredentialsSecret
@@ -35,7 +34,6 @@ const testEnv = {
 
 afterEach(() => vi.unstubAllGlobals())
 
-/** Runs a storage scan's job page by page, as the queue consumer does, until it finishes. */
 async function runStorageScan(jobId: string) {
   const deps = createDeps(testEnv)
   for (let page = 0; page < 20; page += 1) {
@@ -53,7 +51,6 @@ function apiFetch(path: string, init?: RequestInit & { cookie?: string }) {
   return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), testEnv)
 }
 
-/** A Jellyfin client talking to the server address `https://airkino.test/jellyfin` through the Worker entry. */
 function jellyfinClient(deviceId: string) {
   const authorization = (token?: string) =>
     `MediaBrowser Client="Infuse", Device="${deviceId}", DeviceId="${deviceId}", Version="8.0"${token ? `, Token="${token}"` : ''}`
@@ -109,10 +106,6 @@ async function createAppPassword(cookie: string) {
   return (await res.json()) as CreatedAppPassword
 }
 
-/**
- * TMDB and a mock S3 bucket holding `stored` objects (key → size). S3 multipart uploads add
- * to the bucket, as an Airkino downloader's archive does.
- */
 function stubUpstreams(
   stored: Record<string, number> = {},
   extra?: (url: URL, request: Request) => Response | Promise<Response> | null,
@@ -159,7 +152,6 @@ function stubUpstreams(
 function tmdb(url: URL): Response {
   const path = url.pathname.replace(/^\/3/u, '')
   if (path.includes('/genre/')) return Response.json({ genres: [] })
-  // A home video no TMDB title is named after; the match workspace's search finds Fight Club.
   if (path.startsWith('/search/') && /mystery/iu.test(url.searchParams.get('query') ?? '')) {
     return Response.json({
       results:
@@ -168,7 +160,6 @@ function tmdb(url: URL): Response {
           : [],
     })
   }
-  // A scan searches for the title a file's path names; only Inception is one TMDB knows.
   if (path === '/search/multi') {
     const inception = /inception/iu.test(url.searchParams.get('query') ?? '')
     return Response.json({
@@ -246,7 +237,6 @@ function nextWsMessage(ws: WebSocket): Promise<string> {
   })
 }
 
-/** An administrator configures TMDB, a default S3 storage and a connected Airkino downloader. */
 async function configureInstance() {
   const admin = await signIn(`admin-${crypto.randomUUID().slice(0, 8)}`, 'admin')
   const source = await apiFetch('/api/media-sources', {
@@ -298,7 +288,6 @@ async function connectDownloader(cookie: string) {
   return { downloader, ws }
 }
 
-/** The Airkino downloader downloads a release and archives `fileName` to the storage. */
 async function archiveRelease(
   instance: Awaited<ReturnType<typeof configureInstance>> & Awaited<ReturnType<typeof connectDownloader>>,
   release: { mediaKey: string; title: string; infoHash: string; fileName: string },
@@ -373,7 +362,6 @@ async function listItems(client: ReturnType<typeof jellyfinClient>, userId: stri
   return ((await res.json()) as { Items: JellyfinItem[] }).Items
 }
 
-/** PlaybackInfo, then the stream request a client makes from it, joined to the server address. */
 async function play(client: ReturnType<typeof jellyfinClient>, itemId: string) {
   const info = await client.request(`/Items/${itemId}/PlaybackInfo`, { method: 'POST', body: '{}' })
   expect(info.status).toBe(200)
@@ -407,7 +395,6 @@ describe('built-in Jellyfin server', () => {
   })
 
   it('gives a client a GUID user id that it can send back in any notation [spec: jellyfin/guid-user-id]', async () => {
-    // Accounts made by Better Auth have 32-character base62 ids, which no Jellyfin client takes for a user id.
     const person = await signIn(`member-${crypto.randomUUID().slice(0, 8)}`, 'user', 'Xq7LbN2pR9sKdT4vW1yZ0aBcEfGhJmUo')
     const appPassword = await createAppPassword(person.cookie)
 
@@ -430,8 +417,6 @@ describe('built-in Jellyfin server', () => {
     const send = (url: string, init: RequestInit = {}) =>
       worker.fetch(new Request(url, { ...init, redirect: 'manual' }), testEnv, createExecutionContext())
 
-    // Jellyfin Desktop sends HEAD to the address and follows redirects, then takes the path
-    // before the last `/web` of the final URL as the server, or the bare origin without one.
     let finalUrl = SERVER
     for (let hops = 0; hops < 5; hops++) {
       const res = await send(finalUrl, { method: 'HEAD' })
@@ -452,7 +437,6 @@ describe('built-in Jellyfin server', () => {
     expect(info.status).toBe(200)
     expect(((await info.json()) as { Id?: string }).Id).toBeTruthy()
 
-    // It then opens the final URL, where Airkino says it has no Jellyfin web app.
     const page = await send(finalUrl, { headers: { 'accept-language': 'zh-CN,zh;q=0.9' } })
     expect(page.status).toBe(200)
     expect(page.headers.get('content-type')).toContain('text/html')
@@ -460,7 +444,6 @@ describe('built-in Jellyfin server', () => {
     expect(html).toContain('这里没有 Jellyfin 网页版')
     expect(html).toContain(`<code>${SERVER}</code>`)
     for (const client of ['Infuse', 'VidHub', 'Swiftfin', 'Findroid']) expect(html).toContain(client)
-    // Jellyfin Desktop, which marks its pages with NativeShell, is sent on to Airkino itself.
     expect(html).toContain(
       `<script>if (typeof window.NativeShell === 'object') location.replace("${new URL(SERVER).origin}/")</script>`,
     )
@@ -470,7 +453,6 @@ describe('built-in Jellyfin server', () => {
 
     expect((await send(`${SERVER}/web`)).headers.get('location')).toBe(`${SERVER}/web/`)
     expect((await send(`${SERVER}/`)).headers.get('location')).toBe(`${SERVER}/web/`)
-    // No web app files are served, and the server's own pages under /web stay the server's.
     expect((await send(`${SERVER}/web/main.jellyfin.bundle.js`)).status).toBe(404)
     expect((await send(`${SERVER}/web/configurationpages`)).headers.get('content-type')).not.toContain('text/html')
   })
@@ -527,7 +509,6 @@ describe('built-in Jellyfin server', () => {
   })
 
   it('fetches a Chinese subtitle for a newly archived film and serves it to Jellyfin clients and the web player [spec: admin/subtitles-auto-fetch]', async () => {
-    // "你好，世界" in GBK, as Chinese subtitle sites still serve many files.
     const gbk = new Uint8Array([0xc4, 0xe3, 0xba, 0xc3, 0xa3, 0xac, 0xca, 0xc0, 0xbd, 0xe7])
     const srt = new Uint8Array([
       ...new TextEncoder().encode('1\n00:00:01,000 --> 00:00:02,000\n'),
@@ -583,7 +564,6 @@ describe('built-in Jellyfin server', () => {
     await refileUnfiledUploads(deps)
     const files = await apiFetch('/api/media-files?tmdbId=550&mediaType=movie', { cookie: instance.admin.cookie })
     const fileId = ((await files.json()) as { items: Array<{ id: string }> }).items[0].id
-    // The run searches the newest videos first; earlier tests' videos may come along.
     let fetchedOne = false
     for (let run = 0; run < 10 && !fetchedOne; run++) {
       await searchSubtitles(deps, CREDENTIALS_SECRET)
@@ -592,7 +572,6 @@ describe('built-in Jellyfin server', () => {
     }
     expect(assrtCalls).toContain('/v1/sub/detail')
 
-    // The web player lists it and reads it as WebVTT.
     const web = await apiFetch(`/api/media-files/${fileId}/subtitles`, { cookie: instance.admin.cookie })
     const { items } = (await web.json()) as {
       items: Array<{ label: string; language: string; links: { vtt: string } }>
@@ -601,7 +580,6 @@ describe('built-in Jellyfin server', () => {
     const vtt = await apiFetch(new URL(items[0].links.vtt).pathname, { cookie: instance.admin.cookie })
     expect(await vtt.text()).toBe('WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n你好，世界\n')
 
-    // A Jellyfin client sees it as an external subtitle and reads it.
     const appPassword = await createAppPassword(instance.admin.cookie)
     const client = jellyfinClient('subtitles-tv')
     const { userId } = await client.signIn(instance.admin.name, appPassword.password)
@@ -619,7 +597,6 @@ describe('built-in Jellyfin server', () => {
     expect(stream.status).toBe(200)
     expect(await stream.text()).toContain('你好，世界')
 
-    // The coverage page counts it.
     const coverage = await apiFetch('/api/metadata/subtitles/coverage', { cookie: instance.admin.cookie })
     const counts = (await coverage.json()) as { withChinese: number; external: number }
     expect(counts.withChinese).toBeGreaterThanOrEqual(1)
@@ -675,7 +652,6 @@ describe('built-in Jellyfin server', () => {
     })
     const instance = await configureInstance()
 
-    // This test consumes the scan itself. Leave queue delivery to the queue tests.
     const created = await app.fetch(
       new Request('https://airkino.test/api/storage-scans', {
         method: 'POST',
@@ -707,7 +683,6 @@ describe('built-in Jellyfin server', () => {
       '/media/Uploads/Movies/Inception (2010)/Inception (2010).mkv',
     )
 
-    // The web app lists it in Films › Library, and plays it from there.
     const member = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const films = (await (await apiFetch('/api/library/titles?kind=movie', { cookie: member.cookie })).json()) as {
       items: Array<{ mediaKey: string; media: { title: string } | null }>
@@ -737,7 +712,6 @@ describe('built-in Jellyfin server', () => {
     })
     const instance = await configureInstance()
     const scanFolder = async () => {
-      // The test runs the scan itself, so the queue's own delivery must not race it.
       const created = await app.fetch(
         new Request('https://airkino.test/api/storage-scans', {
           method: 'POST',
@@ -768,13 +742,11 @@ describe('built-in Jellyfin server', () => {
       status: 'unidentified',
       reason: 'no_match',
       guess: { title: 'Mystery Home Video', year: null },
-      // TMDB's only result for the name matches neither title nor year, and S3 reports nothing about the video.
       guessed: false,
       media: null,
     })
     expect(other).toMatchObject({ name: 'Mystery Other.mkv' })
 
-    // Capacity: Inception counts as a film, the two placeholders as unidentified.
     const usage = (await (
       await apiFetch('/api/storage-usage', { cookie: instance.admin.cookie })
     ).json()) as StorageUsageReport
@@ -813,7 +785,6 @@ describe('built-in Jellyfin server', () => {
     })
     expect(again.status).toBe(409)
 
-    // The matched file is in the library and plays as Fight Club in Jellyfin clients.
     const titles = (await (
       await apiFetch('/api/library/titles?kind=movie', { cookie: instance.admin.cookie })
     ).json()) as {
@@ -827,7 +798,6 @@ describe('built-in Jellyfin server', () => {
     expect(movies.find((item) => item.ProviderIds.Tmdb === '550')).toMatchObject({ Name: 'Fight Club' })
     expect(movies.some((item) => item.Name === 'Mystery Home Video')).toBe(false)
 
-    // A new scan offers neither again: one is in the library, the other was skipped.
     expect(await scanFolder()).toMatchObject({ status: 'completed', unidentifiedCount: 0 })
     expect(await unidentified()).toEqual([])
     const after = (await (
@@ -840,7 +810,6 @@ describe('built-in Jellyfin server', () => {
     })
     expect(after.library).toMatchObject({ movies: 2 })
 
-    // Members cannot reach the workspace.
     const member = await signIn(`member-${crypto.randomUUID().slice(0, 8)}`, 'user')
     expect((await apiFetch('/api/storage-scan-files', { cookie: member.cookie })).status).toBe(403)
     expect((await apiFetch('/api/storage-usage', { cookie: member.cookie })).status).toBe(403)
@@ -938,7 +907,6 @@ describe('built-in Jellyfin server', () => {
       fileName: 'Removed Film (2001).mkv',
       card: { title: 'Removed Film' },
     })
-    // The member saved it: a Favourite on its item.
     const library = testLibrary()
     const itemId = await library.libraryCatalog.find(movieKey(tmdbId))
     await testShelf().memberStateRepo.setFavorite(member.userId, itemId as string, Date.now(), Date.now())
@@ -963,7 +931,6 @@ describe('built-in Jellyfin server', () => {
     expect(await inClients()).toBe(true)
     expect(await saved(true)).toContain(mediaKey)
 
-    // Only an administrator removes a file.
     expect((await apiFetch(`/api/media-files/${file.id}`, { method: 'DELETE', cookie: member.cookie })).status).toBe(
       403,
     )
@@ -986,7 +953,6 @@ describe('built-in Jellyfin server', () => {
     const releaseGroup = crypto.randomUUID()
     const artist = { key: artistKey(crypto.randomUUID()), card: { title: 'Portishead' } }
     const album = { key: albumKey(releaseGroup), card: { title: 'Dummy', year: 1994 } }
-    // The second track arrives first: the album still plays in track order.
     for (const [position, title] of [
       [2, 'Wandering Star'],
       [1, 'Mysterons'],
@@ -1132,7 +1098,6 @@ describe('web playback and Jellyfin clients', () => {
       intro: null,
       credits: null,
     })
-    // A title the media server does not hold keeps no place.
     const elsewhere = await apiFetch('/api/playback/series/1399/seasons/1/episodes/1', { cookie })
     expect(await elsewhere.json()).toMatchObject({ tracked: false, positionSeconds: 0 })
     expect(userId).toBeTruthy()
@@ -1147,12 +1112,10 @@ describe('web playback and Jellyfin clients', () => {
     }
     expect(await watchedAt()).toBeNull()
 
-    // Finished in Infuse: the library lists it as watched.
     const played = await client.request(`/Users/${userId}/PlayedItems/${movie.Id}`, { method: 'POST' })
     expect(played.status).toBe(200)
     expect(await watchedAt()).not.toBeNull()
 
-    // Unmarked on the web: unplayed for Jellyfin clients.
     const unwatched = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
       method: 'PUT',
       cookie,
@@ -1162,7 +1125,6 @@ describe('web playback and Jellyfin clients', () => {
     expect(await userData()).toMatchObject({ Played: false })
     expect(await watchedAt()).toBeNull()
 
-    // Marked watched on the web: played for Jellyfin clients.
     const watched = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
       method: 'PUT',
       cookie,
@@ -1171,7 +1133,6 @@ describe('web playback and Jellyfin clients', () => {
     expect(watched.status).toBe(200)
     expect(await userData()).toMatchObject({ Played: true })
 
-    // Removing the mark on the web unmarks it for Jellyfin clients, so it does not come back.
     const removed = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
       method: 'DELETE',
       cookie,
@@ -1214,7 +1175,6 @@ describe('web playback and Jellyfin clients', () => {
     }
     await report('/api/playback/movies/550', 46 * 60)
     await report('/api/playback/series/1399/seasons/1/episodes/1', 20 * 60)
-    // Order the two plays explicitly: the film first, the episode last.
     await env.DB.prepare(
       `UPDATE jf_user_playback SET last_played_at = CASE
          WHEN position_ticks = ? THEN ? ELSE ? END
@@ -1248,11 +1208,9 @@ describe('web playback and Jellyfin clients', () => {
       expect.objectContaining({ kind: 'movie', tmdbId: 550, title: 'Fight Club', positionSeconds: 46 * 60 }),
     ])
 
-    // Started again and stopped within the first half minute: nothing to resume.
     await report('/api/playback/movies/550', 10)
     expect((await list()).map((item) => item.tmdbId)).toEqual([1399])
 
-    // Someone else has nothing to continue.
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     expect(await (await apiFetch('/api/playback/continue-watching', { cookie: other.cookie })).json()).toEqual({
       items: [],
@@ -1298,7 +1256,6 @@ describe('web playback and Jellyfin clients', () => {
     }
     expect(await read()).toEqual({ episodes: [], upNext: null })
 
-    // Finished the first in a Jellyfin client, then stopped part way through the second on the web.
     const appPassword = await createAppPassword(cookie)
     const client = jellyfinClient('tv-box')
     const { userId } = await client.signIn(instance.admin.name, appPassword.password)
@@ -1328,7 +1285,6 @@ describe('web playback and Jellyfin clients', () => {
     stubUpstreams()
     const instance = await configureInstance()
     const { cookie } = instance.admin
-    // Saved before the library holds it: Saved lists it all the same.
     const saved = await apiFetch(`/api/library/items/${encodeURIComponent('tmdb:movie:550')}`, {
       method: 'PUT',
       cookie,
@@ -1343,7 +1299,6 @@ describe('web playback and Jellyfin clients', () => {
     }
     expect(await savedKeys()).toEqual([expect.objectContaining({ mediaKey: 'tmdb:movie:550', held: false })])
 
-    // Filed later, it is the same item: a favourite in Jellyfin clients.
     await fileVideo({ storageId: instance.storage.id, tmdbId: 550, mediaType: 'movie', fileName: 'Fight Club.mkv' })
     await fileVideo({ storageId: instance.storage.id, tmdbId: 27205, mediaType: 'movie', fileName: 'Inception.mkv' })
     const appPassword = await createAppPassword(cookie)
@@ -1356,7 +1311,6 @@ describe('web playback and Jellyfin clients', () => {
     const { Items } = (await favourites.json()) as { Items: JellyfinItem[] }
     expect(Items.map((item) => item.ProviderIds.Tmdb)).toEqual(['550'])
 
-    // A favourite marked in the client is on Saved in Airkino.
     const inception = (await listItems(client, userId as string, 'Movie')).find(
       (item) => item.ProviderIds.Tmdb === '27205',
     )
@@ -1391,7 +1345,6 @@ describe('web playback and Jellyfin clients', () => {
     const first = byNumber.find((item) => item.IndexNumber === 1)
     const second = byNumber.find((item) => item.IndexNumber === 2)
 
-    // Finished in the client: watched on the series' page, with nothing to reconcile.
     const played = await client.request(`/Users/${userId}/PlayedItems/${first?.Id}`, { method: 'POST' })
     expect(played.status).toBe(200)
     const series = async () => {
@@ -1401,7 +1354,6 @@ describe('web playback and Jellyfin clients', () => {
     }
     expect((await series()).episodes).toEqual([expect.objectContaining({ episodeNumber: 1, played: true })])
 
-    // Finished on the web: played in the client.
     const reported = await apiFetch('/api/playback/series/1399/seasons/1/episodes/2', {
       method: 'PUT',
       cookie,
@@ -1411,7 +1363,6 @@ describe('web playback and Jellyfin clients', () => {
     const item = await client.request(`/Users/${userId}/Items/${second?.Id}`)
     expect(((await item.json()) as { UserData: { Played: boolean } }).UserData.Played).toBe(true)
 
-    // Every episode played: the series is on Saved › Watched, read as it stands.
     const watched = await apiFetch('/api/library/items?kind=tv&status=watched&page=1&pageSize=20', { cookie })
     const { items } = (await watched.json()) as { items: Array<{ mediaKey: string; watchedAt: string | null }> }
     expect(items).toEqual([expect.objectContaining({ mediaKey: 'tmdb:tv:1399', watchedAt: expect.any(String) })])
@@ -1444,7 +1395,6 @@ describe('web playback and Jellyfin clients', () => {
       body: JSON.stringify({ track: song }),
     })
     expect(liked.status).toBe(204)
-    // The web shows the song in the playlist, not held.
     const favourites = await apiFetch('/api/library/music/favorites', { cookie })
     const playlist = (await favourites.json()) as { tracks: Array<{ mediaKey: string; held: boolean }> }
     expect(playlist.tracks).toEqual([expect.objectContaining({ mediaKey: song.mediaKey, held: false })])
@@ -1575,7 +1525,6 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     const { cookie, client, userId } = await libraryWithFilms()
     const deps = createDeps(testEnv)
     expect(await reconcileCollections(deps, { onlyWhenChanged: true })).toBe(true)
-    // Nothing changed since: the frequent job leaves the collections alone.
     expect(await reconcileCollections(deps, { onlyWhenChanged: true })).toBe(false)
 
     const listed = await apiFetch('/api/collections', { cookie })
@@ -1635,7 +1584,6 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     }
     expect((await clientEntries(weekend.id)).map((item) => item.Name)).toEqual(['Fight Club'])
 
-    // Added, moved and removed on the web: the client follows.
     const added = await apiFetch(`/api/playlists/${weekend.id}/entries`, {
       method: 'POST',
       cookie,
@@ -1658,7 +1606,6 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     expect(removed.status).toBe(204)
     expect((await clientEntries(weekend.id)).map((item) => item.Name)).toEqual(['Inception'])
 
-    // Made in the client: listed on the web.
     const [inception] = await listItems(client, userId, 'Movie').then((items) =>
       items.filter((item) => item.Name === 'Inception'),
     )
@@ -1679,7 +1626,6 @@ describe('collections and playlists shared with Jellyfin clients', () => {
     const read = (await (await apiFetch(`/api/playlists/${Id}`, { cookie })).json()) as PlaylistDetails
     expect(read.entries.map((entry) => entry.tmdbId)).toEqual([27205])
 
-    // A title the library does not hold cannot be added; a playlist can be deleted.
     const notHeld = await apiFetch(`/api/playlists/${Id}/entries`, {
       method: 'POST',
       cookie,
@@ -1691,7 +1637,6 @@ describe('collections and playlists shared with Jellyfin clients', () => {
   })
 })
 
-/** An album as AirMeta composes it. */
 function composedAlbum(releaseGroup: string) {
   const edition = {
     mbid: crypto.randomUUID(),

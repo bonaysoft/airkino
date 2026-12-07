@@ -81,7 +81,6 @@ function createDeps() {
   return { deps, songs, lists, subscriptions, availability }
 }
 
-/** A playlist of connector-1 the member chose, syncing into the list. */
 function syncedPlaylist(
   subscriptions: ReturnType<typeof createMemorySubscriptionsRepo>,
   listId: string,
@@ -100,7 +99,6 @@ function syncedPlaylist(
   )
 }
 
-/** Likes or unlikes a song for user-1, then reads their liked songs as the page does. */
 async function like(deps: Deps, track: MusicFavoriteTrackInput, selected: boolean) {
   await setFavoriteSong(deps, 'user-1', track, selected)
   return getFavoriteSongs(deps, 'user-1')
@@ -127,7 +125,6 @@ describe('liked songs', () => {
 
     expect(first).toMatchObject({ kind: 'favorites', provider: 'airkino', trackCount: 1 })
     expect(second?.tracks).toHaveLength(1)
-    // The service's song is a song of the catalog, under its album as the service names it.
     expect(second?.tracks[0]).toMatchObject({
       mediaKey: 'netease:track:42',
       held: false,

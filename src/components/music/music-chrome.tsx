@@ -15,7 +15,6 @@ export const musicTabPaths: Record<MusicTab, string> = {
   saved: '/music/saved',
 }
 
-/** The Music top bar (music.html): Library, Discover and Saved, like Films & Series. */
 export function MusicHeader({ tab }: { tab: MusicTab }) {
   const { t } = useTranslation()
   const tabs: Array<[MusicTab, string]> = [
@@ -31,7 +30,6 @@ export function MusicHeader({ tab }: { tab: MusicTab }) {
   )
 }
 
-/** Square album covers in a grid that fills the width (music.html .agrid): two columns on a phone. */
 export function AlbumGrid({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <section
@@ -57,7 +55,6 @@ export function AlbumGridSkeleton({ count = 12 }: { count?: number }) {
   )
 }
 
-/** A square cover, or a quiet note glyph when the album has none. */
 export function AlbumCover({ url, fallbackUrl, className }: AlbumCoverProps) {
   return (
     <AlbumCoverImage
@@ -98,10 +95,6 @@ function AlbumCoverImage({ url, fallbackUrl, className }: AlbumCoverProps) {
   )
 }
 
-/**
- * An album card (music.html .acard): the cover with the like mark in its corner, which shows on
- * hover or once liked, and a play button on hover when the album can play.
- */
 export function AlbumCard({
   to,
   title,
@@ -167,7 +160,6 @@ export function AlbumCard({
   )
 }
 
-/** The head of a track table (album.html .thd). */
 export function TrackTableHead({ withAlbum = false }: { withAlbum?: boolean }) {
   const { t } = useTranslation()
   return (
@@ -193,10 +185,6 @@ function trackColumns(withAlbum: boolean): string {
     : 'grid-cols-[32px_minmax(0,1fr)_40px_52px] sm:grid-cols-[40px_minmax(0,1fr)_120px_40px_60px]'
 }
 
-/**
- * A track row (album.html .tr). A playable row plays on click; the playing one shows the
- * equalizer in place of its number. A row the drive does not hold is dimmed.
- */
 export function TrackRow({
   number,
   title,
@@ -214,11 +202,9 @@ export function TrackRow({
 }: {
   number: number | null
   title: string
-  /** The song's own page, which the title opens. */
   to?: string | null
   subtitle?: ReactNode
   album?: ReactNode
-  /** The file's format, or for a song the drive lacks, its Get it. */
   quality: ReactNode
   durationMs: number | null
   playing?: boolean
@@ -303,7 +289,6 @@ export function TrackRow({
   )
 }
 
-/** The playing track's equalizer (album.html .eq); still under reduced motion. */
 function Equalizer() {
   const { t } = useTranslation()
   return (
@@ -320,7 +305,6 @@ function Equalizer() {
   )
 }
 
-/** An artist as a round portrait (the cover of their newest album) with a caption. */
 export function ArtistCard({
   to,
   name,

@@ -7,8 +7,6 @@ const featureFiles = files(join(root, 'spec')).filter((path) => extname(path) ==
 const testFiles = ['server', 'shared', 'src', 'e2e']
   .flatMap((directory) => files(join(root, directory)))
   .filter((path) => /\.(?:test|spec)\.(?:ts|tsx)$/.test(path))
-// The download node's Go tests prove scenarios too, with `[spec: id]` in a
-// comment or a subtest name.
 const goTestFiles = files(join(root, 'downloader')).filter((path) => path.endsWith('_test.go'))
 const changedProfiles = productionProfiles()
 
@@ -189,7 +187,6 @@ function productionProfiles(): Set<'api' | 'unit' | 'web' | 'e2e'> {
   const profiles = new Set<'api' | 'unit' | 'web' | 'e2e'>()
   const unclassified: string[] = []
   for (const path of changed) {
-    // Tests verify themselves, and a declaration file has nothing to run.
     if (/\.(?:test|spec)\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue
     if (path.startsWith('migrations/') && path.endsWith('.sql')) profiles.add('api')
     else if (path.startsWith('e2e/') && /\.tsx?$/.test(path)) profiles.add('e2e')

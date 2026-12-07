@@ -14,7 +14,6 @@ interface ReaderReadAloudProps {
   onClose: () => void
 }
 
-/** The bar over the page while the book is read aloud: back, play or pause, forward, pace, and close. */
 export function ReaderReadAloud({ state, rate, onPlay, onPause, onSkip, onRate, onClose }: ReaderReadAloudProps) {
   const { t } = useTranslation()
   const next = SPEECH_RATES[(SPEECH_RATES.indexOf(rate as (typeof SPEECH_RATES)[number]) + 1) % SPEECH_RATES.length]

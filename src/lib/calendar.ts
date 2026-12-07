@@ -10,7 +10,6 @@ export const calendarKindFilters: CalendarKindFilter[] = ['all', 'movie', 'serie
 const DATE_FORMAT = 'YYYY-MM-DD'
 
 export interface CalendarPeriod {
-  /** A week view covers Monday to Sunday; the month and list views cover a calendar month. */
   unit: 'month' | 'week'
   from: string
   to: string
@@ -24,7 +23,6 @@ export function todayCalendarDate(): string {
   return formatCalendarDate(dayjs())
 }
 
-/** Reads a YYYY-MM-DD anchor from the URL; anything else means today. */
 export function parseCalendarDate(value: string | null): string | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
   return formatCalendarDate(dayjs(value)) === value ? value : null
@@ -55,13 +53,11 @@ export function calendarPeriod(view: CalendarView, anchor: string): CalendarPeri
   }
 }
 
-/** The anchor one period before (-1) or after (+1). */
 export function shiftCalendarAnchor(view: CalendarView, anchor: string, delta: -1 | 1): string {
   const period = calendarPeriod(view, anchor)
   return formatCalendarDate(dayjs(period.from).add(delta, period.unit))
 }
 
-/** Every day from `from` to `to`, inclusive. */
 export function calendarDays(from: string, to: string): string[] {
   const days: string[] = []
   for (let day = dayjs(from); !day.isAfter(dayjs(to), 'day'); day = day.add(1, 'day')) {
@@ -70,7 +66,6 @@ export function calendarDays(from: string, to: string): string[] {
   return days
 }
 
-/** The Monday-to-Sunday weeks that cover a month, including the neighbouring days that fill them. */
 export function calendarMonthWeeks(period: CalendarPeriod): string[][] {
   const start = startOfWeek(dayjs(period.from))
   const end = startOfWeek(dayjs(period.to)).add(6, 'day')

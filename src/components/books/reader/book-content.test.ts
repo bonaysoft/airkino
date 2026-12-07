@@ -42,7 +42,6 @@ describe('keepBookScriptsOut', () => {
       return url
     })
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
-    // A blob: address answers with the blob's bytes and its type, as a browser does.
     vi.stubGlobal('fetch', async (url: string) => {
       const blob = pages.get(url)
       return new Response(await blob?.text(), { headers: { 'content-type': blob?.type ?? '' } })

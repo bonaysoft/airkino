@@ -23,7 +23,6 @@ const torrent = new TextEncoder().encode('d4:infod4:name4:testee')
 
 afterEach(() => vi.unstubAllGlobals())
 
-/** A song in a list of user-1's, and no one else's. */
 function listedSong(track: { id: string; mediaKey: string }) {
   return {
     songsRepo: { findByMediaKey: async (mediaKey: string) => (mediaKey === track.mediaKey ? track : null) },

@@ -1,8 +1,5 @@
-// What every part of the OpenAPI document is written with, whichever module describes its routes.
-
 export const sessionSecurity = [{ accountSession: [] }]
 
-/** The trace headers every operation accepts. */
 export const traceParameters = [
   { $ref: '#/components/parameters/Traceparent' },
   { $ref: '#/components/parameters/Tracestate' },
@@ -26,7 +23,6 @@ export const errors = {
 export const dateTime = { type: 'string', format: 'date-time' }
 export const nullableDateTime = { type: ['string', 'null'], format: 'date-time' }
 
-/** A collection of the schema at `item`. */
 export const items = (item: string) => ({
   type: 'object',
   additionalProperties: false,

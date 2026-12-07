@@ -1,7 +1,3 @@
-// Playing on the web: where a person is in a film or episode, and what they finished. The
-// position and watched mark are the built-in Jellyfin server's play state, so the web player,
-// Infuse and every Jellyfin client share them (IA G4, G20).
-
 import type { MediaSegment } from '@server/modules/library'
 import type { PlaybackReport, PlaybackSegment, PlaybackState, SeriesPlayback } from '@shared/types/shelf'
 import { planProgress, seriesUpNext, TICKS_PER_SECOND } from '../domain/play-state'
@@ -17,7 +13,6 @@ const NOT_TRACKED: PlaybackState = {
   credits: null,
 }
 
-/** A person's place in a film or episode, with its opening and credits markers. */
 export async function getPlayback(deps: ShelfDeps, userId: string, title: PlayTitle): Promise<PlaybackState> {
   const item = await deps.playStateRepo.findItem(title)
   if (!item) return NOT_TRACKED
@@ -35,7 +30,6 @@ export async function getPlayback(deps: ShelfDeps, userId: string, title: PlayTi
   }
 }
 
-/** A person's place in every episode of a series they started or watched, and the one to go on with. */
 export async function getSeriesPlayback(deps: ShelfDeps, userId: string, tmdbId: number): Promise<SeriesPlayback> {
   const catalogue = await deps.playStateRepo.listSeriesEpisodes(tmdbId)
   if (catalogue.length === 0) return { episodes: [], upNext: null }
@@ -63,11 +57,6 @@ export async function getSeriesPlayback(deps: ShelfDeps, userId: string, tmdbId:
   }
 }
 
-/**
- * Records where the web player is. Past nine tenths a title counts as watched (Played), as in
- * Jellyfin, which is the watched mark Saved shows. A title the media server does not catalogue yet (one
- * still downloading) keeps no progress.
- */
 export async function reportPlayback(
   deps: ShelfDeps,
   userId: string,

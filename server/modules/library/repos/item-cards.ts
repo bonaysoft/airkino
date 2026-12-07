@@ -1,6 +1,3 @@
-// The card each item carries (ADR 0024): what lists show, read from D1 alone, and what the one
-// refresher reads again. Episodes of the series members follow or mark are items too, virtual
-// until held, so the calendar reads their air dates here.
 import { jfMediaItemExternalIds, jfMediaItems } from '@server/db/schema'
 import { buildTmdbMediaKey } from '@shared/media-key'
 import { MediaCatalog } from '@tftt/airfin-core'
@@ -19,13 +16,10 @@ import {
 import type { BookCardRecord, CalendarItemRecord, CardDetails, DueItem, ItemCardsRepo, TitleCardRecord } from '../ports'
 import { CHUNK, chunks, type Db, externalIdOf, itemsByExternalIds, liveItem } from './jf'
 
-/** The works the refresher reads: films, series and books, each at the top of its tree. */
 const WORKS = ['Movie', 'Series', 'Book', 'AudioBook'] as const
 
-/** The ids a work's key is read from. */
 const WORK_PROVIDERS = [PROVIDERS.tmdbMovie, PROVIDERS.tmdbTv, ...BOOK_ITEM_PROVIDERS]
 
-/** A work's own id, as `provider<TAB>id`, the earliest one first. */
 const workIdOf = sql<string | null>`(select "wid"."provider" || char(9) || "wid"."external_id"
   from ${jfMediaItemExternalIds} as "wid"
   where "wid"."item_id" = ${jfMediaItems}."id" and "wid"."deleted_at" is null
@@ -162,7 +156,6 @@ export function createItemCardsRepo(db: Db): ItemCardsRepo {
     async calendar({ movieItemIds, seriesItemIds, from, to }) {
       const entries: CalendarItemRecord[] = []
       for (const chunk of chunks([...new Set(movieItemIds)])) {
-        // A member's saved films are few; each release kind's date is in the card, read here.
         const rows = await db
           .select({
             item: jfMediaItems,

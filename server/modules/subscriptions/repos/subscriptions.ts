@@ -6,7 +6,6 @@ import type { SubscriptionItemRecord, SubscriptionRecord, SubscriptionsRepo } fr
 
 type Db = ReturnType<typeof createDb>
 
-/** The D1 parameter limit, with room for the other conditions. */
 const CHUNK = 90
 
 const live = isNull(subscriptions.deletedAt)
@@ -86,7 +85,6 @@ export function createSubscriptionsRepo(db: Db): SubscriptionsRepo {
 
     async keptItems(itemIds) {
       const kept = new Set<string>()
-      // Each query names the chunk twice, so half the usual chunk keeps it within D1's limit.
       const size = CHUNK / 2
       for (let start = 0; start < itemIds.length; start += size) {
         const chunk = itemIds.slice(start, start + size)
@@ -208,7 +206,6 @@ export function createSubscriptionsRepo(db: Db): SubscriptionsRepo {
     },
 
     async recordItems(subscriptionId, items, now) {
-      // Six columns a row, under D1's hundred parameters.
       for (let start = 0; start < items.length; start += 15) {
         await db
           .insert(subscriptionItems)

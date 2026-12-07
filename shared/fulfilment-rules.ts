@@ -1,7 +1,3 @@
-// Fulfilment rules: how a request's release is chosen (IA G12, Indexing → Rules).
-// The rules are instance-wide, one paragraph per media kind. The picker is pure so the
-// server fulfils with it and the Rules tab previews with it, against the same releases.
-
 import { z } from 'zod'
 import { normalizeReleaseText } from './indexer-search'
 import { analyzeIndexerRelease } from './release-analysis'
@@ -9,7 +5,6 @@ import { releaseCoversSeason } from './release-season'
 import type { IndexerSearchItem } from './types/acquisition'
 import type { RejectionReason } from './types/requests'
 
-/** Video quality tiers, best first. */
 export const VIDEO_TIERS = ['2160p-hdr', '2160p', '1080p', '720p'] as const
 export type VideoTier = (typeof VIDEO_TIERS)[number]
 
@@ -32,21 +27,15 @@ export const AUDIOBOOK_FORMATS = ['m4b', 'mp3'] as const
 export type AudiobookFormat = (typeof AUDIOBOOK_FORMATS)[number]
 
 export interface VideoRules {
-  /** Tried in order: the first tier with an acceptable release wins. */
   tiers: [VideoTier, ...Array<VideoTier | null>]
-  /** Within a tier, a release the browser can likely play goes first. */
   preferBrowserPlayable: boolean
   minSeeders: number
-  /** Largest acceptable size of one film or one episode; null for no limit. */
   maxSizeGb: number | null
   audio: AudioPreference
   subtitles: SubtitlePreference
-  /** Releases whose names contain any of these words are never chosen. */
   excludedWords: string[]
-  /** A title in the library is replaced when a release of a higher tier appears, up to the ceiling. */
   upgrade: boolean
   upgradeCeiling: VideoTier
-  /** How often a request with no acceptable release is searched again (every kind). */
   retryEvery: RetryInterval
 }
 
@@ -75,7 +64,6 @@ const tiers = <T extends readonly [string, ...string[]]>(values: T) =>
       return new Set(present).size === present.length
     }, 'Each entry may appear once.')
 
-/** The fulfilment rules as an administrator saves them and as the instance keeps them. */
 export const fulfilmentRulesSchema = z
   .object({
     video: z
@@ -121,26 +109,17 @@ export const RETRY_INTERVAL_MS: Record<RetryInterval, number> = {
   '1w': 168 * 3_600_000,
 }
 
-/** What a request asks for, as far as choosing a release goes. */
 export interface FulfilmentTarget {
   kind: 'movie' | 'tv' | 'music' | 'book'
-  /** For a series: the requested season. */
   seasonNumber?: number | null
-  /** For a series: one episode, when only that episode is wanted (following a series). */
   episodeNumber?: number | null
-  /** Episodes in the season, to apply the per-episode size limit to a season pack. */
   episodeCount?: number | null
-  /** For a book: an ebook (the default) or an audiobook. */
   bookFormat?: 'ebook' | 'audiobook' | null
-  /** For a film or series: the title a release must name; without it any release is taken as found. */
   subject?: ReleaseSubject | null
 }
 
-/** The film or series a release must be of: what indexers report about it, or its names. */
 export interface ReleaseSubject {
-  /** Every name it goes by: English first, then the localized and original names. */
   titles: string[]
-  /** A film's release year; a release a year off still counts, as regions release on different dates. */
   year: string | null
   imdbId: string | null
   tmdbId: number | null
@@ -152,7 +131,6 @@ export interface ReleaseVerdict {
   release: IndexerSearchItem
   accepted: boolean
   reason: RejectionReason | null
-  /** Video: the tier; music and books: the format. */
   grade: string | null
   browserPlayable: boolean
 }
@@ -163,7 +141,6 @@ export interface ReleasePick {
   browserPlayable: boolean
 }
 
-/** The release the rules choose, or null when none is acceptable. */
 export function pickRelease(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
@@ -172,7 +149,6 @@ export function pickRelease(
   return rankReleases(rules, target, releases)[0] ?? null
 }
 
-/** Every acceptable release, best first. */
 export function rankReleases(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
@@ -201,13 +177,11 @@ export function rankReleases(
   )
 }
 
-/** How many releases a search found, and why the rules turned them down, most common reason first. */
 export interface RejectionSummary {
   found: number
   rejections: RejectionReason[]
 }
 
-/** The reasons the rules turned down `releases`, most common first; null when there were none. */
 export function summarizeRejections(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
@@ -222,7 +196,6 @@ export function summarizeRejections(
   return { found: releases.length, rejections }
 }
 
-/** Whether one release passes the rules, and why not when it does not. */
 export function judgeRelease(
   rules: FulfilmentRules,
   target: FulfilmentTarget,
@@ -255,7 +228,6 @@ export function judgeRelease(
   if (hasExcludedWord(release.title, video.excludedWords)) return verdict('excluded-word', tier, playable)
   if ((release.seeders ?? 0) < video.minSeeders) return verdict('too-few-seeders', tier, playable)
   if (video.maxSizeGb !== null && release.size !== null) {
-    // A season pack holds every episode, also when only one of them is wanted.
     const episodes = target.kind === 'tv' && isSeasonPack(release.title) ? target.episodeCount : 1
     if (release.size / Math.max(1, episodes ?? 1) > video.maxSizeGb * 1024 ** 3) {
       return verdict('too-large', tier, playable)
@@ -268,10 +240,6 @@ export function judgeRelease(
   return verdict(null, tier, playable)
 }
 
-/**
- * Whether a release is of the film or series: by the IMDb or TMDB id an indexer reports, or
- * else by naming one of its titles (and, for a film, its year or none).
- */
 export function releaseNamesSubject(
   release: Pick<IndexerSearchItem, 'title'> & Partial<Pick<IndexerSearchItem, 'imdbId' | 'tmdbId'>>,
   subject: ReleaseSubject,
@@ -290,20 +258,17 @@ export function releaseNamesSubject(
   return years.some((year) => Math.abs(Number(year) - wanted) <= 1)
 }
 
-/** Release text to compare names in: accents dropped (`Amélie` is `amelie`), words split on anything else. */
 function matchText(value: string): string {
   return normalizeReleaseText(value.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''))
 }
 
 function namesTitle(text: string, title: string): boolean {
-  // Release names often drop a leading article: `Shawshank.Redemption.1994`.
   const name = matchText(title).replace(/^(the|a|an) (?=\S)/, '')
   if (!name) return false
   if (/[\u4e00-\u9fff]/.test(name)) return text.includes(name)
   return ` ${text} `.includes(` ${name} `)
 }
 
-/** The tier of a video release, or null for anything below 720p or unknown. */
 export function videoTier(release: Pick<IndexerSearchItem, 'title'> & Partial<IndexerSearchItem>): VideoTier | null {
   const analysis = analyzeIndexerRelease(asAnalysisInput(release))
   if (analysis.resolution.id === '2160p') return analysis.hdr && analysis.hdr !== 'SDR' ? '2160p-hdr' : '2160p'
@@ -312,15 +277,10 @@ export function videoTier(release: Pick<IndexerSearchItem, 'title'> & Partial<In
   return null
 }
 
-/** Higher is better; -1 for no tier. */
 export function videoTierRank(tier: VideoTier | null): number {
   return tier ? VIDEO_TIERS.length - VIDEO_TIERS.indexOf(tier) : -1
 }
 
-/**
- * Whether a release of `candidate` tier upgrades a title held at `current`: it is higher and
- * not above the ceiling. A title already at or above the ceiling is never upgraded.
- */
 export function isUpgrade(rules: VideoRules, current: VideoTier | null, candidate: string): boolean {
   if (!rules.upgrade) return false
   const ceiling = videoTierRank(rules.upgradeCeiling)
@@ -329,10 +289,6 @@ export function isUpgrade(rules: VideoRules, current: VideoTier | null, candidat
   return have < ceiling && next > have && next <= ceiling
 }
 
-/**
- * Whether a browser can most likely play the release without transcoding: H.264 or AV1
- * video with a browser audio codec, not a disc image or a REMUX.
- */
 export function isBrowserPlayable(release: Pick<IndexerSearchItem, 'title'> & Partial<IndexerSearchItem>): boolean {
   const analysis = analyzeIndexerRelease(asAnalysisInput(release))
   if (analysis.source.id === 'bdmv' || analysis.source.id === 'remux') return false
@@ -340,7 +296,6 @@ export function isBrowserPlayable(release: Pick<IndexerSearchItem, 'title'> & Pa
   return !analysis.audio || ['AAC', 'AC3', 'EAC3', 'MP3', 'FLAC'].includes(analysis.audio)
 }
 
-/** A magnet for the release, from its magnet URL or its info hash. */
 export function releaseMagnet(release: IndexerSearchItem): { uri: string; infoHash: string } | null {
   const fromMagnet = release.magnetUrl ? /xt=urn:btih:([0-9a-f]{40})/i.exec(release.magnetUrl)?.[1] : undefined
   if (fromMagnet && release.magnetUrl) return { uri: release.magnetUrl, infoHash: fromMagnet.toLowerCase() }
@@ -351,7 +306,6 @@ export function releaseMagnet(release: IndexerSearchItem): { uri: string; infoHa
   return null
 }
 
-/** A one-line description of what was chosen: `4K HDR · WEB-DL · 14.8 GB · 486 seeders`. */
 export function releaseFacts(release: IndexerSearchItem): {
   quality: string | null
   source: string | null
@@ -394,7 +348,6 @@ function judgeBook(
   return verdict(null, format)
 }
 
-/** An audiobook in the rules' format, or in the other one when none is: M4B keeps chapters, MP3 plays anywhere. */
 function judgeAudiobook(
   release: IndexerSearchItem,
   verdict: (reason: RejectionReason | null, grade: string | null) => ReleaseVerdict,
@@ -421,7 +374,6 @@ export function musicFormat(title: string): MusicFormat | null {
   return null
 }
 
-/** The audiobook format a release names: M4B, or MP3 (also an MP3 release that only says `audiobook`). */
 export function audiobookFormat(title: string): AudiobookFormat | null {
   const text = title.toLowerCase()
   if (/\bm4b\b/.test(text)) return 'm4b'

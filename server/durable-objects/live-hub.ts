@@ -1,19 +1,10 @@
 import type { LiveAudience } from '@server/modules/platform'
 import type { LiveEvent } from '@shared/types/platform'
 
-/**
- * Every signed-in browser's connection carries `members` and its member's own tag; an
- * administrator's also carries `admins`.
- */
 const MEMBERS = 'members'
 const ADMINS = 'admins'
 const memberTag = (userId: string) => `member:${userId}`
 
-/**
- * Holds the browsers' `GET /api/live` connections and pushes events to them. Connections are
- * hibernatable: between events the object leaves memory and bills nothing, and the browser's
- * keep-alive `ping` is answered without waking it.
- */
 export class LiveHub {
   constructor(private readonly ctx: DurableObjectState) {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
@@ -47,9 +38,7 @@ export class LiveHub {
         try {
           ws.send(frame)
           listeners += 1
-        } catch {
-          // The browser went away; its close event cleans up.
-        }
+        } catch {}
       }
       return Response.json({ listeners })
     }
@@ -57,22 +46,17 @@ export class LiveHub {
     return new Response('Not found', { status: 404 })
   }
 
-  /** Browsers only listen; anything they send other than the keep-alive is ignored. */
   async webSocketMessage(): Promise<void> {}
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
     try {
       ws.close(code, reason)
-    } catch {
-      // Already closed.
-    }
+    } catch {}
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
     try {
       ws.close(1011, 'WebSocket error')
-    } catch {
-      // Already closed.
-    }
+    } catch {}
   }
 }

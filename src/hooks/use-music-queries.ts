@@ -36,7 +36,6 @@ export function useLibraryTracks(enabled = true) {
   return useQuery({ queryKey: queryKeys.music.drive.tracks, queryFn: listLibraryTracks, enabled })
 }
 
-/** An album's tracks in the drive (null when it holds none), refreshed while a request brings it. */
 export function useLibraryAlbum(albumKey: string | null, poll = false) {
   return useQuery({
     queryKey: queryKeys.music.drive.album(albumKey ?? ''),
@@ -55,7 +54,6 @@ export function useMusicArtist(artistKey: string | null) {
   })
 }
 
-/** A MusicBrainz song (`musicbrainz:recording:<mbid>`) with the album it is filed under. */
 export function useMusicRecording(mediaKey: string) {
   return useQuery({
     queryKey: queryKeys.music.recording(mediaKey),
@@ -64,7 +62,6 @@ export function useMusicRecording(mediaKey: string) {
   })
 }
 
-/** A music service's item by its id there, with the MusicBrainz ids AirMeta matched it to. */
 export function useMusicSourceItem(source: MusicIdSource, type: MusicIdType, id: string) {
   return useQuery({
     queryKey: queryKeys.music.sourceItem(source, type, id),
@@ -73,12 +70,10 @@ export function useMusicSourceItem(source: MusicIdSource, type: MusicIdType, id:
   })
 }
 
-/** The release group an album or one of its editions belongs to. */
 export function albumKeyOf(album: Pick<MusicAlbumDetails, 'releaseGroupMbid'>): string {
   return `musicbrainz:release-group:${album.releaseGroupMbid}`
 }
 
-/** Playlists synced from the member's music connectors (Netease), on the collections key a sync refreshes. */
 export function useImportedPlaylists() {
   return useQuery({
     queryKey: queryKeys.music.library('playlist'),
@@ -86,7 +81,6 @@ export function useImportedPlaylists() {
   })
 }
 
-/** The albums the member saved (liked), and liking or unliking one: a Favorite on the album's item. */
 export function useSavedAlbums(state?: MusicPageState | null) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -122,7 +116,6 @@ export function useSavedAlbums(state?: MusicPageState | null) {
   }
 }
 
-/** The member's liked songs, and liking or unliking one. */
 export function useFavoriteSongs(favoriteKeys?: string[], enabled = true) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -153,12 +146,10 @@ export function useFavoriteSongs(favoriteKeys?: string[], enabled = true) {
   }
 }
 
-/** The key a liked MusicBrainz track is kept under: its recording, else its place on the album. */
 export function favoriteKey(releaseGroupMbid: string, disc: number, position: number, recordingKey: string | null) {
   return recordingKey ?? `musicbrainz:recording:${releaseGroupMbid}:${disc}:${position}`
 }
 
-/** A MusicBrainz album track as a liked song. */
 export function favoriteTrackInput(
   album: Pick<
     MusicAlbumDetails,
@@ -200,7 +191,6 @@ export function favoriteTrackInput(
   }
 }
 
-/** A track of the drive as a liked song, for liking from the mini player or the Songs view. */
 export function libraryTrackFavorite(track: LibraryTrack): MusicFavoriteTrackInput {
   const releaseGroupMbid = track.albumKey.split(':').at(-1) ?? ''
   return favoriteTrackInput(

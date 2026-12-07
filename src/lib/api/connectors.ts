@@ -48,7 +48,6 @@ export async function syncConnector(id: string) {
   })
 }
 
-/** Public profiles a profile link, an id or a nickname names on a music service, best match first. */
 export async function findMusicProfiles(platform: string, q: string) {
   return apiRequest<{ items: MusicProfileSummary[] }>(
     `/api/music-profiles?${new URLSearchParams({ platform, q })}`,
@@ -56,7 +55,6 @@ export async function findMusicProfiles(platform: string, q: string) {
   )
 }
 
-/** Links, or changes, the member's public profile on a music service. */
 export async function linkMusicProfile(input: MusicProfileConnectorInput) {
   return apiRequest<ConnectorSummary>('/api/connectors', 'Failed to link the profile.', {
     method: 'POST',

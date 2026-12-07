@@ -296,7 +296,6 @@ func testKey(t *testing.T) *Key {
 	return key
 }
 
-// verifyProof checks the proof's signature by the key and returns its header and claims.
 func verifyProof(t *testing.T, key *Key, proof string) (map[string]any, map[string]any) {
 	t.Helper()
 	parts := strings.Split(proof, ".")

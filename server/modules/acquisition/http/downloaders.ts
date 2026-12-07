@@ -32,7 +32,6 @@ import {
 import type { AcquisitionEnv } from './env'
 
 const downloaderIdParamsSchema = z.object({ downloaderId: z.string().uuid() })
-/** Admin › Instance's downloader order, first choice first. */
 const downloaderOrderSchema = z.object({ order: z.array(z.string().uuid()).max(100) }).strict()
 
 const downloaderSchema = z.object({
@@ -68,7 +67,6 @@ const joiningNodeSchema = z.object({
   platform: z.string().trim().max(100).optional(),
 })
 
-/** A join code, or a legacy agent token exchanged for the node key (ADR 0007). */
 const downloaderJoinSchema = z.union([
   joiningNodeSchema.extend({ joinCode: z.string().min(1) }).strict(),
   joiningNodeSchema.extend({ downloaderId: z.string().uuid(), agentToken: z.string().min(1) }).strict(),
@@ -149,10 +147,6 @@ async function nodeSession(c: Context<AcquisitionEnv>, downloaderId: string) {
   }
 }
 
-/**
- * The agent-token session that agents released before node keys still open, for
- * one release (ADR 0007). Only a downloader with no node key accepts it.
- */
 async function legacySession(c: Context<AcquisitionEnv>, downloaderId: string) {
   const match = (c.req.header('Authorization') ?? '').match(/^Bearer\s+(.+)$/iu)
   if (!match?.[1]) {

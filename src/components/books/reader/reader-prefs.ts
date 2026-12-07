@@ -1,14 +1,11 @@
 import { useCallback, useState } from 'react'
 import { z } from 'zod'
 
-/** How the member likes to read, kept on this device for every book. */
 export interface ReaderPrefs {
-  /** Text size, as a percentage of the book's own. */
   fontSize: number
   lineHeight: number
   font: 'book' | 'serif' | 'sans'
   flow: 'paginated' | 'scrolled'
-  /** How fast the book is read aloud, 1 being the voice's own pace. */
   speechRate: number
 }
 
@@ -31,14 +28,12 @@ const stored = z.object({
   lineHeight: z.number().refine((value) => (LINE_HEIGHTS as readonly number[]).includes(value)),
   font: z.enum(['book', 'serif', 'sans']),
   flow: z.enum(['paginated', 'scrolled']),
-  // Saved before read-aloud came, so a saved choice without it still reads.
   speechRate: z
     .number()
     .refine((value) => (SPEECH_RATES as readonly number[]).includes(value))
     .default(1),
 })
 
-/** The saved preferences; the defaults when none were saved or what was saved no longer reads. */
 export function loadReaderPrefs(): ReaderPrefs {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
@@ -55,9 +50,7 @@ export function loadReaderPrefs(): ReaderPrefs {
 function saveReaderPrefs(prefs: ReaderPrefs) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, ...prefs }))
-  } catch {
-    // A browser that keeps nothing still reads with the choice for this visit.
-  }
+  } catch {}
 }
 
 export function useReaderPrefs(): [ReaderPrefs, (change: Partial<ReaderPrefs>) => void] {

@@ -1,7 +1,3 @@
-// What the indexers are searched for when a film or an episode is fetched, and which of the
-// releases they find are of it. Automatic fulfilment and the Stremio addon share this plan, so
-// for the same title they search the same words and the same rules pick the same release.
-
 import type { SourceTarget } from '@server/modules/metadata'
 import { resolveSourceTarget } from '@server/modules/metadata'
 import type { FulfilmentTarget, ReleaseSubject } from '@shared/fulfilment-rules'
@@ -13,28 +9,20 @@ import type { AcquisitionKindDeps, TitleCardRead } from './kinds/kind'
 
 type Deps = AcquisitionKindDeps
 
-/** Release names use English titles, so English is searched whatever language the instance reads. */
 const SEARCH_LANGUAGE = 'en-US'
 
 export interface VideoSearchPlan {
   target: FulfilmentTarget
-  /** Searched in order on each indexer, until one finds an acceptable release. */
   inputs: IndexerSearchInput[]
-  /** The title in the instance's language, for what the request shows. */
   summary: MediaSearchItem
 }
 
 export interface VideoWanted {
   seasonNumber?: number | null
-  /** One episode of the season; its season pack is searched when no single episode is found. */
   episodeNumber?: number | null
   episodeCount?: number | null
 }
 
-/**
- * The search for a film, a season or one episode: its English title first, then its title in
- * the instance's language, and only releases of that title are accepted.
- */
 export async function videoSearchPlan(
   deps: Deps,
   titleCard: TitleCardRead,

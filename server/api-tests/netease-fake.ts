@@ -1,6 +1,3 @@
-// NetEase Cloud Music as Airkino reads a public profile, answered at the HTTP boundary. Request
-// bodies are encrypted, so the answers go by path: one profile (32953014) with two public playlists.
-
 export const NETEASE_PROFILE = {
   userId: 32953014,
   nickname: 'Listener',
@@ -9,9 +6,7 @@ export const NETEASE_PROFILE = {
 
 export interface FakeNetease {
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
-  /** The Cookie header of every NetEase request, to tell a source's account from an anonymous read. */
   cookies: string[]
-  /** Makes the profile disappear, as when its owner deletes it. */
   deleteProfile(): void
 }
 

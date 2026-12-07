@@ -5,7 +5,6 @@ import { useAuth } from '@/contexts/auth'
 import { type SessionState, sessionQueryKey } from '@/lib/identity'
 import { chooseAccountLanguage, type InterfaceLanguageChoice } from '@/lib/interface-language'
 
-/** The signed-in member's interface language choice, and a setter that saves it on the account. */
 export function useInterfaceLanguageChoice(): [InterfaceLanguageChoice, (choice: InterfaceLanguageChoice) => void] {
   const { t } = useTranslation()
   const { user } = useAuth()

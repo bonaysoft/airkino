@@ -3,7 +3,6 @@ import type { HealthStatus } from './common'
 export const STORAGE_KINDS = ['s3', 'zpan', 'google_drive', 'onedrive'] as const
 export type StorageKind = (typeof STORAGE_KINDS)[number]
 
-/** What every user may see of a shared storage. */
 export interface StorageChoice {
   id: string
   name: string
@@ -13,7 +12,6 @@ export interface StorageChoice {
   healthStatus: HealthStatus
 }
 
-/** The administrator's view of a shared storage. */
 export interface StorageSummary extends StorageChoice {
   endpoint: string
   bucket: string
@@ -32,7 +30,6 @@ export interface StorageCredentialsInput {
   accessKeyId?: string
   secretAccessKey?: string
   sessionToken?: string
-  /** ZPan: the sealed authorization the ZPan authorize flow hands the storage form. */
   authorization?: string
   clientId?: string
   clientSecret?: string
@@ -84,14 +81,11 @@ export interface DownloadUploadPartGrant {
   length?: number
 }
 
-/** What a storage reports about a video file: Google Drive its picture size and length, OneDrive also its codecs. */
 export interface StorageScanFileMedia {
   width: number | null
   height: number | null
   durationSeconds: number | null
-  /** The video codec as the storage names it, such as a FourCC (`H264`). */
   videoCodec: string | null
-  /** The audio format as the storage names it, such as `AAC`. */
   audioCodec: string | null
   audioChannels: number | null
 }

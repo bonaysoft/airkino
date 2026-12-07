@@ -132,7 +132,6 @@ describe('notifier', () => {
     expect(timestamp).toBe(String(envelope.sentAt / 1000))
     expect(headers['x-airkino-event']).toBe('request-completed')
 
-    // What a receiver does, with Node's own HMAC rather than the code that signed it.
     const expected = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')}`
     const signature = headers['X-Airkino-Signature'] as string
     expect(timingSafeEqual(Buffer.from(signature), Buffer.from(expected))).toBe(true)

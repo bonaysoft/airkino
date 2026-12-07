@@ -11,7 +11,6 @@ const CREDENTIALS_SECRET = '0123456789abcdef0123456789abcdef'
 const RESOURCE_REF_SECRET = 'fedcba9876543210fedcba9876543210'
 const MOCK_S3_ORIGIN = 'https://s3.stream.test'
 const PIECE_LENGTH = 16
-// The torrent: a 10-byte poster, then a 60-byte film, laid end to end over 5 pieces.
 const TORRENT = Uint8Array.from({ length: 70 }, (_, i) => (i * 7 + 3) % 256)
 const LAYOUT = {
   pieceLength: PIECE_LENGTH,
@@ -58,7 +57,6 @@ async function signIn(label: string, role: 'admin' | 'user' = 'admin') {
   return { userId, cookie: await sessionCookie(token) }
 }
 
-/** A multipart S3 endpoint for the archive upload. */
 function stubS3() {
   const originalFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -76,13 +74,11 @@ function stubS3() {
         '<CompleteMultipartUploadResult><ETag>&quot;done&quot;</ETag></CompleteMultipartUploadResult>',
       )
     }
-    // The archived object exists once its upload completed.
     if (request.method === 'HEAD') return new Response(null, { status: 200 })
     return new Response('Unhandled mock S3 route', { status: 404 })
   })
 }
 
-/** The agent's side of the hub: it answers each stream.want by uploading the wanted pieces it holds. */
 function connectAgent(ws: WebSocket) {
   const assignments: Array<{ downloadId: string; uploadToken: string; stream?: { fileIdx: number } }> = []
   const wants: Array<{ downloadId: string; fileIdx: number; offset: number; length: number }> = []
@@ -113,7 +109,6 @@ function connectAgent(ws: WebSocket) {
     pause: () => {
       serveWants = false
     },
-    /** Waits until no piece upload is in flight. */
     settled: async () => {
       while (uploads.size > 0) await Promise.all(uploads)
     },
@@ -168,7 +163,6 @@ async function configureInstance() {
   return { admin, storage, downloader, ws, agent }
 }
 
-/** The user starts downloading the Sintel torrent; the agent reports its pieces. */
 async function startSintel(instance: Awaited<ReturnType<typeof configureInstance>>) {
   const infoHash = '08ada5a7a6183aae1e09d831df6748d566095a10'
   const { resourceRef } = await issueTorrentResourceRef(
@@ -249,12 +243,10 @@ describe('streaming a download while it downloads', () => {
       ],
     })
 
-    // No piece is stored yet: the response waits while the hub rings the agent.
     const ranged = await apiFetch(`/api/downloads/${downloadId}/files/1/stream`, {
       cookie,
       headers: { Range: 'bytes=20-45' },
     })
-    // Byte 20 of the film lies in piece 1, which starts at byte 6 of the film.
     expect(instance.agent.wants[0]).toMatchObject({ downloadId, fileIdx: 1, offset: 6 })
     expect(ranged.status).toBe(206)
     expect(ranged.headers.get('Content-Range')).toBe('bytes 20-45/60')
@@ -335,8 +327,6 @@ describe('streaming a download while it downloads', () => {
     const { downloadId } = await startSintel(instance)
     instance.agent.pause()
 
-    // The agent keeps only the positions asked for lately, so a player still
-    // waiting at one, while another reads elsewhere, asks for it again.
     const opened = openDownloadStream(
       createDeps(testEnv),
       CREDENTIALS_SECRET,

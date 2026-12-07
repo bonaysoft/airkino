@@ -21,10 +21,6 @@ import { queryKeys } from '@/lib/query-keys'
 
 const PLATFORM = 'netease'
 
-/**
- * Settings › Imports › NetEase Cloud Music: a member links their public profile, with no sign-in,
- * and chooses which of its public playlists sync.
- */
 export function NeteaseConnectorDialog({
   connector,
   onChanged,
@@ -32,7 +28,6 @@ export function NeteaseConnectorDialog({
 }: {
   connector: ConnectorSummary | null
   onChanged: () => Promise<unknown>
-  /** Renders the trigger as a plain button with this class (Settings › Imports rows). */
   triggerClassName?: string
 }) {
   const { t } = useTranslation()
@@ -93,7 +88,6 @@ export function NeteaseConnectorDialog({
   )
 }
 
-/** Finds the member's profile by link, id or nickname; they pick themselves from the results. */
 function ProfileLink({
   onLinked,
   onCancel,
@@ -209,7 +203,6 @@ function ProfilePicture({ profile }: { profile: Pick<MusicProfileSummary, 'displ
   )
 }
 
-/** The profile's public playlists, to choose which sync to My Library › Music. */
 function PlaylistSelection({
   connector,
   onBusy,
@@ -225,7 +218,6 @@ function PlaylistSelection({
   const playlists = useQuery({
     queryKey: queryKeys.connectors.playlists(connector.id),
     queryFn: async () => (await listConnectorPlaylists(connector.id)).items,
-    // A profile just linked lists its playlists once its first sync has run.
     refetchInterval: (query) => (query.state.data?.length ? false : 3000),
   })
   const save = useMutation({

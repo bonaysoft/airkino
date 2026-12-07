@@ -15,7 +15,6 @@ import { searchBooks } from './book-pages'
 import type { Deps } from './deps'
 import { musicSearch } from './music-search'
 
-/** Starts only the requested catalogs. Related catalogs share target and provider reads. */
 export function startGlobalSearch(
   deps: Deps,
   input: { q: string; scope: SearchScope; language?: string },

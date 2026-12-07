@@ -27,7 +27,6 @@ interface ChartEntry {
   musicbrainz: { recording: string | null; releaseGroup: string | null; artist: string | null } | null
 }
 
-/** Apple's artwork URL at another size: its URLs end in `<w>x<h>bb.<ext>`. */
 export function artworkAt(url: string | null | undefined, size: number): string | null {
   return url?.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/, `/${size}x${size}bb.$1`) ?? null
 }

@@ -111,7 +111,6 @@ describe('the card refresher', () => {
     refreshTitleSoon(deps, 'tmdb:tv:7')
     await jobs[0]()
     expect(itemCards.listDue).toHaveBeenCalledWith(expect.objectContaining({ itemIds: ['item-tv-7'] }), 1)
-    // A series the catalog does not know has nothing to read.
     refreshTitleSoon(deps, 'tmdb:tv:8')
     await jobs[1]()
     expect(itemCards.listDue).toHaveBeenCalledOnce()

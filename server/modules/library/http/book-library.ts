@@ -16,7 +16,6 @@ export function bookLibraryLinks(c: { req: { url: string } }): BookLibraryLinks 
   }
 }
 
-/** Books → Library: reading and listening to the books the drive holds; where each member is is the shelf's. */
 export function registerBookLibraryRoutes(routes: Hono<LibraryEnv>) {
   routes.on(['GET', 'HEAD'], '/book-library/files/:fileId/content', async (c) => {
     const params = fileParamsSchema.safeParse(c.req.param())
@@ -31,7 +30,6 @@ export function registerBookLibraryRoutes(routes: Hono<LibraryEnv>) {
       const response = respondWithArchivedFile(c, opened.stream)
       if (opened.stream.kind === 'redirect') return response
       const headers = new Headers(response.headers)
-      // A proxied file names its kind, so the reader and the audio element know it.
       if (!headers.get('Content-Type') || headers.get('Content-Type') === 'application/octet-stream') {
         headers.set('Content-Type', opened.contentType)
       }

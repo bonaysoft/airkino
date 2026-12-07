@@ -147,7 +147,6 @@ it('signs requests and same-origin redirects using the stored key without a lice
   expect(licensedHeaders.get('DPoP')).toBeTruthy()
   expect(licensedHeaders.get('Authorization')).toBeNull()
 
-  // A key that could not be read is left out of the registration, and the request goes unsigned.
   const unreadable = createAirMetaTransport(origin, async () => ({ instanceId, license: null }), { signProof, send })
   await unreadable.fetch(`${origin}/v1/providers`)
   const fallback = new Headers(send.mock.lastCall?.[1]?.headers)

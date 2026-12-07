@@ -18,7 +18,6 @@ const TICKS_PER_MS = 10_000
 const liveSubtitle = isNull(fetchedSubtitles.deletedAt)
 const liveSearch = isNull(subtitleSearches.deletedAt)
 
-/** Live video files of the library on enabled storages, with their search state when they have one. */
 function videoFilesWithSearch(db: Db, where: SQL | undefined) {
   return db
     .select({
@@ -45,7 +44,6 @@ function videoFilesWithSearch(db: Db, where: SQL | undefined) {
     )
 }
 
-/** Fetched subtitles, and where the search for each library video's Chinese subtitle stands. */
 export function createFetchedSubtitlesRepo(db: Db): FetchedSubtitlesRepo {
   const withoutContent = {
     id: fetchedSubtitles.id,
@@ -117,7 +115,6 @@ export function createFetchedSubtitlesRepo(db: Db): FetchedSubtitlesRepo {
     },
 
     async linkToCatalogue(label, limit) {
-      // Fetched subtitles of live files that the catalog does not list yet.
       const rows = await db
         .select({
           subtitle: withoutContent,
@@ -142,7 +139,6 @@ export function createFetchedSubtitlesRepo(db: Db): FetchedSubtitlesRepo {
       const [first, ...rest] = rows.map((row) => {
         const stem = row.fileName.replace(/\.[^.]+$/, '')
         const fileName = `${stem}.${row.subtitle.language}${row.subtitle.origin === 'machine' ? '.machine' : ''}.${row.subtitle.format}`
-        // The catalog's row keeps the fetched subtitle's id, so both name it the same way.
         const values = {
           id: row.subtitle.id,
           itemId: row.itemId,
@@ -159,7 +155,6 @@ export function createFetchedSubtitlesRepo(db: Db): FetchedSubtitlesRepo {
           createdAt: now,
           updatedAt: now,
         }
-        // A link taken out with an earlier file of the same video comes back on this one.
         return db
           .insert(jfMediaSubtitles)
           .values(values)

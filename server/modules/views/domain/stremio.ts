@@ -1,13 +1,9 @@
-// The Stremio addon's pure rules: what it declares, how it reads Stremio ids,
-// which releases it offers to stream, and which file of a torrent it plays.
-
 import { readEpisode } from '@server/kernel/domain/media-file'
 import { isVideoFile } from '@server/kernel/domain/stream-file'
 import { releaseSeasons } from '@shared/release-season'
 
 export const STREMIO_ADDON_ID = 'cc.tftt.airkino'
 
-/** The addon manifest: streams for films and series, by IMDb id. */
 export function stremioManifest(version: string) {
   return {
     id: STREMIO_ADDON_ID,
@@ -29,7 +25,6 @@ export interface StremioTitleId {
   episode: number | null
 }
 
-/** Reads `tt0111161` (a film) or `tt0944947:1:2` (an episode of a series). */
 export function parseStremioId(type: string, id: string): StremioTitleId | null {
   if (type === 'movie') {
     return /^tt\d{1,10}$/.test(id) ? { type, imdbId: id, season: null, episode: null } : null
@@ -42,10 +37,6 @@ export function parseStremioId(type: string, id: string): StremioTitleId | null 
   return null
 }
 
-/**
- * Whether a release can hold the wanted film or episode: for an episode, it is
- * that episode or a pack of its season; a film's release is taken as found.
- */
 export function releaseFitsTitle(releaseTitle: string, id: StremioTitleId): boolean {
   if (id.type === 'movie') return true
   const episode = readEpisode(releaseTitle)
@@ -59,10 +50,6 @@ export interface TorrentFileEntry {
   sizeBytes: number
 }
 
-/**
- * The file of a torrent to play: for an episode, the video file named for it
- * (or the only video file); for a film, the largest video file.
- */
 export function pickStreamFile(
   files: readonly TorrentFileEntry[],
   wanted: { season: number | null; episode: number | null },
@@ -91,7 +78,6 @@ const SOURCE_LABELS: Record<string, string> = {
   hdrip: 'HDRip',
 }
 
-/** A short quality line, such as `1080p WEB-DL`. */
 export function qualityLabel(quality: { resolution: string; source: string }): string {
   const parts = [quality.resolution === 'other' ? null : quality.resolution, SOURCE_LABELS[quality.source] ?? null]
   return parts.filter(Boolean).join(' ') || 'Unknown quality'

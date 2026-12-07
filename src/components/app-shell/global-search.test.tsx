@@ -117,7 +117,6 @@ describe('global search palette', () => {
           start(controller) {
             sendLine = (line) => {
               const data = encoder.encode(`${JSON.stringify(line)}\n`)
-              // Split inside the UTF-8 encoding of 沙 when it is present.
               const head = data.indexOf(0xe6)
               const split = head === -1 ? data.length - 3 : head + 1
               controller.enqueue(data.slice(0, split))
@@ -209,7 +208,6 @@ describe('global search palette', () => {
     expect(groupTitles(screen.getByRole('listbox'))[0]).toBe('Pages')
     await waitFor(() => expect(selectedOption()).toHaveTextContent('Downloads'))
     fireEvent.keyDown(searchInput(), { key: 'Enter' })
-    // The Downloads page of the rail is the administrators' download nodes and tasks.
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin/downloaders'))
   })
 
@@ -262,7 +260,6 @@ describe('global search palette', () => {
     expect(searchInput()).toHaveValue('arrival')
     expect(await screen.findByRole('option', { name: /Arrival/ })).toBeInTheDocument()
 
-    // Typing leaves the recent list at once, before results arrive, so Enter cannot pick a stale row.
     fireEvent.change(searchInput(), { target: { value: 'arr' } })
     expect(screen.queryByText('Recent searches')).toBeNull()
     fireEvent.keyDown(searchInput(), { key: 'Enter' })
@@ -277,7 +274,6 @@ async function openPalette() {
 }
 
 function visibleTrigger() {
-  // The phone and desktop triggers are both rendered; jsdom applies no media queries.
   return screen.getAllByRole('button', { name: TRIGGER })[0]
 }
 
@@ -296,7 +292,6 @@ function optionTitles(list: HTMLElement) {
 }
 
 function groupTitles(list: HTMLElement) {
-  // Each group starts with its heading, whose first node is the group name.
   return [...list.querySelectorAll('[data-slot="command-group"]')].map(
     (group) => group.querySelector('[cmdk-group-items] > div')?.firstChild?.textContent,
   )
@@ -318,7 +313,6 @@ function serveCatalog(results: {
   artists?: unknown[]
   songs?: unknown[]
   books: unknown[]
-  /** Media keys the library holds. */
   held?: string[]
 }) {
   server.use(
@@ -329,7 +323,6 @@ function serveCatalog(results: {
         held: results.held?.includes(buildTmdbMediaKey(item.kind, item.id)) ?? false,
       })),
     }),
-    // Detail pages are not under test here; they show their own error state.
     http.get('/api/catalog/movies/:id', () => HttpResponse.json({ title: 'Not Found', status: 404 }, { status: 404 })),
   )
 }

@@ -252,7 +252,6 @@ describe('hosted downloads go through the cloud queue (ADR 0014)', () => {
     await withdrawHostedDownload(t.deps, download({ downloaderId: 'own-1' }))
     expect(t.cloud.withdrawTask).toHaveBeenCalledOnce()
 
-    // The download ends anyway when the cloud cannot take it back.
     t.cloud.withdrawTask.mockRejectedValueOnce(new Error('started already'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     await expect(withdrawHostedDownload(t.deps, download())).resolves.toBeUndefined()
@@ -285,7 +284,6 @@ describe('claims of hosted tasks', () => {
       stream: { fileIdx: 1 },
     })
     expect(t.rows.get('d1')).toMatchObject({ status: 'submitted', queueReason: null, downloaderNodeId: 'node-a' })
-    // The same node claiming again gets it again; another node does not.
     expect(await claimHostedTask(t.deps, env, claim())).toMatchObject({ type: 'task.assign' })
     expect(await claimHostedTask(t.deps, env, claim('d1', 'node-b'))).toEqual({
       type: 'task.refused',
@@ -311,7 +309,6 @@ describe('claims of hosted tasks', () => {
     const t = await setup({ downloads: [download({ status: 'paused', downloaderNodeId: 'node-a' })] })
     expect(await claimHostedTask(t.deps, env, claim('d1', 'node-b'))).toMatchObject({ type: 'task.refused' })
     t.staleNext()
-    // A fresh task.assign, so the upload token it continues with has not expired during the pause.
     expect(await claimHostedTask(t.deps, env, claim())).toMatchObject({
       type: 'task.assign',
       downloadId: 'd1',

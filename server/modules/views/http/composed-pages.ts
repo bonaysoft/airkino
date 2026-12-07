@@ -1,5 +1,3 @@
-// The routes of the pages that merge the library with the requests and the subscriptions (see
-// `usecases/composed-pages.ts`): each answers a page in one call.
 import { zValidator } from '@hono/zod-validator'
 import { idParamsSchema, problem } from '@server/kernel/http'
 import { bookLibraryLinks, musicLibraryLinks } from '@server/modules/library'
@@ -42,13 +40,11 @@ const calendarQuerySchema = z
     message: `The range may cover at most ${CALENDAR_MAX_RANGE_DAYS} days`,
   })
 
-// Automatic requests take no settings: matched songs are requested as the member (ADR 0022).
 const playlistRequestsSchema = z.object({}).strict()
 
 const bookKeyParamsSchema = z.object({
   mediaKey: z.string().trim().refine(isBookMediaKey, 'A book identifier is required'),
 })
-/** `?author=<id>`: only the books by that author (`OL23919A` or `douban-<id>`), matched by id, never by name. */
 const booksQuerySchema = z
   .object({
     author: z
@@ -58,7 +54,6 @@ const booksQuerySchema = z
   })
   .strict()
 
-/** The calendar of the works a member saved or follows. */
 export function registerCalendarRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/library/calendar-entries', zValidator('query', calendarQuerySchema), async (c) => {
     const items = await listCalendarEntries(c.get('deps'), c.get('user').id, c.req.valid('query'))
@@ -66,7 +61,6 @@ export function registerCalendarRoutes(routes: Hono<ViewsEnv>) {
   })
 }
 
-/** A music page's state, and the member's lists of songs with their syncing and requests. */
 export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
   const musicKey = z.string().refine((key) => Boolean(parseMusicBrainzMediaKey(key) || parseMusicBrainzArtistKey(key)))
   routes.get(
@@ -90,7 +84,6 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
       })
     },
   )
-  // Saved albums are works the member marked, which `/library/items?kind=music` lists.
   routes.get('/library/music/collections', async (c) => {
     const items = await listMusicCollections(c.get('deps'), c.get('user').id)
     return c.json({ items })
@@ -141,7 +134,6 @@ export function registerMusicPageRoutes(routes: Hono<ViewsEnv>) {
   })
 }
 
-/** Books → Library: the held books, an author's with the follow and the open book requests. */
 export function registerBookPageRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/book-library/books', zValidator('query', booksQuerySchema), async (c) => {
     const { author } = c.req.valid('query')
@@ -158,7 +150,6 @@ export function registerBookPageRoutes(routes: Hono<ViewsEnv>) {
       return c.json({
         items: heldBooksByAuthor(books, author),
         follow,
-        // The library's open book requests, for the page to mark the author's works being got.
         requests: requests.map((request) => requestRepresentation(c, request, true)),
       })
     } catch (error) {

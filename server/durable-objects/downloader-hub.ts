@@ -21,7 +21,6 @@ import {
 
 interface AgentSocketAttachment {
   downloaderId: string
-  /** The joined node the session was opened by; null for a legacy agent-token session. */
   nodeId: string | null
   connectedAt: string
   lastSeenAt: string
@@ -36,7 +35,6 @@ type AgentInboundMessage =
       platform?: string
     }
   | {
-      /** A hosted node claims a download the cloud told it to start (ADR 0014). */
       type: 'task.claim'
       downloadId: string
     }
@@ -46,7 +44,6 @@ type AgentInboundMessage =
       infoHash?: string
       totalBytes?: number
       name?: string
-      /** The torrent's piece layout, sent once its metadata arrived. */
       pieceLength?: number
       pieceCount?: number
       files?: Array<{ index: number; path: string; offset: number; length: number }>
@@ -72,7 +69,6 @@ type AgentInboundMessage =
       reason?: string
     }
   | {
-      /** The node stopped the task for a task.pause and keeps its data. */
       type: 'task.paused'
       downloadId: string
     }
@@ -86,12 +82,10 @@ const AGENT_TAG = 'agent'
 
 const PAUSE_STATUSES: readonly string[] = ['pausing', 'paused']
 
-/** Tags a session opened with a node key, so replacing that key closes it. */
 function nodeKeyTag(keyThumbprint: string) {
   return `node-key:${keyThumbprint}`
 }
 
-/** Tags a session by the joined node it belongs to, so a download's frames reach only its node. */
 function nodeTag(nodeId: string) {
   return `node:${nodeId}`
 }
@@ -99,9 +93,7 @@ function nodeTag(nodeId: string) {
 type PieceWaiter = (result: StreamPieceWaitResult) => void
 
 export class DownloaderHub {
-  /** Stream requests waiting for a piece, by `${downloadId}:${piece}`. */
   private readonly waiters = new Map<string, Set<PieceWaiter>>()
-  /** The node each download runs on, or null for one no node claimed, as far as this instance of the hub has seen. */
   private readonly nodes = new Map<string, string | null>()
 
   constructor(
@@ -306,25 +298,17 @@ export class DownloaderHub {
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
     try {
       ws.close(code, reason)
-    } catch {
-      // Socket already closed.
-    }
+    } catch {}
     await this.recordClosed(ws)
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
     try {
       ws.close(1011, 'WebSocket error')
-    } catch {
-      // Socket already closed.
-    }
+    } catch {}
     await this.recordClosed(ws)
   }
 
-  /**
-   * When a node's last session closes, it was last heard then, and the hosted downloads it ran
-   * are submitted to the cloud again (ADR 0014). The downloader is offline once no node is left.
-   */
   private async recordClosed(ws: WebSocket): Promise<void> {
     const attachment = ws.deserializeAttachment() as AgentSocketAttachment | null
     if (!attachment) return
@@ -347,7 +331,6 @@ export class DownloaderHub {
     }
   }
 
-  /** A node coming online may take the automatic downloads waiting in the cloud's queue (ADR 0014). */
   private async rerouteWaiting(): Promise<void> {
     try {
       const { deps, env } = await this.runtime()
@@ -365,16 +348,11 @@ export class DownloaderHub {
     }
   }
 
-  /** The app's environment, with the secrets and site origin the variables leave unset filled in, and its dependencies. */
   private async runtime() {
     const env = await resolveRuntimeEnv(this.env)
     return { env, deps: createDeps(env, undefined, (work) => this.ctx.waitUntil(work())) }
   }
 
-  /**
-   * The sessions a download's frames go to: its node's when a node claimed it (ADR 0014),
-   * otherwise every session of the downloader, whose one node runs it.
-   */
   private async socketsFor(downloadId: string): Promise<WebSocket[]> {
     let nodeId = this.nodes.get(downloadId)
     if (nodeId === undefined) {
@@ -420,10 +398,6 @@ export class DownloaderHub {
     }
   }
 
-  /**
-   * Applies an agent event to a download of any user, as long as it runs on this agent's
-   * downloader, and on this agent's node once a node claimed it.
-   */
   private async applyTaskEvent(attachment: AgentSocketAttachment, event: AgentInboundMessage): Promise<void> {
     if (event.type === 'worker.hello' || event.type === 'task.claim') return
     const { downloaderId } = attachment
@@ -467,7 +441,6 @@ export class DownloaderHub {
           ? Math.trunc(event.storageUploadedBytes)
           : current.storageUploadedBytes
       const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
-        // A pause in flight or done stays so: the node's last report may arrive after it.
         status: PAUSE_STATUSES.includes(current.status) ? current.status : 'running',
         stage: event.stage ?? current.stage ?? 'downloading',
         downloadedBytes,
@@ -485,7 +458,6 @@ export class DownloaderHub {
             ? Math.trunc(event.storageUploadBps)
             : current.storageUploadBps,
       })
-      // Hosted traffic is metered per instance from the first day (ADR 0010); a stale write is not counted.
       if (updated) {
         await meterHostedTraffic(deps, {
           downloaderId,
@@ -539,10 +511,6 @@ export class DownloaderHub {
     return row ? (JSON.parse(row.layout_json) as StreamLayout) : null
   }
 
-  /**
-   * Rings the agent with the position a player waits at, then waits until the
-   * piece is stored. A piece stored before the wait began answers at once.
-   */
   private async waitForPiece(wait: StreamPieceWait): Promise<StreamPieceWaitResult> {
     const stored = this.ctx.storage.sql
       .exec('SELECT 1 FROM stream_pieces WHERE download_id = ? AND piece = ?', wait.downloadId, wait.piece)
@@ -590,7 +558,6 @@ export class DownloaderHub {
   }
 }
 
-/** The layout a task.metadata frame carries, when it is a complete one. */
 function streamLayout(event: Extract<AgentInboundMessage, { type: 'task.metadata' }>): StreamLayout | null {
   const { pieceLength, pieceCount, totalBytes, files } = event
   if (

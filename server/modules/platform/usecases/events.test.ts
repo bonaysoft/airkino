@@ -79,7 +79,6 @@ describe('events', () => {
       jobId: job?.id,
     })
 
-    // The job runner retries it with its backoff until the subscriber succeeds; only it runs again.
     const handlers = { event_delivery: eventDeliveryHandler(subscribers) } as never
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
     await runJob(deps, String(job?.id), handlers, () => NOW)
@@ -114,7 +113,6 @@ describe('events', () => {
     const { deps, calls } = fixture()
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     vi.spyOn(console, 'info').mockImplementation(() => undefined)
-    // AirMeta's cooldown as the metadata module keeps it: a busy answer holds it for its retry-after.
     let cooling: number | null = null
     let clock = NOW
     const cooldown: DeliveryCooldown = {
@@ -149,12 +147,10 @@ describe('events', () => {
     expect(job).toMatchObject({ status: 'queued', runAfter: NOW + 120_000, attempts: 0 })
     expect(deps.jobQueue.sent).toEqual([{ jobId: job?.id, delaySeconds: 120 }])
 
-    // While the cooldown holds, a subscriber that reads AirMeta is kept for when it ends, unrun.
     await events.publish(itemSaved({ itemId: 'i2', userId: 'u1' }))
     expect(calls).toEqual(['files:i1', 'tells:i1', 'tells:i2'])
     expect(deliveries(deps.jobsRepo.rows).map((row) => row.runAfter)).toEqual([NOW + 120_000, NOW + 120_000])
 
-    // Each run that meets AirMeta busy puts the job off again, more times than a job may fail.
     const handlers = { event_delivery: eventDeliveryHandler(subscribers, cooldown, () => clock) } as never
     for (let run = 1; run <= JOB_MAX_ATTEMPTS; run++) {
       clock = NOW + run * 120_000
@@ -176,7 +172,6 @@ describe('events', () => {
     const handle = eventDeliveryHandler(subscribers, cooldown, () => NOW)
     expect(await handle({ payload: delivery } as Job)).toEqual({ status: 'queued', runAfter: NOW + 30_000 })
     expect(calls).toEqual([])
-    // Any other failure is the job runner's to retry as before.
     const broken = [
       on(itemSaved, 'files', async () => {
         throw new TypeError('down')

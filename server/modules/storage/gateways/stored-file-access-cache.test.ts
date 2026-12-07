@@ -9,7 +9,6 @@ const proxy: StoredFileAccess = {
   request: { url: 'https://drive.example.test/f?alt=media', headers: { Authorization: 'Bearer secret-token' } },
 }
 
-/** The Workers cache, as far as the adapter uses it. */
 function workersCache() {
   const stored = new Map<string, string>()
   const cache = {
@@ -33,7 +32,6 @@ describe('stored file access cache', () => {
     await first.put('storage-1\u0000a/b.mkv', proxy, 600)
     expect(await first.get('storage-1\u0000a/b.mkv')).toEqual(proxy)
 
-    // The entry is sealed and its key hashed: neither the token nor the path is readable in the cache.
     const [[url, body]] = [...stored]
     expect(url).not.toContain('a/b.mkv')
     expect(body).not.toContain('secret-token')

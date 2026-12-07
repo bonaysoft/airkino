@@ -13,14 +13,12 @@ import (
 	"time"
 )
 
-// NodeInfo describes the node to the instance it joins.
 type NodeInfo struct {
 	NodeName     string
 	AgentVersion string
 	Platform     string
 }
 
-// JoinError is a join the instance refused, with its RFC 9457 problem.
 type JoinError struct {
 	Status int
 	Type   string
@@ -31,7 +29,6 @@ func (e *JoinError) Error() string {
 	return fmt.Sprintf("join refused (HTTP %d, %s): %s", e.Status, e.Type, e.Detail)
 }
 
-// ParseJoinToken splits a join token, `<instanceUrl>#<joinCode>`.
 func ParseJoinToken(token string) (instanceURL, joinCode string, err error) {
 	token = strings.TrimSpace(token)
 	instanceURL, joinCode, found := strings.Cut(token, "#")
@@ -45,15 +42,10 @@ func ParseJoinToken(token string) (instanceURL, joinCode string, err error) {
 	return instanceURL, joinCode, nil
 }
 
-// Join binds the node key to the downloader of a join code (ADR 0007,
-// Contract 1) and returns the attachment to save.
 func Join(ctx context.Context, client *http.Client, key *Key, instanceURL, joinCode string, info NodeInfo, now time.Time) (Attachment, error) {
 	return join(ctx, client, key, instanceURL, "", map[string]any{"joinCode": strings.TrimSpace(joinCode)}, info, now, SourceManual)
 }
 
-// JoinCloud joins the instance as the hosted-download service asked
-// (ADR 0008, Contract 3): it posts the join code to joinURL and returns an
-// attachment with source "cloud" that carries the service's attachment id.
 func JoinCloud(ctx context.Context, client *http.Client, key *Key, instanceURL, joinURL, joinCode, attachmentID string, info NodeInfo, now time.Time) (Attachment, error) {
 	if strings.TrimSpace(attachmentID) == "" {
 		return Attachment{}, errors.New("join request omitted attachmentId")
@@ -70,9 +62,6 @@ func JoinCloud(ctx context.Context, client *http.Client, key *Key, instanceURL, 
 	return attachment, nil
 }
 
-// ExchangeAgentToken migrates an agent set up before node keys: it binds the
-// node key to the downloader of a legacy agent token, which stops working, and
-// returns the attachment to save (ADR 0007, migration from agent tokens).
 func ExchangeAgentToken(ctx context.Context, client *http.Client, key *Key, agent LegacyAgent, info NodeInfo, now time.Time) (Attachment, error) {
 	credentials := map[string]any{"downloaderId": agent.DownloaderID, "agentToken": agent.Token}
 	attachment, err := join(ctx, client, key, agent.InstanceURL, "", credentials, info, now, SourceLegacy)
@@ -82,8 +71,6 @@ func ExchangeAgentToken(ctx context.Context, client *http.Client, key *Key, agen
 	return attachment, err
 }
 
-// join posts the credentials to endpoint, which defaults to the instance's
-// /api/downloaders/joins.
 func join(ctx context.Context, client *http.Client, key *Key, instanceURL, endpoint string, credentials map[string]any, info NodeInfo, now time.Time, source string) (Attachment, error) {
 	instanceURL, err := normalizeInstanceURL(instanceURL)
 	if err != nil {
@@ -166,7 +153,6 @@ func normalizeInstanceURL(raw string) (string, error) {
 	return strings.TrimRight(u.Scheme+"://"+u.Host+u.Path, "/"), nil
 }
 
-// redact keeps a join code out of logs and errors.
 func redact(token string) string {
 	if instance, _, found := strings.Cut(token, "#"); found {
 		return instance + "#…"

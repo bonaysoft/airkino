@@ -23,7 +23,6 @@ const recentTitlesQuerySchema = z
   .strict()
 
 export function registerLibraryRoutes(routes: Hono<LibraryEnv>) {
-  // What the drive holds: every member browses the household's films and series.
   routes.get('/library/titles', zValidator('query', libraryTitlesQuerySchema), async (c) => {
     const query = c.req.valid('query')
     const titles = await listLibraryTitles(c.get('deps'), query)
@@ -31,7 +30,6 @@ export function registerLibraryRoutes(routes: Hono<LibraryEnv>) {
     return c.json(titles)
   })
 
-  // The drive's newest additions for Home, with the episodes a series gained.
   routes.get('/library/recent-titles', zValidator('query', recentTitlesQuerySchema), async (c) => {
     const { limit } = c.req.valid('query')
     const titles = await listRecentLibraryTitles(c.get('deps'), limit)

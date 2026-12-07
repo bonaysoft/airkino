@@ -22,7 +22,6 @@ import {
 import { cn } from '@/lib/utils'
 import { quotaRefusal, requestPlayHref } from './request-status'
 
-/** The small round-cornered buttons of request rows (requests.html `.ebtn`). */
 export const requestButtonClass =
   'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[9px] px-3 font-medium text-[13px] transition-colors disabled:opacity-50 [&_svg]:size-3.5'
 export const requestButtonQuiet = 'bg-glass text-ink hover:bg-glass-hover'
@@ -42,7 +41,6 @@ export function PlayRequestLink({ request, label }: { request: RequestSummary; l
   )
 }
 
-/** Cancel a downloading request, after a dialog that names what stops (G5). */
 export function CancelRequestButton({ request, children }: { request: RequestSummary; children?: ReactNode }) {
   const { t } = useTranslation()
   const cancel = useCancelRequest()
@@ -148,7 +146,6 @@ export function RequestAgainButton({ request }: { request: RequestSummary }) {
             { mediaKey: request.mediaKey, seasonNumber: request.seasonNumber ?? undefined },
             {
               onSuccess: () => toast.success(t('requestSubmitted', { title: request.title })),
-              // A used-up weekly quota is said beside the button; other failures as before.
               onError: (error) => {
                 const quota = quotaRefusal(error, t, i18n.language)
                 if (quota) setRefusal(quota)

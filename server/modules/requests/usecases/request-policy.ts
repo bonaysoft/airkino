@@ -5,16 +5,11 @@ import type { Deps } from './deps'
 
 const DEFAULT_REQUEST_POLICY: RequestPolicy = { autoApprove: false, weeklyQuotas: { ...NO_WEEKLY_QUOTAS } }
 
-/** A change to a member's request policy: whether their requests are approved, and their weekly quotas. */
 export interface RequestPolicyPatch {
   autoApprove?: boolean
   weeklyQuotas?: Partial<WeeklyQuotas>
 }
 
-/**
- * Changes a member's request policy as an administrator. Weekly quotas are Pro (ADR 0010):
- * setting one needs Pro; lifting one (null) never does.
- */
 export async function changeRequestPolicy(
   deps: Pick<Deps, 'siteSettings' | 'userSettings'>,
   userId: string,
@@ -27,7 +22,6 @@ export async function changeRequestPolicy(
   return updateRequestPolicy(deps, userId, patch, now)
 }
 
-/** Changes whether a member's requests are approved without an administrator, or their weekly quotas. */
 export async function updateRequestPolicy(
   deps: Pick<Deps, 'userSettings'>,
   userId: string,

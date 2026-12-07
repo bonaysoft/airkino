@@ -29,7 +29,6 @@ const file = (over: Partial<ArchivedFile> = {}): ArchivedFile => ({
 })
 
 const placement = { kind: 'movie' }
-/** The one media kind, which owns every download unless a test says otherwise. */
 const kind = { owns: vi.fn(), locate: vi.fn() }
 const locateUpload = vi.fn()
 

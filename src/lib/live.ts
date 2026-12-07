@@ -2,11 +2,6 @@ import type { LiveDownloadProgress, LiveEvent } from '@shared/types/platform'
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query'
 import { queryKeys } from '@/lib/query-keys'
 
-/**
- * The browser's one live connection (`GET /api/live`). While it is open, the server pushes what
- * changed and the pages stop polling; while it is not, they poll as before.
- */
-
 let connected = false
 const listeners = new Set<() => void>()
 
@@ -25,7 +20,6 @@ function setConnected(next: boolean) {
   for (const listener of listeners) listener()
 }
 
-/** A `refetchInterval` that polls every `interval` ms only while the live connection is down. */
 export function pollUnlessLive(interval: number | false) {
   return () => (connected ? false : interval)
 }
@@ -52,7 +46,6 @@ function applyProgress(target: Json, event: Progress): Json {
     for (const field of PROGRESS_FIELDS) if (field in target.progress) nested[field] = event[field]
     next.progress = nested
   } else if ('progress' in target && 'downloadedBytes' in target) {
-    // A share from 0 to 1, as availability reports it.
     next.progress =
       event.totalBytes && event.totalBytes > 0 ? Math.min(1, event.downloadedBytes / event.totalBytes) : null
   }
@@ -62,10 +55,6 @@ function applyProgress(target: Json, event: Progress): Json {
 const carriesProgress = (value: Json) =>
   'downloadedBytes' in value || (isObject(value.progress) && 'downloadedBytes' in value.progress)
 
-/**
- * Puts a download's new progress into cached data of any shape: every object with the
- * download's id that shows its bytes is updated; everything else keeps its identity.
- */
 export function patchDownloadProgress<T>(data: T, event: Progress): T {
   const walk = (value: unknown): unknown => {
     if (Array.isArray(value)) {
@@ -92,14 +81,12 @@ export function patchDownloadProgress<T>(data: T, event: Progress): T {
   return walk(data) as T
 }
 
-/** Where downloads appear: their lists, the admin's node tasks, availability and requests. */
 const DOWNLOAD_ROOTS: QueryKey[] = [
   queryKeys.downloadTasksRoot,
   queryKeys.nodeTasks.root,
   queryKeys.availability.root,
   queryKeys.requests.root,
 ]
-/** What a finished request brings: the library's book and album pages. */
 const LIBRARY_ROOTS: QueryKey[] = [queryKeys.books.drive.books.slice(0, 2), queryKeys.music.drive.albums.slice(0, 2)]
 
 const ROOTS_BY_EVENT: Record<Exclude<LiveEvent['type'], 'download.progress'>, QueryKey[]> = {
@@ -110,19 +97,15 @@ const ROOTS_BY_EVENT: Record<Exclude<LiveEvent['type'], 'download.progress'>, Qu
   'inbox.changed': [queryKeys.inbox],
 }
 
-/** Every query that polled before the live connection, read again when it opens or closes. */
 const LIVE_ROOTS: QueryKey[] = [...DOWNLOAD_ROOTS, queryKeys.downloaders, queryKeys.storageScans, ...LIBRARY_ROOTS]
 
 const startsWith = (key: QueryKey, root: QueryKey) => root.every((part, index) => key[index] === part)
-/** A play address is fetched once an hour on its own; nothing pushed changes it. */
 const isPlayAddress = (key: QueryKey) => key[0] === 'availability' && key[1] === 'play-address'
 
 const CHANGE_DELAY_MS = 300
-/** How often pushed progress may refresh what it does not carry: a downloader's speed, a task's pieces. */
 const SUMMARY_REFRESH_MS = 10_000
 const SUMMARY_ROOTS: QueryKey[] = [queryKeys.downloaders, [...queryKeys.nodeTasks.root, 'detail']]
 
-/** Applies pushed events to the query cache. */
 export function createLiveEventHandler(queryClient: QueryClient) {
   const pending = new Set<QueryKey>()
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -158,7 +141,6 @@ export function createLiveEventHandler(queryClient: QueryClient) {
       for (const root of ROOTS_BY_EVENT[event.type] ?? []) pending.add(root)
       timer ??= setTimeout(flush, CHANGE_DELAY_MS)
     },
-    /** The connection opened or closed: catch up, and let polling stop or resume. */
     resync() {
       return refresh(LIVE_ROOTS)
     },
@@ -174,10 +156,6 @@ const PING_MS = 30_000
 const RETRY_MIN_MS = 1_000
 const RETRY_MAX_MS = 60_000
 
-/**
- * Keeps the live connection open while signed in, reconnecting with backoff, and returns how to
- * close it.
- */
 export function connectLive(queryClient: QueryClient, url = liveUrl()): () => void {
   const handler = createLiveEventHandler(queryClient)
   let socket: WebSocket | null = null
@@ -213,9 +191,7 @@ export function connectLive(queryClient: QueryClient, url = liveUrl()): () => vo
       if (typeof message.data !== 'string' || message.data === 'pong') return
       try {
         handler.handle(JSON.parse(message.data) as LiveEvent)
-      } catch {
-        // A frame this version does not understand.
-      }
+      } catch {}
     })
     ws.addEventListener('close', () => {
       if (socket === ws) down()

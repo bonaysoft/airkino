@@ -116,7 +116,6 @@ describe('storageUsage', () => {
         {
           storageId: 's3-capped',
           totalBytes: 1_000_000_000_000,
-          // Music and books count toward what the storage holds, though the report names only video kinds.
           usedBytes: 926_000_000_000,
           byKind: { movie: 600_000_000_000, series: 300_000_000_000, unidentified: 20_000_000_000 },
         },

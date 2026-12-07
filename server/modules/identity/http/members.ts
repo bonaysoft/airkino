@@ -7,7 +7,6 @@ import type { IdentityEnv } from './env'
 
 const memberParamsSchema = z.object({ userId: z.string().trim().min(1).max(200) })
 
-/** Admin › Users: removing a member, for administrators (`app.ts`). The page is composed in views. */
 export const memberRemovalRoutes = new Hono<IdentityEnv>()
 
 memberRemovalRoutes.delete('/members/:userId', zValidator('param', memberParamsSchema), async (c) => {

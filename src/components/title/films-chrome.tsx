@@ -25,10 +25,6 @@ export const filmsTabPaths: Record<FilmsTab, string> = {
   saved: '/films/saved',
 }
 
-/**
- * The Films & Series top bar (library.html): the kind's name and its three tabs, Library,
- * Discover and Saved, with search and activity on the right. Pages have no headline below it.
- */
 export function FilmsHeader({ tab }: { tab: FilmsTab }) {
   const { t } = useTranslation()
   const tabs: Array<[FilmsTab, string]> = [
@@ -44,7 +40,6 @@ export function FilmsHeader({ tab }: { tab: FilmsTab }) {
   )
 }
 
-/** A media kind's top bar: its name and tabs, with search and activity on the right. */
 export function KindHeader({
   title,
   tabs,
@@ -80,7 +75,6 @@ export function KindHeader({
   )
 }
 
-/** The bar above a list: segments and filters on the left, a count on the right. */
 export function FilterBar({ children, count }: { children: ReactNode; count?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2.5 px-4 pt-5 pb-1 sm:px-[56px] sm:pt-7">
@@ -90,7 +84,6 @@ export function FilterBar({ children, count }: { children: ReactNode; count?: Re
   )
 }
 
-/** A single choice among a few kinds (the seg control in the prototypes). */
 export function Segments<T extends string>({
   label,
   value,
@@ -139,10 +132,6 @@ export function Segments<T extends string>({
 const pillClassName =
   'inline-flex h-[38px] shrink-0 items-center gap-2 rounded-[10px] bg-glass pr-3 pl-3.5 font-medium text-[14px] text-ink-2 transition-colors hover:text-ink'
 
-/**
- * A filter as a pill that opens its choices: "Genre" until one is chosen, then "Genre: Drama".
- * The empty value is "any".
- */
 export function FilterMenu({
   label,
   value,
@@ -155,7 +144,6 @@ export function FilterMenu({
   value: string
   options: Array<{ value: string; label: string }>
   onChange: (value: string) => void
-  /** Shown as the first choice and selected when value is empty; omit for a filter with no "any". */
   anyLabel?: string
   className?: string
 }) {
@@ -200,7 +188,6 @@ export function FilterMenu({
   )
 }
 
-/** An on/off filter pill, such as "Only in my library". */
 export function FilterToggle({
   label,
   pressed,
@@ -223,7 +210,6 @@ export function FilterToggle({
   )
 }
 
-/** A link pill that clears the filters. */
 export function ClearFilters({ to, label }: { to: string; label: string }) {
   return (
     <Link to={to} className={pillClassName}>
@@ -233,7 +219,6 @@ export function ClearFilters({ to, label }: { to: string; label: string }) {
   )
 }
 
-/** Posters in a grid that fills the width (pgrid): three columns on a phone. */
 export function PosterGrid({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <section
@@ -259,12 +244,10 @@ export function PosterGridSkeleton({ count = 12 }: { count?: number }) {
   )
 }
 
-/** A poster in a grid. */
 export function GridPoster({ item, sub }: { item: MediaSearchItem; sub?: string }) {
   return <Poster item={item} sub={sub} className="w-auto min-w-0" />
 }
 
-/** The drive holds this title while its catalog entry is unavailable. */
 export function MissingTitlePoster({ kind, id, sub }: { kind: MediaKind; id: number; sub?: string }) {
   const { t } = useTranslation()
   return (
@@ -276,7 +259,6 @@ export function MissingTitlePoster({ kind, id, sub }: { kind: MediaKind; id: num
   )
 }
 
-/** A short message where a list is empty, with an optional way forward. */
 export function EmptyList({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="grid min-h-[40vh] place-items-center px-4 text-center">

@@ -1,7 +1,3 @@
-// Personal playlists: the built-in Jellyfin server's playlists, so a list made on the web is in
-// every Jellyfin client and one made in Infuse is on the web. A person sees and changes their
-// own playlists and those without an owner.
-
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { imageUrl } from '@server/modules/library'
 import type { PlaylistDetails, PlaylistEntry, PlaylistSummary, Playlists, PlaylistTitle } from '@shared/types/shelf'
@@ -36,7 +32,6 @@ export async function deletePlaylist(deps: ShelfDeps, userId: string, id: string
   await deps.playlistsRepo.delete(id)
 }
 
-/** Adds titles at the end: a film, a series' episodes in order, or one episode. */
 export async function addPlaylistTitles(
   deps: ShelfDeps,
   userId: string,
@@ -53,7 +48,6 @@ export async function removePlaylistEntry(deps: ShelfDeps, userId: string, id: s
   if (!(await deps.playlistsRepo.removeEntry(id, entryId))) throw new ResourceNotFoundError('Playlist entry not found.')
 }
 
-/** Moves one entry to a new place (0 is first); the others keep their order. */
 export async function movePlaylistEntry(
   deps: ShelfDeps,
   userId: string,
@@ -71,7 +65,6 @@ export async function movePlaylistEntry(
 
 async function visiblePlaylist(deps: ShelfDeps, userId: string, id: string): Promise<StoredPlaylist> {
   const playlist = await deps.playlistsRepo.get(id)
-  // Someone else's playlist is not shown to anyone but them, so it reads as missing.
   if (!playlist || (playlist.ownerUserId !== null && playlist.ownerUserId !== userId)) {
     throw new ResourceNotFoundError('Playlist not found.')
   }
@@ -82,7 +75,6 @@ async function titleItems(deps: ShelfDeps, titles: PlaylistTitle[]): Promise<str
   const itemIds: string[] = []
   for (const title of titles) {
     const found = await deps.playlistsRepo.findTitleItems(title)
-    // Only what the library holds can be played from a playlist.
     if (found.length === 0) throw new ResourceConflictError('The library does not hold this title.')
     itemIds.push(...found)
   }

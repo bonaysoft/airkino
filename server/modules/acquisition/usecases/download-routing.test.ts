@@ -98,7 +98,6 @@ describe('routing automatic downloads (ADR 0014 decision 2)', () => {
       online: ['hosted', 'own-2'],
       downloads: [waiting('d1'), waiting('d2'), waiting('stale', { updatedAt: 'other' })],
     })
-    // A download another write changed meanwhile is left alone.
     Object.assign(t.deps.downloadsRepo, {
       listAutoRoutedInQueue: async () =>
         [...t.rows.values()].map((row) => (row.id === 'stale' ? { ...row, updatedAt: 't0' } : row)),

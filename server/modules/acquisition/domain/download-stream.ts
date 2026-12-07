@@ -1,16 +1,10 @@
-// Streaming a torrent file while it downloads: how a player's byte range maps
-// onto the torrent's pieces.
-
-/** A file of the torrent, at its position in the info dictionary (padding files included). */
 export interface StreamFile {
   fileIdx: number
   path: string
-  /** Where the file starts in the torrent's concatenated bytes. */
   offset: number
   length: number
 }
 
-/** The piece layout of a torrent being downloaded, as its agent reported it. */
 export interface StreamLayout {
   pieceLength: number
   pieceCount: number
@@ -23,10 +17,6 @@ export interface ByteRange {
   end: number
 }
 
-/**
- * The range a `Range` header asks for, clamped to the file: the whole file
- * without a header, `null` for a header the file cannot satisfy.
- */
 export function requestedRange(header: string | undefined, size: number): ByteRange | null {
   if (size <= 0) return null
   if (!header) return { start: 0, end: size - 1 }
@@ -50,15 +40,12 @@ export function pieceSize(layout: StreamLayout, piece: number): number {
   return layout.totalLength - piece * layout.pieceLength
 }
 
-/** One run of a file's bytes held by a single piece. */
 export interface PieceSlice {
   piece: number
-  /** Offset of the run inside the piece. */
   offset: number
   length: number
 }
 
-/** The piece slices that hold bytes [range.start, range.end] of the file, in order. */
 export function pieceSlices(layout: StreamLayout, file: StreamFile, range: ByteRange): PieceSlice[] {
   const slices: PieceSlice[] = []
   let position = file.offset + range.start

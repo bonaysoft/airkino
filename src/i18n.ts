@@ -5349,10 +5349,8 @@ export function getTmdbLanguage(language: string): SupportedLanguage {
   return language.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US'
 }
 
-/** This browser's own choice, made on the signed-out pages or carried over from the account. */
 export const LANGUAGE_STORAGE_KEY = 'airkino.language'
 
-/** Without a choice, a Chinese browser reads Airkino in Chinese and every other one in English. */
 export function browserLanguage(): SupportedLanguage {
   return typeof navigator !== 'undefined' ? getTmdbLanguage(navigator.language ?? '') : 'en-US'
 }
@@ -5370,9 +5368,7 @@ export function storeLanguage(language: SupportedLanguage | null) {
   try {
     if (language) window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
     else window.localStorage.removeItem(LANGUAGE_STORAGE_KEY)
-  } catch {
-    // Storage blocked: the choice lasts for this page only.
-  }
+  } catch {}
 }
 
 function getInitialLanguage(): SupportedLanguage {

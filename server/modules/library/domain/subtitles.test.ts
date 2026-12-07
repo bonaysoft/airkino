@@ -25,7 +25,6 @@ describe('subtitles as WebVTT', () => {
       'Dialogue: 0,0:00:05.00,0:00:06.00,Default,,0,0,0,,{\\i1}{\\i0}',
     ].join('\n')
     expect(toWebVtt(ass, 'ass')).toBe('WEBVTT\n\n00:00:01.500 --> 00:00:03.200\nHello, world\nsecond line\n')
-    // Dialogue before a Format line has no fields to read.
     expect(toWebVtt('[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,x', 'ssa')).toBe('WEBVTT\n\n\n')
   })
 })

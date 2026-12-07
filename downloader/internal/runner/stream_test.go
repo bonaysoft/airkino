@@ -19,15 +19,12 @@ import (
 
 const fakePieceLength = 4
 
-// fakeStreamEngine is a torrent of 10 pieces of one file whose pieces
-// complete when the test says.
 type fakeStreamEngine struct {
 	mu       sync.Mutex
 	complete map[int]bool
-	// wants are the newest range of each call, ranges every range of it.
-	wants  []streamWant
-	ranges [][]engine.FileRange
-	notify chan int
+	wants    []streamWant
+	ranges   [][]engine.FileRange
+	notify   chan int
 }
 
 func newFakeStreamEngine(complete ...int) *fakeStreamEngine {
@@ -78,7 +75,6 @@ func (f *fakeStreamEngine) wanted() []streamWant {
 	return append([]streamWant(nil), f.wants...)
 }
 
-// pieceServer is Airkino's stream-piece endpoint.
 type pieceServer struct {
 	*httptest.Server
 	mu     sync.Mutex
@@ -118,8 +114,6 @@ func waitUntil(t *testing.T, what string, ok func() bool) {
 	poll.Require(t, 5*time.Second, what, ok)
 }
 
-// streamingRunner runs one torrent task whose download blocks until release
-// is closed, reporting a piece layout first.
 func streamingRunner(t *testing.T, stream StreamEngine, server *pieceServer, beforeMetadata func()) (*Runner, chan struct{}) {
 	t.Helper()
 	release := make(chan struct{})
@@ -162,13 +156,11 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 	stream := newFakeStreamEngine(0, 1, 3)
 	r, _ := streamingRunner(t, stream, server, nil)
 
-	// A task started to be streamed fetches its file's beginning first.
 	r.OnTaskAssign(context.Background(), assign(server, &protocol.TaskStream{FileIdx: 0}))
 	waitUntil(t, "the first wanted pieces", func() bool { return len(server.received()) == 2 })
 	if got := stream.wanted()[0]; got != (streamWant{fileIdx: 0, offset: 0, length: defaultStreamReadahead}) {
 		t.Fatalf("first want = %+v", got)
 	}
-	// Piece 3 waits for piece 2, which the player reads before it.
 	want := []string{"/api/downloads/task-1/stream-pieces/0=p000", "/api/downloads/task-1/stream-pieces/1=p001"}
 	got := server.received()
 	slices.Sort(got)
@@ -182,8 +174,6 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 		t.Fatalf("authorization = %q", auth)
 	}
 
-	// A piece that completes later goes up once, followed by the pieces after
-	// it; a piece already up is not sent again.
 	stream.finish(2)
 	waitUntil(t, "pieces 2 and 3", func() bool { return len(server.received()) == 4 })
 	next := server.received()[2:]
@@ -192,7 +182,6 @@ func TestRunnerStreamsTheWantedPiecesAsTheyComplete(t *testing.T) {
 		t.Fatalf("after piece 2 completed uploaded %v", next)
 	}
 
-	// A seek moves the wanted span; only its pieces are uploaded.
 	r.OnStreamWant(context.Background(), protocol.StreamWant{DownloadID: "task-1", FileIdx: 0, Offset: 32, Length: 8})
 	stream.finish(5)
 	stream.finish(8)
@@ -255,8 +244,6 @@ func TestStreamPieceURL(t *testing.T) {
 	}
 }
 
-// gatedPut holds each piece it is handed until the test lets it go, as an
-// upload over a slow link would.
 type gatedPut struct {
 	started chan int
 	release chan struct{}
@@ -302,10 +289,7 @@ func runStreamer(t *testing.T, s *streamer) {
 }
 
 func TestStreamerUploadsThePieceThePlayerWaitsForFirst(t *testing.T) {
-	// [spec: downloads/stream-seek-first] The player waits at piece 0 while
-	// pieces after it already completed: none of them is picked before
-	// piece 0, which is picked first once it completes, then the pieces after
-	// it in order.
+	// [spec: downloads/stream-seek-first]
 	stream := newFakeStreamEngine(1, 2, 3, 4, 5)
 	s := newStreamer("task-1", stream, nil, discardLogger())
 	if err := s.want(streamWant{fileIdx: 0, offset: 0, length: 40}); err != nil {
@@ -329,9 +313,7 @@ func TestStreamerUploadsThePieceThePlayerWaitsForFirst(t *testing.T) {
 }
 
 func TestStreamerTurnsToANewPositionAfterThePieceInFlight(t *testing.T) {
-	// [spec: downloads/stream-seek-first] While the pieces after the old
-	// position go up, the player seeks: the piece at the new position goes up
-	// next, not the rest of the old position's pieces.
+	// [spec: downloads/stream-seek-first]
 	stream := newFakeStreamEngine(0, 1, 2, 3, 8, 9)
 	gate := newGatedPut()
 	s := newStreamer("task-1", stream, gate.put, discardLogger())
@@ -357,9 +339,7 @@ func TestStreamerTurnsToANewPositionAfterThePieceInFlight(t *testing.T) {
 }
 
 func TestStreamerUploadsSeveralPiecesAtOnce(t *testing.T) {
-	// [spec: downloads/stream-seek-fast] Each upload waits on Airkino as much
-	// as on the link, so the pieces after the position go up together instead
-	// of one after another.
+	// [spec: downloads/stream-seek-fast]
 	stream := newFakeStreamEngine(0, 1, 2, 3, 4, 5, 6, 7, 8, 9)
 	gate := newGatedPut()
 	s := newStreamer("task-1", stream, gate.put, discardLogger())
@@ -383,9 +363,7 @@ func TestStreamerUploadsSeveralPiecesAtOnce(t *testing.T) {
 }
 
 func TestStreamerKeepsAPositionWhileAPlayerSeeksElsewhere(t *testing.T) {
-	// [spec: downloads/stream-overlapping-readers] A player reads at piece 0
-	// and, at the same time, at piece 8: both positions stay wanted, the newest
-	// first, and the pieces of both go up.
+	// [spec: downloads/stream-overlapping-readers]
 	stream := newFakeStreamEngine(0, 1, 8, 9)
 	var mu sync.Mutex
 	uploaded := map[int]bool{}
@@ -413,7 +391,6 @@ func TestStreamerKeepsAPositionWhileAPlayerSeeksElsewhere(t *testing.T) {
 		t.Fatalf("ranges = %+v, want the new position first, then the earlier one", last)
 	}
 
-	// A player reading on asks from further on: that moves its position.
 	if err := s.want(streamWant{fileIdx: 0, offset: 4, length: 8}); err != nil {
 		t.Fatal(err)
 	}
@@ -424,9 +401,7 @@ func TestStreamerKeepsAPositionWhileAPlayerSeeksElsewhere(t *testing.T) {
 }
 
 func TestStreamerKeepsTheNewestPositionFirstWhenAnOlderOneIsAskedForAgain(t *testing.T) {
-	// [spec: downloads/stream-overlapping-readers] A request still waiting at
-	// the old position asks for it again after the player sought elsewhere:
-	// the new position stays first.
+	// [spec: downloads/stream-overlapping-readers]
 	stream := newFakeStreamEngine()
 	s := newStreamer("task-1", stream, nil, discardLogger())
 	old := streamWant{fileIdx: 0, offset: 0, length: 8}

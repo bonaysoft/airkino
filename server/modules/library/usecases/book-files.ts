@@ -1,7 +1,3 @@
-// The book library (R17): books the library holds, filed by the book kind as the files of a book
-// request's download are archived, and listed as Books → Library. A book can be held as an ebook,
-// an audiobook or both; each member's place in each format is kept apart, by the shelf.
-
 import { ResourceConflictError, ResourceNotFoundError } from '@server/kernel/errors'
 import { type ArchivedFileStream, openArchivedFile } from '@server/modules/storage'
 import type { BookFormat, BookProgress, LibraryBook, LibraryBookDetails, LibraryBookFile } from '@shared/types/library'
@@ -14,18 +10,13 @@ export interface BookLibraryLinks {
   fileDownload(fileId: string): string
 }
 
-// ─── Listing ────────────────────────────────────────────────────────────────
-
-/** A member's place in each of these book items (an ebook's, an audiobook's), which the shelf keeps. */
 export type BookPlaces = (itemIds: string[]) => Promise<Map<string, BookPlace & { updatedAt: number }>>
 
-/** Every book the drive holds, newest addition first, with the member's progress in each format. */
 export async function listHeldBooks(deps: LibraryDeps, places: BookPlaces): Promise<LibraryBook[]> {
   const rows = await deps.bookLibraryRepo.listFiles()
   return groupBooks(rows, await places(itemIdsOf(rows)))
 }
 
-/** A book the drive holds, with its files in reading and listening order; null when it holds none of it. */
 export async function getHeldBook(
   deps: LibraryDeps,
   bookKey: string,
@@ -38,7 +29,6 @@ export async function getHeldBook(
   return { book, files: orderFiles(rows).map((row) => toFile(row, links)) }
 }
 
-/** Opens an indexed file for the reader, the audio player or a download. */
 export async function openLibraryBookFile(
   deps: LibraryDeps,
   credentialsSecret: string,
@@ -52,8 +42,6 @@ export async function openLibraryBookFile(
     range: input.range,
     method: input.method,
   })
-  // The reader reads an ebook with fetch, which a storage link on another origin refuses for want
-  // of CORS; a download and the audio player follow the link themselves.
   const stream: ArchivedFileStream =
     archived.kind === 'redirect' && file.format === 'ebook' && !input.download
       ? {
@@ -67,10 +55,6 @@ export async function openLibraryBookFile(
   return { stream, fileName: file.fileName, contentType: contentTypeOf(file.fileFormat) }
 }
 
-/**
- * The item of one format of a held book that a place in `fileId` is kept on: the ebook's item or
- * the audiobook's, so each keeps its own place.
- */
 export async function bookFormatItem(
   deps: LibraryDeps,
   bookKey: string,
@@ -85,7 +69,6 @@ export async function bookFormatItem(
 
 type Places = Map<string, BookPlace & { updatedAt: number }>
 
-/** The items these files are on. */
 function itemIdsOf(rows: BookLibraryFileRow[]): string[] {
   return [...new Set(rows.map((row) => row.itemId))]
 }
@@ -120,7 +103,6 @@ function groupBooks(rows: BookLibraryFileRow[], places: Places): LibraryBook[] {
   })
 }
 
-/** Ebook files first, EPUB before PDF and the rest; then the audiobook's parts in order. */
 function orderFiles(rows: BookLibraryFileRow[]): BookLibraryFileRow[] {
   const ebooks = rows
     .filter((row) => row.format === 'ebook')
@@ -129,7 +111,6 @@ function orderFiles(rows: BookLibraryFileRow[]): BookLibraryFileRow[] {
   return [...ebooks, ...parts]
 }
 
-// Formats the browser reader opens come first, the best of them first.
 const EBOOK_ORDER = ['epub', 'azw3', 'mobi', 'azw', 'fb2', 'fbz', 'pdf', 'cbz']
 
 function ebookRank(format: string): number {

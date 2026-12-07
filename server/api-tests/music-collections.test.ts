@@ -35,7 +35,6 @@ beforeEach(async () => {
   ])
 })
 
-/** A synced playlist chosen into a list of the member's: a playlist subscription over the list. */
 async function chosenPlaylist(deps: ReturnType<typeof createDeps>, userId: string, connectorId: string, id: string) {
   const list = await deps.songListsRepo.create(userId, id)
   const playlist = await deps.subscriptionsRepo.create(
@@ -70,7 +69,6 @@ describe('songs, lists and synced playlists in D1', () => {
     const deps = createDeps(env)
     const { playlist, listId } = await chosenPlaylist(deps, USER_ID, CONNECTOR_ID, 'auto-requests')
     expect(playlist).toMatchObject({ action: 'mark', checkedAt: null })
-    // The same playlist is one subscription of the member's.
     expect(
       await deps.subscriptionsRepo.create(
         subscriptionRecord({ userId: USER_ID, source: 'playlist', sourceKey: 'netease:auto-requests' }),
@@ -145,7 +143,6 @@ describe('songs, lists and synced playlists in D1', () => {
     await deps.songListsRepo.replace(mine.listId, [seven as string])
     await deps.songListsRepo.replace(theirs.listId, [seven as string, eight as string])
 
-    // The source checks each song of every member's synced playlists once.
     const listed = await deps.listedSongsRepo.listListed('netease', null, 500)
     const due = listed.filter((song) => ['track-7', 'track-8'].includes(song.externalId))
     expect(due.map((song) => song.externalId).sort()).toEqual(['track-7', 'track-8'])
@@ -168,10 +165,8 @@ describe('songs, lists and synced playlists in D1', () => {
       expect.objectContaining({ downloadStatus: 'available' }),
       expect.objectContaining({ downloadStatus: 'unavailable', downloadReason: 'membership_required' }),
     ])
-    // Another member's list is not theirs to read.
     expect(await readSongList(deps, USER_ID, theirs.listId)).toBeNull()
 
-    // A removed source's answers are not shown; the next source of the service checks again.
     await env.DB.prepare('UPDATE music_sources SET deleted_at = ? WHERE id = ?').bind(Date.now(), SOURCE_ID).run()
     expect((await readSongList(deps, USER_ID, mine.listId))?.tracks[0]).toMatchObject({ downloadStatus: 'unknown' })
     await deps.songAvailabilityRepo.clear(SOURCE_ID)

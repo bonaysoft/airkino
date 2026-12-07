@@ -37,7 +37,6 @@ export async function searchMusicAlbums(input: {
   )
 }
 
-/** The music charts served on Music → Discover. */
 export type { MusicChartId }
 
 export async function readMusicChart(
@@ -63,7 +62,6 @@ export async function getMusicAlbum(mediaKey: string): Promise<CatalogAlbum> {
   )
 }
 
-/** An album edition with its discs and tracks. */
 export async function getMusicAlbumEdition(mediaKey: string): Promise<CatalogAlbumEdition> {
   return apiRequest<CatalogAlbumEdition>(
     `/api/catalog/album-editions/${encodeURIComponent(mediaKey)}`,
@@ -71,7 +69,6 @@ export async function getMusicAlbumEdition(mediaKey: string): Promise<CatalogAlb
   )
 }
 
-/** The edition key an album links as its preferred edition, if it has one. */
 export function preferredEditionKey(album: CatalogAlbum): string | null {
   if (album.preferredEdition) return album.preferredEdition.mediaKey
   const link = album.links.preferredEdition
@@ -80,10 +77,6 @@ export function preferredEditionKey(album: CatalogAlbum): string | null {
   return parseMediaKey(key)?.resourceType === 'release' ? key : null
 }
 
-/**
- * An album as the pages use it, from the album (or edition) read and, once read, its preferred
- * edition, which brings the tracks, aliases and the edition's own cover.
- */
 export function albumDetails(
   resource: CatalogAlbum | CatalogAlbumEdition,
   edition: CatalogAlbumEdition | null,
@@ -116,7 +109,6 @@ export function albumDetails(
   }
 }
 
-/** Artists MusicBrainz knows by name, to follow. */
 export async function searchMusicArtists(q: string) {
   return (
     await apiRequest<{ items: MusicArtistSearchItem[] }>(
@@ -126,7 +118,6 @@ export async function searchMusicArtists(q: string) {
   ).items
 }
 
-/** Songs (recordings) MusicBrainz knows by title, to get. */
 export async function searchMusicSongs(q: string) {
   return (
     await apiRequest<{ items: MusicSongSearchItem[] }>(
@@ -136,7 +127,6 @@ export async function searchMusicSongs(q: string) {
   ).items
 }
 
-/** A MusicBrainz recording: its artists, length, and the album it is filed under. */
 export async function getMusicRecording(mediaKey: string): Promise<MusicRecordingDetails> {
   return apiRequest<MusicRecordingDetails>(
     `/api/catalog/recordings/${encodeURIComponent(mediaKey)}`,
@@ -144,7 +134,6 @@ export async function getMusicRecording(mediaKey: string): Promise<MusicRecordin
   )
 }
 
-/** A Deezer, Spotify or Apple Music item by its id there, with the MusicBrainz ids AirMeta matched it to. */
 export async function getMusicSourceItem(
   source: MusicIdSource,
   type: MusicIdType,

@@ -1,14 +1,8 @@
 import { z } from 'zod'
 
-/** How large the player draws subtitle lines. */
 export const SUBTITLE_SIZES = ['small', 'medium', 'large'] as const
 export type SubtitleSize = (typeof SUBTITLE_SIZES)[number]
 
-/**
- * How a member likes to watch, kept in this browser: the volume, mute, speed, subtitle size, and
- * the subtitle language they last chose ("off" when they turned subtitles off; absent until they
- * choose).
- */
 export interface PlayerPreferences {
   volume: number
   muted: boolean
@@ -37,7 +31,6 @@ const storedSchema = z.object({
   subtitleLanguage: z.string().min(1).optional(),
 })
 
-/** The saved preferences, or the defaults when nothing valid is saved or storage is blocked. */
 export function readPlayerPreferences(storage: Pick<Storage, 'getItem'> | null = browserStorage()): PlayerPreferences {
   try {
     const parsed = storedSchema.safeParse(JSON.parse(storage?.getItem(STORAGE_KEY) ?? 'null'))
@@ -55,9 +48,7 @@ export function writePlayerPreferences(
 ): void {
   try {
     storage?.setItem(STORAGE_KEY, JSON.stringify({ version: 1, ...preferences }))
-  } catch {
-    // Storage is blocked or full: the player still works, it just forgets.
-  }
+  } catch {}
 }
 
 function browserStorage(): Storage | null {

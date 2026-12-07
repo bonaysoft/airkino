@@ -8,7 +8,6 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from '
 import { server } from '@/test/msw'
 import { noAvailability, renderApp } from '@/test/render-app'
 
-/** Cues a subtitle file holds, by its address; jsdom does not load <track> files. */
 const subtitleCues = new Map<string, Array<{ id: string; startTime: number; endTime: number; text: string }>>()
 
 class FakeTextTrack extends EventTarget {
@@ -77,11 +76,6 @@ class FakeTextTrackList extends EventTarget {
 const DUNE = 693134
 const SEVERANCE = 95396
 
-/**
- * jsdom has no media pipeline: this gives video elements a clock, play and pause, a length, and
- * text tracks built from their <track> children, the way a browser exposes them: a seek ends with
- * `seeked`, and switching a track's mode raises `change` on the track list.
- */
 const media = { duration: 6000 }
 beforeAll(() => {
   const state = new WeakMap<HTMLMediaElement, { time: number; paused: boolean }>()
@@ -90,7 +84,6 @@ beforeAll(() => {
     return state.get(element) as { time: number; paused: boolean }
   }
   const trackLists = new WeakMap<HTMLMediaElement, FakeTextTrackList>()
-  // Like Chromium and Firefox, which list no audio tracks.
   const audioLists = new WeakMap<HTMLMediaElement, EventTarget>()
   const noTracks = (element: HTMLMediaElement) => {
     if (!audioLists.has(element))
@@ -179,7 +172,6 @@ describe('web player', () => {
     const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
     expect(video).toHaveAttribute('src', '/api/media-files/f-1080/stream')
     await waitFor(() => expect(video.querySelector('track')).toHaveAttribute('src', '/api/subtitles/sub-zh/vtt'))
-    // While it loads the spinner stands where the center buttons go, which only come once it can play.
     expect(screen.getByLabelText('Getting it ready…')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Back 10 seconds' })).toBeNull()
     Object.defineProperty(video, 'readyState', { configurable: true, value: HTMLMediaElement.HAVE_ENOUGH_DATA })
@@ -189,7 +181,6 @@ describe('web player', () => {
     await waitFor(() => expect(screen.queryByLabelText('Getting it ready…')).toBeNull())
     expect(screen.getByRole('button', { name: 'Back 10 seconds' })).toBeInTheDocument()
 
-    // The stored subtitle the file marks as default is on; the tracks panel switches it.
     const tracksButton = screen.getByRole('button', { name: 'Audio and subtitles' })
     await waitFor(() => expect(tracksButton).toHaveTextContent('简体中文'))
     fireEvent.click(tracksButton)
@@ -201,13 +192,11 @@ describe('web player', () => {
     )
     fireEvent.click(within(subtitles).getByRole('menuitemradio', { name: 'Off' }))
     await waitFor(() => expect(tracksButton).toHaveTextContent('Off'))
-    // C switches subtitles back on; Escape closes the panel.
     fireEvent.keyDown(window, { key: 'c' })
     await waitFor(() => expect(tracksButton).toHaveTextContent('简体中文'))
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'Subtitles' })).toBeNull()
 
-    // Keys: arrows seek ten seconds, M mutes, Space pauses.
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(video.currentTime).toBe(10)
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
@@ -219,7 +208,6 @@ describe('web player', () => {
     fireEvent.keyDown(window, { key: 'f' })
     fireEvent.keyDown(window, { key: 'x' })
 
-    // Hovering the scrub bar shows a frame and the time there; clicking seeks.
     const scrub = screen.getByRole('slider', { name: 'Playback position' })
     vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
     fireEvent.pointerMove(scrub, { clientX: 250 })
@@ -233,7 +221,6 @@ describe('web player', () => {
 
     fireEvent.keyDown(window, { key: ' ' })
     expect(video.paused).toBe(true)
-    // Pausing saves where it is to the shared play state.
     await waitFor(() =>
       expect(reports.at(-1)).toEqual({ positionSeconds: 3010, durationSeconds: 6000, stopped: false }),
     )
@@ -270,7 +257,6 @@ describe('web player', () => {
     fireEvent(video, new Event('progress'))
     const scrub = screen.getByRole('slider', { name: 'Playback position' })
     await waitFor(() => expect(scrub.querySelector('[style*="width: 20%"]')).toHaveClass('bg-in-flight/55'))
-    // While it downloads the preview shows the time only, so hovering pulls no far pieces.
     vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
     fireEvent.pointerMove(scrub, { clientX: 100 })
     expect(within(scrub).getByText('10:00')).toBeInTheDocument()
@@ -313,7 +299,6 @@ describe('web player', () => {
     )
     renderApp(`/watch/movie/${DUNE}?file=f-1080`, { role: 'user' })
 
-    // Before the player knows where to start, and after, while the title loads.
     const before = await screen.findByRole('status', { name: 'Getting it ready…' })
     await waitFor(() => expect(before.querySelector('img')).toHaveAttribute('src', '/art/dune-logo.png'))
     release()
@@ -323,7 +308,6 @@ describe('web player', () => {
     expect(logo).toHaveAttribute('src', '/art/dune-logo.png')
     expect(loading.querySelector('svg')).toBeNull()
 
-    // A logo that fails to load gives way to the spinner.
     fireEvent.error(logo)
     await waitFor(() => expect(loading.querySelector('img')).toBeNull())
     expect(loading.querySelector('svg')).not.toBeNull()
@@ -341,7 +325,6 @@ describe('web player', () => {
     await act(() => view.router.navigate(`/watch/movie/${DUNE}?file=f-1080`))
     fireEvent.click(await screen.findByRole('link', { name: 'Back' }))
     await waitFor(() => expect(view.router.state.location.pathname).toBe(`/movies/${DUNE}`))
-    // Back, not a new entry: the title page's own Back then leaves it in one press.
     expect(view.router.state.historyAction).toBe('POP')
   })
 
@@ -359,7 +342,6 @@ describe('web player', () => {
     const mpv = fakeJellyfinDesktop()
     const view = renderApp(`/watch/movie/${DUNE}`, { role: 'user' })
 
-    // The page clears so mpv's picture shows under it; the element holds the subtitle tracks only.
     const video = (await screen.findByLabelText('Dune: Part Two', { selector: 'video' })) as HTMLVideoElement
     expect(video).not.toHaveAttribute('src')
     await waitFor(() =>
@@ -367,20 +349,16 @@ describe('web player', () => {
         'https://airkino.test/api/play/t/Dune.mkv',
         { startMilliseconds: 0, autoplay: true },
         expect.objectContaining({ type: 'video' }),
-        // Left out, Jellyfin Desktop plays the file with no audio.
         1,
         -1,
       ),
     )
     expect(mpv.setVideoRectangle).toHaveBeenCalledWith(0, 0, 0, 0)
-    // Until this video plays the page stays covered, so mpv's last frame of anything before never shows.
     expect(document.documentElement).not.toHaveClass('mpv-video')
-    // Meanwhile the poster shows, as in a browser.
     expect(video).toHaveAttribute('poster', '/art/dune-backdrop.jpg')
     expect(screen.queryByText(/Your browser cannot play this version/)).toBeNull()
     await waitFor(() => expect(video.querySelector('track')).toHaveAttribute('src', '/api/subtitles/sub-zh/vtt'))
 
-    // mpv's clock drives the control bar.
     act(() => {
       mpv.emit('updateDuration', 6_000_000)
       mpv.emit('playing')
@@ -389,23 +367,18 @@ describe('web player', () => {
     expect((await screen.findAllByRole('button', { name: 'Pause' })).length).toBeGreaterThan(0)
     expect(await screen.findByText('1:01')).toBeInTheDocument()
     expect(document.documentElement).toHaveClass('mpv-video')
-    // The browser cannot decode what mpv plays, so the scrub preview shows the time only.
     const scrub = screen.getByRole('slider', { name: 'Playback position' })
     vi.spyOn(scrub, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 22))
     fireEvent.pointerMove(scrub, { clientX: 100 })
     expect(within(scrub).getByText('10:00')).toBeInTheDocument()
     expect(scrub.querySelector('video')).toBeNull()
 
-    // The controls drive mpv: keys seek and mute, Space pauses.
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     expect(mpv.seekTo).toHaveBeenLastCalledWith(71_000)
     fireEvent.keyDown(window, { key: 'm' })
     expect(mpv.setMuted).toHaveBeenLastCalledWith(true)
-    // Picking a stored subtitle turns off the one mpv shows from the file.
     await waitFor(() => expect(mpv.setSubtitleStream).toHaveBeenCalledWith(-1))
-    // mpv draws in the window, so there is no picture in picture or casting.
     expect(screen.queryByRole('button', { name: 'Picture in picture' })).toBeNull()
-    // mpv outlives the page, so reloading it stops the video too.
     fireEvent(window, new Event('pagehide'))
     expect(mpv.stop).toHaveBeenCalledTimes(1)
     expect(mpv.setVideoRectangle).toHaveBeenLastCalledWith(-1, 0, 0, 0)
@@ -415,7 +388,6 @@ describe('web player', () => {
     act(() => mpv.emit('paused'))
     await waitFor(() => expect(reports.at(-1)).toEqual({ positionSeconds: 71, durationSeconds: 6000, stopped: false }))
 
-    // Leaving stops mpv, hides its picture and gives the page its background back.
     fireEvent.click(screen.getByRole('link', { name: 'Back' }))
     await waitFor(() => expect(view.router.state.location.pathname).toBe(`/movies/${DUNE}`))
     expect(mpv.stop).toHaveBeenCalled()
@@ -465,7 +437,6 @@ describe('web player for series', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Episodes' }))
     const list = screen.getByRole('navigation', { name: 'Episodes' })
     expect(within(list).getByText('Episode 3 · In Perpetuity')).toHaveAttribute('aria-current', 'true')
-    // Episode 5 is not in the library, so it is not a link.
     expect(within(list).queryByRole('link', { name: /Episode 5/ })).toBeNull()
     fireEvent.click(within(list).getByRole('link', { name: 'Episode 4 · The You You Are' }))
     await waitFor(() => expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/1/4`))
@@ -485,7 +456,6 @@ describe('web player for series', () => {
     expect(card).toHaveTextContent('Episode 4 · The You You Are')
     fireEvent.click(within(card).getByRole('button', { name: 'Watch credits' }))
     expect(screen.queryByRole('region', { name: 'Next episode' })).toBeNull()
-    // Ending after the countdown was cancelled stays on this episode.
     fireEvent(video, new Event('ended'))
     expect(view.router.state.location.pathname).toBe(`/watch/tv/${SEVERANCE}/1/3`)
 
@@ -501,7 +471,6 @@ describe('web player for series', () => {
     fireEvent(video, new Event('loadedmetadata'))
 
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    // Without credits markers the card comes half a minute before the end.
     video.currentTime = 2975
     fireEvent(video, new Event('timeupdate'))
     expect(await screen.findByRole('region', { name: 'Next episode' })).toBeInTheDocument()
@@ -577,7 +546,6 @@ describe('web player settings and devices', () => {
     await waitFor(() => expect(first.video.playbackRate).toBe(1.25))
     first.view.unmount()
 
-    // The next title starts muted at 70%, at 1.25×, with its default subtitle left off.
     const second = await openFilm([subtitle('sub-zh-2', 'zh', '简体中文', true)])
     await waitFor(() => expect(second.video.volume).toBeCloseTo(0.7))
     expect(second.video.muted).toBe(true)
@@ -586,7 +554,6 @@ describe('web player settings and devices', () => {
     fireEvent.click(secondTracks)
     const list = screen.getByRole('region', { name: 'Subtitles' })
     expect(within(list).getByRole('menuitemradio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true')
-    // Choosing Chinese carries over to a title whose default is English.
     fireEvent.click(within(list).getByRole('menuitemradio', { name: /简体中文/ }))
     await waitFor(() => expect(secondTracks).toHaveTextContent('简体中文'))
     second.view.unmount()
@@ -616,7 +583,6 @@ describe('web player settings and devices', () => {
     )
     expect(screen.getByText('你好，世界').className).toContain('text-[clamp(22px')
 
-    // The phone's own full screen shows the video without the page, so the browser draws the cues.
     fireEvent(video, new Event('webkitbeginfullscreen'))
     await waitFor(() => expect(video.className).not.toContain('[&::cue]:text-transparent'))
     fireEvent(video, new Event('webkitendfullscreen'))
@@ -632,7 +598,6 @@ describe('web player settings and devices', () => {
       fireEvent.pointerUp(target, { button: 0, isPrimary: true, pointerType, clientX: x, pointerId: 1 })
     }
     await waitFor(() => expect(surface).not.toHaveClass('cursor-none'))
-    // A tap hides the controls and leaves it playing; another shows them.
     tap(500, 'touch')
     await waitFor(() => expect(surface).toHaveClass('cursor-none'))
     expect(video.paused).toBe(false)
@@ -641,7 +606,6 @@ describe('web player settings and devices', () => {
     await waitFor(() => expect(surface).not.toHaveClass('cursor-none'))
     await new Promise((resolve) => setTimeout(resolve, 600))
 
-    // A double tap on the right seeks ten seconds forward, with a forward mark.
     video.currentTime = 100
     fireEvent(video, new Event('timeupdate'))
     await screen.findByText('1:40')
@@ -654,7 +618,6 @@ describe('web player settings and devices', () => {
     tap(100, 'touch')
     await waitFor(() => expect(video.currentTime).toBe(100))
 
-    // A click or double tap between the control bar's buttons is not one on the picture.
     const bar = screen.getByRole('button', { name: 'Playback settings' }).closest('[data-interactive]') as Element
     await new Promise((resolve) => setTimeout(resolve, 600))
     tap(900, 'touch', bar)
@@ -665,7 +628,6 @@ describe('web player settings and devices', () => {
     expect(video.currentTime).toBe(100)
     expect(video.paused).toBe(false)
 
-    // A mouse click on the picture still plays and pauses.
     tap(500, 'mouse')
     await waitFor(() => expect(video.paused).toBe(true))
   })
@@ -703,7 +665,6 @@ describe('web player settings and devices', () => {
     Object.defineProperty(video, 'error', { configurable: true, value: { code: 2, message: 'network' } })
     fireEvent(video, new Event('error'))
     const alert = await screen.findByRole('alert')
-    // Nothing on the picture covers the alert's Retry.
     expect(screen.queryByRole('button', { name: 'Back 10 seconds' })).toBeNull()
     Object.defineProperty(video, 'error', { configurable: true, value: null })
     video.currentTime = 0
@@ -764,8 +725,6 @@ describe('system media controls', () => {
   })
 })
 
-// ─── Fixtures ────────────────────────────────────────────────────────────────
-
 const mp4: MediaFileTech = {
   container: 'mp4',
   videoCodec: 'h264',
@@ -775,7 +734,6 @@ const mp4: MediaFileTech = {
   bitDepth: null,
 }
 
-/** Jellyfin Desktop's page globals, with a fake `api.player` whose signals the test raises. */
 function fakeJellyfinDesktop() {
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
   const signal = (name: string) => ({
@@ -855,7 +813,6 @@ function version(id: string, tech: MediaFileTech, episodeNumber: number | null =
   }
 }
 
-/** A film in the library (or downloading), with its play state; returns what the player reports. */
 function serveFilm(options: {
   subtitles?: ExternalSubtitle[]
   playback?: Partial<PlaybackState>
@@ -955,7 +912,6 @@ function serveFilm(options: {
   return reports
 }
 
-/** Severance season 1 with episodes 1-4 in the library and 5 missing (or present, as the last). */
 function serveSeason(options: { playback?: Partial<PlaybackState>; lastEpisode?: boolean }) {
   browserPlaysMp4()
   const inLibrary = options.lastEpisode ? [5] : [3, 4]

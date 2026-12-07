@@ -16,7 +16,6 @@ const SECRET = '0123456789abcdef0123456789abcdef'
 const ENDPOINT = 'https://drive.zpan.test'
 const REDIRECT_URI = 'https://airkino.test/api/storages/zpan/callback'
 
-/** A ZPan that issues single-use refresh tokens, as ZPan does. */
 function fakeZpanOAuth() {
   let issued = 0
   const live = new Set<string>()
@@ -88,7 +87,6 @@ describe('ZPan authorization', () => {
     expect(oauth.register).toHaveBeenCalledWith(ENDPOINT, REDIRECT_URI)
     const url = new URL(started.authorizationUrl)
     expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/u)
-    // The transaction carries the verifier; only Airkino can read it.
     expect(started.transaction).not.toContain('client-secret-1')
 
     const completed = await completeZpanAuthorization({ zpanOAuth: oauth }, SECRET, {
@@ -123,7 +121,6 @@ describe('ZPan authorization', () => {
     await expect(
       redeemZpanGrant(SECRET, completed.authorization, ENDPOINT, Date.now() + 2 * 60 * 60 * 1000),
     ).rejects.toThrow('expired')
-    // A sealed transaction is not a grant.
     await expect(redeemZpanGrant(SECRET, started.transaction, ENDPOINT)).rejects.toThrow(ZpanAuthorizationError)
   })
 
@@ -186,7 +183,6 @@ describe('ZPan session', () => {
     await expect(session.accessToken()).resolves.toBe('access-2')
     expect(oauth.refresh).toHaveBeenCalledTimes(1)
 
-    // After ZPan refused the token, the next call redeems the refresh token saved last.
     session.invalidate()
     await expect(session.accessToken()).resolves.toBe('access-3')
     expect(oauth.refresh).toHaveBeenLastCalledWith(ENDPOINT, {

@@ -3,7 +3,6 @@ import { fetchMetadata, type MetadataDestination } from '../gateways/airmeta-tra
 import { throwIfMetadataBusy } from '../gateways/metadata-cloud'
 import type { AirTimeProvider } from '../ports'
 
-// Air times are an extra on the calendar; a slow TVmaze is skipped rather than waited on.
 const TIMEOUT_MS = 4000
 
 interface TvmazeEpisode {
@@ -12,7 +11,6 @@ interface TvmazeEpisode {
   airstamp?: string | null
 }
 
-/** The answer, or null when TVmaze did not answer in time; throws when AirMeta says it is busy. */
 async function get(url: string, init: RequestInit, metadataOrigin?: MetadataDestination): Promise<Response | null> {
   const response = await fetchMetadata(metadataOrigin, url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(
     () => null,
@@ -21,10 +19,6 @@ async function get(url: string, init: RequestInit, metadataOrigin?: MetadataDest
   return response
 }
 
-/**
- * TVmaze's id for the series: its lookup answers with a redirect to the show, whose URL ends in
- * the id. TheTVDB is tried first, as TVmaze links more shows to it than to IMDb.
- */
 async function showId(
   baseUrl: string,
   ids: { tvdb: number | null; imdb: string | null },

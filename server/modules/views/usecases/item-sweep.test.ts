@@ -8,7 +8,6 @@ const DAY = 86_400_000
 
 type Work = { itemId: string; mediaKey: string; createdAt: number }
 
-/** A library of virtual works, oldest first, and the modules that keep some of them. */
 function setup(works: Work[], kept: { shelf?: string[]; requests?: string[]; subscriptions?: string[] } = {}) {
   const library = [...works]
   const keeper = (ids: string[] = []) => ({
@@ -63,7 +62,6 @@ describe('the sweep of works nothing needs', () => {
     expect(fakes.memberRowsRepo.keptItems).toHaveBeenCalledWith(['saved', 'requested', 'followed', 'none'])
     expect(fakes.requestsRepo.keptItems).toHaveBeenCalledWith(['requested', 'followed', 'none'])
     expect(fakes.subscriptionsRepo.keptItems).toHaveBeenCalledWith(['followed', 'none'])
-    // It reached the newest, so the next run starts again from the oldest.
     expect(await deps.siteSettings.get('item_sweep_after')).toBeNull()
   })
 
@@ -75,7 +73,6 @@ describe('the sweep of works nothing needs', () => {
   })
 
   it('The sweep of works nothing needs reaches them however many kept works come first [spec: library/sweep-reaches-every-work]', async () => {
-    // More kept works than one run reads, all older than a work nothing needs.
     const keptWorks = Array.from({ length: SWEEP_PAGE * SWEEP_PAGES + 30 }, (_, index) => work(`kept-${index}`, index))
     const { deps, fakes, library } = setup([...keptWorks, work('orphan', 10_000)], {
       shelf: keptWorks.map((item) => item.itemId),
@@ -87,7 +84,6 @@ describe('the sweep of works nothing needs', () => {
     }
     expect(runs).toBe(2)
     expect(library.map((item) => item.itemId)).toEqual(keptWorks.map((item) => item.itemId))
-    // One run reads a bounded number of pages.
     expect(fakes.itemCards.listUnreferenced).toHaveBeenCalledTimes(SWEEP_PAGES + 1)
     expect(fakes.itemCards.listUnreferenced.mock.calls[SWEEP_PAGES]?.[2]).toEqual({
       itemId: `kept-${SWEEP_PAGE * SWEEP_PAGES - 1}`,
@@ -110,7 +106,6 @@ describe('the sweep of works nothing needs', () => {
   })
 
   it('removes at most a bounded number of works in one run, and the next run goes on after them', async () => {
-    // Kept works and orphans in turn, more orphans than one run removes.
     const all = Array.from({ length: 4 * SWEEP_REMOVALS }, (_, index) =>
       work(index % 2 ? `orphan-${index}` : `kept-${index}`, index),
     )
@@ -121,7 +116,6 @@ describe('the sweep of works nothing needs', () => {
     const removedFirst = all.filter((item) => !library.includes(item)).map((item) => item.itemId)
     expect(removedFirst).toHaveLength(SWEEP_REMOVALS)
     expect(removedFirst.every((id) => id.startsWith('orphan'))).toBe(true)
-    // It stopped at the last orphan it removed, mid-page, and saved its place there.
     const lastRemoved = all.find((item) => item.itemId === removedFirst.at(-1)) as Work
     expect(await deps.siteSettings.get('item_sweep_after')).toEqual({
       itemId: lastRemoved.itemId,
@@ -139,7 +133,6 @@ describe('the sweep of works nothing needs', () => {
     const { deps, fakes } = setup([...keptWorks, work('orphan', 10_000)], {
       shelf: keptWorks.map((item) => item.itemId),
     })
-    // The third page's read fails.
     fakes.itemCards.listUnreferenced.mockImplementationOnce(
       fakes.itemCards.listUnreferenced.getMockImplementation() as never,
     )

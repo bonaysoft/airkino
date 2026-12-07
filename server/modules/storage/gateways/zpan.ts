@@ -54,7 +54,6 @@ export function createZpanStorageGateway(
         onConflict: 'replace',
       })
 
-      // Instant upload (秒传): ZPan finalized the object immediately without an upload session.
       if (!created.upload) {
         return {
           providerUploadId: encodeUploadRef({ objectId: created.id, sessionId: null, instant: true }),
@@ -129,7 +128,6 @@ export function createZpanStorageGateway(
       })
     },
 
-    // An upload is written at its object key (see createMultipartUpload).
     async locateUpload(config, objectKey) {
       const key = trimPath(objectKey)
       return (await findFileId(clientFor(config), key)) ? key : null
@@ -146,7 +144,6 @@ async function findFileId(client: ZpanClient, key: string): Promise<string | nul
   return result.items.find((item) => !item.isFolder)?.id ?? null
 }
 
-/** Creates the folders of `path` that are missing, parents first. */
 async function ensureFolder(client: ZpanClient, path: string): Promise<void> {
   let parent = ''
   for (const name of path ? path.split('/') : []) {
@@ -156,7 +153,6 @@ async function ensureFolder(client: ZpanClient, path: string): Promise<void> {
   }
 }
 
-/** The folder path of an object key, without the file name. */
 function parentPath(key: string, name: string): string {
   return key.slice(0, Math.max(0, key.length - name.length - 1))
 }
@@ -209,8 +205,6 @@ function decodeUploadRef(raw: string): ZpanProviderUploadRef {
         instant: parsed.instant === true,
       }
     }
-  } catch {
-    // Fall through to error.
-  }
+  } catch {}
   throw new ZpanStorageError('Invalid ZPan upload session reference.')
 }

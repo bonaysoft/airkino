@@ -7,7 +7,6 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 
 const OS_NAMES: Record<string, string> = { linux: 'Linux', darwin: 'macOS', windows: 'Windows', freebsd: 'FreeBSD' }
 
-/** `Linux · amd64 · v0.9.2`: where a node runs and which agent it runs. */
 export function nodeSubtitle(node: DownloaderSummary, t: Translate): string | null {
   if (node.kind === HOSTED_DOWNLOADER_KIND) return t('overviewHostedSubtitle')
   const parts: string[] = []
@@ -19,44 +18,37 @@ export function nodeSubtitle(node: DownloaderSummary, t: Translate): string | nu
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-/** The agent version a node runs, without a leading `v`. */
 export function nodeVersion(node: DownloaderSummary): string | null {
   return node.node?.agentVersion ? node.node.agentVersion.replace(/^v/u, '') : null
 }
 
-/** How a node is called: the hosted downloader, the name the node reported, or the downloader's own. */
 export function nodeName(node: DownloaderSummary, t: Translate): string {
   if (node.kind === HOSTED_DOWNLOADER_KIND) return t('overviewHostedDownload')
   return node.description ?? node.node?.nodeName ?? t('overviewUnnamedNode')
 }
 
-/** `奥本海默 · 1080p WEB-DL · 6.1 GB`: what a task fetches, by its title when it has one. */
 export function taskTitle(task: AdminDownloadTask): string {
   return [taskName(task), task.request?.grade, task.totalBytes ? formatSize(task.totalBytes) : null]
     .filter(Boolean)
     .join(' · ')
 }
 
-/** `人生切割术 S02`: the title it fetches (requested or played in Stremio), with its season, or else the release name. */
 export function taskName(task: AdminDownloadTask): string {
   if (!task.media) return task.name
   const season = task.media.seasonNumber
   return season === null ? task.media.title : `${task.media.title} S${String(season).padStart(2, '0')}`
 }
 
-/** Minutes until a download finishes at its current speed, or null when it cannot be told. */
 export function minutesLeft(task: { totalBytes: number | null; downloadedBytes: number; downloadBps: number }) {
   if (task.totalBytes === null || task.downloadBps <= 0) return null
   const remaining = Math.max(0, task.totalBytes - task.downloadedBytes)
   return Math.max(1, Math.ceil(remaining / task.downloadBps / 60))
 }
 
-/** A download's share done, 0–100, or null before its size is known. */
 export function progressPercent(task: { totalBytes: number | null; downloadedBytes: number }): number | null {
   return task.totalBytes ? Math.min(100, (task.downloadedBytes / task.totalBytes) * 100) : null
 }
 
-/** A running download on a node tile: poster, name, progress, speed and time left (common.css `.task`). */
 export function RunningDownloadRow({
   task,
   name,

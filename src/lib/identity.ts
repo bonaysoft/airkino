@@ -11,9 +11,7 @@ export interface SessionUser {
   email: string | null
   image: string | null
   role: 'admin' | 'user'
-  /** An administrator chose this password; the user must replace it before using Airkino. */
   mustChangePassword: boolean
-  /** The interface language chosen for the account; null follows the browser. */
   interfaceLanguage: InterfaceLanguage | null
 }
 
@@ -30,9 +28,7 @@ const sessionSchema = z.object({
     })
     .nullable(),
   expiresAt: z.string().datetime().optional(),
-  /** True until the instance's first account (its administrator) exists. */
   setupRequired: z.boolean().optional(),
-  /** How a forgotten password is reset: by mail, or by asking the administrator. */
   passwordReset: z.enum(['email', 'administrator']),
 })
 
@@ -45,7 +41,6 @@ export function useSession() {
     queryKey: sessionQueryKey,
     queryFn: async () => {
       const session = await getSession()
-      // The account's language is in place before anything signed-in renders.
       if (session.user) session.user.interfaceLanguage = applyAccountLanguage(session.user.interfaceLanguage)
       return session
     },
@@ -58,7 +53,6 @@ const backdropsSchema = z.object({
   items: z.array(z.object({ title: z.string(), backdropUrl: z.string().url(), logoUrl: z.string().url().nullable() })),
 })
 
-/** Public TMDB stills for the sign-in screen; none when TMDB cannot be reached. */
 export function useSignInBackdrops(language: string) {
   return useQuery<SignInBackdrop[]>({
     queryKey: ['sign-in-backdrops', language] as const,
@@ -102,12 +96,10 @@ async function postAuth(path: string, body: unknown): Promise<Response> {
   return response
 }
 
-/** Creates the administrator of a fresh instance and signs them in. */
 export async function setUpAdministrator(account: { name: string; email: string; password: string }) {
   await postAuth('/auth/setup', account)
 }
 
-/** Replaces the initial password an administrator chose. */
 export async function chooseOwnPassword(password: string) {
   await postAuth('/auth/password/choose', { password })
 }

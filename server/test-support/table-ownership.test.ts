@@ -6,11 +6,6 @@ import type { IConfiguration } from 'dependency-cruiser'
 import { getTableName, isTable } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 
-/**
- * Which module owns each table (ADR 0025, decision 8; ADR 0024's own tables). A repo writes only
- * its own module's tables, and reads only those and the tables of the modules its module uses.
- * The `jf_` tables of a member's state are the shelf's, the rest the library's.
- */
 const OWNERS: Record<string, string> = {
   site_settings: 'platform',
   jobs: 'platform',
@@ -69,7 +64,6 @@ const MODULES = readdirSync(modulesDir, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
 
-/** The modules each module uses, as dependency-cruiser enforces them: every module its rule does not forbid. */
 function usesOf(): Record<string, string[]> {
   const config = createRequire(import.meta.url)('../../.dependency-cruiser.cjs') as IConfiguration
   return Object.fromEntries(
@@ -82,12 +76,10 @@ function usesOf(): Record<string, string[]> {
   )
 }
 
-/** Each schema export that is a table, by its name in code, with its name in SQL. */
 const TABLES = new Map<string, string>(
   Object.entries(schema).flatMap(([name, value]) => (isTable(value) ? [[name, getTableName(value)] as const] : [])),
 )
 
-/** What a repo file reads and writes, by SQL table name. */
 function accessOf(source: string) {
   const code = source.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/^\s*\/\/.*$/gmu, '')
   const reads = new Set<string>()

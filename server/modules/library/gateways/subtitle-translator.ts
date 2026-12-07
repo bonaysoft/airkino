@@ -1,7 +1,6 @@
 import { ResourceUpstreamError } from '@server/kernel/errors'
 import type { SubtitleTranslator } from '../ports'
 
-/** Lines per request: small enough for any model's output limit, few enough requests for a film. */
 const BATCH = 60
 const TIMEOUT_MS = 90_000
 
@@ -12,10 +11,6 @@ interface ChatCompletion {
   error?: { message?: string }
 }
 
-/**
- * Translates subtitle lines through an OpenAI-compatible chat completions API, a batch at a
- * time. Each batch goes as a JSON array and must come back as one of the same length.
- */
 export const openAiCompatibleTranslator: SubtitleTranslator = {
   async translate(config, lines, target) {
     const out: string[] = []
@@ -67,7 +62,6 @@ async function translateBatch(
   return translated
 }
 
-/** The JSON array in a model's answer, which may come wrapped in a code fence. */
 export function parseLines(content: string): string[] | null {
   const start = content.indexOf('[')
   const end = content.lastIndexOf(']')

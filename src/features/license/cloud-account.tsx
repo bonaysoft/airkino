@@ -8,10 +8,8 @@ import { adminButtonLightClass } from '@/components/admin/admin-ui'
 import { ApiError, startLicenseClaim, syncLicense } from '@/lib/api'
 import { queryKeys } from '@/lib/query-keys'
 
-/** How often the page syncs while a claim's code is shown, so the account appears once approved. */
 const CLAIM_POLL_MS = 5_000
 
-/** Refreshes everything the license, the account and its services feed. */
 export function useLicenseRefresh() {
   const queryClient = useQueryClient()
   return useCallback(async () => {
@@ -23,7 +21,6 @@ export function useLicenseRefresh() {
   }, [queryClient])
 }
 
-/** Syncs the license and cloud account from the cloud and refreshes dependent queries. */
 export function useLicenseSync() {
   const { t } = useTranslation()
   const refresh = useLicenseRefresh()
@@ -37,7 +34,6 @@ export function useLicenseSync() {
   })
 }
 
-/** Starts a cloud-account claim and resets once an account is connected. */
 export function useCloudClaim(connected: boolean) {
   const { t } = useTranslation()
   const refresh = useLicenseRefresh()
@@ -55,7 +51,6 @@ export function useCloudClaim(connected: boolean) {
     },
   })
 
-  // Once connected, the code is spent: a later release starts a new claim.
   useEffect(() => {
     if (connected) setClaim(null)
   }, [connected])
@@ -63,7 +58,6 @@ export function useCloudClaim(connected: boolean) {
   return { claim, clearClaim: () => setClaim(null), start }
 }
 
-/** The code to approve in the cloud, while the page syncs until the account appears or the code expires. */
 export function PendingClaim({ claim, onRestart }: { claim: InstanceClaim; onRestart: () => void }) {
   const { t } = useTranslation()
   const refresh = useLicenseRefresh()

@@ -1,7 +1,3 @@
-// Films and series in the library: TMDB titles, filed as a Movie, or as an Episode under its
-// Season under its Series. A series file whose episode is unknown goes on its season, or on the
-// series.
-
 import { type MediaFilePlacement, placeArchivedFile, readAbsoluteEpisode } from '@server/kernel/domain/media-file'
 import type { MediaSchedule } from '@server/modules/metadata'
 import { addonSources, noteMetadataBusy, resolveSourceTarget, type SourceTarget } from '@server/modules/metadata'
@@ -17,7 +13,6 @@ import type { LibraryKind, LibraryKindDeps } from './kind'
 
 type Deps = LibraryKindDeps
 
-/** A TMDB title and where in it a file sits. */
 interface TitlePlace {
   kind: 'movie' | 'tv'
   tmdbId: number
@@ -60,7 +55,6 @@ export const videoLibraryKind: LibraryKind = {
       seasonNumber: placement.seasonNumber,
       episodeNumber: placement.episodeNumber,
     })
-    // The release title says the quality a file name often leaves out.
     return { ...title, mediaInfo: { quality: placement.quality } }
   },
 
@@ -105,15 +99,10 @@ export const videoLibraryKind: LibraryKind = {
   },
 }
 
-/** A season's item. */
 export function seasonKey(tmdbId: number, seasonNumber: number): CatalogKey {
   return { type: 'Season', series: { provider: PROVIDERS.tmdbTv, externalId: String(tmdbId) }, seasonNumber }
 }
 
-/**
- * Puts a season in the catalog with each episode TMDB lists, aired or not, so the library holds
- * the season once it holds every one of them. Returns the season's item.
- */
 export async function describeSeason(
   deps: Deps,
   tmdbId: number,
@@ -134,10 +123,6 @@ export async function describeSeason(
   return (await deps.libraryCatalog.describe(title)).at(-1) as string
 }
 
-/**
- * The items a file of a title goes under, with the cards of those the catalog does not know yet:
- * the film; or the series, its season and the episode, as far as the file is placed.
- */
 async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePlacement> {
   const source = await resolveSourceTarget(deps, 'tmdb')
   if (place.kind === 'movie') {
@@ -145,7 +130,6 @@ async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePlacement>
     if (await deps.libraryCatalog.knows(key)) return { collection: 'movies', items: [{ key }] }
     const read = await readTitle(deps, source, 'movie', place.tmdbId)
     if (read.card.details?.releases) return { collection: 'movies', items: [{ key, ...read, fresh: true }] }
-    // A film whose releases could not be read now is read again by the refresher.
     const releases = await readReleases(deps, source, place.tmdbId).catch(() => null)
     return {
       collection: 'movies',
@@ -187,7 +171,6 @@ async function placeTitle(deps: Deps, place: TitlePlace): Promise<FilePlacement>
   return { collection: 'tvshows', items }
 }
 
-/** A film's dated releases by kind, read with its schedule as the calendar shows them. */
 async function readReleases(deps: Deps, source: SourceTarget, tmdbId: number): Promise<CardReleases> {
   const today = new Date().toISOString().slice(0, 10)
   return (await deps.mediaProvider.schedule(source, 'movie', tmdbId, { from: today, to: today })).releases
@@ -199,7 +182,6 @@ function withReleases(card: CatalogCard, releases: CardReleases | undefined): Ca
   return releases ? { ...card, details: { ...card.details, releases } } : card
 }
 
-/** A film's or series' card and outside ids, as TMDB describes it. */
 async function readTitle(
   deps: Deps,
   source: SourceTarget,
@@ -207,7 +189,6 @@ async function readTitle(
   tmdbId: number,
 ): Promise<{ card: CatalogCard; externalIds: ExternalId[] }> {
   const details = await deps.mediaProvider.details(source, kind, tmdbId, 'US')
-  // The details read remembers the film's collection and releases, so this reads nothing more.
   const facts = kind === 'movie' ? await deps.mediaProvider.titleFacts(source, kind, tmdbId) : null
   const card = { ...titleCard(details), ...(facts?.collectionId ? { tmdbCollectionId: facts.collectionId } : {}) }
   return {
@@ -224,7 +205,6 @@ function titleCard(details: MediaDetails): CatalogCard {
     ...(details.kind === 'tv' ? { status: seriesStatus(details.status) } : {}),
     ...(details.rating !== null ? { communityRating: details.rating } : {}),
     ...(details.kind === 'movie' ? runtimeOf(details.runtime) : {}),
-    // A film's day on the calendar.
     ...(details.kind === 'movie' && details.releaseInfo?.releaseDate
       ? { premiereDate: details.releaseInfo.releaseDate.slice(0, 10) }
       : {}),
@@ -241,7 +221,6 @@ function titleCard(details: MediaDetails): CatalogCard {
 
 const TICKS_PER_MINUTE = 60 * 10_000_000
 
-/** A card's runtime, from the `2h 19m` a source gives. */
 function runtimeOf(runtime: string | null): Pick<CatalogCard, 'runtimeTicks'> {
   const hours = Number(/(\d+)h/u.exec(runtime ?? '')?.[1] ?? 0)
   const minutes = hours * 60 + Number(/(\d+)m/u.exec(runtime ?? '')?.[1] ?? 0)
@@ -253,7 +232,6 @@ function seriesStatus(status: string | null): CatalogCard['status'] {
   return status === 'Planned' ? 'Unreleased' : 'Ended'
 }
 
-/** A season's card, and whether it was read: a placeholder is read again by the refresher. */
 function seasonNode(season: MediaSeasonDetails | null, seasonNumber: number): Pick<CatalogNode, 'card' | 'fresh'> {
   return { card: seasonCard(season, seasonNumber), fresh: season !== null }
 }
@@ -284,10 +262,6 @@ function episodeCard(season: MediaSeasonDetails | null, episodeNumber: number): 
   }
 }
 
-/**
- * The title a scanned video is, when a TMDB search for the title its path gives finds the one
- * candidate the match workspace would pick; null when it does not, or the path names no title.
- */
 async function identifyScannedFile(
   deps: Deps,
   collectionType: 'movies' | 'tvshows',
@@ -312,12 +286,6 @@ function scannedMediaInfo(media: StorageScanFileMedia | null): FileMediaInfo | u
   return Object.keys(info).length > 0 ? info : undefined
 }
 
-/**
- * The season and episode of an anime episode file numbered from the start of the series
- * (`Title - 1100.mkv`): ani.zip, through AirMeta, says the day that episode aired, and TMDB's
- * episode of the series that aired that day (in the same order on a day with several) is it.
- * Nothing when the file names its season and episode, or the episode cannot be placed.
- */
 async function absoluteEpisodePlacement(
   deps: Deps,
   source: SourceTarget,
@@ -338,16 +306,10 @@ async function absoluteEpisodePlacement(
   return episode ? { seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber } : null
 }
 
-/** How far around today a series' episodes are kept as items, for the calendar. */
 const EPISODES_BEFORE_DAYS = 31
 const EPISODES_AFTER_DAYS = 120
 const DAY_MS = 86_400_000
 
-/**
- * Makes the item of a series the catalog does not know from one read of its card, which counts as
- * its refresh. Its episodes, which the calendar shows, are read by `recordEpisodes`, which it
- * returns for the caller to run when it can.
- */
 export async function describeNewSeries(
   deps: Deps,
   tmdbId: number,
@@ -361,10 +323,6 @@ export async function describeNewSeries(
   return { itemId: ids.at(-1) as string, recordEpisodes: () => recordEpisodes(deps, source, tmdbId, new Date()) }
 }
 
-/**
- * Records the episodes of a series that air around `now` as items with their air dates: one
- * schedule read, the episodes the catalog does not know created virtual, the others re-dated.
- */
 async function recordEpisodes(deps: Deps, source: SourceTarget, tmdbId: number, now: Date): Promise<void> {
   const day = (offset: number) => new Date(now.getTime() + offset * DAY_MS).toISOString().slice(0, 10)
   const schedule = await deps.mediaProvider.schedule(source, 'tv', tmdbId, {
@@ -392,10 +350,6 @@ async function recordEpisodes(deps: Deps, source: SourceTarget, tmdbId: number, 
   }
 }
 
-/**
- * The instants a series' coming episodes air, by `s<season>e<episode>`, when the TVmaze source is
- * on: one read for the series. An extra: without it the episodes show on their days.
- */
 async function readAirTimes(deps: Deps, schedule: MediaSchedule, now: Date): Promise<Map<string, string>> {
   const none = new Map<string, string>()
   const today = now.toISOString().slice(0, 10)

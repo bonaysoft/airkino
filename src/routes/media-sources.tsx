@@ -78,11 +78,6 @@ const PRIMARY_SOURCES: Array<{ kind: MediaSourceKind; name: string; icon: ReactN
   { kind: 'openlibrary', name: 'Open Library', icon: <BookOpen /> },
 ]
 
-/**
- * Every add-on the server knows, so none can be read without a row here: those that add to the
- * primary sources come after them, and the extra sources that need the administrator's own key
- * come last.
- */
 const ADDON_ROWS: Record<MetadataAddonId, { name: string; icon: ReactNode; last?: true }> = {
   bangumi: { name: 'Bangumi', icon: <Sparkles /> },
   fanart: { name: 'fanart.tv', icon: <ImageIcon /> },
@@ -99,7 +94,6 @@ const addonRows = (last: boolean) =>
     .filter((id) => Boolean(ADDON_ROWS[id].last) === last)
     .map((id) => ({ id, ...ADDON_ROWS[id] }))
 
-/** Admin › Metadata (admin-sources.html): the Sources, Subtitles and Preferences tabs. */
 export function MediaSourcesPage() {
   const { t } = useTranslation()
   const [params] = useSearchParams()
@@ -129,8 +123,6 @@ function SourcesTab() {
     queryKey: queryKeys.metadata.addons,
     queryFn: async () => (await listMetadataAddons()).items,
   })
-  // One list: the sources every library needs first, then the ones that add to them, then the
-  // subtitle sources, and last the extra sources that need the administrator's own key.
   return (
     <AdminSection title={t('metadataSources')}>
       <div className="grid gap-3.5">
@@ -161,7 +153,6 @@ function useSample(provider: MetadataSampleProvider, enabled = true) {
   })
 }
 
-/** Where each provider hands out its API key. */
 const KEY_SITES: Partial<Record<MediaSourceKind | MetadataAddonId, string>> = {
   tmdb: 'https://www.themoviedb.org/settings/api',
   omdb: 'https://www.omdbapi.com/apikey.aspx',
@@ -169,7 +160,6 @@ const KEY_SITES: Partial<Record<MediaSourceKind | MetadataAddonId, string>> = {
   mdblist: 'https://mdblist.com/preferences/',
 }
 
-/** The key field: the stored key's ending stands in the placeholder, so typing replaces it. */
 function KeyInput({
   label,
   keyHint,
@@ -195,17 +185,11 @@ function KeyInput({
   )
 }
 
-/** A choice in a source's settings dialog. */
 interface ReadWayOption {
   way: ReadWay
-  /** Why the way cannot be picked, in place of its description. */
   unavailable?: string
 }
 
-/**
- * A source's settings: how it is read. With more than one way it is a choice; with only the
- * administrator's key it is the key field. Picking the key way shows the field under it.
- */
 function SourceSettingsDialog({
   open,
   name,
@@ -222,12 +206,9 @@ function SourceSettingsDialog({
   open: boolean
   name: string
   options: ReadWayOption[]
-  /** The way it is read now; null when it is not set up yet. */
   current: ReadWay | null
-  /** The stored key's last four characters; null while no key is stored. */
   keyHint: string | null
   site?: string
-  /** What the key is for, when the key is the only way. */
   about?: string
   pending: boolean
   onOpenChange: (open: boolean) => void
@@ -358,7 +339,6 @@ function PrimarySourceCard({
   const sample = useSample(kind)
   const connection = config?.[kind].connection
   const storedKey = details.data?.credentials.apiKey ?? ''
-  // TMDB read straight from the provider needs a key; the others read its public API.
   const directWay: ReadWay = kind === 'tmdb' ? 'key' : 'direct'
   const way: ReadWay | null = connection === 'proxy' ? 'airmeta' : connection === 'direct' ? directWay : null
 
@@ -411,7 +391,6 @@ function PrimarySourceCard({
             configurable={Boolean(connection)}
             onOpen={() => setOpen(true)}
             toggle={
-              // A primary source is always on; its switch says so and cannot be turned off.
               <span className="flex" title={t('metadataSourceRequired')}>
                 <Switch aria-label={t('metadataSourceRequiredLabel', { provider: name })} checked disabled />
               </span>
@@ -513,12 +492,10 @@ function AddonCard({
             onOpen={() => setOpen(true)}
             toggle={
               id === 'airmeta' || (addon && !switchable && configurable) ? null : addon && !switchable ? (
-                // A source that needs no credentials is always on; its switch says so.
                 <span className="flex" title={t('metadataAddonAlwaysOn')}>
                   <Switch aria-label={t('metadataAddonAlwaysOnLabel', { provider: name })} checked={enabled} disabled />
                 </span>
               ) : (
-                // Turning on a source that needs a key asks for the key instead.
                 <Switch
                   aria-label={t('metadataAddonToggle', { provider: name })}
                   checked={enabled}
@@ -565,21 +542,15 @@ function AddonCard({
   )
 }
 
-/** The art's frame, sized for its shape. */
 function sampleArtSize(shape: 'poster' | 'square' | 'logo') {
   return shape === 'poster' ? 'h-12 w-8' : shape === 'square' ? 'size-11' : 'h-9 w-[72px]'
 }
 
-/**
- * The item a provider just answered with, as one line beside the source; or why it could not
- * answer; or, for a source that is off, where its sample will show.
- */
 function SampleLine(
   props:
     | {
         sample: MetadataSample | undefined
         loading: boolean
-        /** An extra source's sample reads as what it adds, without the timing. */
         addon?: MetadataAddonId
         icon: ReactNode
         idle?: false
@@ -696,7 +667,6 @@ function SampleStatus({
 }: {
   sample: MetadataSample | undefined
   loading: boolean
-  /** Say how long the read took: `正常 · 312 ms`. */
   latency?: boolean
 }) {
   const { t } = useTranslation()
@@ -727,7 +697,6 @@ function PreferencesTab() {
     mutationFn: (patch: MetadataPreferencesPatch) => updateMetadataPreferences(patch),
     onSuccess: async (next, patch) => {
       queryClient.setQueryData(queryKeys.metadata.preferences, next)
-      // Every title already read is in the old language or art; read them again.
       if (patch.language !== undefined || patch.localizedArtwork !== undefined) {
         await queryClient.invalidateQueries({
           predicate: (query) => query.queryKey[0] !== 'metadata' || query.queryKey[1] === 'sample',
@@ -826,7 +795,6 @@ function PreferencesTab() {
   )
 }
 
-/** Each language by its own name, as language pickers show them. */
 const METADATA_LANGUAGE_NAMES: Record<Exclude<MetadataLanguage, 'original'>, string> = {
   'zh-CN': '中文',
   'en-US': 'English',

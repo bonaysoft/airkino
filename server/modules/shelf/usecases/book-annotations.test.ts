@@ -14,7 +14,6 @@ const EPUB = 'file-epub'
 const PART = 'file-part'
 const NOW = Date.UTC(2026, 11, 4)
 
-/** The book index with one EPUB and one audiobook part, and annotations kept as the repository keeps them. */
 function setup() {
   const rows = new Map<string, BookAnnotationRecord & { deletedAt: number | null }>()
   const files: Record<string, Pick<BookLibraryFileRow, 'id' | 'format'>> = {

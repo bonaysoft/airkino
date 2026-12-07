@@ -37,8 +37,6 @@ func TestHostedNodeRunsOnlyTheTasksTheServiceStarts(t *testing.T) {
 	}
 	inst.waitSession(t)
 
-	// The instance assigns the download directly: the node refuses it and
-	// downloads nothing.
 	inst.send(t, inst.assignment("dl-claimed"))
 	refusal := inst.frames.wait(t, "task.failed for the unclaimed assign", func(f frame) bool {
 		return f.str("type") == protocol.TypeTaskFailed && f.str("downloadId") == "dl-claimed"
@@ -47,8 +45,6 @@ func TestHostedNodeRunsOnlyTheTasksTheServiceStarts(t *testing.T) {
 		t.Fatalf("task.failed = %v, want reason not_claimed", refusal)
 	}
 
-	// The service starts it: the node claims it from the instance and
-	// downloads it.
 	startTask(t, service, inst, "dl-claimed", false)
 	inst.frames.wait(t, "task.claim", func(f frame) bool {
 		return f.str("type") == protocol.TypeTaskClaim && f.str("downloadId") == "dl-claimed"
@@ -62,8 +58,6 @@ func TestHostedNodeRunsOnlyTheTasksTheServiceStarts(t *testing.T) {
 		t.Fatal("the claimed download did not reach the storage from one fetch of its source")
 	}
 
-	// The instance refuses a claim: the node tells the service the task did
-	// not run, and runs nothing.
 	startTask(t, service, inst, "dl-rerouted", false)
 	released := service.frames.wait(t, "task.released for the refused claim", func(f frame) bool {
 		return f.str("type") == protocol.TypeTaskReleased && f.str("downloadId") == "dl-rerouted"
@@ -72,8 +66,6 @@ func TestHostedNodeRunsOnlyTheTasksTheServiceStarts(t *testing.T) {
 		t.Fatalf("task.released = %v, want att-1 with reason refused, whatever the instance said", released)
 	}
 
-	// A task for an attachment the node does not have, and one started while
-	// the instance's session is down, are released too.
 	service.send(t, protocol.TaskStart{Type: protocol.TypeTaskStart, AttachmentID: "att-other", DownloadID: "dl-other"})
 	if f := service.frames.wait(t, "task.released for an unknown attachment", func(f frame) bool {
 		return f.str("type") == protocol.TypeTaskReleased && f.str("downloadId") == "dl-other"
@@ -113,8 +105,6 @@ func TestPausedTaskKeepsItsDataAndResumesWhereItStopped(t *testing.T) {
 		return f.str("type") == protocol.TypeTaskProgress && f.str("downloadId") == "dl-torrent" && f.num("downloadedBytes") >= size/4
 	})
 
-	// The instance pauses it: the transfer stops, the data stays, and the
-	// service learns the task is paused.
 	inst.send(t, protocol.TaskControl{Type: protocol.TypeTaskPause, DownloadID: "dl-torrent"})
 	inst.frames.wait(t, "task.paused", func(f frame) bool {
 		return f.str("type") == protocol.TypeTaskPaused && f.str("downloadId") == "dl-torrent"
@@ -136,8 +126,6 @@ func TestPausedTaskKeepsItsDataAndResumesWhereItStopped(t *testing.T) {
 		t.Fatal("the paused task was archived")
 	}
 
-	// The service starts it again: the node claims it, the instance answers
-	// task.resume, and it continues from what it kept.
 	inst.mu.Lock()
 	inst.paused["dl-torrent"] = true
 	inst.mu.Unlock()
@@ -150,8 +138,6 @@ func TestPausedTaskKeepsItsDataAndResumesWhereItStopped(t *testing.T) {
 		t.Fatal("the storage did not get the torrent's bytes")
 	}
 	sentAfterResume := seed.sent() - sentBeforeResume
-	// What was kept is not fetched again; a few pieces may be sent twice at
-	// the end of a download.
 	if limit := size - kept + 4*pieceLength; sentAfterResume > limit {
 		t.Fatalf("the seeder sent %d bytes after the resume, want at most %d of the %d the node did not keep", sentAfterResume, limit, size-kept)
 	}
@@ -161,8 +147,6 @@ func TestPausedTaskKeepsItsDataAndResumesWhereItStopped(t *testing.T) {
 	}
 }
 
-// loopbackSeeder seeds one file over BitTorrent on loopback at a limited
-// rate, standing in for a torrent's swarm.
 type loopbackSeeder struct {
 	torrent *torrent.Torrent
 	limiter *rate.Limiter
@@ -171,7 +155,6 @@ type loopbackSeeder struct {
 	content []byte
 }
 
-// sent is how many bytes of data the seeder sent to peers.
 func (s loopbackSeeder) sent() int64 {
 	stats := s.torrent.Stats()
 	return stats.BytesWrittenData.Int64()

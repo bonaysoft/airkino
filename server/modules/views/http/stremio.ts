@@ -19,7 +19,6 @@ import type { ViewsEnv } from './env'
 
 const ADDON_VERSION = '1.0.0'
 
-/** Stremio reads the addon from any origin, including its web app. */
 export const stremioCorsMiddleware: MiddlewareHandler<ViewsEnv> = async (c, next) => {
   if (c.req.method === 'OPTIONS') {
     return new Response(null, {
@@ -37,7 +36,6 @@ export const stremioCorsMiddleware: MiddlewareHandler<ViewsEnv> = async (c, next
   c.res.headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, Content-Type')
 }
 
-/** The addon Stremio installs, at /stremio/{userToken}/…; the token in the path is the user's credential. */
 export function registerStremioAddonRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/:userToken/manifest.json', async (c) => {
     const userId = await authenticateStremioToken(c.get('deps'), c.req.param('userToken'))
@@ -106,7 +104,6 @@ export function registerStremioAddonRoutes(routes: Hono<ViewsEnv>) {
   })
 }
 
-/** The signed-in user's install link, under /api. */
 export function registerStremioSettingsRoutes(routes: Hono<ViewsEnv>) {
   routes.get('/stremio-addon', async (c) => {
     const token = await getStremioToken(c.get('deps'), credentialsSecret(c), c.get('principal').userId)

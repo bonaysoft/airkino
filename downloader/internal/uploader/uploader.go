@@ -28,7 +28,6 @@ const (
 	defaultProgressCadence = 2 * time.Second
 )
 
-// Config configures the concurrent multipart direct uploader.
 type Config struct {
 	HTTPClient       *http.Client
 	Concurrency      int
@@ -40,7 +39,6 @@ type Config struct {
 	SleepFn          func(ctx context.Context, d time.Duration) error
 }
 
-// UploadRequest describes a file to send to an upload session Airkino opened for it.
 type UploadRequest struct {
 	UploadBaseURL string
 	UploadToken   string
@@ -48,7 +46,6 @@ type UploadRequest struct {
 	OnProgress    func(uploadedBytes, totalBytes, uploadBps int64)
 }
 
-// UploadResult summarizes a completed or instant-upload-skipped upload session.
 type UploadResult struct {
 	UploadID   string
 	ObjectKey  string
@@ -57,7 +54,6 @@ type UploadResult struct {
 	TotalBytes int64
 }
 
-// Uploader streams file slices directly to storage using io.SectionReader.
 type Uploader struct {
 	cfg   Config
 	http  *http.Client
@@ -65,7 +61,6 @@ type Uploader struct {
 	sleep func(ctx context.Context, d time.Duration) error
 }
 
-// New creates a new Uploader.
 func New(cfg Config) *Uploader {
 	if cfg.Concurrency <= 0 {
 		cfg.Concurrency = defaultConcurrency
@@ -102,10 +97,6 @@ func New(cfg Config) *Uploader {
 	}
 }
 
-// SubmitManifest reports the files a task downloaded to Airkino, which answers
-// with the files it archives and the upload session it opened for each, at the
-// storage path it chose. Submitting the same files again returns the same
-// sessions, so a restarted task resumes them.
 func (u *Uploader) SubmitManifest(ctx context.Context, manifestURL, token string, files []protocol.ManifestFile) ([]protocol.ManifestEntry, error) {
 	if strings.TrimSpace(manifestURL) == "" {
 		return nil, errors.New("manifestUrl is required")
@@ -142,7 +133,6 @@ func (u *Uploader) SubmitManifest(ctx context.Context, manifestURL, token string
 	return manifest.Files, nil
 }
 
-// Transfer sends the file's bytes to its upload session and completes it.
 func (u *Uploader) Transfer(ctx context.Context, req UploadRequest, session *protocol.UploadSession) (*UploadResult, error) {
 	if strings.TrimSpace(req.UploadBaseURL) == "" {
 		return nil, errors.New("UploadBaseURL is required")
@@ -165,7 +155,6 @@ func (u *Uploader) Transfer(ctx context.Context, req UploadRequest, session *pro
 	}
 	partSize := u.cfg.PartSizeBytes
 
-	// Instant upload hit: skip part uploads and completion.
 	if session.IsInstantUpload() {
 		if req.OnProgress != nil {
 			req.OnProgress(totalBytes, totalBytes, 0)
@@ -238,10 +227,6 @@ func (u *Uploader) uploadContentRangeSequential(
 	session *protocol.UploadSession,
 	tracker *progressTracker,
 ) ([]protocol.CompletedPart, error) {
-	// A resumable upload (Google Drive, OneDrive) keeps what it has received.
-	// When a chunk fails, the upload asks the storage how far it got and goes
-	// on from there instead of sending the chunk blindly again, as the storage
-	// may already have committed part of it.
 	var offset int64
 	var finalETag string
 	failures := 0
@@ -299,10 +284,6 @@ func (u *Uploader) uploadContentRangeSequential(
 	return completed, nil
 }
 
-// queryResumableOffset asks a resumable upload session how many bytes it has
-// committed. done reports that the storage already has the whole file. Google
-// Drive answers a `PUT` with `Content-Range: bytes */total`; OneDrive answers a
-// `GET` of the session with the ranges it still expects.
 func (u *Uploader) queryResumableOffset(ctx context.Context, uploadURL string, totalBytes int64) (int64, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, http.NoBody)
 	if err != nil {
@@ -325,8 +306,6 @@ func (u *Uploader) queryResumableOffset(ctx context.Context, uploadURL string, t
 	return u.queryExpectedRanges(ctx, uploadURL)
 }
 
-// queryExpectedRanges reads a OneDrive upload session's nextExpectedRanges,
-// such as ["26-"], into the offset of the first byte it still needs.
 func (u *Uploader) queryExpectedRanges(ctx context.Context, uploadURL string) (int64, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, uploadURL, nil)
 	if err != nil {
@@ -357,7 +336,6 @@ func (u *Uploader) queryExpectedRanges(ctx context.Context, uploadURL string) (i
 	return offset, false, nil
 }
 
-// parseCommittedRange reads a "bytes=0-N" Range header into the next offset, N+1.
 func parseCommittedRange(header string) int64 {
 	value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(header), "bytes="))
 	_, end, ok := strings.Cut(value, "-")
@@ -520,7 +498,6 @@ func (u *Uploader) putPartAttempts(
 				return etag, nil
 			}
 
-			// Expired presigned URL: renew grant and retry.
 			if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) &&
 				renewFn != nil && attempt < maxRetries {
 				renewed, rerr := renewFn(ctx)
@@ -531,7 +508,6 @@ func (u *Uploader) putPartAttempts(
 				continue
 			}
 
-			// Non-retryable 4xx error.
 			if resp.StatusCode >= 400 && resp.StatusCode < 500 &&
 				resp.StatusCode != http.StatusRequestTimeout && resp.StatusCode != http.StatusTooManyRequests {
 				return "", fmt.Errorf("storage rejected part %d with HTTP %d", currentGrant.PartNumber, resp.StatusCode)
@@ -678,7 +654,6 @@ func (c *grantCache) Get(ctx context.Context, partNumber int, forceRenew bool) (
 		}
 	}
 
-	// Batch upcoming missing/expired parts up to defaultMaxGrantBatch.
 	batch := []int{partNumber}
 	if !forceRenew {
 		for p := partNumber + 1; p <= c.partCount && len(batch) < defaultMaxGrantBatch; p++ {

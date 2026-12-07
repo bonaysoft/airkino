@@ -4,7 +4,6 @@ import { LIVE_HUB_NAME } from '../ports'
 import type { PlatformEnv } from './env'
 
 export function registerLiveRoutes(routes: Hono<PlatformEnv>) {
-  /** The signed-in browser's one connection for pushed changes (shared `LiveEvent`). */
   routes.get('/live', async (c) => {
     if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
       return problem(c, 426, 'upgrade-required', 'WebSocket upgrade is required')

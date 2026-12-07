@@ -6,11 +6,6 @@ import type { RequestRecord } from '../ports'
 import type { Deps } from './deps'
 import { type CreateRequestInput, createRequest, type RequestActor } from './requests'
 
-/**
- * A member requests a work from its page (ADR 0022): the library is asked to hold it, and the
- * work is marked on the member's own list, wanted for a film, series or book and liked for an
- * album or a song, unless they already marked it. An album or a song is read once, for both.
- */
 export async function requestItem(deps: Deps, actor: RequestActor, input: CreateRequestInput): Promise<RequestRecord> {
   const target = musicRequestTarget(input.mediaKey)
   const album = target === 'album' ? await readMusicAlbum(deps, input.mediaKey) : null
@@ -19,7 +14,6 @@ export async function requestItem(deps: Deps, actor: RequestActor, input: Create
   try {
     await markRequested(deps, actor.userId, created, album, song)
   } catch (error) {
-    // The request stands; the mark is the member's to add by hand.
     console.warn(
       JSON.stringify({
         event: 'request.mark.failed',
@@ -31,10 +25,6 @@ export async function requestItem(deps: Deps, actor: RequestActor, input: Create
   return created
 }
 
-/**
- * Marks the requested work on the member's own list, one way for every kind: saved, which for a
- * song is liked. A work they already marked keeps its mark.
- */
 async function markRequested(
   deps: Deps,
   userId: string,

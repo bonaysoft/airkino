@@ -1,5 +1,3 @@
-// Requests written straight into D1, for tests that need one in a state the API does not make
-// (completed, or made by a follow): its item is described in the catalog first, as a request's is.
 import { env } from 'cloudflare:test'
 import type { CatalogItemType, LibraryCollection } from '@server/modules/library'
 import { requestedItem } from '@server/modules/requests'
@@ -14,7 +12,6 @@ const COLLECTIONS: Partial<Record<CatalogItemType, LibraryCollection>> = {
   AudioBook: 'books',
 }
 
-/** The catalog item a request for this work asks for, shown with this title and poster. */
 export async function requestedItemId(mediaKey: string, title: string, posterUrl?: string): Promise<string> {
   const named = requestedItem(testMediaKinds.request, { mediaKey })
   const collection = named ? COLLECTIONS[named.key.type] : undefined
@@ -24,7 +21,6 @@ export async function requestedItemId(mediaKey: string, title: string, posterUrl
   return ids.at(-1) as string
 }
 
-/** A request row for an item, as the requests table keeps it. */
 export function insertRequest(input: {
   id: string
   userId: string

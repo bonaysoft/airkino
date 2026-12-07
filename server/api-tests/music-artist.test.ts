@@ -37,7 +37,6 @@ function request(path: string, cookie: string, origin: string, init?: RequestIni
   })
 }
 
-/** AirMeta listing providers and serving composed Radiohead metadata. */
 function airmeta(providers: string[], profile: (url: URL) => Response | undefined) {
   const read = async (input: string | URL): Promise<Response> => {
     const url = new URL(input.toString())
@@ -371,7 +370,6 @@ describe('artist page profile', () => {
       listens: { listenCount: 503541, listenerCount: 12122 },
     })
     expect(page.essentialAlbums).toHaveLength(1)
-    // The page is composed from one read of each AirMeta resource, and none per release or song.
     const paths = fetch.mock.calls
       .map(([input]) => new URL(input.toString()).pathname)
       .filter((path) => path !== '/v1/providers')

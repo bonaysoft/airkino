@@ -62,12 +62,10 @@ import {
 } from '@/lib/title-action'
 import { cn, formatBytes } from '@/lib/utils'
 
-/** The web player's address for a film, optionally for one version (its first location's file id). */
 export function watchPath(tmdbId: number, versionId?: string): string {
   return `/watch/movie/${tmdbId}${versionId ? `?file=${encodeURIComponent(versionId)}` : ''}`
 }
 
-/** "2h 46m" from the catalogue, read aloud in the reader's language ("2 小时 46 分"). */
 export function formatRuntime(runtime: string, t: (key: string, options?: Record<string, unknown>) => string): string {
   const match = runtime.match(/^(?:(\d+)h)?\s*(?:(\d+)m)?$/)
   if (!match || (!match[1] && !match[2])) return runtime
@@ -77,12 +75,10 @@ export function formatRuntime(runtime: string, t: (key: string, options?: Record
   return hours ? t('runtimeHours', { hours }) : t('runtimeMinutes', { minutes })
 }
 
-/** A larger cut of a TMDB backdrop for the full-bleed stage; other addresses pass through. */
 export function stageImage(url: string): string {
   return url.replace(/\/t\/p\/w\d+\//, '/t/p/w1280/')
 }
 
-/** Merges slower title extras onto the core details once they arrive. */
 export function mergeMediaExtras(media: MediaDetails, extras: MediaExtras | undefined): MediaDetails {
   if (!extras) return media
   return {
@@ -95,10 +91,6 @@ export function mergeMediaExtras(media: MediaDetails, extras: MediaExtras | unde
   }
 }
 
-/**
- * A film's title page (docs/redesign/prototypes/title.html): the backdrop fills the stage, the
- * logo art names the film, and one primary action follows where the film stands.
- */
 export function MovieTitlePage() {
   const { id } = useParams()
   const { i18n, t } = useTranslation()
@@ -276,7 +268,6 @@ export const brandClassName =
   'bg-brand text-brand-ink shadow-[0_0_32px_color-mix(in_srgb,var(--brand)_18%,transparent)] hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 export const quietClassName = 'bg-glass-hover text-ink backdrop-blur-xl'
 
-/** The one projector-white action (DESIGN.md, One Light Rule); quiet while it cannot play yet. */
 function PrimaryAction({
   media,
   action,
@@ -369,7 +360,6 @@ function PrimaryAction({
   }
 }
 
-/** A 52px glass icon button beside the primary action; on phones its label sits below it. */
 export function ActionSibling({
   label,
   pressed,
@@ -409,7 +399,6 @@ export function MoreMenu({
   children,
 }: {
   media: MediaDetails
-  /** Whether the library holds the title, so it can be added to a playlist. */
   inLibrary?: boolean
   children?: ReactNode
 }) {
@@ -491,10 +480,6 @@ export function MoreMenu({
   )
 }
 
-/**
- * The version chip and picker (title.html): the chosen version's quality, source and size, and a
- * picker listing every version with its codecs, size, locations and whether the browser plays it.
- */
 function VersionChips({
   versions,
   selected,

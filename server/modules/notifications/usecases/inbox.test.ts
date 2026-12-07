@@ -30,7 +30,6 @@ describe('the inbox', () => {
     const context = deps()
     await tellInbox(context, { event: 'request-completed', requesterId: 'alice', payload: { title: 'Dune' } }, 1)
     await tellInbox(context, { event: 'request-pending', requesterId: 'alice', payload: { title: 'Alien' } }, 2)
-    // A download that failed concerns the requester, and the administrators who can retry it.
     await tellInbox(context, { event: 'download-failed', requesterId: 'admin-1', payload: { title: 'Heat' } }, 3)
 
     expect(context.inboxRepo.rows.map((row) => [row.userId, row.event, row.link])).toEqual([
@@ -40,7 +39,6 @@ describe('the inbox', () => {
       ['admin-1', 'download-failed', '/requests'],
       ['admin-2', 'download-failed', '/admin/downloaders'],
     ])
-    // Only the pages of whom each was told read their inbox again.
     expect(context.published).toEqual([
       ['inbox.changed', { members: ['alice'] }],
       ['inbox.changed', { members: ['admin-1', 'admin-2'] }],

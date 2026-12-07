@@ -132,13 +132,11 @@ describe('display language preference', () => {
       1,
       'US',
     )
-    // Extras also display collection parts and director films in their original titles.
     await expect(getMediaExtras(deps, 'movie', 1)).resolves.toMatchObject({
       collection: { name: 'Ghibli', parts: [{ title: '千と千尋の神隠し' }] },
       directorFilms: [{ title: '千と千尋の神隠し' }],
       externalRatings: [],
     })
-    // Seasons list reads only the seasons endpoint, never details.
     mediaProvider.details.mockClear()
     await expect(listSeriesSeasons(deps, 99)).resolves.toMatchObject([{ seasonNumber: 1 }])
     expect(mediaProvider.seasons).toHaveBeenCalledTimes(1)

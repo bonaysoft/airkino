@@ -16,11 +16,8 @@ const setupSchema = z
   .strict()
 const choosePasswordSchema = z.object({ password }).strict()
 
-/** Account routes under /auth: Airkino's own (session, setup, first password) and Better Auth's. */
 export const authRoutes = new Hono<IdentityEnv>()
 
-// Community counts members, administrator included (ADR 0010): adding one past the limit needs Pro.
-// Registered ahead of Better Auth's routes, so the limit is checked before the account is created.
 authRoutes.post('/auth/admin/create-user', async (c, next) => {
   const deps = c.get('deps')
   await assertWithinLimit(deps, 'members', async () => (await countedMembers(deps)).length)

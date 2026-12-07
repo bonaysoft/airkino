@@ -10,7 +10,6 @@ function request(path: string, init?: RequestInit & { cookie?: string }) {
   return app.fetch(new Request(`https://airkino.test${path}`, { ...init, headers }), env)
 }
 
-/** A member with two sessions, as if signed in on two devices. */
 async function memberOnTwoDevices(): Promise<[string, string]> {
   const id = `user-${crypto.randomUUID()}`
   const [laptop, phone] = [crypto.randomUUID(), crypto.randomUUID()]
@@ -34,7 +33,6 @@ async function sessionLanguage(cookie: string) {
 describe('Settings › Account › Interface language', () => {
   it('keeps the chosen interface language on the account, so another device opens in it too [spec: settings/interface-language-account]', async () => {
     const [laptop, phone] = await memberOnTwoDevices()
-    // No choice yet: each browser follows its own language.
     expect(await sessionLanguage(phone)).toBeNull()
     expect(await (await request('/api/me/interface-language', { cookie: laptop })).json()).toEqual({ language: null })
 
@@ -50,7 +48,6 @@ describe('Settings › Account › Interface language', () => {
       language: 'zh-CN',
     })
 
-    // Only the interface's languages are accepted; Better Auth's own update cannot set it either.
     const unsupported = await request('/api/me/interface-language', {
       method: 'PUT',
       cookie: laptop,
@@ -65,7 +62,6 @@ describe('Settings › Account › Interface language', () => {
     })
     expect(await sessionLanguage(phone)).toBe('zh-CN')
 
-    // Following the browser again clears the choice.
     await request('/api/me/interface-language', {
       method: 'PUT',
       cookie: phone,

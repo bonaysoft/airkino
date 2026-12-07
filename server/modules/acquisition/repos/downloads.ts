@@ -155,11 +155,9 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
       return rows[0] ? mapDownload(rows[0]) : null
     },
     async forgetRequester(requestId) {
-      // A reference fixed up, not a change to the download: its version stays.
       await db.update(downloads).set({ forUserId: null }).where(eq(downloads.requestId, requestId))
     },
     async forgetMember(userId) {
-      // A reference fixed up, not a change to the download: its version stays.
       await db.update(downloads).set({ forUserId: null }).where(eq(downloads.forUserId, userId))
     },
     async delete(userId, id, expectedUpdatedAt) {
@@ -281,7 +279,6 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
   }
 }
 
-/** Who asked for a download: the member it fetches for, or else the user who started it. */
 const requesterId = sql`coalesce(${downloads.forUserId}, ${downloads.userId})`
 
 function adminFilter(filter: AdminDownloadFilter): SQL | undefined {
@@ -298,7 +295,6 @@ function live() {
   return isNull(downloads.deletedAt)
 }
 
-/** The next revision: now, or just after the one it replaces when the clock has not moved on. */
 function nextRevision(previous: string): number {
   const now = Date.now()
   const previousTime = Date.parse(previous)
@@ -310,7 +306,6 @@ type Instants = Pick<
   'createdAt' | 'updatedAt' | 'completedAt' | 'suspensionCreatedAt' | 'cancellationCreatedAt'
 >
 
-/** The record's instants, which it carries as ISO strings, as the epoch milliseconds the row stores. */
 function instantsOf(values: Partial<Omit<DownloadRecord, 'spec'>>): Partial<typeof downloads.$inferInsert> {
   const stored: Partial<Record<keyof Instants, number | null>> = {}
   for (const key of [

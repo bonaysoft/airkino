@@ -9,23 +9,12 @@ import (
 	"github.com/anacrolix/torrent"
 )
 
-// Fetching a byte range of a file first, for playback while a torrent
-// downloads: a player's Range request becomes PrioritizeRange, and the pieces
-// that complete come back from SubscribePieces.
-
-// The pieces of a wanted range rank by how soon the player reads them: the
-// urgentPieces at its start as urgently as the engine can, the nextPieces
-// after them next, the readaheadPieces after those before the rest of the
-// range. The client fetches pieces of one priority in no particular order
-// (one it already started goes first), so ranking the whole range alike lets
-// a far piece of it hold up the one the player waits for next.
 const (
 	urgentPieces    = 2
 	nextPieces      = 2
 	readaheadPieces = 8
 )
 
-// rangePriority is the priority of the piece at index i of a wanted range.
 func rangePriority(i int) torrent.PiecePriority {
 	switch {
 	case i < urgentPieces:
@@ -39,25 +28,17 @@ func rangePriority(i int) torrent.PiecePriority {
 	}
 }
 
-// ErrTorrentNotHeld is returned for a task the engine does not hold.
 var ErrTorrentNotHeld = errors.New("torrent is not held by the engine")
 
-// ErrTorrentInfoPending is returned while the torrent's metadata has not
-// arrived, so its files and pieces are not known yet.
 var ErrTorrentInfoPending = errors.New("torrent metadata has not arrived")
 
-// PieceSpan is the half-open range of pieces [Begin, End).
 type PieceSpan struct {
 	Begin int
 	End   int
 }
 
-// Len is the number of pieces in the span.
 func (s PieceSpan) Len() int { return s.End - s.Begin }
 
-// pieceSpan maps length bytes from offset in a file that starts at
-// fileOffset in the torrent to the pieces holding them. A length of zero or
-// less runs to the end of the file.
 func pieceSpan(fileOffset, fileLength, offset, length, pieceLength int64, numPieces int) (PieceSpan, error) {
 	if pieceLength <= 0 || numPieces <= 0 {
 		return PieceSpan{}, errors.New("torrent has no pieces")
@@ -74,24 +55,14 @@ func pieceSpan(fileOffset, fileLength, offset, length, pieceLength int64, numPie
 	return PieceSpan{Begin: begin, End: min(last+1, numPieces)}, nil
 }
 
-// FileRange is length bytes from offset in the file at FileIndex (the
-// file's position in the info dictionary, padding files included). A length
-// of zero or less runs to the end of the file.
 type FileRange struct {
 	FileIndex int
 	Offset    int64
 	Length    int64
 }
 
-// earlierRangePriority is the priority of a piece of a range wanted before
-// the most recent one, such as a position a player still reads while it
-// seeks, or the index at the end of the file: after the whole readahead of
-// the most recent range, which the player waits for, and before the rest of
-// the torrent.
 const earlierRangePriority = torrent.PiecePriorityHigh
 
-// PrioritizeRange has the task's torrent fetch one range of a file first (see
-// PrioritizeRanges).
 func (e *TorrentEngine) PrioritizeRange(downloadID string, fileIndex int, offset, length int64) (PieceSpan, error) {
 	spans, err := e.PrioritizeRanges(downloadID, []FileRange{{FileIndex: fileIndex, Offset: offset, Length: length}})
 	if err != nil {
@@ -100,12 +71,6 @@ func (e *TorrentEngine) PrioritizeRange(downloadID string, fileIndex int, offset
 	return spans[0], nil
 }
 
-// PrioritizeRanges has the task's torrent fetch the pieces of the ranges
-// before any other, the most recently wanted range first: the first range's
-// pieces rank by rangePriority, the others' at earlierRangePriority, and a
-// piece in several ranges takes its highest rank. Each call replaces the
-// ranges the previous call asked for; pieces left out return to normal
-// priority. It returns each range's pieces, in the order of the ranges.
 func (e *TorrentEngine) PrioritizeRanges(downloadID string, ranges []FileRange) ([]PieceSpan, error) {
 	held, t, err := e.heldWithInfo(downloadID)
 	if err != nil {
@@ -149,10 +114,6 @@ func (e *TorrentEngine) PrioritizeRanges(downloadID string, ranges []FileRange) 
 	return spans, nil
 }
 
-// SubscribePieces delivers the index of each piece of the task's torrent as
-// it completes and passes its hash check, once per piece. Pieces complete
-// before the call are not delivered; PieceComplete reports them. The
-// returned func stops the subscription and closes the channel.
 func (e *TorrentEngine) SubscribePieces(downloadID string) (<-chan int, func(), error) {
 	e.mu.Lock()
 	held := e.tasks[downloadID]
@@ -196,8 +157,6 @@ func (e *TorrentEngine) SubscribePieces(downloadID string) (<-chan int, func(), 
 	return out, cancel, nil
 }
 
-// PieceComplete reports whether the piece of the task's torrent is complete
-// and verified.
 func (e *TorrentEngine) PieceComplete(downloadID string, piece int) (bool, error) {
 	_, t, err := e.heldWithInfo(downloadID)
 	if err != nil {
@@ -210,8 +169,6 @@ func (e *TorrentEngine) PieceComplete(downloadID string, piece int) (bool, error
 	return state.Ok && state.Complete, nil
 }
 
-// ReadPiece returns the bytes of a complete, verified piece of the task's
-// torrent.
 func (e *TorrentEngine) ReadPiece(downloadID string, piece int) ([]byte, error) {
 	_, t, err := e.heldWithInfo(downloadID)
 	if err != nil {

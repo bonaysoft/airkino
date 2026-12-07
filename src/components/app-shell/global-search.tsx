@@ -9,13 +9,11 @@ import { cn } from '@/lib/utils'
 
 interface GlobalSearchContextValue {
   openSearch: () => void
-  /** Opens the palette as a chooser; the picked item goes to `pick.onPick`. */
   openPicker: (pick: SearchPalettePick) => void
 }
 
 const GlobalSearchContext = createContext<GlobalSearchContextValue | null>(null)
 
-/** Owns the search palette and the shortcuts that open it from any page. */
 export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [pick, setPick] = useState<SearchPalettePick | null>(null)
@@ -61,8 +59,6 @@ export function useGlobalSearchPalette() {
   return context
 }
 
-/** The top-bar button that opens the search palette. */
-/** The search pill; `compact` is a round search button for a phone's top bar, with the same name. */
 export function GlobalSearchTrigger({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { t } = useTranslation()
   const context = useGlobalSearchPalette()

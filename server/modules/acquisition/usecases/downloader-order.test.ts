@@ -4,7 +4,6 @@ import type { DownloaderRecord } from '../ports'
 import type { Deps } from './deps'
 import { getDownloaderOrder, InvalidDownloaderOrderError, setDownloaderOrder } from './download-routing'
 
-// The summaries Admin › Instance shows; how a summary is drawn is the downloaders' own test.
 vi.mock('./downloaders', () => ({
   listDownloaders: async (deps: Deps) =>
     (await deps.downloadersRepo.list()).map(({ id, kind }) => ({ id, kind, description: id })),

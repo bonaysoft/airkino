@@ -30,7 +30,6 @@ export async function listRequests(input: {
   }
 }
 
-/** Requests a film, a season of a series, a book, an album or a song; titles are stored in `language`. */
 export function createRequest(
   input: {
     mediaKey: string
@@ -44,7 +43,6 @@ export function createRequest(
   return apiRequest<RequestSummary>('/api/requests', 'Failed to submit the request.', init)
 }
 
-/** Whether the signed-in user's requests are approved as they are made. */
 export function getOwnRequestPolicy(): Promise<OwnRequestPolicy> {
   return apiRequest<OwnRequestPolicy>('/api/request-policy', 'Failed to load your request policy.')
 }
@@ -71,14 +69,12 @@ export function rejectRequest(id: string, reason: string) {
   )
 }
 
-/** Cancels a downloading request: its download stops and the request is withdrawn. */
 export function cancelRequest(id: string): Promise<void> {
   return apiRequest(`/api/requests/${encodeURIComponent(id)}/cancellation`, 'Failed to cancel the request.', {
     method: 'PUT',
   })
 }
 
-/** Searches for a waiting request now. */
 export function searchRequestNow(id: string) {
   return apiRequest<RequestSummary>(
     `/api/requests/${encodeURIComponent(id)}/searches`,
@@ -87,7 +83,6 @@ export function searchRequestNow(id: string) {
   )
 }
 
-/** Every release the indexers find for a request, judged by the rules (administrators). */
 export async function listRequestReleases(id: string): Promise<RequestRelease[]> {
   const result = await apiRequest<{ items: RequestRelease[] }>(
     `/api/requests/${encodeURIComponent(id)}/releases`,
@@ -96,7 +91,6 @@ export async function listRequestReleases(id: string): Promise<RequestRelease[]>
   return result.items
 }
 
-/** Fulfils a request with a release an administrator picked. */
 export function fulfilRequest(id: string, release: RequestRelease) {
   return apiRequest<RequestSummary>(
     `/api/requests/${encodeURIComponent(id)}/fulfilment`,

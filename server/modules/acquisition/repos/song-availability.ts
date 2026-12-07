@@ -5,11 +5,9 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { SongAvailability, SongAvailabilityRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
-// D1 limits a statement to 100 bound parameters; a row binds ten.
 const ROWS_PER_INSERT = 10
 const IDS_PER_SELECT = 90
 
-/** Whether each music source can fetch a song in full, per song item. */
 export function createSongAvailabilityRepo(db: Db): SongAvailabilityRepo {
   return {
     async forItems(musicSourceId, itemIds) {

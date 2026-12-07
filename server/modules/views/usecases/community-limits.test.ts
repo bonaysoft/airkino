@@ -123,7 +123,6 @@ function setup(
 
 const summaryOf = (deps: Deps) => getEditionSummary(deps, NOW)
 
-/** What the module that owns a limit's things counts, as it passes it to the platform. */
 const countOf = (deps: Deps, limit: EditionLimit) => async () =>
   (await summaryOf(deps)).usage.find((item) => item.limit === limit)?.used ?? 0
 
@@ -201,7 +200,6 @@ describe('Community limits [spec: editions/community-limit]', () => {
   })
 
   it('stays Pro on the synced licence, and is Community with a licence that only grants hosted download', async () => {
-    // Pro is perpetual: a synced Pro licence keeps counting while the cloud is unreachable.
     expect((await summaryOf(setup({ license: proLicense }).deps)).edition).toBe('pro')
     expect((await summaryOf(setup().deps)).edition).toBe('community')
     const hostedOnly = { ...proLicense, entitlements: ['hosted_download'] }
@@ -229,7 +227,6 @@ describe('Pro-only features [spec: editions/pro-features]', () => {
 
   it('still lets Community lift a quota, turn things off and save other rules', async () => {
     const { deps, siteSettings, userSettings } = setup()
-    // The member read-back after the change needs repos this test does not fake.
     await updateMember(deps, 'saltbo', 'mum', { weeklyQuotas: { movie: null }, autoApprove: true }, NOW).catch(
       () => undefined,
     )
@@ -277,7 +274,6 @@ describe('hosted-download metering [spec: editions/hosted-metering]', () => {
       },
       NOW,
     )
-    // A repeated or older report adds nothing.
     await meterHostedTraffic(
       deps,
       {

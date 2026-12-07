@@ -39,10 +39,6 @@ const matchSchema = z.discriminatedUnion('kind', [
     .strict(),
 ])
 
-/**
- * Storage scans, the files they could not identify and the storages' usage. The scan routes come
- * before the file routes, as they did when each was registered on its own.
- */
 export const storageScanRoutes = new Hono<StorageScanEnv>()
 registerStorageScanRoutes(storageScanRoutes)
 registerStorageScanFileRoutes(storageScanRoutes)
@@ -68,10 +64,6 @@ function registerStorageScanRoutes(routes: Hono<StorageScanEnv>) {
   })
 }
 
-/**
- * The match workspace (G19): video files scans could not identify, the system's guesses for
- * each, and matching or skipping one. Also the capacity report Admin › Overview and Storages show.
- */
 function registerStorageScanFileRoutes(routes: Hono<StorageScanEnv>) {
   routes.get('/storage-scan-files', requireAdminMiddleware, zValidator('query', fileListQuerySchema), async (c) => {
     const items = await listUnidentifiedFiles(c.get('deps'), c.req.valid('query'))

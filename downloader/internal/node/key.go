@@ -1,6 +1,3 @@
-// Package node holds a download node's identity and its attachments to
-// Airkino instances (ADR 0007): an Ed25519 key kept in the state directory,
-// the DPoP proofs it signs, and the join that binds it to a downloader.
 package node
 
 import (
@@ -19,20 +16,16 @@ import (
 
 const keyFile = "node.key"
 
-// PublicJWK is an Ed25519 public key as a JWK.
 type PublicJWK struct {
 	Kty string `json:"kty"`
 	Crv string `json:"crv"`
 	X   string `json:"x"`
 }
 
-// Key is the node's identity.
 type Key struct {
 	private ed25519.PrivateKey
 }
 
-// LoadOrCreateKey reads the node key from stateDir/node.key (PKCS#8 PEM), and
-// generates and saves one on first start.
 func LoadOrCreateKey(stateDir string) (*Key, error) {
 	path := filepath.Join(stateDir, keyFile)
 	data, err := os.ReadFile(path)
@@ -69,7 +62,6 @@ func createKey(stateDir, path string) (*Key, error) {
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create state directory: %w", err)
 	}
-	// O_EXCL: two processes starting at once keep one key between them.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return LoadOrCreateKey(stateDir)
@@ -84,16 +76,13 @@ func createKey(stateDir, path string) (*Key, error) {
 	return &Key{private: private}, nil
 }
 
-// PublicJWK returns the node's public key as a JWK.
 func (k *Key) PublicJWK() PublicJWK {
 	public := k.private.Public().(ed25519.PublicKey)
 	return PublicJWK{Kty: "OKP", Crv: "Ed25519", X: base64.RawURLEncoding.EncodeToString(public)}
 }
 
-// Thumbprint is the RFC 7638 thumbprint of the public key, the node's id.
 func (k *Key) Thumbprint() string {
 	jwk := k.PublicJWK()
-	// RFC 7638 §3.2: the required members in lexicographic order, no whitespace.
 	canonical := `{"crv":"` + jwk.Crv + `","kty":"` + jwk.Kty + `","x":"` + jwk.X + `"}`
 	sum := sha256.Sum256([]byte(canonical))
 	return base64.RawURLEncoding.EncodeToString(sum[:])

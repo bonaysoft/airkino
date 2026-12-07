@@ -119,7 +119,6 @@ export async function seed(rig: Rig, video: Video, pieceLength: number, bytesPer
   return seeder
 }
 
-/** Starts the real node built from downloader/, joining with the join token on its first start. */
 export function startAgent(workDir: string, joinToken: string, log: string[]): ChildProcess {
   const child = spawn(goBuild(workDir, './cmd/airkino-downloader'), [], {
     env: {
@@ -152,12 +151,8 @@ export interface Video {
   size: number
 }
 
-/** A VP8 WebM test card at a near-constant bitrate, with its seek index up front. */
 export function makeVideo(workDir: string, name: string, seconds: number): Video {
   const path = join(workDir, name)
-  // A small, low-frame-rate picture keeps encoding to a few seconds; heavy
-  // noise still fills the constant 1000 kb/s, so the file is as large as a
-  // real stream of that length and a seek lands on bytes not downloaded yet.
   // biome-ignore format: one ffmpeg option per line
   const ffmpeg = spawnSync('ffmpeg', [
     '-v', 'error', '-y',
@@ -176,13 +171,10 @@ export interface Seeder {
   process: ChildProcess
   infoHash: string
   peer: string
-  /** The pieces a peer has asked for. */
   requested: Set<number>
-  /** Lifts the rate limit once a test has proved what it needed it for. */
   unthrottle: () => void
 }
 
-/** Seeds the video from loopback, the torrent's only peer. */
 export async function startSeeder(
   workDir: string,
   video: Video,

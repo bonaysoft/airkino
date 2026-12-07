@@ -7,7 +7,6 @@ import { sessionCookie, sessionInsert } from './sessions'
 
 const ORIGIN = 'https://airkino.test'
 const CLOUD = 'https://cloud.test'
-/** Stands the cloud double in for the built-in origin (CLOUD_ORIGIN is a test-only variable). */
 const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
 const SECRET = 'editions-api-test-secret-0123456789abcdef'
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
@@ -90,7 +89,6 @@ async function sync(testEnv: Cloudflare.Env, cookie: string) {
   }
 }
 
-/** Connects the instance to an account as an administrator does: starts a claim here, approves it in the cloud, syncs. */
 async function connect(h: Harness, cookie: string) {
   const started = await apiFetch(h.env, '/api/license/claims', { method: 'POST', cookie })
   expect(started.status).toBe(201)
@@ -116,14 +114,12 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     const { instanceId } = await sync(h.env, cookie)
     expect((await edition(h.env, cookie)).edition).toBe('community')
 
-    // Pro is bought for the instance in the cloud; the next sync brings it, with no redeploy.
     h.cloud.grant(instanceId, ['pro'])
     await sync(h.env, cookie)
     const pro = await edition(h.env, cookie)
     expect(pro.edition).toBe('pro')
     expect(pro.usage.every((item) => item.max === null)).toBe(true)
     expect((await addNode(h.env, cookie)).status).toBe(201)
-    // A license alone grants no cloud service: hosted download needs an account.
     expect(h.cloud.attachmentRequests).toHaveLength(0)
   })
 
@@ -141,11 +137,9 @@ describe('editions (ADR 0010, ADR 0011)', () => {
       expiresAt: expect.any(String),
     })
     expect(Date.parse(claim.expiresAt as string) - Date.now()).toBeGreaterThan(14 * 60_000)
-    // The instance registered to start it, and belongs to no account until the code is approved.
     expect(h.cloud.instances.size).toBe(1)
     const before = (await (await apiFetch(h.env, '/api/license', { cookie })).json()) as Record<string, unknown>
     expect(before.account).toBeUndefined()
-    // The cloud names its pages for the instance in a sync, so none show before one.
     expect(before.manageUrl).toBeNull()
 
     h.cloud.approveClaim(claim.userCode as string, ACCOUNT)
@@ -168,7 +162,6 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     }
     const hosted = listed.items.find((item) => item.kind === 'airkino_cloud') as { id: string }
 
-    // The official node joins with the code the instance handed the cloud, and connects.
     const node = await nodeKey()
     const joined = await apiFetch(h.env, '/api/downloaders/joins', {
       method: 'POST',
@@ -213,7 +206,6 @@ describe('editions (ADR 0010, ADR 0011)', () => {
     })
     expect(usage).toMatchObject({ downloadedBytes: 10_000, uploadedBytes: 3_000 })
 
-    // The double refuses a sync that carries usage, so a passing sync proves none is sent.
     await sync(h.env, cookie)
     ws.close()
   })

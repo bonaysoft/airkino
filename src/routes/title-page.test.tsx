@@ -37,7 +37,6 @@ describe('title page', () => {
     expect(chip).toHaveTextContent('1080p · WEB-DL')
     expect(chip).toHaveTextContent('2 versions')
 
-    // Picking another version moves Play to it.
     fireEvent.click(chip)
     fireEvent.click(await screen.findByRole('menuitemradio', { name: /720p/ }))
     await waitFor(() => expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-720`))
@@ -60,7 +59,6 @@ describe('title page', () => {
     })
     renderApp(`/movies/${DUNE}`, { role: 'user' })
 
-    // The 4K REMUX is better, but only the 1080p plays in the browser.
     const play = await screen.findByRole('link', { name: 'Play' })
     expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-1080`)
     fireEvent.click(screen.getByRole('button', { name: 'Choose a version' }))
@@ -148,7 +146,6 @@ describe('title page', () => {
     expect(writes).toEqual(['infuse'])
     first.unmount()
 
-    // The next title page opens with the remembered player.
     renderApp(`/movies/${DUNE}`, { role: 'user' })
     expect(await screen.findByRole('link', { name: 'Play in Infuse' })).toBeInTheDocument()
   })
@@ -189,7 +186,6 @@ describe('title page', () => {
     })
     renderApp(`/movies/${DUNE}`, { role: 'user' })
 
-    // mpv plays the 4K REMUX the browser cannot.
     const play = await screen.findByRole('link', { name: 'Play' })
     expect(play).toHaveAttribute('href', `/watch/movie/${DUNE}?file=f-4k`)
     fireEvent.click(screen.getByRole('button', { name: 'Choose a version' }))
@@ -255,7 +251,6 @@ describe('title page', () => {
     expect(video).toHaveAttribute('src', '/api/downloads/dl-1/files/1/stream')
     first.unmount()
 
-    // Someone else's download: it is arriving, and nothing offers to play it yet.
     serveTitle(details(), {
       ...noAvailability(`tmdb:movie:${DUNE}`),
       state: 'downloading',
@@ -423,7 +418,6 @@ describe('title page', () => {
 
     renderApp(`/movies/${DUNE}`, { role: 'user' })
 
-    // Core renders name, overview, cast and primary action while /extras is still pending.
     expect(await screen.findByRole('heading', { level: 1, name: 'Dune: Part Two' })).toBeInTheDocument()
     expect(screen.getByText('Paul Atreides unites with the Fremen.')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Request' })).toBeInTheDocument()
@@ -431,7 +425,6 @@ describe('title page', () => {
     expect(screen.queryByRole('region', { name: /More from Denis Villeneuve/ })).toBeNull()
     expect(screen.queryByText('8.5/10')).toBeNull()
 
-    // Once /extras resolves, ratings, collection, director's films and fallback logo appear.
     resolveExtras({
       collection: {
         id: 726871,
@@ -494,7 +487,6 @@ describe('title page', () => {
     await waitFor(() => expect(added).toEqual([{ id: 'pl-1', titles: [{ kind: 'movie', tmdbId: DUNE }] }]))
     expect(await screen.findByText('Added to “Weekend”')).toBeInTheDocument()
 
-    // A new playlist starts with the film.
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Add to playlist…' }))
     fireEvent.click(await screen.findByRole('button', { name: 'New playlist' }))
@@ -628,7 +620,6 @@ const remux: MediaFileTech = {
   bitDepth: 10,
 }
 
-/** A browser that plays H.264/AAC in MP4 and nothing else, as jsdom has no media support. */
 function browserPlaysMp4() {
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
     type === 'video/mp4; codecs="avc1.640028, mp4a.40.2"' ? 'probably' : '',

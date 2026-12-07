@@ -16,7 +16,6 @@ export async function listStorageScans(input: { page: number; pageSize: number }
   return result.items
 }
 
-/** Queues a scan that adds the videos in a storage folder to the Jellyfin libraries. */
 export function createStorageScan(input: {
   storageId: string
   path: string
@@ -25,7 +24,6 @@ export function createStorageScan(input: {
   return apiRequest<StorageScan>('/api/storage-scans', 'Failed to start the scan.', jsonBody(input))
 }
 
-/** Video files scans could not identify, oldest found first; optionally of one storage. */
 export async function listUnidentifiedFiles(input: { storageId?: string } = {}): Promise<StorageScanFile[]> {
   const result = await apiRequest<{ items: StorageScanFile[] }>(
     `/api/storage-scan-files${query(input)}`,
@@ -34,7 +32,6 @@ export async function listUnidentifiedFiles(input: { storageId?: string } = {}):
   return result.items
 }
 
-/** The system's guesses for an unidentified file, best first. */
 export async function listScanFileCandidates(fileId: string): Promise<StorageScanFileCandidate[]> {
   const result = await apiRequest<{ items: StorageScanFileCandidate[] }>(
     `/api/storage-scan-files/${encodeURIComponent(fileId)}/candidates`,
@@ -43,7 +40,6 @@ export async function listScanFileCandidates(fileId: string): Promise<StorageSca
   return result.items
 }
 
-/** Matches an unidentified file to a TMDB title, which moves it into the library. */
 export function matchScanFile(fileId: string, match: StorageScanFileMatch) {
   return apiRequest<StorageScanFile>(
     `/api/storage-scan-files/${encodeURIComponent(fileId)}/match`,
@@ -52,7 +48,6 @@ export function matchScanFile(fileId: string, match: StorageScanFileMatch) {
   )
 }
 
-/** Skips an unidentified file; later scans do not offer it again. */
 export function skipScanFile(fileId: string) {
   return apiRequest<StorageScanFile>(
     `/api/storage-scan-files/${encodeURIComponent(fileId)}/skip`,
@@ -63,7 +58,6 @@ export function skipScanFile(fileId: string) {
   )
 }
 
-/** How full each storage is by kind of content, and the library totals. */
 export function getStorageUsage() {
   return apiRequest<StorageUsageReport>('/api/storage-usage', 'Failed to load storage usage.')
 }

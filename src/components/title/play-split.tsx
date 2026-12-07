@@ -36,11 +36,6 @@ const splitClassName =
 const brandClassName =
   'bg-brand text-brand-ink hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
 
-/**
- * Play with the player switch beside it (UX: "the caret beside Play switches the default
- * player"). The checked player is what Play does; a version the browser cannot play falls back to
- * the first external player. Below the players: copy the play address, and watch on other devices.
- */
 export function PlaySplit({
   version,
   webPlayable,
@@ -50,10 +45,8 @@ export function PlaySplit({
 }: {
   version: MediaVersion
   webPlayable: boolean
-  /** The web player's address for this version. */
   watchHref: string
   playback: PlaybackState | undefined
-  /** What Play says in place of Play or Resume, such as the episode a series goes on with. */
   label?: string
 }) {
   const { t } = useTranslation()
@@ -61,7 +54,6 @@ export function PlaySplit({
   const setDefault = useSetDefaultPlayer()
   const player = effectivePlayer(preferences.data?.defaultPlayer, webPlayable)
   const external = player !== 'web'
-  // Fetched ahead: a browser opens an app's URL scheme only from the click itself, and Copy needs it too.
   const address = usePlayAddress(version.id)
   const [devicesOpen, setDevicesOpen] = useState(false)
 
@@ -121,7 +113,6 @@ export function PlaySplit({
         </a>
       )
     } else {
-      // VLC for the desktop takes no URL from a page: the address is copied for File → Open Network.
       primary = (
         <button
           type="button"
@@ -222,10 +213,6 @@ function primaryLabel(
   return name ? t('titlePlayIn', { player: name }) : t('titlePlay')
 }
 
-/**
- * How to watch the library elsewhere: Infuse and Jellyfin clients through the built-in Jellyfin
- * server, and Stremio through the addon; both are set up under Settings.
- */
 function OtherDevicesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation()
   const server = `${window.location.origin}/jellyfin`

@@ -10,7 +10,6 @@ const LABEL_KEYS: Record<MediaExternalRating['source'], string> = {
   bangumi: 'titleRatingBangumi',
 }
 
-/** Scores from other sites (OMDb, MDBList, Bangumi) after the TMDB rating, in the title's meta line. */
 export function ExternalRatings({ ratings }: { ratings: MediaExternalRating[] | undefined }) {
   const { t } = useTranslation()
   if (!ratings?.length) return null

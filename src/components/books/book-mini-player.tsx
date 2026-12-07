@@ -15,10 +15,6 @@ import { bookPath, formatLongClock } from './book-format'
 
 const SLEEP_MINUTES = [15, 30, 45, 60] as const
 
-/**
- * The mini player with an audiobook loaded (book.html, ?f=audio): back 15 seconds, play and
- * forward 30, the chapter's place, and speed, the sleep timer and the chapter list.
- */
 export function BookMiniPlayer() {
   const { t } = useTranslation()
   const player = useMusicPlayer()
@@ -229,12 +225,10 @@ function ChapterMenu() {
   )
 }
 
-/** `1.25×`. */
 export function rateLabel(rate: number): string {
   return `${rate}×`
 }
 
-/** The menu value of a timer set some minutes ago: the nearest choice, so the menu shows it as chosen. */
 function sleepValue(endsAt: number): string {
   const left = (endsAt - Date.now()) / 60_000
   return String(SLEEP_MINUTES.find((minutes) => left <= minutes) ?? SLEEP_MINUTES.at(-1))

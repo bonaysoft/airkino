@@ -30,25 +30,19 @@ import (
 	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
 )
 
-// The download id both fake hubs assign: two instances may use the same id,
-// and their tasks must still not meet.
 const sharedDownloadID = "dl-shared"
 
-// fakeHub is one Airkino instance: the join endpoint, the downloader session,
-// the task's source file, the manifest and upload endpoints, and a storage.
 type fakeHub struct {
 	t            *testing.T
 	name         string
 	downloaderID string
 	thumbprint   string
 	content      []byte
-	// refuse answers the session with this status instead of upgrading.
-	refuse int
-	// sourceGate, when set, holds the source download until it is closed.
-	sourceGate <-chan struct{}
-	onSource   func()
-	onManifest func(h *fakeHub)
-	srv        *httptest.Server
+	refuse       int
+	sourceGate   <-chan struct{}
+	onSource     func()
+	onManifest   func(h *fakeHub)
+	srv          *httptest.Server
 
 	mu         sync.Mutex
 	sessions   int
@@ -125,7 +119,7 @@ func (h *fakeHub) session(w http.ResponseWriter, r *http.Request) {
 		h.mu.Unlock()
 	}()
 	ctx := r.Context()
-	if _, _, err := conn.Read(ctx); err != nil { // worker.hello
+	if _, _, err := conn.Read(ctx); err != nil {
 		return
 	}
 	send := func(msg any) {
@@ -223,8 +217,6 @@ func (h *fakeHub) completion(w http.ResponseWriter, r *http.Request) {
 	close(h.completed)
 }
 
-// authorized accepts only this instance's upload token, so a task that used
-// another instance's URLs or token fails.
 func (h *fakeHub) authorized(r *http.Request) bool {
 	return r.Header.Get("Authorization") == "Bearer upload-token-"+h.name && r.PathValue("id") == sharedDownloadID
 }
@@ -245,7 +237,6 @@ func (h *fakeHub) counts() (sessions, open int) {
 	return h.sessions, h.open
 }
 
-// proofThumbprint is the RFC 7638 thumbprint of a DPoP proof's jwk.
 func proofThumbprint(proof string) string {
 	header, _, _ := strings.Cut(proof, ".")
 	raw, err := base64.RawURLEncoding.DecodeString(header)
@@ -285,8 +276,6 @@ func newNode(t *testing.T) *nodeUnderTest {
 	return &nodeUnderTest{key: key, stateDir: stateDir, downloadDir: t.TempDir(), attachments: node.OpenAttachments(stateDir), revoked: make(chan revocation, 4)}
 }
 
-// run starts the node's sessions as `airkino-downloader` does, with a real
-// HTTP engine and uploader, and stops them when the test ends.
 func (n *nodeUnderTest) run(t *testing.T) *sessions.Manager {
 	t.Helper()
 	manager, err := sessions.New(sessions.Config{
@@ -347,8 +336,6 @@ func TestOneNodeServesTwoInstancesAtOnce(t *testing.T) {
 	hubA := newFakeHub(t, "alpha", "dl-a", n.key)
 	hubB := newFakeHub(t, "beta", "dl-b", n.key)
 
-	// Each source is held until both instances' downloads have started, so
-	// the downloads can only finish if they run at the same time.
 	bothStarted := make(chan struct{})
 	var started sync.WaitGroup
 	started.Add(2)
@@ -364,7 +351,6 @@ func TestOneNodeServesTwoInstancesAtOnce(t *testing.T) {
 		}
 	}
 
-	// Joined to the first instance before the node starts.
 	first, err := node.Join(context.Background(), nil, n.key, hubA.srv.URL, "akj_alpha", node.NodeInfo{NodeName: "test"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -375,8 +361,6 @@ func TestOneNodeServesTwoInstancesAtOnce(t *testing.T) {
 	manager := n.run(t)
 	waitFor(t, "the first instance's session is open", func() bool { _, open := hubA.counts(); return open == 1 })
 
-	// `airkino-downloader join` in another process saves the second one; the
-	// running node picks it up without a restart.
 	second, err := node.Join(context.Background(), nil, n.key, hubB.srv.URL, "akj_beta", node.NodeInfo{NodeName: "test"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -463,7 +447,7 @@ func TestRefusedAttachmentIsDroppedAndReported(t *testing.T) {
 func TestRemovedAttachmentStopsItsSession(t *testing.T) {
 	n := newNode(t)
 	h := newFakeHub(t, "gone", "dl-g", n.key)
-	h.sourceGate = make(chan struct{}) // the task stays running
+	h.sourceGate = make(chan struct{})
 	if err := n.attachments.Save(h.attachment()); err != nil {
 		t.Fatal(err)
 	}
@@ -476,8 +460,6 @@ func TestRemovedAttachmentStopsItsSession(t *testing.T) {
 	waitFor(t, "the session is closed", func() bool { _, open := h.counts(); return open == 0 && len(manager.Running()) == 0 })
 }
 
-// A legacy agent, once its token was exchanged, is an attachment like any
-// other: its session proves the node key and carries no agent token.
 func TestLegacyAttachmentConnectsWithTheNodeKey(t *testing.T) {
 	n := newNode(t)
 	h := newFakeHub(t, "legacy", "dl-l", n.key)

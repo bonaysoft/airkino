@@ -1,7 +1,3 @@
-// Playing on the web, beside the play state the shelf keeps: subtitles stored next to a video come
-// from the built-in Jellyfin server's catalogue, as WebVTT for the browser, with the ones Airkino
-// fetched, and the member's player preference.
-
 import { ResourceNotFoundError } from '@server/kernel/errors'
 import type { ExternalSubtitle, PlayerPreferences } from '@shared/types/library'
 import { FETCHED_SUBTITLE_STORAGE_ID, fetchedSubtitleLabel } from '../domain/subtitle-search'
@@ -9,12 +5,6 @@ import { canConvertToWebVtt, toWebVtt } from '../domain/subtitles'
 import type { LibraryDeps } from './deps'
 import { storedFilePlayback } from './library-files'
 
-// ─── Subtitles ──────────────────────────────────────────────────────────────
-
-/**
- * The subtitles of an indexed file the browser can show: those stored next to it, and those
- * Airkino fetched or translated for it (listed by the media server once it catalogues the file).
- */
 export async function listFileSubtitles(
   deps: LibraryDeps,
   fileId: string,
@@ -53,7 +43,6 @@ export async function listFileSubtitles(
   ]
 }
 
-/** A stored subtitle read from its storage and turned into WebVTT. */
 export async function readSubtitleAsWebVtt(
   deps: LibraryDeps,
   credentialsSecret: string,
@@ -61,7 +50,6 @@ export async function readSubtitleAsWebVtt(
 ): Promise<string> {
   const subtitle = await deps.subtitlesRepo.get(subtitleId)
   if (!subtitle || subtitle.storageId === FETCHED_SUBTITLE_STORAGE_ID) {
-    // Fetched subtitles keep their text in the database, under their own id.
     const fetched = await deps.fetchedSubtitlesRepo.get(subtitle?.remoteId ?? subtitleId)
     if (!fetched) throw new ResourceNotFoundError('Subtitle not found.')
     return toWebVtt(fetched.content, fetched.format)
@@ -75,8 +63,6 @@ export async function readSubtitleAsWebVtt(
   if (!response.ok) throw new ResourceNotFoundError('The subtitle is no longer in its storage.')
   return toWebVtt(await response.text(), subtitle.codec)
 }
-
-// ─── Player preference ──────────────────────────────────────────────────────
 
 const DEFAULT_PREFERENCES: PlayerPreferences = { defaultPlayer: 'web' }
 

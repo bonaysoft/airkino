@@ -30,11 +30,6 @@ const rulesKey = ['fulfilment-rules'] as const
 const SEEDERS = [0, 1, 3, 5, 10, 20, 50]
 const SIZES = [4, 8, 15, 30, 60, null] as const
 
-/**
- * Indexing → Rules (admin-indexers.html?tab=rules): one paragraph per media kind, each setting
- * an inline token. Every change saves at once, and the preview below a paragraph applies the
- * edited rules to the releases found for a sample title, so it follows every change.
- */
 export function RulesTab() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -192,7 +187,6 @@ export function RulesTab() {
                     { value: 'yes', label: t('rulesUpgradeReplace') },
                     { value: 'no', label: t('rulesUpgradeNever') },
                   ]}
-                  // Upgrading automatically is Pro (ADR 0010); turning it off never needs it.
                   onChange={(v) =>
                     v === 'yes' && !video.upgrade && !gate.allowsFeature('autoUpgrade')
                       ? undefined
@@ -325,7 +319,6 @@ function Card({ children, className }: { children: ReactNode; className?: string
   return <div className={cn('rounded-[14px] bg-glass px-[22px] py-5', className)}>{children}</div>
 }
 
-/** The excluded words, edited as a comma-separated token. */
 function WordsToken({
   label,
   words,
@@ -366,10 +359,6 @@ function tierLabel(tier: VideoTier, t: Translate): string {
   return t(`rulesTier_${tier}`)
 }
 
-/**
- * What the rules would choose now for the sample title. The releases are fetched once per kind;
- * the choice is recomputed from the edited rules on every render.
- */
 function RulesPreview({ kind, rules }: { kind: 'video' | 'music' | 'book'; rules: FulfilmentRules }) {
   const { t } = useTranslation()
   const preview = useQuery({

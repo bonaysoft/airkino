@@ -1,5 +1,3 @@
-// A member's marks on works, in airfin-core's `jf_user_playback`: saved is Favorite and watched
-// or read is Played (ADR 0024), so a Jellyfin client and the web show one state.
 import { jfMediaItemExternalIds, jfMediaItems, jfUserPlayback } from '@server/db/schema'
 import {
   type BookPlace,
@@ -18,7 +16,6 @@ import { CHUNK, type Db, liveItem } from './jf'
 const live = isNull(jfUserPlayback.deletedAt)
 const KEY_PROVIDERS = [...new Set(Object.values(WORK_KEY_PROVIDERS).flat())]
 
-/** The id an item's own key gives it, as `provider<TAB>id`, the earliest one first. */
 const keyIdOf = sql<
   string | null
 >`(select ${jfMediaItemExternalIds.provider} || char(9) || ${jfMediaItemExternalIds.externalId}
@@ -31,26 +28,19 @@ const keyIdOf = sql<
     )})
   order by ${jfMediaItemExternalIds.createdAt}, ${jfMediaItemExternalIds.id} limit 1)`
 
-/** A member's row on an item, joined to the item: absent when they have none. */
 const rowOf = (userId: string) =>
   and(eq(jfUserPlayback.itemId, jfMediaItems.id), eq(jfUserPlayback.userId, userId), live) as SQL
 
 const episode = alias(jfMediaItems, 'episode')
 const episodeRow = alias(jfUserPlayback, 'episode_row')
-// An alias in a raw query names only itself; these declare it.
 const episodeTable = sql`${jfMediaItems} as ${episode}`
 const episodeRowTable = sql`${jfUserPlayback} as ${episodeRow}`
 
-/** The member's rows on a series' held episodes. */
 const episodeRowsOf = (userId: string) => sql`from ${episodeTable} join ${episodeRowTable}
     on ${episodeRow.itemId} = ${episode.id} and ${episodeRow.userId} = ${userId} and ${episodeRow.deletedAt} is null
   where ${episode.rootId} = ${jfMediaItems.id} and ${episode.type} = 'Episode'
     and ${episode.deletedAt} is null and ${episode.addedAt} is not null`
 
-/**
- * A series counts as watched once every episode the library holds is played, whether a client
- * marked the series or the member played each one (as Jellyfin counts it).
- */
 const everyEpisodePlayed = (userId: string) => sql`(${jfMediaItems.type} = 'Series'
   and exists (select 1 from ${episodeTable} where ${episode.rootId} = ${jfMediaItems.id} and ${episode.type} = 'Episode'
     and ${episode.deletedAt} is null and ${episode.addedAt} is not null)
@@ -59,7 +49,6 @@ const everyEpisodePlayed = (userId: string) => sql`(${jfMediaItems.type} = 'Seri
     and not exists (select 1 from ${jfUserPlayback} as ${sql.raw('"played"')} where "played"."item_id" = ${episode.id}
       and "played"."user_id" = ${userId} and "played"."deleted_at" is null and "played"."is_played" = 1)))`
 
-/** The marks of an item, as columns of a select over items left-joined to the member's rows. */
 const marksOf = (userId: string) => {
   const played = sql<number>`(coalesce(${jfUserPlayback.isPlayed}, 0) = 1 or ${everyEpisodePlayed(userId)})`
   const lastEpisode = sql`(select max(coalesce(${episodeRow.lastPlayedAt}, ${episodeRow.updatedAt})) ${episodeRowsOf(userId)})`
@@ -217,7 +206,6 @@ export function createMemberStateRepo(db: Db): MemberStateRepo {
     },
 
     async savePlace(userId, itemId, place, finished, now) {
-      // An audiobook part's place is a second in it, which a Jellyfin client reads as ticks.
       const seconds = Number(place.location)
       const positionTicks = Number.isFinite(seconds) && !place.location.includes(':') ? Math.round(seconds * 1e7) : 0
       const values = {
@@ -238,13 +226,8 @@ export function createMemberStateRepo(db: Db): MemberStateRepo {
   }
 }
 
-/** Saved or watched, on a member's own row. */
 const marked = or(isNotNull(jfUserPlayback.favoritedAt), eq(jfUserPlayback.isPlayed, true)) as SQL
 
-/**
- * The items a member has a row on, and the series of the episodes they played: the only works
- * they can have marked, read by the primary key of their rows.
- */
 const touchedBy = (userId: string) => sql`${jfMediaItems.id} in (
   select ${jfUserPlayback.itemId} from ${jfUserPlayback}
     where ${jfUserPlayback.userId} = ${userId} and ${jfUserPlayback.deletedAt} is null
@@ -265,7 +248,6 @@ function markedWhere(userId: string, filter: MarkedWorksFilter, marks: ReturnTyp
   return and(...filters) as SQL
 }
 
-/** The reader's place, as `savePlace` stores it; null for a place a Jellyfin client wrote. */
 function readPlace(value: string | null): BookPlace | null {
   if (!value?.startsWith('{')) return null
   const place = JSON.parse(value) as Partial<BookPlace>

@@ -6,10 +6,6 @@ import { defineConfig, type Plugin } from 'vite'
 
 const FOLIATE_PDF = '\0foliate-js-pdf'
 
-/**
- * The EPUB reader (foliate-js) can open PDFs through its own copy of PDF.js, which does not
- * bundle and would ship PDF.js twice; PDFs open in the reader's PDF.js view instead.
- */
 function foliateWithoutPdf(): Plugin {
   return {
     name: 'foliate-js-without-pdf',
@@ -54,7 +50,6 @@ export default defineConfig(({ command }) => {
     },
     server: {
       port: 7171,
-      // Test reports are written while `pnpm dev` runs; reloading the page for each one is noise.
       watch: { ignored: ['**/coverage/**', '**/playwright-report/**', '**/test-results/**'] },
     },
   }

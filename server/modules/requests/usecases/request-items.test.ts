@@ -64,7 +64,6 @@ describe('requesting a work from its page', () => {
     const deps = fakeDeps()
     await requestItem(deps, member, { mediaKey: albumKey })
     expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: albumKey })
-    // The album is saved the way every work is, from the details the request already read.
     expect(saveLibraryState).toHaveBeenLastCalledWith(
       deps,
       'member',
@@ -77,7 +76,6 @@ describe('requesting a work from its page', () => {
 
     await requestItem(deps, member, { mediaKey: songKey })
     expect(createRequest).toHaveBeenLastCalledWith(deps, member, { mediaKey: songKey })
-    // A song is saved the same way, which likes it.
     expect(saveLibraryState).toHaveBeenLastCalledWith(deps, 'member', { mediaKey: songKey, kind: 'music' }, undefined, {
       read: { album: undefined, song },
     })

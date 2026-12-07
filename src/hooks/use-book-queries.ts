@@ -28,7 +28,6 @@ export function useLibraryBooks() {
   return useQuery({ queryKey: queryKeys.books.drive.books, queryFn: listLibraryBooks })
 }
 
-/** The books the drive holds by an author, matched by the author's id. */
 export function useLibraryBooksByAuthor(authorId: string) {
   return useQuery({
     queryKey: queryKeys.books.drive.byAuthor(authorId),
@@ -46,7 +45,6 @@ export function useBookPageState(bookKey: string | null) {
   })
 }
 
-/** A held book's files and progress (null when the drive holds none), refreshed while a request brings it. */
 export function useLibraryBook(bookKey: string | null, poll = false) {
   return useQuery({
     queryKey: queryKeys.books.drive.book(bookKey ?? ''),
@@ -56,7 +54,6 @@ export function useLibraryBook(bookKey: string | null, poll = false) {
   })
 }
 
-/** Saves the member's place in one format of a book, quietly: the reader and the player call it often. */
 export function useSaveBookProgress(bookKey: string, format: BookFormat) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -83,7 +80,6 @@ export function useSaveBookProgress(bookKey: string, format: BookFormat) {
   })
 }
 
-/** The member's highlights and notes in one ebook file, and the changes to them, kept in the cache as they land. */
 export function useBookAnnotations(fileId: string) {
   const queryClient = useQueryClient()
   const key = queryKeys.books.drive.annotations(fileId)
@@ -110,12 +106,10 @@ export function useBookAnnotations(fileId: string) {
   }
 }
 
-/** The audiobook's parts: one M4B, or one file per chapter. */
 export function audiobookParts(files: LibraryBookFile[]): LibraryBookFile[] {
   return files.filter((file) => file.format === 'audiobook')
 }
 
-/** The chapters an audiobook of a single M4B names inside the file; an empty list otherwise. */
 export function useAudiobookFileChapters(files: LibraryBookFile[]) {
   const parts = audiobookParts(files)
   const only = parts.length === 1 && ['m4b', 'm4a'].includes(parts[0].fileFormat) ? parts[0] : null
@@ -127,7 +121,6 @@ export function useAudiobookFileChapters(files: LibraryBookFile[]) {
   })
 }
 
-/** The listening order: an M4B's own chapters, or one chapter per part. */
 export function audiobookChapters(parts: LibraryBookFile[], inner: FileChapter[]): AudiobookChapter[] {
   if (parts.length === 1 && inner.length > 0) {
     return inner.map((chapter) => ({ title: chapter.title, part: 0, start: chapter.start }))
@@ -135,10 +128,6 @@ export function audiobookChapters(parts: LibraryBookFile[], inner: FileChapter[]
   return parts.map((part, index) => ({ title: part.title, part: index, start: 0 }))
 }
 
-/**
- * Plays a held audiobook in the mini player, from where the member stopped listening, and keeps
- * their place as it plays.
- */
 export function usePlayAudiobook(details: LibraryBookDetails | null | undefined, inner: FileChapter[]) {
   const player = useMusicPlayer()
   const bookKey = details?.book.mediaKey ?? ''

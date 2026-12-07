@@ -1,5 +1,3 @@
-// Serves the cloud test double over HTTP on a local port, for the e2e specs and `serve.ts`, and
-// the hosted nodes' channel as a WebSocket at `/v1/hosted-download/nodes/session`.
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { createFakeCloud, type FakeCloud } from './cloud'
@@ -31,7 +29,6 @@ export function startFakeCloudServer(port: number, log = false): Promise<FakeClo
     outgoing.end(Buffer.from(await response.arrayBuffer()))
     if (log) console.log(`${request.method} ${new URL(request.url).pathname} -> ${response.status}`)
   })
-  // A node is known by its bearer token, which the double takes as the node's id.
   const sockets = new WebSocketServer({ noServer: true })
   server.on('upgrade', (incoming, socket, head) => {
     const token = /^Bearer\s+(.+)$/iu.exec(incoming.headers.authorization ?? '')?.[1]
@@ -45,7 +42,6 @@ export function startFakeCloudServer(port: number, log = false): Promise<FakeClo
         try {
           channel.receive(JSON.parse(data.toString()))
         } catch {
-          // Not a frame of the channel.
         }
       })
       ws.on('close', () => channel.close())

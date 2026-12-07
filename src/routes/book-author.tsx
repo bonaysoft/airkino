@@ -20,11 +20,6 @@ import { useMarkFollowSeen } from '@/hooks/use-subscription-queries'
 import { cn } from '@/lib/utils'
 import { brandClassName, primaryClassName, quietClassName, TopBar } from '@/routes/title-page'
 
-/**
- * An author (`/books/authors/:id`), like a music artist's page: their photo, name, life years and
- * biography, then the drive's books by them, then the rest of their works to open and get. A Douban
- * author Open Library holds moves to their Open Library id.
- */
 export function BookAuthorPage() {
   const { t } = useTranslation()
   const { id = '' } = useParams()
@@ -36,7 +31,6 @@ export function BookAuthorPage() {
   const works = useBookAuthorWorks(author && !details.isPlaceholderData ? author.id : null, 24, true)
   const [requesting, setRequesting] = useState(false)
   useMarkFollowSeen(state.data?.follow)
-  // Only the answer for this address names where it lives; a placeholder is the previous author's.
   const canonical = author && !details.isPlaceholderData && author.id !== id ? author.id : null
   useEffect(() => {
     if (canonical) navigate(authorPath(canonical), { replace: true })
@@ -141,10 +135,6 @@ export function BookAuthorPage() {
   )
 }
 
-/**
- * The author's works the library holds, then the rest of the catalogue's list of them, each marked
- * held or being got.
- */
 function authorEntries(
   mine: LibraryBook[],
   works: Array<{ mediaKey: string; title: string; coverUrl: string | null; firstPublishYear: number | null }>,
@@ -174,10 +164,6 @@ function authorEntries(
   ]
 }
 
-/**
- * The author's works in one grid, as an artist's discography: all of them, the held ones or the
- * missing ones, each saying whether the library holds it or is getting it; more load page by page.
- */
 function AuthorWorks({
   entries,
   mine,

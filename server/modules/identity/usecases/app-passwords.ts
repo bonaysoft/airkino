@@ -8,10 +8,6 @@ const PASSWORD_ALPHABET = 'abcdefghijklmnopqrstuvwxyz'
 const PASSWORD_GROUPS = 5
 const PASSWORD_GROUP_LENGTH = 4
 
-/**
- * Creates an app password for a person. The password is returned only here; Airkino keeps
- * its hash. It is lowercase letters in groups (about 94 bits) so it can be typed on a TV.
- */
 export async function createAppPassword(
   deps: Deps,
   userId: string,
@@ -35,15 +31,10 @@ export function listAppPasswords(deps: Deps, userId: string): Promise<AppPasswor
   return deps.appPasswordsRepo.listForUser(userId)
 }
 
-/** Revokes a password: it no longer signs in, and the clients signed in with it are signed out. */
 export function deleteAppPassword(deps: Deps, userId: string, id: string, now = Date.now()): Promise<boolean> {
   return deps.appPasswordsRepo.delete(userId, id, now)
 }
 
-/**
- * Signs a Jellyfin client in with a username and an app password, and opens a session for it.
- * Returns null when the password is not a live one of the person with that name.
- */
 export async function signInWithAppPassword(
   deps: Deps,
   input: { username: string; password: string; client: AppPasswordClient },
@@ -62,7 +53,6 @@ export async function signInWithAppPassword(
   return { user: found.user, accessToken }
 }
 
-/** The person behind a Jellyfin access token, or null when its session has ended. */
 export async function resolveAppPasswordSession(deps: Deps, accessToken: string): Promise<MediaServerUser | null> {
   return deps.appPasswordsRepo.findSessionUser(await hashSecret(accessToken))
 }
@@ -82,7 +72,6 @@ function generatePassword(): string {
   return groups.join('-')
 }
 
-/** Clients may send the password with other casing or without its dashes. */
 function normalizePassword(password: string): string {
   const letters = password.toLowerCase().replace(/[^a-z]/gu, '')
   const groups: string[] = []

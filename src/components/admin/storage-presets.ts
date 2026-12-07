@@ -207,7 +207,6 @@ export function buildRegionEndpoint(presetId: StoragePresetId, region: string): 
   return ''
 }
 
-/** Extracts region from a Backblaze B2 endpoint like `https://s3.us-west-004.backblazeb2.com`. */
 export function extractB2Region(endpoint: string): string | null {
   const match = /s3\.([a-z0-9-]+)\.backblazeb2\.com/iu.exec(endpoint)
   return match ? match[1]! : null
@@ -260,7 +259,6 @@ export interface WizardFormState {
   capacityUnit: CapacityUnit
   accessKeyId: string
   secretAccessKey: string
-  /** ZPan: the sealed authorization from the ZPan consent popup. */
   zpanAuthorization: string
   clientId: string
   clientSecret: string
@@ -368,10 +366,6 @@ export interface ParsedRcloneConfig {
   form: WizardFormState
 }
 
-/**
- * Parses an rclone.conf INI snippet (e.g. `[my-r2]\ntype = s3\n...`) into wizard state.
- * Returns null if no supported remote type is found.
- */
 export function parseRcloneConfig(raw: string, isDefault: boolean): ParsedRcloneConfig | null {
   const lines = raw.split(/\r?\n/u)
   let sectionName = ''
