@@ -1,3 +1,4 @@
+packs: [project, testing, build, verification, backend, frontend, openapi, database, cf-workers]
 features: spec/features
 tests: ["**/*.test.ts", "**/*.test.tsx", "e2e/**/*.spec.ts", "downloader/**/*_test.go"]
 layers:
@@ -13,5 +14,55 @@ pyramid:
   reports: ["reports/vitest-junit*.xml", "reports/e2e-junit.xml"]
   seconds: {unit: 0.5, api: 2, web: 2, e2e: 40}
 waivers:
+  - rule: frontend/layout
+    reason: the owner deferred moving src/ to the src/app, routes, features and shared layout
+  - rule: openapi/problem-no-code
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/unauthorized-challenge
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/collection-envelope
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/preconditions
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/operation-id
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/create
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/delete
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/canonical-uri
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/request-id
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/problem-json
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/plural-collections
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/merge-patch
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/order-by
+    paths: ["docs/openapi.json"]
+    reason: the API predates openapi@4; the contract is brought to it in the next pull request, which removes this waiver
+  - rule: openapi/query-names
+    paths: ["docs/openapi.json"]
+    reason: error_description is the OAuth 2.0 authorization response parameter the ZPan callback receives (RFC 6749 4.1.2.1)
+  - rule: openapi/segments
+    paths: ["docs/openapi.json"]
+    reason: /openapi.json is the conventional name tools look the document up by
   - rule: testing/no-coverage-target
     reason: the project declares 55% statement coverage of server/ and shared/, and 90% of each unit module's changed lines (CONTRIBUTING.md, Gates)
+openapi: docs/openapi.json
+openapi_prefix: [api]
+schema: {dialect: sqlite}

@@ -33,3 +33,17 @@
   message: Does views only compose what a screen or a client is shown from several modules, keep no table, and send every write to the module that owns the data?
   scope: {include: ["server/modules/views/**/*.ts"], exclude: [$tests]}
   check: {engine: judge}
+
+- id: airkino/openapi-document-current
+  level: error
+  source: openapi@4
+  message: docs/openapi.json differs from the document the server builds. Run pnpm openapi:write and commit it.
+  scope: {include: ["server/**", "shared/**", "scripts/write-openapi.ts", "docs/openapi.json"]}
+  check: {engine: command, run: "pnpm -s openapi:write && git diff --quiet -- docs/openapi.json"}
+
+- id: airkino/openapi-document-valid
+  level: error
+  source: openapi@4
+  message: docs/openapi.json breaks Redocly's recommended-strict ruleset.
+  scope: {include: ["docs/openapi.json"]}
+  check: {engine: command, run: "pnpm exec redocly lint docs/openapi.json --extends recommended-strict"}
