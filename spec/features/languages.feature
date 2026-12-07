@@ -48,3 +48,9 @@ Feature: Languages
     When a member who chose their own display language opens a title
     Then its name and overview are in the member's language
     And a member with no choice of their own and no instance language sees their interface language
+  @languages/interface-after-initial-password @e2e
+  Scenario: The language a new member picks at sign-in is saved after they choose their password
+    Given a new member who picks a language before signing in with their initial password
+    When Airtrove asks them to choose their own password
+    Then that page uses their chosen language without trying to save it yet
+    And their account remembers the language after they choose their password

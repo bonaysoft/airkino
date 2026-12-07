@@ -763,6 +763,27 @@ describe('Settings › Account › Language', () => {
     await waitFor(() => expect(interfacePuts).toEqual([{ language: 'zh-CN' }]))
   })
 
+  it('defers the sign-in language write until the initial password has been replaced', async () => {
+    window.localStorage.setItem('language', 'en-US')
+    const { interfacePuts } = serveLanguage()
+    const session = member(null)
+    session.user.mustChangePassword = true
+    server.use(
+      http.post('/auth/password/choose', () => {
+        session.user.mustChangePassword = false
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderApp('/settings', { session: () => session })
+
+    await screen.findByRole('heading', { name: 'Choose a password of your own' })
+    expect(interfacePuts).toEqual([])
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'different-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
+    await screen.findByRole('group', { name: 'Interface language' })
+    await waitFor(() => expect(interfacePuts).toEqual([{ language: 'en-US' }]))
+  })
+
   it('sets the display language of titles apart from the interface language [spec: languages/display-apart-from-interface]', async () => {
     const { displayPuts, interfacePuts } = serveLanguage()
     renderApp('/settings', { session: member(null) })

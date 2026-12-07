@@ -41,7 +41,12 @@ export function useSession() {
     queryKey: sessionQueryKey,
     queryFn: async () => {
       const session = await getSession()
-      if (session.user) session.user.interfaceLanguage = applyAccountLanguage(session.user.interfaceLanguage)
+      if (session.user) {
+        session.user.interfaceLanguage = applyAccountLanguage(
+          session.user.interfaceLanguage,
+          !session.user.mustChangePassword,
+        )
+      }
       return session
     },
     staleTime: 30_000,

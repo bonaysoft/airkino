@@ -91,7 +91,7 @@ test('an administrator adds a passkey, signs out, is sent to sign in, and signs 
   await expect(page).toHaveURL((url) => url.pathname === '/films/saved')
 })
 
-test('an administrator adds a member, who replaces the initial password at first sign-in and signs in with their own [spec: auth/add-member, auth/sign-in-password]', async ({
+test('an administrator adds a member, who replaces the initial password at first sign-in and signs in with their own [spec: auth/add-member, auth/sign-in-password, languages/interface-after-initial-password]', async ({
   page,
   stack,
 }) => {
@@ -117,18 +117,40 @@ test('an administrator adds a member, who replaces the initial password at first
   await expect(details.getByRole('button', { name: 'Administrator' })).toBeVisible()
 
   await signOut(page, E2E_ADMIN.name)
-  await signInWithPassword(page, MEMBER.email, initialPassword)
-  await expect(page.getByRole('heading', { name: 'Choose a password of your own' })).toBeVisible()
-  await page.getByLabel('New password').fill(initialPassword)
-  await page.getByRole('button', { name: 'Save and continue' }).click()
-  await expect(page.getByText('Must differ from the initial password')).toBeVisible()
-  await page.getByLabel('New password').fill(MEMBER.password)
-  await page.getByRole('button', { name: 'Save and continue' }).click()
-  await expect(page.getByRole('heading', { name: 'Choose a password of your own' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0)
+  await page.getByRole('radio', { name: '中文' }).press('Space')
+  const languageWrites: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/account/interface-language' && request.method() === 'PUT') {
+      languageWrites.push(request.postDataJSON().language)
+    }
+  })
+  await page.getByLabel('邮箱').fill(MEMBER.email)
+  await page.getByLabel('密码', { exact: true }).fill(initialPassword)
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '换一个你自己的密码' })).toBeVisible()
+  await page.getByLabel('新密码').fill(initialPassword)
+  await page.getByRole('button', { name: '保存并继续' }).click()
+  await expect(page.getByText('不能和初始密码相同')).toBeVisible()
+  expect(languageWrites).toEqual([])
+  await page.getByLabel('新密码').fill(MEMBER.password)
+  const savedLanguage = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/account/interface-language' && response.request().method() === 'PUT',
+  )
+  await page.getByRole('button', { name: '保存并继续' }).click()
+  expect((await savedLanguage).ok()).toBe(true)
+  expect(languageWrites).toEqual(['zh-CN'])
+  expect(await (await page.request.get('/auth/session')).json()).toMatchObject({
+    user: { interfaceLanguage: 'zh-CN', mustChangePassword: false },
+  })
+  await expect(page.getByRole('heading', { name: '换一个你自己的密码' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: '用户', exact: true })).toHaveCount(0)
 
-  await signOut(page, MEMBER.name)
+  await page.getByRole('button', { name: MEMBER.name }).first().click()
+  await page.getByRole('menuitem', { name: '退出登录' }).click()
+  await expect(page).toHaveURL((url) => url.pathname === '/login')
   await signInWithPassword(page, MEMBER.email, MEMBER.password)
   await expect(page).not.toHaveURL(/\/login/)
   await expect(page.getByRole('button', { name: MEMBER.name }).first()).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
 })
