@@ -13,6 +13,7 @@ export {
   changeMemberRole,
   countedMembers,
   MemberSelfChangeError,
+  memberPurged,
   memberRemoved,
   purgeRemovedMembers,
 } from './usecases/members'

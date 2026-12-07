@@ -28,7 +28,7 @@ The line is the cause of the third and hides the first two. Notifications, metad
 | Module | Is for | Uses | Publishes |
 | --- | --- | --- | --- |
 | platform | the site's settings, secrets, jobs, leases, the event list, the edition and the license | — | `license.synced` |
-| identity | accounts, members, client credentials, member settings | platform | `member.removed` |
+| identity | accounts, members, client credentials, member settings | platform | `member.removed`, `member.purged` |
 | notifications | channels, the event matrix, deliveries | platform, identity | — |
 | metadata | the outside sources an administrator sees, AirMeta and the providers read through them | platform, identity | — |
 | storage | storage backends and opening a stored file | platform | — |

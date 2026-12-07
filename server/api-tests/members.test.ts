@@ -278,6 +278,31 @@ describe('members API', () => {
       await env.DB.prepare('SELECT user_id, for_user_id FROM downloads WHERE id = ?').bind('download-1').first(),
     ).toEqual({ user_id: adminId, for_user_id: null })
   })
+
+  it('removing a member withdraws their open requests so another member can request immediately [spec: requests/withdraw-on-member-removed]', async () => {
+    const { admin, member: carol, memberId: carolId } = await library()
+    const createdBob = await post(
+      '/auth/admin/create-user',
+      { name: 'Bob', email: 'bob@app.test', password: 'bob-initial-pass-1', role: 'user' },
+      admin,
+    )
+    expect(createdBob.status).toBe(200)
+    const bobInitial = cookieFrom(await signIn('bob@app.test', 'bob-initial-pass-1'))
+    expect((await post('/auth/password/choose', { password: 'bob-own-pass-1' }, bobInitial)).status).toBe(204)
+    const bob = cookieFrom(await signIn('bob@app.test', 'bob-own-pass-1'))
+
+    expect((await requestFilm(carol, 9010)).status).toBe(201)
+    expect((await requestFilm(bob, 9010)).status).toBe(409)
+
+    expect((await request(`/api/members/${carolId}`, { method: 'DELETE', cookie: admin })).status).toBe(204)
+
+    const retry = await requestFilm(bob, 9010)
+    expect(retry.status).toBe(201)
+    const adminList = (await (await request('/api/requests', { cookie: admin })).json()) as {
+      items: Array<{ requester: { name: string }; mediaKey: string }>
+    }
+    expect(adminList.items.map((item) => [item.requester.name, item.mediaKey])).toEqual([['Bob', 'tmdb:movie:9010']])
+  })
 })
 
 function jellyfinSignIn(username: string, password: string) {

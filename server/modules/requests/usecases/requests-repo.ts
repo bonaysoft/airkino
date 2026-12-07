@@ -21,6 +21,7 @@ export function createRequestsRepo(rows: RequestRows, items: RequestItems): Requ
     transition: async (id, from, patch, now) => one(await rows.transition(id, from, patch, now)),
     setFulfilment: (id, patch, now) => rows.setFulfilment(id, patch, now),
     withdrawForSubscription: (subscriptionId, now) => rows.withdrawForSubscription(subscriptionId, now),
+    withdrawForMember: (userId, now) => rows.withdrawForMember(userId, now),
     adoptForSubscription: (subscriptionId, requestIds, now) =>
       rows.adoptForSubscription(subscriptionId, requestIds, now),
     listDue: async (now, limit) => withItems(await rows.listDue(now, limit)),

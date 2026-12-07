@@ -1,5 +1,5 @@
 import type { RouteEnv } from '@server/kernel/http'
-import type { SiteSettings } from '@server/modules/platform'
+import type { Events, SiteSettings } from '@server/modules/platform'
 import type { Accounts, AppPasswordsRepo, AuthenticatedUser, MembersRepo, UserSettings } from '../ports'
 
 export interface IdentityRouteDeps {
@@ -8,6 +8,7 @@ export interface IdentityRouteDeps {
   membersRepo: MembersRepo
   userSettings: UserSettings
   siteSettings: SiteSettings
+  events: Events
 }
 
 export type IdentityEnv = RouteEnv<IdentityRouteDeps, { user: AuthenticatedUser }>

@@ -23,7 +23,7 @@ import {
   createStreamBuffer,
   downloadSourceContentGateway,
 } from './modules/acquisition/wiring'
-import { memberRemoved } from './modules/identity'
+import { memberPurged, memberRemoved } from './modules/identity'
 import { createCloudflareMailer, createIdentity } from './modules/identity/wiring'
 import {
   createBookLibraryKind,
@@ -83,6 +83,7 @@ import {
   type RequestFulfilmentMessage,
   requestWithdrawn,
   settleRequestForDownload,
+  withdrawRequestsOfMember,
 } from './modules/requests'
 import { createRequests } from './modules/requests/wiring'
 import { forgetMember } from './modules/shelf'
@@ -122,8 +123,9 @@ export function eventSubscribers(deps: AppDeps, credentialsSecret: () => string)
     on(downloadFailed, 'requests.notify-download-failed', (download) => notifyDownloadFailed(deps, download)),
     on(requestWithdrawn, 'acquisition.forget-requester', (withdrawn) => forgetRequester(deps, withdrawn)),
     on(requestWithdrawn, 'requests.announce-request-changed', () => announceRequestChanged(deps)),
-    on(memberRemoved, 'shelf.forget-member', (removed) => forgetMember(deps, removed)),
-    on(memberRemoved, 'acquisition.forget-member', (removed) => forgetDownloadsMember(deps, removed)),
+    on(memberRemoved, 'requests.withdraw-removed-member', (removed) => withdrawRequestsOfMember(deps, removed)),
+    on(memberPurged, 'shelf.forget-member', (purged) => forgetMember(deps, purged)),
+    on(memberPurged, 'acquisition.forget-member', (purged) => forgetDownloadsMember(deps, purged)),
   ]
 }
 

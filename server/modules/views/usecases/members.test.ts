@@ -167,13 +167,15 @@ describe('members', () => {
     await updateMember(deps, 'admin', 'mama', { role: 'user' }, now)
     await removeMember(deps, 'admin', 'mama', now)
     expect(membersRepo.remove).toHaveBeenCalledWith('mama', now)
+    expect(events.publish.mock.calls).toEqual([[{ name: 'member.removed', payload: { userId: 'mama' } }]])
     await expect(removeMember(deps, 'admin', 'mama', now)).rejects.toBeInstanceOf(ResourceNotFoundError)
 
+    events.publish.mockClear()
     await expect(purgeRemovedMembers(deps, now)).resolves.toBe(2)
     expect(membersRepo.purgeRemoved).toHaveBeenCalledWith(now - 30 * DAY)
     expect(events.publish.mock.calls).toEqual([
-      [{ name: 'member.removed', payload: { userId: 'gone-1' } }],
-      [{ name: 'member.removed', payload: { userId: 'gone-2' } }],
+      [{ name: 'member.purged', payload: { userId: 'gone-1' } }],
+      [{ name: 'member.purged', payload: { userId: 'gone-2' } }],
     ])
   })
 })

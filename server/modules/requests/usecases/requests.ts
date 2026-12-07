@@ -152,6 +152,15 @@ export async function withdrawRequestsOfSubscription(deps: Deps, subscriptionId:
   return withdrawn
 }
 
+export async function withdrawRequestsOfMember(
+  deps: Pick<Deps, 'requestsRepo' | 'events'>,
+  removed: { userId: string },
+  now = Date.now(),
+): Promise<void> {
+  const withdrawn = await deps.requestsRepo.withdrawForMember(removed.userId, now)
+  for (const requestId of withdrawn) await deps.events.publish(requestWithdrawn({ requestId }))
+}
+
 const RETELL_LIMIT = 50
 
 export async function retellWithdrawals(deps: Deps): Promise<number> {

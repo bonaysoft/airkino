@@ -26,5 +26,6 @@ export {
   requestStage,
   requestWithdrawn,
   retellWithdrawals,
+  withdrawRequestsOfMember,
   withdrawRequestsOfSubscription,
 } from './usecases/requests'
