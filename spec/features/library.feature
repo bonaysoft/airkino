@@ -61,6 +61,20 @@ Feature: Library
     Then the scan counts the unidentified video and keeps it with the title its name gives, whether a likely match exists, and what the storage reports about it
     And a later scan does not offer it again once it was skipped
 
+  @library/scan-music-and-books @unit
+  Scenario: A scan identifies albums and books by their folder and file names
+    Given a storage folder of albums laid out as "Artist/Album/track" or "Artist - Album (Year)/track", and of books named "Title - Author", by title alone, or with an ISBN
+    When an administrator scans it as music or as books
+    Then an album is filed when the catalog has one of that title by that artist, and each track takes its place on it
+    And a book is filed by its ISBN, or by its title with its author, and the audio files of an audiobook folder are one book
+    And a file its names do not settle is kept unidentified with the title and artist or author they give
+
+  @library/match-folder @unit
+  Scenario: Matching one track of an album matches its folder
+    Given a scan left the tracks of an album, or the parts of an audiobook, unidentified
+    When the administrator matches one of them to an album or a book
+    Then the folder's other unidentified files join the library as the same work
+
   @library/match-unidentified @api
   Scenario: Matching an unidentified file files it in the library
     Given a scan left two video files it could not identify

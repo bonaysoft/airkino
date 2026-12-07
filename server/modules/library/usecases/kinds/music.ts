@@ -4,7 +4,8 @@ import type { MusicAlbumDetails, MusicRecordingDetails } from '@shared/types/met
 import { albumKey, albumTrackKey, artistKey, type ExternalId, PROVIDERS } from '../../domain/item-keys'
 import { type AlbumTrack, audioFormat, isAudioFile, placeAudioFile, readAudioResolution } from '../../domain/music-file'
 import type { CatalogNode, FilePlacement } from '../../ports'
-import type { LibraryKind, LibraryKindDeps, LibraryKindReads } from './kind'
+import { scanCandidates } from '../scan-candidates'
+import type { FileSource, LibraryKind, LibraryKindDeps, LibraryKindReads } from './kind'
 
 type Deps = LibraryKindDeps
 
@@ -58,29 +59,24 @@ export function createMusicLibraryKind(
     },
 
     async locate(deps, source) {
-      if (source.from !== 'download') return null
+      if (source.from === 'match') {
+        if (source.match.kind !== 'album' || !isAlbumKey(source.match.mediaKey)) return null
+        return placeTrack(await albumOf(deps, source.match.mediaKey), null, source.path, null)
+      }
+      if (source.from === 'scan') {
+        if (source.collectionType !== 'music' || !isAudioFile(source.path, null)) return null
+        const albumKey = await identifyScannedAlbum(deps, source)
+        return albumKey ? placeTrack(await albumOf(deps, albumKey), null, source.path, null) : null
+      }
       const { file } = source
       if (!this.owns(file) || !isAudioFile(file.fileName, file.contentType)) return null
       const target = await musicFileTarget(deps, file.mediaKey)
       if (!target) return null
       const album = await albumOf(deps, target.albumKey)
       const listed = target.recordingKey
-        ? album.tracks.find((track) => track.recordingKey === target.recordingKey)
+        ? (album.tracks.find((track) => track.recordingKey === target.recordingKey) ?? null)
         : null
-      const placed = listed
-        ? { ...listed, format: audioFormat(file.fileName) }
-        : placeAudioFile(file.objectKey, album.tracks)
-      const resolution = readAudioResolution(placed.format, file.releaseTitle, file.objectKey)
-      const { items, siblings } = albumPlacement(album, placed)
-      return {
-        collection: 'music',
-        items,
-        siblings,
-        mediaInfo: {
-          ...(resolution.bitDepth !== null ? { bitDepth: resolution.bitDepth } : {}),
-          ...(resolution.sampleRateHz !== null ? { sampleRate: resolution.sampleRateHz } : {}),
-        },
-      } satisfies FilePlacement
+      return placeTrack(album, listed, file.objectKey, file.releaseTitle)
     },
 
     itemKey(mediaKey) {
@@ -125,6 +121,32 @@ export function createMusicLibraryKind(
       return reads.musicRecording(deps, recordingKey)
     },
   }
+}
+
+function placeTrack(
+  album: CatalogAlbum,
+  listed: AlbumTrack | null,
+  path: string,
+  releaseTitle: string | null,
+): FilePlacement {
+  const placed = listed ? { ...listed, format: audioFormat(path) } : placeAudioFile(path, album.tracks)
+  const resolution = readAudioResolution(placed.format, releaseTitle, path)
+  return {
+    collection: 'music',
+    ...albumPlacement(album, placed),
+    mediaInfo: {
+      ...(resolution.bitDepth !== null ? { bitDepth: resolution.bitDepth } : {}),
+      ...(resolution.sampleRateHz !== null ? { sampleRate: resolution.sampleRateHz } : {}),
+    },
+  }
+}
+
+async function identifyScannedAlbum(deps: Deps, source: Extract<FileSource, { from: 'scan' }>): Promise<string | null> {
+  const guess = deps.scannedFiles.read('music', source.path, source.root)
+  if (!guess) return null
+  const found = await scanCandidates(deps, { collectionType: 'music', path: source.path, guess }, source.memo)
+  const best = found.find((candidate) => candidate.best)
+  return best?.kind === 'album' ? buildMusicBrainzMediaKey('release-group', best.album.releaseGroupMbid) : null
 }
 
 async function describeSong(

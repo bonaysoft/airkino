@@ -140,7 +140,7 @@ describe('video kind', () => {
       mediaProvider: { search },
     } as unknown as Deps
     const scan = (collectionType: 'movies' | 'tvshows', path: string, media: unknown = null) =>
-      video.library.locate(scanning, { from: 'scan', collectionType, path, media: media as never })
+      video.library.locate(scanning, { from: 'scan', collectionType, path, root: '', media: media as never })
 
     expect(
       await scan('movies', 'Movies/Fight Club (1999).mkv', {

@@ -1,9 +1,11 @@
 import type { LibraryKind, MediaKind } from './common'
 import type {
   BookAuthorRef,
+  BookSearchItem,
   MediaSearchItem,
   MediaSourceConnection,
   MetadataLanguage,
+  MusicAlbumSearchItem,
   SubtitleSourceId,
 } from './metadata'
 import type { StorageScanFileMedia } from './storage'
@@ -174,7 +176,7 @@ export interface MediaFile {
   createdAt: string
 }
 
-export const STORAGE_SCAN_COLLECTION_TYPES = ['movies', 'tvshows'] as const
+export const STORAGE_SCAN_COLLECTION_TYPES = ['movies', 'tvshows', 'music', 'books'] as const
 export type StorageScanCollectionType = (typeof STORAGE_SCAN_COLLECTION_TYPES)[number]
 
 export const STORAGE_SCAN_STATUSES = ['queued', 'running', 'completed', 'failed'] as const
@@ -198,11 +200,12 @@ export interface StorageScan {
 export const STORAGE_SCAN_FILE_STATUSES = ['unidentified', 'matched', 'skipped'] as const
 export const STORAGE_SCAN_FILE_REASONS = ['no_match', 'failed'] as const
 export type StorageScanFileReason = (typeof STORAGE_SCAN_FILE_REASONS)[number]
-export const STORAGE_SCAN_MATCH_KINDS = ['movie', 'tv'] as const
+export const STORAGE_SCAN_MATCH_KINDS = ['movie', 'tv', 'album', 'book'] as const
 export type StorageScanFileStatus = (typeof STORAGE_SCAN_FILE_STATUSES)[number]
 
 export interface StorageScanFileGuess {
   title: string
+  creator: string | null
   year: number | null
   seasonNumber: number | null
   episodeNumber: number | null
@@ -211,6 +214,8 @@ export interface StorageScanFileGuess {
 export type StorageScanFileMatch =
   | { kind: 'movie'; tmdbId: number }
   | { kind: 'tv'; tmdbId: number; seasonNumber: number; episodeNumber: number }
+  | { kind: 'album'; mediaKey: string }
+  | { kind: 'book'; mediaKey: string }
 
 export interface StorageScanFile {
   id: string
@@ -230,14 +235,25 @@ export interface StorageScanFile {
   scannedAt: string
 }
 
-export const STORAGE_SCAN_CANDIDATE_REASONS = ['title_and_year', 'title', 'year', 'search'] as const
+export const STORAGE_SCAN_CANDIDATE_REASONS = [
+  'isbn',
+  'title_and_creator',
+  'title_and_year',
+  'title',
+  'year',
+  'search',
+] as const
 export type StorageScanCandidateReason = (typeof STORAGE_SCAN_CANDIDATE_REASONS)[number]
 
-export interface StorageScanFileCandidate {
-  media: MediaSearchItem
+interface ScanCandidateRank {
   reason: StorageScanCandidateReason
   best: boolean
 }
+
+export type StorageScanFileCandidate =
+  | (ScanCandidateRank & { kind: 'video'; media: MediaSearchItem })
+  | (ScanCandidateRank & { kind: 'album'; album: MusicAlbumSearchItem })
+  | (ScanCandidateRank & { kind: 'book'; book: BookSearchItem })
 
 export interface StorageUsage {
   storageId: string

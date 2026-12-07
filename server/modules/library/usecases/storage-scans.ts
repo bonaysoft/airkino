@@ -1,7 +1,5 @@
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { ResourceNotFoundError, ResourceUnavailableError } from '@server/kernel/errors'
-import type { SourceTarget } from '@server/modules/metadata'
-import { resolveSourceTarget } from '@server/modules/metadata'
 import { notify } from '@server/modules/notifications'
 import { dispatchJob, enqueueJob, type Job, type JobOutcome } from '@server/modules/platform'
 import {
@@ -10,9 +8,10 @@ import {
   type StoredFile,
   type StoredFilePage,
 } from '@server/modules/storage'
-import type { StorageScanCollectionType, StorageScanFileGuess, StorageScanStatus } from '@shared/types/library'
-import { rankScanCandidates } from '../domain/scan-match'
+import type { StorageScanCollectionType, StorageScanStatus } from '@shared/types/library'
 import { fileStoredObject, type StorageScanDeps } from './files'
+import type { ScanMemo } from './kinds/kind'
+import { type ScannedFile, scanCandidates } from './scan-candidates'
 
 interface StorageScanPayload {
   storageId: string
@@ -94,9 +93,7 @@ export async function runStorageScanJob(
   const progress = { ...(saved ?? NOT_STARTED) }
 
   let page: StoredFilePage
-  let source: SourceTarget
   try {
-    source = await resolveSourceTarget(deps, 'tmdb')
     const { config } = await resolveStorageConfig(deps, credentialsSecret, scan.storageId)
     page = await requireStorageGateway(deps, config.kind).listFiles(config, {
       path: scan.path,
@@ -106,6 +103,7 @@ export async function runStorageScanJob(
     return { status: 'failed', error: errorMessage(error), progress: { ...progress, lastError: errorMessage(error) } }
   }
 
+  const memo: ScanMemo = new Map()
   const filed = await deps.libraryCatalog.filedPaths(
     scan.storageId,
     page.files.map((file) => file.key),
@@ -120,18 +118,21 @@ export async function runStorageScanJob(
       sizeBytes: file.sizeBytes,
     }
     try {
-      const type = deps.scannedFiles.classify(file.key)
+      const type = deps.scannedFiles.classify(scan.collectionType, file.key)
       if (type === 'subtitle') await deps.libraryCatalog.fileSubtitle(object)
-      else if (type === 'video') {
+      else if (type === 'media') {
         const scanned = {
           from: 'scan',
           collectionType: scan.collectionType,
           path: file.key,
+          root: scan.path,
           media: file.media ?? null,
+          memo,
         } as const
         if (await fileStoredObject(deps, scanned, object)) {
           if (filed.has(file.key)) progress.updatedCount += 1
           else progress.addedCount += 1
+          await deps.unidentifiedFilesRepo.forget(scan.storageId, file.key, now())
         } else unidentified = { reason: 'no_match', error: null }
       }
     } catch (error) {
@@ -139,7 +140,7 @@ export async function runStorageScanJob(
       progress.lastError = `${file.key}: ${errorMessage(error)}`
       unidentified = { reason: 'failed', error: errorMessage(error) }
     }
-    if (unidentified && (await recordUnidentifiedFile(deps, source, id, scan, file, unidentified, now()))) {
+    if (unidentified && (await recordUnidentifiedFile(deps, memo, id, scan, file, unidentified, now()))) {
       progress.unidentifiedCount += 1
     }
   }
@@ -164,16 +165,16 @@ export async function runStorageScanJob(
 
 async function recordUnidentifiedFile(
   deps: StorageScanDeps,
-  source: SourceTarget,
+  memo: ScanMemo,
   scanId: string,
   scan: StorageScanPayload,
   file: StoredFile,
   unidentified: { reason: 'no_match' | 'failed'; error: string | null },
   now: number,
 ): Promise<boolean> {
-  const guess = deps.scannedFiles.read(scan.collectionType, file.key)
+  const guess = deps.scannedFiles.read(scan.collectionType, file.key, scan.path)
   if (!guess) return false
-  const guessed = await hasLikelyMatch(deps, source, scan.collectionType, guess)
+  const guessed = await hasLikelyMatch(deps, memo, { collectionType: scan.collectionType, path: file.key, guess })
   return deps.unidentifiedFilesRepo.record({
     id: generateUuidV7(now),
     scanId,
@@ -195,16 +196,9 @@ async function recordUnidentifiedFile(
   })
 }
 
-async function hasLikelyMatch(
-  deps: StorageScanDeps,
-  source: SourceTarget,
-  collectionType: StorageScanCollectionType,
-  guess: StorageScanFileGuess,
-): Promise<boolean> {
-  if (!guess.title.trim()) return false
+async function hasLikelyMatch(deps: StorageScanDeps, memo: ScanMemo, file: ScannedFile): Promise<boolean> {
   try {
-    const results = await deps.mediaProvider.search(source, guess.title)
-    return rankScanCandidates(guess, collectionType, results).some((candidate) => candidate.best)
+    return (await scanCandidates(deps, file, memo)).some((candidate) => candidate.best)
   } catch {
     return false
   }

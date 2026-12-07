@@ -2,7 +2,12 @@ import type { ArchivedFile } from '@server/kernel/domain/media-file'
 import type { Identity } from '@server/modules/identity'
 import type { Metadata } from '@server/modules/metadata'
 import type { Platform } from '@server/modules/platform'
-import type { BookFormat, StorageScanCollectionType, StorageScanFileMatch } from '@shared/types/library'
+import type {
+  BookFormat,
+  StorageScanCollectionType,
+  StorageScanFileCandidate,
+  StorageScanFileMatch,
+} from '@shared/types/library'
 import type { BookDetails, MusicAlbumDetails, MusicRecordingDetails } from '@shared/types/metadata'
 import type { StorageScanFileMedia } from '@shared/types/storage'
 import type { CatalogKey } from '../../domain/item-keys'
@@ -31,9 +36,18 @@ export interface LibraryKindReads {
   musicRecording(deps: LibraryKindDeps, mediaKey: string): Promise<MusicRecordingDetails>
 }
 
+export type ScanMemo = Map<string, Promise<StorageScanFileCandidate[]>>
+
 export type FileSource =
   | { from: 'download'; file: ArchivedFile }
-  | { from: 'scan'; collectionType: StorageScanCollectionType; path: string; media: StorageScanFileMedia | null }
+  | {
+      from: 'scan'
+      collectionType: StorageScanCollectionType
+      path: string
+      root: string
+      media: StorageScanFileMedia | null
+      memo?: ScanMemo
+    }
   | { from: 'match'; match: StorageScanFileMatch; path: string }
 
 export interface ItemOfOptions {
