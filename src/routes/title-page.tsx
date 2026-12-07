@@ -19,10 +19,11 @@ import {
 import type { ComponentProps, ReactNode } from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { GlobalSearchTrigger } from '@/components/app-shell/global-search'
 import { TopbarActions } from '@/components/app-shell/topbar-actions'
 import { AddToPlaylistDialog } from '@/components/collections/playlist-dialogs'
+import { ReleaseSearchRunDialog } from '@/components/release-search-run-dialog'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { TextExcerpt } from '@/components/text-excerpt'
 import { ExternalRatings } from '@/components/title/external-ratings'
@@ -43,7 +44,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/contexts/auth'
-import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import { useTitleAvailability } from '@/hooks/use-availability-queries'
 import { useMediaDetails, useMediaExtras } from '@/hooks/use-media-queries'
 import { usePlayback } from '@/hooks/use-playback-queries'
@@ -415,14 +415,16 @@ export function MoreMenu({
 }) {
   const { t } = useTranslation()
   const { isAdmin } = useAuth()
-  const location = useLocation()
-  const { startTask } = useReleaseSearchTasks()
+  const [searching, setSearching] = useState(false)
   const [addingToPlaylist, setAddingToPlaylist] = useState(false)
   const tmdbUrl = `https://www.themoviedb.org/${media.kind}/${media.id}`
   const imdbUrl = media.ids.imdb ? `https://www.imdb.com/title/${media.ids.imdb}/` : null
 
   return (
     <>
+      {searching ? (
+        <ReleaseSearchRunDialog context={getMediaReleaseSearchContext(media)} onClose={() => setSearching(false)} />
+      ) : null}
       {inLibrary ? (
         <AddToPlaylistDialog
           open={addingToPlaylist}
@@ -475,13 +477,7 @@ export function MoreMenu({
                 </DropdownMenuLabel>
                 <DropdownMenuItem
                   className="gap-2.5 rounded-lg px-2.5 py-2 text-[14px]"
-                  onClick={() =>
-                    startTask({
-                      ...getMediaReleaseSearchContext(media),
-                      resultPath: `${location.pathname}/releases`,
-                      originPath: `${location.pathname}${location.search}`,
-                    })
-                  }
+                  onClick={() => setSearching(true)}
                 >
                   <Search strokeWidth={1.8} />
                   {t('searchReleasesManually')}

@@ -9,13 +9,16 @@ import type {
 } from '@shared/types/acquisition'
 import { apiRequest, jsonBody, mergePatch, query } from './client'
 
-export async function searchIndexerOnce(input: {
-  mediaKey?: string
-  query: string
-  searchType?: 'search' | 'audiosearch' | 'booksearch'
-  categories?: number[]
-  target?: DownloadSearchTarget
-}) {
+export async function searchIndexerOnce(
+  input: {
+    mediaKey?: string
+    query: string
+    searchType?: 'search' | 'audiosearch' | 'booksearch'
+    categories?: number[]
+    target?: DownloadSearchTarget
+  },
+  signal?: AbortSignal,
+) {
   const response = await apiRequest<{ items: TorrentFull[] }>(
     `/api/torrents${query({
       mediaKey: input.mediaKey,
@@ -26,6 +29,7 @@ export async function searchIndexerOnce(input: {
       pageSize: 50,
     })}`,
     'Failed to search indexers.',
+    signal ? { signal } : undefined,
   )
   return { results: response.items }
 }

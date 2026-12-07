@@ -125,14 +125,16 @@ test.describe('mobile search regressions', () => {
     await expectNoHorizontalOverflow(page)
   })
 
-  test('release search runs in the background and opens completed results from notifications', async ({ page }) => {
+  test('release search runs in a dialog and ends when it closes [spec: search/release-search-dialog]', async ({
+    page,
+  }) => {
     await signIn(page)
     await stubResourceSearchApis(page)
     let searchGate = Promise.resolve()
     await stubReleaseSearchApis(page, () => searchGate)
 
     for (const viewport of BACKGROUND_TASK_VIEWPORTS) {
-      await test.step(`background task at ${viewport.width}px`, async () => {
+      await test.step(`dialog search at ${viewport.width}px`, async () => {
         let finishSearch: (() => void) | undefined
         searchGate = new Promise<void>((resolve) => {
           finishSearch = resolve
@@ -140,43 +142,41 @@ test.describe('mobile search regressions', () => {
         await page.setViewportSize(viewport)
         await page.goto(BOOK_DETAIL_PATH)
         await expect(bookDetailHeading(page)).toBeVisible()
+        await expect(page.getByRole('button', { name: /search task/i })).toHaveCount(0)
 
         await page.getByRole('button', { name: 'Search downloads' }).click()
         await page.getByRole('menuitem', { name: 'Ebook' }).click()
+        const dialog = page.getByRole('dialog')
+        await expect(dialog).toBeVisible()
         expect(new URL(page.url()).pathname).toBe(BOOK_DETAIL_PATH)
-        await expect(page.getByText('Search started')).toBeVisible()
-        const taskToaster = page.locator('[data-sonner-toaster][data-y-position="top"][data-x-position="right"]')
-        await expect(taskToaster).toHaveCount(1)
-        await expect(taskToaster).toHaveCSS('--offset-top', '5rem')
-        await expect(taskToaster).toHaveCSS('--mobile-offset-top', '8rem')
-        await expect(page.getByRole('button', { name: '1 search tasks running' })).toBeVisible()
-
-        if (viewport.width < 1024) await page.getByRole('button', { name: 'Open navigation' }).click()
-        const booksLink = await visibleLocator(page.locator('a[href="/books"]'))
-        if (!booksLink) throw new Error('Expected a visible books navigation link.')
-        await booksLink.click()
-        await page.waitForURL((url) => url.pathname === '/books/discover')
-        await expect(page.getByRole('navigation', { name: 'Books', exact: true })).toBeVisible()
+        await expect(dialog.getByText(/^Searching/).first()).toBeVisible()
 
         finishSearch?.()
-        await expect(page.getByRole('button', { name: '1 unread search notifications' })).toBeVisible()
-        await page.getByRole('button', { name: '1 unread search notifications' }).click()
-
-        const taskDrawer = page.getByRole('dialog')
-        await expect(taskDrawer.getByRole('heading', { name: 'Search tasks' })).toBeVisible()
-        await expect(taskDrawer.getByText('Matilda', { exact: true })).toBeVisible()
-        await expect(taskDrawer.getByText('Completed', { exact: true })).toBeVisible()
-        await expect(taskDrawer.getByText('1 results', { exact: true })).toBeVisible()
+        await expect(dialog.getByText('Roald Dahl Matilda 1988 EPUB')).toBeVisible()
+        await expect(dialog.getByRole('button', { name: 'Download', exact: true })).toBeEnabled()
         await expectNoHorizontalOverflow(page)
-        if (viewport.width >= 768) {
-          const drawerBox = await taskDrawer.boundingBox()
-          expect(drawerBox?.width).toBeLessThanOrEqual(448)
-        }
 
-        await taskDrawer.getByRole('button', { name: 'View results' }).click()
-        await page.waitForURL((url) => url.pathname === BOOK_RELEASE_PATH)
-        await expect(page.getByText(RELEASE_SEARCH_CONTEXT)).toBeVisible()
-        await expect(page.getByText('Roald Dahl Matilda 1988 EPUB')).toBeVisible()
+        // Closing a search that is still running ends it; nothing tells of it later.
+        await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        searchGate = new Promise<void>((resolve) => {
+          finishSearch = resolve
+        })
+        await page.getByRole('button', { name: 'Search downloads' }).click()
+        await page.getByRole('menuitem', { name: 'Ebook' }).click()
+        await expect(
+          page
+            .getByRole('dialog')
+            .getByText(/^Searching/)
+            .first(),
+        ).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        finishSearch?.()
+        await page.waitForTimeout(300)
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+        expect(new URL(page.url()).pathname).toBe(BOOK_DETAIL_PATH)
       })
     }
   })

@@ -1,10 +1,7 @@
-import { useEffect, useMemo } from 'react'
-import { useLocation } from 'react-router'
-import { ReleaseSearchDialog } from '@/components/release-search-dialog'
-import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
+import { useMemo } from 'react'
+import { ReleaseSearchRunDialog } from '@/components/release-search-run-dialog'
 import { useMusicAlbumPage } from '@/hooks/use-resource-queries'
-import { getMusicReleaseSearchContext, type ReleaseSearchTaskRequest } from '@/lib/release-search-context'
-import { albumPath } from './music-format'
+import { getMusicReleaseSearchContext } from '@/lib/release-search-context'
 
 /**
  * Choose a release for one album, from an artist's discography: the indexer search and its results
@@ -20,44 +17,8 @@ export function AlbumReleaseDialog({
   requestId?: string
   onClose: () => void
 }) {
-  const location = useLocation()
   const { album } = useMusicAlbumPage(albumKey)
-  const { tasks, startTask, markTaskRead } = useReleaseSearchTasks()
-  const request = useMemo<ReleaseSearchTaskRequest | null>(
-    () =>
-      album
-        ? {
-            ...getMusicReleaseSearchContext(album),
-            resultPath: `${albumPath(albumKey)}/releases`,
-            originPath: `${location.pathname}${location.search}`,
-          }
-        : null,
-    [album, albumKey, location.pathname, location.search],
-  )
-  const task = request ? tasks.find((item) => item.id === request.fingerprint) : undefined
-
-  useEffect(() => {
-    if (request && !task) startTask(request, { announce: false })
-  }, [request, startTask, task])
-
-  useEffect(() => {
-    if (task && task.status !== 'searching' && task.unread) markTaskRead(task.id)
-  }, [markTaskRead, task])
-
-  if (!request) return null
-  return (
-    <ReleaseSearchDialog
-      media={request.media}
-      query={request.displayQuery}
-      items={task?.items ?? []}
-      loading={!task || task.status === 'searching'}
-      error={task?.error ?? null}
-      progress={task?.progress ?? null}
-      canSearchMore={task?.canSearchMore}
-      onSearch={() => startTask(request)}
-      onSearchMore={() => startTask(request, { exhaustive: true })}
-      requestId={requestId}
-      onClose={onClose}
-    />
-  )
+  const context = useMemo(() => (album ? getMusicReleaseSearchContext(album) : null), [album])
+  if (!context) return null
+  return <ReleaseSearchRunDialog context={context} requestId={requestId} onClose={onClose} />
 }

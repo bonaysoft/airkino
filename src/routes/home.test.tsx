@@ -219,7 +219,6 @@ describe('Home', () => {
 
     const stage = await screen.findByRole('region', { name: 'Severance' })
     expect(within(stage).getByRole('heading', { level: 1 })).toHaveTextContent('Severance')
-    expect(within(stage).getByRole('button', { name: 'Search tasks' })).toBeInTheDocument()
     expect(within(stage).getByText('Season 1 · Episode 3')).toBeInTheDocument()
     expect(within(stage).getByText('In Perpetuity')).toBeInTheDocument()
     expect(within(stage).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '57')

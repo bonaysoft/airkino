@@ -77,28 +77,6 @@ describe('app navigation', () => {
     expect(within(panel).getByRole('link', { name: 'See my requests' })).toHaveAttribute('href', '/requests')
   })
 
-  it('shows one Search tasks button across top bar layouts with no jobs [spec: navigation/search-tasks]', async () => {
-    server.use(
-      http.get('/api/connectors', () => HttpResponse.json({ items: [] })),
-      http.get('/api/library/music/collections/missing', () => new HttpResponse(null, { status: 404 })),
-    )
-    for (const path of [
-      '/books/saved',
-      '/requests',
-      '/downloads',
-      '/series/invalid',
-      '/library/music/playlists/missing',
-    ]) {
-      const view = renderApp(path, { role: 'user' })
-      const button = await screen.findByRole('button', { name: 'Search tasks' })
-      expect(button.closest('header')).toBeInTheDocument()
-      fireEvent.click(button)
-      const panel = await screen.findByRole('dialog', { name: 'Search tasks' })
-      expect(within(panel).getByText('No search tasks')).toBeInTheDocument()
-      view.unmount()
-    }
-  })
-
   it("sends old Library addresses to each kind's Saved tab and keeps one highlighted rail entry [spec: navigation/library-tabs]", async () => {
     const { router } = renderApp('/library/books')
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/saved'))

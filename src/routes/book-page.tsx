@@ -14,12 +14,13 @@ import {
   Play,
   Search,
 } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect } from 'react'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { authorPath, bookPath, formatSize, readerPath } from '@/components/books/book-format'
 import { BookCover, BookMarkIcon, BookPoster } from '@/components/books/books-chrome'
+import { ReleaseSearchRunDialog } from '@/components/release-search-run-dialog'
 import { RequestRefusal, useRequestComposer } from '@/components/requests/request-composer'
 import { TextExcerpt } from '@/components/text-excerpt'
 import { EmptyList } from '@/components/title/films-chrome'
@@ -27,7 +28,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLibrary } from '@/contexts/library'
 import { useMusicPlayer } from '@/contexts/music-player'
-import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import {
   audiobookChapters,
   audiobookParts,
@@ -278,8 +278,7 @@ function BookActions({
 }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const location = useLocation()
-  const { startTask } = useReleaseSearchTasks()
+  const [searching, setSearching] = useState<'ebook' | 'audiobook' | null>(null)
   const library = useLibrary()
   const player = useMusicPlayer()
   const { requestItem, pending, refusalFor } = useRequestComposer()
@@ -384,6 +383,12 @@ function BookActions({
 
   return (
     <>
+      {searching ? (
+        <ReleaseSearchRunDialog
+          context={getBookReleaseSearchContext(book, searching)}
+          onClose={() => setSearching(null)}
+        />
+      ) : null}
       {/* On a phone the main actions take their own row, with the quiet actions under it. */}
       <div className="relative mt-6 flex flex-wrap items-start gap-3">
         {read}
@@ -412,18 +417,7 @@ function BookActions({
           />
           <DropdownMenuContent align="end" sideOffset={8} className="w-48 rounded-xl p-1.5">
             {(['ebook', 'audiobook'] as const).map((target) => (
-              <DropdownMenuItem
-                key={target}
-                className={menuItemClassName}
-                onClick={() =>
-                  // Searches in the background; the results open from the notification when it ends.
-                  startTask({
-                    ...getBookReleaseSearchContext(book, target),
-                    resultPath: `${bookPath(book.mediaKey)}/releases/${target}`,
-                    originPath: `${location.pathname}${location.search}`,
-                  })
-                }
-              >
+              <DropdownMenuItem key={target} className={menuItemClassName} onClick={() => setSearching(target)}>
                 <Search strokeWidth={1.8} />
                 {t(target)}
               </DropdownMenuItem>

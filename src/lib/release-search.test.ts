@@ -12,6 +12,27 @@ afterEach(() => {
 })
 
 describe('release search orchestration', () => {
+  it('stops when its signal aborts: the running request is aborted, no further step starts, and it rejects [spec: search/release-search-dialog]', async () => {
+    const signals: (AbortSignal | undefined)[] = []
+    vi.mocked(searchIndexerOnce).mockImplementation(
+      (_input, signal) =>
+        new Promise((_resolve, reject) => {
+          signals.push(signal)
+          signal?.addEventListener('abort', () => reject(signal.reason))
+        }),
+    )
+    const controller = new AbortController()
+    const searching = searchMediaReleasesInSteps(mediaInput(), () => undefined, { signal: controller.signal })
+    await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0))
+    const started = signals.length
+    controller.abort()
+
+    await expect(searching).rejects.toBeDefined()
+    expect(signals.every((signal) => signal?.aborted)).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(vi.mocked(searchIndexerOnce)).toHaveBeenCalledTimes(started)
+  })
+
   it('searches the original and English titles first and stops when they find enough valid releases', async () => {
     vi.mocked(searchIndexerOnce).mockImplementation(async ({ query }) => ({
       results:
@@ -45,7 +66,7 @@ describe('release search orchestration', () => {
     )
 
     expect(searchIndexerOnce).toHaveBeenCalledOnce()
-    expect(searchIndexerOnce).toHaveBeenCalledWith({ query: 'Original Title 2026' })
+    expect(searchIndexerOnce).toHaveBeenCalledWith({ query: 'Original Title 2026' }, undefined)
     expect(outcome.items).toHaveLength(automaticReleaseResultLimit)
     expect(outcome.stoppedEarly).toBe(true)
   })

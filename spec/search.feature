@@ -52,3 +52,11 @@ Feature: Global search
   Scenario: Searching within one kind looks only there
     When a member searches within one kind
     Then only that kind is searched
+
+  @search/release-search-dialog @web
+  Scenario: A release search runs and shows its results in a dialog
+    Given a member on a title, book or album page
+    When they search for releases
+    Then a dialog opens at once and shows the search's progress, then its results, in place
+    And closing the dialog ends the search, and nothing tells them of it later
+    And the top bar has no search tasks button
