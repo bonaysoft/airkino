@@ -34,6 +34,8 @@ const alias = {
 
 export default defineConfig({
   test: {
+    reporters: ['default', 'junit'],
+    outputFile: { junit: 'reports/vitest-junit.xml' },
     // Coverage is collected from the unit project only (`pnpm test:coverage`);
     // the workerd pool does not support the v8 provider.
     coverage: {
@@ -91,7 +93,6 @@ export default defineConfig({
       {
         plugins: [
           cloudflareTest(async () => ({
-            singleWorker: true,
             wrangler: {
               configPath: path.join(__dirname, 'wrangler.toml'),
             },
@@ -128,7 +129,8 @@ export default defineConfig({
         test: {
           name: 'api',
           include: ['server/api-tests/**/*.test.ts'],
-          setupFiles: ['./server/api-tests/apply-migrations.ts'],
+          setupFiles: ['./server/api-tests/start-each-test-empty.ts'],
+          isolate: false,
         },
         resolve: { alias },
       },

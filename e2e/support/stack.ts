@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -38,6 +38,8 @@ export async function startStack(): Promise<Stack> {
       .join(''),
   )
   await prepareDatabase(persist)
+  const wranglerLog = join(dir, 'wrangler.log')
+  const wranglerOutput = join(dir, 'wrangler.out')
   const log: string[] = []
   const server = spawn(
     resolve('node_modules/.bin/wrangler'),
@@ -59,9 +61,14 @@ export async function startStack(): Promise<Stack> {
       '--log-level',
       'warn',
     ],
-    { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: 'true' } },
+    {
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, CI: 'true', WRANGLER_LOG_PATH: wranglerLog },
+    },
   )
   const keep = (chunk: Buffer) => {
+    appendFileSync(wranglerOutput, chunk)
     log.push(chunk.toString())
     if (log.length > 200) log.shift()
   }
@@ -69,6 +76,7 @@ export async function startStack(): Promise<Stack> {
   server.stderr?.on('data', keep)
   const stop = async () => {
     await terminate(server)
+    keepEvidence(dir, appPort)
     rmSync(dir, { recursive: true, force: true })
   }
   try {
@@ -108,6 +116,14 @@ async function prepareDatabase(persist: string) {
       .run()
   } finally {
     await proxy.dispose()
+  }
+}
+
+function keepEvidence(dir: string, appPort: number) {
+  mkdirSync(resolve('test-results'), { recursive: true })
+  for (const file of ['wrangler.log', 'wrangler.out']) {
+    const kept = join(dir, file)
+    if (existsSync(kept)) copyFileSync(kept, resolve('test-results', `${appPort}-${file}`))
   }
 }
 
