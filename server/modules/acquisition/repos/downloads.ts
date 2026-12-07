@@ -72,6 +72,14 @@ export function createDownloadsRepo(db: Db): DownloadsRepo {
         .where(and(eq(downloads.downloaderNodeId, downloaderNodeId), inArray(downloads.status, [...statuses]), live()))
       return rows.map(mapDownload)
     },
+    async listAssigned(downloaderId, statuses) {
+      const rows = await db
+        .select()
+        .from(downloads)
+        .where(and(eq(downloads.downloaderId, downloaderId), inArray(downloads.status, [...statuses]), live()))
+        .orderBy(downloads.createdAt, downloads.id)
+      return rows.map(mapDownload)
+    },
     async listAutoRoutedInQueue(downloaderId, limit) {
       const rows = await db
         .select()

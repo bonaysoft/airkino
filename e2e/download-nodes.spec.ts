@@ -193,3 +193,33 @@ test('a user pauses a download on a node, which keeps what it downloaded, and re
   await expect.poll(async () => (await read()).status, { timeout: 120_000 }).toBe('completed')
   expect(outside.completed.at(-1)?.bytes).toBe(video.size)
 })
+
+test('a restarted node continues its download and finishes archiving it [spec: downloads/tasks/reconnect-finishes]', async ({
+  page,
+  stack,
+  rig,
+}) => {
+  const video = makeVideo(rig.workDir, VIDEO_NAME, 40)
+  const seeder = await seed(rig, video, PIECE_LENGTH, 256 * 1024)
+  const outside = await startOutsideServices(rig, video, seeder)
+  const { api, downloaderId, node } = await prepareNodeDownloads(page, stack, rig, outside.origin, 'Restart E2E')
+  const downloadId = await downloadTorrent(api, downloaderId)
+  const read = async () =>
+    (await (await api.get(`/api/downloads/${downloadId}`)).json()) as {
+      status: string
+      progress: { downloadBps: number }
+    }
+  await expect.poll(async () => (await read()).progress.downloadBps, { timeout: 60_000 }).toBeGreaterThan(0)
+
+  node.kill('SIGKILL')
+  await expect.poll(read, { timeout: 30_000 }).toMatchObject({
+    status: 'submitted',
+    progress: { downloadBps: 0 },
+  })
+  const restarted = startAgent(rig.workDir, '', rig.nodeLog)
+  rig.defer(() => restarted.kill('SIGKILL'))
+  seeder.unthrottle()
+
+  await expect.poll(async () => (await read()).status, { timeout: 120_000 }).toBe('completed')
+  expect(outside.completed.at(-1)?.bytes).toBe(video.size)
+})

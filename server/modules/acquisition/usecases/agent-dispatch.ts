@@ -22,21 +22,21 @@ export async function startDownloadTask(
 ): Promise<DownloadRecord> {
   const { stream } = options
   const downloader = options.downloader ?? (await deps.downloadersRepo.get(record.downloaderId))
+  const current = stream
+    ? ((await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
+        spec: { ...record.spec, stream },
+      })) ?? record)
+    : record
   if (downloader?.kind === HOSTED_DOWNLOADER_KIND) {
-    const current = stream
-      ? ((await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
-          spec: { ...record.spec, stream },
-        })) ?? record)
-      : record
     return submitHostedDownload(deps, downloader, current)
   }
-  await dispatchToHub(deps, env, record, stream)
+  await dispatchToHub(deps, env, current, stream)
   return (
-    (await deps.downloadsRepo.update(record.userId, record.id, record.updatedAt, {
+    (await deps.downloadsRepo.update(current.userId, current.id, current.updatedAt, {
       status: 'submitted',
       stage: 'downloading',
       error: null,
-    })) ?? record
+    })) ?? current
   )
 }
 
@@ -44,16 +44,16 @@ export async function dispatchToHub(
   deps: Deps,
   env: Env,
   record: DownloadRecord,
-  stream?: { fileIdx: number },
+  stream = record.spec.stream,
 ): Promise<void> {
   if (!deps.downloaderHub) throw new ResourceUpstreamError('Downloader hub is not configured.')
   await deps.downloaderHub.assignTask(record.downloaderId, await taskAssignment(env, record, stream))
 }
 
-async function taskAssignment(
+export async function taskAssignment(
   env: Env,
   record: DownloadRecord,
-  stream: { fileIdx: number } | undefined,
+  stream = record.spec.stream,
 ): Promise<AgentTaskAssignment> {
   if (!record.storageId) throw new ResourceConflictError('An enabled storage is required for agent downloads.')
   const config = readConfig(env)
@@ -179,7 +179,7 @@ export async function claimHostedTask(
   return refused('not-waiting')
 }
 
-const ON_NODE_STATUSES: readonly DownloadStatus[] = ['submitted', 'running']
+export const ON_NODE_STATUSES: readonly DownloadStatus[] = ['submitted', 'running', 'resuming']
 
 export async function requeueNodeDownloads(
   deps: Deps,
@@ -187,6 +187,17 @@ export async function requeueNodeDownloads(
   node: { downloaderId: string; nodeId: string },
 ): Promise<void> {
   const downloader = await deps.downloadersRepo.getEnabled(node.downloaderId)
+  if (downloader?.kind === 'agent') {
+    for (const download of await deps.downloadsRepo.listAssigned(downloader.id, ['running', 'resuming', 'pausing'])) {
+      await deps.downloadsRepo.update(download.userId, download.id, download.updatedAt, {
+        status: download.status === 'pausing' ? 'paused' : 'submitted',
+        stage: null,
+        downloadBps: 0,
+        storageUploadBps: 0,
+      })
+    }
+    return
+  }
   if (downloader?.kind !== HOSTED_DOWNLOADER_KIND) return
   for (const download of await deps.downloadsRepo.listOnNode(node.nodeId, ON_NODE_STATUSES)) {
     const released = await deps.downloadsRepo.update(download.userId, download.id, download.updatedAt, {

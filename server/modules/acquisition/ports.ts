@@ -59,6 +59,7 @@ export interface DownloadsRepo {
   forgetMember(userId: string): Promise<void>
   listForMedia(mediaKeys: readonly string[], statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
   getAssigned(downloaderId: string, id: string): Promise<DownloadRecord | null>
+  listAssigned(downloaderId: string, statuses: readonly DownloadStatus[]): Promise<DownloadRecord[]>
   listAutoRoutedInQueue(downloaderId: string, limit: number): Promise<DownloadRecord[]>
   listPausedBefore(before: string, limit: number): Promise<DownloadRecord[]>
   listReconciliationCandidates(limit: number): Promise<DownloadRecord[]>

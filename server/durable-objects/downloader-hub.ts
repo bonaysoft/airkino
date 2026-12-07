@@ -13,10 +13,12 @@ import {
   claimHostedTask,
   downloadFailedOf,
   meterHostedTraffic,
+  ON_NODE_STATUSES,
   recordNodePresence,
   requeueNodeDownloads,
   rerouteQueuedDownloads,
   STREAM_READAHEAD_BYTES,
+  taskAssignment,
 } from '@server/modules/acquisition'
 import { isDownloadFinished } from '@shared/downloads'
 import { closeUnlessClosed } from './sockets'
@@ -171,7 +173,7 @@ export class DownloaderHub {
 
     if (request.method === 'POST' && url.pathname === '/dispatch') {
       const assignment = (await request.json()) as AgentTaskAssignment
-      const sockets = this.ctx.getWebSockets(AGENT_TAG)
+      const sockets = this.ctx.getWebSockets(AGENT_TAG).filter((ws) => ws.readyState === WebSocket.OPEN)
       if (sockets.length > 0) {
         const serialized = JSON.stringify(assignment)
         for (const ws of sockets) {
@@ -258,14 +260,6 @@ export class DownloaderHub {
     if (parsed.type === 'worker.hello') {
       attachment.agentVersion = typeof parsed.agentVersion === 'string' ? parsed.agentVersion : attachment.agentVersion
       ws.serializeAttachment(attachment)
-      ws.send(
-        JSON.stringify({
-          type: 'hub.welcome',
-          downloaderId: attachment.downloaderId,
-          serverTime: Date.now(),
-        }),
-      )
-      this.flushPendingAssignments(ws)
       await this.recordPresence(attachment.downloaderId, {
         nodeId: attachment.nodeId,
         online: true,
@@ -273,6 +267,15 @@ export class DownloaderHub {
         agentVersion: attachment.agentVersion,
         platform: typeof parsed.platform === 'string' ? parsed.platform : null,
       })
+      if (ws.readyState !== WebSocket.OPEN) return
+      ws.send(
+        JSON.stringify({
+          type: 'hub.welcome',
+          downloaderId: attachment.downloaderId,
+          serverTime: Date.now(),
+        }),
+      )
+      await this.restoreAssignments(ws, attachment.downloaderId)
       await this.rerouteWaiting()
       return
     }
@@ -385,15 +388,34 @@ export class DownloaderHub {
     }
   }
 
-  private flushPendingAssignments(ws: WebSocket): void {
-    const rows = this.ctx.storage.sql
+  private async restoreAssignments(ws: WebSocket, downloaderId: string): Promise<void> {
+    const { deps, env } = await this.runtime()
+    const pending = this.ctx.storage.sql
       .exec<{ download_id: string; payload_json: string }>(
         'SELECT download_id, payload_json FROM pending_assignments ORDER BY created_at ASC',
       )
       .toArray()
-    for (const row of rows) {
-      ws.send(row.payload_json)
+    for (const row of pending) {
+      const download = await deps.downloadsRepo.getAssigned(downloaderId, row.download_id)
+      if (download && (ON_NODE_STATUSES.includes(download.status) || download.status === 'submitting')) {
+        if (ws.readyState !== WebSocket.OPEN) return
+        ws.send(row.payload_json)
+      }
       this.ctx.storage.sql.exec('DELETE FROM pending_assignments WHERE download_id = ?', row.download_id)
+    }
+    const downloader = await deps.downloadersRepo.getEnabled(downloaderId)
+    if (downloader?.kind !== 'agent') return
+    const restored = new Set(pending.map((row) => row.download_id))
+    for (const download of await deps.downloadsRepo.listAssigned(downloaderId, ON_NODE_STATUSES)) {
+      if (restored.has(download.id)) continue
+      try {
+        const assignment = await taskAssignment(env, download)
+        const current = await deps.downloadsRepo.getAssigned(downloaderId, download.id)
+        if (ws.readyState !== WebSocket.OPEN) return
+        if (current && ON_NODE_STATUSES.includes(current.status)) ws.send(JSON.stringify(assignment))
+      } catch (error) {
+        console.warn('Could not restore the node’s download assignment', error)
+      }
     }
   }
 
