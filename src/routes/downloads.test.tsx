@@ -180,7 +180,7 @@ describe('pausing a download', () => {
     )
     renderApp('/downloads')
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel', exact: true }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Cancel$/u }))
     expect(await screen.findByRole('button', { name: 'Retry downloading Sintel' })).toBeInTheDocument()
   })
 
