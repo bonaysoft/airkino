@@ -147,6 +147,15 @@ export function createRequestRows(db: Db): RequestRows {
       return rows.map((row) => row.id)
     },
 
+    async withdrawForMember(userId, now) {
+      const rows = await db
+        .update(requests)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(requests.requestedByUserId, userId), isNull(requests.deletedAt), open))
+        .returning({ id: requests.id })
+      return rows.map((row) => row.id)
+    },
+
     async adoptForSubscription(subscriptionId, requestIds, now) {
       for (let start = 0; start < requestIds.length; start += IDS_PER_STATEMENT) {
         await db

@@ -87,4 +87,14 @@ describe('requests read with their items [spec: requests/one-per-work]', () => {
     await ask('r1', film)
     expect(await repo.keptItems([film, album])).toEqual(new Set([film]))
   })
+
+  it('withdraws only a member’s open requests', async () => {
+    const { repo, film, album, ask } = await setup()
+    await ask('r1', film, 'alice', 'pending')
+    await ask('r2', album, 'bob', 'approved')
+    expect(await repo.withdrawForMember('alice', 9)).toEqual(['r1'])
+    expect(await repo.get('r1')).toBeNull()
+    expect(await repo.get('r2')).not.toBeNull()
+    expect(await repo.withdrawForMember('alice', 10)).toEqual([])
+  })
 })

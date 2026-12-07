@@ -26,18 +26,24 @@ export async function changeMemberRole(
   await deps.membersRepo.setRole(userId, role, now)
 }
 
-export async function removeMember(deps: MemberDeps, actorId: string, userId: string, now: number): Promise<void> {
+export const memberRemoved = defineEvent<{ userId: string }>('member.removed')
+export const memberPurged = defineEvent<{ userId: string }>('member.purged')
+
+export async function removeMember(
+  deps: MemberDeps & { events: Events },
+  actorId: string,
+  userId: string,
+  now: number,
+): Promise<void> {
   const member = await deps.membersRepo.get(userId)
   if (!member) throw new ResourceNotFoundError('Member not found.')
   if (userId === actorId) throw new MemberSelfChangeError('You cannot remove yourself.')
   if (member.role === 'admin') throw new MemberSelfChangeError('Make the administrator a member before removing them.')
-  await deps.membersRepo.remove(userId, now)
+  if (await deps.membersRepo.remove(userId, now)) await deps.events.publish(memberRemoved({ userId }))
 }
-
-export const memberRemoved = defineEvent<{ userId: string }>('member.removed')
 
 export async function purgeRemovedMembers(deps: MemberDeps & { events: Events }, now: number): Promise<number> {
   const purged = await deps.membersRepo.purgeRemoved(now - REMOVED_MEMBER_RETENTION_MS)
-  for (const userId of purged) await deps.events.publish(memberRemoved({ userId }))
+  for (const userId of purged) await deps.events.publish(memberPurged({ userId }))
   return purged.length
 }

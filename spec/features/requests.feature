@@ -127,3 +127,10 @@ Feature: Requests
     When each reads their own approval policy
     Then the member's requests need approval and the administrator's do not
     And once an administrator turns on automatic approval for the member, the member's policy says so
+
+  @requests/withdraw-on-member-removed @api
+  Scenario: Removing a member withdraws their open requests so others can ask
+    Given a member who has an open request for a film or a season
+    When an administrator removes that member
+    Then their open requests are withdrawn at once
+    And another member can request that film or season without waiting 30 days

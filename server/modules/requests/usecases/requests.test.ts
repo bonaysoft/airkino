@@ -24,6 +24,7 @@ import {
   requestStage,
   retellWithdrawals,
   withdrawRequest,
+  withdrawRequestsOfMember,
 } from './requests'
 
 const alice = { userId: 'alice', isAdmin: false }
@@ -368,5 +369,33 @@ describe('requests', () => {
     for (const title of ['Fake.Series.S02.1080p', 'Fake.Series.S01-S04.Complete', 'Fake Series Season 2 WEB']) {
       await assertRequestFulfillable(deps, admin, request.id, release(title))
     }
+  })
+
+  it('withdraws a removed member’s open requests idempotently and announces each withdrawal', async () => {
+    const { deps, requestsRepo } = createDeps()
+    const pending = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
+    const approved = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })
+    await approveRequest(deps, admin, approved.id)
+    const rejected = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:3' })
+    await rejectRequest(deps, admin, rejected.id, 'no')
+    const bobs = await createRequest(deps, bob, { mediaKey: 'tmdb:movie:4' })
+
+    await withdrawRequestsOfMember(deps, { userId: alice.userId }, 1234)
+    expect(vi.mocked(deps.events.publish).mock.calls).toEqual([
+      [{ name: 'request.withdrawn', payload: { requestId: pending.id } }],
+      [{ name: 'request.withdrawn', payload: { requestId: approved.id } }],
+    ])
+    expect(await requestsRepo.get(pending.id)).toBeNull()
+    expect(await requestsRepo.get(approved.id)).toBeNull()
+    expect(await requestsRepo.get(rejected.id)).toMatchObject({ status: 'rejected' })
+    expect(await requestsRepo.get(bobs.id)).toMatchObject({ status: 'pending' })
+    expect(requestsRepo.store.rows.get(pending.id)?.deletedAt).toBe(1234)
+
+    vi.mocked(deps.events.publish).mockClear()
+    await withdrawRequestsOfMember(deps, { userId: alice.userId }, 5678)
+    expect(deps.events.publish).not.toHaveBeenCalled()
+    await expect(createRequest(deps, bob, { mediaKey: 'tmdb:movie:1' })).resolves.toMatchObject({
+      requestedByUserId: bob.userId,
+    })
   })
 })

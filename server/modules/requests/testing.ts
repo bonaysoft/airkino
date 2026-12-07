@@ -115,6 +115,11 @@ export function createMemoryRequestRows(): MemoryRequestRows {
       for (const row of withdrawn) Object.assign(row, { deletedAt: now, updatedAt: now })
       return withdrawn.map((row) => row.id)
     },
+    async withdrawForMember(userId, now) {
+      const withdrawn = live().filter((row) => row.requestedByUserId === userId && isOpen(row))
+      for (const row of withdrawn) Object.assign(row, { deletedAt: now, updatedAt: now })
+      return withdrawn.map((row) => row.id)
+    },
     async adoptForSubscription(subscriptionId, requestIds, now) {
       for (const row of live())
         if (requestIds.includes(row.id) && row.subscriptionId === null)
