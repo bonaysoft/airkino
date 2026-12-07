@@ -1,15 +1,15 @@
-import { storages, unidentifiedFiles } from '@server/db/schema'
+import { storages, storageUnidentifiedFiles } from '@server/db/schema'
 import type { StorageScanFileMatch } from '@shared/types/library'
 import type { StorageScanFileMedia } from '@shared/types/storage'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import type { StorageScanFileRecord, UnidentifiedFilesRepo } from '../ports'
 import type { Db } from './jf'
 
-const live = isNull(unidentifiedFiles.deletedAt)
+const live = isNull(storageUnidentifiedFiles.deletedAt)
 
 export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
   const liveStorage = and(
-    eq(storages.id, unidentifiedFiles.storageId),
+    eq(storages.id, storageUnidentifiedFiles.storageId),
     isNull(storages.deletedAt),
     eq(storages.isEnabled, true),
   )
@@ -17,22 +17,22 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
   return {
     async record(record) {
       const [existing] = await db
-        .select({ status: unidentifiedFiles.status })
-        .from(unidentifiedFiles)
+        .select({ status: storageUnidentifiedFiles.status })
+        .from(storageUnidentifiedFiles)
         .where(
           and(
-            eq(unidentifiedFiles.storageId, record.storageId),
-            eq(unidentifiedFiles.objectKey, record.objectKey),
+            eq(storageUnidentifiedFiles.storageId, record.storageId),
+            eq(storageUnidentifiedFiles.objectKey, record.objectKey),
             live,
           ),
         )
         .limit(1)
       if (existing && existing.status !== 'unidentified') return false
       await db
-        .insert(unidentifiedFiles)
+        .insert(storageUnidentifiedFiles)
         .values(toRow(record))
         .onConflictDoUpdate({
-          target: [unidentifiedFiles.storageId, unidentifiedFiles.objectKey],
+          target: [storageUnidentifiedFiles.storageId, storageUnidentifiedFiles.objectKey],
           targetWhere: live,
           set: {
             scanId: record.scanId,
@@ -50,7 +50,7 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
             mediaJson: record.media ? JSON.stringify(record.media) : null,
             updatedAt: record.updatedAt,
           },
-          setWhere: eq(unidentifiedFiles.status, 'unidentified'),
+          setWhere: eq(storageUnidentifiedFiles.status, 'unidentified'),
         })
       return true
     },
@@ -58,32 +58,32 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
     async get(id) {
       const [row] = await db
         .select()
-        .from(unidentifiedFiles)
-        .where(and(eq(unidentifiedFiles.id, id), live))
+        .from(storageUnidentifiedFiles)
+        .where(and(eq(storageUnidentifiedFiles.id, id), live))
         .limit(1)
       return row ? toRecord(row) : null
     },
 
     async list(input) {
       const rows = await db
-        .select({ file: unidentifiedFiles })
-        .from(unidentifiedFiles)
+        .select({ file: storageUnidentifiedFiles })
+        .from(storageUnidentifiedFiles)
         .innerJoin(storages, liveStorage)
         .where(
           and(
-            eq(unidentifiedFiles.status, input.status),
+            eq(storageUnidentifiedFiles.status, input.status),
             live,
-            input.storageId ? eq(unidentifiedFiles.storageId, input.storageId) : undefined,
+            input.storageId ? eq(storageUnidentifiedFiles.storageId, input.storageId) : undefined,
           ),
         )
-        .orderBy(asc(unidentifiedFiles.createdAt), asc(unidentifiedFiles.id))
+        .orderBy(asc(storageUnidentifiedFiles.createdAt), asc(storageUnidentifiedFiles.id))
         .limit(input.limit)
       return rows.map((row) => toRecord(row.file))
     },
 
     async resolve(id, patch) {
       const rows = await db
-        .update(unidentifiedFiles)
+        .update(storageUnidentifiedFiles)
         .set({
           status: patch.status,
           matchKind: patch.match?.kind ?? null,
@@ -92,14 +92,14 @@ export function createUnidentifiedFilesRepo(db: Db): UnidentifiedFilesRepo {
           matchEpisode: patch.match?.kind === 'tv' ? patch.match.episodeNumber : null,
           updatedAt: patch.updatedAt,
         })
-        .where(and(eq(unidentifiedFiles.id, id), eq(unidentifiedFiles.status, 'unidentified'), live))
-        .returning({ id: unidentifiedFiles.id })
+        .where(and(eq(storageUnidentifiedFiles.id, id), eq(storageUnidentifiedFiles.status, 'unidentified'), live))
+        .returning({ id: storageUnidentifiedFiles.id })
       return rows.length > 0
     },
   }
 }
 
-function toRow(record: StorageScanFileRecord): typeof unidentifiedFiles.$inferInsert {
+function toRow(record: StorageScanFileRecord): typeof storageUnidentifiedFiles.$inferInsert {
   return {
     id: record.id,
     scanId: record.scanId,
@@ -127,7 +127,7 @@ function toRow(record: StorageScanFileRecord): typeof unidentifiedFiles.$inferIn
   }
 }
 
-function toRecord(row: typeof unidentifiedFiles.$inferSelect): StorageScanFileRecord {
+function toRecord(row: typeof storageUnidentifiedFiles.$inferSelect): StorageScanFileRecord {
   return {
     id: row.id,
     scanId: row.scanId,
@@ -154,7 +154,7 @@ function toRecord(row: typeof unidentifiedFiles.$inferSelect): StorageScanFileRe
   }
 }
 
-function toMatch(row: typeof unidentifiedFiles.$inferSelect): StorageScanFileMatch | null {
+function toMatch(row: typeof storageUnidentifiedFiles.$inferSelect): StorageScanFileMatch | null {
   if (row.matchKind === null || row.matchTmdbId === null) return null
   if (row.matchKind === 'movie') return { kind: 'movie', tmdbId: row.matchTmdbId }
   return {

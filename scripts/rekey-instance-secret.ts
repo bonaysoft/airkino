@@ -12,6 +12,8 @@ const SEALED_COLUMNS = [
   ['site_settings', 'value_encrypted'],
   ['metadata_sources', 'credentials_encrypted'],
   ['notification_channels', 'secrets_encrypted'],
+  ['downloaders', 'credentials_encrypted'],
+  ['indexers', 'credentials_encrypted'],
 ] as const
 
 const target = process.argv.includes('--remote') ? '--remote' : process.argv.includes('--local') ? '--local' : null

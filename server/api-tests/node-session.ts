@@ -1,4 +1,5 @@
 import { hashSecret } from '@server/modules/identity'
+import { encryptConnectorPayload } from '@server/modules/platform'
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { expect } from 'vitest'
 
@@ -48,12 +49,12 @@ export async function connectNode(
   })
 }
 
-export async function seedLegacyAgentToken(db: D1Database, downloaderId: string): Promise<string> {
+export async function seedLegacyAgentToken(db: D1Database, downloaderId: string, secret: string): Promise<string> {
   const token = `airkino_agt_${crypto.randomUUID().replaceAll('-', '')}`
   await db
-    .prepare('UPDATE downloaders SET credentials_json = ? WHERE id = ?')
+    .prepare('UPDATE downloaders SET credentials_encrypted = ? WHERE id = ?')
     .bind(
-      JSON.stringify({
+      await encryptConnectorPayload(secret, {
         tokenHash: await hashSecret(token),
         tokenPrefix: token.slice(0, 'airkino_agt_'.length + 6),
         tokenIssuedAt: '2026-11-01T00:00:00.000Z',

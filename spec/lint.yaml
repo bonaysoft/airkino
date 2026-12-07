@@ -61,8 +61,18 @@ waivers:
   - rule: openapi/segments
     paths: ["docs/openapi.json"]
     reason: /openapi.json is the conventional name tools look the document up by
+  - rule: database/live-unique
+    paths: ["migrations/20261207071744_curly_rattler.sql"]
+    reason: its unique indexes are partial on deleted_at IS NULL, which drizzle writes as "table"."deleted_at" and this bstack-lint does not yet read
   - rule: testing/no-coverage-target
     reason: the project declares 55% statement coverage of server/ and shared/, and 90% of each unit module's changed lines (CONTRIBUTING.md, Gates)
 openapi: docs/openapi.json
 openapi_prefix: [api]
-schema: {dialect: sqlite}
+schema:
+  dialect: sqlite
+  # Better Auth fixes these tables' fields and how it writes them: it looks a session up by its token, keeps the scrypt
+  # hash in accounts.password, and deletes sessions and verifications outright.
+  # @tftt/airfin-core defines the jf_ tables and queries them through its own drizzle schema.
+  ignore: [users, sessions, accounts, verifications, passkeys, jf_custom_list_items, jf_custom_lists, jf_libraries,
+    jf_media_files, jf_media_item_external_ids, jf_media_items, jf_media_subtitles, jf_playback_history, jf_plugins,
+    jf_user_playback, jf_user_preferences]

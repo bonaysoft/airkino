@@ -1,6 +1,7 @@
 import { createExecutionContext, env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { hashSecret } from '@server/modules/identity'
+import { encryptConnectorPayload } from '@server/modules/platform'
 import worker from '@server/worker'
 import type { MemberDetail, MemberSummary } from '@shared/types/views'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -242,9 +243,9 @@ describe('members API', () => {
          VALUES (?, 'display', '{}', ?, ?)`,
       ).bind(memberId, now, now),
       env.DB.prepare(
-        `INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at)
-         VALUES ('downloader-1', 'airkino_agent', 'agent://one', ?, ?)`,
-      ).bind(now, now),
+        `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at)
+         VALUES ('downloader-1', 'airkino_agent', 'agent://one', ?, ?, ?)`,
+      ).bind(await encryptConnectorPayload(env.connectorCredentialsSecret, {}), now, now),
       env.DB.prepare(
         `INSERT INTO downloads (id, user_id, idempotency_key, request_hash, resource_ref, resource_kind, resource_key,
            downloader_id, spec_json, status, for_user_id, created_at, updated_at)

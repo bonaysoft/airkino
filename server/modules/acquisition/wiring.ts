@@ -1,5 +1,5 @@
 import type { createDb } from '@server/db/client'
-import type { LiveEventsGateway } from '@server/modules/platform'
+import type { LiveEventsGateway, SecretSealer } from '@server/modules/platform'
 import { createDownloaderHubGateway } from './gateways/downloader-hub'
 import { downloaderGateways } from './gateways/downloaders'
 import { indexerGateways } from './gateways/indexers'
@@ -26,18 +26,19 @@ export { createReleaseSearchesRepo } from './repos/release-searches'
 
 export function createAcquisition(
   db: ReturnType<typeof createDb>,
+  sealer: SecretSealer,
   hub: Parameters<typeof createDownloaderHubGateway>[0] | undefined,
   live?: LiveEventsGateway,
 ): Acquisition {
   return {
     downloadsRepo: withLiveDownloads(createDownloadsRepo(db), live),
     downloadUploadsRepo: createDownloadUploadsRepo(db),
-    downloadersRepo: withLiveDownloaders(createDownloadersRepo(db), live),
+    downloadersRepo: withLiveDownloaders(createDownloadersRepo(db, sealer), live),
     downloaderHub: hub ? createDownloaderHubGateway(hub) : undefined,
     downloaderGateways,
     nodeProofVerifier: createNodeProofVerifier(),
     hostedUsageRepo: createHostedUsageRepo(db),
-    indexersRepo: createIndexersRepo(db),
+    indexersRepo: createIndexersRepo(db, sealer),
     indexerChecksRepo: createIndexerChecksRepo(db),
     indexerGateways,
     musicSourcesRepo: createMusicSourcesRepo(db),
