@@ -26,7 +26,6 @@
     "test:watch": "vitest",
     "test:e2e": "vite build && playwright test",
     "lint": "biome check .",
-    "lint:arch": "depcruise server/ shared/ src/ --config .dependency-cruiser.cjs",
     "openapi:lint": "tsx scripts/lint-openapi.ts",
     "openapi:diff": "tsx scripts/check-openapi-semantic-diff.ts",
     "openapi:baseline:update": "tsx scripts/check-openapi-semantic-diff.ts --update",

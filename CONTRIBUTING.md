@@ -36,7 +36,7 @@ keep its keys in sync when you add a binding.
 
 The server is cut into modules ([ADR 0025](docs/adr/0025-modules-call-down-and-publish-up.md));
 [CLAUDE.md](CLAUDE.md#architecture-the-hono-cf-clean-arch-skill-is-the-full-spec) describes
-each module and what may live outside them, and `pnpm lint:arch` enforces it.
+each module and what may live outside them, and bstack-lint enforces it through dependency-cruiser.
 
 ## Gates
 
@@ -45,8 +45,7 @@ All of these must pass; CI runs them. Run them locally before opening a PR:
 | Command | What it checks |
 | --- | --- |
 | `pnpm lint` | Biome (lint + format). |
-| `pnpm lint:arch` | dependency-cruiser architecture boundaries. |
-| `bstack-lint` | the bstack handbook's rules and `spec/` over what the branch changed; the pre-commit hook runs it, and CI runs it with `--base` set to the PR's base. |
+| `bstack-lint` | the bstack handbook's rules, `spec/`, and the rules in `spec/rules/`, the architecture boundaries among them, over what the branch changed; the pre-commit hook runs it, and CI runs it with `--base` set to the PR's base. |
 | `pnpm typecheck` | `tsc` for both server and web. |
 | `pnpm openapi:lint && pnpm openapi:diff` | strict OpenAPI validation and reviewed semantic-signature drift. |
 | `pnpm quality:inventory` | Gherkin/native-test traceability, evidence paths, and static skip/focus audit. |

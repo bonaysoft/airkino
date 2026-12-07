@@ -1,14 +1,4 @@
 /**
- * Architecture enforcement for the server's modules (ADR 0024, ADR 0025).
- *
- *   pnpm add -D dependency-cruiser
- *   package.json: "lint:arch": "depcruise server/ shared/ --config .dependency-cruiser.cjs"
- *   (keep the trailing slashes — bare directory names can resolve to 0 modules)
- *
- * Adjust the tsConfig fileName if the server tsconfig has a different name.
- */
-
-/**
  * The server's modules and the modules each one uses (ADR 0025): a module imports only the modules
  * it names here, and only through their index.ts. A module it does not use it tells by publishing
  * an event. The uses form no cycle; loading this file fails when they do.
