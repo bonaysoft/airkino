@@ -31,6 +31,7 @@ export default {
   testFiles: unitsUnderTest.map((unit) => `${unit}/**/*.test.ts`),
   coverageAnalysis: 'perTest',
   disableBail: fullRun,
+  ignoreStatic: !fullRun,
   timeoutFactor: 3,
   reporters: ['json', 'clear-text', 'progress'],
   jsonReporter: { fileName: `reports/mutation/stryker${process.env.MUTATE_UNIT ? `-${process.env.MUTATE_UNIT.replaceAll('/', '-')}` : ''}.json` },
