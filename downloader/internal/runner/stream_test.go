@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
+	"github.com/bonaysoft/airkino/downloader/internal/poll"
 	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 )
 
@@ -114,13 +115,7 @@ func discardLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Disca
 
 func waitUntil(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !ok() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	poll.Require(t, 5*time.Second, what, ok)
 }
 
 // streamingRunner runs one torrent task whose download blocks until release

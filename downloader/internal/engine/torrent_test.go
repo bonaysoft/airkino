@@ -18,6 +18,7 @@ import (
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
+	"github.com/bonaysoft/airkino/downloader/internal/poll"
 )
 
 const testPieceLength = 16 << 10
@@ -133,17 +134,16 @@ func newTestEngine(t *testing.T, seed SeedPolicy) *TorrentEngine {
 // seeder as soon as the engine holds it.
 func connectWhenAdded(ctx context.Context, e *TorrentEngine, sw swarm, downloadID string) {
 	go func() {
-		for ctx.Err() == nil {
-			e.mu.Lock()
-			held := e.tasks[downloadID]
-			e.mu.Unlock()
-			if held != nil {
-				held.torrent.AddClientPeer(sw.seeder)
-				return
-			}
-			time.Sleep(10 * time.Millisecond)
+		if poll.Until(ctx, func() bool { return heldTask(e, downloadID) != nil }) {
+			heldTask(e, downloadID).torrent.AddClientPeer(sw.seeder)
 		}
 	}()
+}
+
+func heldTask(e *TorrentEngine, downloadID string) *torrentEntry {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.tasks[downloadID]
 }
 
 type recorded struct {
@@ -317,7 +317,7 @@ func TestTorrentCanceledDownloadIsReleasedUnarchived(t *testing.T) {
 		_, err := e.Download(ctx, DownloadRequest{DownloadID: "task-c", SourceType: "magnet", URI: sw.magnet, Dir: dir}, Callbacks{})
 		done <- err
 	}()
-	time.Sleep(100 * time.Millisecond)
+	poll.Require(t, 10*time.Second, "the engine holds task-c", func() bool { return heldTask(e, "task-c") != nil })
 	cancel()
 	if err := <-done; err != context.Canceled {
 		t.Fatalf("err = %v", err)
@@ -338,15 +338,7 @@ func TestTorrentHeldByAnotherTaskIsRefused(t *testing.T) {
 		// No peer is added, so the first task holds the torrent until canceled.
 		_, _ = e.Download(ctx, DownloadRequest{DownloadID: "instance-a/task", SourceType: "magnet", URI: sw.magnet, Dir: firstDir}, Callbacks{})
 	}()
-	for {
-		e.mu.Lock()
-		held := e.tasks["instance-a/task"]
-		e.mu.Unlock()
-		if held != nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	poll.Require(t, 10*time.Second, "the engine holds instance-a/task", func() bool { return heldTask(e, "instance-a/task") != nil })
 	_, err := e.Download(ctx, DownloadRequest{DownloadID: "instance-b/task", SourceType: "magnet", URI: sw.magnet, Dir: filepath.Join(t.TempDir(), "b")}, Callbacks{})
 	if err == nil || !strings.Contains(err.Error(), "already held by another task") {
 		t.Fatalf("err = %v, want the second task refused", err)
@@ -369,16 +361,10 @@ func TestTorrentSeedsArchivedTorrentUntilPolicyIsReached(t *testing.T) {
 	if _, err := os.Stat(dir); err != nil {
 		t.Fatalf("a seeding torrent keeps its files: %v", err)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if _, err := os.Stat(dir); os.IsNotExist(err) {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("files were not removed once the seed time passed")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	poll.Require(t, 10*time.Second, "the files are removed once the seed time passed", func() bool {
+		_, err := os.Stat(dir)
+		return os.IsNotExist(err)
+	})
 	e.mu.Lock()
 	_, still := e.tasks["task-s"]
 	e.mu.Unlock()

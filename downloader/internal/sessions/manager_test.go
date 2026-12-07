@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/bonaysoft/airkino/downloader/internal/engine"
 	"github.com/bonaysoft/airkino/downloader/internal/node"
+	"github.com/bonaysoft/airkino/downloader/internal/poll"
 	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 	"github.com/bonaysoft/airkino/downloader/internal/sessions"
 	"github.com/bonaysoft/airkino/downloader/internal/uploader"
@@ -327,13 +329,7 @@ func (n *nodeUnderTest) run(t *testing.T) *sessions.Manager {
 
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting until %s", what)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	poll.Require(t, 10*time.Second, what, cond)
 }
 
 func waitClosed(t *testing.T, what string, ch <-chan struct{}) {
@@ -432,7 +428,7 @@ func TestRefusedAttachmentIsDroppedAndReported(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	n.run(t)
+	manager := n.run(t)
 
 	select {
 	case got := <-n.revoked:
@@ -450,7 +446,10 @@ func TestRefusedAttachmentIsDroppedAndReported(t *testing.T) {
 		t.Fatal("the other instance's attachment was dropped too")
 	}
 	waitClosed(t, "the other instance's download is archived", kept.completed)
-	time.Sleep(100 * time.Millisecond)
+	refusedSession := sessions.AttachmentKey(refused.srv.URL, refused.downloaderID)
+	waitFor(t, "the refused session has stopped", func() bool {
+		return !slices.Contains(manager.Running(), refusedSession)
+	})
 	if sessions, _ := refused.counts(); sessions != 1 {
 		t.Fatalf("refused instance saw %d session requests, want 1 (no retry)", sessions)
 	}

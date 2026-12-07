@@ -23,6 +23,7 @@ import (
 
 	"github.com/bonaysoft/airkino/downloader/internal/cloud"
 	"github.com/bonaysoft/airkino/downloader/internal/node"
+	"github.com/bonaysoft/airkino/downloader/internal/poll"
 	"github.com/bonaysoft/airkino/downloader/internal/protocol"
 	"github.com/bonaysoft/airkino/downloader/internal/sessions"
 	"github.com/bonaysoft/airkino/downloader/internal/wsclient"
@@ -61,21 +62,19 @@ func (r *recorder) add(data []byte) {
 // wait returns the first frame that matches, waiting for it.
 func (r *recorder) wait(t *testing.T, what string, match func(frame) bool) frame {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for {
+	var found frame
+	poll.Require(t, 15*time.Second, what, func() bool {
 		r.mu.Lock()
+		defer r.mu.Unlock()
 		for _, f := range r.frames {
 			if match(f) {
-				r.mu.Unlock()
-				return f
+				found = f
+				return true
 			}
 		}
-		r.mu.Unlock()
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		return false
+	})
+	return found
 }
 
 func (r *recorder) all(match func(frame) bool) []frame {
@@ -630,13 +629,7 @@ func usageOf(downloadID string, final bool) func(frame) bool {
 
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting until %s", what)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	poll.Require(t, 15*time.Second, what, cond)
 }
 
 // [spec: nodes/cloud-join-request]
