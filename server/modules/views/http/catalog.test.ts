@@ -1,6 +1,9 @@
 import type { Env } from '@server/env'
 import { normalizeProblemMiddleware, requestBoundaryMiddleware } from '@server/kernel/protocol'
 import { createMemoryUserSettings } from '@server/modules/identity/testing'
+import { createAirMetaBooks } from '@server/modules/metadata/gateways/airmeta-books'
+import { createAirMetaMusicCharts } from '@server/modules/metadata/gateways/airmeta-music-charts'
+import { createAirMetaMusicDetail } from '@server/modules/metadata/gateways/airmeta-music-detail'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import type { Deps } from '@server/modules/views/usecases/deps'
 import { bookWork } from '@server/test-support/composed-books'
@@ -125,7 +128,7 @@ const albumDetails: MusicAlbumDetails = {
   ],
 }
 
-function fixture() {
+function fixture(overrides: Partial<Deps> = {}) {
   const deps = {
     mediaSourcesRepo: {
       findEnabled: vi.fn(async () => ({ credentials: { apiKey: 'fixture' }, options: { language: 'en-US' } })),
@@ -295,6 +298,7 @@ function fixture() {
     siteSettings: createMemorySiteSettings(),
     userSettings: createMemoryUserSettings(),
   }
+  Object.assign(deps, overrides)
   const app = new Hono<ViewsEnv>()
   app.use('*', requestBoundaryMiddleware)
   app.use('*', normalizeProblemMiddleware)
@@ -670,6 +674,7 @@ describe('catalog resources and parent relationships', () => {
       genreId: 152,
       page: 1,
       pageSize: 24,
+      language: 'en-US',
     })
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
@@ -696,6 +701,7 @@ describe('catalog resources and parent relationships', () => {
       kind: 'albums',
       page: 1,
       pageSize: 20,
+      language: 'en-US',
     })
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
@@ -712,7 +718,12 @@ describe('catalog resources and parent relationships', () => {
   it("serves a country's Spotify chart from kworb.net, but not for a country Spotify does not chart [spec: music/discover/charts-by-country]", async () => {
     const { request, deps } = fixture()
     const response = await request('/charts/songs-spotify/entries?country=jp&pageSize=20')
-    expect(deps.spotifyCharts.chart).toHaveBeenCalledExactlyOnceWith({ country: 'jp', page: 1, pageSize: 20 })
+    expect(deps.spotifyCharts.chart).toHaveBeenCalledExactlyOnceWith({
+      country: 'jp',
+      page: 1,
+      pageSize: 20,
+      language: 'en-US',
+    })
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
       items: [{ rank: 1, item: { mediaKey: 'kworb:track:t1', provider: 'kworb' } }],
@@ -721,5 +732,113 @@ describe('catalog resources and parent relationships', () => {
     expect((await request('/charts/songs-spotify/entries?country=cn')).status).toBe(422)
     expect((await request('/charts/songs-spotify/entries')).status).toBe(422)
     expect((await request('/charts/songs-spotify/entries?country=jp&pageSize=51')).status).toBe(422)
+  })
+})
+
+describe('AirMeta list and detail languages', () => {
+  const origin = 'https://airmeta.test'
+  const mbid = '12345678-1234-4234-8234-123456789abc'
+
+  it.each([
+    'zh-CN',
+    'en-US',
+  ] as const)('sends %s to music charts and the artist page [spec: music/discover/chart-detail-language]', async (language) => {
+    const fetcher = vi.fn(async (input: URL | RequestInfo) => {
+      const { pathname } = new URL(String(input))
+      if (pathname.startsWith('/api/music/charts/')) {
+        return Response.json({ items: [], pagination: { page: 1, total: 0, totalPages: 1 } })
+      }
+      if (pathname.endsWith(mbid)) {
+        return Response.json({
+          mbid,
+          requestedId: mbid,
+          degraded: false,
+          name: 'Artist',
+          imageUrl: null,
+          thumbnailUrl: null,
+          type: null,
+          country: null,
+          disambiguation: null,
+          beginYear: null,
+          endYear: null,
+          genres: [],
+          backgroundUrl: null,
+          imageSource: null,
+          biography: null,
+          links: { deezerId: null, wikidataId: null },
+          members: [],
+          groups: [],
+          listens: null,
+        })
+      }
+      return Response.json({ requestedId: mbid, items: [] })
+    })
+    const charts = createAirMetaMusicCharts(origin, fetcher)
+    const { request, deps } = fixture({
+      musicCharts: charts.deezer,
+      musicCountryCharts: charts.appleMusic,
+      spotifyCharts: charts.spotify,
+      listenBrainzCharts: charts.listenBrainz,
+      musicDetail: createAirMetaMusicDetail(origin, fetcher),
+    })
+    await deps.userSettings.set('user-1', 'metadata_language', language, 0)
+    for (const path of [
+      'artists-top/entries',
+      'albums-new/entries',
+      'songs-country/entries?country=cn',
+      'songs-spotify/entries?country=jp',
+      'album-editions-popular/entries',
+    ]) {
+      expect((await request(`/charts/${path}`)).status).toBe(200)
+    }
+    expect((await request(`/api/catalog/artists/musicbrainz:artist:${mbid}`)).status).toBe(200)
+
+    const urls = fetcher.mock.calls.map(([url]) => new URL(String(url)))
+    const detailLanguage = urls
+      .find(({ pathname }) => pathname === `/api/music/artists/${mbid}`)
+      ?.searchParams.get('lang')
+    expect(detailLanguage).toBe(language)
+    const lists = urls.filter(({ pathname }) => pathname.startsWith('/api/music/charts/'))
+    expect(lists.map((url) => url.searchParams.get('lang'))).toEqual(Array(5).fill(detailLanguage))
+  })
+
+  it.each([
+    'zh-CN',
+    'en-US',
+  ] as const)('sends %s to book charts, subjects and the work page [spec: books/discovery-detail-language]', async (language) => {
+    const fetcher = vi.fn(async (input: URL | RequestInfo) => {
+      const { pathname } = new URL(String(input))
+      return Response.json(
+        pathname.endsWith('/OL1W')
+          ? bookWork()
+          : {
+              items: [],
+              pagination: { page: 1, pageSize: 24, total: 0, totalPages: 1 },
+            },
+      )
+    })
+    const { request, deps } = fixture()
+    Object.assign(deps, {
+      composedBooks: createAirMetaBooks(origin, fetcher),
+      bookLibraryRepo: { listFiles: async () => [] },
+      memberStateRepo: { placesOf: async () => new Map() },
+    })
+    deps.metadataCloud.providers = async () => ['openlibrary', 'doubanbook']
+    for (const path of [
+      `/api/catalog/books/discover?language=${language}`,
+      `/api/catalog/books?subject=history&language=${language}`,
+      `/charts/books-trending/entries?language=${language}`,
+      `/charts/books-douban-top250/entries?language=${language}`,
+      `/api/catalog/books/${bookKey}?language=${language}`,
+    ]) {
+      expect((await request(path)).status).toBe(200)
+    }
+    const urls = fetcher.mock.calls.map(([url]) => new URL(String(url)))
+    const detailLanguage = urls.find(({ pathname }) => pathname === '/api/book/works/OL1W')?.searchParams.get('lang')
+    expect(detailLanguage).toBe(language)
+    const charts = urls.filter(({ pathname }) => pathname.startsWith('/api/book/charts/'))
+    const subjects = urls.filter((url) => url.pathname === '/api/book/works' && url.searchParams.has('subject'))
+    expect(charts.map((url) => url.searchParams.get('lang'))).toEqual(Array(5).fill(detailLanguage))
+    expect(subjects.map((url) => url.searchParams.get('lang'))).toEqual(Array(6).fill(detailLanguage))
   })
 })

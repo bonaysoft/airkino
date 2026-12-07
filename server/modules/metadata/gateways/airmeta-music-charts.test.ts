@@ -23,7 +23,9 @@ describe('AirMeta charts', () => {
       }),
     )
     const { deezer } = createAirMetaMusicCharts(origin, fetch)
-    expect(await deezer.chart({ kind: 'artists', genreId: 152, page: 2, pageSize: 20 })).toMatchObject({
+    expect(
+      await deezer.chart({ kind: 'artists', genreId: 152, page: 2, pageSize: 20, language: 'zh-CN' }),
+    ).toMatchObject({
       results: [
         { title: 'Radiohead', artist: null, pageKey: 'musicbrainz:artist:mbid', thumbnailUrl: imageUrl },
         { title: '400', pageKey: 'deezer:artist:400', thumbnailUrl: null },
@@ -33,7 +35,7 @@ describe('AirMeta charts', () => {
       totalPages: 2,
     })
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL('/api/music/charts/deezer-artists?genre=152&page=2&pageSize=20', origin),
+      new URL('/api/music/charts/deezer-artists?genre=152&page=2&pageSize=20&lang=zh-CN', origin),
       expect.any(Object),
     )
   })

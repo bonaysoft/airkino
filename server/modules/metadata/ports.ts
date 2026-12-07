@@ -198,33 +198,33 @@ export interface MetadataReadResult {
   unanswered?: true
 }
 
-export interface MusicChartQuery {
-  kind: 'albums' | 'tracks' | 'artists'
-  genreId: number
+export interface MusicChartPaging {
   page: number
   pageSize: number
+  language?: string
+}
+
+export interface MusicChartQuery extends MusicChartPaging {
+  kind: 'albums' | 'tracks' | 'artists'
+  genreId: number
 }
 
 export interface MusicChartProvider {
   chart(query: MusicChartQuery): Promise<ResourcePage<MusicChartItem>>
-  newReleases(input: { page: number; pageSize: number }): Promise<ResourcePage<MusicChartItem>>
+  newReleases(input: MusicChartPaging): Promise<ResourcePage<MusicChartItem>>
 }
 
-export interface MusicCountryChartQuery {
+export interface MusicCountryChartQuery extends MusicChartPaging {
   country: string
   kind: 'albums' | 'songs'
-  page: number
-  pageSize: number
 }
 
 export interface MusicCountryChartProvider {
   chart(query: MusicCountryChartQuery): Promise<ResourcePage<MusicChartItem>>
 }
 
-export interface SpotifyChartQuery {
+export interface SpotifyChartQuery extends MusicChartPaging {
   country: string
-  page: number
-  pageSize: number
 }
 
 export interface SpotifyChartProvider {
@@ -232,12 +232,12 @@ export interface SpotifyChartProvider {
 }
 
 export interface ListenBrainzChartProvider {
-  chart(query: {
-    range: MusicDiscoveryRange
-    kind: 'albums' | 'tracks'
-    page: number
-    pageSize: number
-  }): Promise<ResourcePage<MusicChartItem>>
+  chart(
+    query: MusicChartPaging & {
+      range: MusicDiscoveryRange
+      kind: 'albums' | 'tracks'
+    },
+  ): Promise<ResourcePage<MusicChartItem>>
 }
 
 export type MusicArtistLookup = Omit<MusicArtistDetails, 'photoUrl' | 'backgroundUrl' | 'biography'>

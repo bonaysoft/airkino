@@ -1,6 +1,7 @@
 import type { MusicChartItem, ResourcePage } from '@shared/types/metadata'
 import {
   type ListenBrainzChartProvider,
+  type MusicChartPaging,
   type MusicChartProvider,
   type MusicCountryChartProvider,
   MusicProviderError,
@@ -85,8 +86,9 @@ export function createAirMetaMusicCharts(
   spotify: SpotifyChartProvider
   listenBrainz: ListenBrainzChartProvider
 } {
-  async function read(source: Source, chart: Chart, selector: Record<string, string>, paging: Paging) {
+  async function read(source: Source, chart: Chart, selector: Record<string, string>, paging: MusicChartPaging) {
     const query = new URLSearchParams({ ...selector, page: String(paging.page), pageSize: String(paging.pageSize) })
+    if (paging.language) query.set('lang', paging.language)
     const url = new URL(`/api/music/charts/${source}-${chart}?${query}`, origin)
     const response = await fetchImpl(url, {
       headers: { Accept: 'application/json' },

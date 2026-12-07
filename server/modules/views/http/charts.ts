@@ -5,6 +5,7 @@ import {
   BookProviderError,
   isAirMetaAvailable,
   MusicProviderError,
+  resolveMusicLanguage,
   resolveSourceTarget,
 } from '@server/modules/metadata'
 import { MUSIC_CHART_COUNTRIES, MUSIC_CHART_GENRE_IDS, SPOTIFY_CHART_COUNTRIES } from '@shared/music-charts'
@@ -94,6 +95,13 @@ export function registerChartRoutes(routes: Hono<ViewsEnv>) {
     let ranks: number[] | undefined
     try {
       const deps = c.get('deps')
+      const musicPaging = {
+        page: input.page,
+        pageSize: input.pageSize,
+        language: isMusicChartSource(chart.source)
+          ? await resolveMusicLanguage(deps, c.get('principal').userId)
+          : undefined,
+      }
       if (chart.source === 'tmdb') {
         const source = await resolveSourceTarget(deps, 'tmdb', readerOf(c, input.language))
         const chartPage = await deps.mediaProvider.chartPage(source, {
@@ -111,12 +119,14 @@ export function registerChartRoutes(routes: Hono<ViewsEnv>) {
           period: periods[period as keyof typeof periods],
           page: input.page,
           pageSize,
+          language: input.language,
         })
       } else if (chart.source === 'doubanbook') {
         result = await readDoubanBookChart(deps, {
           list: chart.id === 'books-douban-top250' ? 'top250' : 'latest',
           page: input.page,
           pageSize,
+          language: input.language,
         })
       } else if (chart.source === 'kworb') {
         if (!SPOTIFY_CHART_COUNTRIES.includes(input.country as (typeof SPOTIFY_CHART_COUNTRIES)[number])) {
@@ -124,32 +134,28 @@ export function registerChartRoutes(routes: Hono<ViewsEnv>) {
         }
         result = await readSpotifyChart(deps, {
           country: input.country as string,
-          page: input.page,
-          pageSize: input.pageSize,
+          ...musicPaging,
         })
       } else if (chart.source === 'applemusic') {
         result = await readCountryMusicChart(deps, {
           country: input.country as string,
           kind: chart.id === 'songs-country' ? 'songs' : 'albums',
-          page: input.page,
-          pageSize: input.pageSize,
+          ...musicPaging,
         })
       } else if (chart.source === 'deezer') {
-        const paging = { page: input.page, pageSize: input.pageSize }
         result =
           chart.id === 'albums-new'
-            ? await readNewMusicReleases(deps, paging)
+            ? await readNewMusicReleases(deps, musicPaging)
             : await readMusicChart(deps, {
                 kind: chart.id === 'songs-top' ? 'tracks' : chart.id === 'artists-top' ? 'artists' : 'albums',
                 genreId: input.genre ?? 0,
-                ...paging,
+                ...musicPaging,
               })
       } else {
         result = await readListenBrainzChart(deps, {
           range: period === 'all' ? 'all_time' : (period as 'week' | 'month' | 'year'),
           kind: chart.id === 'recordings-popular' ? 'tracks' : 'albums',
-          page: input.page,
-          pageSize: input.pageSize,
+          ...musicPaging,
         })
       }
     } catch (error) {

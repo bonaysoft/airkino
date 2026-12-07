@@ -58,7 +58,9 @@ describe('composed books', () => {
       pagination: { page: 2, pageSize: 20, total: 21, totalPages: 2 },
     })
     const filter = mode === 'subject' ? { subject: 'science fiction' } : mode === 'author' ? { author: 'Le Guin' } : {}
-    expect(await discoverBooks(deps, { mode, period: 'weekly', page: 2, pageSize: 20, ...filter })).toMatchObject({
+    expect(
+      await discoverBooks(deps, { mode, period: 'weekly', page: 2, pageSize: 20, ...filter, language: 'zh-CN' }),
+    ).toMatchObject({
       page: 2,
       totalResults: 21,
     })
@@ -67,6 +69,7 @@ describe('composed books', () => {
     if (mode === 'trending') expect(url().searchParams.get('period')).toBe('weekly')
     if (mode === 'subject') expect(url().searchParams.get('subject')).toBe('science fiction')
     if (mode === 'author') expect(url().searchParams.get('authorName')).toBe('Le Guin')
+    expect(url().searchParams.get('lang')).toBe(mode === 'author' ? null : 'zh-CN')
   })
 
   it.each([

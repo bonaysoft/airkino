@@ -233,7 +233,7 @@ export function registerMusicRoutes(routes: Hono<ViewsEnv>) {
     async (c) => {
       try {
         const mediaKey = c.req.valid('param').mediaKey
-        const artist = await getMusicArtistPage(c.get('deps'), mediaKey, c.get('user')?.id)
+        const artist = await getMusicArtistPage(c.get('deps'), mediaKey, c.get('principal').userId)
         return c.json({
           ...artist,
           links: { self: catalogHref(c, `/artists/${encodeURIComponent(mediaKey)}`) },
