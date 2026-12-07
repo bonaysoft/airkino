@@ -6,7 +6,7 @@ export const JOB_LEASE_MS = 5 * 60_000
 const HEARTBEAT_MS = 60_000
 export const JOB_MAX_ATTEMPTS = 4
 const RETRY_DELAY_MS = 60_000
-const MAX_QUEUE_DELAY_SECONDS = 43_200
+const CLOUDFLARE_QUEUES_MAX_DELAY_SECONDS = 43_200
 const STALLED_AFTER_MS = 10 * 60_000
 const RECOVERY_LIMIT = 100
 
@@ -82,7 +82,10 @@ export async function dispatchJob(
   job: Pick<Job, 'id' | 'runAfter'>,
   now = Date.now(),
 ) {
-  const delaySeconds = Math.min(MAX_QUEUE_DELAY_SECONDS, Math.max(0, Math.ceil((job.runAfter - now) / 1000)))
+  const delaySeconds = Math.min(
+    CLOUDFLARE_QUEUES_MAX_DELAY_SECONDS,
+    Math.max(0, Math.ceil((job.runAfter - now) / 1000)),
+  )
   try {
     await deps.jobQueue.send(job.id, delaySeconds || undefined)
   } catch (error) {

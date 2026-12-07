@@ -6,7 +6,7 @@ import type { MediaItemRow } from '@tftt/airfin-core/schema'
 import { and, asc, eq, gt, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { PROVIDERS, platformOfProvider, songAlbumKey, songKey } from '../domain/item-keys'
 import type { SongAlbum, SongInput, SongRecord, SongsRepo } from '../ports'
-import { CHUNK, chunks, type Db, itemsByExternalIds, liveItem } from './jf'
+import { chunks, type Db, IDS_PER_STATEMENT, itemsByExternalIds, liveItem } from './jf'
 
 const TICKS_PER_MS = 10_000
 const liveMatch = isNull(songMatches.deletedAt)
@@ -229,7 +229,7 @@ async function externalIds(
   itemIds: readonly string[],
 ): Promise<Map<string, Array<{ provider: string; externalId: string }>>> {
   const out = new Map<string, Array<{ provider: string; externalId: string }>>()
-  for (const chunk of chunks([...new Set(itemIds)], CHUNK)) {
+  for (const chunk of chunks([...new Set(itemIds)], IDS_PER_STATEMENT)) {
     const rows = await db
       .select({
         itemId: jfMediaItemExternalIds.itemId,

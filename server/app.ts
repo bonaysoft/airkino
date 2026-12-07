@@ -8,7 +8,7 @@ import {
 } from '@server/kernel/errors'
 import { problem, type RouteEnv, requireAdminMiddleware } from '@server/kernel/http'
 import { COMMUNITY_LIMITS, PRO_REQUIRED_PROBLEM } from '@shared/editions'
-import { Hono, type MiddlewareHandler } from 'hono'
+import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { type AppDeps, createDeps } from './composition'
 import { logRequestFailure, normalizeProblemMiddleware, requestBoundaryMiddleware } from './kernel/protocol'
 import {
@@ -90,11 +90,16 @@ const app = new Hono<AppEnv>()
 
 app.use('*', requestBoundaryMiddleware)
 app.use('*', normalizeProblemMiddleware)
-const withDependencies: MiddlewareHandler<AppEnv> = async (c, next) => {
-  let execution: { waitUntil(promise: Promise<unknown>): void } | undefined
+function executionContextIfProvided(c: Context<AppEnv>): { waitUntil(promise: Promise<unknown>): void } | undefined {
   try {
-    execution = c.executionCtx
-  } catch {}
+    return c.executionCtx
+  } catch {
+    return undefined
+  }
+}
+
+const withDependencies: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const execution = executionContextIfProvided(c)
   c.set('deps', createDeps(c.env, c.get('trace'), execution && ((work) => execution.waitUntil(work()))))
   await next()
 }

@@ -1,12 +1,13 @@
 import type { createDb } from '@server/db/client'
+import { rowsPerStatement } from '@server/db/client'
 import { musicSourceAvailability } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { SongAvailability, SongAvailabilityRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
-const ROWS_PER_INSERT = 10
-const IDS_PER_SELECT = 90
+const ROWS_PER_INSERT = rowsPerStatement(10)
+const IDS_PER_SELECT = rowsPerStatement(1, 10)
 
 export function createSongAvailabilityRepo(db: Db): SongAvailabilityRepo {
   return {

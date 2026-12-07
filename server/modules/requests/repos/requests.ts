@@ -1,4 +1,5 @@
 import type { createDb } from '@server/db/client'
+import { rowsPerStatement } from '@server/db/client'
 import { downloads, jfMediaItems, requests, user } from '@server/db/schema'
 import type { RejectionReason } from '@shared/fulfilment-rules'
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, type SQL, sql } from 'drizzle-orm'
@@ -6,7 +7,7 @@ import type { RequestDownloadRecord, RequestRow, RequestRows } from '../ports'
 
 type Db = ReturnType<typeof createDb>
 type RequestTableRow = typeof requests.$inferSelect
-const CHUNK = 90
+const IDS_PER_STATEMENT = rowsPerStatement(1, 10)
 const RUNNING = ['queued', 'submitting', 'submitted', 'submissionUnknown', 'running'] as const
 
 const newestDownloadId = sql`(SELECT ${downloads.id} FROM ${downloads} WHERE ${downloads.requestId} = ${requests.id} AND ${downloads.deletedAt} IS NULL ORDER BY ${downloads.createdAt} DESC LIMIT 1)`
@@ -42,8 +43,8 @@ export function createRequestRows(db: Db): RequestRows {
   async function chunked(ids: readonly string[], where: (chunk: string[]) => SQL | undefined): Promise<RequestRow[]> {
     const found: RequestRow[] = []
     const unique = [...new Set(ids)]
-    for (let start = 0; start < unique.length; start += CHUNK) {
-      const rows = await select().where(where(unique.slice(start, start + CHUNK)))
+    for (let start = 0; start < unique.length; start += IDS_PER_STATEMENT) {
+      const rows = await select().where(where(unique.slice(start, start + IDS_PER_STATEMENT)))
       found.push(...rows.map(toRow))
     }
     return found
@@ -147,13 +148,13 @@ export function createRequestRows(db: Db): RequestRows {
     },
 
     async adoptForSubscription(subscriptionId, requestIds, now) {
-      for (let start = 0; start < requestIds.length; start += CHUNK) {
+      for (let start = 0; start < requestIds.length; start += IDS_PER_STATEMENT) {
         await db
           .update(requests)
           .set({ subscriptionId, updatedAt: now })
           .where(
             and(
-              inArray(requests.id, requestIds.slice(start, start + CHUNK)),
+              inArray(requests.id, requestIds.slice(start, start + IDS_PER_STATEMENT)),
               isNull(requests.subscriptionId),
               isNull(requests.deletedAt),
             ),
@@ -208,11 +209,11 @@ export function createRequestRows(db: Db): RequestRows {
       if (downloadIds.length === 0) return []
       const found: RequestRow[] = []
       const unique = [...new Set(downloadIds)]
-      for (let start = 0; start < unique.length; start += CHUNK) {
+      for (let start = 0; start < unique.length; start += IDS_PER_STATEMENT) {
         const rows = await select().where(
           and(
             isNull(requests.deletedAt),
-            sql`${requests.id} IN (SELECT ${downloads.requestId} FROM ${downloads} WHERE ${inArray(downloads.id, unique.slice(start, start + CHUNK))})`,
+            sql`${requests.id} IN (SELECT ${downloads.requestId} FROM ${downloads} WHERE ${inArray(downloads.id, unique.slice(start, start + IDS_PER_STATEMENT))})`,
           ),
         )
         found.push(...rows.map(toRow))
@@ -255,7 +256,7 @@ export function createRequestRows(db: Db): RequestRows {
 
     async keptItems(itemIds) {
       const kept = new Set<string>()
-      const size = CHUNK / 2
+      const size = rowsPerStatement(2, 10)
       for (let start = 0; start < itemIds.length; start += size) {
         const chunk = itemIds.slice(start, start + size)
         const named = await db

@@ -1,5 +1,6 @@
 import type { LiveAudience } from '@server/modules/platform'
 import type { LiveEvent } from '@shared/types/platform'
+import { closeUnlessClosed, sendUnlessGone } from './sockets'
 
 const MEMBERS = 'members'
 const ADMINS = 'admins'
@@ -35,10 +36,7 @@ export class LiveHub {
       const frame = JSON.stringify(event)
       let listeners = 0
       for (const ws of sockets) {
-        try {
-          ws.send(frame)
-          listeners += 1
-        } catch {}
+        if (sendUnlessGone(ws, frame)) listeners += 1
       }
       return Response.json({ listeners })
     }
@@ -49,14 +47,10 @@ export class LiveHub {
   async webSocketMessage(): Promise<void> {}
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    try {
-      ws.close(code, reason)
-    } catch {}
+    closeUnlessClosed(ws, code, reason)
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    try {
-      ws.close(1011, 'WebSocket error')
-    } catch {}
+    closeUnlessClosed(ws, 1011, 'WebSocket error')
   }
 }

@@ -1,3 +1,4 @@
+import { rowsPerStatement } from '@server/db/client'
 import {
   bookAnnotations,
   jfCustomListItems,
@@ -9,7 +10,7 @@ import {
 } from '@server/db/schema'
 import { and, eq, gt, inArray, isNotNull, isNull, or } from 'drizzle-orm'
 import type { MemberRowsRepo } from '../ports'
-import { CHUNK, type Db } from './jf'
+import type { Db } from './jf'
 
 const saysSomething = or(
   isNotNull(jfUserPlayback.favoritedAt),
@@ -22,7 +23,7 @@ export function createMemberRowsRepo(db: Db): MemberRowsRepo {
   return {
     async keptItems(itemIds) {
       const kept = new Set<string>()
-      const size = CHUNK / 2
+      const size = rowsPerStatement(2, 20)
       for (let start = 0; start < itemIds.length; start += size) {
         const chunk = itemIds.slice(start, start + size)
         const inTree = or(inArray(jfMediaItems.id, chunk), inArray(jfMediaItems.rootId, chunk))

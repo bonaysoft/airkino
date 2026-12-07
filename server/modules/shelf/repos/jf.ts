@@ -1,13 +1,13 @@
-import type { createDb } from '@server/db/client'
+import { type createDb, rowsPerStatement } from '@server/db/client'
 import { jfMediaItemExternalIds, jfMediaItems } from '@server/db/schema'
 import { PROVIDERS } from '@server/modules/library'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 
 export type Db = ReturnType<typeof createDb>
 
-export const CHUNK = 80
+export const IDS_PER_STATEMENT = rowsPerStatement(1, 20)
 
-export function chunks<T>(values: readonly T[], size = CHUNK): T[][] {
+export function chunks<T>(values: readonly T[], size = IDS_PER_STATEMENT): T[][] {
   const out: T[][] = []
   for (let start = 0; start < values.length; start += size) out.push(values.slice(start, start + size))
   return out

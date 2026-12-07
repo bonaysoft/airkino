@@ -1,4 +1,5 @@
 import type { createDb } from '@server/db/client'
+import { rowsPerStatement } from '@server/db/client'
 import { jfMediaItems, type SubscriptionRow, subscriptionItems, subscriptions, user } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
@@ -6,7 +7,7 @@ import type { SubscriptionItemRecord, SubscriptionRecord, SubscriptionsRepo } fr
 
 type Db = ReturnType<typeof createDb>
 
-const CHUNK = 90
+const IDS_PER_STATEMENT = rowsPerStatement(1, 10)
 
 const live = isNull(subscriptions.deletedAt)
 const liveItem = isNull(subscriptionItems.deletedAt)
@@ -85,7 +86,7 @@ export function createSubscriptionsRepo(db: Db): SubscriptionsRepo {
 
     async keptItems(itemIds) {
       const kept = new Set<string>()
-      const size = CHUNK / 2
+      const size = rowsPerStatement(2, 10)
       for (let start = 0; start < itemIds.length; start += size) {
         const chunk = itemIds.slice(start, start + size)
         const [subjects, handled] = await Promise.all([
@@ -235,14 +236,14 @@ export function createSubscriptionsRepo(db: Db): SubscriptionsRepo {
         .where(and(eq(subscriptionItems.subscriptionId, subscriptionId), liveItem))
       const gone = current.map((row) => row.itemId).filter((id) => !keep.has(id))
       const now = Date.now()
-      for (let start = 0; start < gone.length; start += CHUNK) {
+      for (let start = 0; start < gone.length; start += IDS_PER_STATEMENT) {
         await db
           .update(subscriptionItems)
           .set({ updatedAt: now, deletedAt: now })
           .where(
             and(
               eq(subscriptionItems.subscriptionId, subscriptionId),
-              inArray(subscriptionItems.itemId, gone.slice(start, start + CHUNK)),
+              inArray(subscriptionItems.itemId, gone.slice(start, start + IDS_PER_STATEMENT)),
               liveItem,
             ),
           )

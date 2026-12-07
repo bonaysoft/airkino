@@ -1,7 +1,7 @@
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { Deps } from './deps'
-import { SWEEP_PAGE, SWEEP_PAGES, SWEEP_REMOVALS, sweepUnneededWorks } from './item-sweep'
+import { SWEEP_PAGE, SWEEP_PAGES, SWEEP_REMOVALS_WITHIN_QUERY_LIMIT, sweepUnneededWorks } from './item-sweep'
 
 const NOW = 100_000_000
 const DAY = 86_400_000
@@ -106,26 +106,26 @@ describe('the sweep of works nothing needs', () => {
   })
 
   it('removes at most a bounded number of works in one run, and the next run goes on after them', async () => {
-    const all = Array.from({ length: 4 * SWEEP_REMOVALS }, (_, index) =>
+    const all = Array.from({ length: 4 * SWEEP_REMOVALS_WITHIN_QUERY_LIMIT }, (_, index) =>
       work(index % 2 ? `orphan-${index}` : `kept-${index}`, index),
     )
     const { deps, fakes, library } = setup(all, {
       shelf: all.filter((item) => item.itemId.startsWith('kept')).map((item) => item.itemId),
     })
-    expect(await sweepUnneededWorks(deps, NOW)).toBe(SWEEP_REMOVALS)
+    expect(await sweepUnneededWorks(deps, NOW)).toBe(SWEEP_REMOVALS_WITHIN_QUERY_LIMIT)
     const removedFirst = all.filter((item) => !library.includes(item)).map((item) => item.itemId)
-    expect(removedFirst).toHaveLength(SWEEP_REMOVALS)
+    expect(removedFirst).toHaveLength(SWEEP_REMOVALS_WITHIN_QUERY_LIMIT)
     expect(removedFirst.every((id) => id.startsWith('orphan'))).toBe(true)
     const lastRemoved = all.find((item) => item.itemId === removedFirst.at(-1)) as Work
     expect(await deps.siteSettings.get('item_sweep_after')).toEqual({
       itemId: lastRemoved.itemId,
       createdAt: lastRemoved.createdAt,
     })
-    expect(fakes.itemCards.remove.mock.calls.flatMap(([ids]) => ids)).toHaveLength(SWEEP_REMOVALS)
+    expect(fakes.itemCards.remove.mock.calls.flatMap(([ids]) => ids)).toHaveLength(SWEEP_REMOVALS_WITHIN_QUERY_LIMIT)
 
-    expect(await sweepUnneededWorks(deps, NOW)).toBe(SWEEP_REMOVALS)
+    expect(await sweepUnneededWorks(deps, NOW)).toBe(SWEEP_REMOVALS_WITHIN_QUERY_LIMIT)
     expect(library.every((item) => item.itemId.startsWith('kept'))).toBe(true)
-    expect(library).toHaveLength(2 * SWEEP_REMOVALS)
+    expect(library).toHaveLength(2 * SWEEP_REMOVALS_WITHIN_QUERY_LIMIT)
   })
 
   it('saves its place after each page, so a run that fails goes on from the last page it finished', async () => {

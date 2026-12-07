@@ -11,7 +11,7 @@ import {
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { ItemMark, MarkedWork, MarkedWorksFilter, MemberStateRepo } from '../ports'
-import { CHUNK, type Db, liveItem } from './jf'
+import { type Db, IDS_PER_STATEMENT, liveItem } from './jf'
 
 const live = isNull(jfUserPlayback.deletedAt)
 const KEY_PROVIDERS = [...new Set(Object.values(WORK_KEY_PROVIDERS).flat())]
@@ -131,14 +131,14 @@ export function createMemberStateRepo(db: Db): MemberStateRepo {
     async marksOf(userId, itemIds) {
       const marks = marksOf(userId)
       const found = new Map<string, ItemMark>()
-      for (let start = 0; start < itemIds.length; start += CHUNK) {
+      for (let start = 0; start < itemIds.length; start += IDS_PER_STATEMENT) {
         const rows = await db
           .select({ itemId: jfMediaItems.id, ...marks })
           .from(jfMediaItems)
           .leftJoin(jfUserPlayback, rowOf(userId))
           .where(
             and(
-              inArray(jfMediaItems.id, itemIds.slice(start, start + CHUNK)),
+              inArray(jfMediaItems.id, itemIds.slice(start, start + IDS_PER_STATEMENT)),
               or(isNotNull(marks.favoritedAt), sql`${marks.played}`),
             ),
           )
@@ -181,7 +181,7 @@ export function createMemberStateRepo(db: Db): MemberStateRepo {
 
     async placesOf(userId, itemIds) {
       const places = new Map<string, BookPlace & { updatedAt: number }>()
-      for (let start = 0; start < itemIds.length; start += CHUNK) {
+      for (let start = 0; start < itemIds.length; start += IDS_PER_STATEMENT) {
         const rows = await db
           .select({
             itemId: jfUserPlayback.itemId,
@@ -192,7 +192,7 @@ export function createMemberStateRepo(db: Db): MemberStateRepo {
           .where(
             and(
               eq(jfUserPlayback.userId, userId),
-              inArray(jfUserPlayback.itemId, itemIds.slice(start, start + CHUNK)),
+              inArray(jfUserPlayback.itemId, itemIds.slice(start, start + IDS_PER_STATEMENT)),
               live,
               isNotNull(jfUserPlayback.textPosition),
             ),

@@ -18,6 +18,7 @@ import {
   rerouteQueuedDownloads,
   STREAM_READAHEAD_BYTES,
 } from '@server/modules/acquisition'
+import { closeUnlessClosed } from './sockets'
 
 interface AgentSocketAttachment {
   downloaderId: string
@@ -296,16 +297,12 @@ export class DownloaderHub {
   }
 
   async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
-    try {
-      ws.close(code, reason)
-    } catch {}
+    closeUnlessClosed(ws, code, reason)
     await this.recordClosed(ws)
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    try {
-      ws.close(1011, 'WebSocket error')
-    } catch {}
+    closeUnlessClosed(ws, 1011, 'WebSocket error')
     await this.recordClosed(ws)
   }
 
