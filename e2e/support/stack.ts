@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -38,6 +38,7 @@ export async function startStack(): Promise<Stack> {
       .join(''),
   )
   await prepareDatabase(persist)
+  const wranglerLog = join(dir, 'wrangler.log')
   const log: string[] = []
   const server = spawn(
     resolve('node_modules/.bin/wrangler'),
@@ -59,7 +60,11 @@ export async function startStack(): Promise<Stack> {
       '--log-level',
       'warn',
     ],
-    { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: 'true' } },
+    {
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, CI: 'true', WRANGLER_LOG_PATH: wranglerLog },
+    },
   )
   const keep = (chunk: Buffer) => {
     log.push(chunk.toString())
@@ -69,6 +74,7 @@ export async function startStack(): Promise<Stack> {
   server.stderr?.on('data', keep)
   const stop = async () => {
     await terminate(server)
+    keepWranglerLog(wranglerLog, appPort)
     rmSync(dir, { recursive: true, force: true })
   }
   try {
@@ -109,6 +115,12 @@ async function prepareDatabase(persist: string) {
   } finally {
     await proxy.dispose()
   }
+}
+
+function keepWranglerLog(wranglerLog: string, appPort: number) {
+  if (!existsSync(wranglerLog)) return
+  mkdirSync(resolve('test-results'), { recursive: true })
+  copyFileSync(wranglerLog, resolve('test-results', `wrangler-${appPort}.log`))
 }
 
 async function waitForHealth(origin: string, server: ChildProcess, log: string[]) {
