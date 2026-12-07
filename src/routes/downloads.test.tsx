@@ -1,6 +1,8 @@
+import { DOWNLOAD_STATUSES } from '@shared/downloads'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { HttpResponse, http } from 'msw'
 import { describe, expect, it } from 'vitest'
+import i18n, { supportedLanguages } from '@/i18n'
 import { server } from '@/test/msw'
 import { renderApp } from '@/test/render-app'
 
@@ -237,4 +239,13 @@ describe('the download list', () => {
     expect(await screen.findByText('List Film')).toBeInTheDocument()
     expect(reads).toEqual(['downloads with media'])
   })
+})
+
+it('has a label for each download status in both languages [spec: downloads/tasks/status-language]', () => {
+  for (const { value: lng } of supportedLanguages) {
+    const keys = DOWNLOAD_STATUSES.map((status) =>
+      status === 'completed' ? 'downloadStatusCompleted' : `downloadStatus_${status}`,
+    )
+    expect(keys.filter((key) => !i18n.getResource(lng, 'translation', key))).toEqual([])
+  }
 })

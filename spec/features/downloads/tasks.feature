@@ -60,6 +60,12 @@ Feature: Download tasks
     When the node reports progress, and then the download changes state
     Then the browser receives the new bytes and speed, and then that the download changed, without asking
 
+  @downloads/tasks/status-language @web
+  Scenario: A member can read every download status in their language
+    Given a download in any status
+    When the member reads its status
+    Then the status uses the member's selected language
+
   @downloads/tasks/summary-and-filters @web
   Scenario: The Downloads page sums up and filters the downloads
     Given a member with active, completed and failed downloads
