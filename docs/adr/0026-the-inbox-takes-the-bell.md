@@ -18,5 +18,5 @@ Airkino told people what happened only through outside channels (Telegram, Bark,
 ## Consequences
 
 - One table, `inbox_messages`, owned by notifications; it finds the administrators through identity, which notifications already uses.
-- `inbox.changed` joins the live events, sent to every open page, which reads its own inbox again.
+- `inbox.changed` joins the live events. It goes only to the open pages of the members whose inbox changed, each connection to `LiveHub` being tagged with its member.
 - A member with no channel bound still learns that a request is ready.

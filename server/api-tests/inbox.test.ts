@@ -95,6 +95,35 @@ describe('The inbox', () => {
     expect((await inbox(admin)).items).toEqual([])
   })
 
+  it('tells only the open pages of whom a message was put in front of', async () => {
+    const admin = await signIn('Admin', 'admin')
+    const alice = await signIn('Alice', 'user')
+    const bob = await signIn('Bob', 'user')
+    const listen = async (session: Session) => {
+      const opened = await api('/api/live', session, { headers: { Upgrade: 'websocket' } })
+      expect(opened.status).toBe(101)
+      const socket = opened.webSocket as WebSocket
+      socket.accept()
+      const frames: string[] = []
+      socket.addEventListener('message', (event) => frames.push(String(event.data)))
+      return { socket, frames }
+    }
+    const hers = await listen(alice)
+    const his = await listen(bob)
+
+    const requestId = crypto.randomUUID()
+    const itemId = await requestedItemId('tmdb:movie:45747', 'Tears of Steel')
+    await insertRequest({ id: requestId, userId: alice.userId, itemId, status: 'pending', at: 1 }).run()
+    expect((await api(`/api/requests/${requestId}/approval`, admin, { method: 'PUT' })).status).toBe(200)
+
+    await expect.poll(() => hers.frames.includes(JSON.stringify({ type: 'inbox.changed' }))).toBe(true)
+    // Bob's page hears that a request changed, but not of an inbox that is not his.
+    await expect.poll(() => his.frames.includes(JSON.stringify({ type: 'request.changed' }))).toBe(true)
+    expect(his.frames).not.toContain(JSON.stringify({ type: 'inbox.changed' }))
+    hers.socket.close(1000, 'done')
+    his.socket.close(1000, 'done')
+  })
+
   it('lets a member read and mark only their own messages', async () => {
     const alice = await signIn('Alice', 'user')
     const bob = await signIn('Bob', 'user')

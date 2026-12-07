@@ -16,8 +16,8 @@ function deps(): InboxDeps & { inboxRepo: ReturnType<typeof memoryInbox>; publis
     inboxRepo: memoryInbox(),
     membersRepo: { list: async () => members as never },
     liveEvents: {
-      async publish(event) {
-        published.push(event)
+      async publish(event, audience) {
+        published.push([event.type, audience])
         return { listeners: 1 }
       },
     },
@@ -40,7 +40,12 @@ describe('the inbox', () => {
       ['admin-1', 'download-failed', '/requests'],
       ['admin-2', 'download-failed', '/admin/downloaders'],
     ])
-    expect(context.published).toEqual([{ type: 'inbox.changed' }, { type: 'inbox.changed' }, { type: 'inbox.changed' }])
+    // Only the pages of whom each was told read their inbox again.
+    expect(context.published).toEqual([
+      ['inbox.changed', { members: ['alice'] }],
+      ['inbox.changed', { members: ['admin-1', 'admin-2'] }],
+      ['inbox.changed', { members: ['admin-1', 'admin-2'] }],
+    ])
   })
 
   it('merges new episodes of one season within the hour into one unread message [spec: notifications/inbox-new-episodes]', async () => {
