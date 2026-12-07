@@ -20,8 +20,18 @@ describe('readBoundedBody', () => {
   })
 
   it('refuses a body that declares more than the limit before reading it', async () => {
-    const response = new Response('abcde', { headers: { 'Content-Length': '5' } })
+    const response = new Response('abc', { headers: { 'Content-Length': '5' } })
     await expect(readBoundedBody(response, 4)).rejects.toBeInstanceOf(BodyTooLargeError)
+  })
+
+  it('refuses an empty answer that declares more than the limit', async () => {
+    const response = new Response(null, { headers: { 'Content-Length': '5' } })
+    await expect(readBoundedBody(response, 4)).rejects.toBeInstanceOf(BodyTooLargeError)
+  })
+
+  it('reads a body that declares exactly the limit', async () => {
+    const response = new Response('abcd', { headers: { 'Content-Length': '4' } })
+    expect(new TextDecoder().decode(await readBoundedBody(response, 4))).toBe('abcd')
   })
 
   it('stops reading a body that grows past the limit without declaring its length', async () => {
