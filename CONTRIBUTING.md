@@ -47,7 +47,6 @@ All of these must pass; CI runs them. Run them locally before opening a PR:
 | `pnpm lint` | Biome (lint + format). |
 | `bstack-lint` | the bstack handbook's rules, `spec/`, and the rules in `spec/rules/`, the architecture boundaries among them, over what the branch changed; the pre-commit hook runs it, and CI runs it with `--base` set to the PR's base. |
 | `pnpm typecheck` | `tsc` for both server and web. |
-| `pnpm openapi:lint && pnpm openapi:diff` | strict OpenAPI validation and reviewed semantic-signature drift. |
 | `pnpm quality:inventory` | Gherkin/native-test traceability, evidence paths, and static skip/focus audit. |
 | `pnpm test` | Vitest `unit`, `web`, `browser` and `api` projects. |
 | `pnpm test --project unit --coverage && pnpm exec tsx scripts/check-changed-unit-coverage.ts` | repository baseline regression and 90% changed-executable-line threshold across every task-owned Unit module. |
