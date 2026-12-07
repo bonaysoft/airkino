@@ -2642,7 +2642,6 @@ function schemas() {
         checkedAt: nullableDateTime,
       },
     },
-    MusicCollectionCollection: items('#/components/schemas/MusicCollection'),
     MusicCollectionPage: pagedSchema('#/components/schemas/MusicCollection'),
     ConnectorPlaylistPage: pagedSchema('#/components/schemas/MusicCollection'),
     MusicAutomaticRequestsInput: {
