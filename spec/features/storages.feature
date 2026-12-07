@@ -16,7 +16,7 @@ Feature: Storage management
     And each refresh saves the refresh token ZPan rotated in
     And the agent can request presigned ZPan upload grants, upload directly, and complete both multipart and instant uploads
 
-  @storages/zpan-quota @usecase
+  @storages/zpan-quota @unit
   Scenario: Reporting a ZPan storage's total and used capacity
     Given a ZPan storage authorized with quota read access
     When Airkino reads its storage usage
@@ -37,7 +37,7 @@ Feature: Storage management
     Then the refresh token is stored encrypted and never echoed or exposed to the downloader
     And the agent receives a Microsoft Graph uploadUrl with Content-Range part grants and completes the upload
 
-  @storages/scan-unidentified-files @usecase
+  @storages/scan-unidentified-files @unit
   Scenario: A scan keeps each video file it could not identify
     Given a storage folder with videos TMDB knows, a video it does not, and a file that is not a video
     When an administrator scans the folder

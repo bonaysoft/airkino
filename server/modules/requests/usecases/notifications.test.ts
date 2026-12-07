@@ -421,7 +421,7 @@ describe('Admin › Notifications', () => {
 })
 
 describe('Settings › Notifications', () => {
-  it('binds, rebinds and unbinds the member channel and its events [spec: notifications/member-settings]', async () => {
+  it('binds, rebinds and unbinds the member channel and its events', async () => {
     const { deps, sent } = setup()
     expect(await getMemberNotifications(deps, 'alice')).toEqual({
       channel: null,

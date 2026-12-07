@@ -29,7 +29,7 @@ async function signIn(role: 'admin' | 'user') {
   return sessionCookie(token)
 }
 
-it('authorizes, deduplicates, and records manual task runs [spec: admin/background-tasks]', async () => {
+it('authorizes, deduplicates, and records manual task runs', async () => {
   const send = vi
     .fn<(message: JobMessage) => Promise<QueueSendResponse>>()
     .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })
@@ -147,7 +147,7 @@ it('reports the deferred run and resumes maintenance on a frequent pass [spec: a
   })
 })
 
-it('checks every due follow and list when an administrator runs the subscription check [spec: admin/background-tasks]', async () => {
+it('checks every due follow and list when an administrator runs the subscription check', async () => {
   const send = vi
     .fn<(message: JobMessage) => Promise<QueueSendResponse>>()
     .mockResolvedValue({ metadata: { metrics: { backlogCount: 1, backlogBytes: 1 } } })

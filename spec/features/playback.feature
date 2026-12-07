@@ -23,7 +23,7 @@ Feature: Playing
     And the scrub preview shows the time without a frame, and nothing drawn before, by the page or by mpv for an earlier title, stays over the video
     And there is no picture in picture or casting, and leaving stops mpv
 
-  @playback/keyboard @domain
+  @playback/keyboard @web
   Scenario: The player's keys map to its commands
     Given the web player
     When a key is pressed
@@ -105,7 +105,7 @@ Feature: Playing
     And the choice is saved for them, so the next title page opens with Infuse
     And a version the browser cannot play shows the browser entry as not supported and falls back to IINA
 
-  @playback/external-player-urls @domain
+  @playback/external-player-urls @web
   Scenario: Each external player opens through its documented URL scheme
     Given a play address
     When it is handed to a player
@@ -126,21 +126,21 @@ Feature: Playing
     Then a Jellyfin client resumes it there
     And where a Jellyfin client stops is where the web resumes
 
-  @playback/progress-rules @domain
+  @playback/progress-rules @unit
   Scenario: Past nine tenths a title counts as watched, as in Jellyfin
     Given a title with a known length
     When the player reports a position past nine tenths of it
     Then the title is marked played, and a stop there starts it over next time
     And a series counts as watched when the series is marked or every catalogued episode is played
 
-  @playback/watched-sync @api
+  @playback/watched-sync @unit
   Scenario: Watched is one mark for the library and Jellyfin clients
     Given a film in the library
     When a member finishes it in a Jellyfin client
     Then the library lists it as watched
     And marking it unwatched on the web marks it unplayed for Jellyfin clients, and marking it watched marks it played
 
-  @playback/subtitles-as-webvtt @domain
+  @playback/subtitles-as-webvtt @unit
   Scenario: Stored subtitles are served as WebVTT
     Given SubRip, WebVTT and ASS subtitle files
     When the browser asks for one

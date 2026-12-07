@@ -286,7 +286,7 @@ afterEach(() => {
 })
 
 describe('books', () => {
-  it('reads the ebook and listens to the audiobook from the book page, each with its own place [spec: books/two-formats]', async () => {
+  it('reads the ebook and listens to the audiobook from the book page, each with its own place', async () => {
     serveBook()
     renderApp(path, { role: 'user' })
     await screen.findByRole('heading', { level: 1, name: 'The Three-Body Problem' })
@@ -304,7 +304,7 @@ describe('books', () => {
     expect(within(chapters).getByRole('button', { current: true })).toHaveTextContent('Three Body')
   })
 
-  it("lists the author's other works under the book by the author's id, marking the ones the drive holds [spec: books/author-by-id]", async () => {
+  it("lists the author's other works under the book by the author's id, marking the ones the drive holds", async () => {
     serveBook()
     const asked: string[] = []
     const work = (id: string, title: string, year: number) => ({
@@ -356,7 +356,7 @@ describe('books', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/books/authors/OL7044246A'))
   })
 
-  it("shows an author's photo, biography and works, narrows them to the held or missing ones, and requests the missing ones [spec: books/author-page]", async () => {
+  it("shows an author's photo, biography and works, narrows them to the held or missing ones, and requests the missing ones", async () => {
     const work = (id: string, title: string) => ({
       mediaKey: `openlibrary:work:${id}`,
       title,
@@ -871,7 +871,7 @@ describe('books', () => {
     expect(await screen.findByText('Media not found.')).toBeInTheDocument()
   })
 
-  it('opens and gets a book Open Library does not hold at its ISBN [spec: books/not-in-open-library]', async () => {
+  it('opens and gets a book Open Library does not hold at its ISBN', async () => {
     const lacking = 'isbn:book:9787309188189'
     const asked: Array<Record<string, unknown>> = []
     server.use(

@@ -48,7 +48,7 @@ Feature: Hosted download
     Then the card says why in the reader's language and that Refresh tries again, never the cloud's error code
     And once a node connects the reason is no longer shown
 
-  @hosted/built-in-cloud @api
+  @hosted/built-in-cloud @unit
   Scenario: Every instance uses the built-in cloud
     Given an instance with no configuration
     When the scheduled sync runs
@@ -70,7 +70,7 @@ Feature: Hosted download
     When a node that is not joined to the hosted downloader claims it, or the download was withdrawn or moved
     Then the claim is refused and the download does not start on that node
 
-  @hosted/several-nodes @api
+  @hosted/several-nodes @unit
   Scenario: An instance uses several hosted nodes
     Given the cloud wants two hosted nodes for the instance and one has joined
     When the instance syncs

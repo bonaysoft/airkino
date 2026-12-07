@@ -8,7 +8,7 @@ Feature: Requests
     Then the request appears in their list as pending
     And requesting the same item again while it is open is refused with a message
 
-  @requests/one-per-work @api
+  @requests/one-per-work @unit
   Scenario: A work has one open request, whoever made it
     Given a member has requested a film, a season, an album, a song or a book
     When another member opens that work
@@ -17,7 +17,7 @@ Feature: Requests
     And only the requester or an administrator can withdraw it, and My requests lists it only for the requester
     And once it is rejected or withdrawn, the work can be requested again
 
-  @requests/marks-list @api
+  @requests/marks-list @unit
   Scenario: Requesting a work marks it on the requester's own list
     Given a member who has not marked a work
     When they request a film, a season of a series or a book
@@ -40,20 +40,20 @@ Feature: Requests
     Then it becomes approved and the pending badge in the sidebar goes down
     And when an administrator rejects another request with a reason, the requester sees that reason
 
-  @requests/fulfil @api
+  @requests/fulfil @unit
   Scenario: A request completes when its download completes
     Given an approved request
     When an administrator starts a download from that request and the download completes
     Then the request becomes completed
 
-  @requests/completes-after-filing-retry @usecase
+  @requests/completes-after-filing-retry @unit
   Scenario: A request still completes when filing its download had to be retried
     Given an approved request whose download finished
     And filing the downloaded file fails the first time
     When the filing is retried and succeeds
     Then the request is completed and its requester is told once
 
-  @requests/auto-fulfil @usecase
+  @requests/auto-fulfil @unit
   Scenario: An auto-approved request starts downloading the release the rules choose
     Given a member whose requests are approved automatically, and indexers that find releases for a film
     When the member requests the film
@@ -66,7 +66,7 @@ Feature: Requests
     When an administrator approves it
     Then automatic fulfilment is asked to find its release
 
-  @requests/wait-and-retry @usecase
+  @requests/wait-and-retry @unit
   Scenario: A request with no acceptable release waits and is searched again
     Given an approved request for which no release passes the rules
     When it is searched
@@ -100,7 +100,7 @@ Feature: Requests
     When the requester cancels it
     Then the download is cancelled and the request is withdrawn
 
-  @requests/season-airs @usecase
+  @requests/season-airs @unit
   Scenario: A season request fetches episodes as they air and completes when the season ends
     Given a season request with aired episodes that are not in the library
     When it is searched
@@ -108,7 +108,7 @@ Feature: Requests
     And the next air date is kept for My requests
     And the request stays open while the season airs, and completes once the season has ended and the library holds every episode
 
-  @requests/upgrade @usecase
+  @requests/upgrade @unit
   Scenario: A title in the library is upgraded up to the rules' ceiling
     Given upgrades are on, and a completed request fulfilled below the ceiling
     When a release of a higher tier, not above the ceiling, appears

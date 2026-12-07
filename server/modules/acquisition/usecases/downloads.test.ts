@@ -281,7 +281,7 @@ describe('unified download management', () => {
     )
   })
 
-  it('pauses a download its node runs, and resumes a paused one with a fresh assignment [spec: downloads/pause-resume]', async () => {
+  it('pauses a download its node runs, and resumes a paused one with a fresh assignment', async () => {
     const t = pauseFixture(download())
     const paused = await suspendDownload(t.deps, 'user-1', 'download-1')
     expect(paused).toMatchObject({ status: 'pausing', downloadBps: 0, suspensionCreatedAt: expect.any(String) })

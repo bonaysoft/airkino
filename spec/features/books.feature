@@ -12,7 +12,7 @@ Feature: Books
     Then the Library tab shows each book's cover, author, the formats held and how far the member is
     And it can be narrowed to ebooks or audiobooks, by reading state and by subject
 
-  @books/two-formats @api
+  @books/two-formats @unit
   Scenario: A book held in both formats keeps progress for each format
     Given a book whose ebook and audiobook are both filed in the library
     When a member opens the book page
@@ -78,7 +78,7 @@ Feature: Books
     Then it plays in the mini player from where they stopped, which keeps playing on another page
     And they can jump to a chapter, change the speed and set a sleep timer for some minutes or the end of the chapter
 
-  @books/get-whole @usecase
+  @books/get-whole @unit
   Scenario: A book is asked for whole, in each format a release is found in
     Given a book the drive does not hold
     When a member chooses Request on the book page
@@ -102,21 +102,21 @@ Feature: Books
     And every book opens its clean address at once, and a book the drive holds says where the member is in it
     And choosing a chart, a subject, a language or a period replaces the rails with one grid, kept in the address, and clearing the filters brings the rails back
 
-  @books/douban-charts @usecase
+  @books/douban-charts @unit
   Scenario: Douban's Top 250 and new books are charts read from AirMeta's warmed lists
     Given Douban Book is turned on
     When a member opens Douban's Top 250 or new books (新书速递)
     Then each book is listed with its cover in Douban's order, at its Douban id, without waiting on a match to Open Library
     And while Douban Book is turned off the lists are not read and Discover leaves them out
 
-  @books/edition-facts @usecase
+  @books/edition-facts @unit
   Scenario: A book shows what Douban Book and Google Books know of its editions
     Given a book whose editions' ISBNs Douban Book or Google Books know
     When a member opens it
     Then it shows a reader score with how many rated it, the page count, publisher, translators and series, and a description when Open Library has none
     And a member reading in Chinese sees the Chinese title and Douban's description, from the edition in their script (simplified or traditional), found by title on Douban when Open Library lists no such edition
 
-  @books/search-in-chinese @usecase
+  @books/search-in-chinese @unit
   Scenario: A book search in Chinese also searches Douban Book
     Given a member searches books with Chinese, Japanese or Korean characters
     When the results load
@@ -130,14 +130,14 @@ Feature: Books
     Then its address is /books/<Open Library work id>, with no provider prefix
     And /books/<ISBN> and /books/douban-<Douban id> open AirMeta's Open Library work for that book in place of the address they were opened at
 
-  @books/not-in-open-library @api
+  @books/not-in-open-library @unit
   Scenario: A book Open Library does not know has its own page and can be got and read
     Given a book AirMeta finds no Open Library work for
     When a member opens it by its ISBN, or by its Douban id when it has no ISBN
     Then its page shows what Douban Book or Google Books knows of it at /books/<ISBN-13>
     And it can be saved, requested, filed into Books › Library under that ISBN and read with its place kept
 
-  @books/author-page @usecase
+  @books/author-page @unit
   Scenario: An author has a page with their photo, biography and books
     Given an author Open Library holds, or a Douban author
     When a member opens /books/authors/<Open Library author id> or /books/authors/douban-<Douban author id>
@@ -146,14 +146,14 @@ Feature: Books
     And the works the library neither holds nor is getting can be requested together, which follows the author as well
     And a Douban author AirMeta maps to an Open Library author opens that author's page in place of the address they were opened at
 
-  @books/author-by-id @usecase
+  @books/author-by-id @unit
   Scenario: Authors are told apart by their ids, never by their names
     Given two authors who share a name
     When a member opens a book by one of them, clicks the author's name, or reads "More by" on its page
     Then the author's page and the works listed are that author's alone, read by the author's id
     And a held book counts as theirs only when its Open Library work is among their works or its Douban page credits their Douban id
 
-  @books/author-follow @usecase
+  @books/author-follow @unit
   Scenario: Following an author tells of their new books, or requests them
     Given a member follows an author, to be told of new books or to have them requested
     When the follow is checked, once a day, reading the author's works newest first (Open Library's, or Douban's for a Douban author)

@@ -1260,7 +1260,7 @@ describe('Music → Discover', () => {
     }
   })
 
-  it("shows a country's Apple Music chart once a country is chosen [spec: music/charts-by-country]", async () => {
+  it("shows a country's Apple Music chart once a country is chosen", async () => {
     const observer = stubRailObserver({ autoIntersect: true })
     try {
       serveLibrary()
@@ -1328,7 +1328,7 @@ describe('Music → Discover', () => {
     }
   })
 
-  it("opens with the songs most played in the browser's country, Spotify's or else Apple Music's [spec: music/charts-spotify-by-country]", async () => {
+  it("opens with the songs most played in the browser's country, Spotify's or else Apple Music's", async () => {
     const observer = stubRailObserver({ autoIntersect: true })
     try {
       serveLibrary()
@@ -1355,7 +1355,7 @@ describe('Music → Discover', () => {
     }
   })
 
-  it("finds the charted country of the browser's languages [spec: music/charts-spotify-by-country]", () => {
+  it("finds the charted country of the browser's languages", () => {
     expect(localChartCountry(['zh-CN'])).toBe('cn')
     expect(localChartCountry(['zh'])).toBe('cn')
     expect(localChartCountry(['zh-TW'])).toBe('tw')

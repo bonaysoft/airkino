@@ -22,7 +22,7 @@ describe('stored subtitles', () => {
     isForced: false,
   }
 
-  it('lists the subtitles stored next to a file that a browser can show [spec: playback/web-player]', async () => {
+  it('lists the subtitles stored next to a file that a browser can show', async () => {
     const deps = {
       mediaFilesRepo: { get: async () => ({ id: 'file-1', storageId: 'storage-1', objectKey: 'library/Dune.mkv' }) },
       subtitlesRepo: {
@@ -101,7 +101,7 @@ describe('stored subtitles', () => {
     await expect(readSubtitleAsWebVtt(deps(null), 'secret', 'other')).rejects.toBeInstanceOf(ResourceNotFoundError)
   })
 
-  it('reads a subtitle from its storage as WebVTT [spec: playback/subtitles-as-webvtt]', async () => {
+  it('reads a subtitle from its storage as WebVTT', async () => {
     const fetched: string[] = []
     const deps = (stored: Response) =>
       ({
@@ -132,7 +132,7 @@ describe('stored subtitles', () => {
 })
 
 describe('player preference', () => {
-  it('defaults to the web player and remembers a choice per person [spec: playback/player-switch]', async () => {
+  it('defaults to the web player and remembers a choice per person', async () => {
     const deps = { userSettings: createMemoryUserSettings() } as never as Deps
 
     await expect(getPlayerPreferences(deps, 'user-1')).resolves.toEqual({ defaultPlayer: 'web' })

@@ -2,7 +2,7 @@ Feature: Users and approval policy
   Administrators see the library's members and decide, per member, whether requests are
   approved without them and how many of each kind may be requested in a week (G8, G13).
 
-  @users/list @api
+  @users/list @unit
   Scenario: An administrator sees each member's policy and this month
     Given an administrator and a member who requested a film this month
     When the administrator lists the members and opens the member
@@ -17,7 +17,7 @@ Feature: Users and approval policy
     Then each row shows how the member requests, what they are watching and their requests this month
     And the details show this month's numbers, recent requests, weekly quotas and devices
 
-  @users/auto-approve @api
+  @users/auto-approve @unit
   Scenario: Turning off a member's auto-approval sends their requests to approval
     Given a member the administrator just added, whose requests are approved automatically
     When an administrator turns auto-approval off and the member requests a film
@@ -30,7 +30,7 @@ Feature: Users and approval policy
     Then the member's row says their requests need approval and the quotas are saved
     And a quota that is not a whole number from 0 to 100 is refused before saving
 
-  @users/weekly-quota @api
+  @users/weekly-quota @unit
   Scenario: A request beyond the member's weekly quota is refused with the reason
     Given a member allowed two film requests a week
     When they request a third film within seven days
@@ -45,7 +45,7 @@ Feature: Users and approval policy
     Then the reason and when another request fits appear beside that control, in their language, once
     And Request for a series says the quota is used up instead of promising an instant start, and stays open
 
-  @users/role @api
+  @users/role @unit
   Scenario: An administrator makes a member an administrator, or back to a member
     Given an administrator and a member
     When the administrator makes the member an administrator and then a member again
@@ -59,7 +59,7 @@ Feature: Users and approval policy
     Then the new administrator can be removed only after becoming a member again
     And the removed member leaves the list
 
-  @users/remove @api
+  @users/remove @unit
   Scenario: A removed member cannot sign in, and their data is kept for 30 days
     Given a member with a request, a Jellyfin app password and a Stremio add-on
     When an administrator removes them

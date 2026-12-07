@@ -38,7 +38,7 @@ Feature: Home
     When a member opens Home
     Then the film reads "Today" and the series reads "Season 2 · 3 new episodes"
 
-  @home/new-episodes @domain
+  @home/new-episodes @unit
   Scenario: A series' latest batch of episodes is counted in its newest season
     Given a series with files indexed over time
     When its newest file arrived more than a week after some of its others

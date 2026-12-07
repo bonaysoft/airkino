@@ -12,7 +12,7 @@ const account = (externalAccountId: string, now: number) => ({
   now,
 })
 
-describe('music sources repository in D1 [spec: music/sources-admin]', () => {
+describe('music sources repository in D1', () => {
   it('keeps one live source per service, which a new sign-in repairs, and soft-deletes it', async () => {
     const repo = createMusicSourcesRepo(createDb(env))
     const first = await repo.save({ id: '0190a5e0-0000-7000-8000-000000000001', ...account('7', 1_000) })

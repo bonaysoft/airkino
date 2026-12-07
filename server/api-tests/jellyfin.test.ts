@@ -1368,7 +1368,7 @@ describe('web playback and Jellyfin clients', () => {
     ])
   })
 
-  it('shows an episode played in a Jellyfin client as watched, and back [spec: jellyfin/watched-is-played, playback/progress-rules]', async () => {
+  it('shows an episode played in a Jellyfin client as watched, and back [spec: jellyfin/watched-is-played]', async () => {
     stubUpstreams()
     const instance = await configureInstance()
     const { cookie } = instance.admin
@@ -1527,7 +1527,7 @@ describe('web playback and Jellyfin clients', () => {
     expect(await saved('book')).toEqual([{ mediaKey: book, title: 'The Dispossessed', artwork: true, held: false }])
   })
 
-  it('remembers the default player per person [spec: playback/player-switch]', async () => {
+  it('remembers the default player per person', async () => {
     const person = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const other = await signIn(`viewer-${crypto.randomUUID().slice(0, 8)}`, 'user')
     const read = async (cookie: string) =>

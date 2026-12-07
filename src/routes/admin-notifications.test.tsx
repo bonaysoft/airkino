@@ -151,7 +151,7 @@ describe('AdminNotificationsPage', () => {
     expect(within(edit).getByRole('button', { name: 'Copy' })).toBeInTheDocument()
   })
 
-  it('edits a channel without retyping its saved credential [spec: notifications/credentials-encrypted]', async () => {
+  it('edits a channel without retyping its saved credential', async () => {
     const { calls } = useNotificationsApi()
     renderApp('/admin/notifications')
 

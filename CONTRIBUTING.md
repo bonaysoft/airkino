@@ -49,8 +49,8 @@ All of these must pass; CI runs them. Run them locally before opening a PR:
 | `pnpm typecheck` | `tsc` for both server and web. |
 | `pnpm openapi:lint && pnpm openapi:diff` | strict OpenAPI validation and reviewed semantic-signature drift. |
 | `pnpm quality:inventory` | Gherkin/native-test traceability, evidence paths, and static skip/focus audit. |
-| `pnpm test:ci` | Vitest `unit`, `web`, and `api` projects plus reconciliation of the native JSON report and every discovered test file. |
-| `pnpm test:coverage && pnpm test:coverage:task` | repository baseline regression and 90% changed-executable-line threshold across every task-owned Unit module. |
+| `pnpm test` | Vitest `unit`, `web`, `browser` and `api` projects. |
+| `pnpm test --project unit --coverage && pnpm exec tsx scripts/check-changed-unit-coverage.ts` | repository baseline regression and 90% changed-executable-line threshold across every task-owned Unit module. |
 | `pnpm test:e2e` | the built app in real Chromium, one instance per Playwright worker: first run, sign-in, downloads through a real node, streaming and the reader. |
 | `pnpm build` | Vite / Workers production build. |
 
@@ -61,15 +61,15 @@ Quick fixes: `pnpm lint:fix` (Biome autofix) and `pnpm format`.
 Tests run on three tiers:
 
 - **Unit** — pure node tests (`vitest --project unit`), including
-  `pnpm test:coverage`.
+  `pnpm test --project unit --coverage`.
 - **API** — run in `workerd` against a real local D1 (`vitest --project api`), so
   routes and repos are exercised end-to-end against SQLite.
 - **E2E** — Playwright (`pnpm test:e2e`) drives the built app (SPA + Worker), with
   an instance of its own for each worker; see [AGENTS.md](AGENTS.md).
 
-The `:ci` variants retain the native runner output and then mechanically reconcile totals, failures, pending/skipped/flaky results, and discovered test-file inventory. Generated reports are ignored under `reports/`.
+Every suite writes a JUnit report under `reports/`, which is ignored.
 
-`pnpm test:watch` runs Vitest in watch mode.
+`pnpm exec vitest` runs Vitest in watch mode.
 
 ### Local browser verification
 

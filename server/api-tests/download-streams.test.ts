@@ -232,7 +232,7 @@ async function waitFor<T>(predicate: () => Promise<T | null>): Promise<T> {
 }
 
 describe('streaming a download while it downloads', () => {
-  it('answers Range requests from the pieces the agent uploads when asked [spec: downloads/stream-while-downloading]', async () => {
+  it('answers Range requests from the pieces the agent uploads when asked', async () => {
     const instance = await configureInstance()
     const { downloadId, uploadToken } = await startSintel(instance)
     const { cookie } = instance.admin
@@ -391,7 +391,7 @@ describe('streaming a download while it downloads', () => {
 })
 
 describe('starting a stream', () => {
-  it('downloads a magnet on a connected Airkino downloader with the file fetched first [spec: downloads/stream-while-downloading]', async () => {
+  it('downloads a magnet on a connected Airkino downloader with the file fetched first', async () => {
     const instance = await configureInstance()
     await waitFor(async () => {
       const res = await apiFetch(`/api/downloaders/${instance.downloader.id}/health`, { cookie: instance.admin.cookie })

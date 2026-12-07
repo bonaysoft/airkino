@@ -2,7 +2,7 @@ Feature: Editions and hosted-download usage
   Community is free with scale limits; Pro, a license bought in the cloud and synced from it, lifts them.
   Hosted download is metered per instance to show what it used; the cloud counts it per account.
 
-  @editions/community-limit @usecase
+  @editions/community-limit @unit
   Scenario: Community refuses one more item past a limit, and what exists keeps working
     Given a Community instance that has one storage, one own download node, five members, one indexer and one notification channel
     When an administrator adds another of any of them
@@ -16,7 +16,7 @@ Feature: Editions and hosted-download usage
     Then a dialog says the storage limit is reached and that Pro allows more, with a link to the license page
     And the page itself carries no Pro marks
 
-  @editions/pro-features @usecase
+  @editions/pro-features @unit
   Scenario: Pro-only features are refused on Community
     Given a Community instance
     When an administrator sets a weekly quota, turns on automatic upgrades or turns on machine-translated subtitles
@@ -49,7 +49,7 @@ Feature: Editions and hosted-download usage
     When an administrator opens Admin › Downloads
     Then the hosted-download card shows the traffic used this month, the allowance left and the concurrent tasks allowed
 
-  @editions/hosted-metering @usecase
+  @editions/hosted-metering @unit
   Scenario: Hosted traffic is metered per instance
     Given a download running on the hosted downloader
     When its node reports progress

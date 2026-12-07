@@ -4,14 +4,14 @@ Feature: Notifications
   signed webhooks) and choose which events go where; members bind their own channel to hear
   about their requests.
 
-  @notifications/channel-test @api
+  @notifications/channel-test @unit
   Scenario: A configured channel receives a test notification
     Given an administrator who added a Telegram channel with a bot token and chat ID
     When they choose "Send a test" on it
     Then the bot sends a test message to that chat
     And the channel shows it is working, or the reason the channel refused it
 
-  @notifications/channel-kinds @usecase
+  @notifications/channel-kinds @unit
   Scenario: Each kind of channel is sent in its own service's format
     Given a channel of each kind: Telegram, Bark, WeCom, email, ntfy, Discord and webhook
     When a notification goes to it
@@ -25,7 +25,7 @@ Feature: Notifications
     Then they are refused
     And they can still bind their own channel under Settings › Notifications
 
-  @notifications/requester-ready @usecase
+  @notifications/requester-ready @unit
   Scenario: The requester hears on their own channel when their request is in the library
     Given a member who bound their own channel and wants to hear when requests are ready
     And the matrix sends "Request ready" to the requester
@@ -38,21 +38,21 @@ Feature: Notifications
     When an administrator declines it with a reason
     Then a "Request declined" notification with the reason is sent to the member's channel
 
-  @notifications/matrix-unchecked @api
+  @notifications/matrix-unchecked @unit
   Scenario: An event unchecked in the matrix is no longer sent
     Given a channel that gets "New request"
     When an administrator unchecks "New request" for that channel
     Then a new request is no longer sent to it
     And the matrix keeps the choice
 
-  @notifications/webhook-signed @usecase
+  @notifications/webhook-signed @unit
   Scenario: Webhook deliveries are signed so the receiver can verify them
     Given a webhook channel, which Airkino gives a signing secret
     When a notification is delivered to it
     Then the request carries X-Airkino-Timestamp and X-Airkino-Signature
     And the signature is the HMAC-SHA256 of "timestamp.body" with the secret, which the receiver can recompute
 
-  @notifications/credentials-encrypted @api
+  @notifications/credentials-encrypted @unit
   Scenario: Channel credentials are stored encrypted and shown masked
     Given an administrator who added a channel with a credential (a bot token, a key, a webhook URL or signing secret)
     When the channel is saved and read back
@@ -60,20 +60,20 @@ Feature: Notifications
     And it is shown masked as "••••" with its last four characters, and saving it left empty keeps it
     And a webhook's signing secret can be shown on request to set up the receiver
 
-  @notifications/new-works @usecase
+  @notifications/new-works @unit
   Scenario: A follow that tells sends one message for the new works a check finds
     Given a member following an artist, an author or a series to be told of new works
     When a check finds new works
     Then the member gets one "new works" message naming them, on the channels that take it
     And member channels saved before the event existed take it
 
-  @notifications/new-episodes-hourly @usecase
+  @notifications/new-episodes-hourly @unit
   Scenario: New episodes of one series within an hour arrive as one message
     Given a member following a season
     When three of its episodes arrive within an hour
     Then their channel gets one "New episodes" message an hour after the first, naming all three
 
-  @notifications/health-three-failures @usecase
+  @notifications/health-three-failures @unit
   Scenario: A health problem is told after three failed checks in a row, once
     Given a node, a storage or an indexer that keeps failing its checks
     When it fails the third check in a row
@@ -93,7 +93,7 @@ Feature: Notifications
     When they bind one under Settings › Notifications and choose the events
     Then the channel and the chosen events show there, with "Send a test" and "Unbind"
 
-  @notifications/inbox-every-event @api
+  @notifications/inbox-every-event @unit
   Scenario: Every notification reaches the inbox of whom it concerns
     Given a member with no channel bound, and two administrators
     When an event concerning the member happens, and an event for administrators happens
@@ -108,13 +108,13 @@ Feature: Notifications
     And opening it lists the messages newest first with the unread marked, and choosing one opens the page it is about and marks it read
     And "Mark all read" clears the count, and a message that arrives while the page is open raises it without a reload
 
-  @notifications/inbox-new-episodes @usecase
+  @notifications/inbox-new-episodes @unit
   Scenario: New episodes within the hour update one inbox message
     Given a member following a season
     When three of its episodes arrive within an hour
     Then their inbox holds one unread "New episodes" message naming all three
 
-  @notifications/inbox-retention @usecase
+  @notifications/inbox-retention @unit
   Scenario: The inbox keeps 90 days and at most 500 messages
     Given a member with messages older than 90 days, and more than 500 newer ones
     When the maintenance run purges the inbox
@@ -126,32 +126,32 @@ Feature: Notifications
     When an administrator approves it
     Then the member's inbox gets "Request approved" for that title, opening My requests
 
-  @notifications/sync-finished @usecase
+  @notifications/sync-finished @unit
   Scenario: A member is told how a sync they asked for went
     Given a member with an import list and a connected account
     When a sync they started finishes: "Sync now", or the first sync after connecting or choosing playlists
     Then their inbox gets one message with how many works it added and requested, or why it failed
     And a scheduled sync tells them nothing
 
-  @notifications/connector-expired @usecase
+  @notifications/connector-expired @unit
   Scenario: A member is told once that a connected account needs signing in again
     Given a member with a Trakt account whose sign-in expired
     When its syncs keep failing for that reason
     Then the member is told once to connect it again, and not at each later sync
 
-  @notifications/scan-finished @usecase
+  @notifications/scan-finished @unit
   Scenario: The administrators are told what a storage scan found
     Given a scan of a storage
     When it finishes
     Then each administrator's inbox gets one message with how many files it added, updated, left unidentified and failed to read
 
-  @notifications/metadata-refresh-finished @usecase
+  @notifications/metadata-refresh-finished @unit
   Scenario: The administrators are told when the metadata refresh they asked for is done
     Given an administrator who asked for every work's metadata to be read again
     When the refresh has read every work
     Then each administrator's inbox gets one message that every work was read again
 
-  @notifications/background-task-failed @usecase
+  @notifications/background-task-failed @unit
   Scenario: The administrators are told when a background task they ran by hand fails
     Given a background task an administrator runs by hand from Admin › Background tasks
     When one of its steps fails

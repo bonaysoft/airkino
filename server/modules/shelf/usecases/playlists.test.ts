@@ -165,7 +165,7 @@ describe('playlists', () => {
     ).rejects.toBeInstanceOf(ResourceConflictError)
   })
 
-  it('adds titles at the end, removes an entry and moves one [spec: playlists/play-reorder-remove]', async () => {
+  it('adds titles at the end, removes an entry and moves one', async () => {
     const { deps, repo } = depsWith([{ ...OWN, entries: ENTRIES }], { 'episode:95396': ['ep2'] })
 
     await addPlaylistTitles(deps, 'user-1', 'pl-1', [

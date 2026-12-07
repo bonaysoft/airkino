@@ -37,7 +37,7 @@ Feature: Library
     When the media index is queried by TMDB ID or IMDb ID (with season and episode for the series)
     Then it shows the storage and location of the matching file, and its quality
 
-  @library/anime-absolute-number @usecase
+  @library/anime-absolute-number @unit
   Scenario: An anime episode numbered from the start of the series enters the index at its season and episode
     Given a downloaded anime episode whose file name gives only its number from the start of the series, such as "One Piece - 1100"
     When the file is added to the media index
@@ -51,7 +51,7 @@ Feature: Library
     Then every poster and title shows from a single request
     And the metadata service is not asked
 
-  @library/new-title-kept @usecase
+  @library/new-title-kept @unit
   Scenario: A newly saved title is ready for every list
     When a member saves a title the instance has not read before
     Then its card is read once and kept on its item
@@ -76,7 +76,7 @@ Feature: Library
     When they open Saved for films, music and books
     Then each kind's Saved lists its work with its title and artwork
 
-  @library/sweep-reaches-every-work @usecase
+  @library/sweep-reaches-every-work @unit
   Scenario: The sweep of works nothing needs reaches them however many kept works come first
     Given more works that members keep than one sweep reads, all older than a work nothing needs
     When the sweep runs as many times as it takes to pass them

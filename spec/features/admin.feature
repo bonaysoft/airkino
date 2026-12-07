@@ -68,7 +68,7 @@ Feature: Admin connectors
     Then every metadata source and every subtitle source is listed together, the required sources first
     And each says how it is read (through AirMeta, with the administrator's own key, or directly), what it last found, and whether it works
 
-  @admin/metadata-source-before-use @usecase
+  @admin/metadata-source-before-use @unit
   Scenario: Airkino reads no outside source that is not listed on Admin › Metadata › Sources
     Given an outside service Airkino reads metadata, artwork, charts or schedules from
     Then it has its own row on Admin › Metadata › Sources
@@ -90,14 +90,14 @@ Feature: Admin connectors
     When anyone opens a title that has an IMDb id and no TMDB logo
     Then the title shows its IMDb, Rotten Tomatoes, Metacritic, Letterboxd and Trakt scores, each once, and the fanart.tv logo
 
-  @admin/metadata-addons-through-airmeta @usecase
+  @admin/metadata-addons-through-airmeta @unit
   Scenario: An add-on without the administrator's key reads AirMeta
     Given AirMeta lists OMDb, fanart.tv and MDBList
     When Airkino reads an enabled add-on without an instance key
     Then its reads go to AirMeta and carry no key
     And once the administrator saves their own key, its reads go to the provider itself with that key
 
-  @admin/fanart-source @usecase
+  @admin/fanart-source @unit
   Scenario: fanart.tv uses AirMeta by default and accepts an instance key
     Given AirMeta lists fanart.tv and no instance key is saved
     Then the fanart.tv row shows AirMeta and has no on/off switch
@@ -105,7 +105,7 @@ Feature: Admin connectors
     When the administrator saves an instance key
     Then artwork is read directly from fanart.tv with that key
 
-  @admin/metadata-public-addons-through-airmeta @usecase
+  @admin/metadata-public-addons-through-airmeta @unit
   Scenario: A turned-on Bangumi reads AirMeta when AirMeta serves it
     Given the administrator has turned Bangumi on
     When AirMeta lists Bangumi
@@ -113,7 +113,7 @@ Feature: Admin connectors
     And when AirMeta does not list it, Bangumi's own public API is read instead
     And Bangumi stays off until the administrator turns it on, whether or not AirMeta lists it
 
-  @admin/metadata-addons-default-on @usecase
+  @admin/metadata-addons-default-on @unit
   Scenario: The add-ons AirMeta serves are on until the administrator turns them off
     Given an instance whose administrator never changed the add-ons
     When AirMeta lists OMDb, fanart.tv and MDBList
@@ -127,14 +127,14 @@ Feature: Admin connectors
     When a member who reads Airkino in Chinese and has no display language of their own opens a title
     Then its name and overview are in English
 
-  @admin/metadata-member-language @usecase
+  @admin/metadata-member-language @unit
   Scenario: A member's own display language comes before the instance's
     Given an instance whose display language is English
     When a member who chose their own display language opens a title
     Then its name and overview are in the member's language
     And a member with no choice of their own and no instance language sees their interface language
 
-  @admin/metadata-refresh-airing @usecase
+  @admin/metadata-refresh-airing @unit
   Scenario: Airing series refresh daily, the rest at the chosen frequency
     Given an administrator who refreshes library metadata monthly
     When the scheduled refresh runs
@@ -142,28 +142,28 @@ Feature: Admin connectors
     And every other library item when its metadata is a month old
     And Admin › Metadata › Preferences shows the date of the last full refresh
 
-  @admin/subtitles-auto-fetch @api
+  @admin/subtitles-auto-fetch @unit
   Scenario: A newly indexed film gets a Simplified Chinese subtitle on its own, selectable in players
     Given an administrator who turned on a subtitle source
     When a film is indexed and the subtitle search runs
     Then the best Simplified Chinese subtitle is fetched and stored
     And Jellyfin clients and the web player list it as a subtitle to choose
 
-  @admin/subtitles-sync @domain
+  @admin/subtitles-sync @unit
   Scenario: A fetched subtitle's timings are fitted to the library's version
     Given automatic timing is on and a subtitle timed for another release of the film
     When the subtitle is fetched
     Then it is shifted and, for another frame rate, stretched to match a subtitle timed for the library's release
     And without such a subtitle only a frame-rate mismatch the film's runtime shows is corrected
 
-  @admin/subtitles-retry @usecase
+  @admin/subtitles-retry @unit
   Scenario: A film without a Chinese subtitle is looked for again at the chosen frequency
     Given subtitles are looked for daily for at most 30 days
     When no source has a Chinese subtitle for a film
     Then it is looked for again the next day, until 30 days after its first search
     And Admin › Metadata › Subtitles lists it among the films and episodes still missing one
 
-  @admin/subtitles-machine-translation @usecase
+  @admin/subtitles-machine-translation @unit
   Scenario: Machine translation fills in until a human subtitle turns up
     Given an administrator who turned on machine translation with an OpenAI-compatible API
     When no source has a Chinese subtitle for a film, but there is an English one
@@ -177,7 +177,7 @@ Feature: Admin connectors
     Then it shows the share of films and episodes with Chinese subtitles and the ones still missing
     And the rule sentence, automatic timing and machine translation can be changed there
 
-  @admin/site-origin @usecase
+  @admin/site-origin @unit
   Scenario: The site origin is the first signed-in administrator's until one changes it
     Given an instance without PUBLIC_APP_ORIGIN and no saved site origin
     When anonymous requests reach it, and then a signed-in administrator's request does
@@ -195,7 +195,7 @@ Feature: Admin connectors
     When an administrator opens Admin › Instance
     Then the origin is shown as set by the environment and cannot be changed there
 
-  @admin/instance-settings @usecase
+  @admin/instance-settings @unit
   Scenario: Admin › Instance keeps the instance-wide settings
     Given an administrator
     When they save the mail sender, the Trakt app, music tags and the Stremio stream limit
@@ -213,7 +213,7 @@ Feature: Admin connectors
     When they change the site address, the mail sender, the Trakt app, music tags or the Stremio stream limit
     Then that setting is saved, with a warning that passkeys are bound to the site's domain
 
-  @admin/instance-secret @usecase
+  @admin/instance-secret @unit
   Scenario: An instance runs without any secret configured
     Given an instance with no AIRKINO_SECRET
     When it first needs a secret
@@ -286,14 +286,14 @@ Feature: Admin connectors
     And a task already waiting or running cannot be started again
     And a regular member cannot read or start background tasks
 
-  @admin/background-yields-when-busy @usecase
+  @admin/background-yields-when-busy @unit
   Scenario: Background work pauses while the metadata service is busy
     Given the metadata service said it is busy for a minute
     When a scheduled job would read metadata within that minute
     Then it reads nothing from the metadata service
     And it resumes on its next run after the minute
 
-  @platform/event-subscriber-retried @usecase
+  @platform/event-subscriber-retried @unit
   Scenario: A subscriber that fails is retried without failing what published the event
     Given an event with two subscribers, the first of which fails
     When the event is published

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isMusicSourceId, musicSourceUrl, parseMusicSourceRef } from './music-source'
 
 describe('music service addresses', () => {
-  it('reads a service and its id from an address segment [spec: music/not-yet-in-musicbrainz]', () => {
+  it('reads a service and its id from an address segment', () => {
     expect(parseMusicSourceRef('deezer-3135556')).toEqual({ source: 'deezer', id: '3135556' })
     expect(parseMusicSourceRef('spotify-6LgJvl0Xdtc73RJ1mmpotq')).toEqual({
       source: 'spotify',

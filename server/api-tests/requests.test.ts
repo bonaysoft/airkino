@@ -188,7 +188,7 @@ describe('requests API', () => {
     return ((await response.json()) as { pagination: { totalItems: number } }).pagination.totalItems
   }
 
-  it('a user requests an item and a duplicate open request is refused [spec: requests/create]', async () => {
+  it('a user requests an item and a duplicate open request is refused', async () => {
     const created = await request(alice, { mediaKey: 'tmdb:movie:9001' })
     expect(created.status).toBe(201)
     expect(created.headers.get('Location')).toMatch(/\/api\/requests\/[0-9a-f-]{36}$/)
@@ -264,7 +264,7 @@ describe('requests API', () => {
     expect(((await (await api('/api/library/states', bob)).json()) as { items: unknown[] }).items).toEqual([])
   })
 
-  it("lists a member's author follows, with what each gets, until unfollowed [spec: books/followed-authors]", async () => {
+  it("lists a member's author follows, with what each gets, until unfollowed", async () => {
     const follow = (userId: string, subjectKey: string, extra: { scope: string; formats: string }) =>
       env.DB.prepare(
         `INSERT INTO subscriptions (id, user_id, source, source_key, action, scope, book_formats, created_at, updated_at)
@@ -389,7 +389,7 @@ describe('requests API', () => {
     expect(await policy(bob)).toEqual({ autoApprove: false, weeklyQuotas: {} })
   })
 
-  it('users see only their own requests and administrators see all [spec: requests/visibility]', async () => {
+  it('users see only their own requests and administrators see all', async () => {
     await request(alice, { mediaKey: 'tmdb:movie:9002' })
     await request(bob, { mediaKey: 'tmdb:movie:9003' })
 
@@ -405,7 +405,7 @@ describe('requests API', () => {
     expect(onlyBob.items.map((item) => item.requester.name)).toEqual(['Bob'])
   })
 
-  it('administrators approve and reject; the requester sees the reason [spec: requests/approve-reject]', async () => {
+  it('administrators approve and reject; the requester sees the reason', async () => {
     const toApprove = (await (await request(alice, { mediaKey: 'tmdb:movie:9004' })).json()) as RequestBody
     const toReject = (await (await request(alice, { mediaKey: 'tmdb:movie:9005' })).json()) as RequestBody
     const before = await pendingCount(admin)

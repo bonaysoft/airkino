@@ -33,7 +33,7 @@ Feature: Download monitoring
     And the same request without a session is refused as unauthenticated
     And only an administrator's connection hears that a node or a storage scan changed
 
-  @downloads/live-progress-push @api
+  @downloads/live-progress-push @unit
   Scenario: A node's progress and a download's state change reach connected browsers
     Given a signed-in member's browser holds the live connection and a node runs a download
     When the node reports progress
@@ -84,32 +84,32 @@ Feature: Download monitoring
     When the user presses Play and drags the position to a part not downloaded yet
     Then playback starts within seconds and, after the drag, continues from the new position
 
-  @downloads/stream-seek-first @usecase
+  @downloads/stream-seek-first @unit
   Scenario: After a drag, the part the player waits for goes up before anything else
     Given a film played while it downloads, whose node uploads its parts over a slow link
     When the user drags the position to a part not uploaded yet
     Then the node uploads the part at the new position as soon as it has it, before any later part or any part of the old position
     And the parts after it follow in the order the player reads them
 
-  @downloads/stream-overlapping-readers @api
+  @downloads/stream-overlapping-readers @unit
   Scenario: A player reading at two positions at once gets the parts of both
     Given a film played while it downloads
     When the player reads at a new position while it still reads at another, such as the start and the index at the end of the file, or a drag while the old position is still open
     Then the parts of both positions arrive, the newest position's first, and neither waits until it times out
 
-  @downloads/stream-seek-fast @usecase
+  @downloads/stream-seek-fast @unit
   Scenario: After a drag, the new position fills within seconds even when storing each part is slow
     Given a film played while it downloads, whose parts are already on the node
     When the user drags the position
     Then the node uploads several parts after the new position at once, so the player has enough to resume within a few seconds
 
-  @downloads/stream-buffer-cleanup @api
+  @downloads/stream-buffer-cleanup @unit
   Scenario: The stream buffer is cleared once a streamed download ends
     Given a download that is being played while it downloads
     When it finishes downloading and is archived to the storage, or it is canceled
     Then its temporary pieces in the stream buffer are deleted, and playing the archived download again redirects to the storage
 
-  @downloads/stream-archived-handoff @usecase
+  @downloads/stream-archived-handoff @unit
   Scenario: A film played while it downloads keeps playing once it is archived
     Given a film played while it downloads, whose node reports its progress while the storage finishes the last file
     When the storage finishes the file
@@ -121,13 +121,13 @@ Feature: Download monitoring
     When the user opens the Downloads page
     Then its card shows the reason it failed, with Retry and Remove
 
-  @downloads/retry-takes-over @usecase
+  @downloads/retry-takes-over @unit
   Scenario: Retrying a failed download runs it again in its place
     Given a download that failed
     When the user retries it
     Then it runs again as a new download with the same release, downloader and storage, which takes over the request it fulfils, and the failed one is removed
 
-  @downloads/routing-order @api
+  @downloads/routing-order @unit
   Scenario: Automatic downloads follow the administrator's downloader order
     Given an administrator has ordered the hosted downloader before a self-hosted node
     When a download is started without naming a downloader
@@ -143,13 +143,13 @@ Feature: Download monitoring
     When the user resumes it
     Then it continues where it stopped, and a hosted download first waits for its turn on the same node
 
-  @downloads/pause-limit @api
+  @downloads/pause-limit @unit
   Scenario: A download paused too long is canceled
     Given the instance's pause limit is 30 minutes
     When a download has been paused for longer than that
     Then it is canceled
 
-  @downloads/started-title @usecase
+  @downloads/started-title @unit
   Scenario: A download started from Stremio shows its title
     Given a film or an episode downloading because it was played in Stremio, with no request
     When an administrator opens Downloads › Tasks

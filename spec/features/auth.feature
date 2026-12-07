@@ -108,7 +108,7 @@ Feature: Authentication & access
     When it calls a protected API endpoint
     Then the API responds 401
 
-  @auth/agent-tokens-refused @api
+  @auth/agent-tokens-refused @unit
   Scenario: The API accepts only account sessions
     Given a request that carries an access token from an authorization server and no session
     When it calls the API

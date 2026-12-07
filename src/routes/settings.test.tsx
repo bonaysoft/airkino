@@ -682,7 +682,7 @@ describe('Settings › Account › Language', () => {
     expect(window.localStorage.getItem('airkino.language')).toBeNull()
   })
 
-  it('opens in the account’s language on a device that never chose one [spec: settings/interface-language-account]', async () => {
+  it('opens in the account’s language on a device that never chose one', async () => {
     serveLanguage()
     renderApp('/settings', { session: member('zh-CN') })
 

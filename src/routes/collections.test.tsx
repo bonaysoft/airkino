@@ -98,7 +98,7 @@ describe('collections', () => {
     expect(cards[2]).toHaveTextContent('CollectionRainy days3 in the library')
   })
 
-  it('lists a series’ parts in order and gets the missing ones [spec: collections/get-missing, collections/parts-in-order]', async () => {
+  it('lists a series’ parts in order and gets the missing ones [spec: collections/get-missing]', async () => {
     const requested: string[] = []
     const availability = new Map<string, TitleAvailability>()
     server.use(

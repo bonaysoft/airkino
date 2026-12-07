@@ -9,7 +9,7 @@ const album = { releaseGroup: 'album', title: 'Album', year: '2002' }
 const pagination = { page: 2, total: 31, totalPages: 2 }
 
 describe('AirMeta composed music search', () => {
-  it('uses the composed page and artwork once per group [spec: music/search-artists-songs]', async () => {
+  it('uses the composed page and artwork once per group', async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(

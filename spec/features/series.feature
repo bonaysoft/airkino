@@ -26,7 +26,7 @@ Feature: Series page
     And from Follow they can change how it is followed or stop following
     And a series that has ended offers no Follow
 
-  @series/follow-new-seasons @usecase
+  @series/follow-new-seasons @unit
   Scenario: A followed series' new season is requested or told of
     Given a member follows a series whose aired seasons the follow knows
     When a later season begins airing and the follow is checked
@@ -40,7 +40,7 @@ Feature: Series page
     Then the finished episodes read as watched and the stopped one reads with its place and length
     And the episode they go on with is the one they stopped in
 
-  @series/up-next @domain
+  @series/up-next @unit
   Scenario: A series goes on where the member left off
     Given a member who has played episodes of a series
     Then it goes on with the episode they last played when they did not finish it

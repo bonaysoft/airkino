@@ -546,7 +546,7 @@ describe('a connected account’s subscription', () => {
     expect(await f.handled(account.id)).toEqual({ 'tmdb:movie:11': 'watched', 'tmdb:movie:14': 'requested' })
   })
 
-  it('requests a first import’s long backlog by its recent marks only [spec: imports/first-import-requests-recent]', async () => {
+  it('requests a first import’s long backlog by its recent marks only', async () => {
     const entries = Array.from({ length: 12 }, (_, index) => wish(String(index + 1), index < 2 ? RECENT : OLD))
     const films = Object.fromEntries(
       entries.map((entry) => [`douban:${entry.sourceId}`, film(100 + Number(entry.sourceId))]),

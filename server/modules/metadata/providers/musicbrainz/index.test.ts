@@ -197,7 +197,7 @@ describe('music provider', () => {
     expect(item.releases.map((release) => release.mbid)).toEqual([releaseMbid])
   })
 
-  it('reads an album page from fixed MusicBrainz paths, the album from one read [spec: music/album-page-tracks-after]', async () => {
+  it('reads an album page from fixed MusicBrainz paths, the album from one read', async () => {
     const fetch = mockDetailsFetch()
     vi.stubGlobal('fetch', fetch)
 
@@ -221,7 +221,7 @@ describe('music provider', () => {
     ])
   })
 
-  it('reads an artist and their studio albums and EPs, newest first [spec: music/artist-page]', async () => {
+  it('reads an artist and their studio albums and EPs, newest first', async () => {
     const artistMbid = 'a74b1b7f-71a5-4011-9441-d0b5e4122711'
     const fetch = vi.fn().mockImplementation(async (input: string) => {
       const url = new URL(input)
@@ -377,7 +377,7 @@ describe('music provider', () => {
     ).rejects.toMatchObject({ status: 502, code: 'MUSICBRAINZ_REQUEST_FAILED' })
   })
 
-  it('names the album a song is filed under: its earliest studio album, with its cover [spec: music/pages-by-musicbrainz-id]', async () => {
+  it('names the album a song is filed under: its earliest studio album, with its cover', async () => {
     const okComputer = 'b1392450-e666-3926-a536-22c65f834433'
     const fetch = vi.fn().mockImplementation(() =>
       jsonResponse({

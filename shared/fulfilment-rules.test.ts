@@ -172,7 +172,7 @@ describe('fulfilment rules [spec: indexing/rules-pick]', () => {
     expect(ebookFormat('Title')).toBeNull()
   })
 
-  it("chooses an audiobook in the rules' format first, then the other [spec: books/get-whole]", () => {
+  it("chooses an audiobook in the rules' format first, then the other", () => {
     const audiobook = { kind: 'book' as const, bookFormat: 'audiobook' as const }
     const mp3 = release('Author - Title (Audiobook) MP3', { seeders: 80 })
     const m4b = release('Author - Title [M4B]', { seeders: 2 })

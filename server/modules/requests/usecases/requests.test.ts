@@ -211,7 +211,7 @@ describe('requests', () => {
     )
   })
 
-  it('users see only their own requests and administrators see every request [spec: requests/visibility]', async () => {
+  it('users see only their own requests and administrators see every request', async () => {
     const { deps } = createDeps()
     const fromAlice = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
     const fromBob = await createRequest(deps, bob, { mediaKey: 'tmdb:movie:2' })
@@ -238,7 +238,7 @@ describe('requests', () => {
     await expect(getRequest(deps, admin, fromBob.id)).resolves.toMatchObject({ id: fromBob.id })
   })
 
-  it('administrators approve or reject pending requests with a reason [spec: requests/approve-reject]', async () => {
+  it('administrators approve or reject pending requests with a reason', async () => {
     const { deps } = createDeps()
     const first = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:1' })
     const second = await createRequest(deps, alice, { mediaKey: 'tmdb:movie:2' })

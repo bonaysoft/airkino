@@ -262,7 +262,7 @@ describe('music downloads', () => {
     await expect(resolveLocalMusicDownload(deps, env, 'user-1', track.mediaKey)).rejects.toMatchObject({ status: 400 })
   })
 
-  it('fetches a playlist song through the music source of its service, never the member sign-in [spec: music/playlist-song-download-source]', async () => {
+  it('fetches a playlist song through the music source of its service, never the member sign-in', async () => {
     const availability = vi.fn(async () => undefined)
     const encrypted = await encryptConnectorCredentials(secret, ['MUSIC_U=instance-account'])
     const resolve = vi.fn(async (_credentials: never, input: { quality: string }) => ({
@@ -287,7 +287,7 @@ describe('music downloads', () => {
     expect(availability).toHaveBeenCalledWith('source-1', [expect.objectContaining({ status: 'available' })])
   })
 
-  it('tells the member the administrator has not set up a music source [spec: music/playlist-song-download-source]', async () => {
+  it('tells the member the administrator has not set up a music source', async () => {
     const base = {
       ...songDeps(),
       musicPlatforms: musicPlatforms(vi.fn()),

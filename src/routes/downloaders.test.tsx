@@ -313,7 +313,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(within(card).getByText(/docker compose pull && docker compose up -d/)).toBeInTheDocument()
   })
 
-  it('names no handoff when no other node is online, and marks a legacy-token agent for update [spec: nodes/legacy-agent-migration]', async () => {
+  it('names no handoff when no other node is online, and marks a legacy-token agent for update', async () => {
     serveNodes([{ ...office, usesLegacyToken: true }], [])
     renderApp('/admin/downloaders')
 
@@ -325,7 +325,7 @@ describe('Admin › Downloads › Nodes', () => {
     expect(screen.getByRole('link', { name: 'Connect cloud account' })).toHaveAttribute('href', '/admin/site')
   })
 
-  it('refreshes the license from the hosted download card [spec: hosted/provision-from-services]', async () => {
+  it('refreshes the license from the hosted download card', async () => {
     let synced = false
     serveNodes([hosted, nas])
     server.use(
@@ -553,7 +553,7 @@ describe('Admin › Downloads › Tasks', () => {
     await waitFor(() => expect(actions).toContain('cancel task-run'))
   })
 
-  it('pauses a download running on its node and resumes it [spec: downloads/pause-resume]', async () => {
+  it('pauses a download running on its node and resumes it', async () => {
     serveTasks()
     let current: AdminDownloadTask = { ...running, pausable: true }
     const calls: string[] = []

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from './api/client'
 import { shouldRetryQuery } from './query-client'
 
-describe('automatic retries of reads [spec: title/metadata-busy]', () => {
+describe('automatic retries of reads', () => {
   it('never asks again when the server answered, and once when the server was not reached', () => {
     for (const status of [400, 403, 404, 429, 500, 502, 503]) {
       expect(shouldRetryQuery(0, new ApiError('failed', status))).toBe(false)
