@@ -9,7 +9,7 @@ import type { ShelfDeps as Deps } from './deps'
 const unavailableMetadata = {
   siteSettings: createMemorySiteSettings(),
   mediaSourcesRepo: { findEnabled: async () => null },
-  metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
+  metadataCloud: { baseUrl: () => 'https://airmeta.test/api/mirrors/tmdb', providers: async () => ['tmdb'] },
   itemCards: memoryItemCards(),
   mediaProvider: {
     summary: async () => {

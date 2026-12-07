@@ -22,10 +22,11 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/i
     .sign(new Uint8Array(32))
   const send = vi.fn<typeof fetch>(async (input) => {
     const url = new URL(String(input))
-    if (url.pathname === '/v1/batch') return Response.json({ responses: [] })
-    if (url.pathname === '/v1/tvmaze/lookup/shows') return Response.redirect(`${origin}/v1/tvmaze/shows/2`)
-    if (url.pathname === '/v1/tvmaze/shows/2/episodes') return Response.json([])
-    if (url.pathname === '/v1/redirect') return Response.redirect('https://upstream.test/title')
+    if (url.pathname === '/api/system/batch-reads') return Response.json({ responses: [] }, { status: 201 })
+    if (url.pathname === '/api/mirrors/tvmaze/lookup/shows')
+      return Response.redirect(`${origin}/api/mirrors/tvmaze/shows/2`)
+    if (url.pathname === '/api/mirrors/tvmaze/shows/2/episodes') return Response.json([])
+    if (url.pathname === '/api/redirect') return Response.redirect('https://upstream.test/title')
     return Response.json({ id: 2 })
   })
   const registration = vi.fn(async () => ({ instanceId, license: license(credential) }))
@@ -33,9 +34,9 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/i
   const cloud = createMetadataCloud(origin, transport.fetch)
   await cloud.batch([{ provider: 'tvmaze', path: 'shows/2' }])
   const airTimes = createTvmazeAirTimes(transport)
-  await airTimes.airTimes(`${origin}/v1/tvmaze`, { imdb: 'tt1234567', tvdb: null })
+  await airTimes.airTimes(`${origin}/api/mirrors/tvmaze`, { imdb: 'tt1234567', tvdb: null })
   await transport.fetch('https://upstream.test/title')
-  await transport.fetch(`${origin}/v1/redirect`)
+  await transport.fetch(`${origin}/api/redirect`)
   const headers = send.mock.calls.map(([, init]) => new Headers(init?.headers))
   for (const index of [0, 1, 2, 4]) {
     expect(headers[index].get('X-Instance-Id')).toBe(instanceId)
@@ -48,18 +49,18 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/i
   expect(registration).toHaveBeenCalledTimes(1)
 
   const expired = createAirMetaTransport(origin, registration, { signProof, send, now: () => 2_000_000 })
-  await expired.fetch(`${origin}/v1/providers`)
+  await expired.fetch(`${origin}/api/mirrors/providers`)
   const expiredHeaders = new Headers(send.mock.lastCall?.[1]?.headers)
   expect(expiredHeaders.get('X-Instance-Id')).toBe(instanceId)
   expect(expiredHeaders.get('Authorization')).toBeNull()
 
   const fresh = createAirMetaTransport(origin, async () => null, { signProof, send })
-  await fresh.fetch(`${origin}/v1/providers`)
+  await fresh.fetch(`${origin}/api/mirrors/providers`)
   expect(send.mock.lastCall?.[1]).toBeUndefined()
 
   const alternate = 'https://airmeta.test'
   await createAirMetaTransport(alternate, registration, { signProof, send, now: () => 1_000_000 }).fetch(
-    `${alternate}/v1/providers`,
+    `${alternate}/api/mirrors/providers`,
   )
   expect(new Headers(send.mock.lastCall?.[1]?.headers).get('Authorization')).toBeNull()
 })
@@ -67,16 +68,16 @@ it('identifies batch and direct metadata reads only to AirMeta [spec: metadata/i
 it('keeps the instance ID on AirMeta redirects and drops malformed credentials', async () => {
   const send = vi
     .spyOn(globalThis, 'fetch')
-    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: '/v1/douban/subject/2' } }))
+    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: '/api/mirrors/douban/subject/2' } }))
     .mockResolvedValueOnce(Response.json({ id: 2 }))
   try {
     const transport = createAirMetaTransport(origin, async () => ({ instanceId, license: license('invalid') }), {
       signProof,
     })
-    await expect(transport.fetch(`${origin}/v1/douban/isbn/123`)).resolves.toMatchObject({ status: 200 })
+    await expect(transport.fetch(`${origin}/api/mirrors/douban/isbn/123`)).resolves.toMatchObject({ status: 200 })
     expect(send.mock.calls.map(([input]) => String(input))).toEqual([
-      `${origin}/v1/douban/isbn/123`,
-      `${origin}/v1/douban/subject/2`,
+      `${origin}/api/mirrors/douban/isbn/123`,
+      `${origin}/api/mirrors/douban/subject/2`,
     ])
     for (const [, init] of send.mock.calls) {
       const headers = new Headers(init?.headers)
@@ -89,7 +90,7 @@ it('keeps the instance ID on AirMeta redirects and drops malformed credentials',
 })
 
 it('stops an AirMeta redirect loop', async () => {
-  const url = `${origin}/v1/redirect-loop`
+  const url = `${origin}/api/redirect-loop`
   const send = vi.fn<typeof fetch>(async () => Response.redirect(url))
   const transport = createAirMetaTransport(origin, async () => ({ instanceId, license: null }), { signProof, send })
   await expect(transport.fetch(url)).rejects.toThrow('Too many AirMeta redirects.')
@@ -100,7 +101,7 @@ it('signs requests and same-origin redirects using the stored key without a lice
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { extractable: true })
   const privateJwk = (await exportJWK(privateKey)) as JsonWebKey
   const signouts = [
-    new Response(null, { status: 302, headers: { Location: '/v1/books/redirected' } }),
+    new Response(null, { status: 302, headers: { Location: '/api/books/redirected' } }),
     Response.redirect('https://upstream.test/book'),
     new Response(null),
     new Response(null),
@@ -108,15 +109,15 @@ it('signs requests and same-origin redirects using the stored key without a lice
   const send = vi.fn<typeof fetch>(async () => signouts.shift() ?? new Response(null))
   const registration = async () => ({ instanceId, license: null, privateJwk })
   const transport = createAirMetaTransport(origin, registration, { signProof, send })
-  await transport.fetch(`${origin}/v1/books/search?q=example`)
-  await transport.fetch(`${origin}/v1/batch`, { method: 'POST' })
+  await transport.fetch(`${origin}/api/books/works?q=example`)
+  await transport.fetch(`${origin}/api/system/batch-reads`, { method: 'POST' })
 
   const headers = send.mock.calls.map(([, options]) => new Headers(options?.headers))
   const proofs = []
   for (const [index, path, method] of [
-    [0, '/v1/books/search', 'GET'],
-    [1, '/v1/books/redirected', 'GET'],
-    [3, '/v1/batch', 'POST'],
+    [0, '/api/books/works', 'GET'],
+    [1, '/api/books/redirected', 'GET'],
+    [3, '/api/system/batch-reads', 'POST'],
   ] as const) {
     const proof = headers[index].get('DPoP') ?? ''
     const { jwk, typ } = decodeProtectedHeader(proof)
@@ -142,13 +143,13 @@ it('signs requests and same-origin redirects using the stored key without a lice
     async () => ({ ...(await registration()), license: license(certificate) }),
     { signProof, send },
   )
-  await licensed.fetch(`${origin}/v1/providers`)
+  await licensed.fetch(`${origin}/api/mirrors/providers`)
   const licensedHeaders = new Headers(send.mock.lastCall?.[1]?.headers)
   expect(licensedHeaders.get('DPoP')).toBeTruthy()
   expect(licensedHeaders.get('Authorization')).toBeNull()
 
   const unreadable = createAirMetaTransport(origin, async () => ({ instanceId, license: null }), { signProof, send })
-  await unreadable.fetch(`${origin}/v1/providers`)
+  await unreadable.fetch(`${origin}/api/mirrors/providers`)
   const fallback = new Headers(send.mock.lastCall?.[1]?.headers)
   expect(fallback.get('DPoP')).toBeNull()
   expect(fallback.get('X-Instance-Id')).toBe(instanceId)

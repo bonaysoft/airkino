@@ -37,12 +37,12 @@ it('reads a chart page and its artwork from AirMeta in one request each time, ke
     vi.fn(async (input: string | URL | Request) => {
       const url = new URL(input instanceof Request ? input.url : input.toString())
       expect(url.origin).toBe(AIRMETA)
-      if (url.pathname === '/v1/providers') {
+      if (url.pathname === '/api/mirrors/providers') {
         return Response.json({
-          providers: [{ id: 'musicbrainz', name: 'MusicBrainz', basePath: '/v1/musicbrainz' }],
+          items: [{ id: 'musicbrainz', name: 'MusicBrainz', basePath: '/api/mirrors/musicbrainz' }],
         })
       }
-      expect(url.pathname).toBe('/v1/charts/deezer/artists')
+      expect(url.pathname).toBe('/api/music/charts/deezer-artists')
       charts.push(url.search)
       return Response.json({
         items: [

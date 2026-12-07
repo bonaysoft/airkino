@@ -29,7 +29,9 @@ export async function readComposedBook<K extends keyof ComposedBookResponses>(
   options?: MetadataReadOptions & { evenIfOff?: boolean },
 ) {
   const douban = await addonSources(deps, 'doubanbook', options)
-  if (!douban?.doubanbook && /^(?:charts\/douban-|(?:works|authors)\/douban%3A)/.test(path)) {
+  const doubanRead =
+    /^(?:charts\/douban-|(?:works|authors)\/douban%3A)/.test(path) || params.get('author')?.startsWith('douban:')
+  if (!douban?.doubanbook && doubanRead) {
     throw new BookProviderError('Douban Book is turned off.', 404)
   }
   if (!deps.composedBooks) throw new BookProviderError('AirMeta books unavailable', 502)

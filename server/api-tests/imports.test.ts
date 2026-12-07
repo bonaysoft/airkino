@@ -59,8 +59,8 @@ async function drain(kind: string) {
   return messages.length
 }
 
-function json(body: unknown) {
-  return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
 const filmReads: string[] = []
@@ -178,23 +178,28 @@ describe('imports', () => {
         return new Response(`<div class="grid-view">${items.join('')}</div></div><div class="aside">`)
       }
       if (url.origin === airMeta) {
-        if (url.pathname === '/v1/providers') {
-          return json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        if (url.pathname === '/api/mirrors/providers') {
+          return json({ items: [{ id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' }] })
         }
         if (url.pathname.includes('/genre/')) return json({ genres: [] })
-        if (url.pathname === '/v1/batch') {
+        if (url.pathname === '/api/system/batch-reads') {
           const { requests } = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
-          const subjects = requests.map(({ path }) => /^\/v1\/ids\/douban\/film\/(\d+)$/.exec(path)?.[1] ?? path)
+          const subjects = requests.map(
+            ({ path }) => /^\/api\/ids\/mappings\/douban\/film\/(\d+)$/.exec(path)?.[1] ?? path,
+          )
           matches.push(subjects)
           if (busy) return new Response(null, { status: 429, headers: { 'Retry-After': '45' } })
-          return json({
-            responses: subjects.map((subject) => ({
-              status: 200,
-              body: { tmdb: { kind: 'movie', id: Number(subject) } },
-            })),
-          })
+          return json(
+            {
+              responses: subjects.map((subject) => ({
+                status: 200,
+                body: { tmdb: { kind: 'movie', id: Number(subject) } },
+              })),
+            },
+            201,
+          )
         }
-        const film = /^\/v1\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
+        const film = /^\/api\/mirrors\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
         const title = film && [...films].find(([, id]) => id === Number(film[1]))?.[0]
         if (title) return json({ id: Number(film[1]), title, release_date: '2020-01-01' })
       }
@@ -346,21 +351,24 @@ describe('imports', () => {
         )
       }
       if (url.origin === airMeta) {
-        if (url.pathname === '/v1/providers') {
-          return json({ providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+        if (url.pathname === '/api/mirrors/providers') {
+          return json({ items: [{ id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' }] })
         }
         if (url.pathname.includes('/genre/')) return json({ genres: [] })
-        if (url.pathname === '/v1/batch') {
+        if (url.pathname === '/api/system/batch-reads') {
           if (!reachable) throw new TypeError('Network connection lost.')
           const { requests } = JSON.parse(String(init?.body)) as { requests: Array<{ path: string }> }
-          return json({
-            responses: requests.map(({ path }) => {
-              const id = films[/^\/v1\/ids\/letterboxd\/film\/(.+)$/.exec(path)?.[1] ?? '']
-              return id ? { status: 200, body: { tmdb: { kind: 'movie', id } } } : { status: 503, body: null }
-            }),
-          })
+          return json(
+            {
+              responses: requests.map(({ path }) => {
+                const id = films[/^\/api\/ids\/mappings\/letterboxd\/film\/(.+)$/.exec(path)?.[1] ?? '']
+                return id ? { status: 200, body: { tmdb: { kind: 'movie', id } } } : { status: 503, body: null }
+              }),
+            },
+            201,
+          )
         }
-        const film = /^\/v1\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
+        const film = /^\/api\/mirrors\/tmdb\/movie\/(\d+)$/.exec(url.pathname)
         if (film) return json({ id: Number(film[1]), title: `Film ${film[1]}`, release_date: '2020-01-01' })
       }
       return new Response(null, { status: 404 })

@@ -65,8 +65,8 @@ async function readJson<T>(
 
 function errorDetail(body: string): string {
   try {
-    const payload = JSON.parse(body) as { Error?: unknown; error?: unknown; title?: unknown }
-    const message = payload.Error ?? payload.error ?? payload.title
+    const payload = JSON.parse(body) as { Error?: unknown; error?: unknown; detail?: unknown; title?: unknown }
+    const message = payload.Error ?? payload.error ?? payload.detail ?? payload.title
     return typeof message === 'string' && message ? ` (${message})` : ''
   } catch {
     return ''

@@ -38,8 +38,12 @@ function albumKey(id: string) {
 }
 
 export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typeof fetch = fetch) {
-  async function read<T>(group: 'albums' | 'artists' | 'songs', query: URLSearchParams, options?: MetadataReadOptions) {
-    const url = new URL(`/v1/search/${group}?${query}`, origin)
+  async function read<T>(
+    group: 'albums' | 'artists' | 'recordings',
+    query: URLSearchParams,
+    options?: MetadataReadOptions,
+  ) {
+    const url = new URL(`/api/music/${group}?${query}`, origin)
     const timeout = AbortSignal.timeout(15_000)
     const response = await fetchImpl(url, {
       headers: { Accept: 'application/json' },
@@ -64,7 +68,7 @@ export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typ
       const query = new URLSearchParams({ page: String(input.page), pageSize: String(input.pageSize) })
       const filters = {
         q: [input.q, input.title].filter(Boolean).join(' ') || (input.genre || input.year ? undefined : input.artist),
-        artist: input.artist,
+        artistName: input.artist,
         genre: input.genre,
         year: input.year,
         type: input.releaseType,
@@ -114,7 +118,7 @@ export function createAirMetaMusicSearch(origin = AIRMETA_ORIGIN, fetchImpl: typ
       return { items: results, degraded }
     },
     async songs(q: string, options?: MetadataReadOptions) {
-      const { items, degraded } = await read<Song>('songs', new URLSearchParams({ q, pageSize: '20' }), options)
+      const { items, degraded } = await read<Song>('recordings', new URLSearchParams({ q, pageSize: '20' }), options)
       const results: MusicSongSearchItem[] = items.map((item) => ({
         mediaKey: `musicbrainz:recording:${item.recording}`,
         title: item.title,

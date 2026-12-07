@@ -47,7 +47,10 @@ describe('AirMeta music detail', () => {
       ],
       coverArt: { frontUrl: detail.fallbackImageUrl, backUrl: 'https://covers.test/back' },
     })
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL(`/v1/albums/${id.toUpperCase()}`, root), expect.any(Object))
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      new URL(`/api/music/albums/${id.toUpperCase()}`, root),
+      expect.any(Object),
+    )
   })
 
   it('maps an album without an edition and a song without an album', async () => {
@@ -129,8 +132,8 @@ describe('AirMeta music detail', () => {
     })
     await expect(provider.similar(id)).resolves.toMatchObject([{ mbid: null, name: 'Other' }])
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
-      `${root}/v1/artists/${id}?lang=zh-CN`,
-      `${root}/v1/artists/${id}/similar`,
+      `${root}/api/music/artists/${id}?lang=zh-CN`,
+      `${root}/api/music/artists/${id}/similar-artists`,
     ])
   })
 
@@ -168,7 +171,7 @@ describe('AirMeta music detail', () => {
       },
       expect.objectContaining({ title: 'Creep', albumTitle: null, coverUrl: null, thumbnailUrl: null }),
     ])
-    expect(String(fetch.mock.calls[0]?.[0])).toBe(`${root}/v1/artists/${id}/top-tracks`)
+    expect(String(fetch.mock.calls[0]?.[0])).toBe(`${root}/api/music/recordings?artist=${id}`)
   })
 
   it('keeps Deezer artwork returned for the recording album', async () => {

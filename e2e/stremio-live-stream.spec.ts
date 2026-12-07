@@ -86,16 +86,16 @@ async function startOutsideServices(
         ],
       })
     }
-    if (url.pathname === '/v1/providers') {
-      return json(200, { providers: [{ id: 'tmdb', name: 'TMDB', basePath: '/v1/tmdb' }] })
+    if (url.pathname === '/api/mirrors/providers') {
+      return json(200, { items: [{ id: 'tmdb', name: 'TMDB', basePath: '/api/mirrors/tmdb' }] })
     }
-    if (url.pathname === `/v1/tmdb/find/${IMDB_ID}`) {
+    if (url.pathname === `/api/mirrors/tmdb/find/${IMDB_ID}`) {
       return json(200, {
         movie_results: [{ id: TMDB_ID, title: 'Airtrove Stremio E2E', release_date: '2026-01-01' }],
         tv_results: [],
       })
     }
-    const moviePath = `/v1/tmdb/movie/${TMDB_ID}`
+    const moviePath = `/api/mirrors/tmdb/movie/${TMDB_ID}`
     const movie = {
       id: TMDB_ID,
       title: 'Airtrove Stremio E2E',
@@ -104,11 +104,11 @@ async function startOutsideServices(
       external_ids: { imdb_id: IMDB_ID },
     }
     if (url.pathname === `${moviePath}/external_ids`) return json(200, { imdb_id: IMDB_ID })
-    if (url.pathname === '/v1/tmdb/genre/movie/list') return json(200, { genres: [] })
+    if (url.pathname === '/api/mirrors/tmdb/genre/movie/list') return json(200, { genres: [] })
     if (url.pathname === moviePath) return json(200, movie)
-    if (url.pathname === '/v1/batch' && req.method === 'POST') {
+    if (url.pathname === '/api/system/batch-reads' && req.method === 'POST') {
       const { requests } = JSON.parse(Buffer.concat(chunks).toString()) as { requests: Array<{ path: string }> }
-      return json(200, {
+      return json(201, {
         responses: requests.map(({ path }) =>
           new URL(path, url).pathname === moviePath ? { status: 200, body: movie } : { status: 404, body: null },
         ),

@@ -286,7 +286,7 @@ function fixture() {
       ),
     },
     metadataCloud: {
-      baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+      baseUrl: (provider: string) => `https://airmeta.test/api/mirrors/${provider}`,
       providers: async () => ['musicbrainz'],
       batch: async () => [],
     },
@@ -448,8 +448,8 @@ describe('catalog resources and parent relationships', () => {
     expect(response.status).toBe(200)
     expect(deps.composedBooks.read).toHaveBeenCalledWith(
       'page',
-      'search',
-      new URLSearchParams({ page: '1', pageSize: '12', author: 'Liu Cixin', exclude: 'douban' }),
+      'works',
+      new URLSearchParams({ page: '1', pageSize: '12', authorName: 'Liu Cixin', exclude: 'douban' }),
       undefined,
     )
     expect((await request('/api/catalog/books?author=Liu&q=dune')).status).toBe(422)

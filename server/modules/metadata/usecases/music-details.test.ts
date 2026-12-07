@@ -16,7 +16,7 @@ function fixture(connection: 'direct' | 'proxy') {
     userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async () => ({ options: { connection }, credentials: {} }) },
     metadataCloud: {
-      baseUrl: (id: string) => `https://airmeta.test/v1/${id}`,
+      baseUrl: (id: string) => `https://airmeta.test/api/mirrors/${id}`,
       providers: async () => ['musicbrainz'],
     },
     musicDetail: { album, recording },

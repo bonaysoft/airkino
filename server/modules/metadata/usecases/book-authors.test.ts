@@ -8,7 +8,10 @@ function fixture(body: unknown) {
   const fetcher = vi.fn<typeof fetch>(async () => Response.json(body))
   const deps = {
     composedBooks: createAirMetaBooks('https://airmeta.test', fetcher),
-    metadataCloud: { providers: async () => ['doubanbook'], baseUrl: () => 'https://airmeta.test/v1/doubanbook' },
+    metadataCloud: {
+      providers: async () => ['doubanbook'],
+      baseUrl: () => 'https://airmeta.test/api/mirrors/doubanbook',
+    },
   } as unknown as Deps
   return { deps, fetcher }
 }
@@ -33,7 +36,7 @@ describe('composed authors', () => {
       biography: { text: 'Biography', url, source },
     })
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(String(fetcher.mock.calls[0][0])).toBe('https://airmeta.test/v1/books/authors/douban%3A123?lang=zh')
+    expect(String(fetcher.mock.calls[0][0])).toBe('https://airmeta.test/api/books/authors/douban%3A123?lang=zh')
   })
 
   it('reads author works in one page [spec: books/author-by-id]', async () => {
@@ -46,7 +49,9 @@ describe('composed authors', () => {
       results: [{ mediaKey: 'doubanbook:book:123', isbnCount: 10 }],
     })
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(String(fetcher.mock.calls[0][0])).toContain('/authors/douban%3A123/works?page=2&pageSize=50&sort=popular')
+    expect(String(fetcher.mock.calls[0][0])).toContain(
+      '/api/books/works?page=2&pageSize=50&author=douban%3A123&orderBy=popularity+desc',
+    )
     expect(() => listBookAuthorWorks(deps, 'bad', 1, 20)).toThrow('Unsupported book author')
   })
 })

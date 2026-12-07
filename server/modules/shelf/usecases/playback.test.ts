@@ -25,7 +25,7 @@ function fakeDeps(options: {
     libraryCatalog: catalog,
     siteSettings: createMemorySiteSettings(),
     mediaSourcesRepo: { findEnabled: async () => null },
-    metadataCloud: { baseUrl: () => 'https://airmeta.test/v1/tmdb', providers: async () => ['tmdb'] },
+    metadataCloud: { baseUrl: () => 'https://airmeta.test/api/mirrors/tmdb', providers: async () => ['tmdb'] },
     memberStateRepo: {
       marksOf: async (_userId: string, ids: readonly string[]) =>
         new Map(

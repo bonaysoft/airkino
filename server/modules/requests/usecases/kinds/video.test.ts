@@ -51,7 +51,7 @@ function fakeDeps(listed: string[] = ['tmdb']) {
     userSettings: createMemoryUserSettings(),
     mediaSourcesRepo: { findEnabled: async () => null },
     metadataCloud: {
-      baseUrl: (provider: string) => `https://airmeta.test/v1/${provider}`,
+      baseUrl: (provider: string) => `https://airmeta.test/api/mirrors/${provider}`,
       providers: async () => listed,
     },
     libraryCatalog: { knows: async () => true },
@@ -104,8 +104,8 @@ describe('video kind', () => {
       episodeKey(37854, 22, 3),
     ])
     expect(airing.mock.calls).toEqual([
-      ['https://airmeta.test/v1/anizip', 37854, 1100],
-      ['https://airmeta.test/v1/anizip', 37854, 1101],
+      ['https://airmeta.test/api/mirrors/anizip', 37854, 1100],
+      ['https://airmeta.test/api/mirrors/anizip', 37854, 1101],
     ])
     expect(schedule).toHaveBeenCalledTimes(1)
     expect(schedule.mock.calls[0]).toEqual([expect.anything(), 'tv', 37854, { from: '2024-04-07', to: '2024-04-07' }])

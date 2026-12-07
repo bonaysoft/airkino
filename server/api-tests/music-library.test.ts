@@ -138,11 +138,11 @@ function stubUpstreams() {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init)
     const url = new URL(request.url)
-    if (url.pathname === `/v1/albums/${RELEASE_GROUP}`) {
+    if (url.pathname === `/api/music/albums/${RELEASE_GROUP}`) {
       musicbrainzRequests.push(url.pathname)
       return Response.json(composedAlbum)
     }
-    if (url.pathname.endsWith('/v1/providers')) return new Response('down', { status: 503 })
+    if (url.pathname.endsWith('/api/mirrors/providers')) return new Response('down', { status: 503 })
     if (url.hostname.includes('musicbrainz')) {
       musicbrainzRequests.push(url.pathname)
       if (url.pathname.endsWith(`/release-group/${RELEASE_GROUP}`)) {

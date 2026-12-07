@@ -10,7 +10,10 @@ function fixture(body: unknown) {
   const fetcher = vi.fn<typeof fetch>(async () => Response.json(body))
   const deps = {
     composedBooks: createAirMetaBooks('https://airmeta.test', fetcher),
-    metadataCloud: { providers: async () => ['doubanbook'], baseUrl: () => 'https://airmeta.test/v1/doubanbook' },
+    metadataCloud: {
+      providers: async () => ['doubanbook'],
+      baseUrl: () => 'https://airmeta.test/api/mirrors/doubanbook',
+    },
   } as unknown as Deps
   return { deps, fetcher }
 }

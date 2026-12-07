@@ -33,7 +33,7 @@ describe('AirMeta charts', () => {
       totalPages: 2,
     })
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL('/v1/charts/deezer/artists?genre=152&page=2&pageSize=20', origin),
+      new URL('/api/music/charts/deezer-artists?genre=152&page=2&pageSize=20', origin),
       expect.any(Object),
     )
   })
@@ -59,7 +59,7 @@ describe('AirMeta charts', () => {
       results: [{ pageKey: 'applemusic:track:399', thumbnailUrl: 'https://cdn.test/400x400bb.jpg' }],
     })
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL('/v1/charts/applemusic/tracks?country=us&page=1&pageSize=50', origin),
+      new URL('/api/music/charts/applemusic-tracks?country=us&page=1&pageSize=50', origin),
       expect.any(Object),
     )
   })
@@ -98,14 +98,14 @@ describe('AirMeta charts', () => {
     })
     await listenBrainz.chart({ range: 'all_time', kind: 'albums', page: 1, pageSize: 20 })
     expect(fetch.mock.calls).toEqual([
-      [new URL('/v1/charts/spotify/songs?country=jp&page=1&pageSize=20', origin), expect.any(Object)],
-      [new URL('/v1/charts/listenbrainz/albums?range=all_time&page=1&pageSize=20', origin), expect.any(Object)],
+      [new URL('/api/music/charts/spotify-songs?country=jp&page=1&pageSize=20', origin), expect.any(Object)],
+      [new URL('/api/music/charts/listenbrainz-albums?range=all_time&page=1&pageSize=20', origin), expect.any(Object)],
     ])
   })
 
   it('maps Apple album names and Deezer placeholders', async () => {
     const fetch = vi.fn(async (url: URL) => {
-      const source = url.pathname.split('/')[3]
+      const source = url.pathname.split('/')[4]?.split('-')[0]
       return Response.json({
         items: [
           { ...artist, source, type: 'album', title: 'Album - EP', imageUrl: 'https://cdn.test/images/cover//500.jpg' },
@@ -136,7 +136,7 @@ describe('AirMeta charts', () => {
     const { deezer } = createAirMetaMusicCharts(origin, fetch)
     await expect(deezer.newReleases({ page: 1, pageSize: 50 })).rejects.toMatchObject({ retryAfterSeconds: 37 })
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL('/v1/charts/deezer/new-releases?genre=0&page=1&pageSize=50', origin),
+      new URL('/api/music/charts/deezer-new-releases?genre=0&page=1&pageSize=50', origin),
       expect.any(Object),
     )
   })

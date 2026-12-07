@@ -78,12 +78,12 @@ async function startOutsideServices(
         ],
       })
     }
-    if (path === '/v1/providers') {
+    if (path === '/api/mirrors/providers') {
       return json(200, {
-        providers: [{ id: 'musicbrainz', name: 'MusicBrainz', basePath: '/v1/musicbrainz' }],
+        items: [{ id: 'musicbrainz', name: 'MusicBrainz', basePath: '/api/mirrors/musicbrainz' }],
       })
     }
-    if (path === `/v1/albums/${RELEASE_GROUP}`) {
+    if (path === `/api/music/albums/${RELEASE_GROUP}`) {
       const edition = { mbid: RELEASE, title: 'OK Computer', date: '1997-05-21', country: null, status: 'Official' }
       return json(200, {
         requestedId: RELEASE_GROUP,
@@ -125,7 +125,7 @@ async function startOutsideServices(
         degraded: false,
       })
     }
-    if (path === `/v1/musicbrainz/release-group/${RELEASE_GROUP}`) {
+    if (path === `/api/mirrors/musicbrainz/release-group/${RELEASE_GROUP}`) {
       return json(200, {
         ...releaseGroup,
         'artist-credit': artistCredit,
@@ -133,7 +133,7 @@ async function startOutsideServices(
         genres: [{ name: 'alternative rock', count: 28 }],
       })
     }
-    if (path === `/v1/musicbrainz/release/${RELEASE}`) {
+    if (path === `/api/mirrors/musicbrainz/release/${RELEASE}`) {
       return json(200, {
         id: RELEASE,
         title: 'OK Computer',
@@ -154,11 +154,11 @@ async function startOutsideServices(
         ],
       })
     }
-    if (path === `/v1/musicbrainz/artist/${ARTIST}`) {
+    if (path === `/api/mirrors/musicbrainz/artist/${ARTIST}`) {
       return json(200, { id: ARTIST, name: 'Radiohead', type: 'Group', country: 'GB', 'life-span': { begin: '1991' } })
     }
-    if (path === '/v1/musicbrainz/release-group') return json(200, { 'release-groups': [releaseGroup] })
-    if (path.startsWith('/v1/')) return json(404, {})
+    if (path === '/api/mirrors/musicbrainz/release-group') return json(200, { 'release-groups': [releaseGroup] })
+    if (path.startsWith('/api/')) return json(404, {})
     if (!path.startsWith('/s3')) return json(404, {})
 
     if (req.method === 'POST' && url.searchParams.has('uploads')) {

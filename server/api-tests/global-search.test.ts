@@ -69,16 +69,16 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   ])
   expect(availabilityStatements.some((sql) => sql.includes('"jf_media_item'))).toBe(true)
   expect(reads.splice(0).sort()).toEqual([
-    '/v1/providers',
-    '/v1/tmdb/genre/movie/list',
-    '/v1/tmdb/genre/tv/list',
-    '/v1/tmdb/search/multi',
+    '/api/mirrors/providers',
+    '/api/mirrors/tmdb/genre/movie/list',
+    '/api/mirrors/tmdb/genre/tv/list',
+    '/api/mirrors/tmdb/search/multi',
   ])
 
   for (const [scope, upstream] of [
-    ['people', ['/v1/providers', '/v1/tmdb/search/person']],
-    ['music', ['/v1/search/albums']],
-    ['books', ['/v1/providers', '/v1/books/search']],
+    ['people', ['/api/mirrors/providers', '/api/mirrors/tmdb/search/person']],
+    ['music', ['/api/music/albums']],
+    ['books', ['/api/mirrors/providers', '/api/books/works']],
   ] as const) {
     resetMetadataCloudListings()
     expect(await readGroups(await search(scope))).toMatchObject([{ group: scope, items: expect.any(Array) }])
@@ -95,11 +95,11 @@ it('contacts only the selected catalog and its dependencies [spec: search/scope-
   expect(media && 'items' in media && media.items[0]).not.toHaveProperty('held')
   expect(statements.some((sql) => sql.includes('"jf_media_item'))).toBe(false)
   expect(reads.sort()).toEqual([
-    '/v1/books/search',
-    '/v1/providers',
-    '/v1/search/albums',
-    '/v1/search/songs',
-    '/v1/tmdb/search/multi',
+    '/api/books/works',
+    '/api/mirrors/providers',
+    '/api/mirrors/tmdb/search/multi',
+    '/api/music/albums',
+    '/api/music/recordings',
   ])
 })
 
@@ -115,27 +115,31 @@ it('searches every group with shared reference reads and one composed read per m
       items: Array(20).fill(expect.any(Object)),
     })
   }
-  expect(reads.filter((path) => path.startsWith('/v1/search/')).sort()).toEqual([
-    '/v1/search/albums',
-    '/v1/search/artists',
-    '/v1/search/songs',
+  expect(reads.filter((path) => path.startsWith('/api/music/')).sort()).toEqual([
+    '/api/music/albums',
+    '/api/music/artists',
+    '/api/music/recordings',
   ])
-  expect(reads).not.toContain('/v1/batch')
-  expect(reads.filter((path) => path === '/v1/providers')).toHaveLength(1)
+  expect(reads).not.toContain('/api/system/batch-reads')
+  expect(reads.filter((path) => path === '/api/mirrors/providers')).toHaveLength(1)
   for (const kind of ['movie', 'tv']) {
-    expect(reads.filter((path) => path === `/v1/tmdb/genre/${kind}/list`)).toHaveLength(1)
+    expect(reads.filter((path) => path === `/api/mirrors/tmdb/genre/${kind}/list`)).toHaveLength(1)
   }
 })
 
 it.each(['request', 'stream'])('cancels outstanding upstream fetches on %s abort', async (abort) => {
   const reads = new Map<string, AbortSignal | null | undefined>()
-  const paths = ['/v1/tmdb/search/multi', '/v1/tmdb/genre/movie/list', '/v1/tmdb/genre/tv/list']
+  const paths = [
+    '/api/mirrors/tmdb/search/multi',
+    '/api/mirrors/tmdb/genre/movie/list',
+    '/api/mirrors/tmdb/genre/tv/list',
+  ]
   let aborted = 0
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string | URL, init?: RequestInit) => {
       const path = new URL(input.toString()).pathname
-      if (path === '/v1/providers') return Promise.resolve(Response.json({ providers: [{ id: 'tmdb' }] }))
+      if (path === '/api/mirrors/providers') return Promise.resolve(Response.json({ items: [{ id: 'tmdb' }] }))
       reads.set(path, init?.signal)
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener(
@@ -161,9 +165,11 @@ it.each(['request', 'stream'])('cancels outstanding upstream fetches on %s abort
 
 it('records the longest cooldown once when multiple catalog reads are busy', async () => {
   stubCatalogs((path) => {
-    if (path === '/v1/tmdb/search/multi') return new Response(null, { status: 429, headers: { 'Retry-After': '90' } })
-    if (path === '/v1/tmdb/search/person') return new Response(null, { status: 429, headers: { 'Retry-After': '120' } })
-    if (path === '/v1/search/albums') return new Response(null, { status: 429, headers: { 'Retry-After': '180' } })
+    if (path === '/api/mirrors/tmdb/search/multi')
+      return new Response(null, { status: 429, headers: { 'Retry-After': '90' } })
+    if (path === '/api/mirrors/tmdb/search/person')
+      return new Response(null, { status: 429, headers: { 'Retry-After': '120' } })
+    if (path === '/api/music/albums') return new Response(null, { status: 429, headers: { 'Retry-After': '180' } })
   })
   const statements: string[] = []
   const now = Date.now()
@@ -203,28 +209,28 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
       const response = override?.(path)
       if (response) return response
       switch (path) {
-        case '/v1/providers':
+        case '/api/mirrors/providers':
           return Response.json({
-            providers: ['tmdb', 'musicbrainz', 'openlibrary', 'deezer'].map((id) => ({
+            items: ['tmdb', 'musicbrainz', 'openlibrary', 'deezer'].map((id) => ({
               id,
               name: id,
-              basePath: `/v1/${id}`,
+              basePath: `/api/mirrors/${id}`,
             })),
           })
-        case '/v1/tmdb/search/multi':
+        case '/api/mirrors/tmdb/search/multi':
           return Response.json(tmdbSearch)
-        case '/v1/tmdb/genre/movie/list':
-        case '/v1/tmdb/genre/tv/list':
+        case '/api/mirrors/tmdb/genre/movie/list':
+        case '/api/mirrors/tmdb/genre/tv/list':
           return Response.json({ genres: [{ id: 12, name: 'Adventure' }] })
-        case '/v1/tmdb/search/person':
+        case '/api/mirrors/tmdb/search/person':
           return Response.json({ results: [] })
-        case '/v1/search/albums':
+        case '/api/music/albums':
           return Response.json({
             items: albums,
             degraded: true,
             pagination: { page: 1, total: rowCount, totalPages: 1 },
           })
-        case '/v1/search/artists':
+        case '/api/music/artists':
           return Response.json({
             degraded: true,
             items: albums.map((album) => ({
@@ -236,7 +242,7 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
               disambiguation: null,
             })),
           })
-        case '/v1/search/songs':
+        case '/api/music/recordings':
           return Response.json({
             degraded: true,
             items: albums.map((album) => ({
@@ -249,7 +255,7 @@ function stubCatalogs(override?: (path: string) => Response | undefined, rowCoun
               album: { ...album, year: null },
             })),
           })
-        case '/v1/books/search':
+        case '/api/books/works':
           return Response.json({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } })
         default:
           throw new Error(`Unexpected upstream request ${path}`)

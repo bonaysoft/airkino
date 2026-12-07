@@ -79,9 +79,9 @@ describe('AirMeta composed music search', () => {
       ],
     })
     expect(fetch.mock.calls.map(([url]) => url.href)).toEqual([
-      `${origin}/v1/search/albums?page=2&pageSize=20&artist=Artist&genre=jazz`,
-      `${origin}/v1/search/artists?q=Artist&pageSize=20`,
-      `${origin}/v1/search/songs?q=Song&pageSize=20`,
+      `${origin}/api/music/albums?page=2&pageSize=20&artistName=Artist&genre=jazz`,
+      `${origin}/api/music/artists?q=Artist&pageSize=20`,
+      `${origin}/api/music/recordings?q=Song&pageSize=20`,
     ])
   })
 
