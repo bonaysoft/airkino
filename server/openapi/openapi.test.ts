@@ -34,12 +34,7 @@ describe('resource OpenAPI contract', () => {
         expect(Object.keys(requirement)).not.toContain('oidcDpop')
       }
     }
-    expect(Object.keys(document.components.securitySchemes)).toEqual([
-      'accountSession',
-      'agentBearer',
-      'nodeDpop',
-      'uploadBearer',
-    ])
+    expect(Object.keys(document.components.securitySchemes)).toEqual(['accountSession', 'nodeDpop', 'uploadBearer'])
     expect(paths['/library/items'].get.security).toEqual([{ accountSession: [] }])
     expect(paths['/downloads'].post.security).toEqual([{ accountSession: [] }])
   })

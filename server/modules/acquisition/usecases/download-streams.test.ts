@@ -144,7 +144,6 @@ describe('opening a stream', () => {
     await expect(open(f.deps)).rejects.toMatchObject({ reason: 'piece-timeout' })
   })
 
-  // [rule: airkino/archived-playback-goes-direct]
   it('says when an archived file sits on a storage that cannot hand out a link', async () => {
     const f = fixture({ download: { status: 'completed' } })
     await expect(open(f.deps)).rejects.toMatchObject({ reason: 'file-not-found' })
@@ -180,7 +179,6 @@ describe('opening a stream', () => {
     })
   })
 
-  // [rule: airkino/archived-playback-goes-direct]
   it('links an archived file where its storage keeps it, and says when it is gone', async () => {
     const f = fixture({ download: { status: 'completed' } })
     f.uploads.push(upload())
@@ -221,7 +219,6 @@ describe('opening a stream', () => {
     ).rejects.toMatchObject({ reason: 'file-not-found' })
   })
 
-  // [rule: airkino/archived-playback-goes-direct]
   it('reads an archived file through the Worker on a storage without links, passing the range on', async () => {
     const f = fixture({ download: { status: 'completed' } })
     f.uploads.push(upload())
@@ -551,7 +548,6 @@ describe('streaming bytes', () => {
     vi.unstubAllGlobals()
   })
 
-  // [rule: airkino/archived-playback-goes-direct]
   it('lists archived files in torrent order', async () => {
     const f = fixture({ download: { status: 'completed' } })
     f.uploads.push({ ...upload(), id: 'upload-3', fileIdx: 4, fileName: 'B.mkv' }, upload())

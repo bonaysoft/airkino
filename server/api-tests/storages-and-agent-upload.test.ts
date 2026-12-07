@@ -1,10 +1,8 @@
 import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
-import { hashSecret } from '@server/modules/identity'
-import { encryptConnectorPayload } from '@server/modules/platform'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectNode, seedLegacyAgentToken } from './node-session'
+import { connectNode } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
 import { authorizeZpanStorage, createMockZpanOAuth } from './zpan-oauth'
 
@@ -339,103 +337,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(typeof tombstone?.deleted_at).toBe('number')
   })
 
-  it('keeps a zme_agent downloader registered before the rename connected and receiving tasks after the rename migration [spec: downloads/nodes/online-while-connected]', async () => {
-    const { userId, cookie } = await createAuthedUser('agent-renamed', 'admin')
-    installMockS3()
-    const storageRes = await apiFetch('/api/storages', {
-      method: 'POST',
-      cookie,
-      body: JSON.stringify({
-        name: 'Renamed S3',
-        kind: 's3',
-        endpoint: MOCK_S3_ORIGIN,
-        bucket: 'media-bucket',
-        region: 'us-east-1',
-        isDefault: true,
-        credentials: { accessKeyId: 'AKIA_RENAMED', secretAccessKey: 'SECRET_RENAMED' },
-      }),
-    })
-    expect(storageRes.status).toBe(201)
-    const storage = (await storageRes.json()) as { id: string }
-
-    const downloaderId = crypto.randomUUID()
-    const legacyToken = 'zme_agt_legacy-token-issued-before-the-rename'
-    const issuedAt = Date.parse('2026-11-01T00:00:00.000Z')
-    await env.DB.prepare(
-      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at)
-       VALUES (?, 'Legacy Agent', 'airkino_agent', '', ?, '{}', 1, 'unknown', ?, ?)`,
-    )
-      .bind(
-        downloaderId,
-        await encryptConnectorPayload(CREDENTIALS_SECRET, {
-          tokenHash: await hashSecret(legacyToken),
-          tokenPrefix: legacyToken.slice(0, 14),
-          tokenIssuedAt: '2026-11-01T00:00:00.000Z',
-        }),
-        issuedAt,
-        issuedAt,
-      )
-      .run()
-
-    const migrated = await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })
-    expect(migrated.status).toBe(200)
-    expect(await migrated.json()).toMatchObject({ id: downloaderId, kind: 'airkino_agent' })
-
-    const wsRes = await apiFetch(`/api/downloaders/${downloaderId}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${legacyToken}` },
-    })
-    expect(wsRes.status).toBe(101)
-    const ws = wsRes.webSocket!
-    ws.accept()
-    const welcomePromise = nextWsMessage(ws)
-    ws.send(JSON.stringify({ type: 'worker.hello', agentVersion: '1.9.0' }))
-    expect(JSON.parse(await welcomePromise)).toMatchObject({ type: 'hub.welcome', downloaderId })
-
-    const health = await apiFetch(`/api/downloaders/${downloaderId}/health`, { cookie })
-    expect(await health.json()).toMatchObject({ status: 'online', message: 'Agent connected (1.9.0).' })
-
-    const { resourceRef } = await issueTorrentResourceRef(RESOURCE_REF_SECRET, userId, 'tmdb:movie:550', {
-      id: 'indexer-item-renamed',
-      downloadTarget: null,
-      title: 'Fight Club 1080p',
-      fileName: 'fight-club.mkv',
-      indexer: 'mock',
-      size: 12,
-      seeders: 10,
-      leechers: 1,
-      files: 1,
-      protocol: 'torrent',
-      publishDate: '2026-11-30T00:00:00.000Z',
-      downloadUrl: null,
-      magnetUrl: 'magnet:?xt=urn:btih:89abcdef0123456789abcdef0123456789abcdef',
-      infoUrl: null,
-      infoHash: '89abcdef0123456789abcdef0123456789abcdef',
-      categories: ['Movies/HD'],
-      categoryIds: [2040],
-      indexerFlags: [],
-      imdbId: null,
-      tmdbId: 550,
-      tvdbId: null,
-    })
-    const assignPromise = nextWsMessage(ws)
-    const createDlRes = await apiFetch('/api/downloads', {
-      method: 'POST',
-      cookie,
-      headers: { 'Idempotency-Key': `dl-${crypto.randomUUID()}` },
-      body: JSON.stringify({ resourceRef, downloaderId, storageId: storage.id }),
-    })
-    expect(createDlRes.status).toBe(201)
-    const download = (await createDlRes.json()) as { id: string }
-    expect(JSON.parse(await assignPromise)).toMatchObject({
-      type: 'task.assign',
-      downloadId: download.id,
-      storageId: storage.id,
-    })
-
-    ws.close(1000, 'bye')
-  })
-
-  it('keeps an agent on a legacy bearer token connecting over DownloaderHub WebSocket Hibernation with live health', async () => {
+  it('connects a node over DownloaderHub WebSocket Hibernation with live health, refusing a bearer token', async () => {
     const { cookie } = await createAuthedUser('agent-health', 'admin')
 
     const createdDownloaderRes = await apiFetch('/api/downloaders', {
@@ -456,17 +358,13 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(offlineHealth.status).toBe(200)
     expect(await offlineHealth.json()).toMatchObject({ status: 'offline' })
 
-    const legacyToken = await seedLegacyAgentToken(env.DB, downloader.id, CREDENTIALS_SECRET)
-
-    const unauthorizedWs = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: 'Bearer wrong-token' },
+    const bearer = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
+      headers: { Upgrade: 'websocket', Authorization: 'Bearer airkino_agt_any' },
     })
-    expect(unauthorizedWs.status).toBe(401)
-    expect(unauthorizedWs.headers.get('WWW-Authenticate')).toContain('Bearer')
+    expect(bearer.status).toBe(401)
+    expect(bearer.headers.get('WWW-Authenticate')).not.toContain('Bearer')
 
-    const wsRes = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
-      headers: { Upgrade: 'websocket', Authorization: `Bearer ${legacyToken}` },
-    })
+    const wsRes = await connectNode(apiFetch, cookie, downloader.id)
     expect(wsRes.status).toBe(101)
     const ws = wsRes.webSocket
     expect(ws).toBeTruthy()
@@ -499,7 +397,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(backOffline.status).toBe('offline')
   })
 
-  it('dispatches task.assign over DO, uploads parts directly to S3, renews part-grants, and completes the download [spec: downloads/tasks/film-stored]', async () => {
+  it('dispatches task.assign over DO, uploads parts directly to S3, renews part-grants, and completes the download [spec: downloads/tasks/film-stored, storages/credentials-never-shown]', async () => {
     const { userId, cookie } = await createAuthedUser('agent-upload', 'admin')
     const mockS3 = installMockS3()
 
@@ -583,7 +481,10 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(download.storageId).toBe(storage.id)
     expect(download.status).toBe('submitted')
 
-    const assignMessage = JSON.parse(await assignPromise) as {
+    const assignText = await assignPromise
+    const storageKeys = /SECRET_UPLOAD/u
+    expect(assignText).not.toMatch(storageKeys)
+    const assignMessage = JSON.parse(assignText) as {
       type: string
       downloadId: string
       storageId: string
@@ -644,7 +545,9 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     })
     expect(manifestRes.status).toBe(200)
     expect(manifestRes.headers.get('Cache-Control')).toContain('no-store')
-    const manifest = (await manifestRes.json()) as {
+    const manifestText = await manifestRes.text()
+    expect(manifestText).not.toMatch(storageKeys)
+    const manifest = JSON.parse(manifestText) as {
       files: Array<{
         sourcePath: string
         upload: {
@@ -688,7 +591,9 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
       body: JSON.stringify({ partNumbers: [2] }),
     })
     expect(renewRes.status).toBe(201)
-    const renewed = (await renewRes.json()) as { grants: Array<{ partNumber: number; url: string }> }
+    const renewedText = await renewRes.text()
+    expect(renewedText).not.toMatch(storageKeys)
+    const renewed = JSON.parse(renewedText) as { grants: Array<{ partNumber: number; url: string }> }
     expect(renewed.grants).toHaveLength(1)
     const grantsLocation = new URL(renewRes.headers.get('Location') as string)
     expect(grantsLocation.pathname + grantsLocation.search).toBe(

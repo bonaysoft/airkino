@@ -1,24 +1,3 @@
-- id: airkino/one-open-request-per-item
-  level: error
-  source: adr:0022
-  message: A work has at most one open request, held by one unique index on the requested item.
-  scope: {include: ["server/db/schema.ts"]}
-  check: {engine: grep, pattern: "uniqueIndex\\('requests_item_open_idx'\\)", require: true}
-
-- id: airkino/follows-are-subscriptions
-  level: error
-  source: adr:0022
-  message: Following lives in subscriptions; a request carries no follow state.
-  scope: {include: ["server/db/schema.ts"]}
-  check:
-    engine: ast-grep
-    rule:
-      all:
-        - pattern: sqliteTable($NAME, $COLUMNS, $$$REST)
-        - has: {stopBy: end, kind: property_identifier, regex: "^follow"}
-    constraints:
-      NAME: {regex: "^'requests'$"}
-
 - id: airkino/one-catalog-of-items
   level: error
   source: adr:0024

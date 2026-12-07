@@ -1,4 +1,3 @@
-// [rule: airkino/airmeta-requests-identify-the-instance]
 import { signInstanceProof as signProof } from '@server/modules/platform/gateways/cloud'
 import { decodeJwt, decodeProtectedHeader, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT } from 'jose'
 import { expect, it, vi } from 'vitest'

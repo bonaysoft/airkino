@@ -11,7 +11,6 @@ Pro and hosted download are bought from the cloud, a service run separately from
 
 1. **The instance's own key is its only credential with the cloud.** The instance registers its key at its first sync, and every call it makes to the cloud carries a DPoP proof by that key and no `Authorization` header. [rule: airkino/cloud-calls-carry-instance-proof]
 2. **The cloud's origin is built into the code.** A deployment configures nothing to reach it; only tests and the e2e stack stand a double in. [rule: airkino/cloud-origin-is-built-in] [rule: airkino/outside-origins-are-not-configured]
-3. **The instance takes what the cloud grants only from its sync.** Its account, license and services arrive with the sync; hosted download is provisioned while the services list it and ended when they no longer do, and a refused attachment is kept as a state of the registration rather than failing the sync. [rule: airkino/hosted-download-follows-the-sync]
 
 ## Consequences
 

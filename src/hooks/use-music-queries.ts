@@ -37,13 +37,6 @@ export function useLibraryAlbums(input: { genre?: string; sort: MusicLibraryAlbu
   })
 }
 
-export function useAllLibraryAlbums() {
-  return useQuery({
-    queryKey: [...queryKeys.music.drive.albums, 'all'],
-    queryFn: () => apiEveryPage((page) => listLibraryAlbums({ page, pageSize: 100 })),
-  })
-}
-
 export function useLibraryArtists(enabled = true) {
   return useInfiniteQuery({
     queryKey: queryKeys.music.drive.artists,

@@ -1,4 +1,3 @@
-// [rule: airkino/routing-is-the-instances]
 import type { Env } from '@server/env'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { describe, expect, it, vi } from 'vitest'

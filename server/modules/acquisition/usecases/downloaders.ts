@@ -207,32 +207,12 @@ export async function recordNodePresence(
   })
 }
 
-const AGENT_TOKEN_CREDENTIALS = ['tokenHash', 'tokenPrefix', 'tokenIssuedAt']
-
-async function acceptsAgentToken(record: DownloaderRecord, agentToken: string): Promise<boolean> {
-  const storedHash = record.config.credentials.tokenHash
-  const token = agentToken.trim()
-  if (record.kind !== 'airkino_agent' || record.node || !storedHash || !token) return false
-  return timingSafeEqualHex(storedHash, await hashSecret(token))
-}
-
-export async function authenticateDownloaderSession(
-  deps: Deps,
-  downloaderId: string,
-  bearerToken: string,
-): Promise<{ downloaderId: string } | null> {
-  const record = await deps.downloadersRepo.get(downloaderId)
-  if (!record?.enabled || !(await acceptsAgentToken(record, bearerToken))) return null
-  return { downloaderId: record.id }
-}
-
 const JOIN_CODE_PREFIX = 'akj_'
 const JOIN_CODE_TTL_MS = 24 * 60 * 60 * 1000
 const NODE_PROOF_ISSUER = 'airkino-node'
 const NODE_PROOF_REPLAY_SECONDS = 300
 
 export class InvalidJoinCodeError extends Error {}
-export class InvalidAgentTokenError extends Error {}
 export class DownloaderDisabledError extends Error {}
 
 export async function issueDownloaderJoinCode(
@@ -310,10 +290,7 @@ export async function joinDownloader(
     joinedAt: new Date(now).toISOString(),
     lastSeenAt: null,
   }
-  const downloader =
-    'joinCode' in input
-      ? await bindWithJoinCode(deps, input.joinCode, node, now)
-      : await bindWithAgentToken(deps, input.downloaderId, input.agentToken, node)
+  const downloader = await bindWithJoinCode(deps, input.joinCode, node, now)
   if (downloader.kind !== HOSTED_DOWNLOADER_KIND) {
     for (const previous of downloader.nodes) {
       if (previous.keyThumbprint !== proof.keyThumbprint) {
@@ -350,30 +327,6 @@ async function bindWithJoinCode(
     now,
   })
   if (!bound) throw new InvalidJoinCodeError('The join code is unknown, used or expired.')
-  return downloader
-}
-
-async function bindWithAgentToken(
-  deps: Deps,
-  downloaderId: string,
-  agentToken: string,
-  node: DownloaderNodeRecord,
-): Promise<DownloaderRecord> {
-  const downloader = await deps.downloadersRepo.get(downloaderId)
-  if (!downloader || !(await acceptsAgentToken(downloader, agentToken))) {
-    throw new InvalidAgentTokenError('The agent token is unknown or was already exchanged.')
-  }
-  if (!downloader.enabled) throw new DownloaderDisabledError('The downloader is disabled.')
-  const credentials = Object.fromEntries(
-    Object.entries(downloader.config.credentials).filter(([name]) => !AGENT_TOKEN_CREDENTIALS.includes(name)),
-  )
-  const bound = await deps.downloadersRepo.exchangeAgentToken({
-    downloaderId,
-    expectedUpdatedAt: downloader.updatedAt,
-    credentials,
-    node,
-  })
-  if (!bound) throw new StaleWriteError()
   return downloader
 }
 
@@ -418,15 +371,6 @@ function randomBase64Url(byteLength: number): string {
   return btoa(binary).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_')
 }
 
-function timingSafeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length) return false
-  let diff = 0
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
-  }
-  return diff === 0
-}
-
 function toNode(node: DownloaderNodeRecord): DownloaderNode {
   return {
     keyThumbprint: node.keyThumbprint,
@@ -450,7 +394,6 @@ function toSummary(deps: Deps, record: DownloaderRecord): DownloaderSummary {
     healthMessage: record.healthMessage,
     healthCheckedAt: record.healthCheckedAt,
     node: record.node ? toNode(record.node) : null,
-    usesLegacyToken: !record.node && Boolean(record.config.credentials.tokenHash),
     ...(record.attachment ? { attachment: record.attachment } : {}),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,

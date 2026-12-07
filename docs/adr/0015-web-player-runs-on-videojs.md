@@ -12,7 +12,6 @@ The candidates were Video.js 10, Vidstack, Media Chrome, Plyr, ArtPlayer, and hl
 ## Decision
 
 1. **Both web players use Video.js 10 (`@videojs/react`).** [rule: airkino/players-on-videojs]
-2. **The full-screen player keeps Airkino's own controls over the Video.js store.** They read the media state through `usePlayer` and act through the store's actions, never on the `<video>` element. [rule: airkino/web-player-reads-the-store]
 
 ## Consequences
 

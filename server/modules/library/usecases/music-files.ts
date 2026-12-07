@@ -19,6 +19,11 @@ export async function listLibraryAlbums(deps: LibraryDeps): Promise<LibraryAlbum
   return groupAlbums(await deps.musicLibraryRepo.listTracks())
 }
 
+export async function heldAlbumKeys(deps: LibraryDeps, albumKeys: readonly string[]): Promise<Set<string>> {
+  if (albumKeys.length === 0) return new Set()
+  return new Set(await deps.musicLibraryRepo.heldAlbumKeys(albumKeys))
+}
+
 export async function pageLibraryAlbums(
   deps: LibraryDeps,
   input: { genre?: string; sort: MusicLibraryAlbumSort; page: PageQuery },

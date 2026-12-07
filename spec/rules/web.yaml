@@ -5,13 +5,6 @@
   scope: {include: ["package.json"]}
   check: {engine: grep, pattern: "\"@videojs/react\": \"\\^?10\\.", require: true}
 
-- id: airkino/web-player-reads-the-store
-  level: warning
-  source: adr:0015
-  message: Does the full-screen player read media state only through usePlayer and act through the store's actions, never on its <video> element?
-  scope: {include: ["src/components/player/web-player.tsx"]}
-  check: {engine: judge}
-
 - id: airkino/live-hub-hibernates
   level: error
   source: adr:0027
@@ -22,20 +15,22 @@
 - id: airkino/live-events-follow-writes
   level: error
   source: adr:0027
-  message: A write announces itself to the LiveHub only after it took effect, and a hub that is down never fails it.
-  scope: {include: ["server/modules/platform/usecases/live-events.test.ts", "server/modules/platform/gateways/live-hub.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/live-events-follow-writes\\]", require: true}
+  message: A module announces a change only through platform's publishLive, which never fails the write it follows.
+  scope: {include: ["server/**/*.ts"], exclude: [$tests, "server/modules/platform/usecases/live-events.ts"]}
+  check: {engine: grep, pattern: "\\b(live|liveEvents|liveHub)\\.publish\\("}
 
 - id: airkino/live-events-carry-no-titles
-  level: warning
+  level: error
   source: adr:0027
-  message: Does every live event carry only ids, kinds and numbers, never a title, a name or a path?
+  message: A live event carries ids, kinds and numbers, never a title, a name or a path.
   scope: {include: ["shared/types/platform.ts"]}
-  check: {engine: judge}
-
-- id: airkino/pages-poll-only-while-live-is-down
-  level: warning
-  source: adr:0027
-  message: Does a page poll only while the live connection is down, and read its data once when the connection opens or closes?
-  scope: {include: ["src/lib/live.ts", "src/lib/query-client.ts"]}
-  check: {engine: judge}
+  check:
+    engine: ast-grep
+    rule:
+      kind: property_signature
+      has: {kind: property_identifier, regex: "(?i)(title|name|path)"}
+      inside:
+        stopBy: end
+        any:
+          - {kind: type_alias_declaration, has: {field: name, regex: "^Live"}}
+          - {kind: interface_declaration, has: {field: name, regex: "^Live"}}

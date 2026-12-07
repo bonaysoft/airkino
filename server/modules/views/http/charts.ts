@@ -1,5 +1,6 @@
 import { zValidator } from '@hono/zod-validator'
 import { boundedCollection, problem, readerOf, setPageLinks } from '@server/kernel/http'
+import { heldAlbumKeys } from '@server/modules/library'
 import {
   BookProviderError,
   isAirMetaAvailable,
@@ -163,9 +164,15 @@ export function registerChartRoutes(routes: Hono<ViewsEnv>) {
       }
       throw error
     }
+    const held = MUSIC_CHART_SOURCES.has(chart.source)
+      ? await heldAlbumKeys(
+          c.get('deps'),
+          (result.results as MusicChartItem[]).flatMap((item) => (item.resourceType === 'album' ? [item.pageKey] : [])),
+        )
+      : null
     const items = result.results.map((item, index) => ({
       rank: ranks?.[index] ?? ('rank' in item ? item.rank : undefined) ?? (input.page - 1) * pageSize + index + 1,
-      item: catalogItem(c, item),
+      item: catalogItem(c, held ? { ...item, held: held.has((item as MusicChartItem).pageKey) } : item),
     }))
     if (chart.source === 'tmdb') setPageLinks(c, { page: result.page, pageSize: input.pageSize }, result.totalResults)
     if (
@@ -184,6 +191,8 @@ export function registerChartRoutes(routes: Hono<ViewsEnv>) {
     })
   })
 }
+
+const MUSIC_CHART_SOURCES: ReadonlySet<string> = new Set(['deezer', 'applemusic', 'kworb', 'listenbrainz'])
 
 function representation(c: Context<ViewsEnv>, chart: (typeof chartDefinitions)[number]) {
   const self = new URL(`/api/charts/${chart.id}`, c.req.url).toString()

@@ -34,9 +34,7 @@ export function AdminOverviewPage() {
   const enabledSources = sources.data?.filter((item) => item.enabled) ?? []
   const enabledIndexers = indexers.data?.filter((item) => item.enabled) ?? []
   const enabledNodes =
-    downloaders.data?.filter(
-      (item) => item.enabled && (item.node || item.usesLegacyToken || item.kind === HOSTED_DOWNLOADER_KIND),
-    ) ?? []
+    downloaders.data?.filter((item) => item.enabled && (item.node || item.kind === HOSTED_DOWNLOADER_KIND)) ?? []
   const enabledStorages = storages.data?.filter((item) => item.isEnabled) ?? []
   const members = [...(memberQuery.data ?? [])].sort((a, b) =>
     (b.lastActiveAt ?? '').localeCompare(a.lastActiveAt ?? ''),

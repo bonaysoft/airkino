@@ -1,4 +1,3 @@
-// [rule: airkino/live-events-follow-writes]
 import type { LiveEvent } from '@shared/types/platform'
 import { describe, expect, it, vi } from 'vitest'
 import type { LiveEventsGateway } from '../ports'

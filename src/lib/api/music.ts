@@ -4,7 +4,6 @@ import type {
   MusicAlbumDetails,
   MusicAlbumSearchItem,
   MusicArtistSearchItem,
-  MusicChartItem,
   MusicIdSource,
   MusicIdType,
   MusicRecordingDetails,
@@ -12,7 +11,7 @@ import type {
   MusicReleaseType,
   MusicSongSearchItem,
 } from '@shared/types/metadata'
-import type { CatalogAlbum, CatalogAlbumEdition, MusicSourceItem } from '@shared/types/views'
+import type { CatalogAlbum, CatalogAlbumEdition, MusicChartEntry, MusicSourceItem } from '@shared/types/views'
 import { readChartEntries } from './charts'
 import { apiRequest, apiResourcePage, query } from './client'
 
@@ -43,7 +42,7 @@ export async function readMusicChart(
   chartId: MusicChartId,
   input: { genre?: number; country?: string; page: number; pageSize: number },
 ) {
-  return readChartEntries<MusicChartItem>(chartId, input)
+  return readChartEntries<MusicChartEntry>(chartId, input)
 }
 
 export async function getMusicAlbumDetails(mediaKey: string, includeRelated = false): Promise<MusicAlbumDetails> {

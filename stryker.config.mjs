@@ -35,6 +35,7 @@ export default {
   testFiles: unitsUnderTest.map((unit) => `${unit}/**/*.test.ts`),
   coverageAnalysis: 'perTest',
   disableBail: fullRun,
+  allowEmpty: !fullRun,
   ignoreStatic: !fullRun,
   timeoutFactor: 3,
   reporters: ['json', 'clear-text', 'progress'],

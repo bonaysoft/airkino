@@ -1,4 +1,3 @@
-// [rule: airkino/events-publish-up]
 import { MetadataBusyError } from '@server/kernel/errors'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Job } from '../ports'

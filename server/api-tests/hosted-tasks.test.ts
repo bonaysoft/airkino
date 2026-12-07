@@ -238,7 +238,6 @@ describe('hosted tasks in the cloud queue', () => {
     node.ws.close(1000, 'done')
   })
 
-  // [rule: airkino/downloads-stay-on-their-claiming-node]
   it('refuses a claim from a node not joined to the hosted downloader, and for a withdrawn or moved download [spec: downloads/hosted/runs-only-on-hosted-nodes]', async () => {
     const instance = await hostedInstance()
     const waiting = await createDownload(instance)
@@ -296,7 +295,6 @@ describe('hosted tasks in the cloud queue', () => {
     ownSession.ws.close(1000, 'done')
   })
 
-  // [rule: airkino/downloads-stay-on-their-claiming-node]
   it('issues another join code while the cloud wants more nodes, and keeps each download and its stream reads on the node that claimed it', async () => {
     const instance = await hostedInstance()
     const first = await joinHostedNode(instance, 'node-a')

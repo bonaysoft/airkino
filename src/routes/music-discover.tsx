@@ -4,9 +4,8 @@ import {
   MUSIC_DISCOVER_RAIL_GENRES,
   SPOTIFY_CHART_COUNTRIES,
 } from '@shared/music-charts'
-import { sameMusicName } from '@shared/music-names'
-import type { LibraryAlbum } from '@shared/types/library'
-import type { MusicChartItem, MusicChartStanding } from '@shared/types/metadata'
+import type { MusicChartStanding } from '@shared/types/metadata'
+import type { MusicChartEntry } from '@shared/types/views'
 import type { TFunction } from 'i18next'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -20,12 +19,11 @@ import {
   MusicHeader,
   musicTabPaths,
 } from '@/components/music/music-chrome'
-import { albumPath, chartItemPath } from '@/components/music/music-format'
+import { chartItemPath } from '@/components/music/music-format'
 import { ClearFilters, EmptyList, FilterBar, FilterMenu, Segments } from '@/components/title/films-chrome'
 import { Rail } from '@/components/title/poster'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAllLibraryAlbums } from '@/hooks/use-music-queries'
 import { useMusicChart } from '@/hooks/use-resource-queries'
 import { ApiError, type MusicChartId } from '@/lib/api'
 import { usePlayAlbum } from '@/routes/music'
@@ -262,7 +260,7 @@ function GenreTiles() {
 
 function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) {
   const { t } = useTranslation()
-  const marks = useHeldAlbums()
+  const play = usePlayAlbum()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [visible, setVisible] = useState(eager)
 
@@ -316,7 +314,7 @@ function ChartRail({ chart, eager = false }: { chart: Chart; eager?: boolean }) 
             </div>
           ))
         ) : (
-          items.map((item) => <ChartCard key={item.mediaKey} item={item} marks={marks} className={CARD_WIDTH} />)
+          items.map((item) => <ChartCard key={item.mediaKey} item={item} play={play} className={CARD_WIDTH} />)
         )}
       </Rail>
     </div>
@@ -337,7 +335,7 @@ function ChartGrid({
   country?: string
 }) {
   const { t } = useTranslation()
-  const marks = useHeldAlbums()
+  const play = usePlayAlbum()
   const query = useMusicChart(chartId, { genre, country, pageSize: GRID_SIZE })
   const items = query.data?.pages.flatMap((page) => page.results) ?? []
   const sentinel = useRef<HTMLDivElement | null>(null)
@@ -366,7 +364,7 @@ function ChartGrid({
     <>
       <AlbumGrid label={t(kind === 'artists' ? 'musicViewArtists' : 'filmsTabDiscover')}>
         {items.map((item) => (
-          <ChartCard key={item.mediaKey} item={item} marks={marks} />
+          <ChartCard key={item.mediaKey} item={item} play={play} />
         ))}
       </AlbumGrid>
       <div ref={sentinel} className="flex min-h-10 items-center justify-center pb-10 text-[13px] text-ink-3">
@@ -395,25 +393,15 @@ function ChartRetry({ retry }: { retry: () => void }) {
   )
 }
 
-interface HeldAlbums {
-  find: (item: MusicChartItem) => LibraryAlbum | undefined
+function ChartCard({
+  item,
+  play,
+  className,
+}: {
+  item: MusicChartEntry
   play: ReturnType<typeof usePlayAlbum>
-}
-
-function useHeldAlbums(): HeldAlbums {
-  const library = useAllLibraryAlbums()
-  const play = usePlayAlbum()
-  const albums = library.data ?? []
-  return {
-    find: (item) =>
-      item.resourceType === 'album'
-        ? albums.find((album) => sameMusicName(album.title, item.title) && sameMusicName(album.artist, item.artist))
-        : undefined,
-    play,
-  }
-}
-
-function ChartCard({ item, marks, className }: { item: MusicChartItem; marks: HeldAlbums; className?: string }) {
+  className?: string
+}) {
   const { t } = useTranslation()
   if (item.resourceType === 'artist') {
     return (
@@ -426,17 +414,16 @@ function ChartCard({ item, marks, className }: { item: MusicChartItem; marks: He
       />
     )
   }
-  const held = marks.find(item)
-  const caption = [item.artist, movement(item.standing, t), held ? t('musicInLibrary') : null]
+  const caption = [item.artist, movement(item.standing, t), item.held ? t('musicInLibrary') : null]
     .filter(Boolean)
     .join(' · ')
   return (
     <AlbumCard
-      to={held ? albumPath(held.mediaKey) : chartItemPath(item)}
+      to={chartItemPath(item)}
       title={item.title}
       subtitle={caption || null}
       coverUrl={item.thumbnailUrl}
-      onPlay={held ? () => void marks.play(held.mediaKey) : undefined}
+      onPlay={item.held ? () => void play(item.pageKey) : undefined}
       className={className}
     />
   )

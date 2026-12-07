@@ -249,6 +249,26 @@ export function createMusicLibraryRepo(db: Db): MusicLibraryRepo {
       return { rows, total }
     },
 
+    async heldAlbumKeys(albumKeys) {
+      const releaseGroup = externalIdOf(albumItem.id, PROVIDERS.musicbrainzReleaseGroup)
+      const mbids = albumKeys.flatMap((key) => {
+        const parsed = parseMusicBrainzMediaKey(key)
+        return parsed?.resourceType === 'release-group' ? [parsed.mbid] : []
+      })
+      const held = new Set<string>()
+      for (const chunk of chunks([...new Set(mbids)])) {
+        const rows = await db
+          .selectDistinct({ mbid: releaseGroup })
+          .from(jfMediaFiles)
+          .innerJoin(jfMediaItems, eq(jfMediaItems.id, jfMediaFiles.itemId))
+          .innerJoin(albumItem, eq(albumItem.id, jfMediaItems.parentId))
+          .innerJoin(storages, enabledStorage)
+          .where(heldTrack(inArray(releaseGroup, chunk)))
+        for (const row of rows) if (row.mbid) held.add(buildMusicBrainzMediaKey('release-group', row.mbid))
+      }
+      return [...held]
+    },
+
     async albumGenres() {
       const held = db
         .selectDistinct({ id: albumItem.id })

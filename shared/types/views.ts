@@ -9,6 +9,7 @@ import type {
   MusicAlias,
   MusicArtistCredit,
   MusicArtistDetails,
+  MusicChartItem,
   MusicCoverArt,
   MusicDiscoveryRange,
   MusicIdSource,
@@ -271,4 +272,8 @@ export interface MusicPageState {
   savedAlbumKeys: string[]
   favoriteKeys: string[]
   albumRequests: RequestSummary[]
+}
+
+export interface MusicChartEntry extends MusicChartItem {
+  held: boolean
 }

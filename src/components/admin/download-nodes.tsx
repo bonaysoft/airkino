@@ -380,7 +380,7 @@ function NodeCard({
   const subtitle = nodeSubtitle(node, t)
   const lastSeen = node.node?.lastSeenAt ?? null
   const version = nodeVersion(node)
-  const outdated = node.usesLegacyToken || (version !== null && latest !== null && compareVersions(version, latest) < 0)
+  const outdated = version !== null && latest !== null && compareVersions(version, latest) < 0
   const activity = node.activity
   const [showUpdate, setShowUpdate] = useState(false)
   const name = nodeName(node, t)
@@ -456,7 +456,7 @@ function NodeCard({
           {(activity?.unfinishedCount ?? 0) > 0
             ? ` ${t('nodeOfflineWaiting', { count: activity?.unfinishedCount })}`
             : null}
-          {outdated ? ` ${outdatedText(node, version, latest, t)}` : null}
+          {outdated ? ` ${outdatedText(version, latest, t)}` : null}
           <div className="mt-3 flex flex-wrap gap-2">
             {outdated ? (
               <button type="button" className={adminButtonClass} onClick={() => setShowUpdate((value) => !value)}>
@@ -469,7 +469,7 @@ function NodeCard({
       )}
       {online && outdated ? (
         <NodeNote>
-          {outdatedText(node, version, latest, t)}
+          {outdatedText(version, latest, t)}
           <div className="mt-3">
             <button type="button" className={adminButtonClass} onClick={() => setShowUpdate((value) => !value)}>
               {t('nodeShowUpdate')}
@@ -482,8 +482,7 @@ function NodeCard({
   )
 }
 
-function outdatedText(node: DownloaderSummary, version: string | null, latest: string | null, t: Translate) {
-  if (node.usesLegacyToken) return t('nodeLegacyToken')
+function outdatedText(version: string | null, latest: string | null, t: Translate) {
   return t('nodeOutdated', { version: `v${version}`, latest: `v${latest}` })
 }
 

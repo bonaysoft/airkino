@@ -17,8 +17,6 @@ Every page spends a self-hosted owner's Workers and D1 allowance, and every read
 1. **A page renders from one to three API calls composed on the server.** A list never requests details per item; a page whose parts arrive at different speeds splits by latency, never by item. [rule: airkino/pages-compose-on-the-server]
 2. **A view reads AirMeta synchronously only for what the instance has never read**, in one capped batch; anything beyond the cap, and anything stale, goes to background work. [rule: airkino/views-read-airmeta-in-one-batch]
 3. **Background refreshes are bounded.** A failure is kept with a retry time, one refresher runs at a time under a D1 lease, and each run has a cap. [rule: airkino/refreshers-are-bounded]
-4. **A 429 from AirMeta stops everyone.** It becomes `503 metadata-busy` with `Retry-After` and an instance-wide cooldown that background work yields to, and neither the server nor the SPA retries it. [rule: airkino/airmeta-busy-stops-everyone]
-5. **Caching AirMeta's answers is AirMeta's.** Requests to it carry no `cf.cacheTtl`, which does nothing on a Worker-to-Worker fetch. [rule: airkino/no-cf-cache-ttl]
 
 ## Consequences
 

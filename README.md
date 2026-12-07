@@ -131,7 +131,7 @@ Account settings, password-reset mail, and upgrading an instance from external O
 
 Architecture decisions live in [`docs/adr/`](docs/adr/), each enforced by a rule in [`spec/rules/`](spec/rules/).
 
-The API's operations are published at `/api/openapi.json`; it accepts a signed-in account session ([ADR 0013](docs/adr/0013-the-api-accepts-only-account-sessions.md)).
+The API's operations are published at `/api/openapi.json`; it accepts a signed-in account session ([ADR 0009](docs/adr/0009-own-accounts-on-better-auth.md)).
 
 ## Contributing
 

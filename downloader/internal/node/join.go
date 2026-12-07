@@ -62,15 +62,6 @@ func JoinCloud(ctx context.Context, client *http.Client, key *Key, instanceURL, 
 	return attachment, nil
 }
 
-func ExchangeAgentToken(ctx context.Context, client *http.Client, key *Key, agent LegacyAgent, info NodeInfo, now time.Time) (Attachment, error) {
-	credentials := map[string]any{"downloaderId": agent.DownloaderID, "agentToken": agent.Token}
-	attachment, err := join(ctx, client, key, agent.InstanceURL, "", credentials, info, now, SourceLegacy)
-	if err == nil && attachment.DownloaderID != agent.DownloaderID {
-		return Attachment{}, errors.New("the instance bound the key to another downloader than the agent token's")
-	}
-	return attachment, err
-}
-
 func join(ctx context.Context, client *http.Client, key *Key, instanceURL, endpoint string, credentials map[string]any, info NodeInfo, now time.Time, source string) (Attachment, error) {
 	instanceURL, err := normalizeInstanceURL(instanceURL)
 	if err != nil {

@@ -14,7 +14,6 @@ import { z } from 'zod'
 import { InvalidNodeProofError } from '../ports'
 import { getDownloaderOrder, InvalidDownloaderOrderError, setDownloaderOrder } from '../usecases/download-routing'
 import {
-  authenticateDownloaderSession,
   authenticateNodeSession,
   checkDownloaderHealth,
   createDownloader,
@@ -24,7 +23,6 @@ import {
   getDownloaderChoice,
   getDownloaderJoinCode,
   getDownloaderNode,
-  InvalidAgentTokenError,
   InvalidJoinCodeError,
   issueDownloaderJoinCode,
   joinDownloader,
@@ -70,10 +68,7 @@ const joiningNodeSchema = z.object({
   platform: z.string().trim().max(100).optional(),
 })
 
-const downloaderJoinSchema = z.union([
-  joiningNodeSchema.extend({ joinCode: z.string().min(1) }).strict(),
-  joiningNodeSchema.extend({ downloaderId: z.string().uuid(), agentToken: z.string().min(1) }).strict(),
-])
+const downloaderJoinSchema = joiningNodeSchema.extend({ joinCode: z.string().min(1) }).strict()
 
 const DPOP_CHALLENGE = 'DPoP algs="EdDSA"'
 
@@ -98,10 +93,6 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AcquisitionEn
         c.header('WWW-Authenticate', DPOP_CHALLENGE)
         return problem(c, 401, 'invalid-join-code', 'The join code is invalid', error.message)
       }
-      if (error instanceof InvalidAgentTokenError) {
-        c.header('WWW-Authenticate', DPOP_CHALLENGE)
-        return problem(c, 401, 'invalid-agent-token', 'The agent token is invalid', error.message)
-      }
       if (error instanceof StaleWriteError) {
         return problem(c, 409, 'downloader-changed', 'The downloader changed while the node joined')
       }
@@ -116,9 +107,7 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AcquisitionEn
     const params = downloaderIdParamsSchema.safeParse(c.req.param())
     if (!params.success) return problem(c, 422, 'validation-error', 'Invalid downloaderId')
 
-    const session = c.req.header('DPoP')
-      ? await nodeSession(c, params.data.downloaderId)
-      : await legacySession(c, params.data.downloaderId)
+    const session = await nodeSession(c, params.data.downloaderId)
     if (session instanceof Response) return session
 
     if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -134,8 +123,8 @@ export function registerPublicDownloaderSessionRoutes(routes: Hono<AcquisitionEn
     headers.set('X-Airkino-Downloader-Id', session.downloaderId)
     headers.delete('X-Airkino-Node-Key')
     headers.delete('X-Airkino-Node-Id')
-    if (session.keyThumbprint) headers.set('X-Airkino-Node-Key', session.keyThumbprint)
-    if (session.nodeId) headers.set('X-Airkino-Node-Id', session.nodeId)
+    headers.set('X-Airkino-Node-Key', session.keyThumbprint)
+    headers.set('X-Airkino-Node-Id', session.nodeId)
     return stub.fetch(new Request('https://downloader-hub.internal/session', { method: 'GET', headers }))
   })
 }
@@ -148,23 +137,6 @@ async function nodeSession(c: Context<AcquisitionEnv>, downloaderId: string) {
     if (error instanceof InvalidNodeProofError) return invalidNodeProof(c)
     throw error
   }
-}
-
-async function legacySession(c: Context<AcquisitionEnv>, downloaderId: string) {
-  const match = (c.req.header('Authorization') ?? '').match(/^Bearer\s+(.+)$/iu)
-  if (!match?.[1]) {
-    c.header('WWW-Authenticate', `${DPOP_CHALLENGE}, Bearer realm="airkino-agent"`)
-    return problem(c, 401, 'authentication-required', 'A DPoP proof by the node key is required')
-  }
-  const session = await authenticateDownloaderSession(c.get('deps'), downloaderId, match[1])
-  if (!session) {
-    c.header('WWW-Authenticate', 'Bearer realm="airkino-agent", error="invalid_token"')
-    return problem(c, 401, 'invalid-token', 'Agent bearer token is invalid or downloader is disabled')
-  }
-  console.warn(
-    `Deprecated: downloader ${session.downloaderId} opened its session with a legacy agent token. Update its agent, which exchanges the token for a node key; the token session is removed in the next release.`,
-  )
-  return { downloaderId: session.downloaderId, keyThumbprint: null, nodeId: null }
 }
 
 function nodeProofRequest(c: Context<AcquisitionEnv>) {

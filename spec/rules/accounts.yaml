@@ -7,7 +7,7 @@
 
 - id: airkino/api-reads-no-authorization
   level: error
-  source: adr:0013
+  source: adr:0009
   message: /api authenticates a person by the account session alone; only download-node routes read Authorization.
   scope: {include: ["server/app.ts", "server/kernel/**/*.ts", "server/modules/*/http/**/*.ts"], exclude: [$tests, "server/modules/acquisition/http/downloaders.ts", "server/modules/acquisition/http/download-uploads.ts"]}
   check:
@@ -23,17 +23,17 @@
 
 - id: airkino/no-agent-tokens
   level: error
-  source: adr:0013
+  source: adr:0009
   message: The Agent resource server is gone; nothing reads OIDC_ISSUER or serves protected resource metadata or an Agent skill.
   scope: {include: ["server/**/*.ts", "shared/**/*.ts", "src/**/*.ts", "src/**/*.tsx", "wrangler.toml", ".dev.vars.example"], exclude: [$tests]}
   check: {engine: grep, pattern: "OIDC_ISSUER|oauth-protected-resource|agent-skills"}
 
 - id: airkino/openapi-schemes-for-people-and-nodes
   level: error
-  source: adr:0013
-  message: The OpenAPI document has exactly one security scheme for people, accountSession, beside the node schemes agentBearer, nodeDpop and uploadBearer.
+  source: adr:0009
+  message: The OpenAPI document has exactly one security scheme for people, accountSession, beside the node schemes nodeDpop and uploadBearer.
   fix: Run pnpm openapi:baseline:update after changing server/openapi, and keep people on accountSession.
   scope: {include: ["docs/openapi.json", "server/openapi/**/*.ts"]}
   check:
     engine: command
-    run: "node -e \"const s=Object.keys(require('./docs/openapi.json').components.securitySchemes).sort().join(',');if(s!=='accountSession,agentBearer,nodeDpop,uploadBearer'){console.error('securitySchemes: '+s);process.exit(1)}\""
+    run: "node -e \"const s=Object.keys(require('./docs/openapi.json').components.securitySchemes).sort().join(',');if(s!=='accountSession,nodeDpop,uploadBearer'){console.error('securitySchemes: '+s);process.exit(1)}\""

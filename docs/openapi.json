@@ -65,7 +65,7 @@
     },
     {
       "name": "subscriptions",
-      "description": "The caller's follows of artists, authors and series (ADR 0022). A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading."
+      "description": "The caller's follows of artists, authors and series. A follow tells the caller of new works (`notify`) or requests them as the caller (`auto`), under approval and the weekly quota. Ending a follow withdraws its requests that have not started downloading."
     },
     {
       "name": "app-passwords",
@@ -24587,8 +24587,8 @@
     "/downloaders/joins": {
       "post": {
         "operationId": "createDownloaderJoin",
-        "summary": "Join a download node to the downloader of a join code or a legacy agent token",
-        "description": "Binds the proving node key to the downloader and consumes the code. A downloader has one node key: joining again replaces it and closes the old key’s sessions. A legacy agent token of a downloader with no node key is exchanged once: the key is bound and the token stops working everywhere.",
+        "summary": "Join a download node to the downloader of a join code",
+        "description": "Binds the proving node key to the downloader and consumes the code. A downloader has one node key: joining again replaces it and closes the old key’s sessions.",
         "tags": [
           "configuration"
         ],
@@ -24641,7 +24641,7 @@
             "$ref": "#/components/responses/PublicBadRequest"
           },
           "401": {
-            "description": "invalid-node-proof, invalid-join-code or invalid-agent-token",
+            "description": "invalid-node-proof or invalid-join-code",
             "headers": {
               "Request-Id": {
                 "$ref": "#/components/headers/RequestId"
@@ -25622,16 +25622,13 @@
       "get": {
         "operationId": "getDownloaderSession",
         "summary": "Connect a download node WebSocket session to DownloaderHub",
-        "description": "A DPoP proof by the key bound to the enabled downloader opens the session. Deprecated for one release: an agent released before node keys still connects with its bearer agent token while the downloader has no node key.",
+        "description": "A DPoP proof by the key bound to the enabled downloader opens the session.",
         "tags": [
           "configuration"
         ],
         "security": [
           {
             "nodeDpop": []
-          },
-          {
-            "agentBearer": []
           }
         ],
         "parameters": [
@@ -27257,11 +27254,6 @@
         "in": "cookie",
         "name": "__Secure-airkino.session_token",
         "description": "Account session established by signing in to Airkino."
-      },
-      "agentBearer": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "Deprecated: the opaque agent token of an airkino_agent downloader set up before node keys. It opens a session only while the downloader has no node key, and is exchanged for one at POST /downloaders/joins. New tokens are no longer issued."
       },
       "nodeDpop": {
         "type": "apiKey",
@@ -39662,10 +39654,6 @@
             ],
             "description": "The node whose key is bound to this downloader, or null before a node joins."
           },
-          "usesLegacyToken": {
-            "type": "boolean",
-            "description": "The downloader still accepts a legacy agent token and has no node key."
-          },
           "attachment": {
             "$ref": "#/components/schemas/HostedAttachment",
             "description": "For the hosted downloader: its attachment at the cloud’s hosted-download service."
@@ -40292,72 +40280,34 @@
         }
       },
       "DownloaderJoinInput": {
-        "description": "A node joins with a join code, or, to migrate an agent set up before node keys, with its downloader id and legacy agent token.",
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "joinCode",
-              "nodePublicKey"
-            ],
-            "properties": {
-              "joinCode": {
-                "type": "string",
-                "minLength": 1
-              },
-              "nodePublicKey": {
-                "$ref": "#/components/schemas/NodePublicKey"
-              },
-              "nodeName": {
-                "type": "string",
-                "maxLength": 200
-              },
-              "agentVersion": {
-                "type": "string",
-                "maxLength": 100
-              },
-              "platform": {
-                "type": "string",
-                "maxLength": 100
-              }
-            }
+        "description": "A node joins with a join code.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "joinCode",
+          "nodePublicKey"
+        ],
+        "properties": {
+          "joinCode": {
+            "type": "string",
+            "minLength": 1
           },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "downloaderId",
-              "agentToken",
-              "nodePublicKey"
-            ],
-            "properties": {
-              "downloaderId": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "agentToken": {
-                "type": "string",
-                "minLength": 1
-              },
-              "nodePublicKey": {
-                "$ref": "#/components/schemas/NodePublicKey"
-              },
-              "nodeName": {
-                "type": "string",
-                "maxLength": 200
-              },
-              "agentVersion": {
-                "type": "string",
-                "maxLength": 100
-              },
-              "platform": {
-                "type": "string",
-                "maxLength": 100
-              }
-            }
+          "nodePublicKey": {
+            "$ref": "#/components/schemas/NodePublicKey"
+          },
+          "nodeName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "agentVersion": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 100
           }
-        ]
+        }
       },
       "DownloaderJoin": {
         "type": "object",

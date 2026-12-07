@@ -9,7 +9,7 @@ Airkino kept in D1 whatever it read about a work. Films have an upstream that se
 
 ## Decision
 
-1. **Airkino keeps a copy only of what members hold.** A work in the library or on a member's list is read when it is added and refreshed in the bounded background work of [ADR 0020](0020-views-read-what-the-instance-keeps.md). [rule: airkino/keep-only-what-members-hold]
+1. **Airkino keeps a copy only of what members hold.** A work in the library or on a member's list is read when it is added and refreshed in the bounded background work of [ADR 0020](0020-views-read-what-the-instance-keeps.md). [rule: airkino/one-catalog-of-items]
 2. **Public metadata is read composed, one AirMeta call per need, and not kept.** Charts, an artist's discography and profile, covers of items nobody holds and the matching of ids come from one AirMeta endpoint per need, never one read per item; public data AirMeta does not compose yet calls for a new AirMeta endpoint, not a table or a per-item loop here. [rule: airkino/public-metadata-is-read-composed]
 
 ## Consequences

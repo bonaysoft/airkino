@@ -1000,6 +1000,7 @@ function chartItem(
     thumbnailUrl: `https://cdn/${id}-500.jpg`,
     standing: null,
     links: {},
+    held: false,
     ...extra,
   }
 }
@@ -1039,7 +1040,10 @@ function serveCharts() {
           : 'album'
       const items =
         params.chart === 'albums-top' && genre === '0'
-          ? [chartItem('album', 1, 'OK Computer'), chartItem('album', 2, 'In Rainbows')]
+          ? [
+              chartItem('album', 1, 'OK Computer', { pageKey: `musicbrainz:release-group:${OK}`, held: true }),
+              chartItem('album', 2, 'In Rainbows'),
+            ]
           : [chartItem(kind, 3, `${params.chart} ${genre}`)]
       return HttpResponse.json({
         items: items.map((item, index) => ({ rank: index + 1, item })),
@@ -1468,7 +1472,7 @@ describe('Music addresses', () => {
     )
   })
 
-  it('opens albums, songs and artists at their MusicBrainz id, and older addresses at the new one [spec: music/discover/one-address]', async () => {
+  it('opens albums, songs and artists at their MusicBrainz id [spec: music/discover/one-address]', async () => {
     serveLibrary()
     const { asked } = serveSongs()
     server.use(
@@ -1526,14 +1530,7 @@ describe('Music addresses', () => {
     fireEvent.click(await screen.findByRole('option', { name: /Radiohead · OK Computer/ }, { timeout: 3000 }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/music/songs/${LUCKY}`))
 
-    await act(() => router.navigate(`/music/${encodeURIComponent(okKey)}`))
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}`))
-    await act(() => router.navigate(`/music/${encodeURIComponent(`musicbrainz:release:${EDITION}`)}`))
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}`))
-    await act(() => router.navigate(`/music/${encodeURIComponent(okKey)}/releases`))
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/albums/${OK}/releases`))
-    await act(() => router.navigate(`/music/artists/${encodeURIComponent(RADIOHEAD)}`))
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/music/artists/${RADIOHEAD_ID}`))
+    await act(() => router.navigate(`/music/artists/${RADIOHEAD_ID}`))
     expect(await screen.findByRole('heading', { level: 1, name: 'Radiohead' })).toBeInTheDocument()
   })
 
