@@ -6,11 +6,10 @@ import { toast } from 'sonner'
 import type { DiscographyEntry } from '@/components/music/artist-discography'
 import { AlbumCover } from '@/components/music/music-chrome'
 import { PolicyLine, SeasonOption } from '@/components/requests/get-series-dialog'
-import { quotaRefusal } from '@/components/requests/request-status'
+import { quotaRefusal, requestFailureMessage } from '@/components/requests/request-status'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useCreateRequests, useRequestPolicy } from '@/hooks/use-request-queries'
 import { useChangeFollow, useFollow } from '@/hooks/use-subscription-queries'
-import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export function ArtistRequestDialog({
@@ -69,13 +68,7 @@ function ArtistRequestForm({
       return next
     })
 
-  const failureReason = (error: unknown) =>
-    quotaRefusal(error, t, i18n.language) ??
-    (error instanceof ApiError && error.status === 409
-      ? t('requestAlreadyOpen')
-      : error instanceof Error
-        ? error.message
-        : t('requestSubmitFailed'))
+  const failureReason = (error: unknown) => requestFailureMessage(error, t, i18n.language)
 
   const submit = async () => {
     setFailure(null)

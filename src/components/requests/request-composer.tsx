@@ -8,9 +8,8 @@ import { useGlobalSearchPalette } from '@/components/app-shell/global-search'
 import { GetSeriesDialog } from '@/components/requests/get-series-dialog'
 import { Button } from '@/components/ui/button'
 import { useCreateRequest } from '@/hooks/use-request-queries'
-import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { quotaRefusal } from './request-status'
+import { quotaRefusal, requestFailureMessage } from './request-status'
 
 export interface RequestTarget {
   mediaKey: string
@@ -54,14 +53,7 @@ export function RequestComposerProvider({ children }: { children: ReactNode }) {
               setRefusal({ key: targetKey(target), message: quota })
               return
             }
-            toast.error(
-              quota ??
-                (error instanceof ApiError && error.status === 409
-                  ? t('requestAlreadyOpen')
-                  : error instanceof Error
-                    ? error.message
-                    : t('requestSubmitFailed')),
-            )
+            toast.error(requestFailureMessage(error, t, i18n.language))
           },
         },
       )

@@ -10,6 +10,7 @@ import { Bell, BellRing, Check, ChevronDown, UserPlus } from 'lucide-react'
 import { type ComponentProps, type ReactElement, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { isMetadataUnavailableError } from '@/components/requests/request-status'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,7 +51,14 @@ export function FollowControl({
   const change = useChangeFollow()
   const unfollow = useUnfollow()
   const busy = follow === undefined || create.isPending || change.isPending || unfollow.isPending
-  const failed = (error: unknown) => toast.error(error instanceof Error ? error.message : t('followFailed'))
+  const failed = (error: unknown) =>
+    toast.error(
+      isMetadataUnavailableError(error)
+        ? t('requestMetadataUnavailable')
+        : error instanceof Error
+          ? error.message
+          : t('followFailed'),
+    )
 
   const start = (input: SubscriptionInput) =>
     create.mutate(
