@@ -5,6 +5,7 @@ import { fileFiled } from '@server/modules/library'
 import { createMemoryLibraryCatalog } from '@server/modules/library/testing'
 import { notify } from '@server/modules/notifications'
 import {
+  backgroundTaskFailed,
   createEvents,
   createMemorySiteSettings,
   encryptConnectorPayload,
@@ -139,6 +140,7 @@ describe('event subscribers (ADR 0025)', () => {
     const subscribers = eventSubscribers({} as AppDeps, () => SECRET)
     expect(subscribers.map(({ event, name }) => `${event} → ${name}`)).toEqual([
       `${licenseSynced.name} → acquisition.follow-license`,
+      `${backgroundTaskFailed.name} → notifications.tell-background-task-failed`,
       `${downloadArchived.name} → library.file-downloaded-file`,
       `${fileFiled.name} → requests.complete-request-of-filed-file`,
       `${downloadCompleted.name} → requests.settle-request`,

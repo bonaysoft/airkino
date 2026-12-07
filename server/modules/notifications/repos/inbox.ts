@@ -1,0 +1,133 @@
+import type { createDb } from '@server/db/client'
+import { inboxMessages } from '@server/db/schema'
+import { and, count, desc, eq, gte, isNull, lt, lte, sql } from 'drizzle-orm'
+import type { NotificationPayload } from '../domain/notifications'
+import type { InboxMessageRecord, InboxRepo } from '../ports'
+
+type Db = ReturnType<typeof createDb>
+type Row = typeof inboxMessages.$inferSelect
+
+const live = isNull(inboxMessages.deletedAt)
+
+function toRecord(row: Row): InboxMessageRecord {
+  return {
+    id: row.id,
+    userId: row.userId,
+    event: row.event,
+    payload: row.payload as NotificationPayload,
+    link: row.link,
+    groupKey: row.groupKey,
+    readAt: row.readAt,
+    createdAt: row.createdAt,
+  }
+}
+
+export function createInboxRepo(db: Db): InboxRepo {
+  return {
+    async add(record) {
+      const rows = await db
+        .insert(inboxMessages)
+        .values({
+          id: record.id,
+          userId: record.userId,
+          event: record.event,
+          payload: record.payload as Record<string, unknown>,
+          link: record.link,
+          groupKey: record.groupKey,
+          readAt: record.readAt,
+          createdAt: record.createdAt,
+          updatedAt: record.createdAt,
+        })
+        .onConflictDoNothing()
+        .returning({ id: inboxMessages.id })
+      return rows.length > 0
+    },
+
+    async findUnreadGroup(userId, groupKey, since) {
+      const [row] = await db
+        .select()
+        .from(inboxMessages)
+        .where(
+          and(
+            eq(inboxMessages.userId, userId),
+            isNull(inboxMessages.readAt),
+            eq(inboxMessages.groupKey, groupKey),
+            live,
+            gte(inboxMessages.createdAt, since),
+          ),
+        )
+        .orderBy(desc(inboxMessages.id))
+        .limit(1)
+      return row ? toRecord(row) : null
+    },
+
+    async updatePayload(id, payload, now) {
+      await db
+        .update(inboxMessages)
+        .set({ payload: payload as Record<string, unknown>, updatedAt: now })
+        .where(eq(inboxMessages.id, id))
+    },
+
+    async list(userId, before, limit) {
+      const rows = await db
+        .select()
+        .from(inboxMessages)
+        .where(and(eq(inboxMessages.userId, userId), live, before ? lt(inboxMessages.id, before) : undefined))
+        .orderBy(desc(inboxMessages.id))
+        .limit(limit)
+      return rows.map(toRecord)
+    },
+
+    async countUnread(userId) {
+      const [row] = await db
+        .select({ value: count() })
+        .from(inboxMessages)
+        .where(and(eq(inboxMessages.userId, userId), isNull(inboxMessages.readAt), live))
+      return row?.value ?? 0
+    },
+
+    async markRead(userId, id, now) {
+      const [row] = await db
+        .select({ readAt: inboxMessages.readAt })
+        .from(inboxMessages)
+        .where(and(eq(inboxMessages.id, id), eq(inboxMessages.userId, userId), live))
+      if (!row) return false
+      if (row.readAt === null) {
+        await db
+          .update(inboxMessages)
+          .set({ readAt: now, updatedAt: now })
+          .where(and(eq(inboxMessages.id, id), eq(inboxMessages.userId, userId)))
+      }
+      return true
+    },
+
+    async markAllRead(userId, now) {
+      await db
+        .update(inboxMessages)
+        .set({ readAt: now, updatedAt: now })
+        .where(and(eq(inboxMessages.userId, userId), isNull(inboxMessages.readAt), live))
+    },
+
+    async purge(before, keep) {
+      await db.delete(inboxMessages).where(lt(inboxMessages.createdAt, before))
+      // Beyond each member's newest `keep`: from the first message past them, everything older goes.
+      const crowded = await db
+        .select({ userId: inboxMessages.userId })
+        .from(inboxMessages)
+        .groupBy(inboxMessages.userId)
+        .having(sql`count(*) > ${keep}`)
+      for (const { userId } of crowded) {
+        const [first] = await db
+          .select({ id: inboxMessages.id })
+          .from(inboxMessages)
+          .where(eq(inboxMessages.userId, userId))
+          .orderBy(desc(inboxMessages.id))
+          .limit(1)
+          .offset(keep)
+        if (first) {
+          await db.delete(inboxMessages).where(and(eq(inboxMessages.userId, userId), lte(inboxMessages.id, first.id)))
+        }
+      }
+    },
+  }
+}

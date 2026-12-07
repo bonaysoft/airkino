@@ -8,20 +8,17 @@ import { routeOwnsPageHeader, type TopbarOverride } from '@/components/app-shell
 import { MiniPlayer } from '@/components/music/mini-player'
 import { RequestComposerProvider } from '@/components/requests/request-composer'
 import { MusicPlayerProvider, useMusicPlayer } from '@/contexts/music-player'
-import { ReleaseSearchTasksProvider } from '@/contexts/release-search-tasks'
 import { cn } from '@/lib/utils'
 
 export function AuthenticatedShell() {
   return (
-    <ReleaseSearchTasksProvider>
-      <GlobalSearchProvider>
-        <RequestComposerProvider>
-          <MusicPlayerProvider>
-            <AuthenticatedShellContent />
-          </MusicPlayerProvider>
-        </RequestComposerProvider>
-      </GlobalSearchProvider>
-    </ReleaseSearchTasksProvider>
+    <GlobalSearchProvider>
+      <RequestComposerProvider>
+        <MusicPlayerProvider>
+          <AuthenticatedShellContent />
+        </MusicPlayerProvider>
+      </RequestComposerProvider>
+    </GlobalSearchProvider>
   )
 }
 

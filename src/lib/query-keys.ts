@@ -106,6 +106,7 @@ export const queryKeys = {
     routes: ['notifications', 'routes'] as const,
     mine: ['notifications', 'mine'] as const,
   },
+  inbox: ['inbox'] as const,
   subscriptions: (subject: string) => ['subscriptions', subject] as const,
   books: {
     discover: (input: Omit<BookDiscoveryInput, 'page'>) => ['books', 'discover', input] as const,

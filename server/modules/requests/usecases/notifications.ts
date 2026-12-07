@@ -87,7 +87,7 @@ function requestPayload(request: RequestRecord): NotificationPayload {
 /** A request waits for approval, was declined, or could not be fetched automatically. */
 export async function notifyRequest(
   deps: Deps,
-  event: 'request-pending' | 'request-rejected' | 'fulfilment-failed',
+  event: 'request-pending' | 'request-approved' | 'request-rejected' | 'fulfilment-failed',
   request: RequestRecord,
 ): Promise<void> {
   await notify(deps, {
@@ -160,10 +160,4 @@ export async function notifyDownloadFailed(
       }),
     )
   }
-}
-
-/** A storage scan finished with files it could not identify. */
-export async function notifyScanUnidentified(deps: Deps, count: number, path: string): Promise<void> {
-  if (count <= 0) return
-  await notify(deps, { event: 'scan-unidentified', payload: { count, path } })
 }

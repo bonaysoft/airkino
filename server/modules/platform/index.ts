@@ -32,6 +32,7 @@ export { createMemorySiteSettings } from './testing'
 export {
   type BackgroundTaskMode,
   type BackgroundTaskStep,
+  backgroundTaskFailed,
   backgroundTaskHandler,
   FREQUENT_CRON,
   runCronTasks,

@@ -18,6 +18,7 @@ import {
   resolveSourceTarget,
   servedByAirMeta,
 } from '@server/modules/metadata'
+import { notify } from '@server/modules/notifications'
 import type { MemberMetadataPreferences, MetadataSample, MetadataSampleProvider } from '@shared/types/library'
 import type {
   MediaExternalRating,
@@ -119,6 +120,15 @@ export async function refreshLibraryMetadata(
   )
   if (due < REFRESH_BATCH_LIMIT && failed === 0 && refreshed === due) {
     await updateMetadataPreferences(deps, { lastRefreshedAt: now.toISOString() })
+    // The refresh an administrator asked for is done: every work was read again since.
+    const previous = preferences.lastRefreshedAt ? Date.parse(preferences.lastRefreshedAt) : 0
+    if (requested > previous) {
+      await notify(deps, {
+        event: 'metadata-refresh-finished',
+        onceKey: `metadata-refresh-finished:${preferences.refreshRequestedAt}`,
+        payload: {},
+      })
+    }
   }
   return { refreshed, failed }
 }

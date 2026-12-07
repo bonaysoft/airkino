@@ -4,6 +4,7 @@
 export { HEALTH_FAILURE_THRESHOLD, type NotificationPayload, STORAGE_NEARLY_FULL_RATIO } from './domain/notifications'
 export { notificationRoutes } from './http/notifications'
 export type { Notifications } from './ports'
+export { purgeInbox } from './usecases/inbox'
 export {
   countedNotificationChannels,
   deliverDueNotifications,

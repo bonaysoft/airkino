@@ -73,7 +73,13 @@ export function renderApp(
       ),
     )
   }
-  // The top bar's activity pill counts running downloads.
+  // The top bar's bell reads the member's inbox; by default it is empty.
+  if (!serves('/api/me/inbox/messages')) {
+    server.use(
+      http.get('/api/me/inbox/messages', () => HttpResponse.json({ items: [], unreadCount: 0, nextCursor: null })),
+    )
+  }
+  // Pages that list downloads see none by default.
   if (!serves('/api/downloads')) {
     server.use(
       http.get('/api/downloads', () =>

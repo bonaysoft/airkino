@@ -2,7 +2,12 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { createDeps } from '@server/composition'
 import { deliverNotification } from '@server/modules/notifications'
-import type { MemberNotificationSettings, NotificationChannel, NotificationRoutes } from '@shared/types/notifications'
+import {
+  MEMBER_NOTIFICATION_EVENTS,
+  type MemberNotificationSettings,
+  type NotificationChannel,
+  type NotificationRoutes,
+} from '@shared/types/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { seedProLicense } from './pro-license'
 import { insertRequest, requestedItemId } from './request-rows'
@@ -202,7 +207,7 @@ describe('Admin › Notifications', () => {
     const own = await api('/api/me/notification-channel', member)
     expect(await own.json()).toEqual({
       channel: null,
-      events: ['request-completed', 'request-rejected', 'new-episode', 'new-book', 'new-works', 'download-failed'],
+      events: [...MEMBER_NOTIFICATION_EVENTS],
     })
   })
 })

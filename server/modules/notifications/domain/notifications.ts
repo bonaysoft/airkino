@@ -24,16 +24,18 @@ export const DEFAULT_CHANNEL_EVENTS: readonly NotificationEvent[] = [
   'fulfilment-failed',
   'download-failed',
   'health',
-  'scan-unidentified',
+  'storage-scan-finished',
 ]
 
 /** The events the requester's own channel gets until an administrator changes the matrix. */
 export const DEFAULT_REQUESTER_EVENTS: readonly MemberNotificationEvent[] = [
+  'request-approved',
   'request-completed',
   'request-rejected',
   'new-episode',
   'new-book',
   'new-works',
+  'connector-expired',
 ]
 
 export function isMemberEvent(event: NotificationEvent): event is MemberNotificationEvent {
@@ -51,9 +53,16 @@ export interface NotificationPayload {
   reason?: string | null
   /** health: what failed. */
   subject?: { kind: 'node' | 'storage' | 'indexer'; name: string; percent?: number }
-  /** scan-unidentified: how many files, and where. */
+  /** new-works: how many; storage-scan-finished: the storage path scanned. */
   count?: number
   path?: string
+  /** storage-scan-finished: what the scan did with the files it read. */
+  scan?: { added: number; updated: number; unidentified: number; failed: number }
+  /** list-sync-finished: what a sync added to the member's lists and requested. */
+  sync?: { added: number; requested: number }
+  /** background-task-failed: the task, and the steps of it that failed. */
+  task?: string
+  steps?: string[]
   /** new-book: the followed author. */
   author?: string | null
   /** new-works: what is followed, and the new works' names, in order. */
@@ -61,6 +70,8 @@ export interface NotificationPayload {
   works?: string[]
   /** Where in Airkino the notification is about, as a full URL. */
   link?: string | null
+  /** The Airkino page an inbox message opens, as a path, when it is more precise than the event's. */
+  page?: string | null
 }
 
 export class NotificationConfigError extends Error {}
@@ -203,6 +214,8 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
       return { title: 'Airkino 测试通知', text: '这条渠道可以正常收到 Airkino 的通知。' }
     case 'request-pending':
       return { title: '有新请求', text: `${payload.requester ?? '有人'}请求了${name}，等你审批。` }
+    case 'request-approved':
+      return { title: '请求已批准', text: `${name}的请求已批准，正在获取。` }
     case 'request-completed':
       return { title: '请求入库了', text: `${name}已经入库，可以看了。` }
     case 'request-rejected':
@@ -229,10 +242,32 @@ function renderZh(event: Event, payload: NotificationPayload): NotificationMessa
       return { title: '下载失败', text: `${name}下载失败${payload.reason ? `：${payload.reason}` : '。'}` }
     case 'health':
       return { title: zhHealthTitle(payload.subject), text: zhHealthText(payload.subject) }
-    case 'scan-unidentified':
+    case 'storage-scan-finished': {
+      const scan = payload.scan ?? { added: 0, updated: 0, unidentified: 0, failed: 0 }
+      const unidentified = scan.unidentified > 0 ? `，${scan.unidentified} 个没认出来，去扫描结果里手动匹配` : ''
       return {
-        title: '扫描有未识别的文件',
-        text: `扫描${payload.path ? ` ${payload.path} ` : ''}有 ${payload.count ?? 0} 个文件没认出来，去扫描结果里手动匹配。`,
+        title: '存储扫描完成',
+        text: `扫描${payload.path ? ` ${payload.path} ` : ''}新增 ${scan.added} 个、更新 ${scan.updated} 个、失败 ${scan.failed} 个${unidentified}。`,
+      }
+    }
+    case 'list-sync-finished':
+      if (payload.reason)
+        return { title: '同步失败', text: `「${payload.title ?? '列表'}」同步失败：${payload.reason}` }
+      return {
+        title: '同步完成',
+        text: `「${payload.title ?? '列表'}」同步完成，新增 ${payload.sync?.added ?? 0} 部，请求 ${payload.sync?.requested ?? 0} 部。`,
+      }
+    case 'connector-expired':
+      return {
+        title: '账号需要重新连接',
+        text: `${payload.title ?? '连接的账号'}的授权已失效，重新连接后才能继续同步。`,
+      }
+    case 'metadata-refresh-finished':
+      return { title: '元数据刷新完成', text: '资料库里的作品都已重新读取了一遍元数据。' }
+    case 'background-task-failed':
+      return {
+        title: '后台任务失败',
+        text: `手动运行的后台任务失败了${payload.steps?.length ? `，${payload.steps.length} 个步骤出错` : ''}，详情见后台任务页。`,
       }
   }
 }
@@ -274,6 +309,8 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
         title: 'New request',
         text: `${payload.requester ?? 'Someone'} requested ${name}. It needs your approval.`,
       }
+    case 'request-approved':
+      return { title: 'Request approved', text: `Your request for ${name} was approved; Airkino is getting it now.` }
     case 'request-completed':
       return { title: 'Request ready', text: `${name} is in the library and ready to watch.` }
     case 'request-rejected':
@@ -305,10 +342,33 @@ function renderEn(event: Event, payload: NotificationPayload): NotificationMessa
       }
     case 'health':
       return enHealth(payload.subject)
-    case 'scan-unidentified':
+    case 'storage-scan-finished': {
+      const scan = payload.scan ?? { added: 0, updated: 0, unidentified: 0, failed: 0 }
+      const unidentified =
+        scan.unidentified > 0 ? ` ${scan.unidentified} could not be identified; match them in the scan's results.` : ''
       return {
-        title: 'Unidentified files in a scan',
-        text: `The scan${payload.path ? ` of ${payload.path}` : ''} found ${payload.count ?? 0} file(s) it could not identify. Match them in the scan's results.`,
+        title: 'Storage scan finished',
+        text: `The scan${payload.path ? ` of ${payload.path}` : ''} added ${scan.added}, updated ${scan.updated} and failed ${scan.failed} file(s).${unidentified}`,
+      }
+    }
+    case 'list-sync-finished':
+      if (payload.reason)
+        return { title: 'Sync failed', text: `${payload.title ?? 'Your list'} failed to sync: ${payload.reason}` }
+      return {
+        title: 'Sync finished',
+        text: `${payload.title ?? 'Your list'} synced: ${payload.sync?.added ?? 0} added, ${payload.sync?.requested ?? 0} requested.`,
+      }
+    case 'connector-expired':
+      return {
+        title: 'Reconnect your account',
+        text: `${payload.title ?? 'A connected account'} no longer lets Airkino in. Connect it again to keep syncing.`,
+      }
+    case 'metadata-refresh-finished':
+      return { title: 'Metadata refresh finished', text: 'Every work in the library has had its metadata read again.' }
+    case 'background-task-failed':
+      return {
+        title: 'Background task failed',
+        text: `A background task run by hand failed${payload.steps?.length ? `: ${payload.steps.length === 1 ? '1 step' : `${payload.steps.length} steps`} went wrong` : ''}. See Background tasks.`,
       }
   }
 }
@@ -337,5 +397,54 @@ function enHealth(subject: NotificationPayload['subject']): NotificationMessage 
   return {
     title: 'Node offline',
     text: `Node "${name}" was offline for ${HEALTH_FAILURE_THRESHOLD} checks in a row. New tasks go to other nodes.`,
+  }
+}
+
+// ─── Inbox ─────────────────────────────────────────────────────────────────
+
+/** An inbox keeps messages this long, and at most INBOX_KEEP of them per member. */
+export const INBOX_RETENTION_MS = 90 * 24 * 60 * 60 * 1000
+export const INBOX_KEEP = 500
+
+/** Events that concern members but that administrators are also told of in their inboxes. */
+const ADMIN_INBOX_MEMBER_EVENTS: readonly NotificationEvent[] = ['download-failed']
+
+/** Whether administrators' inboxes get the event. */
+export function tellsAdministrators(event: NotificationEvent): boolean {
+  return !isMemberEvent(event) || ADMIN_INBOX_MEMBER_EVENTS.includes(event)
+}
+
+/** The Airkino page an inbox message opens, for a member or for an administrator. */
+export function inboxLink(event: NotificationEvent, payload: NotificationPayload, admin: boolean): string | null {
+  if (payload.page) return payload.page
+  switch (event) {
+    case 'request-pending':
+    case 'fulfilment-failed':
+      return '/admin/requests'
+    case 'request-approved':
+    case 'request-completed':
+    case 'request-rejected':
+    case 'new-episode':
+      return '/requests'
+    case 'list-sync-finished':
+    case 'connector-expired':
+      return '/settings#imports'
+    case 'download-failed':
+      return admin ? '/admin/downloaders' : '/requests'
+    case 'new-book':
+      return '/books/saved'
+    case 'new-works':
+      if (payload.followed === 'series') return '/films/saved'
+      return payload.followed === 'author' ? '/books/saved' : '/music/saved'
+    case 'health':
+      if (payload.subject?.kind === 'storage') return '/admin/storages'
+      if (payload.subject?.kind === 'indexer') return '/admin/indexers'
+      return '/admin/downloaders'
+    case 'storage-scan-finished':
+      return '/admin/storages'
+    case 'metadata-refresh-finished':
+      return '/admin/media-sources'
+    case 'background-task-failed':
+      return '/admin/background-tasks'
   }
 }

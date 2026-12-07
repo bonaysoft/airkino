@@ -156,9 +156,20 @@ export async function runStorageScanJob(
 
   progress.cursor = page.cursor
   if (page.cursor !== null) return { status: 'queued', progress }
-  if (progress.unidentifiedCount > 0) {
-    await notify(deps, { event: 'scan-unidentified', payload: { count: progress.unidentifiedCount, path: scan.path } })
-  }
+  await notify(deps, {
+    event: 'storage-scan-finished',
+    // A scan job finishes once; told again (the job run twice), nobody hears twice.
+    onceKey: `storage-scan-finished:${id}`,
+    payload: {
+      path: scan.path,
+      scan: {
+        added: progress.addedCount,
+        updated: progress.updatedCount,
+        unidentified: progress.unidentifiedCount,
+        failed: progress.failedCount,
+      },
+    },
+  })
   return { status: 'succeeded', progress }
 }
 

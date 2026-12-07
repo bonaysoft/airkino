@@ -296,6 +296,6 @@ async function decide(
   if (current.status !== 'pending') throw new RequestStateConflictError('Only a pending request can be decided.')
   const updated = await deps.requestsRepo.transition(id, 'pending', patch, Date.now())
   if (!updated) throw new RequestStateConflictError('Only a pending request can be decided.')
-  if (updated.status === 'rejected') await notifyRequest(deps, 'request-rejected', updated)
+  await notifyRequest(deps, updated.status === 'rejected' ? 'request-rejected' : 'request-approved', updated)
   return updated
 }

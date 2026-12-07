@@ -1,5 +1,6 @@
 Feature: Notifications
-  Administrators send notifications to channels (Telegram, Bark, WeCom, email, ntfy, Discord,
+  Every notification reaches the inbox of whom it concerns, opened from the bell in the top bar.
+  Administrators also send notifications to channels (Telegram, Bark, WeCom, email, ntfy, Discord,
   signed webhooks) and choose which events go where; members bind their own channel to hear
   about their requests.
 
@@ -91,3 +92,68 @@ Feature: Notifications
     Given a member without a channel
     When they bind one under Settings › Notifications and choose the events
     Then the channel and the chosen events show there, with "Send a test" and "Unbind"
+
+  @notifications/inbox-every-event @usecase @api
+  Scenario: Every notification reaches the inbox of whom it concerns
+    Given a member with no channel bound, and two administrators
+    When an event concerning the member happens, and an event for administrators happens
+    Then the member's inbox gets the first and each administrator's inbox gets the second
+    And this does not depend on channels or the event × channel matrix, which still decide what goes to outside channels
+
+  @notifications/inbox-bell @web
+  Scenario: The bell in the top bar opens the inbox
+    Given a member with two unread messages and one read message
+    When they open any signed-in page
+    Then the top bar shows search and the bell, and the bell shows 2 unread
+    And opening it lists the messages newest first with the unread marked, and choosing one opens the page it is about and marks it read
+    And "Mark all read" clears the count, and a message that arrives while the page is open raises it without a reload
+
+  @notifications/inbox-new-episodes @usecase
+  Scenario: New episodes within the hour update one inbox message
+    Given a member following a season
+    When three of its episodes arrive within an hour
+    Then their inbox holds one unread "New episodes" message naming all three
+
+  @notifications/inbox-retention @usecase
+  Scenario: The inbox keeps 90 days and at most 500 messages
+    Given a member with messages older than 90 days, and more than 500 newer ones
+    When the maintenance run purges the inbox
+    Then the old ones and those beyond the newest 500 are gone, and the rest stay
+
+  @notifications/request-approved @api
+  Scenario: A member is told their request was approved
+    Given a member with a pending request
+    When an administrator approves it
+    Then the member's inbox gets "Request approved" for that title, opening My requests
+
+  @notifications/sync-finished @usecase
+  Scenario: A member is told how a sync they asked for went
+    Given a member with an import list and a connected account
+    When a sync they started finishes: "Sync now", or the first sync after connecting or choosing playlists
+    Then their inbox gets one message with how many works it added and requested, or why it failed
+    And a scheduled sync tells them nothing
+
+  @notifications/connector-expired @usecase
+  Scenario: A member is told once that a connected account needs signing in again
+    Given a member with a Trakt account whose sign-in expired
+    When its syncs keep failing for that reason
+    Then the member is told once to connect it again, and not at each later sync
+
+  @notifications/scan-finished @usecase
+  Scenario: The administrators are told what a storage scan found
+    Given a scan of a storage
+    When it finishes
+    Then each administrator's inbox gets one message with how many files it added, updated, left unidentified and failed to read
+
+  @notifications/metadata-refresh-finished @usecase
+  Scenario: The administrators are told when the metadata refresh they asked for is done
+    Given an administrator who asked for every work's metadata to be read again
+    When the refresh has read every work
+    Then each administrator's inbox gets one message that every work was read again
+
+  @notifications/background-task-failed @usecase
+  Scenario: The administrators are told when a background task they ran by hand fails
+    Given a background task an administrator runs by hand from Admin › Background tasks
+    When one of its steps fails
+    Then each administrator's inbox gets a message naming the task and the steps that failed
+    And a scheduled run that fails tells nobody, because Admin › Background tasks and the health alert already show it

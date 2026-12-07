@@ -26,6 +26,7 @@ const OWNERS: Record<string, string> = {
   user_settings: 'identity',
   notification_channels: 'notifications',
   notification_deliveries: 'notifications',
+  inbox_messages: 'notifications',
   metadata_sources: 'metadata',
   storages: 'storage',
   unidentified_files: 'library',

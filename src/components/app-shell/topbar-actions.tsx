@@ -1,11 +1,5 @@
-import { ActivityIndicator } from '@/components/app-shell/activity-indicator'
-import { ReleaseSearchTasksButton } from '@/components/app-shell/release-search-tasks'
+import { InboxBell } from '@/components/app-shell/inbox-bell'
 
 export function TopbarActions() {
-  return (
-    <>
-      <ActivityIndicator />
-      <ReleaseSearchTasksButton />
-    </>
-  )
+  return <InboxBell />
 }

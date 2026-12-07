@@ -31,7 +31,7 @@ The modules, each using only modules listed before it:
   the edition's limits and the license, background tasks, and the LiveHub through which each
   module announces changes of its own repositories to open pages.
 - `identity` — accounts, members, app passwords and each member's settings.
-- `notifications` — the channels, the event matrix and the deliveries.
+- `notifications` — each member's inbox, the channels, the event matrix and the deliveries.
 - `metadata` — the outside sources of Admin › Metadata (`metadata_sources`), AirMeta and the
   providers read through them, and the reads other modules make of them.
 - `storage` — the storages, their ZPan authorization and opening a stored or archived file.

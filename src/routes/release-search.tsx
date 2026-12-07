@@ -15,8 +15,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useReleaseSearchTasks } from '@/contexts/release-search-tasks'
 import { useMediaDetails } from '@/hooks/use-media-queries'
+import { useReleaseSearch } from '@/hooks/use-release-search'
 import { useBookDetails, useMusicAlbumDetails } from '@/hooks/use-resource-queries'
 import { getTmdbLanguage } from '@/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -25,7 +25,6 @@ import {
   getMediaReleaseSearchContext,
   getMusicReleaseSearchContext,
   type ReleaseSearchContext,
-  type ReleaseSearchTaskRequest,
 } from '@/lib/release-search-context'
 
 interface ReleaseRouteState {
@@ -161,23 +160,11 @@ function ReleaseSearchPageLayout({
     return () => void queryClient.invalidateQueries({ queryKey: queryKeys.requests.root })
   }, [queryClient, requestId])
   const { setTopbarOverride } = useOutletContext<AppOutletContext>()
-  const { tasks, startTask, markTaskRead } = useReleaseSearchTasks()
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const originPath = getOriginPath(location.state)
   const backTo = originPath ?? parentPath
-  const task = context ? tasks.find((item) => item.id === context.fingerprint) : undefined
-  const request = useMemo<ReleaseSearchTaskRequest | null>(
-    () =>
-      context
-        ? {
-            ...context,
-            resultPath: location.pathname,
-            originPath: originPath ?? undefined,
-          }
-        : null,
-    [context, location.pathname, originPath],
-  )
-  const loading = task?.status === 'searching'
+  const search = useReleaseSearch(context)
+  const loading = search.loading
 
   useEffect(() => {
     setTopbarOverride({
@@ -206,16 +193,6 @@ function ReleaseSearchPageLayout({
     return () => setTopbarOverride(null)
   }, [backTo, context, loading, location.pathname, originPath, setTopbarOverride, t])
 
-  useEffect(() => {
-    if (!request || task) return
-    startTask(request, { announce: false })
-  }, [request, startTask, task])
-
-  useEffect(() => {
-    if (!task || task.status === 'searching') return
-    markTaskRead(task.id)
-  }, [markTaskRead, task, task?.status, task?.unread])
-
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-[1520px] flex-col px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
       {requestId ? (
@@ -229,23 +206,21 @@ function ReleaseSearchPageLayout({
         <ReleaseSearchPlaceholder>{t('searchingIndexers')}</ReleaseSearchPlaceholder>
       ) : contextError ? (
         <ReleaseSearchRouteError message={contextError} fallbackPath={fallbackPath} onRetry={onContextRetry} />
-      ) : context && task && request ? (
+      ) : context ? (
         <ReleaseSearchSurface
           media={context.media}
           query={context.displayQuery}
-          items={task.items}
-          loading={task.status === 'searching'}
-          canSearchMore={task.canSearchMore}
-          error={task.error}
-          progress={task.progress}
-          onSearch={() => startTask(request)}
-          onSearchMore={() => startTask(request, { exhaustive: true })}
+          items={search.items}
+          loading={search.loading}
+          canSearchMore={search.canSearchMore}
+          error={search.error}
+          progress={search.progress}
+          onSearch={search.search}
+          onSearchMore={search.searchMore}
           mobileFiltersOpen={mobileFiltersOpen}
           onMobileFiltersOpenChange={setMobileFiltersOpen}
           requestId={requestId}
         />
-      ) : context ? (
-        <ReleaseSearchPlaceholder>{t('searchingIndexers')}</ReleaseSearchPlaceholder>
       ) : (
         <ReleaseSearchRouteError message={t('indexerSearchMissingContext')} fallbackPath={fallbackPath} />
       )}

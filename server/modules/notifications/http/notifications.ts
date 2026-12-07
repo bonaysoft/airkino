@@ -9,6 +9,7 @@ import {
 } from '@shared/types/notifications'
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
+import { listInbox, markInboxMessageRead, markInboxRead } from '../usecases/inbox'
 import {
   countedNotificationChannels,
   createNotificationChannel,
@@ -71,6 +72,13 @@ const memberInput = z
     events: z.array(z.enum(MEMBER_NOTIFICATION_EVENTS)).max(MEMBER_NOTIFICATION_EVENTS.length),
   })
   .strict()
+
+const inboxQuery = z.object({
+  before: z.string().min(1).max(64).optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+  language: z.enum(NOTIFICATION_LANGUAGES).default('zh'),
+})
+const messageParams = z.object({ messageId: z.string().min(1).max(64) })
 
 const channelParams = z.object({ channelId: z.string().min(1).max(64) })
 const routeParams = z.object({ event: z.enum(NOTIFICATION_EVENTS), target: z.string().min(1).max(64) })
@@ -183,4 +191,29 @@ notificationRoutes.post('/me/notification-channel/tests', async (c) =>
 notificationRoutes.get('/me/notification-channel/webhook-secret', async (c) => {
   c.header('Cache-Control', 'private, no-store')
   return c.json(await revealMemberWebhookSecret(c.get('deps'), c.get('principal').userId))
+})
+
+// ─── The member's inbox ────────────────────────────────────────────────────
+
+notificationRoutes.get('/me/inbox/messages', zValidator('query', inboxQuery), async (c) => {
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(await listInbox(c.get('deps'), c.get('principal').userId, c.req.valid('query')))
+})
+
+notificationRoutes.patch(
+  '/me/inbox/messages/:messageId',
+  zValidator('param', messageParams),
+  zValidator('json', z.object({ read: z.literal(true) }).strict()),
+  async (c) => {
+    const unsupported = requireMergePatch(c)
+    if (unsupported) return unsupported
+    await markInboxMessageRead(c.get('deps'), c.get('principal').userId, c.req.valid('param').messageId)
+    return c.body(null, 204)
+  },
+)
+
+// Marks every message read: a "read all" receipt, not a resource kept.
+notificationRoutes.post('/me/inbox/reads', async (c) => {
+  await markInboxRead(c.get('deps'), c.get('principal').userId)
+  return c.body(null, 204)
 })

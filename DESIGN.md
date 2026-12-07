@@ -173,8 +173,8 @@ The light appearance follows Apple TV's: a neutral white ground with no warm cas
 
 ### Semantic
 - **Ready** (`ready`): "in your library". A dot or small mark, never a fill.
-- **In Flight** (`in-flight`): downloading, waiting for a release, the activity indicator.
-- **Danger** (`danger`): errors and destructive actions, only in operate surfaces.
+- **In Flight** (`in-flight`): downloading, waiting for a release.
+- **Danger** (`danger`): errors and destructive actions in operate surfaces, and the bell's count of unread messages.
 - **Capacity kinds** (`kind-movie`, `kind-series`, `kind-other`): what fills a storage, in the admin capacity bar and its legend, and nowhere else. Each keeps at least 3:1 against `ground-raise` in its appearance.
 - **Genre hues** (`genre-*`): one per music genre, filling that genre's tile in Music › Discover under a large tilted motif from the icon set, and nowhere else. A tile keeps dark ink in both appearances, so each hue is dark enough for it, and neighbouring genres sit far apart on the wheel.
 
@@ -206,7 +206,7 @@ The light appearance follows Apple TV's: a neutral white ground with no warm cas
 
 ## Layout
 
-A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the dark appearance, a light grey in the light one; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, activity) with no background of its own, and the content column.
+A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the dark appearance, a light grey in the light one; items per [the IA](docs/redesign/information-architecture.md)), a floating top bar (back, search, the bell) with no background of its own, and the content column.
 
 - **Stage:** a title page opens with a full-bleed backdrop at least 88vh tall. A left-and-bottom scrim keeps the info column legible. The info column (max 600px) sits bottom-left: logo art, metadata, status line, play row, version chips, synopsis, credits.
 - **Rails:** horizontal rows of posters (168px wide) and people (132px), snapping, below the stage. Section padding 56px on desktop, 16px on phones.
@@ -214,13 +214,13 @@ A fixed 232px rail on the left (solid `rail` beside the content: `ground` in the
 
 ## Elevation & Depth
 
-Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Floating chrome (top bar, activity, search) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
+Depth comes from the artwork and the scrim, not from cards. Posters cast a soft, offset shadow (`0 12px 28px rgba(0,0,0,.45)`) and lift 4px on hover. The play button glows faintly in its own colour. Floating chrome (top bar, the bell and its panel, search) uses a 12–24px backdrop blur over the artwork. That blur is functional, because it keeps controls legible over moving imagery. Nothing else blurs.
 
 **The No-Card Rule.** Content is never boxed into cards on member surfaces. Sections are a heading and a rail.
 
 ## Shapes
 
-Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10px, pills only for search, activity and counts. Posters are always 2:3; portraits 3:4.
+Soft, consistent corners. Controls and chips 8–12px, posters and portraits 10px, pills only for search and counts; the bell is a 38px circle. Posters are always 2:3; portraits 3:4.
 
 ## Components
 
@@ -245,7 +245,7 @@ A chest whose lid is lifted by a gap of air, with a gem at the opening: a trove 
 Content first, with no group label: 首页 Home, 影视 Films & Series, 音乐 Music, 书 Books (each page has Library · Discover · Saved tabs). Then **我的 / Mine** (日历 Calendar, 我的请求 My requests), then the admin-only **管理 / Admin** group (总览, 请求审批 with a count, 存储, 下载节点, 索引器, 元数据源, 用户). The active item gets a glass fill. The user, with settings, sits at the bottom.
 
 ### Top bar
-Back, a pill search with ⌘K, and the **Activity** pill: an amber dot and "1 个下载中 / 1 downloading". It appears only while something is in flight.
+Back, a pill search with ⌘K, and the **bell**: a glass circle carrying the number of unread messages on a `danger` badge (9+ past nine). It opens the inbox panel: the messages newest first, an unread one marked with a `danger` dot, each opening the page it is about, and 全部已读 / Mark all read.
 
 ### Admin surfaces
 Admin pages are held to the same bar as member pages; they are operate surfaces, not settings dumps.

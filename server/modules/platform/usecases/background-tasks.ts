@@ -5,7 +5,8 @@ import {
   type BackgroundTaskArea,
   type BackgroundTaskRun,
 } from '@shared/background-tasks'
-import type { Job, Platform } from '../ports'
+import type { Events, Job, Platform } from '../ports'
+import { defineEvent } from './events'
 import { dispatchJob, enqueueJob, type JobHandler, type JobHandlers, type JobOutcome, runJob } from './jobs'
 
 export const FREQUENT_CRON = '*/30 * * * *'
@@ -66,6 +67,7 @@ const tasks = {
       'purge-expired-release-searches',
       'purge-finished-jobs',
       'purge-expired-leases',
+      'purge-inbox',
     ],
   },
   'maintain-download-queue': {
@@ -261,6 +263,14 @@ export async function runCronTasks(
 }
 
 /**
+ * A run an administrator started by hand failed (ADR 0026): the task, the run, and the steps that failed.
+ * A scheduled run that fails publishes nothing; the health alert and Admin › Background tasks tell of it.
+ */
+export const backgroundTaskFailed = defineEvent<{ taskId: string; runId: string; steps: readonly string[] }>(
+  'background-task.failed',
+)
+
+/**
  * Runs a background task job: each step of its task in turn, a failed step not stopping the
  * next. Steps that read AirMeta are skipped while it cools down, and a run that skipped any goes
  * back in the queue for when the cooldown ends.
@@ -269,6 +279,7 @@ export function backgroundTaskHandler(
   execute: TaskAction,
   cooldown: MetadataCooldownGate,
   trace?: TraceContext,
+  events?: Pick<Events, 'publish'>,
 ): JobHandler {
   return async (job) => {
     const { taskId, mode } = (job as BackgroundTaskJob).payload
@@ -276,7 +287,11 @@ export function backgroundTaskHandler(
     const steps = mode === 'manual' ? (task?.manual ?? task?.maintenance ?? task?.frequent) : task?.[mode]
     // The task was removed after this run was queued.
     if (!steps) return { status: 'failed', error: 'execution' }
-    return executeTask(execute, cooldown, taskId, job.id, steps, mode, trace ?? continueTrace({}))
+    const run = await executeTask(execute, cooldown, taskId, job.id, steps, mode, trace ?? continueTrace({}))
+    if (mode === 'manual' && run.outcome.status === 'failed' && events) {
+      await events.publish(backgroundTaskFailed({ taskId, runId: job.id, steps: run.failedSteps }))
+    }
+    return run.outcome
   }
 }
 
@@ -288,7 +303,7 @@ async function executeTask(
   steps: readonly BackgroundTaskStep[],
   mode: BackgroundTaskMode,
   trace: TraceContext,
-): Promise<JobOutcome> {
+): Promise<{ outcome: JobOutcome; failedSteps: BackgroundTaskStep[] }> {
   const errors: { step: BackgroundTaskStep; errorClass: string }[] = []
   const skipped: BackgroundTaskStep[] = []
   let busy = steps.some((step) => METADATA_STEPS.has(step)) && (await cooldown.until()) !== null
@@ -322,6 +337,7 @@ async function executeTask(
   })
   if (failed) console.error(record)
   else console.info(record)
-  if (deferred) return { status: 'queued', runAfter: (await cooldown.until()) ?? undefined }
-  return failed ? { status: 'failed', error: 'execution' } : { status: 'succeeded' }
+  const failedSteps = errors.map((error) => error.step)
+  if (deferred) return { outcome: { status: 'queued', runAfter: (await cooldown.until()) ?? undefined }, failedSteps }
+  return { outcome: failed ? { status: 'failed', error: 'execution' } : { status: 'succeeded' }, failedSteps }
 }

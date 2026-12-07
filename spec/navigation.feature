@@ -17,20 +17,6 @@ Feature: Navigation
     And with a mouse, hovering it shows an arrow on each side that has more to see, and clicking one scrolls about a window's width
     And on a touch screen it shows no arrows and is swiped
 
-  @navigation/activity @web
-  Scenario: The top bar shows activity only while something downloads
-    Given a member with no running download
-    When they open a page
-    Then the top bar shows no activity indicator
-    And once a download runs, the indicator says how many are downloading and opens the activity panel, which links to My requests
-
-  @navigation/search-tasks @web
-  Scenario: Search tasks are accessible from each signed-in browsing top bar
-    Given a member has no search tasks
-    When they visit the home, library, detail, and management views
-    Then each top bar shows a single Search tasks button
-    And the button opens a panel with the empty state
-
   @navigation/library-tabs @web
   Scenario: Saved collections live under each media kind
     Given a user with an old Library link

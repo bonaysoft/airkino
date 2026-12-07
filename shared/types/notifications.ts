@@ -7,28 +7,37 @@ export type NotificationChannelKind = (typeof NOTIFICATION_CHANNEL_KINDS)[number
 /** What can be notified, in the order of the admin matrix. */
 export const NOTIFICATION_EVENTS = [
   'request-pending',
+  'request-approved',
   'request-completed',
   'request-rejected',
   'new-episode',
   'new-book',
   'new-works',
+  'list-sync-finished',
+  'connector-expired',
   'fulfilment-failed',
   'download-failed',
   'health',
-  'scan-unidentified',
+  'storage-scan-finished',
+  'metadata-refresh-finished',
+  'background-task-failed',
 ] as const
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number]
 
 /**
  * The events that can go to the member they concern, on the channel they bound: the one who made
- * the request, or the member following the author, artist or series.
+ * the request, the member following the author, artist or series, or the one whose list or
+ * connected account it is.
  */
 export const MEMBER_NOTIFICATION_EVENTS = [
+  'request-approved',
   'request-completed',
   'request-rejected',
   'new-episode',
   'new-book',
   'new-works',
+  'list-sync-finished',
+  'connector-expired',
   'download-failed',
 ] as const satisfies readonly NotificationEvent[]
 export type MemberNotificationEvent = (typeof MEMBER_NOTIFICATION_EVENTS)[number]
@@ -129,4 +138,26 @@ export interface NotificationWebhookSecret {
 export interface NotificationTestResult {
   ok: boolean
   error: string | null
+}
+
+// ─── Inbox ──────────────────────────────────────────────────────────────────
+
+/** One message in a member's inbox, written in the language they read Airkino in. */
+export interface InboxMessage {
+  id: string
+  event: NotificationEvent
+  title: string
+  text: string
+  /** The Airkino page the message is about, as a path, or null. */
+  link: string | null
+  read: boolean
+  createdAt: string
+}
+
+/** A page of the inbox, newest first, with how many messages are unread in all. */
+export interface InboxPage {
+  items: InboxMessage[]
+  unreadCount: number
+  /** Pass as `before` to read the next, older page; null on the last page. */
+  nextCursor: string | null
 }

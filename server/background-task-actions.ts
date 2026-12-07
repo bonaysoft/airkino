@@ -6,7 +6,7 @@ import {
   rerouteQueuedDownloads,
 } from '@server/modules/acquisition'
 import { refreshLibraryMetadata } from '@server/modules/library'
-import { deliverDueNotifications } from '@server/modules/notifications'
+import { deliverDueNotifications, purgeInbox } from '@server/modules/notifications'
 import type { BackgroundTaskMode, BackgroundTaskStep } from '@server/modules/platform'
 import { checkInstanceHealth, fulfilDueRequests, retellWithdrawals } from '@server/modules/requests'
 import {
@@ -61,6 +61,7 @@ const actions: Record<BackgroundTaskStep, (context: ActionContext) => Promise<un
       Date.now() - JOB_HISTORY_MS,
     ),
   'purge-expired-leases': ({ deps }) => deps.leases.purgeExpired(Date.now()),
+  'purge-inbox': ({ deps }) => purgeInbox(deps),
   // Acquisition hands the library again the uploads it never filed (`download.archived`).
   'backfill-library-files': ({ deps }) => refileUnfiledUploads(deps),
   'backfill-music-artwork': ({ deps }) => backfillMusicArtwork(deps),

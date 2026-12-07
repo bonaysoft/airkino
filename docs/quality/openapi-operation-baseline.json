@@ -18583,15 +18583,20 @@
               "type": "string",
               "enum": [
                 "request-pending",
+                "request-approved",
                 "request-completed",
                 "request-rejected",
                 "new-episode",
                 "new-book",
                 "new-works",
+                "list-sync-finished",
+                "connector-expired",
                 "fulfilment-failed",
                 "download-failed",
                 "health",
-                "scan-unidentified"
+                "storage-scan-finished",
+                "metadata-refresh-finished",
+                "background-task-failed"
               ]
             }
           },
@@ -19005,6 +19010,268 @@
                 "schema": {
                   "$ref": "#/components/schemas/NotificationWebhookSecret"
                 }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/me/inbox/messages": {
+      "get": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "listInboxMessages",
+        "summary": "Read your inbox, newest first, with how many messages are unread",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The `nextCursor` of the page before."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "zh",
+                "en"
+              ],
+              "default": "zh"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/me/inbox/messages/{messageId}": {
+      "patch": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "markInboxMessageRead",
+        "summary": "Mark one of your messages read, with merge-patch",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/merge-patch+json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxMessagePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Message read",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/BadGateway"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/me/inbox/reads": {
+      "post": {
+        "tags": [
+          "configuration"
+        ],
+        "security": [
+          {
+            "accountSession": []
+          }
+        ],
+        "operationId": "markInboxRead",
+        "summary": "Mark every message in your inbox read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Inbox read",
+            "headers": {
+              "Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Link": {
+                "$ref": "#/components/headers/Link"
               }
             }
           },
@@ -19968,7 +20235,7 @@
       "get": {
         "operationId": "connectLive",
         "summary": "Open the browser’s WebSocket for pushed changes",
-        "description": "The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed` and `downloader.changed` say what to read again through the API (the last two reach administrators only). The browser sends only the text `ping`, answered with `pong`.",
+        "description": "The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed`, `downloader.changed` and `inbox.changed` say what to read again through the API (`storage-scan.changed` and `downloader.changed` reach administrators only). The browser sends only the text `ping`, answered with `pong`.",
         "tags": [
           "downloads"
         ],
@@ -38117,15 +38384,20 @@
                   "type": "string",
                   "enum": [
                     "request-pending",
+                    "request-approved",
                     "request-completed",
                     "request-rejected",
                     "new-episode",
                     "new-book",
                     "new-works",
+                    "list-sync-finished",
+                    "connector-expired",
                     "fulfilment-failed",
                     "download-failed",
                     "health",
-                    "scan-unidentified"
+                    "storage-scan-finished",
+                    "metadata-refresh-finished",
+                    "background-task-failed"
                   ]
                 },
                 "targets": {
@@ -38175,11 +38447,14 @@
             "items": {
               "type": "string",
               "enum": [
+                "request-approved",
                 "request-completed",
                 "request-rejected",
                 "new-episode",
                 "new-book",
                 "new-works",
+                "list-sync-finished",
+                "connector-expired",
                 "download-failed"
               ]
             }
@@ -38223,11 +38498,14 @@
             "items": {
               "type": "string",
               "enum": [
+                "request-approved",
                 "request-completed",
                 "request-rejected",
                 "new-episode",
                 "new-book",
                 "new-works",
+                "list-sync-finished",
+                "connector-expired",
                 "download-failed"
               ]
             }
@@ -38263,6 +38541,105 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "InboxMessage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "event",
+          "title",
+          "text",
+          "link",
+          "read",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "request-pending",
+              "request-approved",
+              "request-completed",
+              "request-rejected",
+              "new-episode",
+              "new-book",
+              "new-works",
+              "list-sync-finished",
+              "connector-expired",
+              "fulfilment-failed",
+              "download-failed",
+              "health",
+              "storage-scan-finished",
+              "metadata-refresh-finished",
+              "background-task-failed"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Airkino page the message is about, as a path."
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InboxPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "unreadCount",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxMessage"
+            }
+          },
+          "unreadCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `before` to read the next, older page."
+          }
+        }
+      },
+      "InboxMessagePatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "read"
+        ],
+        "properties": {
+          "read": {
+            "type": "boolean",
+            "const": true
           }
         }
       },

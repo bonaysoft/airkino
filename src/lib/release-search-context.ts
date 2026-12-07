@@ -21,11 +21,6 @@ export type ReleaseSearchContext =
       fingerprint: string
     }
 
-export type ReleaseSearchTaskRequest = ReleaseSearchContext & {
-  resultPath: string
-  originPath?: string
-}
-
 export interface MediaReleaseSearchInput extends ReleaseMatchCriteria {
   label: string
 }

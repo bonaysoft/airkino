@@ -423,40 +423,6 @@ describe('requests', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Pick a release/ })).toBeNull())
     await waitFor(() => expect(screen.queryByRole('table')).toBeNull())
   })
-
-  it('the activity panel lists downloads and requests that need attention, and links to My requests [spec: requests/activity]', async () => {
-    const api = serveRequests([
-      requestFixture({
-        id: 'request-downloading',
-        title: 'Avengers',
-        mediaKey: 'tmdb:movie:299534',
-        status: 'approved',
-        download: { id: 'download-1', status: 'running', downloadedBytes: 620, totalBytes: 1000 },
-      }),
-      requestFixture({
-        id: 'request-waiting',
-        title: 'Iron Man',
-        status: 'approved',
-        fulfilmentMessage: 'no-release',
-        fulfilmentDetail: null,
-      }),
-    ])
-    api.as('user')
-    const { router } = renderApp('/books/saved', { role: 'user' })
-    const pill = await screen.findByRole('button', { name: 'Activity: 1 downloading' })
-    fireEvent.click(pill)
-    const panel = await screen.findByRole('region', { name: 'Activity' })
-    expect(within(panel).getByText('Arriving · 62%')).toBeInTheDocument()
-    expect(within(panel).getByRole('link', { name: 'Play now' })).toHaveAttribute('href', '/watch/movie/299534')
-    expect(within(panel).getByRole('button', { name: 'Cancel Avengers' })).toBeInTheDocument()
-    expect(within(panel).getByText('Needs attention')).toBeInTheDocument()
-    fireEvent.click(within(panel).getByRole('button', { name: 'Retry now' }))
-    await waitFor(() =>
-      expect(api.writes).toContainEqual({ method: 'POST', path: '/api/requests/request-waiting/searches', body: null }),
-    )
-    fireEvent.click(within(panel).getByRole('link', { name: 'See my requests' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/requests'))
-  })
 })
 
 it('a season request opens the release search on that season [spec: requests/fulfil]', async () => {

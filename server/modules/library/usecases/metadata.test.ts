@@ -3,6 +3,7 @@ import { createMemoryUserSettings } from '@server/modules/identity/testing'
 import type { SourceTarget } from '@server/modules/metadata'
 import type { MetadataAddonRecord } from '@server/modules/metadata/ports'
 import { listMetadataAddons, updateMetadataAddon } from '@server/modules/metadata/usecases/addons'
+import { inboxDeps } from '@server/modules/notifications/testing'
 import { createMemorySiteSettings } from '@server/modules/platform'
 import { createMemoryLeases } from '@server/modules/platform/testing'
 import type { Deps } from '@server/modules/views/usecases/deps'
@@ -370,6 +371,24 @@ describe('metadata preferences', () => {
       refreshInterval: 'daily',
       lastRefreshedAt: '2026-12-02T12:00:00.000Z',
     })
+  })
+
+  it('tells the administrators once when the refresh they asked for is done [spec: notifications/metadata-refresh-finished]', async () => {
+    const { deps } = createDeps([], {
+      refreshInterval: 'daily',
+      refreshRequestedAt: '2026-12-02T11:00:00.000Z',
+      lastRefreshedAt: '2026-11-30T12:00:00.000Z',
+    })
+    const inbox = inboxDeps([
+      { id: 'admin-1', role: 'admin' },
+      { id: 'member', role: 'user' },
+    ])
+    const told = { ...deps, ...inbox } as never as Deps
+    await refreshLibraryMetadata(told, 'secret', new Date('2026-12-02T12:00:00.000Z'))
+    await refreshLibraryMetadata(told, 'secret', new Date('2026-12-02T13:00:00.000Z'))
+    expect(inbox.inboxRepo.rows.map((row) => [row.userId, row.event, row.link])).toEqual([
+      ['admin-1', 'metadata-refresh-finished', '/admin/media-sources'],
+    ])
   })
 
   it('refreshes airing series daily and everything else at the chosen interval [spec: admin/metadata-refresh-airing]', async () => {

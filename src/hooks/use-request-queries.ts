@@ -113,20 +113,6 @@ export function usePendingRequestCount(enabled: boolean) {
   return enabled ? query.data?.total : undefined
 }
 
-/**
- * The signed-in user's requests that are on the way, for the top bar's Activity. It polls only
- * while one of them is downloading and the live connection is down.
- */
-export function useActivityRequests(userId: string) {
-  return useQuery({
-    queryKey: queryKeys.requests.list('activity', userId),
-    queryFn: () => listRequests({ group: 'active', requestedByUserId: userId, page: 1, pageSize: 20 }),
-    refetchInterval: (query) =>
-      !isLiveConnected() && query.state.data?.items.some(isRequestDownloadActive) ? pollIntervalMs * 3 : false,
-    refetchOnWindowFocus: true,
-  })
-}
-
 /** The releases found for a request, for the administrator's manual pick. */
 export function useRequestReleases(requestId: string | null) {
   return useQuery({

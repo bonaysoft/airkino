@@ -16,7 +16,7 @@ import type { TraceContext } from './observability/trace'
 export function jobHandlers(env: Env, deps: AppDeps, trace?: TraceContext): JobHandlers {
   const cooldown = metadataCooldownGate(deps)
   return {
-    background_task: backgroundTaskHandler(backgroundTaskAction(env), cooldown, trace),
+    background_task: backgroundTaskHandler(backgroundTaskAction(env), cooldown, trace, deps.events),
     // A member's connector sync names its connector; a due or asked-for list or account, its subscription.
     subscription_check: whileMetadataIdle(cooldown, (job) =>
       'connectorId' in (job.payload as object)

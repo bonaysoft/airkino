@@ -5042,6 +5042,36 @@ function schemas() {
       required: ['ok', 'error'],
       properties: { ok: { type: 'boolean' }, error: { type: ['string', 'null'] } },
     },
+    InboxMessage: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'event', 'title', 'text', 'link', 'read', 'createdAt'],
+      properties: {
+        id: { type: 'string' },
+        event: { type: 'string', enum: [...NOTIFICATION_EVENTS] },
+        title: { type: 'string' },
+        text: { type: 'string' },
+        link: { type: ['string', 'null'], description: 'The Airkino page the message is about, as a path.' },
+        read: { type: 'boolean' },
+        createdAt: { type: 'string', format: 'date-time' },
+      },
+    },
+    InboxPage: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['items', 'unreadCount', 'nextCursor'],
+      properties: {
+        items: { type: 'array', items: { $ref: '#/components/schemas/InboxMessage' } },
+        unreadCount: { type: 'integer', minimum: 0 },
+        nextCursor: { type: ['string', 'null'], description: 'Pass as `before` to read the next, older page.' },
+      },
+    },
+    InboxMessagePatch: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['read'],
+      properties: { read: { type: 'boolean', const: true } },
+    },
     InstanceSettings: {
       type: 'object',
       additionalProperties: false,
@@ -6961,6 +6991,39 @@ function notificationPaths() {
         responses: { '200': success('#/components/schemas/NotificationWebhookSecret'), ...errors },
       },
     },
+    '/me/inbox/messages': {
+      get: {
+        ...own,
+        operationId: 'listInboxMessages',
+        summary: 'Read your inbox, newest first, with how many messages are unread',
+        parameters: [
+          ...parameters,
+          queryParameter('before', { type: 'string', description: 'The `nextCursor` of the page before.' }),
+          queryParameter('limit', { type: 'integer', minimum: 1, maximum: 50, default: 20 }),
+          queryParameter('language', { type: 'string', enum: [...NOTIFICATION_LANGUAGES], default: 'zh' }),
+        ],
+        responses: { '200': success('#/components/schemas/InboxPage'), ...errors },
+      },
+    },
+    '/me/inbox/messages/{messageId}': {
+      patch: {
+        ...own,
+        operationId: 'markInboxMessageRead',
+        summary: 'Mark one of your messages read, with merge-patch',
+        parameters: [...parameters, pathParameter('messageId', { type: 'string' })],
+        requestBody: body('InboxMessagePatch', 'application/merge-patch+json'),
+        responses: { '204': { description: 'Message read', headers: headers() }, ...errors },
+      },
+    },
+    '/me/inbox/reads': {
+      post: {
+        ...own,
+        operationId: 'markInboxRead',
+        summary: 'Mark every message in your inbox read',
+        parameters,
+        responses: { '204': { description: 'Inbox read', headers: headers() }, ...errors },
+      },
+    },
   }
 }
 
@@ -7087,7 +7150,7 @@ function livePath() {
       operationId: 'connectLive',
       summary: 'Open the browser’s WebSocket for pushed changes',
       description:
-        'The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed` and `downloader.changed` say what to read again through the API (the last two reach administrators only). The browser sends only the text `ping`, answered with `pong`.',
+        'The signed-in browser’s one connection. The server pushes JSON frames: `download.progress` carries a download’s new byte counts and speeds; `download.changed`, `request.changed`, `storage-scan.changed`, `downloader.changed` and `inbox.changed` say what to read again through the API (`storage-scan.changed` and `downloader.changed` reach administrators only). The browser sends only the text `ping`, answered with `pong`.',
       tags: ['downloads'],
       security: sessionSecurity,
       parameters: [...parameters],

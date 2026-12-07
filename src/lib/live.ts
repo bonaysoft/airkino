@@ -107,6 +107,7 @@ const ROOTS_BY_EVENT: Record<Exclude<LiveEvent['type'], 'download.progress'>, Qu
   'request.changed': [queryKeys.requests.root, queryKeys.availability.root, ...LIBRARY_ROOTS],
   'storage-scan.changed': [queryKeys.storageScans, queryKeys.storageUsage, queryKeys.scanFiles.root],
   'downloader.changed': [queryKeys.downloaders],
+  'inbox.changed': [queryKeys.inbox],
 }
 
 /** Every query that polled before the live connection, read again when it opens or closes. */

@@ -36,6 +36,8 @@ export interface ReleaseSearchOutcome {
 
 export interface MediaReleaseSearchOptions {
   exhaustive?: boolean
+  /** Stops the search: no further step starts, running ones are aborted, and the search rejects. */
+  signal?: AbortSignal
 }
 
 export type ReleaseSearchProgressHandler = (progress: ReleaseSearchProgress, results: TorrentFull[]) => void
@@ -84,6 +86,7 @@ export async function searchMediaReleasesInSteps(
       onProgress,
       getResults,
       batch.length,
+      options.signal,
     )
     firstError ??= error
 
@@ -101,6 +104,7 @@ export async function searchMediaReleasesInSteps(
 export async function searchResourceReleasesInSteps(
   input: ResourceDownloadSearchInput,
   onProgress: ReleaseSearchProgressHandler,
+  options: Pick<MediaReleaseSearchOptions, 'signal'> = {},
 ): Promise<ReleaseSearchOutcome> {
   const collected: TorrentFull[] = []
   const targeted = getResourceSearchQueries(input, true).map((search) => ({
@@ -116,6 +120,7 @@ export async function searchResourceReleasesInSteps(
     onProgress,
     (items) => scoreResourceResults(items, input),
     resourceSearchConcurrency,
+    options.signal,
   )
   const primaryResults = scoreResourceResults(collected, input)
   if (primaryResults.length > 0) return { items: primaryResults, stoppedEarly: false }
@@ -133,6 +138,7 @@ export async function searchResourceReleasesInSteps(
     onProgress,
     (items) => scoreResourceResults(items, input),
     resourceSearchConcurrency,
+    options.signal,
   )
   const fallbackResults = scoreResourceResults(collected, input)
 
@@ -150,7 +156,9 @@ async function runSearches(
   onProgress: ReleaseSearchProgressHandler,
   getResults: (items: TorrentFull[]) => TorrentFull[],
   concurrency: number,
+  signal?: AbortSignal,
 ): Promise<Error | null> {
+  signal?.throwIfAborted()
   let firstError: Error | null = null
   let nextIndex = 0
   let active = 0
@@ -165,8 +173,11 @@ async function runSearches(
 
   if (searches.length === 0) return null
 
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
+    const abort = () => reject(signal?.reason)
+    signal?.addEventListener('abort', abort, { once: true })
     const emit = () => {
+      if (signal?.aborted) return
       onProgress(
         { completed, total: searches.length, active, phase, steps: steps.map((step) => ({ ...step })) },
         getResults(collected),
@@ -174,20 +185,23 @@ async function runSearches(
     }
 
     const startNext = () => {
-      while (active < concurrency && nextIndex < searches.length) {
+      while (!signal?.aborted && active < concurrency && nextIndex < searches.length) {
         const index = nextIndex
         nextIndex += 1
         active += 1
         steps[index] = { ...steps[index], status: 'running' }
         emit()
 
-        void searchIndexerOnce({
-          mediaKey: searches[index].mediaKey,
-          query: searches[index].query,
-          searchType: searches[index].searchType,
-          categories: searches[index].categories,
-          target: searches[index].target,
-        })
+        void searchIndexerOnce(
+          {
+            mediaKey: searches[index].mediaKey,
+            query: searches[index].query,
+            searchType: searches[index].searchType,
+            categories: searches[index].categories,
+            target: searches[index].target,
+          },
+          signal,
+        )
           .then((payload) => {
             const previousResultCount = getResults(collected).length
             collected.push(...payload.results)
@@ -203,6 +217,7 @@ async function runSearches(
             completed += 1
             emit()
             if (completed === searches.length) {
+              signal?.removeEventListener('abort', abort)
               resolve()
               return
             }

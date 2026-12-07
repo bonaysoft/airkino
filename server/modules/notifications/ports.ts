@@ -77,6 +77,36 @@ export interface NotificationsRepo {
   listDueDeliveries(before: number, limit: number): Promise<NotificationDeliveryRecord[]>
 }
 
+/** One message in a member's inbox: the notification as it was told, rendered when read. */
+export interface InboxMessageRecord {
+  id: string
+  userId: string
+  event: NotificationEvent
+  payload: NotificationPayload
+  /** The Airkino page it is about, as a path. */
+  link: string | null
+  /** New episodes of one season: an unread message with the same key takes the later ones. */
+  groupKey: string | null
+  readAt: number | null
+  createdAt: number
+}
+
+export interface InboxRepo {
+  /** Stores a message; false when one with its id is already stored, so nothing is. */
+  add(record: InboxMessageRecord): Promise<boolean>
+  /** The member's unread message with this group key, created at or after `since`. */
+  findUnreadGroup(userId: string, groupKey: string, since: number): Promise<InboxMessageRecord | null>
+  updatePayload(id: string, payload: NotificationPayload, now: number): Promise<void>
+  /** The member's messages older than the `before` id, newest first. */
+  list(userId: string, before: string | null, limit: number): Promise<InboxMessageRecord[]>
+  countUnread(userId: string): Promise<number>
+  /** Marks one of the member's messages read; false when the member has no such message. */
+  markRead(userId: string, id: string, now: number): Promise<boolean>
+  markAllRead(userId: string, now: number): Promise<void>
+  /** Deletes messages created before `before`, and each member's beyond their newest `keep`. */
+  purge(before: number, keep: number): Promise<void>
+}
+
 /** Sends one message through a channel. Throws with a readable reason when the channel refuses. */
 export interface NotifierGateway {
   send(
@@ -95,6 +125,8 @@ export interface NotificationQueue {
 export interface Notifications {
   /** Admin › Notifications and members' own channels. */
   notificationsRepo?: NotificationsRepo
+  /** Each member's inbox. */
+  inboxRepo?: InboxRepo
   notifier?: NotifierGateway
   notificationQueue?: NotificationQueue
 }
