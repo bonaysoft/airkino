@@ -349,14 +349,17 @@ jobs:
   # testing@6: each change mutates the lines it changed. Stryker mutates only what the vitest unit project
   # tests: the api project runs in workerd, which Stryker cannot instrument, so stryker.config.mjs leaves out
   # the code only it reaches (routes, repos, the Workers entry, durable objects). Each mutant runs against
-  # its own module's tests, the layer that owns its rules, which keeps the run within the budget. Run with
-  # node, the config prints the changed ranges it keeps, so a change that leaves none skips the install.
-  # The reports job reads the report.
-  mutation-ts:
-    name: mutation (ts)
+  # its own module's tests, the layer that owns its rules. Run with node, the config prints the units whose
+  # changed lines it keeps; each gets a shard, and a change that leaves none runs no shard. The reports job
+  # reads the reports.
+  mutation-scope:
+    name: mutation scope
     runs-on: ubuntu-latest
     env:
       COVERAGE_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+    outputs:
+      lines: ${{ steps.scope.outputs.lines }}
+      units: ${{ steps.scope.outputs.units }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -365,36 +368,49 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
 
       - id: scope
-        name: Changed lines the unit project tests
+        name: Changed lines the unit project tests, and their units
         run: |
           ranges=$(uvx --from "git+https://github.com/saltbo/bstack@${BSTACK_COMMIT}#subdirectory=lint" bstack-lint --mutate --base "$COVERAGE_DIFF_BASE")
-          echo "lines=$(MUTATE_LINES="$ranges" node stryker.config.mjs)" >> "$GITHUB_OUTPUT"
+          echo "lines=$ranges" >> "$GITHUB_OUTPUT"
+          echo "units=$(MUTATE_LINES="$ranges" node stryker.config.mjs)" >> "$GITHUB_OUTPUT"
         env:
           BSTACK_COMMIT: b713a28c921b830f80b9d09c2e780ccc56348a84
 
-      - if: steps.scope.outputs.lines != ''
-        uses: pnpm/action-setup@v4
+  # One shard per unit the change touches, so a change across many modules runs them side by side.
+  mutation-ts:
+    name: mutation (ts, ${{ matrix.unit }})
+    needs: mutation-scope
+    if: needs.mutation-scope.outputs.units != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        unit: ${{ fromJSON(needs.mutation-scope.outputs.units) }}
+    steps:
+      - uses: actions/checkout@v4
 
-      - if: steps.scope.outputs.lines != ''
-        uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
 
-      - if: steps.scope.outputs.lines != ''
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
 
-      - if: steps.scope.outputs.lines != ''
-        name: Stryker
+      - name: Stryker
         run: pnpm exec stryker run
         env:
-          MUTATE_LINES: ${{ steps.scope.outputs.lines }}
+          MUTATE_LINES: ${{ needs.mutation-scope.outputs.lines }}
+          MUTATE_UNIT: ${{ matrix.unit }}
 
-      - if: steps.scope.outputs.lines != ''
-        uses: actions/upload-artifact@v4
+      - id: name
+        run: echo "artifact=mutation-ts-$(echo '${{ matrix.unit }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: mutation-ts
-          path: reports/mutation/stryker.json
+          name: ${{ steps.name.outputs.artifact }}
+          path: reports/mutation/*.json
           overwrite: true
           retention-days: 1
 
@@ -463,7 +479,7 @@ jobs:
   # surviving mutants. It needs no node_modules, so it starts as soon as the last suite ends.
   reports:
     name: test reports
-    needs: [test, coverage, e2e, mutation-ts, mutation-go]
+    needs: [test, coverage, e2e, mutation-scope, mutation-ts, mutation-go]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
@@ -497,7 +513,8 @@ jobs:
   # counts only the jobs it ran: the jobs it keeps from an earlier attempt are
   # listed with that attempt's times.
   budget:
-    needs: [static, typecheck, coverage, test, inventory, downloader, e2e, mutation-ts, mutation-go, reports]
+    needs: [static, typecheck, coverage, test, inventory, downloader, e2e, mutation-scope, mutation-ts, mutation-go, reports]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
