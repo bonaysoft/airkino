@@ -43,7 +43,9 @@ export function createCredentialSealing(db: Db, sealer: SecretSealer, table: typ
     sealUnsealed,
     async open(id: string, value: string): Promise<Record<string, string>> {
       if (sealer.isSealed(value)) return (await sealer.open(value)) as Record<string, string>
-      sealing ??= sealUnsealed()
+      sealing ??= sealUnsealed().finally(() => {
+        sealing = undefined
+      })
       await sealing
       const [row] = await db.select({ value: table.credentialsEncrypted }).from(table).where(eq(table.id, id))
       if (!row || !sealer.isSealed(row.value)) throw new UnsealableCredentialsError(name, id)
