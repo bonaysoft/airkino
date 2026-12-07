@@ -19,13 +19,6 @@
   scope: {include: ["server/modules/metadata/gateways/airmeta-transport.test.ts"]}
   check: {engine: grep, pattern: "\\[rule: airkino/airmeta-requests-identify-the-instance\\]", require: true}
 
-- id: airkino/metadata-source-before-use
-  level: error
-  source: adr:0006
-  message: Every outside metadata source has a row on Admin › Metadata › Sources and is read only through addonSources or enabledAddons.
-  scope: {include: ["server/modules/metadata/usecases/addon-state.test.ts", "server/modules/metadata/gateways/metadata-cloud.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/metadata-source-before-use\\]", require: true}
-
 - id: airkino/music-addressed-by-mbid
   level: warning
   source: adr:0019

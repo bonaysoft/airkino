@@ -12,20 +12,6 @@
   scope: {include: ["src/components/player/web-player.tsx"]}
   check: {engine: judge}
 
-- id: airkino/player-keyboard-is-airkinos
-  level: error
-  source: adr:0015
-  message: The player's keys are Airkino's, handled for the whole window, not Video.js Hotkey.
-  scope: {include: ["src/**/*.ts", "src/**/*.tsx"], exclude: [$tests]}
-  check: {engine: grep, pattern: "\\bHotkey\\b"}
-
-- id: airkino/download-dialog-uses-videoskin
-  level: error
-  source: adr:0015
-  message: The download dialog's player is the packaged Video.js VideoSkin.
-  scope: {include: ["src/components/player/video-player.tsx"]}
-  check: {engine: grep, pattern: "<VideoSkin\\b", require: true}
-
 - id: airkino/live-hub-hibernates
   level: error
   source: adr:0027

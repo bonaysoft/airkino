@@ -10,7 +10,6 @@ People signed in only through an external OIDC provider, so an instance could no
 ## Decision
 
 1. **People sign in to accounts the instance holds**, built on Better Auth with its D1 adapter: an email and password, or a passkey, with Better Auth's sessions in an `HttpOnly` cookie. [rule: airkino/accounts-on-better-auth]
-2. **Nobody registers themselves.** The first visitor of an empty instance creates the administrator, and the administrator adds every other member. [rule: airkino/no-self-registration]
 
 ## Consequences
 

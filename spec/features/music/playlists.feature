@@ -8,6 +8,12 @@ Feature: Synced playlists
     When they open Saved → Playlists
     Then each playlist is listed with its song count and owner, and opens its track list
 
+  @music/playlists/linked-by-public-profile @unit
+  Scenario: A member links a music service by their public profile, never by signing in
+    Given a member who wants their NetEase playlists
+    When they link their NetEase profile
+    Then the profile is kept with its name and picture and no credentials, and its public playlists sync
+
   @music/playlists/songs-matched @unit
   Scenario: Songs of a synced playlist are matched to MusicBrainz
     Given a member whose NetEase playlists are synced

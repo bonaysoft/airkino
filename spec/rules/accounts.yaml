@@ -5,13 +5,6 @@
   scope: {include: ["package.json"]}
   check: {engine: grep, pattern: "\"better-auth\": \"\\^?1\\.", require: true}
 
-- id: airkino/no-self-registration
-  level: error
-  source: adr:0009
-  message: Nobody registers themselves; the administrator adds every member.
-  scope: {include: ["server/modules/identity/repos/accounts.ts"]}
-  check: {engine: grep, pattern: "disableSignUp: true", require: true}
-
 - id: airkino/api-reads-no-authorization
   level: error
   source: adr:0013

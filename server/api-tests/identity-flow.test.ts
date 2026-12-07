@@ -78,6 +78,20 @@ describe('first run', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()).toEqual({ total: 1 })
   })
 
+  it('creates no account for a visitor who signs themselves up [spec: auth/no-self-registration]', async () => {
+    await setUpAdmin()
+
+    const signUp = await post('/auth/sign-up/email', {
+      name: 'Visitor',
+      email: 'visitor@airkino.test',
+      password: 'password-1234',
+    })
+
+    expect(signUp.ok).toBe(false)
+    expect(signUp.headers.getSetCookie()).toEqual([])
+    expect(await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first()).toEqual({ total: 1 })
+  })
+
   it('rejects a setup request from another origin and a too-short password', async () => {
     expect(
       (

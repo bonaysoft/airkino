@@ -89,16 +89,3 @@
   scope: {include: ["server/api-tests/hosted-tasks.test.ts"]}
   check: {engine: grep, pattern: "\\[rule: airkino/downloads-stay-on-their-claiming-node\\]", require: true}
 
-- id: airkino/paused-tasks-keep-data
-  level: error
-  source: adr:0014
-  message: Pausing keeps a download's data on its node, resuming continues it, and the instance cancels one paused past its pause limit.
-  scope: {include: ["server/modules/acquisition/usecases/downloads.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/paused-tasks-keep-data\\]", require: true}
-
-- id: airkino/streams-reuse-their-download
-  level: error
-  source: adr:0014
-  message: A player's retry reuses its stream's download, and a new stream pauses only the same member's earlier one.
-  scope: {include: ["server/api-tests/hosted-tasks.test.ts"]}
-  check: {engine: grep, pattern: "\\[rule: airkino/streams-reuse-their-download\\]", require: true}

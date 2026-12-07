@@ -132,7 +132,7 @@ describe('music profiles', () => {
     )
   })
 
-  it('links a profile with its name and picture and no credentials, then syncs it', async () => {
+  it('links a profile with its name and picture and no credentials, then syncs it [spec: music/playlists/linked-by-public-profile]', async () => {
     const f = fixture()
     const connector = await linkMusicProfile(f.deps, env, 'user-1', { kind: 'netease', profileId: '32953014' })
     expect(f.findProfile).toHaveBeenCalledWith('32953014')
