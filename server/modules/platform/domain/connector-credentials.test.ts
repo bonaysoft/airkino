@@ -3,11 +3,17 @@ import {
   ConnectorCredentialsUnreadableError,
   decryptConnectorCredentials,
   encryptConnectorCredentials,
+  isSealedPayload,
 } from './connector-credentials'
 
 const secret = 'test-connector-secret-with-at-least-32-characters'
 
 describe('connector credentials', () => {
+  it('tells a sealed payload from plaintext JSON', async () => {
+    expect(isSealedPayload(await encryptConnectorCredentials(secret, ['a=b']))).toBe(true)
+    expect(isSealedPayload('{"username":"admin"}')).toBe(false)
+  })
+
   it('round-trips encrypted cookie values without exposing plaintext', async () => {
     const cookies = ['MUSIC_U=session-value', '__csrf=csrf-value']
     const encrypted = await encryptConnectorCredentials(secret, cookies)

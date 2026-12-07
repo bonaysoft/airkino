@@ -7,7 +7,7 @@ import {
   type SiteSettingValues,
   type TraktApp,
 } from '@shared/settings'
-import { ConnectorCredentialsUnreadableError } from '../domain/connector-credentials'
+import { ConnectorCredentialsUnreadableError, isSealedPayload } from '../domain/connector-credentials'
 import {
   type DerivedSecretPurpose,
   deriveSecret,
@@ -71,6 +71,7 @@ export class SiteOriginFromEnvironmentError extends Error {
 const NO_SEALER: SecretSealer = {
   seal: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
   open: () => Promise.reject(new Error('The credentials secret is not resolved yet.')),
+  isSealed: isSealedPayload,
 }
 
 export async function resolveRuntime(

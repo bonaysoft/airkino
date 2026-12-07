@@ -1,4 +1,4 @@
-import { jfMediaFiles, jfMediaItems, storages, unidentifiedFiles } from '@server/db/schema'
+import { jfMediaFiles, jfMediaItems, storages, storageUnidentifiedFiles } from '@server/db/schema'
 import { readFileQuality } from '@server/kernel/domain/media-file'
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, max, or, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
@@ -251,12 +251,17 @@ export function createLibraryVideoItems(db: Db): LibraryVideoItems {
         .groupBy(jfMediaItems.type)
       const unidentified = await db
         .select({
-          storageId: unidentifiedFiles.storageId,
-          bytes: sql<number>`coalesce(sum(${unidentifiedFiles.sizeBytes}), 0)`,
+          storageId: storageUnidentifiedFiles.storageId,
+          bytes: sql<number>`coalesce(sum(${storageUnidentifiedFiles.sizeBytes}), 0)`,
         })
-        .from(unidentifiedFiles)
-        .where(and(inArray(unidentifiedFiles.status, ['unidentified', 'skipped']), isNull(unidentifiedFiles.deletedAt)))
-        .groupBy(unidentifiedFiles.storageId)
+        .from(storageUnidentifiedFiles)
+        .where(
+          and(
+            inArray(storageUnidentifiedFiles.status, ['unidentified', 'skipped']),
+            isNull(storageUnidentifiedFiles.deletedAt),
+          ),
+        )
+        .groupBy(storageUnidentifiedFiles.storageId)
       type Usage = LibraryUsage['storages'][number]
       const storagesUsage = new Map<string, Usage>()
       const entryOf = (storageId: string): Usage =>

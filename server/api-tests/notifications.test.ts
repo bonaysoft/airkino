@@ -235,7 +235,9 @@ describe('Settings › Notifications', () => {
     })
     expect(rejected.status).toBe(200)
 
-    const delivery = await env.DB.prepare(`SELECT id, event, status FROM notification_deliveries WHERE channel_id = ?`)
+    const delivery = await env.DB.prepare(
+      `SELECT id, event, status FROM notification_channel_deliveries WHERE channel_id = ?`,
+    )
       .bind(settings.channel?.id)
       .first<{ id: string; event: string; status: string }>()
     expect(delivery).toMatchObject({ event: 'request-rejected', status: 'pending' })

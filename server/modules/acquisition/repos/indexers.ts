@@ -2,13 +2,38 @@ import type { createDb } from '@server/db/client'
 import { createFailureStreaks } from '@server/db/failure-streaks'
 import { type Indexer, indexers } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
+import type { SecretSealer } from '@server/modules/platform'
 import { INDEXER_MEDIA_KINDS, type IndexerInput, type IndexerMediaKind } from '@shared/types/acquisition'
 import { and, asc, eq, isNull, lt, or } from 'drizzle-orm'
 import type { ConnectorHealthPatch, IndexerRecord, IndexersRepo } from '../ports'
+import { createCredentialSealing } from './credential-sealing'
 
 type Db = ReturnType<typeof createDb>
 
-export function createIndexersRepo(db: Db): IndexersRepo {
+export function createIndexersRepo(db: Db, sealer: SecretSealer): IndexersRepo {
+  const sealing = createCredentialSealing(db, sealer, indexers)
+
+  async function toRecord(row: Indexer): Promise<IndexerRecord> {
+    return {
+      id: row.id,
+      description: row.description,
+      kind: row.kind,
+      config: {
+        endpoint: row.endpoint,
+        credentials: await sealing.open(row.id, row.credentialsEncrypted),
+        options: JSON.parse(row.optionsJson) as Record<string, string>,
+      },
+      enabled: row.isEnabled,
+      healthStatus: row.healthStatus,
+      healthMessage: row.healthMessage,
+      healthCheckedAt: row.healthCheckedAt === null ? null : new Date(row.healthCheckedAt).toISOString(),
+      priority: row.priority,
+      mediaKinds: parseMediaKinds(row.mediaKindsJson),
+      createdAt: new Date(row.createdAt).toISOString(),
+      updatedAt: new Date(row.updatedAt).toISOString(),
+    }
+  }
+
   const selectLive = () =>
     db.select().from(indexers).orderBy(asc(indexers.priority), asc(indexers.createdAt), asc(indexers.id))
 
@@ -23,14 +48,15 @@ export function createIndexersRepo(db: Db): IndexersRepo {
 
   return {
     ...createFailureStreaks(db, indexers),
+    sealUnsealedCredentials: sealing.sealUnsealed,
     async list() {
-      return (await selectLive().where(live())).map(toRecord)
+      return Promise.all((await selectLive().where(live())).map(toRecord))
     },
 
     get,
 
     async listEnabled() {
-      return (await selectLive().where(and(eq(indexers.isEnabled, true), live()))).map(toRecord)
+      return Promise.all((await selectLive().where(and(eq(indexers.isEnabled, true), live()))).map(toRecord))
     },
 
     async create(input: IndexerInput) {
@@ -40,7 +66,7 @@ export function createIndexersRepo(db: Db): IndexersRepo {
         description: input.description || null,
         kind: input.kind,
         endpoint: input.endpoint,
-        credentialsJson: JSON.stringify(input.credentials),
+        credentialsEncrypted: await sealer.seal(input.credentials),
         optionsJson: JSON.stringify(input.options),
         isEnabled: input.enabled,
         priority: input.priority ?? 1,
@@ -65,7 +91,7 @@ export function createIndexersRepo(db: Db): IndexersRepo {
           description: input.description || null,
           kind: input.kind,
           endpoint: input.endpoint,
-          credentialsJson: JSON.stringify(input.credentials),
+          credentialsEncrypted: await sealer.seal(input.credentials),
           optionsJson: JSON.stringify(input.options),
           isEnabled: input.enabled,
           ...(input.priority !== undefined ? { priority: input.priority } : {}),
@@ -110,27 +136,6 @@ function live() {
 
 function nextUpdatedAt(expectedUpdatedAt: string) {
   return Math.max(Date.now(), Date.parse(expectedUpdatedAt) + 1)
-}
-
-function toRecord(row: Indexer): IndexerRecord {
-  return {
-    id: row.id,
-    description: row.description,
-    kind: row.kind,
-    config: {
-      endpoint: row.endpoint,
-      credentials: JSON.parse(row.credentialsJson) as Record<string, string>,
-      options: JSON.parse(row.optionsJson) as Record<string, string>,
-    },
-    enabled: row.isEnabled,
-    healthStatus: row.healthStatus,
-    healthMessage: row.healthMessage,
-    healthCheckedAt: row.healthCheckedAt === null ? null : new Date(row.healthCheckedAt).toISOString(),
-    priority: row.priority,
-    mediaKinds: parseMediaKinds(row.mediaKindsJson),
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
-  }
 }
 
 function parseMediaKinds(value: string): IndexerMediaKind[] {

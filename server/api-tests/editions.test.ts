@@ -8,7 +8,6 @@ import { sessionCookie, sessionInsert } from './sessions'
 const ORIGIN = 'https://airkino.test'
 const CLOUD = 'https://cloud.test'
 const cloudAt = (origin: string) => ({ CLOUD_ORIGIN: origin })
-const SECRET = 'editions-api-test-secret-0123456789abcdef'
 const ACCOUNT = { id: 'acc_1', name: 'Saltbo' }
 
 interface Harness {
@@ -24,7 +23,7 @@ function withCloud(): Harness {
     if (new URL(request.url).origin !== CLOUD) return originalFetch(input, init)
     return cloud.handle(request)
   })
-  return { cloud, env: { ...env, ...cloudAt(CLOUD), connectorCredentialsSecret: SECRET } }
+  return { cloud, env: { ...env, ...cloudAt(CLOUD) } }
 }
 
 afterEach(() => {
@@ -253,8 +252,7 @@ describe('editions (ADR 0011)', () => {
 
   it('needs an administrator to read the edition or start a claim', async () => {
     const { cookie } = await createUser('user')
-    const testEnv = { ...env, connectorCredentialsSecret: SECRET }
-    expect((await apiFetch(testEnv, '/api/edition', { cookie })).status).toBe(403)
-    expect((await apiFetch(testEnv, '/api/license/claims', { method: 'POST', cookie })).status).toBe(403)
+    expect((await apiFetch(env, '/api/edition', { cookie })).status).toBe(403)
+    expect((await apiFetch(env, '/api/license/claims', { method: 'POST', cookie })).status).toBe(403)
   })
 })

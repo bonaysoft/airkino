@@ -4,6 +4,7 @@ import { createDeps } from '@server/composition'
 import { downloadCompleted, downloadFailed } from '@server/modules/acquisition'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
 import { fileFiled } from '@server/modules/library'
+import { encryptConnectorPayload } from '@server/modules/platform'
 import worker from '@server/worker'
 import type { IndexerSearchItem } from '@shared/types/acquisition'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -316,8 +317,8 @@ describe('requests API', () => {
          VALUES (?, ?, 'artist', ?, 'request', 'new', 'Radiohead', ?, ?)`,
       ).bind(subscriptionId, alice.userId, artist, now, now),
       env.DB.prepare(
-        `INSERT INTO downloaders (id, kind, endpoint, created_at, updated_at) VALUES ('unfollow-node', 'airkino_agent', 'https://node.test', ?, ?)`,
-      ).bind(now, now),
+        `INSERT INTO downloaders (id, kind, endpoint, credentials_encrypted, created_at, updated_at) VALUES ('unfollow-node', 'airkino_agent', 'https://node.test', ?, ?, ?)`,
+      ).bind(await encryptConnectorPayload(env.connectorCredentialsSecret, {}), now, now),
       insert('pending', 1, 'pending'),
       insert('searching', 2, 'approved'),
       insert('failed', 3, 'approved'),
@@ -523,7 +524,7 @@ describe('requests API', () => {
     const completedNotices = async () =>
       (
         await env.DB.prepare(
-          `SELECT COUNT(*) AS n FROM notification_deliveries WHERE channel_id = ? AND event = 'request-completed'`,
+          `SELECT COUNT(*) AS n FROM notification_channel_deliveries WHERE channel_id = ? AND event = 'request-completed'`,
         )
           .bind(channelId)
           .first<{ n: number }>()
@@ -619,7 +620,7 @@ describe('requests API', () => {
     await deps.events.publish(failed)
     await deps.events.publish(failed)
     const notices = await env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM notification_deliveries WHERE channel_id = ? AND event = 'download-failed'`,
+      `SELECT COUNT(*) AS n FROM notification_channel_deliveries WHERE channel_id = ? AND event = 'download-failed'`,
     )
       .bind(channelId)
       .first('n')

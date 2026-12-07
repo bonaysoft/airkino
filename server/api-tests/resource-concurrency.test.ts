@@ -81,10 +81,10 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
   await insertUser(userId)
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Downloader', 'airkino_agent', 'https://agent.test', '{}', '{}', 1, 'unknown', ?, ?)`,
+      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Downloader', 'airkino_agent', 'https://agent.test', 'sealed:{}', '{}', 1, 'unknown', ?, ?)`,
     ).bind(downloaderId, Date.parse(createdAt), Date.parse(createdAt)),
     env.DB.prepare(
-      `INSERT INTO indexers (id, description, kind, endpoint, credentials_json, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Indexer', 'prowlarr', 'https://prowlarr.test', '{}', '{}', 1, 'unknown', ?, ?)`,
+      `INSERT INTO indexers (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at) VALUES (?, 'Indexer', 'prowlarr', 'https://prowlarr.test', 'sealed:{}', '{}', 1, 'unknown', ?, ?)`,
     ).bind(indexerId, Date.parse(createdAt), Date.parse(createdAt)),
     env.DB.prepare(
       `INSERT INTO metadata_sources (id, description, provider, role, connection, options, is_enabled, created_at, updated_at) VALUES (?, 'Source', 'tmdb', 'primary', 'proxy', '{}', 1, ?, ?)`,
@@ -92,8 +92,8 @@ it('keeps health snapshots monotonic when older probes finish last', async () =>
   ])
   const newer = { status: 'online' as const, message: 'newer', checkedAt: '2026-08-04T00:02:00.000Z' }
   const older = { status: 'offline' as const, message: 'older', checkedAt: '2026-08-04T00:01:00.000Z' }
-  const downloaderRepo = createDownloadersRepo(db)
-  const indexerRepo = createIndexersRepo(db)
+  const downloaderRepo = createDownloadersRepo(db, plainSealer)
+  const indexerRepo = createIndexersRepo(db, plainSealer)
   const sourceRepo = createMetadataSourcesRepos(db, plainSealer).mediaSourcesRepo
   await downloaderRepo.setHealth(downloaderId, newer)
   await downloaderRepo.setHealth(downloaderId, older)

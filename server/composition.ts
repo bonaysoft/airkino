@@ -209,7 +209,7 @@ export function createDeps(env: Env, trace?: TraceContext, defer?: AppDeps['defe
   )
   const mailer =
     env.EMAIL && env.settings.mailFrom ? createCloudflareMailer(env.EMAIL, env.settings.mailFrom) : undefined
-  const acquisition = createAcquisition(db, env.DOWNLOADER_HUB, live)
+  const acquisition = createAcquisition(db, secretSealer, env.DOWNLOADER_HUB, live)
   const library = createLibrary(db)
   const shelf = createShelf(db, library, metadataTransport.fetch)
   const { requestsRepo } = createRequests(db, library.libraryCatalog, live)

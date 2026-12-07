@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f6391156-348c-4a77-8f70-94db72b92cb8",
-  "prevId": "4f3ffdec-4ea8-4011-afb0-a5723e0e4d5d",
+  "id": "59327bfd-3f2a-47b2-a770-56c1e6eb238c",
+  "prevId": "f6391156-348c-4a77-8f70-94db72b92cb8",
   "tables": {
     "accounts": {
       "name": "accounts",
@@ -749,14 +749,6 @@
           ],
           "isUnique": true,
           "where": "\"connectors\".\"deleted_at\" IS NULL"
-        },
-        "connectors_enabled_live_idx": {
-          "name": "connectors_enabled_live_idx",
-          "columns": [
-            "is_enabled"
-          ],
-          "isUnique": false,
-          "where": "\"connectors\".\"is_enabled\" = 1 AND \"connectors\".\"deleted_at\" IS NULL"
         }
       },
       "foreignKeys": {
@@ -1266,13 +1258,12 @@
           "notNull": true,
           "autoincrement": false
         },
-        "credentials_json": {
-          "name": "credentials_json",
+        "credentials_encrypted": {
+          "name": "credentials_encrypted",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "'{}'"
+          "autoincrement": false
         },
         "options_json": {
           "name": "options_json",
@@ -1680,6 +1671,14 @@
           "isUnique": false,
           "where": "\"downloads\".\"downloader_node_id\" IS NOT NULL"
         },
+        "downloads_for_user_idx": {
+          "name": "downloads_for_user_idx",
+          "columns": [
+            "for_user_id"
+          ],
+          "isUnique": false,
+          "where": "\"downloads\".\"for_user_id\" IS NOT NULL"
+        },
         "downloads_request_created_idx": {
           "name": "downloads_request_created_idx",
           "columns": [
@@ -1749,6 +1748,19 @@
           "tableTo": "requests",
           "columnsFrom": [
             "request_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "downloads_for_user_id_users_id_fk": {
+          "name": "downloads_for_user_id_users_id_fk",
+          "tableFrom": "downloads",
+          "tableTo": "users",
+          "columnsFrom": [
+            "for_user_id"
           ],
           "columnsTo": [
             "id"
@@ -1943,8 +1955,8 @@
         }
       }
     },
-    "hosted_download_usage": {
-      "name": "hosted_download_usage",
+    "hosted_download_usages": {
+      "name": "hosted_download_usages",
       "columns": {
         "period": {
           "name": "period",
@@ -2274,13 +2286,12 @@
           "notNull": true,
           "autoincrement": false
         },
-        "credentials_json": {
-          "name": "credentials_json",
+        "credentials_encrypted": {
+          "name": "credentials_encrypted",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false,
-          "default": "'{}'"
+          "autoincrement": false
         },
         "options_json": {
           "name": "options_json",
@@ -4072,8 +4083,8 @@
         }
       }
     },
-    "music_source_availability": {
-      "name": "music_source_availability",
+    "music_source_availabilities": {
+      "name": "music_source_availabilities",
       "columns": {
         "id": {
           "name": "id",
@@ -4155,16 +4166,17 @@
         }
       },
       "indexes": {
-        "music_source_availability_source_item_idx": {
-          "name": "music_source_availability_source_item_idx",
+        "music_source_availabilities_source_item_live_idx": {
+          "name": "music_source_availabilities_source_item_live_idx",
           "columns": [
             "music_source_id",
             "item_id"
           ],
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"music_source_availabilities\".\"deleted_at\" IS NULL"
         },
-        "music_source_availability_item_idx": {
-          "name": "music_source_availability_item_idx",
+        "music_source_availabilities_item_idx": {
+          "name": "music_source_availabilities_item_idx",
           "columns": [
             "item_id"
           ],
@@ -4172,9 +4184,9 @@
         }
       },
       "foreignKeys": {
-        "music_source_availability_music_source_id_music_sources_id_fk": {
-          "name": "music_source_availability_music_source_id_music_sources_id_fk",
-          "tableFrom": "music_source_availability",
+        "music_source_availabilities_music_source_id_music_sources_id_fk": {
+          "name": "music_source_availabilities_music_source_id_music_sources_id_fk",
+          "tableFrom": "music_source_availabilities",
           "tableTo": "music_sources",
           "columnsFrom": [
             "music_source_id"
@@ -4185,9 +4197,9 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "music_source_availability_item_id_jf_media_items_id_fk": {
-          "name": "music_source_availability_item_id_jf_media_items_id_fk",
-          "tableFrom": "music_source_availability",
+        "music_source_availabilities_item_id_jf_media_items_id_fk": {
+          "name": "music_source_availabilities_item_id_jf_media_items_id_fk",
+          "tableFrom": "music_source_availabilities",
           "tableTo": "jf_media_items",
           "columnsFrom": [
             "item_id"
@@ -4202,13 +4214,13 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
-        "music_source_availability_status_check": {
-          "name": "music_source_availability_status_check",
-          "value": "\"music_source_availability\".\"status\" IN ('available', 'unavailable', 'unknown')"
+        "music_source_availabilities_status_check": {
+          "name": "music_source_availabilities_status_check",
+          "value": "\"music_source_availabilities\".\"status\" IN ('available', 'unavailable', 'unknown')"
         },
-        "music_source_availability_reason_check": {
-          "name": "music_source_availability_reason_check",
-          "value": "\"music_source_availability\".\"reason\" IS NULL OR \"music_source_availability\".\"reason\" IN ('membership_required', 'purchase_required', 'trial_only', 'region_restricted', 'removed_or_unlicensed', 'authentication_required', 'risk_control', 'rate_limited', 'provider_unavailable', 'provider_error', 'malformed_response')"
+        "music_source_availabilities_reason_check": {
+          "name": "music_source_availabilities_reason_check",
+          "value": "\"music_source_availabilities\".\"reason\" IS NULL OR \"music_source_availabilities\".\"reason\" IN ('membership_required', 'purchase_required', 'trial_only', 'region_restricted', 'removed_or_unlicensed', 'authentication_required', 'risk_control', 'rate_limited', 'provider_unavailable', 'provider_error', 'malformed_response')"
         }
       }
     },
@@ -4335,6 +4347,157 @@
         "music_sources_status_check": {
           "name": "music_sources_status_check",
           "value": "\"music_sources\".\"status\" IN ('connected', 'reauth_required', 'error')"
+        }
+      }
+    },
+    "notification_channel_deliveries": {
+      "name": "notification_channel_deliveries",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "channel_id": {
+          "name": "channel_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "event": {
+          "name": "event",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_key": {
+          "name": "group_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "deliver_after": {
+          "name": "deliver_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "notification_channel_deliveries_group_idx": {
+          "name": "notification_channel_deliveries_group_idx",
+          "columns": [
+            "channel_id",
+            "group_key",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "notification_channel_deliveries_due_idx": {
+          "name": "notification_channel_deliveries_due_idx",
+          "columns": [
+            "status",
+            "deliver_after"
+          ],
+          "isUnique": false
+        },
+        "notification_channel_deliveries_sent_idx": {
+          "name": "notification_channel_deliveries_sent_idx",
+          "columns": [
+            "status",
+            "sent_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "notification_channel_deliveries_channel_id_notification_channels_id_fk": {
+          "name": "notification_channel_deliveries_channel_id_notification_channels_id_fk",
+          "tableFrom": "notification_channel_deliveries",
+          "tableTo": "notification_channels",
+          "columnsFrom": [
+            "channel_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "notification_channel_deliveries_status_check": {
+          "name": "notification_channel_deliveries_status_check",
+          "value": "\"notification_channel_deliveries\".\"status\" IN ('pending', 'sending', 'sent', 'failed')"
+        },
+        "notification_channel_deliveries_event_check": {
+          "name": "notification_channel_deliveries_event_check",
+          "value": "\"notification_channel_deliveries\".\"event\" IN ('request-pending', 'request-approved', 'request-completed', 'request-rejected', 'new-episode', 'new-book', 'new-works', 'list-sync-finished', 'connector-expired', 'fulfilment-failed', 'download-failed', 'health', 'storage-scan-finished', 'metadata-refresh-finished', 'background-task-failed')"
         }
       }
     },
@@ -4475,157 +4638,6 @@
         "notification_channels_language_check": {
           "name": "notification_channels_language_check",
           "value": "\"notification_channels\".\"language\" IN ('zh', 'en')"
-        }
-      }
-    },
-    "notification_deliveries": {
-      "name": "notification_deliveries",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "channel_id": {
-          "name": "channel_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "event": {
-          "name": "event",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "group_key": {
-          "name": "group_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "payload": {
-          "name": "payload",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "deliver_after": {
-          "name": "deliver_after",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "notification_deliveries_group_idx": {
-          "name": "notification_deliveries_group_idx",
-          "columns": [
-            "channel_id",
-            "group_key",
-            "status"
-          ],
-          "isUnique": false
-        },
-        "notification_deliveries_due_idx": {
-          "name": "notification_deliveries_due_idx",
-          "columns": [
-            "status",
-            "deliver_after"
-          ],
-          "isUnique": false
-        },
-        "notification_deliveries_sent_idx": {
-          "name": "notification_deliveries_sent_idx",
-          "columns": [
-            "status",
-            "sent_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "notification_deliveries_channel_id_notification_channels_id_fk": {
-          "name": "notification_deliveries_channel_id_notification_channels_id_fk",
-          "tableFrom": "notification_deliveries",
-          "tableTo": "notification_channels",
-          "columnsFrom": [
-            "channel_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "notification_deliveries_status_check": {
-          "name": "notification_deliveries_status_check",
-          "value": "\"notification_deliveries\".\"status\" IN ('pending', 'sending', 'sent', 'failed')"
-        },
-        "notification_deliveries_event_check": {
-          "name": "notification_deliveries_event_check",
-          "value": "\"notification_deliveries\".\"event\" IN ('request-pending', 'request-approved', 'request-completed', 'request-rejected', 'new-episode', 'new-book', 'new-works', 'list-sync-finished', 'connector-expired', 'fulfilment-failed', 'download-failed', 'health', 'storage-scan-finished', 'metadata-refresh-finished', 'background-task-failed')"
         }
       }
     },
@@ -5367,6 +5379,255 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "storage_unidentified_files": {
+      "name": "storage_unidentified_files",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scan_id": {
+          "name": "scan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "storage_id": {
+          "name": "storage_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "collection_type": {
+          "name": "collection_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "guess_title": {
+          "name": "guess_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "guess_year": {
+          "name": "guess_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "guess_season": {
+          "name": "guess_season",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "guess_episode": {
+          "name": "guess_episode",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_guessed": {
+          "name": "is_guessed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "media_json": {
+          "name": "media_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "match_kind": {
+          "name": "match_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "match_tmdb_id": {
+          "name": "match_tmdb_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "match_season": {
+          "name": "match_season",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "match_episode": {
+          "name": "match_episode",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "storage_unidentified_files_object_live_idx": {
+          "name": "storage_unidentified_files_object_live_idx",
+          "columns": [
+            "storage_id",
+            "object_key"
+          ],
+          "isUnique": true,
+          "where": "\"storage_unidentified_files\".\"deleted_at\" IS NULL"
+        },
+        "storage_unidentified_files_status_live_idx": {
+          "name": "storage_unidentified_files_status_live_idx",
+          "columns": [
+            "status",
+            "created_at"
+          ],
+          "isUnique": false,
+          "where": "\"storage_unidentified_files\".\"deleted_at\" IS NULL"
+        },
+        "storage_unidentified_files_scan_idx": {
+          "name": "storage_unidentified_files_scan_idx",
+          "columns": [
+            "scan_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "storage_unidentified_files_scan_id_jobs_id_fk": {
+          "name": "storage_unidentified_files_scan_id_jobs_id_fk",
+          "tableFrom": "storage_unidentified_files",
+          "tableTo": "jobs",
+          "columnsFrom": [
+            "scan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "storage_unidentified_files_storage_id_storages_id_fk": {
+          "name": "storage_unidentified_files_storage_id_storages_id_fk",
+          "tableFrom": "storage_unidentified_files",
+          "tableTo": "storages",
+          "columnsFrom": [
+            "storage_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "storage_unidentified_files_status_check": {
+          "name": "storage_unidentified_files_status_check",
+          "value": "\"storage_unidentified_files\".\"status\" IN ('unidentified', 'matched', 'skipped')"
+        },
+        "storage_unidentified_files_reason_check": {
+          "name": "storage_unidentified_files_reason_check",
+          "value": "\"storage_unidentified_files\".\"reason\" IN ('no_match', 'failed')"
+        },
+        "storage_unidentified_files_collection_type_check": {
+          "name": "storage_unidentified_files_collection_type_check",
+          "value": "\"storage_unidentified_files\".\"collection_type\" IN ('movies', 'tvshows')"
+        },
+        "storage_unidentified_files_match_kind_check": {
+          "name": "storage_unidentified_files_match_kind_check",
+          "value": "\"storage_unidentified_files\".\"match_kind\" IS NULL OR \"storage_unidentified_files\".\"match_kind\" IN ('movie', 'tv')"
+        }
+      }
+    },
     "storages": {
       "name": "storages",
       "columns": {
@@ -6067,255 +6328,6 @@
         "subtitle_searches_found_in_check": {
           "name": "subtitle_searches_found_in_check",
           "value": "\"subtitle_searches\".\"found_in\" IS NULL OR \"subtitle_searches\".\"found_in\" IN ('fetched', 'stored', 'embedded')"
-        }
-      }
-    },
-    "unidentified_files": {
-      "name": "unidentified_files",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "scan_id": {
-          "name": "scan_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "storage_id": {
-          "name": "storage_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "object_key": {
-          "name": "object_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "path": {
-          "name": "path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "collection_type": {
-          "name": "collection_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "guess_title": {
-          "name": "guess_title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "guess_year": {
-          "name": "guess_year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "guess_season": {
-          "name": "guess_season",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "guess_episode": {
-          "name": "guess_episode",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "is_guessed": {
-          "name": "is_guessed",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "media_json": {
-          "name": "media_json",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "match_kind": {
-          "name": "match_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "match_tmdb_id": {
-          "name": "match_tmdb_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "match_season": {
-          "name": "match_season",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "match_episode": {
-          "name": "match_episode",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "deleted_at": {
-          "name": "deleted_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "unidentified_files_object_live_idx": {
-          "name": "unidentified_files_object_live_idx",
-          "columns": [
-            "storage_id",
-            "object_key"
-          ],
-          "isUnique": true,
-          "where": "\"unidentified_files\".\"deleted_at\" IS NULL"
-        },
-        "unidentified_files_status_live_idx": {
-          "name": "unidentified_files_status_live_idx",
-          "columns": [
-            "status",
-            "created_at"
-          ],
-          "isUnique": false,
-          "where": "\"unidentified_files\".\"deleted_at\" IS NULL"
-        },
-        "unidentified_files_scan_idx": {
-          "name": "unidentified_files_scan_idx",
-          "columns": [
-            "scan_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "unidentified_files_scan_id_jobs_id_fk": {
-          "name": "unidentified_files_scan_id_jobs_id_fk",
-          "tableFrom": "unidentified_files",
-          "tableTo": "jobs",
-          "columnsFrom": [
-            "scan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "unidentified_files_storage_id_storages_id_fk": {
-          "name": "unidentified_files_storage_id_storages_id_fk",
-          "tableFrom": "unidentified_files",
-          "tableTo": "storages",
-          "columnsFrom": [
-            "storage_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {
-        "unidentified_files_status_check": {
-          "name": "unidentified_files_status_check",
-          "value": "\"unidentified_files\".\"status\" IN ('unidentified', 'matched', 'skipped')"
-        },
-        "unidentified_files_reason_check": {
-          "name": "unidentified_files_reason_check",
-          "value": "\"unidentified_files\".\"reason\" IN ('no_match', 'failed')"
-        },
-        "unidentified_files_collection_type_check": {
-          "name": "unidentified_files_collection_type_check",
-          "value": "\"unidentified_files\".\"collection_type\" IN ('movies', 'tvshows')"
-        },
-        "unidentified_files_match_kind_check": {
-          "name": "unidentified_files_match_kind_check",
-          "value": "\"unidentified_files\".\"match_kind\" IS NULL OR \"unidentified_files\".\"match_kind\" IN ('movie', 'tv')"
         }
       }
     },

@@ -18,7 +18,7 @@ describe('jobs in D1', () => {
   it('replaced the tables that each kept their own queue, lease or retry state', async () => {
     const tables = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all<{ name: string }>()
     const names = tables.results.map((table) => table.name)
-    expect(names).toEqual(expect.arrayContaining(['jobs', 'leases', 'unidentified_files']))
+    expect(names).toEqual(expect.arrayContaining(['jobs', 'leases', 'storage_unidentified_files']))
     for (const gone of [
       'background_tasks',
       'connector_sync_jobs',

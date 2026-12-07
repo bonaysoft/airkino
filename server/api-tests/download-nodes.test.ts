@@ -275,7 +275,7 @@ describe('download nodes', () => {
   it('keeps a legacy agent connecting until its update exchanges the token for its own key once', async () => {
     const cookie = await createAdmin()
     const downloaderId = await createDownloader(cookie)
-    const agentToken = await seedLegacyAgentToken(env.DB, downloaderId)
+    const agentToken = await seedLegacyAgentToken(env.DB, downloaderId, env.connectorCredentialsSecret)
     const view = async () =>
       (await (await apiFetch(`/api/downloaders/${downloaderId}`, { cookie })).json()) as {
         node: { keyThumbprint: string; nodeName: string | null } | null

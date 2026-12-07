@@ -66,7 +66,7 @@ const tasks = {
     area: 'system',
     canRunManually: false,
     frequent: ['cancel-paused-downloads', 'reroute-downloads'],
-    maintenance: ['recover-download-reconciliations'],
+    maintenance: ['recover-download-reconciliations', 'seal-acquisition-credentials'],
     maintenanceRunKey: 'maintain-download-queue:recovery',
   },
   'repair-library-index': {

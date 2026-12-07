@@ -2,6 +2,7 @@ import { env } from 'cloudflare:test'
 import { app } from '@server/app'
 import { issueTorrentResourceRef } from '@server/modules/acquisition/usecases/download-resource-ref'
 import { hashSecret } from '@server/modules/identity'
+import { encryptConnectorPayload } from '@server/modules/platform'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectNode, seedLegacyAgentToken } from './node-session'
 import { sessionCookie, sessionInsert } from './sessions'
@@ -361,12 +362,12 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     const legacyToken = 'zme_agt_legacy-token-issued-before-the-rename'
     const issuedAt = Date.parse('2026-11-01T00:00:00.000Z')
     await env.DB.prepare(
-      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_json, options_json, is_enabled, health_status, created_at, updated_at)
+      `INSERT INTO downloaders (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at)
        VALUES (?, 'Legacy Agent', 'airkino_agent', '', ?, '{}', 1, 'unknown', ?, ?)`,
     )
       .bind(
         downloaderId,
-        JSON.stringify({
+        await encryptConnectorPayload(CREDENTIALS_SECRET, {
           tokenHash: await hashSecret(legacyToken),
           tokenPrefix: legacyToken.slice(0, 14),
           tokenIssuedAt: '2026-11-01T00:00:00.000Z',
@@ -455,7 +456,7 @@ describe('storages and airkino_agent upload end-to-end slice', () => {
     expect(offlineHealth.status).toBe(200)
     expect(await offlineHealth.json()).toMatchObject({ status: 'offline' })
 
-    const legacyToken = await seedLegacyAgentToken(env.DB, downloader.id)
+    const legacyToken = await seedLegacyAgentToken(env.DB, downloader.id, CREDENTIALS_SECRET)
 
     const unauthorizedWs = await apiFetch(`/api/downloaders/${downloader.id}/session`, {
       headers: { Upgrade: 'websocket', Authorization: 'Bearer wrong-token' },

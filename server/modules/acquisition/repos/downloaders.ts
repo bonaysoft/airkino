@@ -8,13 +8,47 @@ import {
   downloaders,
 } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
+import type { SecretSealer } from '@server/modules/platform'
 import { type DownloaderInput, HOSTED_DOWNLOADER_KIND, type NodePublicKey } from '@shared/types/acquisition'
 import { and, asc, eq, exists, gt, inArray, isNull, lt, notExists, or } from 'drizzle-orm'
 import type { ConnectorHealthPatch, DownloaderNodeRecord, DownloaderRecord, DownloadersRepo } from '../ports'
+import { createCredentialSealing } from './credential-sealing'
 
 type Db = ReturnType<typeof createDb>
 
-export function createDownloadersRepo(db: Db): DownloadersRepo {
+export function createDownloadersRepo(db: Db, sealer: SecretSealer): DownloadersRepo {
+  const sealCredentials = (credentials: Record<string, string>) => sealer.seal(credentials)
+  const sealing = createCredentialSealing(db, sealer, downloaders)
+
+  async function toRecord(row: Downloader, nodes: DownloaderNodeRecord[]): Promise<DownloaderRecord> {
+    return {
+      id: row.id,
+      description: row.description,
+      kind: row.kind,
+      config: {
+        endpoint: row.endpoint,
+        credentials: await sealing.open(row.id, row.credentialsEncrypted),
+        options: JSON.parse(row.optionsJson) as Record<string, string>,
+      },
+      enabled: row.isEnabled,
+      healthStatus: row.healthStatus,
+      healthMessage: row.healthMessage,
+      healthCheckedAt: isoOrNull(row.healthCheckedAt),
+      node: nodes.at(-1) ?? null,
+      nodes,
+      attachment:
+        row.attachmentId && row.attachmentStatus
+          ? {
+              attachmentId: row.attachmentId,
+              status: row.attachmentStatus,
+              ...(row.attachmentError ? { error: row.attachmentError } : {}),
+            }
+          : null,
+      createdAt: new Date(row.createdAt).toISOString(),
+      updatedAt: new Date(row.updatedAt).toISOString(),
+    }
+  }
+
   async function withNodes(rows: Downloader[]): Promise<DownloaderRecord[]> {
     if (rows.length === 0) return []
     const nodes = await db
@@ -30,7 +64,9 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         ),
       )
       .orderBy(asc(downloaderNodes.joinedAt), asc(downloaderNodes.id))
-    return rows.map((row) => toRecord(row, nodes.filter((node) => node.downloaderId === row.id).map(toNodeRecord)))
+    return Promise.all(
+      rows.map((row) => toRecord(row, nodes.filter((node) => node.downloaderId === row.id).map(toNodeRecord))),
+    )
   }
 
   async function one(rows: Downloader[]): Promise<DownloaderRecord | null> {
@@ -50,6 +86,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
 
   return {
     ...createFailureStreaks(db, downloaders),
+    sealUnsealedCredentials: sealing.sealUnsealed,
     async list() {
       return withNodes(await db.select().from(downloaders).where(live()).orderBy(downloaders.createdAt, downloaders.id))
     },
@@ -83,7 +120,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
         description: input.description || null,
         kind: input.kind,
         endpoint: input.endpoint,
-        credentialsJson: JSON.stringify(input.credentials),
+        credentialsEncrypted: await sealCredentials(input.credentials),
         optionsJson: JSON.stringify(input.options),
         isEnabled: input.enabled,
         healthStatus: 'unknown',
@@ -111,7 +148,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
           description: input.description || null,
           kind: input.kind,
           endpoint: input.endpoint,
-          credentialsJson: JSON.stringify(input.credentials),
+          credentialsEncrypted: await sealCredentials(input.credentials),
           optionsJson: JSON.stringify(input.options),
           isEnabled: input.enabled,
           updatedAt,
@@ -256,7 +293,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
     async exchangeAgentToken({ downloaderId, expectedUpdatedAt, credentials, node }) {
       const rows = await db
         .update(downloaders)
-        .set({ credentialsJson: JSON.stringify(credentials), updatedAt: nextUpdatedAt(expectedUpdatedAt) })
+        .set({ credentialsEncrypted: await sealCredentials(credentials), updatedAt: nextUpdatedAt(expectedUpdatedAt) })
         .where(
           and(
             eq(downloaders.id, downloaderId),
@@ -284,7 +321,7 @@ export function createDownloadersRepo(db: Db): DownloadersRepo {
           description,
           kind: HOSTED_DOWNLOADER_KIND,
           endpoint: '',
-          credentialsJson: '{}',
+          credentialsEncrypted: await sealCredentials({}),
           optionsJson: '{}',
           isEnabled: true,
           healthStatus: 'unknown',
@@ -409,33 +446,4 @@ function nextUpdatedAt(expectedUpdatedAt: string) {
 
 function isoOrNull(value: number | null): string | null {
   return value === null ? null : new Date(value).toISOString()
-}
-
-function toRecord(row: Downloader, nodes: DownloaderNodeRecord[]): DownloaderRecord {
-  return {
-    id: row.id,
-    description: row.description,
-    kind: row.kind,
-    config: {
-      endpoint: row.endpoint,
-      credentials: JSON.parse(row.credentialsJson) as Record<string, string>,
-      options: JSON.parse(row.optionsJson) as Record<string, string>,
-    },
-    enabled: row.isEnabled,
-    healthStatus: row.healthStatus,
-    healthMessage: row.healthMessage,
-    healthCheckedAt: isoOrNull(row.healthCheckedAt),
-    node: nodes.at(-1) ?? null,
-    nodes,
-    attachment:
-      row.attachmentId && row.attachmentStatus
-        ? {
-            attachmentId: row.attachmentId,
-            status: row.attachmentStatus,
-            ...(row.attachmentError ? { error: row.attachmentError } : {}),
-          }
-        : null,
-    createdAt: new Date(row.createdAt).toISOString(),
-    updatedAt: new Date(row.updatedAt).toISOString(),
-  }
 }

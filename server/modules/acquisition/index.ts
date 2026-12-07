@@ -53,6 +53,7 @@ export {
   type WantedSong,
 } from './ports'
 export { claimHostedTask, requeueNodeDownloads } from './usecases/agent-dispatch'
+export { sealStoredCredentials } from './usecases/credential-sealing'
 export type { Deps as AcquisitionDeps } from './usecases/deps'
 export { downloadArchived, downloadCompleted, downloadFailed, downloadFailedOf } from './usecases/download-events'
 export { resolveTorrentResourceRef } from './usecases/download-resource-ref'

@@ -112,7 +112,7 @@ describe('failure streaks in D1', () => {
   it('counts failed checks on the row, and a pass clears the run and its alert', async () => {
     const at = Date.parse('2026-12-01T00:00:00.000Z')
     await env.DB.prepare(
-      `INSERT INTO indexers (id, description, kind, endpoint, credentials_json, options_json, is_enabled, health_status, created_at, updated_at)
+      `INSERT INTO indexers (id, description, kind, endpoint, credentials_encrypted, options_json, is_enabled, health_status, created_at, updated_at)
        VALUES ('streak-indexer', 'Indexer', 'prowlarr', 'https://prowlarr.test', '{}', '{}', 1, 'unknown', ?, ?)`,
     )
       .bind(at, at)

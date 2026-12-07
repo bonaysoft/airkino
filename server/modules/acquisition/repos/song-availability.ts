@@ -1,8 +1,8 @@
 import type { createDb } from '@server/db/client'
 import { rowsPerStatement } from '@server/db/client'
-import { musicSourceAvailability } from '@server/db/schema'
+import { musicSourceAvailabilities } from '@server/db/schema'
 import { generateUuidV7 } from '@server/kernel/domain/uuidv7'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { SongAvailability, SongAvailabilityRepo } from '../ports'
 
 type Db = ReturnType<typeof createDb>
@@ -17,11 +17,12 @@ export function createSongAvailabilityRepo(db: Db): SongAvailabilityRepo {
       for (let start = 0; start < ids.length; start += IDS_PER_SELECT) {
         const rows = await db
           .select()
-          .from(musicSourceAvailability)
+          .from(musicSourceAvailabilities)
           .where(
             and(
-              eq(musicSourceAvailability.musicSourceId, musicSourceId),
-              inArray(musicSourceAvailability.itemId, ids.slice(start, start + IDS_PER_SELECT)),
+              eq(musicSourceAvailabilities.musicSourceId, musicSourceId),
+              inArray(musicSourceAvailabilities.itemId, ids.slice(start, start + IDS_PER_SELECT)),
+              isNull(musicSourceAvailabilities.deletedAt),
             ),
           )
         for (const row of rows) {
@@ -50,10 +51,11 @@ export function createSongAvailabilityRepo(db: Db): SongAvailabilityRepo {
       }))
       for (let start = 0; start < rows.length; start += ROWS_PER_INSERT) {
         await db
-          .insert(musicSourceAvailability)
+          .insert(musicSourceAvailabilities)
           .values(rows.slice(start, start + ROWS_PER_INSERT))
           .onConflictDoUpdate({
-            target: [musicSourceAvailability.musicSourceId, musicSourceAvailability.itemId],
+            target: [musicSourceAvailabilities.musicSourceId, musicSourceAvailabilities.itemId],
+            targetWhere: isNull(musicSourceAvailabilities.deletedAt),
             set: {
               status: sql`excluded.status`,
               reason: sql`excluded.reason`,
@@ -67,7 +69,7 @@ export function createSongAvailabilityRepo(db: Db): SongAvailabilityRepo {
     },
 
     async clear(musicSourceId) {
-      await db.delete(musicSourceAvailability).where(eq(musicSourceAvailability.musicSourceId, musicSourceId))
+      await db.delete(musicSourceAvailabilities).where(eq(musicSourceAvailabilities.musicSourceId, musicSourceId))
     },
   }
 }

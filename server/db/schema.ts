@@ -295,7 +295,7 @@ export const downloads = sqliteTable(
     queueReason: text('queue_reason', { enum: HOSTED_QUEUE_REASONS }),
     isAutoRouted: integer('is_auto_routed', { mode: 'boolean' }).notNull().default(false),
     requestId: text('request_id').references((): AnySQLiteColumn => requests.id, { onDelete: 'set null' }),
-    forUserId: text('for_user_id'),
+    forUserId: text('for_user_id').references(() => user.id, { onDelete: 'set null' }),
     indexerId: text('indexer_id').references((): AnySQLiteColumn => indexers.id, { onDelete: 'set null' }),
     completedAt: integer('completed_at'),
     createdAt: integer('created_at').notNull(),
@@ -316,6 +316,7 @@ export const downloads = sqliteTable(
     index('downloads_user_created_idx').on(table.userId, table.createdAt),
     index('downloads_status_updated_idx').on(table.status, table.updatedAt),
     index('downloads_downloader_node_idx').on(table.downloaderNodeId).where(sql`${table.downloaderNodeId} IS NOT NULL`),
+    index('downloads_for_user_idx').on(table.forUserId).where(sql`${table.forUserId} IS NOT NULL`),
     index('downloads_request_created_idx')
       .on(table.requestId, table.createdAt)
       .where(sql`${table.requestId} IS NOT NULL AND ${table.deletedAt} IS NULL`),
@@ -329,7 +330,7 @@ export const downloaders = sqliteTable(
     description: text('description'),
     kind: text('kind', { enum: DOWNLOADER_KINDS }).notNull(),
     endpoint: text('endpoint').notNull(),
-    credentialsJson: text('credentials_json').notNull().default('{}'),
+    credentialsEncrypted: text('credentials_encrypted').notNull(),
     optionsJson: text('options_json').notNull().default('{}'),
     isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(true),
     healthStatus: text('health_status', { enum: HEALTH_STATUSES }).notNull().default('unknown'),
@@ -357,7 +358,7 @@ export const downloaders = sqliteTable(
   ],
 )
 
-export const hostedDownloadUsage = sqliteTable('hosted_download_usage', {
+export const hostedDownloadUsages = sqliteTable('hosted_download_usages', {
   period: text('period').primaryKey(),
   downloadedBytes: integer('downloaded_bytes').notNull().default(0),
   uploadedBytes: integer('uploaded_bytes').notNull().default(0),
@@ -443,7 +444,7 @@ export const indexers = sqliteTable(
     description: text('description'),
     kind: text('kind', { enum: INDEXER_KINDS }).notNull(),
     endpoint: text('endpoint').notNull(),
-    credentialsJson: text('credentials_json').notNull().default('{}'),
+    credentialsEncrypted: text('credentials_encrypted').notNull(),
     optionsJson: text('options_json').notNull().default('{}'),
     isEnabled: integer('is_enabled', { mode: 'boolean' }).notNull().default(true),
     priority: integer('priority').notNull().default(1),
@@ -549,9 +550,6 @@ export const connectors = sqliteTable(
   (table) => [
     check('connectors_status_check', oneOf(table.status, CONNECTOR_STATUSES)),
     uniqueIndex('connectors_user_kind_live_idx').on(table.userId, table.kind).where(sql`${table.deletedAt} IS NULL`),
-    index('connectors_enabled_live_idx')
-      .on(table.isEnabled)
-      .where(sql`${table.isEnabled} = 1 AND ${table.deletedAt} IS NULL`),
   ],
 )
 
@@ -606,8 +604,8 @@ export const musicSources = sqliteTable(
   ],
 )
 
-export const musicSourceAvailability = sqliteTable(
-  'music_source_availability',
+export const musicSourceAvailabilities = sqliteTable(
+  'music_source_availabilities',
   {
     id: text('id').primaryKey(),
     musicSourceId: text('music_source_id')
@@ -626,13 +624,15 @@ export const musicSourceAvailability = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('music_source_availability_status_check', oneOf(table.status, MUSIC_DOWNLOAD_STATUSES)),
+    check('music_source_availabilities_status_check', oneOf(table.status, MUSIC_DOWNLOAD_STATUSES)),
     check(
-      'music_source_availability_reason_check',
+      'music_source_availabilities_reason_check',
       sql`${table.reason} IS NULL OR ${oneOf(table.reason, MUSIC_AVAILABILITY_REASONS)}`,
     ),
-    uniqueIndex('music_source_availability_source_item_idx').on(table.musicSourceId, table.itemId),
-    index('music_source_availability_item_idx').on(table.itemId),
+    uniqueIndex('music_source_availabilities_source_item_live_idx')
+      .on(table.musicSourceId, table.itemId)
+      .where(sql`${table.deletedAt} IS NULL`),
+    index('music_source_availabilities_item_idx').on(table.itemId),
   ],
 )
 
@@ -885,8 +885,8 @@ export const appPasswordSessions = sqliteTable(
   ],
 )
 
-export const unidentifiedFiles = sqliteTable(
-  'unidentified_files',
+export const storageUnidentifiedFiles = sqliteTable(
+  'storage_unidentified_files',
   {
     id: text('id').primaryKey(),
     scanId: text('scan_id')
@@ -918,20 +918,23 @@ export const unidentifiedFiles = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('unidentified_files_status_check', oneOf(table.status, STORAGE_SCAN_FILE_STATUSES)),
-    check('unidentified_files_reason_check', oneOf(table.reason, STORAGE_SCAN_FILE_REASONS)),
-    check('unidentified_files_collection_type_check', oneOf(table.collectionType, STORAGE_SCAN_COLLECTION_TYPES)),
+    check('storage_unidentified_files_status_check', oneOf(table.status, STORAGE_SCAN_FILE_STATUSES)),
+    check('storage_unidentified_files_reason_check', oneOf(table.reason, STORAGE_SCAN_FILE_REASONS)),
     check(
-      'unidentified_files_match_kind_check',
+      'storage_unidentified_files_collection_type_check',
+      oneOf(table.collectionType, STORAGE_SCAN_COLLECTION_TYPES),
+    ),
+    check(
+      'storage_unidentified_files_match_kind_check',
       sql`${table.matchKind} IS NULL OR ${oneOf(table.matchKind, STORAGE_SCAN_MATCH_KINDS)}`,
     ),
-    uniqueIndex('unidentified_files_object_live_idx')
+    uniqueIndex('storage_unidentified_files_object_live_idx')
       .on(table.storageId, table.objectKey)
       .where(sql`${table.deletedAt} IS NULL`),
-    index('unidentified_files_status_live_idx')
+    index('storage_unidentified_files_status_live_idx')
       .on(table.status, table.createdAt)
       .where(sql`${table.deletedAt} IS NULL`),
-    index('unidentified_files_scan_idx').on(table.scanId),
+    index('storage_unidentified_files_scan_idx').on(table.scanId),
   ],
 )
 
@@ -989,8 +992,8 @@ export const notificationChannels = sqliteTable(
   ],
 )
 
-export const notificationDeliveries = sqliteTable(
-  'notification_deliveries',
+export const notificationChannelDeliveries = sqliteTable(
+  'notification_channel_deliveries',
   {
     id: text('id').primaryKey(),
     channelId: text('channel_id')
@@ -1009,11 +1012,11 @@ export const notificationDeliveries = sqliteTable(
     deletedAt: integer('deleted_at'),
   },
   (table) => [
-    check('notification_deliveries_status_check', oneOf(table.status, NOTIFICATION_DELIVERY_STATUSES)),
-    check('notification_deliveries_event_check', oneOf(table.event, NOTIFICATION_EVENTS)),
-    index('notification_deliveries_group_idx').on(table.channelId, table.groupKey, table.status),
-    index('notification_deliveries_due_idx').on(table.status, table.deliverAfter),
-    index('notification_deliveries_sent_idx').on(table.status, table.sentAt),
+    check('notification_channel_deliveries_status_check', oneOf(table.status, NOTIFICATION_DELIVERY_STATUSES)),
+    check('notification_channel_deliveries_event_check', oneOf(table.event, NOTIFICATION_EVENTS)),
+    index('notification_channel_deliveries_group_idx').on(table.channelId, table.groupKey, table.status),
+    index('notification_channel_deliveries_due_idx').on(table.status, table.deliverAfter),
+    index('notification_channel_deliveries_sent_idx').on(table.status, table.sentAt),
   ],
 )
 

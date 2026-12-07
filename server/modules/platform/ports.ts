@@ -27,6 +27,7 @@ export interface SiteSettingsRepo {
 export interface SecretSealer {
   seal(value: unknown): Promise<string>
   open(envelope: string): Promise<unknown>
+  isSealed(value: string): boolean
 }
 
 type NumericSiteSettingKey = {
