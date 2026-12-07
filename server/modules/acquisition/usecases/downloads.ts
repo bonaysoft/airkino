@@ -320,6 +320,7 @@ export async function cancelDownload(deps: Deps, userId: string, id: string, rea
   await deps.downloaderHub?.cancelTask(current.downloaderId, current.id, reason ?? 'Canceled by user.')
   const updated = await deps.downloadsRepo.update(userId, current.id, current.updatedAt, {
     status: 'canceled',
+    stage: null,
     cancellationCreatedAt: new Date().toISOString(),
     downloadBps: 0,
     storageUploadBps: 0,

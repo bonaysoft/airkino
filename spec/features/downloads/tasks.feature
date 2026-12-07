@@ -75,6 +75,12 @@ Feature: Download tasks
     Then each names its node, its requester and the request it fulfils, with how many each state holds
     And an administrator may remove another member's finished download
 
+  @downloads/tasks/cancel-stage @api
+  Scenario: A cancelled download has no transfer stage
+    Given a download with a transfer stage
+    When the member or the node cancels it
+    Then the cancelled download has no transfer stage
+
   @downloads/tasks/details @web
   Scenario: A download's details show its release, transfer, storage and files
     Given running and failed downloads under Admin › Downloads › Tasks

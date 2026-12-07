@@ -332,6 +332,7 @@ function mapDownload(row: typeof downloads.$inferSelect): DownloadRecord {
   const { specJson, deletedAt: _deletedAt, ...rest } = row
   return {
     ...rest,
+    stage: row.status === 'canceled' ? null : row.stage,
     spec: JSON.parse(specJson) as DownloadRecord['spec'],
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),

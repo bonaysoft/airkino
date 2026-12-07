@@ -592,6 +592,33 @@ describe('routing, pause and resume', () => {
     session.ws.close(1000, 'done')
   })
 
+  it.each([
+    'member',
+    'node',
+  ])('clears the stage when a %s cancels a download [spec: downloads/tasks/cancel-stage]', async (who) => {
+    const instance = await hostedInstance()
+    const own = await ownNode(instance)
+    const session = await own.open()
+    const download = await createDownload(instance, own.id)
+    await session.hub.next((message) => message.type === 'task.assign' && message.downloadId === download.id)
+    expect(await readDownload(instance, download.id)).toMatchObject({ stage: 'downloading' })
+    if (who === 'member') {
+      const response = await apiFetch(`/api/downloads/${download.id}/cancellation`, {
+        method: 'PUT',
+        cookie: instance.admin.cookie,
+      })
+      expect(response.status).toBe(201)
+    } else {
+      session.ws.send(JSON.stringify({ type: 'task.cancel', downloadId: download.id }))
+    }
+    await expect
+      .poll(async () => readDownload(instance, download.id))
+      .toMatchObject({ status: 'canceled', stage: null })
+    const row = await env.DB.prepare('SELECT stage FROM downloads WHERE id = ?').bind(download.id).first()
+    expect(row?.stage).toBeNull()
+    session.ws.close(1000, 'done')
+  })
+
   it('pauses a hosted download, freeing its place, and resumes it through the cloud on the same node once its turn comes', async () => {
     const instance = await hostedInstance()
     const node = await joinHostedNode(instance, 'node-a')
